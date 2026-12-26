@@ -5,7 +5,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -107,9 +106,7 @@ type Repo interface {
 	ListMutes(ctx context.Context, owner kernel.OwnerID) ([]Mute, error)
 	Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string) (bool, error)
 
-	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
-	// AppendEventForAll is eventlog.Appender's.
-	AppendEventForAll(ctx context.Context, e, member eventlogdomain.Event) ([]eventlogdomain.Event, error)
+	MemberRequests
 	// AddTrace writes a line into the trace of an artifact.
 	AddTrace(ctx context.Context, l librarydomain.TraceLine) error
 }

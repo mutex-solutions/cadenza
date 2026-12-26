@@ -31,7 +31,7 @@ func (s *Service) publicMode() bool { return s.d.Accounts != nil && s.d.Accounts
 func (s *Service) requirePublic() error {
 	if !s.publicMode() {
 		return kernel.Conflict("this server is in Local mode, so its links are private").
-			WithFix("connect a Public source, such as Cadenza Hosted, to make public links")
+			WithFix("connect a Public source, such as Cadenza Hosted, to make public pages")
 	}
 	return nil
 }

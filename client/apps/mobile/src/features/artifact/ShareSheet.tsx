@@ -19,6 +19,7 @@ import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { useShareDest } from "../../native/shareDest";
 import { MONO, useTheme } from "../../theme";
+import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
@@ -37,6 +38,7 @@ import { useSteadyBody } from "../sharing/useSteadyBody";
 
 export function ShareSheet(props: {
   id: string | null;
+  startAtPeople?: boolean;
   title: string;
   /** What kind of artifact it is; unknown from some places. */
   kind?: string;
@@ -59,7 +61,8 @@ export function ShareSheet(props: {
   const [data, setData] = useState<ShareCopies>();
   const [error, setError] = useState("");
   const minBody = useSteadyBody();
-  const [said, say] = useSaid();
+  const [said, actions] = useSaid(sourceId, props.id);
+  const { say } = actions;
   const [lastUsed, remember] = useShareDest(sourceId);
   const id = props.id;
   const watch = useRef<ShareCopiesWatch>(undefined);
@@ -96,10 +99,12 @@ export function ShareSheet(props: {
   };
   if (data?.pages) {
     return (
-      <SaidContext.Provider value={say}>
+      <SaidContext.Provider value={actions}>
         <GiveSheet
           key={id}
           id={id}
+          startAtPeople={props.startAtPeople}
+          clearSaid={() => say("")}
           title={props.title}
           kind={props.kind}
           note={props.note}
@@ -122,12 +127,15 @@ export function ShareSheet(props: {
   }
   if (!data) {
     return (
-      <SaidContext.Provider value={say}>
+      <SaidContext.Provider value={actions}>
         <Sheet visible title={props.title} minBody={minBody} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
           {error ? (
-            <Note tone="error" testID="share-load-error">
-              {error}
-            </Note>
+            <>
+              <Note tone="error" testID="share-load-error">
+                {error}
+              </Note>
+              <LinkButton inset label="Try again" onPress={load} />
+            </>
           ) : (
             <Note>Loading…</Note>
           )}
@@ -179,7 +187,7 @@ export function ShareSheet(props: {
     }
   };
   return (
-    <SaidContext.Provider value={say}>
+    <SaidContext.Provider value={actions}>
       <Sheet visible title={`Share “${props.title}”`} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
         {props.version !== undefined && props.latest !== undefined && props.latest > 1 ? (
           <Text testID="share-version" style={[styles.line, styles.note, { color: colors.text2 }]}>
@@ -194,9 +202,12 @@ export function ShareSheet(props: {
         <SectionLabel inSheet>Links</SectionLabel>
         {rows.map(card)}
         {error ? (
-          <Note tone="error" testID="share-load-error">
-            {error}
-          </Note>
+          <>
+            <Note tone="error" testID="share-load-error">
+              {error}
+            </Note>
+            <LinkButton inset label="Try again" onPress={load} />
+          </>
         ) : null}
         <SendToPerson id={id} version={props.version} here={here} data={data} onDone={load} />
       </Sheet>

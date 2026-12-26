@@ -37,7 +37,7 @@ describe("RowMenuSheet", () => {
     expect(a.star).toHaveBeenCalledWith(item, false);
     await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link, For people who already have access" }));
     expect(a.copyLink).toHaveBeenCalledWith(item);
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Agent access" }));
     expect(a.access).toHaveBeenCalledWith(item);
   });
   it("hides Star, Share and Who can read for a shared copy", async () => {
@@ -46,7 +46,7 @@ describe("RowMenuSheet", () => {
     await render(<RowMenuSheet item={item} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
     expect(screen.queryByRole("menuitem", { name: /^Star/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Share…" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Who can read this" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Agent access" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
   });
   it("offers Remove from my library only for a copy someone sent you, where the source can", async () => {
@@ -79,7 +79,7 @@ describe("RowMenuSheet", () => {
     await view.rerender(<RowMenuSheet item={question} actions={a} onClose={() => undefined} />);
     expect(screen.queryByTestId("row-share")).toBeNull();
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Agent access" })).toBeTruthy();
   });
   it("copies the open command and says so", async () => {
     const a = actions();

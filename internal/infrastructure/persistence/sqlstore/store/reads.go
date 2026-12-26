@@ -45,7 +45,8 @@ func (r *repo) ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, se
 			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
 			Kind: x.Kind, Unpublished: x.Unpublished, Summary: x.Summary, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
 		row.LatestVersion = int(x.LatestVersion)
-		out = append(out, library.UpdateRow{ThreadRow: row, Known: int(x.KnownVersion)})
+		out = append(out, library.UpdateRow{ThreadRow: row, Known: int(x.KnownVersion), VersionAuthor: kernel.OwnerID(x.AuthorID),
+			AuthorHandle: x.Handle, ByAgent: x.AuthorAgent != "", RestoredFrom: int(x.RestoredFrom)})
 	}
 	return out, nil
 }

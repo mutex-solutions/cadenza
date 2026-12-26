@@ -20,7 +20,7 @@ describe("DoorScreen", () => {
     const client = fakeClient({ people, "share-link-look": () => offer, "share-link-accept": () => inIt });
     const shell = fakeShell();
     await renderInApp(door(), { shell, client });
-    expect(await screen.findByRole("header", { name: "Long shares a note with you" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Long wants to share a note with you" })).toBeTruthy();
     expect(screen.getByText("@long on cadenza.test")).toBeTruthy();
     expect(screen.getByText(/^You can view it\. You will see everything in it, also older versions\./)).toBeTruthy();
     expect(client.call).not.toHaveBeenCalledWith("share-link-accept", expect.anything());
@@ -55,7 +55,7 @@ describe("DoorScreen", () => {
     const back = jest.fn();
     const client = fakeClient({ people, "share-link-look": () => ({ ...offer, role: "edit", kind: "document" }) });
     await renderInApp(door(back), { client });
-    expect(await screen.findByRole("header", { name: "Long shares an artifact with you" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Long wants to share an artifact with you" })).toBeTruthy();
     expect(screen.getByText(/^You can edit it\./)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
     expect(back).toHaveBeenCalledTimes(1);

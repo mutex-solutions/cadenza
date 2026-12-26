@@ -72,14 +72,14 @@ test("a link for one person is copied, accepted at its door, and listed with who
 test("another role and Remove count at once for the person, and the note says who is in", async ({ app, page, cadenza }) => {
   const { client: lan } = await cadenza.people!.join("lan", "Lan");
   const id = await share(app, page, cadenza, "Offer with Lan");
-  const sheet = app.dialog("Offer with Lan");
+
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /^Readable by/ })).toBeVisible();
   await cadenza.owner.client.call("share-give", { params: { id }, body: { to: "@lan", role: "view" } });
   await lan.call("shared-decide", { params: { id }, body: { decision: "once" } });
   // Without a reload.
   await expect(page.getByRole("button", { name: /^Agents:/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "2 people" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Shared with 1" })).toBeVisible();
   expect(await axeProblems(page)).toEqual([]);
 
   const role = () =>
@@ -88,8 +88,7 @@ test("another role and Remove count at once for the person, and the note says wh
       (e: { kind?: string }) => e.kind,
     );
   expect(await role()).toBe("view");
-  await page.getByRole("button", { name: "2 people" }).click();
-  await sheet.getByRole("button", { name: /^Who can see it/ }).click();
+  await page.getByRole("button", { name: "Shared with 1" }).click();
   const who = app.dialog("Who can see it");
   await who.getByRole("button", { name: /^Lan/ }).click();
   await app.dialog("Lan").getByRole("radio", { name: "Can edit" }).click();
@@ -279,4 +278,30 @@ test("on a phone the sheet stands where it will stay while it loads", async ({ a
   go();
   await expect(sheet).toContainText("No password or key was found");
   expect(await sheet.getByRole("button", { name: "Close" }).boundingBox()).toEqual(close);
+});
+
+test("the people count in a note opens people, not agent settings", async ({ app, page, cadenza }) => {
+  const id = await share(app, page, cadenza, "Dates");
+  await page.keyboard.press("Escape");
+  const mai = await cadenza.people!.join("mai", "Mai");
+  await cadenza.owner.client.call("share-give", { params: { id }, body: { to: "@mai", role: "view" } });
+  await mai.client.call("shared-decide", { params: { id }, body: { decision: "once" } });
+  await page.goto(`/a/${id}/edit`);
+  await page.getByRole("button", { name: /Shared with 1/ }).click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("Who can see it");
+  await expect(page.getByRole("list", { name: "People" })).toContainText("Mai");
+});
+
+test("Send a copy makes a private link to the chosen version", async ({ app, page, cadenza }) => {
+  await share(app, page, cadenza, "Dates");
+  await page.getByRole("radio", { name: "Send a copy" }).click();
+  await app.setSwitch(page.getByRole("switch", { name: "Only for one person" }), true);
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  const link = await copied(page);
+  expect(new URL(link).pathname).toMatch(/^\/s\//);
+  const mai = await cadenza.people!.join("mai", "Mai");
+  await app.become(mai.token);
+  await page.goto(link);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accept this copy?");
 });

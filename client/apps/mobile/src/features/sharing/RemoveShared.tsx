@@ -13,7 +13,7 @@ import { Note } from "../../ui/Note";
 import { SwitchCell } from "../../ui/SwitchCell";
 import { Text } from "../../ui/Text";
 import { useAct } from "./useAct";
-import { useCopyLink } from "./useCopyLink";
+import { useBeginCopy } from "./useCopyLink";
 import { useSay } from "./said";
 
 export function RemoveShared(props: {
@@ -28,7 +28,7 @@ export function RemoveShared(props: {
   const { colors } = useTheme();
   const { client } = useApp();
   const say = useSay();
-  const copyLink = useCopyLink();
+  const beginCopy = useBeginCopy();
   const { person } = props;
   const link = linkToRenew(person, props.links);
   // Only a used link needs it: one for several keeps working for those who still come.
@@ -36,6 +36,7 @@ export function RemoveShared(props: {
   const act = useAct(props.onChanged, props.onChanged);
   const it = removePersonWords(person, link);
   const remove = async () => {
+    const copyLink = beginCopy();
     let address: string | undefined;
     const gone = await act.run(async () => {
       const change = link && renew ? { removed: true as const, renew_link: true } : { removed: true as const };

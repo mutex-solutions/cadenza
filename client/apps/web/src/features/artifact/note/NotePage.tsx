@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { NoteClosed, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
+import { NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon, useAction, useOpeningClick } from "@cadenza/ui-web";
@@ -9,6 +9,7 @@ import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
 import { artifactPath, editPath, NEW_CANVAS_PATH } from "../paths.ts";
 import "../artifact.css";
 import "./note.css";
+import { RefusedActions } from "./RefusedActions.tsx";
 import { NoteAccess } from "./NoteAccess.tsx";
 import { notesVimPref } from "../../../app/notePrefs.ts";
 import { NoteVersions } from "./NoteVersions.tsx";
@@ -47,7 +48,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const { view, session, editor, owner } = note;
   const closed = view?.error instanceof NoteClosed ? view.error : undefined;
   // Closed to you altogether, the reason below says all there is.
-  const whose = owner && (!closed || closed.viewOnly) && topLine({ owner, role: closed ? "view" : "edit" });
+  const whose = owner && ((!closed && !view?.needsSave) || closed?.viewOnly) && topLine({ owner, role: closed ? "view" : "edit" });
   const artifactId = view ? view.artifactId : id;
   const back = artifactId && (!closed || closed.viewOnly);
   leaveTo.current = back ? base + artifactPath(artifactId) : "/";
@@ -60,7 +61,8 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
     if (address && address !== location.pathname) renameHere(address);
   }, [address]);
   const [opened, setVersions] = useState<number | "list">();
-  const versions = closed ? undefined : opened;
+  const blocked = closed || view?.needsSave;
+  const versions = blocked ? undefined : opened;
   const [oldShown, setOldShown] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const vim = notesVimPref.use();
@@ -89,8 +91,9 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   // Nothing was written yet, so nothing is saved.
   const blank = view?.status === "saved" && !artifactId && !view.draftId;
   // A server that is away is tried again by itself. What it refused, say a title that is too long, needs the person.
-  const refused = !!view?.error && !(view.error instanceof ApiError && view.error.offline);
-  const tools = ready && !waits && !versions && !closed;
+  const waiting = owner && view?.error instanceof ApiError && view.error.reason === "writing";
+  const refused = !waiting && !!view?.error && !(view.error instanceof ApiError && view.error.offline);
+  const tools = ready && !waits && !versions && !blocked;
 
   // Pictures pasted or dropped onto the page go in at the caret.
   const dropped = (list: FileList | undefined, stop: () => void) => {
@@ -107,19 +110,19 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           ‹ {back ? "Back" : "Library"}
         </button>
         <span className="cz-mid" />
-        {ready && !closed && view && artifactId && view.version > 0 && (
+        {ready && !blocked && view && artifactId && view.version > 0 && (
           <NoteVersions.Line artifactId={artifactId} owner={owner} version={view.version} onOpen={() => setVersions("list")} />
         )}
         {ready &&
           view &&
           !blank &&
-          (view.status === "failed" && !closed ? (
+          (view.status === "failed" && !blocked && !waiting ? (
             <button type="button" className="cz-link cz-note-status" onClick={() => void session?.flush().catch(() => undefined)}>
               {STATUS.failed}
             </button>
           ) : (
-            <span className="cz-note-status" role="status" data-space={owner && !closed ? STATUS.kept : undefined}>
-              <span>{closed ? S.member.notSaved : STATUS[view.status]}</span>
+            <span className="cz-note-status" role="status" data-space={owner && !blocked ? STATUS.kept : undefined}>
+              <span>{blocked ? S.member.notSaved : waiting ? STATUS.kept : STATUS[view.status]}</span>
             </span>
           ))}
       </header>
@@ -140,19 +143,22 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           <p className="cz-note-access">
             <Icon name="people" size={16} />
             <span>
-              <b>{whose.whose}</b> · {whose.may}
+              <b>{whose.whose}</b>
+              {"\u00a0· "}
+              {whose.may}
             </span>
           </p>
         )}
         {ready && view && !owner && !view.deleted && (
           <NoteAccess
+            title={note.title.trim() || S.library.untitledCanvas}
             artifactId={artifactId}
             version={view.version}
             session={session}
             onDelete={!artifactId ? () => void remove.run() : undefined}
           />
         )}
-        {ready && !closed && !versions && view?.strip && (
+        {ready && !blocked && !versions && view?.strip && (
           <p className="cz-note-strip" role="status">
             {view.strip.text}{" "}
             {view.strip.action && (
@@ -235,12 +241,19 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             />
           </div>
         )}
+        {waiting && (
+          <p className="cz-hint" role="status">
+            {noteWaiting(owner)}
+          </p>
+        )}
         <ErrorText error={refused ? view.error : null} />
         {closed?.viewOnly && <p className="cz-hint">{S.member.wordsToCopy}</p>}
-        {closed && (
-          <button type="button" className="cz-link" onClick={throwAway}>
-            {S.member.deleteWords}
-          </button>
+        {view?.needsSave && (
+          <RefusedActions
+            text={() => editor?.text() ?? ""}
+            discard={throwAway}
+            save={() => void session?.saveRefused().catch(() => undefined)}
+          />
         )}
         <ErrorText error={pictures.error ?? remove.error} />
         <div

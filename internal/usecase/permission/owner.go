@@ -145,6 +145,12 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 		if err := r.SaveArtifactSetting(ctx, owner, set); err != nil {
 			return err
 		}
+		if in.Hidden || rule.Kind() == permissiondomain.RuleOwnerOnly {
+			members := MemberAccess{Owner: owner, ArtifactID: artifactID}
+			if err := members.EndRequests(ctx, r, rec.batch, now); err != nil {
+				return err
+			}
+		}
 		if err := r.ForgetDenials(ctx, owner, artifactID); err != nil {
 			return err
 		}
@@ -361,8 +367,12 @@ func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id str
 		if err != nil {
 			return err
 		}
-		if _, err := req.lockTarget(ctx, r); err != nil {
-			return err
+		// Keep the usual lock order. Losing the original prevents reopening
+		// the request, but must not keep a grant made by this yes.
+		_, targetErr := req.lockTarget(ctx, r)
+		readGrant := !req.WantsEdit && req.Status == permissiondomain.RequestAllowed
+		if targetErr != nil && (!readGrant || !kernel.Is(targetErr, kernel.KindNotFound)) {
+			return targetErr
 		}
 		was, err := req.Reopen(now)
 		if err != nil {
@@ -372,10 +382,14 @@ func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id str
 		if err != nil {
 			return err
 		}
+		canReopen := live && targetErr == nil
+		if taken && !canReopen {
+			return nil
+		}
+		if targetErr != nil {
+			return targetErr
+		}
 		if !live {
-			if taken {
-				return nil
-			}
 			return kernel.Conflict("this request can't be reopened: the agent session that asked has ended")
 		}
 		if err := r.ReopenRequest(ctx, req, was); err != nil {
@@ -477,12 +491,4 @@ func checkSubject(ctx context.Context, r Repo, owner kernel.OwnerID, scope, id s
 	default:
 		return kernel.NotFound("machine %s not found", id).WithFix("pick a machine from the machines list")
 	}
-}
-
-func wireGrants(gs []permissiondomain.Grant) []GrantView {
-	out := make([]GrantView, 0, len(gs))
-	for _, g := range gs {
-		out = append(out, grantView(g))
-	}
-	return out
 }

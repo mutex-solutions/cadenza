@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // NewReport is something reported to the admins: by a person (Block and
@@ -313,7 +314,8 @@ func (s *Service) copySince(ctx context.Context, rep *Report) (state, now string
 func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id string, in ReportResolveInput) error {
 	var done *Report // the report, once it is closed with this answer
 	first := false   // whether this call closed it
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
+	batch := s.d.Bus.Batch()
+	err := eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error {
 		rep, err := r.GetAccountReport(ctx, id)
 		if err != nil {
 			return err
@@ -342,7 +344,7 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 			done = rep
 			return answered(rep, in.Action)
 		}
-		if err := s.act(ctx, r, admin, rep, in.Action); err != nil {
+		if err := s.act(ctx, r, admin, rep, in.Action, batch); err != nil {
 			return err
 		}
 		done, first = rep, true
@@ -398,13 +400,13 @@ func answered(rep *Report, action string) error {
 }
 
 // act stores what an answer does, in the transaction that closes the report.
-func (s *Service) act(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report, action string) error {
+func (s *Service) act(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report, action string, batch *eventlog.Batch) error {
 	switch action {
 	case ReportRemoved:
 		if s.d.Remover == nil {
 			return kernel.Unavailable("this server can't remove copies yet").WithFix("dismiss the report or suspend the account")
 		}
-		return s.d.Remover.RemoveReported(ctx, r, *rep)
+		return s.d.Remover.RemoveReported(ctx, r, *rep, batch)
 	case ReportSuspended:
 		return s.storeSuspended(ctx, r, admin, rep.AccountID, SuspendInput{Suspended: true, Reason: "report " + rep.ID})
 	}

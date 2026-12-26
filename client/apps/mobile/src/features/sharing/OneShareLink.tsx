@@ -5,7 +5,7 @@ import {
   linkAddress,
   readLinkAddress,
   linkHolds,
-  mayWord,
+  roleLabel,
   personKey,
   setShareLink,
   sharedName,
@@ -26,10 +26,11 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { SwitchCell } from "../../ui/SwitchCell";
 import type { OriginalStep } from "./originalSteps";
+import { Role } from "./Role";
 import { ShareLink } from "./ShareLink";
 import { StateWord } from "./StateWord";
 import { useAct } from "./useAct";
-import { useCopyLink } from "./useCopyLink";
+import { useBeginCopy } from "./useCopyLink";
 
 const words = S.shareOriginal;
 
@@ -42,7 +43,7 @@ export function OneShareLink(props: {
 }) {
   const { client } = useApp();
   const { link, sharing, onStep } = props;
-  const copyLink = useCopyLink();
+  const beginCopy = useBeginCopy();
   const act = useAct(props.onChanged, props.onChanged);
   // As it was asked for this state of the link: with a new one it may have moved, also from elsewhere.
   const [known, setKnown] = useState<{ address: string; of?: Link }>({ address: "" });
@@ -95,6 +96,7 @@ export function OneShareLink(props: {
           waits={known.of !== link || state !== "active" || !!sharing.taken_down || act.busy}
           onCopy={() =>
             void act.run(async () => {
+              const copyLink = beginCopy();
               await linkAddress(client, link.id, known.address);
               await copyLink(known.address);
             })
@@ -129,7 +131,9 @@ export function OneShareLink(props: {
               key={personKey(p)}
               title={sharedName(p)}
               oneLine
-              sub={`${sharedPersonLine(p)} · ${mayWord(p.role)}`}
+              accessibilityLabel={[sharedName(p), sharedPersonLine(p), roleLabel(p.role)].filter(Boolean).join(", ")}
+              sub={sharedPersonLine(p)}
+              right={<Role>{roleLabel(p.role)}</Role>}
               chevron
               onPress={() => onStep({ at: "person", key: personKey(p) })}
               testID={`came-${personKey(p)}`}

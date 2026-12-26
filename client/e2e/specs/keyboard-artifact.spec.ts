@@ -169,7 +169,7 @@ test("S shares, y copies the link, i the id, w says who can read it, x exports a
   expect(await copied()).toContain(id);
 
   await press(page, "w");
-  await expect(app.dialog("Who can read this")).toBeVisible();
+  await expect(app.dialog("Agent access")).toBeVisible();
   await press(page, "Escape");
   await expect(app.dialog()).toHaveCount(0);
   await press(page, "x");
@@ -186,7 +186,7 @@ test("S shares, y copies the link, i the id, w says who can read it, x exports a
   // In the menu a letter is the item's own key.
   await press(page, "w");
   await expect(menu).toBeHidden();
-  await expect(app.dialog("Who can read this")).toBeVisible();
+  await expect(app.dialog("Agent access")).toBeVisible();
   await press(page, "Escape");
   await press(page, ".");
   await expect(menu).toBeVisible();
@@ -206,9 +206,9 @@ test(": runs what the artifact takes, by name", async ({ app, page, context }) =
   await expect(app.toast("Link copied")).toBeVisible();
   await expect(app.dialog()).toHaveCount(0);
   await press(page, ":");
-  await page.keyboard.type("who can");
+  await page.keyboard.type("agent access");
   await press(page, "Enter");
-  await expect(app.dialog("Who can read this")).toBeVisible();
+  await expect(app.dialog("Agent access")).toBeVisible();
   await press(page, "Escape");
   await press(page, ":");
   await page.keyboard.type("library");

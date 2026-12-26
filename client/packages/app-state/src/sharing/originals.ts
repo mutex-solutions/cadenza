@@ -10,6 +10,7 @@ import { newestOnly } from "../newestOnly.ts";
 import { retryDelay } from "../retry.ts";
 import { askServerHas, heardHas, serverHas } from "../serverFeatures.ts";
 import { fromLabel, may, nameOf, type Owner } from "./theirRow.ts";
+import { shareLinkState } from "./shareLinks.ts";
 
 /** What you may do with somebody else's artifact. */
 export interface Membership {
@@ -38,7 +39,7 @@ const KINDS: Record<string, string> = { canvas: "a note", upload: "an upload" };
 
 /** An invitation to an artifact itself: who and what kind, never the title, and what accepting gives, as a link to one says it. */
 export function invitationWords(it: SharedItem): { title: string; may: string } {
-  const title = `${nameOf(it.from)} wants to share ${KINDS[it.kind] ?? "an artifact"}`;
+  const title = `${nameOf(it.from)} wants to share ${KINDS[it.kind] ?? "an artifact"} with you`;
   return { title, may: `You ${may(it.role)} it. You will see everything in it, also older versions. Everybody who has it sees your name.` };
 }
 
@@ -50,6 +51,8 @@ export interface WhoIsIn {
   member?: Membership & { people: ArtifactSharing["people"] };
   count: number;
   answering: string;
+  /** How many of its share links still let people in; absent while none. */
+  links?: number;
 }
 
 /** The server doesn't say which of the people a member is, so with more than one that can edit they are only counted. */
@@ -68,7 +71,7 @@ function whoAnswers({ role, owner }: ArtifactSharing, editors: ArtifactSharing["
  */
 export async function whoIsIn(client: Pick<Client, "call">, id: string): Promise<WhoIsIn> {
   const sharing = await client.call("sharing", { params: { id } });
-  const { role, owner, people } = sharing;
+  const { role, owner, people, links } = sharing;
   const agents = heardHas(client, "member-agents") ? !sharing.agents_off : undefined;
   // Who is only invited, or whose account is suspended, can't open it.
   const inside = people.filter((p) => p.state !== "invited" && !p.closed);
@@ -77,7 +80,19 @@ export async function whoIsIn(client: Pick<Client, "call">, id: string): Promise
     inside.filter((p) => p.role === "edit"),
   );
   const count = 1 + inside.length;
-  return { ...(role === "owner" ? {} : { member: { role, owner, people, agents } }), count, answering };
+  const open = (links ?? []).filter((l) => shareLinkState(l) === "active").length;
+  return { ...(role === "owner" ? {} : { member: { role, owner, people, agents } }), count, answering, ...(open ? { links: open } : {}) };
+}
+
+/** The people and working share links of an artifact you own, for what Delete warns about; none where the server can't share it. */
+export async function sharedOut(client: Pick<Client, "call">, id: string): Promise<{ people: number; links: number }> {
+  if (!(await serverHas(client, "share"))) return { people: 0, links: 0 };
+  try {
+    const { count, links } = await whoIsIn(client, id);
+    return { people: Math.max(0, count - 1), links: links ?? 0 };
+  } catch {
+    return { people: 0, links: 0 };
+  }
 }
 
 /** Keeps the count of who can open your artifact while it is on screen; tells nothing on a server that can't share it. */
@@ -193,7 +208,7 @@ export async function leaveOriginal(client: Pick<Client, "call">, id: string, ti
 export function closedWords(owner: Owner): { title: string; message: string } {
   const who = nameOf(owner);
   return {
-    title: "This isn't shared with you any more",
+    title: "This isn't here any more",
     message: `It was deleted, or ${who} no longer shares it with you. Ask them if you still need it.`,
   };
 }

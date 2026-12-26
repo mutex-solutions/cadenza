@@ -202,13 +202,14 @@ func sender(p sharing.Person) string {
 	return who + " (@" + p.Handle + " on " + p.Server + ")"
 }
 
-// article is "a post", "an upload": the kind of thing, never its title.
+// article names the kind, never the title.
 func article(kind string) string {
-	if kind == "" {
-		return "something"
+	switch kind {
+	case "canvas", "note":
+		return "a note"
+	case "upload":
+		return "an upload"
+	default:
+		return "an artifact"
 	}
-	if strings.ContainsRune("aeiou", rune(kind[0])) {
-		return "an " + kind
-	}
-	return "a " + kind
 }

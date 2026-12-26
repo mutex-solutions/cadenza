@@ -88,7 +88,7 @@ function whenText(at: number, now: number = Date.now()): string {
 
 /** The way they came: the link by its name, the address it was sent to, or that you chose them. */
 function wayOf(p: SharedWith, links: readonly ShareLink[]): string {
-  if (p.came_by !== "link") return p.to ?? (p.came_by ? "invited by you" : "");
+  if (p.came_by !== "link") return p.to ?? (p.came_by ? "you sent it" : "");
   const link = links.find((l) => l.id === p.link_id);
   return link?.name ? `link “${link.name}”` : link ? "a link" : "a link you deleted";
 }
@@ -100,14 +100,14 @@ function wayOf(p: SharedWith, links: readonly ShareLink[]): string {
 export function sharedPersonLine(p: SharedWith, links?: readonly ShareLink[], now: number = Date.now()): string {
   const handle = p.person?.handle && p.person.name ? `@${p.person.handle}` : "";
   const when = p.at ? unbroken(whenText(p.at, now)) : "";
-  if (p.state !== "in") return [handle, links && "invited", when].filter(Boolean).join(" · ");
+  if (p.state !== "in") return [handle, links && "invited, not accepted yet", when].filter(Boolean).join(" · ");
   return [handle, links && wayOf(p, links), when, p.closed && "their account is suspended"].filter(Boolean).join(" · ");
 }
 
 /** "Shared with 3 · 1 invited · 2 links", "" when nobody has it and no link was made. */
 function sharedCount({ people, links }: Pick<ArtifactSharing, "people" | "links">, now: number = Date.now()): string {
-  const come = people.filter((p) => p.state === "in").length;
-  const invited = people.length - come;
+  const come = people.filter((p) => p.state === "in" && !p.closed).length;
+  const invited = people.filter((p) => p.state === "invited").length;
   const open = links.filter((l) => shareLinkState(l, now) === "active").length;
   const parts = [
     come && `Shared with ${come}`,

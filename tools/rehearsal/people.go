@@ -131,14 +131,14 @@ func (r *run) phone(ctx context.Context, who *person, token string) {
 	r.phones = append(r.phones, phone{who: who, token: token})
 }
 
-// signInByEmail signs somebody who has an account in, in a browser.
+// signInByEmail signs in or creates an account in a browser.
 func (r *run) signInByEmail(ctx context.Context, email string) (string, error) {
 	// The code works only in the browser that asked, so this one keeps cookies.
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return "", err
 	}
-	b := &client{base: r.base, report: r.report, http: &http.Client{Timeout: time.Minute, Jar: jar}}
+	b := &client{base: r.base, report: r.report, http: &http.Client{Timeout: time.Minute, Jar: jar, Transport: r.http.Transport}}
 	sent := b.do(ctx, "", "POST", "/auth/email", obj{"email": email, "accept_terms": "rehearsal-1"})
 	code, err := r.mail.code(ctx, email)
 	if err != nil {

@@ -43,7 +43,7 @@ export default function SharedPage() {
   const { client, onChange, toaster } = useServices();
   const [items, setItems] = useState<SharedItem[] | null>(null);
   const [from, setFrom] = useState("");
-  const [last, setLast] = useState<SharedItem | null>(null);
+  const [last, setLast] = useState<{ id: string; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const { reporting, setReporting, removing, setRemoving } = useAsked();
@@ -84,10 +84,11 @@ export default function SharedPage() {
     load();
   });
   const answered = (item: SharedItem, decision: string) => {
-    if (canUndoAnswer(item, decision)) setLast(item);
+    const message = shareAnswerLine(item, decision);
+    if (canUndoAnswer(item, decision)) setLast({ id: item.id, message });
     else {
       setLast(null);
-      toaster.show(shareAnswerLine(item, decision));
+      toaster.show(message);
     }
     load();
   };
@@ -106,7 +107,7 @@ export default function SharedPage() {
         <ErrorText error={undo.error} />
         {last && (
           <p className="set-box" role="status">
-            Answered.{" "}
+            {last.message}{" "}
             <Button variant="link" busy={undo.busy} onClick={() => void undo.run(last.id)}>
               Undo
             </Button>

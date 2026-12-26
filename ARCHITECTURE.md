@@ -100,7 +100,7 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/usecase/access` | use case | Owner sign-in, machines, pairing, session keys. |
 | `internal/usecase/account` | use case | How the server runs and who has a workspace: Local or Public mode, accounts and roles, invites, quotas, reports and the admins' log, and export and import of one account. Sign-in methods call its hooks (`Create`, `AcceptInvite`, `ByEmail`, `CheckSignIn`). |
 | `internal/usecase/library` | use case | Artifacts (in the code still "threads"), posts, questions, replies, delivery to agents, stars, your uploads, canvases and drafts, the library in pages ([Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/)). |
-| `internal/usecase/permission` | use case | Who can read what: the access level, per-artifact rules and Hidden, grants, access requests and mutes. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([Access](https://mutex.solutions/docs/cadenza/use/control-what-agents-can-read/)). |
+| `internal/usecase/permission` | use case | Who can read what: the access level, per-artifact rules and Hidden, grants, access requests and mutes. “Agents on one computer” applies only to the owner’s agents, not to the agents of invited people. Every agent read asks its `Policy`; `spec.Endpoint.Guard` says how each call is checked ([Access](https://mutex.solutions/docs/cadenza/use/control-what-agents-can-read/)). |
 | `internal/usecase/catalog` | use case | The template catalog. |
 | `internal/usecase/files` | use case | Content-addressed files and their limits. |
 | `internal/usecase/fileshare` | use case | Export and opening of signed `.cadenza` files. |

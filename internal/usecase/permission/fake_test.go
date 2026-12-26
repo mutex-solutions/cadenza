@@ -438,3 +438,7 @@ func (f fakeArtifacts) Artifact(_ context.Context, _ kernel.OwnerID, id string) 
 	}
 	return a, nil
 }
+
+func (m *memStore) ExpireMemberRequests(context.Context, kernel.OwnerID, string, kernel.OwnerID) ([]MemberRequest, error) {
+	return nil, nil
+}

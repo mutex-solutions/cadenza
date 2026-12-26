@@ -129,6 +129,9 @@ func (d *dispatcher) catchUp(ctx context.Context, after, upTo int64) error {
 // route queues e for its owner. When the queue is full, or its worker is still
 // catching up, the worker reads e from the event log later.
 func (d *dispatcher) route(ctx context.Context, e eventlogdomain.Event) {
+	if !notifies(e) {
+		return
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	q := d.queueLocked(ctx, e.Owner)

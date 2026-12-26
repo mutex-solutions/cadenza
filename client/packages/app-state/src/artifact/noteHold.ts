@@ -8,12 +8,12 @@
 // new difference there; it is stored beside the text, and ends only when the editor has it (show). Whether a version
 // holds the other side's lines is asked of the very text that was read, never of an earlier one: where none does,
 // both sides' lines stay, and that holds until the lines are shown. A save without an answer may be on the server, so
-// its text is this editor's own if just that is found there; it is never the base of a merge with another text.
+// a draft is recognized by its text. Only a version with this editor's receipt can move the merge base forward.
 import type { Client } from "@cadenza/app-transport";
 import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
 import { canvasLeft, discardDraft, dropDraft, type Left } from "./discardDraft.ts";
-import { checkNoteAccess, refusedNote, saveAsMember, type NoteOwner } from "./memberNote.ts";
+import { arrivedSave, checkNoteAccess, refusedNote, saveAsMember, type NoteOwner } from "./memberNote.ts";
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { keepLiveDraft, saveLiveDraft } from "./noteSave.ts";
@@ -389,7 +389,9 @@ export class NoteHold {
       throw e;
     };
     if (this.member) {
-      this.own = this.baseVersion = await saveAsMember(this.client, this.canvas ?? "", text, this.baseVersion).catch(notArrived);
+      this.baseVersion = await saveAsMember(this.client, this.canvas ?? "", text, this.baseVersion, this.newId).catch(notArrived);
+      this.own = this.baseVersion;
+      this.newId = madeUpId(this.random);
       return this.confirmed(text);
     }
     const { out, saved } = await saveLiveDraft(this.client, this.snapshot(), text).catch(notArrived);
@@ -460,10 +462,11 @@ export class NoteHold {
   /** Mine with the note's text now. Where both changed a line, theirs stays too when no version holds it. */
   private merge(mine: DraftText, now: NoteNow, unkept = isUnkept(now)): Met {
     const { theirs, version, view } = now;
-    const { text, clashes } = mergeNote(this.isOwn(theirs) ? theirs : this.base, mine, theirs, unkept);
+    const arrived = this.member && arrivedSave(view, this.baseVersion, this.newId);
+    const { text, clashes } = mergeNote(arrived ?? (this.isOwn(theirs) ? theirs : this.base), mine, theirs, unkept);
     const replaced = this.savedOn !== undefined && wereReplaced(now, this.base, this.savedOn, text);
+    const other = unkept ? undefined : stripOf(view, version, this.baseVersion, this.base, this.member);
     this.follow(now);
-    const other = unkept ? undefined : stripOf(view, version, this.member);
     const strip = replaced ? mergeStrip(undefined, version) : clashes ? (other ?? mergeStrip(undefined, 0)) : undefined;
     return { text, same: sameText(text, theirs), strip, other, unkept };
   }
@@ -477,7 +480,7 @@ export class NoteHold {
   /** Goes on from the server's text. A draft that is not live waits beside it. */
   private follow({ theirs, draft, version, old }: NoteNow): void {
     const live = draft?.live ? draft : undefined;
-    if (this.id && live?.id !== this.id) this.newId = madeUpId(this.random);
+    if (this.member || (this.id && live?.id !== this.id)) this.newId = madeUpId(this.random);
     this.base = theirs;
     this.savedOn = undefined;
     this.waiting = old;

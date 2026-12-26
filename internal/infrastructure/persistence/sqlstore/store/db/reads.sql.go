@@ -11,6 +11,7 @@ import (
 )
 
 const artifactUpdates = `-- name: ArtifactUpdates :many
+WITH updates AS (
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions, r.version AS known_version,
@@ -24,6 +25,13 @@ WHERE r.owner_id = ?1 AND r.session_id = ?2 AND CASE WHEN t.question_posts = 0 T
   ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version
 ORDER BY t.updated_at DESC, t.id DESC
 LIMIT CAST(?4 AS BIGINT) OFFSET CAST(?3 AS BIGINT)
+)
+SELECT u.id, u.owner_id, u.session_id, u.machine_id, u.title, u.status, u.next_seq, u.created_at, u.updated_at, u.read_at, u.author, u.kind, u.unpublished, u.summary, u.machine_name, u.agent, u.post_count, u.open_questions, u.known_version, u.latest_version, COALESCE(v.author_id, '') AS author_id, COALESCE(v.author_agent, '') AS author_agent,
+  CAST(COALESCE(v.restored_from, 0) AS BIGINT) AS restored_from, COALESCE(h.handle, '') AS handle
+FROM updates u
+LEFT JOIN posts v ON v.owner_id = u.owner_id AND v.thread_id = u.id AND v.seq = u.latest_version
+LEFT JOIN share_profiles h ON h.owner_id = v.author_id
+ORDER BY u.updated_at DESC, u.id DESC
 `
 
 type ArtifactUpdatesParams struct {
@@ -54,6 +62,10 @@ type ArtifactUpdatesRow struct {
 	OpenQuestions int64
 	KnownVersion  int64
 	LatestVersion int64
+	AuthorID      string
+	AuthorAgent   string
+	RestoredFrom  int64
+	Handle        string
 }
 
 // Artifacts the session read that have a newer version since, newest change
@@ -93,6 +105,10 @@ func (q *Queries) ArtifactUpdates(ctx context.Context, arg ArtifactUpdatesParams
 			&i.OpenQuestions,
 			&i.KnownVersion,
 			&i.LatestVersion,
+			&i.AuthorID,
+			&i.AuthorAgent,
+			&i.RestoredFrom,
+			&i.Handle,
 		); err != nil {
 			return nil, err
 		}

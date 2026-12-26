@@ -2,7 +2,7 @@
 import type { ThreadView } from "../api.gen.ts";
 import { ApiError, type Client } from "../client.ts";
 import type { RefreshQueue, RefreshResult } from "./refreshQueue.ts";
-import type { SyncState } from "./types.ts";
+import type { SyncOptions, SyncState } from "./types.ts";
 
 interface ThreadLoad {
   result: RefreshResult;
@@ -17,7 +17,7 @@ interface ThreadRequest {
   session: number;
 }
 
-interface ThreadRefreshHost {
+interface ThreadRefreshHost extends Pick<SyncOptions, "onGone"> {
   readonly client: Client;
   readonly queue: RefreshQueue;
   readonly maxCachedThreads: number;
@@ -169,6 +169,7 @@ export class ThreadRefresh {
     this.h.queue.resolve(`thread:${id}`);
     const state = this.h.getState();
     const order = this.h.getOrder();
+    this.h.onGone?.(id, state.threads[id]);
     const known = !!state.threads[id] || state.inbox.some((t) => t.id === id) || order.includes(id);
     const unavailable = { ...state.unavailable, [id]: err };
     if (!known) {

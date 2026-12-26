@@ -52,6 +52,9 @@ func cmdPlanCheck(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := noArgs(f, "plan-check"); err != nil {
+		return err
+	}
 	var in hookInput
 	if err := json.NewDecoder(io.LimitReader(a.Stdin, 1<<20)).Decode(&in); err != nil {
 		return kernel.Invalid("plan-check reads Claude Code's hook input on stdin: %v", err).

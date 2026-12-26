@@ -18,7 +18,8 @@ func (h *harness) kindsAfter(t *testing.T, token, artifact string, after int64) 
 	h.mustCall(t, "GET", "/api/v1/events?after="+strconv.FormatInt(after, 10), token, nil, &out)
 	var all []string
 	for _, e := range out.Events {
-		if artifact == "" && e.ThreadID != "" || e.ThreadID == artifact {
+		// A refresh names the artifact by ref alone; only joining sets both fields.
+		if artifact == "" || e.ThreadID == artifact || (e.Kind == spec.EventSharedChanged && e.RefID == artifact) {
 			all = append(all, e.Kind)
 		}
 	}

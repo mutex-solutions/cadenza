@@ -429,8 +429,8 @@ func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limi
 	return out, nil
 }
 
-func (r *repo) LastSentForThread(ctx context.Context, owner kernel.OwnerID, threadID string) (time.Time, error) {
-	v, err := r.q.LastNotificationForThread(ctx, db.LastNotificationForThreadParams{OwnerID: string(owner), ThreadID: threadID})
+func (r *repo) LastSentForThread(ctx context.Context, owner kernel.OwnerID, threadID, kind string) (time.Time, error) {
+	v, err := r.q.LastNotificationForThread(ctx, db.LastNotificationForThreadParams{OwnerID: string(owner), ThreadID: threadID, Kind: kind})
 	if err != nil {
 		return time.Time{}, wrap(err, "last notification")
 	}

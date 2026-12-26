@@ -19,7 +19,7 @@ const RULES: { rule: Rule; label: (level: number) => string; sub: string }[] = [
   { rule: "agents", label: () => "All my agents", sub: "Any session on any CLI" },
 ];
 
-/** Who can read this: the rule, the permissions given beyond it, and Hidden. Every change saves at once. */
+/** Agent access: the rule, the permissions given beyond it, and Hidden. Every change saves at once. */
 export function WhoCanReadDialog({
   access,
   level,
@@ -47,7 +47,7 @@ export function WhoCanReadDialog({
   const firstMachine = names.machines[0]?.id;
 
   return (
-    <Dialog title="Who can read this" onClose={onClose}>
+    <Dialog title="Agent access" onClose={onClose}>
       {source && (
         <p className="cz-hint">
           <b>Agents on {source.name}</b>
@@ -58,7 +58,7 @@ export function WhoCanReadDialog({
         needs your OK.
       </p>
       <AlsoLinks about="artifact" className="cz-hint" />
-      <div className="cz-radios" role="radiogroup" aria-label="Who can read this">
+      <div className="cz-radios" role="radiogroup" aria-label="Agent access">
         {RULES.map((r) => (
           <Radio
             key={r.rule}

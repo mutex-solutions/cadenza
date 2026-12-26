@@ -43,6 +43,7 @@ export interface NoteView {
   error?: unknown;
   /** It was deleted somewhere else, and nothing was written since. */
   deleted: boolean;
+  needsSave?: boolean;
 }
 
 /** The editor as saving needs it: the title is its first line. */
@@ -60,6 +61,7 @@ export class NoteSession {
   private dirty: boolean;
   private busy = 0;
   private failed: unknown;
+  private needsSave = false;
   private strip: NoteStrip | undefined;
   /** Every file this editor holds, also one whose place in the text was deleted: Undo can bring it back. */
   private files: FileRef[];
@@ -95,9 +97,19 @@ export class NoteSession {
     this.own = start.stored === undefined ? start.editor : editorId();
     this.going.of(this.files, start.text.body);
     this.dirty = start.unsent;
-    if (start.hold.old) o.paper.setReadOnly(true);
+    if (start.closed) {
+      this.requireSave();
+      // Explain the current role without sending anything or delaying access to the kept text.
+      const warning = this.failed;
+      void this.hold.checkAccess().catch((e: unknown) => {
+        if (e instanceof NoteClosed && !this.closed && this.failed === warning) {
+          this.failed = e;
+          this.render();
+        }
+      });
+    } else if (start.hold.old) o.paper.setReadOnly(true);
     this.render();
-    if (this.dirty) void this.flush().catch(() => undefined);
+    if (this.dirty && !this.needsSave) void this.flush().catch(() => undefined);
   }
 
   get hold(): NoteHold {
@@ -130,6 +142,30 @@ export class NoteSession {
   wouldLose(): boolean {
     this.store();
     return !this.over && !this.kept && (this.dirty || this.sending);
+  }
+
+  private requireSave(error = new Error("Your words are still here to copy. Save to share them again.")): void {
+    this.needsSave = true;
+    this.failed = error;
+    if (!this.closed) this.o.paper.setReadOnly(true);
+  }
+
+  /** Only an explicit Save may resume a refused edit. */
+  saveRefused(): Promise<void> {
+    return this.inTurn(async () => {
+      if (!this.needsSave || !this.dirty || this.over) return;
+      try {
+        await this.hold.checkAccess();
+      } catch (e) {
+        this.failed = e;
+        this.render();
+        return;
+      }
+      this.needsSave = false;
+      this.failed = undefined;
+      this.o.paper.setReadOnly(false);
+      await this.once(true);
+    });
   }
 
   /** Saves now what is not saved. */
@@ -234,8 +270,21 @@ export class NoteSession {
   store(): void {
     clearTimeout(this.storeTimer);
     if (this.over || this.handedOver || !(this.dirty || this.sending)) return;
+    // Without locks the outbox of another tab can close the very text this page is about to replace.
+    if (this.hold.owner && !this.needsSave && this.stored && !tabLocks()) {
+      const now = unsentNote<KeptNote>(this.o.scope, this.editor);
+      if (now?.entry.kept.closed && now.stored !== this.stored) {
+        this.stored = now.stored;
+        this.requireSave();
+        this.render();
+      }
+    }
     const text = this.current();
-    const kept: KeptNote = { text, state: this.hold.snapshot(text), ...(this.failed instanceof NoteClosed && { closed: true }) };
+    const kept: KeptNote = {
+      text,
+      state: this.hold.snapshot(text),
+      ...((this.needsSave || (this.sending && this.hold.owner)) && { closed: true }),
+    };
     const { owner } = this.start;
     const { scope } = this.o;
     const entry = { scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) };
@@ -267,7 +316,8 @@ export class NoteSession {
   /** The page is gone. What is not saved stays in the browser, and is sent when the note or the app opens again. */
   close(): void {
     this.store();
-    this.handedOver = !tabLocks() && (this.dirty || this.sending) && this.kept;
+    // A member save still has to record its outcome, even when leaving before the server answers.
+    this.handedOver = !this.hold.owner && !tabLocks() && (this.dirty || this.sending) && this.kept;
     this.closed = true;
     for (const t of [this.saveTimer, this.storeTimer, this.retryTimer]) clearTimeout(t);
     void this.chain.finally(() => {
@@ -296,12 +346,23 @@ export class NoteSession {
   private async once(save: boolean): Promise<void> {
     if (!save) this.news = false;
     // News waits for what is being typed: the save of it meets the change, and half a sentence isn't sent early.
-    if (this.hold.old || this.over || this.failed instanceof NoteClosed || save !== this.dirty) return;
+    if (this.needsSave || this.failed instanceof NoteClosed || this.hold.old || this.over || save !== this.dirty) return;
     const mine = this.current();
     const wasDirty = this.dirty;
     // Kept before it goes: only the server's answer says that it arrived.
     this.sending = wasDirty;
     this.store();
+    if (this.needsSave) {
+      this.sending = false;
+      return;
+    }
+    if (wasDirty && this.hold.owner && !this.kept) {
+      this.sending = false;
+      this.failed = new Error("No room in this browser to save the note.");
+      this.retrySoon();
+      this.render();
+      throw this.failed;
+    }
     this.dirty = false;
     this.busy++;
     this.render();
@@ -322,12 +383,15 @@ export class NoteSession {
         if (e.text) await this.takeIn(e.text);
         this.dirty = this.dirty || wasDirty;
       } else if (wasDirty) {
-        this.failed = e;
-        if (!(e instanceof NoteClosed)) this.retrySoon();
+        if (e instanceof NoteClosed) this.requireSave(e);
+        else {
+          this.failed = e;
+          this.retrySoon();
+        }
       } else if (isGone(e)) this.failed = this.hold.owner ? new NoteClosed(this.hold.owner) : new DeletedElsewhere();
       else this.retrySoon();
       // After a refusal the words are for copying, not for a later retry if access returns.
-      if (!this.closed && this.failed instanceof NoteClosed) this.o.paper.setReadOnly(true);
+      if (!wasDirty && !this.closed && this.failed instanceof NoteClosed) this.o.paper.setReadOnly(true);
       this.store();
       this.render();
       if (save) throw e;
@@ -404,6 +468,7 @@ export class NoteSession {
       files: this.files,
       error: this.failed,
       deleted: this.failed instanceof DeletedElsewhere,
+      needsSave: this.needsSave,
     });
   }
 }

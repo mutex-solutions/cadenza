@@ -12,19 +12,21 @@ import (
 const (
 	// MemberVersions is how many versions in a minute.
 	MemberVersions = 30
+	// MemberComments is a separate allowance per minute.
+	MemberComments = 30
 	// MemberBytes counts version text and files new to the owner per UTC day.
 	// Comment text never counts, whether written by a person or their agent.
 	MemberBytes = 100 << 20
 )
 
 // MemberUse is what an invited person added in some time.
-type MemberUse struct{ Bytes, Versions int64 }
+type MemberUse struct{ Bytes, Versions, Comments int64 }
 
 // MemberUses counts what invited people add.
 type MemberUses interface {
 	// AddMemberUse adds to what x's caller added to the owner's artifacts in
 	// this day and this minute, and returns both sums. It forgets the days and
-	// minutes before. The caller holds the person's lock (LockBoth).
+	// minutes before. Comments use their own minute counter, returned only when adding comments. The caller holds the person's lock (LockBoth).
 	AddMemberUse(ctx context.Context, x Reach, at time.Time, add MemberUse) (day, minute MemberUse, err error)
 	// AddFile is SaveFile, and says whether the record is new.
 	AddFile(ctx context.Context, f *files.Record) (added bool, err error)
@@ -46,7 +48,7 @@ func countUse(ctx context.Context, r Repo, x Reach, add MemberUse, now time.Time
 	if err != nil {
 		return err
 	}
-	if minute.Versions > MemberVersions {
+	if minute.Versions > MemberVersions || minute.Comments > MemberComments {
 		return kernel.RateLimited(now.Truncate(time.Minute).Add(time.Minute).Sub(now))
 	}
 	if day.Bytes > MemberBytes {

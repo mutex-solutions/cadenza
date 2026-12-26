@@ -5,16 +5,32 @@
     const path = location.pathname;
     if (path !== "/" && !path.startsWith("/a/")) return;
     const api = (window.cadenzaConfig?.apiUrl || "").trim().replace(/\/+$/, "");
-    const asks = ["version", "me"];
-    if (signedIn && path === "/" && !location.search) {
-      const by = localStorage.getItem("cadenza.groupBy");
-      asks.push(`library?${by === "author" || by === "none" ? "" : "sessions=true&"}limit=50`);
-    }
+    const list = signedIn && path === "/" && !location.search;
+    const by = list && localStorage.getItem("cadenza.groupBy");
     const answers = {};
-    for (const ask of asks) {
-      const url = `${api}/api/v1/${ask}`;
+    const ask = (name) => {
+      const url = `${api}/api/v1/${name}`;
       answers[url] = fetch(url, { headers: { Accept: "application/json" }, credentials: api ? "include" : "same-origin" });
       answers[url].catch(() => {});
+      return url;
+    };
+    const version = ask("version");
+    ask("me");
+    if (list) {
+      const sessions = by === "author" || by === "none" ? "" : "sessions=true&";
+      // Register the exact list before the app takes the version (see askLibrary).
+      answers[version] = answers[version].then(async (response) => {
+        if (response.ok) {
+          try {
+            const { features } = await response.clone().json();
+            ask(`library?${sessions}limit=50${features?.includes("share") ? "&originals=true" : ""}`);
+          } catch {
+            // Leave the original response and the list to the app.
+          }
+        }
+        return response;
+      });
+      answers[version].catch(() => {});
     }
     window.cadenzaEarly = { signedIn, cookies: document.cookie, at: performance.now(), answers };
   } catch {

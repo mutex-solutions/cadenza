@@ -58,6 +58,9 @@
     line-height: 1.25;
   }
 }
+.cz-col > .error {
+  margin-top: 0.5rem;
+}
 .cz-col h1:focus {
   outline: none;
 }
@@ -528,6 +531,20 @@ video.cz-inline-img {
   color: var(--muted);
   font-size: 0.8125rem;
 }
+.req .cz-more-acts {
+  gap: 0 1rem;
+  margin-top: 0.25rem;
+}
+.req .cz-more-acts button {
+  min-height: max(44px, 2.75rem);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 48rem) {
+  .req .cz-more-acts button {
+    flex-basis: 100%;
+  }
+}
 .cz-more-acts button {
   border: 0;
   background: none;
@@ -618,7 +635,7 @@ video.cz-inline-img {
   font-size: 0.875rem;
 }
 
-/* Who can read this, Share, uploads. */
+/* Agent access, Share, uploads. */
 .cz-grants .cz-cells {
   margin: 0;
   padding: 0;
@@ -854,6 +871,7 @@ video.cz-inline-img {
   color: var(--muted);
 }
 .cz-gone b {
+  text-wrap: balance;
   color: var(--ink);
   font-size: 1.0625rem;
 }

@@ -5,7 +5,7 @@ import { invitationWords, looksLikeWarning, personLabel, sharedLine, timeAgo, us
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
-import { MONO, SANS, useTheme } from "../../theme";
+import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { SeenAs } from "../names/SeenAs";
@@ -81,11 +81,20 @@ export function ShareRequestCard(props: { item: SharedItem; sourceName?: string;
       ) : null}
       <SeenAs line={line} where="accept" busy={busy} />
       {error && !blocking ? <LiveText style={[styles.small, { color: colors.danger }]}>{error}</LiveText> : null}
-      <View style={styles.row}>
-        <Button title={S.sharing.decline} size="small" grow disabled={busy} onPress={() => refuse("decline")} />
-        <Button title={S.sharing.acceptOnce} kind="primary" size="small" grow disabled={busy} onPress={() => accept("once")} />
-      </View>
-      <Button title={S.sharing.acceptAlways} size="small" disabled={busy} onPress={() => accept("always")} />
+      {invited ? (
+        <>
+          <Button title={S.door.accept} kind="primary" size="small" disabled={busy} onPress={() => accept("once")} />
+          <Button title={S.door.decline} size="small" disabled={busy} onPress={() => refuse("decline")} />
+        </>
+      ) : (
+        <>
+          <View style={styles.row}>
+            <Button title={S.sharing.decline} size="small" grow disabled={busy} onPress={() => refuse("decline")} />
+            <Button title={S.sharing.acceptOnce} kind="primary" size="small" grow disabled={busy} onPress={() => accept("once")} />
+          </View>
+          <Button title={S.sharing.acceptAlways} size="small" disabled={busy} onPress={() => accept("always")} />
+        </>
+      )}
       <Pressable
         accessibilityRole="button"
         // A block of a copy's sender has an Undo; this one closes what they opened to you, so it is said first.
@@ -123,7 +132,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     gap: 10,
   },
-  q: { fontFamily: SANS, fontSize: 19, lineHeight: 27, fontWeight: "500" },
+  q: { fontFamily: MONO, fontSize: 19, lineHeight: 27, fontWeight: "500" },
   small: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   link: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },

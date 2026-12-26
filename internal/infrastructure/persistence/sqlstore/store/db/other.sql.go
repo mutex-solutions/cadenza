@@ -339,18 +339,32 @@ func (q *Queries) DisableSignInDevice(ctx context.Context, arg DisableSignInDevi
 	return err
 }
 
-const dropHeldNotifications = `-- name: DropHeldNotifications :exec
-DELETE FROM notifications WHERE owner_id = ?1 AND thread_id = ?2 AND status = 'held'
+const dropClosedClaimed = `-- name: DropClosedClaimed :execrows
+DELETE FROM notifications
+WHERE notifications.owner_id = ?1 AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
+  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
+  AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
+  AND NOT EXISTS (
+    SELECT 1 FROM share_people p
+    JOIN threads t ON t.id = p.artifact_id AND t.owner_id = p.owner_id
+    JOIN accounts o ON o.id = p.owner_id AND o.suspended_at IS NULL
+    JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
+    WHERE p.artifact_id = notifications.thread_id AND p.person_id = notifications.owner_id
+      AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+      AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
+      AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
+      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))
 `
 
-type DropHeldNotificationsParams struct {
-	OwnerID  string
-	ThreadID string
-}
-
-func (q *Queries) DropHeldNotifications(ctx context.Context, arg DropHeldNotificationsParams) error {
-	_, err := q.db.ExecContext(ctx, dropHeldNotifications, arg.OwnerID, arg.ThreadID)
-	return err
+// Check the fixed batch after claiming, so nothing new can join unchecked.
+// Keep non-artifact messages and the recipient's own work (even if deleted).
+// For other people's work require current access, exactly as in ReachShared.
+func (q *Queries) DropClosedClaimed(ctx context.Context, ownerID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dropClosedClaimed, ownerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const enableDevice = `-- name: EnableDevice :exec
@@ -604,15 +618,17 @@ func (q *Queries) LastFailedNotificationForDevice(ctx context.Context, arg LastF
 const lastNotificationForThread = `-- name: LastNotificationForThread :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
 WHERE owner_id = ?1 AND thread_id = ?2 AND status = 'sent'
+  AND (kind = ?3 OR ?3 = '')
 `
 
 type LastNotificationForThreadParams struct {
 	OwnerID  string
 	ThreadID string
+	Kind     string
 }
 
 func (q *Queries) LastNotificationForThread(ctx context.Context, arg LastNotificationForThreadParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, lastNotificationForThread, arg.OwnerID, arg.ThreadID)
+	row := q.db.QueryRowContext(ctx, lastNotificationForThread, arg.OwnerID, arg.ThreadID, arg.Kind)
 	var last_at int64
 	err := row.Scan(&last_at)
 	return last_at, err
@@ -761,37 +777,6 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listHeldOfOthers = `-- name: ListHeldOfOthers :many
-SELECT DISTINCT n.thread_id FROM notifications n
-WHERE n.owner_id = ?1 AND n.status = 'held' AND n.thread_id <> ''
-  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = n.thread_id AND t.owner_id = n.owner_id)
-  AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = n.thread_id AND d.owner_id = n.owner_id)
-`
-
-// The artifacts of other people the person's held notifications are about.
-func (q *Queries) ListHeldOfOthers(ctx context.Context, ownerID string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listHeldOfOthers, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var thread_id string
-		if err := rows.Scan(&thread_id); err != nil {
-			return nil, err
-		}
-		items = append(items, thread_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

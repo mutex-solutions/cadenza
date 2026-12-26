@@ -143,6 +143,36 @@ describe("the tab Share", () => {
     await waitFor(() => expect(s.calls("share-give")).toHaveLength(1));
   });
 
+  it("keeps the personal link on Share and says which link was copied", async () => {
+    const first = held<unknown>();
+    await open({ ...world, over: { "share-link-create": () => first.promise } });
+    await fireEvent.press(await screen.findByTestId("share-copy-link"));
+    await tab("Send a copy");
+    expect(screen.queryByTestId("share-copy-private")).toBeNull();
+    await tab("Share");
+    await press("share-copy-private");
+    expect(await screen.findByText("Personal link copied")).toBeTruthy();
+    await tab("Publish");
+    expect(screen.queryByText("Personal link copied")).toBeNull();
+    expect(Clipboard.setStringAsync).toHaveBeenCalledTimes(1);
+    await act(async () => first.resolve({ ...LINK, address: "https://cadenza.test/l/older" }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the newer copied link when a closed sheet gets its answer late", async () => {
+    const first = held<unknown>();
+    const old = await open({ ...world, over: { "share-link-create": () => first.promise } });
+    await fireEvent.press(await screen.findByTestId("share-copy-link"));
+    expect(old.calls("share-link-create")).toHaveLength(1);
+    await screen.unmount();
+
+    await open(world);
+    await fireEvent.press(await screen.findByTestId("share-copy-link"));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith("https://cadenza.test/l/made");
+    await act(async () => first.resolve({ ...LINK, address: "https://cadenza.test/l/older" }));
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("https://cadenza.test/l/made");
+  });
+
   describe("only for one person", () => {
     const one = async (w: Parameters<typeof open>[0] = world) => {
       const s = await open(w);
@@ -288,8 +318,13 @@ describe("the tab Share", () => {
     const lost = () => {
       throw new ApiError("offline", "No connection", 0);
     };
-    await open({ ...world, over: { sharing: lost } });
+    let offline = true;
+    await open({ ...world, over: { sharing: () => (offline ? lost() : SHARING) } });
     expect(await screen.findByTestId("share-load-error")).toBeTruthy();
     expect(screen.queryByTestId("share-give")).toBeNull();
+    offline = false;
+    await fireEvent.press(screen.getByText("Try again"));
+    expect(await screen.findByTestId("share-give")).toBeTruthy();
+    expect(screen.queryByTestId("share-load-error")).toBeNull();
   });
 });

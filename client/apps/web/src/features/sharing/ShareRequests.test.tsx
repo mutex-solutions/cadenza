@@ -23,7 +23,7 @@ describe("ShareRequests", () => {
     });
     renderWith(<ShareRequests />, services);
     expect(await screen.findByRole("heading", { name: "Share requests" })).toBeTruthy();
-    expect(screen.getByText(/Mai wants to share a post/)).toBeTruthy();
+    expect(screen.getByText(/Mai wants to share an artifact/)).toBeTruthy();
     expect(screen.queryByText(/Plan/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Share requests" })).toBeNull());
@@ -31,7 +31,7 @@ describe("ShareRequests", () => {
     expect(toast?.text).toBe("Declined. Mai isn't told");
     toast?.undo?.();
     await waitFor(() => expect(f.of("POST", "/api/v1/shared/c1/undo")).toHaveLength(1));
-    expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
+    expect(await screen.findByText(/Mai wants to share an artifact/)).toBeTruthy();
   });
 
   it("asks for invitations to artifacts, and offers Undo only for declining one", async () => {
@@ -77,7 +77,7 @@ describe("ShareRequests", () => {
       "GET /api/v1/shared": () => ({ body: { items: [shared()] } }),
     });
     renderWith(<ShareRequests />, services);
-    expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
+    expect(await screen.findByText(/Mai wants to share an artifact/)).toBeTruthy();
     expect(f.of("GET", "/api/v1/shared")[0]?.url).not.toContain("pages");
   });
 
@@ -100,7 +100,7 @@ describe("ShareRequests", () => {
     expect(await screen.findByText("Shared down.")).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
+    expect(await screen.findByText(/Mai wants to share an artifact/)).toBeTruthy();
     expect(screen.queryByText("Shared down.")).toBeNull();
   });
 });

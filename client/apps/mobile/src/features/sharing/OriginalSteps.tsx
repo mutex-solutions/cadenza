@@ -63,7 +63,7 @@ export function OriginalSteps(props: {
         </>
       );
     case "who":
-      return <WhoCanSee {...props} agents={row ? accessLabel(row) : ""} />;
+      return <WhoCanSee {...props} agents={row ? accessLabel(row, "agents") : ""} />;
     case "links":
     case "new-link":
       if (step.at === "links" || closed) return <ShareLinksList closed={closed} sharing={sharing} onStep={onStep} onChanged={onChanged} />;

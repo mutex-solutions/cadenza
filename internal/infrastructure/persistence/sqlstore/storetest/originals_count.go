@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // The owner's row counts who can open the artifact now: not who is only
@@ -45,4 +46,32 @@ func testOriginalSharedWith(t *testing.T, s Store) {
 	first.State = librarydomain.ShareLeft
 	must(t, st.SaveSharePerson(ctx, first))
 	wants("one left", 1)
+}
+
+func testOriginalRowKeys(t *testing.T, s Store) {
+	const stranger = kernel.OwnerID("o_2")
+	mine := newContent(t, s, owner, "Mine")
+	theirs := newContent(t, s, stranger, "Theirs")
+	mine.version("lighthouse", `{}`)
+	theirs.version("lighthouse", `{}`)
+
+	// The two ids and the two owners are present, but their pairing matters.
+	for _, swap := range []bool{false, true} {
+		own, invited := mine.th.ID, theirs.th.ID
+		if swap {
+			own, invited = invited, own
+		}
+		key := library.OriginalKey{Owner: stranger, ID: invited}
+		found, err := s.Library().LibraryFound(ctx, owner, []string{own}, []string{"lighthouse"}, key)
+		must(t, err)
+		facts, err := s.Library().LibraryRowFacts(ctx, owner, []string{own}, t0, key)
+		must(t, err)
+		if swap {
+			if len(found) != 0 || facts[own].Template != "" || facts[invited].Template != "" {
+				t.Error("read rows with mismatched owners")
+			}
+		} else if len(found) != 2 || facts[own].Template != "notes" || facts[invited].Template != "notes" || facts[invited].Level != 0 {
+			t.Errorf("mixed page: matches %v, facts %+v", found, facts)
+		}
+	}
 }

@@ -25,14 +25,17 @@ describe("SignInSection", () => {
   it("lists passkeys, and leaves signed-in devices to Clients", async () => {
     const { call } = await show({
       passkeys: {
+        old_recovery_codes: true,
         passkeys: [
           { id: "k1", name: "Personal key", synced: true, created_at: NOW },
-          { id: "k2", name: "USB key", synced: false, created_at: NOW },
+          { id: "k2", name: "USB key", legacy: true, synced: false, created_at: NOW },
         ],
       },
     });
     expect(await screen.findByText("Personal key")).toBeTruthy();
     expect(screen.getByText("USB key")).toBeTruthy();
+    expect(screen.getByText(/May work without a PIN/)).toBeTruthy();
+    expect(screen.getByText(/Make new recovery codes/)).toBeTruthy();
     expect(screen.queryByText("Signed-in devices")).toBeNull();
     expect(call).not.toHaveBeenCalledWith("signin-devices");
     expect(screenReaderProblems()).toEqual([]);

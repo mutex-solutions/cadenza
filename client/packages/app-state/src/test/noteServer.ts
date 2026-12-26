@@ -22,6 +22,7 @@ interface SaveBody {
 }
 
 interface NoteSaveBody {
+  save_id?: string;
   base_version: number;
   body: string;
   files?: FileRef[];
@@ -41,6 +42,7 @@ interface DraftRow {
 }
 
 interface Version {
+  save_id?: string;
   title: string;
   body: string;
   files: FileRef[];
@@ -182,7 +184,9 @@ class NoteServer {
       return refuse(409, "conflict", id, { reason: "stale", message: "The note was changed meanwhile" });
     if (!same && this.state.ownerWrites)
       return refuse(409, "conflict", id, { reason: "writing", message: "Long is writing in this canvas now" });
-    if (!same) note.versions.push({ title: last?.title ?? "", body: b.body, files, by: { kind: "person" }, author: YOU });
+    if (!same) {
+      note.versions.push({ title: last?.title ?? "", body: b.body, files, save_id: b.save_id, by: { kind: "person" }, author: YOU });
+    }
     return { status: 201, body: { artifact_id: id, post_id: `p_${note.versions.length}`, version: note.versions.length } };
   }
 
@@ -202,6 +206,7 @@ class NoteServer {
           attachments: v.files.map((file) => ({ file })),
           created_at: i + 1,
           made_by: v.by,
+          save_id: v.save_id,
           ...(v.author && { author: v.author }),
         })),
         questions: [],
@@ -312,8 +317,14 @@ class NoteServer {
 
   /** The saves that arrived, as sent. */
   readonly saves = () => this.calls.filter((c) => c.method === "POST" && c.path === "/api/v1/drafts").map((c) => c.body as SaveBody);
-  /** The saves of somebody else's note that arrived. */
-  readonly memberSaves = () => this.calls.filter((c) => c.method === "POST" && c.path.endsWith("/note")).map((c) => c.body as NoteSaveBody);
+  /** The version and text sent, without the random receipt. */
+  readonly memberSaves = () =>
+    this.calls
+      .filter((c) => c.method === "POST" && c.path.endsWith("/note"))
+      .map((c) => {
+        const { save_id: _, ...text } = c.body as NoteSaveBody;
+        return text;
+      });
   /** Somebody else adds a version; without an author it is the owner. */
   personPost(id: string, body: string, author?: Author): void {
     const note = this.notes.get(id);

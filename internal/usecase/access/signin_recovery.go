@@ -10,23 +10,23 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Recovery codes: ten, each 50 random bits written as two groups of
-// five letters and digits, each working once.
+// Ten single-use codes, each 128 bits in unpadded base32.
 const (
 	recoveryCodes     = 10
-	recoveryCodeBytes = 7 // 56 bits, cut to 10 base32 characters
+	recoveryCodeBytes = 16
+	recoveryDigits    = 26
 )
 
 var recoveryEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// newRecoveryCode returns a code like "k3vq7-m2zxa".
+// Group the digits so a person can copy a few at a time.
 func newRecoveryCode() string {
 	b := make([]byte, recoveryCodeBytes)
 	if _, err := rand.Read(b); err != nil {
 		panic("access: crypto/rand failed: " + err.Error())
 	}
-	s := strings.ToLower(recoveryEncoding.EncodeToString(b))[:10]
-	return s[:5] + "-" + s[5:]
+	s := strings.ToLower(recoveryEncoding.EncodeToString(b))
+	return strings.Join([]string{s[:5], s[5:10], s[10:15], s[15:20], s[20:]}, "-")
 }
 
 // normalizeRecoveryCode accepts a code typed with spaces, dashes or capitals.
@@ -49,7 +49,7 @@ func (s *Signin) replaceCodes(ctx context.Context, r Repo, account kernel.OwnerI
 	hashes := make([]string, recoveryCodes)
 	for i := range codes {
 		codes[i] = newRecoveryCode()
-		hashes[i] = kernel.HashSecret(normalizeRecoveryCode(codes[i]))
+		hashes[i] = recoveryHash(normalizeRecoveryCode(codes[i]))
 	}
 	return codes, r.ReplaceRecoveryCodes(ctx, account, hashes, s.d.Clock.Now())
 }
@@ -72,11 +72,11 @@ func (s *Signin) NewRecoveryCodes(ctx context.Context, account kernel.OwnerID) (
 // works even with SSO only, for the owner.
 func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Grant, error) {
 	n := normalizeRecoveryCode(code)
-	if len(n) != 10 {
+	if len(n) != 10 && len(n) != recoveryDigits {
 		return Grant{}, errWrongCode()
 	}
 	g, err := s.openWith(ctx, c, MethodRecovery, func(r Repo) (*Account, error) {
-		account, err := r.UseRecoveryCode(ctx, kernel.HashSecret(n), s.d.Clock.Now())
+		account, err := r.UseRecoveryCode(ctx, recoveryHash(n), s.d.Clock.Now())
 		if err != nil {
 			return nil, err
 		}
@@ -98,4 +98,13 @@ func (s *Signin) RecoverySignin(ctx context.Context, c Client, code string) (Gra
 
 func errWrongCode() error {
 	return kernel.Unauthorized("that code doesn't work").WithFix("check the code; each recovery code works once")
+}
+
+// The version lets Settings distinguish unused short codes without storing their text.
+func recoveryHash(n string) string {
+	hash := kernel.HashSecret(n)
+	if len(n) == recoveryDigits {
+		return "v2:" + hash
+	}
+	return hash
 }

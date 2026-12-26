@@ -1,4 +1,4 @@
-import { fileLink, ownWork, type Source } from "@cadenza/app-state";
+import { fileLink, ownWork, type RecentStore, type Source } from "@cadenza/app-state";
 import { createClient, SyncEngine, withTimeLimit, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
@@ -38,6 +38,7 @@ export interface SourceConn {
 }
 
 export interface ConnectDeps {
+  recent?: RecentStore;
   token: (id: string) => SourceToken | null;
   saveToken: (id: string, t: SourceToken) => Promise<void>;
   /** A 401: the source shows as signed out. */
@@ -75,6 +76,10 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   const sync = new SyncEngine({
     client,
     storage: diskKV(disk),
+    onGone: (id, previous) => {
+      files.forget(id, previous?.posts.flatMap((p) => p.attachments) ?? []);
+      d.recent?.gone(source.id, id);
+    },
     eventSource: null,
     pollMs: POLL_MS,
     onEvent: (e) => d.onChange(source.id, e.kind, e, own(e)),

@@ -101,7 +101,9 @@ export function createServices(o: ServiceOptions = {}): Services {
       () => undefined,
     );
   };
+  const recent = browserRecent();
   const sync = new SyncEngine({
+    onGone: (id) => recent.gone("", id),
     client,
     storage,
     onClear: kept.forget,
@@ -131,11 +133,11 @@ export function createServices(o: ServiceOptions = {}): Services {
     origin: o.origin ?? location.origin,
     pollMs: o.pollMs,
     onEvent: arrived,
+    recent,
     onNeedsYou: (name, n) => notifyNeedsYou(toaster, name, n),
   });
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
   sources.subscribe(() => followSources(sources));
-  const recent = browserRecent();
   const uploadTo: Services["uploadTo"] = async (to, files, how) => {
     if (!files.length) return [];
     const { sendFiles } = await untilLoaded(sendingFiles);

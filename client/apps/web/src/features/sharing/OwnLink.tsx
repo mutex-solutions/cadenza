@@ -1,4 +1,4 @@
-/** The artifact's own address, for its owner: a quiet last row of Send a copy. */
+/** The artifact's own address, for its owner: available even when Share cannot load. */
 import { ownLink, type ShareSource } from "@cadenza/app-state";
 import { Cell } from "./Cell.tsx";
 import { CopyAddress } from "./CopyAddress.tsx";

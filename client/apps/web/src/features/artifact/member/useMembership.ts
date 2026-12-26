@@ -9,7 +9,7 @@ export interface Member extends Membership {
   people?: ArtifactSharing["people"];
 }
 
-type Asked = { member?: Member; count?: number; answering?: string } | undefined;
+type Asked = { member?: Member; count?: number; answering?: string; links?: number } | undefined;
 
 /** Gives the id a file has to be asked for with: that of somebody else's artifact, nothing for your own. */
 export const FilesOf = createContext<(() => Promise<string | undefined>) | undefined>(undefined);
@@ -27,6 +27,8 @@ interface Whose {
   member?: Member;
   /** How many can open it, its owner too; undefined until the server said. */
   count?: number;
+  /** How many of its share links still let people in. */
+  links?: number;
   answering: string;
   /** Nobody said yet whose it is: it is called neither yours nor somebody else's. */
   pending: boolean;
@@ -80,6 +82,7 @@ export function useMembership(id: string, listed: LibraryItem | undefined, machi
   return {
     member,
     count: asked?.count,
+    links: asked?.links,
     answering: asked?.answering ?? "",
     pending,
     unsure: pending && (!!error || !!shares),

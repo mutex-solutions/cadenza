@@ -22,6 +22,7 @@ func originalTests() map[string]func(*testing.T, Store) {
 		"OriginalAgent":          testOriginalAgent,
 		"OriginalReach":          testOriginalReach,
 		"OriginalOneOwner":       testOriginalOneOwner,
+		"OriginalRowKeys":        testOriginalRowKeys,
 		"OriginalSharedWith":     testOriginalSharedWith,
 		"OriginalMarks":          testOriginalMarks,
 		"OriginalEvents":         testOriginalEvents,
@@ -34,11 +35,14 @@ func originalTests() map[string]func(*testing.T, Store) {
 		"OriginalInvite":         testOriginalInvite,
 		"OriginalLeastRole":      testOriginalLeastRole,
 		"OriginalClosed":         testOriginalClosed,
+		"OriginalTraceOpens":     testOriginalTraceOpens,
 		"OriginalTraceWords":     testOriginalTraceWords,
 		"OriginalTraceUndone":    testOriginalTraceUndone,
 		"OriginalOthersCanEdit":  testOthersCanEdit,
 		"OriginalPauseSync":      testPauseSync,
 		"OriginalFirstShare":     testFirstShareReads,
+
+		"OriginalTakedownRequests": testOriginalTakedownRequests,
 	}
 }
 
@@ -83,6 +87,7 @@ func testOriginalReach(t *testing.T, s Store) {
 		}
 		listsName(t, s, when, guest, id, in)
 		toldIf(t, s, when, id, in)
+		summaryReach(t, s, when, id, in)
 	}
 	wants("nobody let them in", "")
 	p := opened(owner, id, guest)
@@ -441,5 +446,19 @@ func testOriginalRequests(t *testing.T, s Store) {
 	}
 	if _, err := s.Permission().OpenRequest(ctx, owner, pv1.SessionID, id); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func testOriginalTraceOpens(t *testing.T, s Store) {
+	id := newAgentWork(t, s, "Plan", false).thread
+	before := len(traceOf(t, s, id))
+	for _, session := range []string{"s_first", "s_second"} {
+		for _, version := range []int{1, 1, 2, 2} {
+			line := library.TraceLine{Owner: owner, ArtifactID: id, By: librarydomain.ByAgent(session, guest), Action: librarydomain.TraceOpened, Version: version, At: t0}
+			must(t, library.WriteTrace(ctx, s.Library(), line))
+		}
+	}
+	if n := len(traceOf(t, s, id)) - before; n != 4 {
+		t.Fatalf("got %d opens for two sessions and two versions", n)
 	}
 }

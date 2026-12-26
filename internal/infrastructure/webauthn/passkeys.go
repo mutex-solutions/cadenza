@@ -53,7 +53,7 @@ func New(cfg Config) (*Passkeys, error) {
 }
 
 // BeginRegistration returns options for navigator.credentials.create: a
-// discoverable passkey, user verification preferred, no attestation, and the
+// discoverable passkey, user verification required, no attestation, and the
 // account's existing passkeys excluded so one device isn't registered twice.
 func (p *Passkeys) BeginRegistration(u access.PasskeyUser) (json.RawMessage, []byte, error) {
 	params := make([]protocol.CredentialParameter, len(algorithms))
@@ -62,7 +62,7 @@ func (p *Passkeys) BeginRegistration(u access.PasskeyUser) (json.RawMessage, []b
 	}
 	user := newUser(u)
 	creation, session, err := p.w.BeginRegistration(user,
-		gowebauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{UserVerification: protocol.VerificationPreferred}),
+		gowebauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired}),
 		gowebauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired),
 		gowebauthn.WithConveyancePreference(protocol.PreferNoAttestation),
 		gowebauthn.WithCredentialParameters(params),
@@ -84,12 +84,14 @@ func (p *Passkeys) FinishRegistration(u access.PasskeyUser, state, response []by
 	if err != nil {
 		return nil, refused(err, "the passkey answer is not readable")
 	}
+	session.UserVerification = protocol.VerificationRequired
 	cred, err := p.w.CreateCredential(newUser(u), *session, parsed)
 	if err != nil {
 		return nil, refused(err, "the new passkey could not be verified")
 	}
 	pk := toPasskey(cred)
 	pk.Account = u.Account
+	pk.RequireVerification = true
 	return pk, nil
 }
 

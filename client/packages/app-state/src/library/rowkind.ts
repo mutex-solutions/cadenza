@@ -109,7 +109,7 @@ export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
 }
 
 /** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either, "Agents on vm0 + 2 more". */
-export function accessLabel(it: RowItem): string {
+export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): string {
   const a = it.access;
   if (!a) return "";
   const extra = a.grants ? ` + ${a.grants} more` : "";
@@ -117,7 +117,7 @@ export function accessLabel(it: RowItem): string {
   if (a.mode === "level") return `The level${extra}`;
   if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;
-  if (!a.grants || !a.first_grant) return it.shared_with ? "" : "Only you";
+  if (!a.grants || !a.first_grant) return context === "row" && it.shared_with ? "" : "Only you";
   const first = a.first_grant.charAt(0).toUpperCase() + a.first_grant.slice(1);
   return a.grants > 1 ? `${first} + ${a.grants - 1} more` : first;
 }

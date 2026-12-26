@@ -128,7 +128,7 @@ describe("somebody else's artifact while the server doesn't answer", () => {
     expect(screen.queryByTestId("member-line")).toBeNull();
     broken = false;
     await act(async () => again?.());
-    expect(screen.getByTestId("member-line")).toHaveTextContent("Long's · you can view");
+    expect(screen.getByTestId("member-line")).toHaveAccessibleName("Long's, you can view");
   });
 
   it("keeps what you may do when a later ask fails", async () => {
@@ -136,7 +136,7 @@ describe("somebody else's artifact while the server doesn't answer", () => {
     const s = await show({ listed: false, answers: { sharing: () => (ok ? sharing("view") : down()) } });
     ok = false;
     await s.tell(undefined as never);
-    expect(screen.getByTestId("member-line")).toHaveTextContent("Long's · you can view");
+    expect(screen.getByTestId("member-line")).toHaveAccessibleName("Long's, you can view");
     expect(await menu()).toEqual(["Who can see it", "Star", "Leave"]);
   });
 });
@@ -158,11 +158,21 @@ describe("who can see it", () => {
   });
 
   it("says why when the server doesn't tell", async () => {
-    await show({ answers: { sharing: () => Promise.reject(new ApiError("internal", "Broken", 503)) } });
+    let down = true;
+    await show({
+      answers: {
+        sharing: () =>
+          down ? Promise.reject(new ApiError("internal", "Broken", 503)) : sharing("view", [{ person: thu, role: "view", state: "in" }]),
+      },
+    });
     await fireEvent.press(screen.getByTestId("member-line"));
     await act(async () => undefined);
     expect(screen.getByText("Owner")).toBeTruthy();
-    expect(screen.getByText(/Broken/)).toBeTruthy();
+    expect(screen.getByText(/Broken/)).toHaveStyle({ paddingHorizontal: 16 });
+    down = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("@thu")).toBeTruthy();
+    expect(screen.queryByText(/Broken/)).toBeNull();
   });
 });
 

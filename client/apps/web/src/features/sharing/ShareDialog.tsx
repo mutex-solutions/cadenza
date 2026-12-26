@@ -4,7 +4,6 @@ import { watchShareCopies, type ShareCopies, type ShareCopiesWatch, type ShareSo
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Dialog, ErrorText } from "@cadenza/ui-web";
-import { shareTabPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { useSharing } from "./original/useSharing.ts";
 import { WhoView } from "./original/WhoView.tsx";
@@ -62,7 +61,7 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
   return (
     <Dialog
       className={`share-dlg share-sheet${old ? "" : " share-first has-share share-wait"}`}
-      title={old ? `Share “${title}”` : title}
+      title={what.showPeople ? S.shareOriginal.who : old ? `Share “${title}”` : title}
       onClose={onClose}
     >
       {old ? (
@@ -72,7 +71,7 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
           {!error && <p className="cz-hint">Loading…</p>}
           <ErrorText error={error} />
           {/* It needs none of the answers. */}
-          {(!!error || shareTabPref.get() === "copy") && <OwnLink link={link} here={here} />}
+          {!!error && !what.showPeople && <OwnLink link={link} here={here} />}
         </>
       )}
       {old && <ErrorText error={error} />}

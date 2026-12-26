@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 func TestSharedWrites(t *testing.T) {
@@ -15,6 +17,7 @@ func TestSharedWrites(t *testing.T) {
 		{"note", []string{"note-save", openID, "2", "new"}, `{"base_version":2,"body":"new"}`},
 	} {
 		f := newFakeAPI(t)
+		f.answer("GET /api/v1/version", spec.Version{Features: []string{spec.FeatureMemberAgents}})
 		route := "POST /api/v1/shared-artifacts/" + openID + "/" + tc.path
 		f.answer(route, map[string]any{"version": 3, "reply": "r_1"})
 		if r := f.run("", tc.args...); r.code != 0 {

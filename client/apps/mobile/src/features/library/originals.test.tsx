@@ -176,7 +176,12 @@ describe("an invitation to an artifact itself", () => {
 
   it("has no Undo after Accept: Leave is the way out", async () => {
     const s = await invited();
-    await fireEvent.press(screen.getByRole("button", { name: "Accept this time" }));
+    const answers = screen
+      .getAllByRole("button")
+      .map((b) => b.props.accessibilityLabel)
+      .filter((name) => name === "Accept" || name === "Decline");
+    expect(answers).toEqual(["Accept", "Decline"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(s.toast).toHaveBeenCalledWith(expect.any(String), undefined));
     expect(s.call).toHaveBeenCalledWith("shared-decide", { params: { id: "t9" }, body: expect.objectContaining({ decision: "once" }) });
     expect(s.library.returned).toHaveBeenCalledWith("home", "t9");

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HOSTED_URL } from "@cadenza/app-state";
+import { HOSTED_URL, RecentStore, artifactOpened } from "@cadenza/app-state";
 import { fakeDisk } from "../test/disk";
 import { connect, type ConnectDeps } from "./connections";
 
@@ -48,6 +48,39 @@ describe("connect", () => {
 });
 
 describe("an artifact others write in", () => {
+  it("forgets the missing artifact on this phone", async () => {
+    const recent = new RecentStore({ shelf: { read: () => null, write: () => undefined } });
+    await recent.load();
+    const source = { id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 };
+    recent.opened(artifactOpened({ source: source.id, origin: source.url, where: source.name, id: "t1", title: "Plan" }));
+    vi.stubGlobal("fetch", async () => Response.json({ error: { kind: "not_found", message: "Gone" } }, { status: 404 }));
+    const conn = connect(source, { ...deps(), recent });
+    await expect(conn.sync.openThread("t1")).rejects.toThrow("Gone");
+    expect(recent.getState().entries).toHaveLength(0);
+  });
+
+  it("drops kept files and previews after an artifact is not found, even after restart", async () => {
+    const a = "a".repeat(64),
+      b = "b".repeat(64),
+      c = "c".repeat(64);
+    const disk = fakeDisk({ [`f-${c}`]: "unrelated" });
+    const source = { id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 };
+    const open = () => connect(source, { ...deps(), disk: () => disk });
+    const hints = { [a]: { of: "t1", type: "image/png", size: 3, preview: b }, [b]: { of: "t1", type: "image/webp", size: 3 } };
+    disk.remote["https://home.example.com/file"] = "abc";
+    vi.stubGlobal("fetch", async (url: string) =>
+      String(url).endsWith("/threads/t1")
+        ? Response.json({ error: { kind: "not_found", message: "Gone" } }, { status: 404 })
+        : Response.json({ url: "https://home.example.com/file", expires_at: 4000000000000 }),
+    );
+    await open().files.keep(hints);
+    expect(disk.files.size).toBe(3);
+    const conn = open();
+    await expect(conn.sync.refreshThread("t1")).rejects.toThrow("Gone");
+    await conn.files.notKept(hints);
+    expect([...disk.files.keys()]).toEqual([`f-${c}`]);
+  });
+
   it("opens: the app tells the server that it shows who wrote what", async () => {
     const headers: Record<string, string>[] = [];
     vi.stubGlobal(

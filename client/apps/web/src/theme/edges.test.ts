@@ -34,11 +34,11 @@ describe("controls", () => {
   });
 
   it.each([
-    ["in settings", controls, ".sw"],
-    ["in a post", artifact, ".cz-switch"],
-  ])("a switch %s can be seen, on and off", (_, css, selector) => {
+    ["in settings", controls, ".sw,\n.sw:focus-visible", ".sw::after"],
+    ["in a post", artifact, ".cz-switch", ".cz-switch::after"],
+  ])("a switch %s can be seen, on and off", (_, css, selector, knob) => {
     expect(rule(css, selector)).toMatch(/background: var\(--edge\)/);
-    expect(rule(css, `${selector}::after`)).toMatch(/background: var\(--onPencil\)/);
+    expect(rule(css, knob)).toMatch(/background: var\(--onPencil\)/);
   });
 
   it("says who asks in the accent for text", () => {

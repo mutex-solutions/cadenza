@@ -21,9 +21,9 @@ appId: solutions.mutex.cadenza
     id: "ask-card"
 - tapOn:
     id: "artifact-more"
-- assertVisible: "Who can read this"
+- assertVisible: "Agent access"
 - assertVisible: "Copy id for agents.*"
-- tapOn: "Who can read this"
+- tapOn: "Agent access"
 - extendedWaitUntil:
     visible:
       id: "access-sheet"

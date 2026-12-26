@@ -194,6 +194,10 @@ FROM replies r WHERE r.owner_id = ? AND r.id = ?`), librarydomain.FoundReply, st
 // artifact's row until the transaction ends, so SearchFill can't read the
 // artifact between this answer and the caller's own change.
 func isIndexed(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) (bool, error) {
+	// SearchFill cannot see a row this transaction just inserted.
+	if once, ok := x.(*DocsOnce); ok && once.fresh[threadID] {
+		return true, nil
+	}
 	if d == Postgres { // SQLite has one writer
 		if _, err := lockThread(ctx, x, d, owner, threadID); err != nil {
 			return false, err
@@ -203,9 +207,6 @@ func isIndexed(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, t
 }
 
 func marked(ctx context.Context, x Execer, d Dialect, threadID string) (bool, error) {
-	if once, ok := x.(*DocsOnce); ok && once.fresh[threadID] {
-		return true, nil
-	}
 	return hasRow(ctx, x, bind(d, `SELECT 1 FROM search_read WHERE thread_id = ?`), threadID)
 }
 
@@ -405,10 +406,10 @@ func (b *sqlBuilder) startIn(col string, pieces []string) string {
 	return strings.Join(conds, " AND ")
 }
 
-// LibraryFoundSQL reads, for the given artifacts of the owner, every place
+// LibraryFoundSQL reads, for the given owned and invited artifacts, every place
 // that matches at least one of the words, with a 0 or 1 per word after the
 // place's columns.
-func LibraryFoundSQL(d Dialect, owner string, ids, words []string) (string, []any) {
+func LibraryFoundSQL(d Dialect, owner string, ids, words []string, originals []library.OriginalKey) (string, []any) {
 	b := &sqlBuilder{d: d}
 	flags := make([]string, len(words))
 	names := make([]string, len(words))
@@ -416,9 +417,22 @@ func LibraryFoundSQL(d Dialect, owner string, ids, words []string) (string, []an
 		names[i] = "m" + strconv.Itoa(i)
 		flags[i] = boolean(b.partMatch(searchtext.Pieces(w))) + " AS " + names[i]
 	}
+	var filter string
+	if len(originals) == 0 {
+		filter = `p.owner_id = ` + b.arg(owner) + ` AND p.thread_id IN (` + b.list(ids) + `)`
+	} else {
+		pairs := make([]string, 0, len(ids)+len(originals))
+		for _, id := range ids {
+			pairs = append(pairs, "("+b.same(owner)+", "+b.arg(id)+")")
+		}
+		for _, key := range originals {
+			pairs = append(pairs, "("+b.same(string(key.Owner))+", "+b.arg(key.ID)+")")
+		}
+		filter = `(p.owner_id, p.thread_id) IN (VALUES ` + strings.Join(pairs, ", ") + `)`
+	}
 	query := `SELECT x.thread_id, x.kind, x.ref, x.page_id, x.page_title, x.pos, ` + strings.Join(prefixed("x.", names), ", ") + `
 FROM (SELECT p.thread_id, p.kind, p.ref, p.page_id, p.page_title, p.pos, p.key, ` + strings.Join(flags, ", ") + `
-  FROM search_parts p WHERE p.owner_id = ` + b.arg(owner) + ` AND p.thread_id IN (` + b.list(ids) + `)) x
+  FROM search_parts p WHERE ` + filter + `) x
 WHERE ` + strings.Join(prefixed("x.", names), " + ") + ` > 0
 ORDER BY x.thread_id, x.key`
 	return b.finish(query), b.args

@@ -1,11 +1,11 @@
 // Writing in somebody else's note, on the web and the phone. There is no draft: every save is a version under the
 // name of who wrote it, made from the version it says. So it goes after a longer pause and on leaving.
 import type { Client } from "@cadenza/app-transport";
-import type { Author } from "@cadenza/app-transport/api";
+import type { Author, ThreadView } from "@cadenza/app-transport/api";
 import { askServerHas } from "../serverFeatures.ts";
 import { whoIsIn } from "../sharing/originals.ts";
 import { nameOf } from "../sharing/theirRow.ts";
-import { isGone, type DraftText } from "./draftTexts.ts";
+import { isGone, latestOf, type DraftText } from "./draftTexts.ts";
 
 /** Whose note it is. */
 export type NoteOwner = Pick<Author, "handle" | "name">;
@@ -51,14 +51,34 @@ export async function checkNoteAccess(client: Client, id: string, owner: NoteOwn
 
 /** A denied save looks like a missing note even when reading is still allowed. */
 export async function refusedNote(client: Client, id: string, owner: NoteOwner): Promise<never> {
-  // Out of reach, nobody knows: that is no "no", and the save goes again.
-  await checkNoteAccess(client, id, owner);
+  // The save was already denied. This second call only tells us which explanation to show.
+  try {
+    await checkNoteAccess(client, id, owner);
+  } catch (e) {
+    if (e instanceof NoteClosed) throw e;
+  }
   throw new NoteClosed(owner);
 }
 
 /** Saves the text as the note's next version and gives its number. The note keeps its title, and files are all it has then. */
-export async function saveAsMember(client: Pick<Client, "call">, id: string, text: DraftText, version: number): Promise<number> {
+export async function saveAsMember(
+  client: Pick<Client, "call">,
+  id: string,
+  text: DraftText,
+  version: number,
+  saveId: string,
+): Promise<number> {
   const { body, files } = text;
-  const out = await client.call("note-save", { params: { id }, body: { base_version: version, body, files }, keepalive: true });
+  const out = await client.call("note-save", {
+    params: { id },
+    body: { base_version: version, body, files, save_id: saveId },
+    keepalive: true,
+  });
   return out.version;
+}
+
+/** Only one save can land on this base. Its receipt survives a lost answer and a later put-back. */
+export function arrivedSave(view: ThreadView, base: number, saveId: string): DraftText | undefined {
+  const post = view.posts.find((p) => p.seq === base + 1 && p.save_id === saveId);
+  return post && latestOf({ ...view, posts: [post] }).text;
 }

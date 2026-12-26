@@ -67,12 +67,12 @@ func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q l
 
 // LibraryFound reads the places a search matched inside the page's artifacts,
 // on the read pool.
-func (a libraryStore) LibraryFound(ctx context.Context, owner kernel.OwnerID, ids, words []string) (map[string][]library.FoundPart, error) {
+func (a libraryStore) LibraryFound(ctx context.Context, owner kernel.OwnerID, ids, words []string, originals ...library.OriginalKey) (map[string][]library.FoundPart, error) {
 	out := map[string][]library.FoundPart{}
-	if len(ids) == 0 || len(words) == 0 {
+	if len(ids)+len(originals) == 0 || len(words) == 0 {
 		return out, nil
 	}
-	query, args := sqlstore.LibraryFoundSQL(a.s.dialect, string(owner), ids, words)
+	query, args := sqlstore.LibraryFoundSQL(a.s.dialect, string(owner), ids, words, originals)
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "read where the search matched")

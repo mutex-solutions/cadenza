@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DELETE_TEXT, deleteArtifact, isOriginal, showDeleted, whenServerSays } from "@cadenza/app-state";
+import { DELETE_TEXT, deleteArtifact, deleteMessage, isOriginal, sharedOut, showDeleted, whenServerSays } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -28,6 +28,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
   const [title, setTitle] = useState("");
   const [withCopies, setWithCopies] = useState(false);
   const [canCopies, setCanCopies] = useState<boolean>();
+  const [shares, setShares] = useState<{ people: number; links: number }>({ people: 0, links: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -40,6 +41,15 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
     setCanCopies(undefined);
     return deleting && client ? whenServerSays(client, "delete-with-copies", setCanCopies) : undefined;
   }, [deleting, client]);
+  // What Delete warns about beyond copies: people and share links, where the server can share the artifact itself.
+  useEffect(() => {
+    setShares({ people: 0, links: 0 });
+    let live = true;
+    if (deleting && client && t) void sharedOut(client, t.item.id).then((out) => live && setShares(out));
+    return () => {
+      live = false;
+    };
+  }, [deleting, client, t]);
 
   /** Runs what a sheet does, then says so and closes; `done` brings the library up to date. */
   async function run<T>(f: () => Promise<T>, done: (out: T) => void) {
@@ -113,7 +123,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
       <ConfirmSheet
         visible={deleting}
         title={`Delete “${t?.item.title || "Untitled"}”?`}
-        message={canCopies === false ? DELETE_TEXT.messageOnly : DELETE_TEXT.message}
+        message={deleteMessage(canCopies, shares.people, shares.links)}
         confirmLabel="Delete"
         cancelLabel="Keep it"
         danger

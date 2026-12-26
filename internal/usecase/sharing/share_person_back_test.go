@@ -56,12 +56,16 @@ func TestARoleTheOwnerChoseHoldsAfterLeaving(t *testing.T) {
 func TestARoleTheOwnerChoseHoldsForAnEarlierEmail(t *testing.T) {
 	for _, in := range []bool{true, false} {
 		f := setupOn(t, testkit.New(t))
-		f.gives(t, "@bao", librarydomain.RoleEdit)
 		if in {
-			f.decides(t, f.bao, sharingdomain.ShareAcceptOnce)
+			f.come(t, f.bao, "@bao", librarydomain.RoleEdit)
+			f.Sharing.FinishMail()
 		}
 		f.gives(t, "bao@example.com", librarydomain.RoleEdit)
 		token := tokenIn(t, f.lastMail(t))
+		if !in {
+			// Ask by email first: the same pending role sends only one email.
+			f.gives(t, "@bao", librarydomain.RoleEdit)
+		}
 		f.sets(t, string(f.bao), sharing.PersonSet{Role: librarydomain.RoleView})
 		if !in {
 			wants(t, "Bao is asked", f.originals(t, f.bao), []string{"request view"})

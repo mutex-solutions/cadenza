@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { AppState, Keyboard } from "react-native";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
 import { askServerHas, MEMBER_SAVE_AFTER_MS, NoteHold } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { createClient, uploadFiles } from "@cadenza/app-transport";
 import type { SourceConn } from "../../app/connections";
 import { colorsFor } from "../../lib/palette";
@@ -12,7 +13,7 @@ import { Notes, PHONE } from "../../lib/notes/store";
 import { sourceAuth } from "../../lib/sourceAuth";
 import type { SourceToken } from "../../lib/sourceStore";
 import { notesFeatureKey } from "../../lib/storeKeys";
-import { NOTE_PAUSE_MS } from "../../lib/notes/session";
+import { NOTE_PAUSE_MS } from "../../lib/notes/timing";
 import { memoryDisk } from "../../test/noteDisk";
 import { noteMocks } from "../../test/noteMocks";
 import { notePage } from "../../test/notePage";
@@ -115,10 +116,10 @@ describe("NoteScreen", () => {
 
     it("says whose it is, leaves its title and its readers to them, and saves versions, no draft", async () => {
       const s = await theirs();
-      expect(screen.getByTestId("note-whose")).toHaveTextContent("Long's · you can edit");
+      expect(screen.getByTestId("member-line")).toHaveAccessibleName("Long's, you can edit");
       // With large text it goes under the source's name in one piece.
       expect(screen.getByRole("header", { name: "T" })).toHaveStyle({ maxWidth: 720, alignSelf: "center" });
-      expect(screen.getByTestId("note-whose").parent).toHaveStyle({ flexWrap: "wrap" });
+      expect(screen.getByTestId("member-name")).not.toHaveProp("numberOfLines");
       expect(screen.getByRole("header", { name: "T" })).toBeTruthy();
       expect(notePage.got.find((m) => m.type === "open")).toMatchObject({ text: "one\ntwo", titleLine: false });
       expect(screen.queryByTestId("note-who")).toBeNull();
@@ -130,7 +131,15 @@ describe("NoteScreen", () => {
       expect(s.server.memberSaves()).toEqual([{ base_version: 1, body: "one\ntwo\nthree", files: [] }]);
       expect(s.server.saves()).toEqual([]);
       await tap(screen.getByTestId("note-more"));
-      expect(screen.queryByText("Who can read this")).toBeNull();
+      expect(screen.queryByText("Agent access")).toBeNull();
+    });
+
+    it("opens the list of people from the shared note", async () => {
+      await theirs();
+      await tap(screen.getByTestId("member-line"));
+      await later(1000);
+      expect(screen.getByRole("header", { name: "Who can see it" })).toBeTruthy();
+      expect(screen.getByText("Owner")).toBeTruthy();
     });
 
     it("calls the shared note a note in its menu", async () => {
@@ -153,7 +162,7 @@ describe("NoteScreen", () => {
       expect(screen.getByRole("header", { name: "Delete my words?" })).toBeTruthy();
     });
 
-    it("does not send a closed note on leaving even if the owner lets you back in", async () => {
+    it("requires Save after leaving and reopening a refused note", async () => {
       const s = await theirs();
       await type("mine");
       s.says.closed = true;
@@ -167,6 +176,11 @@ describe("NoteScreen", () => {
       expect(row).toMatchObject({ closed: true, unsent: true });
       notePage.reset();
       await show({ place: HOME.id, noteKey: row!.key }, s.place);
+      await later(60_000);
+      expect(s.server.versions("t_1")).toEqual(["one\ntwo"]);
+      expect(screen.getByText("Copy")).toBeTruthy();
+      expect(screen.getByText("Discard")).toBeTruthy();
+      await tap(screen.getByText("Save"));
       await waitFor(() => expect(s.server.versions("t_1")).toEqual(["one\ntwo", "mine"]));
     });
 
@@ -293,6 +307,11 @@ describe("NoteScreen", () => {
       });
       expect(status()).toBe("Saved on this phone");
       expect(notePage.text).toBe("one\ntwo\nmy words");
+      const discard = screen.getByRole("button", { name: "Discard" });
+      const copy = screen.getByRole("button", { name: "Copy" });
+      expect(discard.parent).toHaveStyle({ gap: 10 });
+      expect(discard.parent?.children).toEqual([discard, copy]);
+      for (const b of [discard, copy]) expect(b).toHaveStyle({ minHeight: 44 });
       const [file] = await notes.of(HOME.id).list();
       expect(screen.queryByText(/you can edit/)).toBeNull();
       expect(screen.queryByTestId("note-attach")).toBeNull();
@@ -638,12 +657,21 @@ describe("NoteScreen", () => {
     expect(screen.getByTestId("note-who")).not.toHaveTextContent(/Published/);
   });
 
+  it("shows the agent answer in the note menu", async () => {
+    const s = source();
+    s.server.note("t1", "one");
+    await show({ place: HOME.id, artifactId: "t1" }, s.place);
+    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent("All your agents can read this"));
+    await fireEvent.press(screen.getByTestId("note-more"));
+    expect(screen.getByTestId("note-access")).toHaveAccessibleName("Agent access, All your agents can read this");
+  });
+
   it("says how many people can open the note once others are in", async () => {
     const s = source(2, ["editing", "notes", "share"]);
     s.server.note("t1", "one");
     s.says.people = [{ state: "in" }, { state: "invited" }];
     await show({ place: HOME.id, artifactId: "t1" }, s.place);
-    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent("All your agents can read this · 2 people"));
+    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent(`All your agents can read this · ${S.member.count(2)}`));
   });
 
   it("says that a public page shows the note, when it takes new text, and updates it now", async () => {

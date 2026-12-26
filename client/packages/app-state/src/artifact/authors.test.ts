@@ -67,6 +67,13 @@ describe("while it isn't certain whose the artifact is", () => {
 });
 
 describe("writersOf", () => {
+  it("still tells namesakes' answers apart after one person's agent comments", () => {
+    const answers = [reply("a", mai), reply("b", person("mai2", "Mai"))];
+    const agent = reply("c", { ...mai, name: "Helper, agent of @mai" }, { kind: "note", question: undefined });
+    const who = writersOf(view([...answers, agent]));
+    expect(answers.map(who)).toEqual(["Mai (@mai)", "Mai (@mai2)"]);
+  });
+
   it("names the others on your own artifact, and calls the rest yours", () => {
     const v = view([reply("a"), reply("b", mai)]);
     expect(v.replies.map(writersOf(v))).toEqual(["You", "Mai"]);

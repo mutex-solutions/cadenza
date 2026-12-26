@@ -3,8 +3,65 @@ package harness
 import (
 	"math"
 	"os"
+	"strings"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 )
+
+// Search already knows about an artifact created in this transaction. It
+// needn't read it back or ask Postgres to lock the row we just inserted.
+func TestPublishingNewArtifactsNeedsNoSearchLookup(t *testing.T) {
+	for _, eng := range waitEngines(os.Getenv) {
+		t.Run(eng.Name, func(t *testing.T) {
+			ctx := t.Context()
+			s, err := open(ctx, smallOptions(t), eng, "publish")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.close()
+			want := 14
+			if eng.Name == "postgres" {
+				want = 16
+			}
+			for _, name := range []string{"owner-draft-publish", "owner-upload"} {
+				a, ok := byName(name)
+				if !ok {
+					t.Fatalf("missing action %s", name)
+				}
+				if err := a.Setup(ctx, s.w, 5); err != nil {
+					t.Fatal(err)
+				}
+				for i := range 5 {
+					call := new(sqlcount.Call)
+					s.env.Counter.StartTrace()
+					if err := serveDirect(sqlcount.WithCall(ctx, call), s.env.Handler, a.Call(s.w, i)); err != nil {
+						t.Fatal(err)
+					}
+					// Count the mandatory version history write separately from the
+					// original publish budget, and check search itself even on a cheaper path.
+					history := 0
+					for _, q := range s.env.Counter.EndTrace() {
+						if strings.Contains(q.SQL, "name: AddTrace ") {
+							history += q.Count
+						}
+						if isSearchLookup(q.SQL) {
+							t.Errorf("%s: needless search lookup: %s", name, q.SQL)
+						}
+					}
+					if history != 1 || int(call.Statements())-history > want {
+						t.Errorf("%s: %d statements including %d history writes, want at most %d plus one history write", name, call.Statements(), history, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func isSearchLookup(query string) bool {
+	return strings.HasPrefix(query, "SELECT 1 FROM search_read ") ||
+		strings.HasPrefix(query, "SELECT 1 FROM threads WHERE owner_id =") && strings.HasSuffix(query, " FOR UPDATE")
+}
 
 // The library is what the owner looks at most. Its statements are counted
 // here, sign-in included, so that a page that needs one more says so: the
@@ -27,11 +84,11 @@ func TestALibraryPageReadsOnlyWhatItShows(t *testing.T) {
 				path string
 				want int64
 			}{
-				{"?", 7},
-				{"?cursor=" + s.w.queue[0], 6},
-				{"?who=agents&also=approved", 7},
-				{"?q=checkout", 9},
-				{"?q=fix+login", 9},
+				{"?", 6},
+				{"?cursor=" + s.w.queue[0], 5},
+				{"?who=agents&also=approved", 6},
+				{"?q=checkout", 8},
+				{"?q=fix+login", 8},
 			} {
 				took := int64(math.MaxInt64)
 				for range 10 { // the least: the server's own work only adds to some

@@ -11,7 +11,7 @@ type Apps struct {
 }
 
 // paths that open the app: every kind of canonical link.
-var appPaths = []string{"/a/*", "/p/*", "/s/*"}
+var appPaths = []string{"/a/*", "/p/*", "/s/*", "/l/*"}
 
 // AssetLinks is /.well-known/assetlinks.json, or nil when no Android app is
 // configured. Besides opening links, it lets the app use this host's

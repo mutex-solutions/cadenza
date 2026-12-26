@@ -89,7 +89,7 @@ func (a *API) putBack(w http.ResponseWriter, r *http.Request, x library.Reach) e
 // anything is stored.
 func (a *API) saveNote(w http.ResponseWriter, r *http.Request, x library.Reach) error {
 	if !showsAuthors(r) {
-		return needsUpdate(x.ArtifactID())
+		return needsUpdate(kernel.KindConflict, x.ArtifactID())
 	}
 	var in struct {
 		spec.NoteSaveInput
@@ -105,9 +105,9 @@ func (a *API) saveNote(w http.ResponseWriter, r *http.Request, x library.Reach) 
 	return respond(w)(specmap.Result(specmap.NoteSavedToSpec)(a.d.Library.SaveNote(r.Context(), x, specmap.NoteSaveFromSpec(in.NoteSaveInput))))
 }
 
-func needsUpdate(artifactID string) error {
-	return kernel.Conflict("update the app to open this").WithReason(kernel.ReasonNeedsUpdate).
-		WithFix("it opens in the browser").WithArtifact(artifactID)
+func needsUpdate(kind kernel.Kind, artifactID string) error {
+	return &kernel.Error{Kind: kind, Reason: kernel.ReasonNeedsUpdate, ArtifactID: artifactID,
+		Msg: "update the app to open this", Fix: "it opens in the browser"}
 }
 
 // viewWithAuthors is v with the names of the people who wrote in it beside its
@@ -119,7 +119,8 @@ func (a *API) viewWithAuthors(r *http.Request, x library.Reach, v library.Thread
 		return spec.ThreadView{}, err
 	}
 	if len(people) > 0 && !showsAuthors(r) {
-		return spec.ThreadView{}, needsUpdate(v.Thread.ID)
+		// Older apps keep retrying a read that ends in a conflict.
+		return spec.ThreadView{}, needsUpdate(kernel.KindForbidden, v.Thread.ID)
 	}
 	return specmap.ThreadViewWithAuthors(v, func(id kernel.OwnerID) (sharing.Person, bool, bool) {
 		p, ok := people[id]

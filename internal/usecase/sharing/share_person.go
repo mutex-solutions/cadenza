@@ -181,9 +181,12 @@ func changed(ctx context.Context, r Repo, rec *recorder, at *onArtifact, tell bo
 			return err
 		}
 	}
+	// A role change refreshes the list without announcing a join.
 	ref := l.SubjectID
 	if ref == "" {
 		ref = l.LinkID
+	} else if l.Action == librarydomain.TraceRoleChanged {
+		ref = l.ArtifactID
 	}
 	return rec.add(ctx, l.Owner, sharingdomain.EventSharingChanged, l.ArtifactID, ref, l.At)
 }

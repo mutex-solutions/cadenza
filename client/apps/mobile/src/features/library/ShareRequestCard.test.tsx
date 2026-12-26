@@ -31,7 +31,7 @@ describe("ShareRequestCard", () => {
   it("says who sent it and what kind, and shows the title only when asked", async () => {
     const a = actions();
     await render(<ShareRequestCard item={item} actions={a} />);
-    expect(screen.getByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(screen.getByText("Alex Le wants to share an artifact")).toBeTruthy();
     expect(screen.getByText(/^@alex on c\.test · /)).toBeTruthy();
     // The sheet's title says that it is a request.
     expect(screen.queryByText(S.sharing.request)).toBeNull();
@@ -142,7 +142,7 @@ describe("ShareRequestCard", () => {
       expect(screen.getByText(/^@alex on c\.test · was @alex\.le until /)).toBeTruthy();
       expect(screen.getByText(/^Long Dinh used this name until .* This is somebody else\.$/)).toBeTruthy();
       await view.rerender(<ShareRequestCard item={{ ...item, from: { ...item.from, handle: "", name: "" } }} actions={actions()} />);
-      expect(screen.getByText("Someone on c.test wants to share a post")).toBeTruthy();
+      expect(screen.getByText("Someone on c.test wants to share an artifact")).toBeTruthy();
       expect(screen.getByText(S.names.noName)).toBeTruthy();
     });
   });

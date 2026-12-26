@@ -7,27 +7,7 @@ import { keepVersion } from "./localVersions";
 import { sameFiles, sameNote, sameWords } from "./sameNote";
 import type { NoteLink, SessionDeps, SessionState } from "./sessionState";
 import type { Claim, NoteRecord } from "./store";
-
-/**
- * How long typing pauses before the note is written and sent.
- * @internal Exported for its tests.
- */
-export const NOTE_PAUSE_MS = 800;
-
-/**
- * How long a phone-only note stays unchanged before its text is kept as a version to go back to.
- * @internal Exported for its tests.
- */
-export const NOTE_IDLE_MS = 5 * 60_000;
-
-/**
- * When a note whose news could not be read is read again.
- * @internal Exported for its tests.
- */
-export const LOOK_AGAIN_MS = 30_000;
-
-/** When an editor that didn't take a text from elsewhere is asked again. */
-const SHOW_AGAIN_MS = 5_000;
+import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SHOW_AGAIN_MS } from "./timing";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
 
@@ -56,6 +36,8 @@ export class NoteSession {
   private news = false;
   /** A save failed because the source was away: the next sign of it sends again. */
   private waiting = false;
+  /** The disk must require review until we know how a shared save ended. */
+  private checking = false;
   /** Tries again by itself while the source is away: a short gap may be over before anything else notices it. */
   private again: unknown;
   private tries = 0;
@@ -98,7 +80,14 @@ export class NoteSession {
     if (this.local) return Promise.resolve();
     this.news = !!record && !!this.d.resumed;
     // A file with text the source never confirmed is sent: only reading would leave it on the phone.
-    return this.request(() => (this.news ? this.look(true) : this.read()));
+    return this.request(async () => {
+      // The outbox can finish between reading the file and this page getting its turn.
+      if (record?.unsent && this.d.link?.owner) {
+        const closed = (await this.d.store.get(record.key))?.closed;
+        if (closed) this.set({ closed });
+      }
+      return this.news ? this.look() : this.read();
+    });
   }
 
   private async read(): Promise<void> {
@@ -187,19 +176,33 @@ export class NoteSession {
    * Reads what is new. What is typed and not sent goes first: its save meets the change, a read would call it sent.
    * While somebody types, the end of the pause does either.
    */
-  private async look(reopening = false): Promise<void> {
-    if (this.state.closed && !reopening) return;
+  private async look(explicit = false): Promise<void> {
     if (this.d.link?.owner && this.d.link.checkAccess) {
+      if (this.dirty && !this.state.closed && !(await this.protect())) return;
       try {
         await this.d.link.checkAccess();
-        if (reopening && this.state.closed) this.set({ closed: undefined, error: undefined });
+        if (this.state.closed) {
+          if (!explicit) return this.set({ error: "Your words are still here to copy. Save to share them again." });
+          this.set({ closed: undefined, error: undefined });
+        }
       } catch (e) {
         if (this.d.closed?.(e)) return this.shut(e);
         if (this.state.closed) return this.set({ error: this.d.errorText(e) });
         // A transient lookup failure is not a revocation. The server also checks every read and save.
       }
+      if (this.checking) {
+        this.checking = false;
+        if (this.pause !== undefined) await this.write().catch(() => undefined);
+      }
     }
     if (this.pause === undefined || !this.dirty) await this.send();
+  }
+
+  /** Opening a refused note is for review. Only Save asks to resume sending. */
+  saveRefused(): void {
+    this.later(async () => {
+      if (this.state.closed) await this.look(true);
+    });
   }
 
   /** The app goes to the background, or Vim's :w: the file is written now, and the text is kept as a version. */
@@ -328,7 +331,7 @@ export class NoteSession {
   private fileFrom(kept: NoteRecord | undefined, text: DraftText): NoteRecord {
     const link = this.d.link;
     const unsent = this.dirty;
-    const { closed } = this.state;
+    const closed = this.state.closed || (this.checking ? true : undefined);
     const state = link?.snapshot(unsent ? text : undefined);
     const sameText = !!kept && sameNote(kept.text, text);
     const sameState = () =>
@@ -355,6 +358,18 @@ export class NoteSession {
     return Promise.resolve();
   }
 
+  /** A closed flag saved before asking survives even if the disk fills while we wait. */
+  private async protect(): Promise<boolean> {
+    this.checking = true;
+    try {
+      await this.write();
+      return this.d.store.holds(this.claim);
+    } catch {
+      this.checking = false;
+      return false;
+    }
+  }
+
   /** Saves or reads, and brings what the server has into the editor and the file. */
   private async exchange(how: "save" | "refresh"): Promise<void> {
     const link = this.d.link;
@@ -363,11 +378,17 @@ export class NoteSession {
     // From here on the source may have this text: going back to the one before is a change to send too.
     if (how === "save") this.confirmed = undefined;
     let out: NoteSaved;
+    const mine = this.state.text;
+    if (how === "save" && link.owner && !(await this.protect())) return;
     try {
-      out = await link[how](this.state.text);
+      out = await link[how](mine);
     } catch (e) {
+      const restore = this.checking && !this.d.closed?.(e);
+      this.checking = false;
+      if (restore) await this.write().catch(() => undefined);
       return this.refused(link, how, e);
     }
+    this.checking = false;
     this.waiting = false;
     this.reached();
     this.deleted = false;
@@ -408,6 +429,7 @@ export class NoteSession {
 
   /** Its owner no longer shares the note. What was not sent stays here, to copy; the rest is not kept. */
   private async shut(e: unknown): Promise<void> {
+    this.checking = false;
     this.waiting = false;
     this.deleted = true;
     this.stopPause();

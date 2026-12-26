@@ -85,7 +85,7 @@ func newRequestPageOver(t *testing.T, secure bool) *requestPage {
 func TestPersonPageOfAShareRequest(t *testing.T) {
 	rp := newRequestPage(t)
 	code, body := rp.open(rp.baoToken)
-	for _, want := range []string{"Waiting for you to accept", "ana (@ana on cadenza.test) wants to share a post with you",
+	for _, want := range []string{"Waiting for you to accept", "ana (@ana on cadenza.test) wants to share an artifact with you",
 		`href="https://app.cadenza.test/shared"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the request page lacks %q", want)
@@ -145,7 +145,7 @@ func TestSenderAndArticle(t *testing.T) {
 			t.Errorf("%+v: %q, want %q", p, got, want)
 		}
 	}
-	for kind, want := range map[string]string{"post": "a post", "upload": "an upload", "": "something"} {
+	for kind, want := range map[string]string{"post": "an artifact", "upload": "an upload", "": "an artifact"} {
 		if got := article(kind); got != want {
 			t.Errorf("%q: %q, want %q", kind, got, want)
 		}

@@ -1,9 +1,12 @@
 /** The words sharing screens show that depend on data. */
 import type { Person, PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
+
 import { personLabel } from "./theirRow.ts";
 
 export { personLabel };
+
+export const kindWord = (kind?: string): string => (kind === "canvas" ? "note" : kind === "upload" ? "upload" : "artifact");
 
 const COPY_STATES: Record<string, string> = {
   public: "Public",
@@ -64,7 +67,8 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
   const who = personLabel(it.from);
   if (it.what === "page") return shownTitle ? `${who} sent you the public page “${shownTitle}”` : `${who} sent you a public page`;
   if (it.what === "copy") return shownTitle ? `${who} sent you a copy of “${shownTitle}”` : `${who} sent you a copy`;
-  return shownTitle ? `${who} wants to share “${shownTitle}”` : `${who} wants to share ${/^[aeiou]/.test(it.kind) ? "an" : "a"} ${it.kind}`;
+  const kind = kindWord(it.kind);
+  return shownTitle ? `${who} wants to share “${shownTitle}”` : `${who} wants to share ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}`;
 }
 
 /** What the owner is asked about an agent's publish or send request, naming the artifact. */

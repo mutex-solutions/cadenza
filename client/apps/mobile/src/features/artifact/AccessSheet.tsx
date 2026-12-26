@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
+import { S } from "@cadenza/strings";
 import { settingsEvent } from "@cadenza/app-state";
 import type { ArtifactAccess, Machine, Session } from "@cadenza/app-transport/api";
 import { useLibrary, useShell } from "../../app/shell";
@@ -108,7 +109,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
   const a = access;
   const failed = error || (a ? "" : loadError);
   return (
-    <Sheet visible={props.id !== null} title="Who can read this" onClose={props.onClose} testID="access-sheet">
+    <Sheet visible={props.id !== null} title={S.menu.whoCanRead} onClose={props.onClose} testID="access-sheet">
       {failed ? <LiveText style={[styles.note, { color: colors.danger }]}>{failed}</LiveText> : null}
       {!a && !failed ? <Text style={[styles.note, { color: colors.muted }]}>Loading…</Text> : null}
       {a ? <AlsoLinks about="artifact" client={client} /> : null}

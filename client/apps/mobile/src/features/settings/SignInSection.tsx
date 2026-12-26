@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { agoText, securityEntryDetail, securityEntryText, timeAgo } from "@cadenza/app-state";
-import type { PasskeyView, SecurityEntry } from "@cadenza/app-transport/api";
+import type { PasskeyList, SecurityEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
@@ -18,8 +18,8 @@ export function SignInSection(props: { title: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const [log, setLog] = useState<SecurityEntry[] | null>(null);
-  const fetchKeys = useCallback(async () => (await client.call("passkeys")).passkeys, [client]);
-  const { data: keys, ownError, busy, error, setError, act } = useSectionData<PasskeyView[]>("signin", fetchKeys);
+  const fetchKeys = useCallback(() => client.call("passkeys"), [client]);
+  const { data: list, ownError, busy, error, setError, act } = useSectionData<PasskeyList>("signin", fetchKeys);
 
   const openLog = () =>
     void client.call("security-log").then(
@@ -27,7 +27,8 @@ export function SignInSection(props: { title: string }) {
       (e: unknown) => setError(errorText(e)),
     );
 
-  if (!keys) return ownError ? <Note tone="error">{ownError}</Note> : null;
+  if (!list) return ownError ? <Note tone="error">{ownError}</Note> : null;
+  const keys = list.passkeys;
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
@@ -38,7 +39,7 @@ export function SignInSection(props: { title: string }) {
               key={k.id}
               icon="key"
               title={k.name || "Passkey"}
-              sub={`${k.synced ? "Synced" : "This device only"} · added ${agoText(k.created_at)}`}
+              sub={`${k.legacy ? "May work without a PIN or biometric check · " : ""}${k.synced ? "Synced" : "This device only"} · added ${agoText(k.created_at)}`}
               right={
                 <LinkButton
                   label="Remove"
@@ -54,6 +55,7 @@ export function SignInSection(props: { title: string }) {
           <Cell icon="key" title="Passkeys" sub="None yet. The safest way in: add one from the web app on this phone." />
         )}
       </CellGroup>
+      {list.old_recovery_codes && <Note>Make new recovery codes in Settings on the web to replace your shorter codes.</Note>}
       <CellGroup style={{ marginTop: 12 }}>
         <Cell title="Security log" sub="Sign-ins, failures and setting changes." chevron onPress={openLog} testID="security-log" />
       </CellGroup>

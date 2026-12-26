@@ -86,7 +86,7 @@ func (s *Service) RemovePublic(ctx context.Context, viewer kernel.OwnerID, slug 
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, func(r Repo, _ *recorder) error {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.LockOwner(ctx, c.Owner); err != nil {
 			return err
 		}
@@ -98,10 +98,10 @@ func (s *Service) RemovePublic(ctx context.Context, viewer kernel.OwnerID, slug 
 			return kernel.NotFound("no such page")
 		}
 		at := s.d.Clock.Now()
-		if err := r.RemoveCopy(ctx, c.ID, at); err != nil {
+		if err := s.takeBack(ctx, r, rec, now, at); err != nil {
 			return err
 		}
-		return s.tracePageGone(ctx, r, c, viewer, at)
+		return s.removePageSent(ctx, r, rec, now, viewer, at)
 	})
 }
 

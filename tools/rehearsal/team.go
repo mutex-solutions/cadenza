@@ -251,6 +251,13 @@ func (r *run) claimInvites(ctx context.Context, before invite) {
 	had := count()
 	want := r.claimBefore(ctx, before, other, had)
 	r.report.check(count() == want, "claiming the earlier invite leaves %d items", want)
+	if !older(r.options.release, "v0.3.9") {
+		token, err := r.signInByEmail(ctx, before.address)
+		if !r.report.failed(err, "sign in as the invited person") {
+			out := r.do(ctx, token, "POST", "/invites/claim", obj{"token": before.token})
+			r.report.check(len(out.list("items")) == 1, "the invited person gets the copy after the upgrade")
+		}
+	}
 	after := r.inviteStranger(ctx, "sau@rehearsal.test")
 	status, out := r.try(ctx, other.token, "POST", "/invites/claim", obj{"token": after.token})
 	r.report.check(status == http.StatusForbidden && out.sub("error").str("reason") == "other_address" && count() == want,

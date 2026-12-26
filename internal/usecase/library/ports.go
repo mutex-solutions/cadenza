@@ -243,7 +243,11 @@ type ReadVersion struct {
 // knows (Known).
 type UpdateRow struct {
 	ThreadRow
-	Known int
+	Known         int
+	VersionAuthor kernel.OwnerID
+	AuthorHandle  string
+	ByAgent       bool
+	RestoredFrom  int
 }
 
 // Store runs fn in one transaction. Repo methods on the Store itself run

@@ -40,6 +40,8 @@ export function securityEntryText(e: SecurityEntry, ssoName?: string): string {
       return e.method ? `Failed sign-in with ${methodPhrase(e.method, ssoName)}` : "Failed sign-in";
     case "signout":
       return "Signed out";
+    case "password_reset":
+      return "Owner password reset. All devices and agents signed out.";
     case "device_ended":
       if (e.detail === ON_COMMAND_LINE) return `Signed out everywhere, ${e.detail}`;
       return e.detail === "everywhere else" ? "Signed out everywhere else" : "Signed out a device";

@@ -624,6 +624,13 @@ describe("sending the queue", () => {
     expect(w.bodies[1]?.send_id).not.toBe(w.bodies[0]?.send_id);
   });
 
+  const delivered = (send_id: string) => [
+    reply("margin", { send_id, kind: "comment", question: undefined, text: "Too long" }),
+    reply("general", { send_id, kind: "note", question: undefined, text: "General" }),
+    reply("a", { send_id, choice: "A" }),
+    reply("c", { send_id, decision: "reject", text: "no" }),
+  ];
+
   it("finds out what arrived before sending a queue that changed after a lost answer", async () => {
     const s = filled();
     let id = "";
@@ -634,7 +641,7 @@ describe("sending the queue", () => {
         if (n === 1) throw failure(0);
         return ok(1);
       },
-      () => view([q("a", { status: "answered" }), q("b"), q("c", { status: "answered" })], [reply("a", { send_id: id })]),
+      () => view([q("a", { status: "answered" }), q("b"), q("c", { status: "answered" })], delivered(id)),
     );
     await expect(w.send(open)).rejects.toThrow();
     queueAnswer(s, q("b"), { note: "late" });
@@ -671,10 +678,7 @@ describe("sending the queue", () => {
     keepComment(s, "p1", { ...general, text: "General, twice" });
     changeWaiting(s, q("a"));
     s.keep("a", { choice: "B" });
-    const after = view(
-      [q("a", { status: "answered" }), q("c", { status: "answered" })],
-      [reply("a", { send_id: id, choice: "A" }), reply("c", { send_id: id, decision: "reject", text: "no" })],
-    );
+    const after = view([q("a", { status: "answered" }), q("c", { status: "answered" })], delivered(id));
     expect(settleSend(view([]), s)).toBe(false);
     expect(settleSend(after, s)).toBe(true);
     expect(commentsOf(s.read, "p1").map((c) => c.text)).toEqual(["General, twice"]);

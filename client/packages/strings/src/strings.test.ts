@@ -46,8 +46,8 @@ describe("strings", () => {
   it("says Only you of the agents alone once people are in", () => {
     expect(S.member.withPeople("Only you", 1)).toBe("Only you");
     expect(S.member.withPeople("Only you")).toBe("Only you");
-    expect(S.member.withPeople("Only you", 4)).toBe("Agents: Only you · 4 people");
-    expect(S.member.withPeople("Codex can edit", 2)).toBe("Codex can edit · 2 people");
+    expect(S.member.withPeople("Only you", 4)).toBe("Agents: Only you · Shared with 3");
+    expect(S.member.withPeople("Codex can edit", 2)).toBe("Codex can edit · Shared with 1");
   });
 
   it("keeps one vocabulary for signing in, sharing links and asking for changes", () => {

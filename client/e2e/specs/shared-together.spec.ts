@@ -225,7 +225,15 @@ test("somebody lowered to Can view while writing is told that, and finds the wor
   await expect(canvasText(page)).toContainText("My words");
   await expect(page.getByText("Long's · you can view")).toBeVisible();
   await expect(page.getByText("Long no longer shares this with you")).toHaveCount(0);
-  await page.getByRole("button", { name: "Delete my words" }).click();
+  const actions = page.locator(".cz-col button").filter({ hasText: /^(Copy|Delete my words|Discard|Save)$/ });
+  const boxes = await actions.evaluateAll((els) =>
+    els.map((el) => el.getBoundingClientRect().toJSON() as { height: number; left: number; right: number }),
+  );
+  expect.soft(boxes).toHaveLength(3);
+  for (const box of boxes) expect.soft(box.height).toBeGreaterThanOrEqual(44);
+  expect.soft(boxes[1]!.left - boxes[0]!.right).toBeGreaterThanOrEqual(8);
+  expect.soft(boxes[2]!.left - boxes[1]!.right).toBeGreaterThan(8);
+  await page.getByRole("button", { name: "Discard" }).click();
   await expect(page.getByText("Your words were deleted")).toBeVisible();
   await expect(page.getByText("Not saved · Show my words")).toHaveCount(0);
 });
@@ -240,13 +248,12 @@ test("a long writer name fits, typing keeps the heading still and Versions bring
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/a/${id}`);
   const member = page.locator(".cz-member-line");
-  await expect(member).toContainText("2 people");
+  await expect(member).toContainText("you can edit");
+  await expect(member).not.toContainText("people");
   await page.evaluate(() => document.fonts.ready);
-  const lines = await member.evaluate((el) => {
-    const text = el.querySelector("span")!.lastChild!;
+  const lines = await member.getByText("you can edit", { exact: true }).evaluate((el) => {
     const range = document.createRange();
-    range.setStart(text, text.textContent!.indexOf("2 people"));
-    range.setEnd(text, text.textContent!.length);
+    range.selectNodeContents(el);
     return range.getClientRects().length;
   });
   expect.soft(lines).toBe(1);
@@ -265,4 +272,16 @@ test("a long writer name fits, typing keeps the heading still and Versions bring
   expect.soft(await versions.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(390 - 32);
   await versions.click();
   await expect(page.locator(".cz-note-vlist button").first()).toBeInViewport({ ratio: 0.95 });
+});
+
+test("a reader sees the answer state below every choice", async ({ people: { long, mai, post } }) => {
+  const id = await post("Review", [{ key: "when", text: "When?", choices: ["Friday", "Monday"] }]);
+  const { people } = await long.client.call("sharing", { params: { id } });
+  await long.client.call("share-person-set", { params: { id, person: people[0]!.person!.id }, body: { role: "view" } });
+  await mai.page.goto(`/a/${id}`);
+  const list = mai.page.locator(".cz-read-choices").first();
+  await expect(list).toBeVisible();
+  expect(
+    await list.evaluate((el) => el.nextElementSibling!.getBoundingClientRect().top - el.getBoundingClientRect().bottom),
+  ).toBeGreaterThanOrEqual(0);
 });

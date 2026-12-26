@@ -277,7 +277,7 @@ describe("LibraryScreen", () => {
     await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link, For people who already have access" }));
     expect(props.menu.copyLink).toHaveBeenCalledWith("home", "y1");
     await fireEvent(screen.getByTestId("row-y1"), "longPress");
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Agent access" }));
     expect(props.menu.access).toHaveBeenCalledWith("home", "y1");
   });
   it("signs in to a signed-out source from its band", async () => {
@@ -397,17 +397,17 @@ describe("LibraryScreen share requests", () => {
         return request;
       },
     });
-    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(await screen.findByText("Alex Le wants to share an artifact")).toBeTruthy();
     expect(screen.getByText(/^@alex on c\.test · /).props.numberOfLines).toBeUndefined();
     // The row opens the request in a sheet.
     await fireEvent.press(screen.getByTestId("share-row-c1"));
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
-    await waitFor(() => expect(screen.queryByText("Alex Le wants to share a post")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Alex Le wants to share an artifact")).toBeNull());
     expect(call).toHaveBeenCalledWith("shared-decide", { params: { id: "c1" }, body: { decision: "decline" } });
     expect(toast).toHaveBeenCalledWith("Declined. Alex Le isn't told", expect.any(Function));
     const undo = toast.mock.calls[0]?.[1] as () => void;
     undo();
-    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(await screen.findByText("Alex Le wants to share an artifact")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("shared-undo", { params: { id: "c1" } });
   });
 
@@ -430,7 +430,7 @@ describe("LibraryScreen share requests", () => {
     change("home", "thread.updated");
     expect(shared(call)).toBe(1);
     change("home", "share.requested");
-    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(await screen.findByText("Alex Le wants to share an artifact")).toBeTruthy();
     await act(() => screen.getByTestId("library").props.refreshControl.props.onRefresh());
     await waitFor(() => expect(shared(call)).toBe(3));
   });
@@ -442,7 +442,7 @@ describe("LibraryScreen share requests", () => {
     await waitFor(() => expect(shared(call)).toBe(1));
     list = [request];
     change("home");
-    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(await screen.findByText("Alex Le wants to share an artifact")).toBeTruthy();
   });
 
   it("keeps a new request when the first, older answer comes last", async () => {
@@ -453,9 +453,9 @@ describe("LibraryScreen share requests", () => {
     });
     await waitFor(() => expect(asked).toBe(1));
     change("home");
-    expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(await screen.findByText("Alex Le wants to share an artifact")).toBeTruthy();
     await act(async () => late());
-    expect(screen.queryByText("Alex Le wants to share a post")).toBeTruthy();
+    expect(screen.queryByText("Alex Le wants to share an artifact")).toBeTruthy();
   });
 
   it("says when the requests didn't load", async () => {

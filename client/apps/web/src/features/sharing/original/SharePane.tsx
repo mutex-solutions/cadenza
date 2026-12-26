@@ -19,6 +19,7 @@ import {
 import type { ArtifactSharing } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, useAction } from "@cadenza/ui-web";
+import { useLinkCopy } from "./useLinkCopy.ts";
 import { copyText } from "../../../app/clipboard.ts";
 import { useServices } from "../../../app/services.tsx";
 import { ByHand } from "../ByHand.tsx";
@@ -38,7 +39,7 @@ export function useShareDraft({ id, reload }: Shared, here: ShareSource, sharing
   const { client } = useServices();
   const [choices, setChoices] = useState(SHARE_START);
   const [links] = useState(() => new LinkMaker(client));
-  const [copied, setCopied] = useState<{ id: string; address: string; ok: boolean }>();
+  const [copied, setCopied] = useState<{ id: string; address?: string; ok?: boolean }>();
   const [went, setWent] = useState<OneGiven>();
   const copying = useAction((run: () => Promise<void>) => run());
   const sending = useSending(
@@ -78,6 +79,7 @@ export function SharePane({
   /** Closes Share, so the artifact can be looked through. */
   onLook: () => void;
 }) {
+  const beginCopy = useLinkCopy();
   const { client } = useServices();
   const { id, kind } = what;
   const [changing, setChanging] = useState(false);
@@ -88,10 +90,16 @@ export function SharePane({
   const last = copied && data.links.find((l) => l.id === copied.id);
   const again = !!last && shareLinkState(last) === "active";
   const copyLink = async () => {
+    const current = beginCopy();
+    const finish = async (id: string, address = "") => {
+      if (!current()) return;
+      const ok = await copyText(address);
+      if (current()) setCopied({ id, address, ok });
+    };
     if (last && again) {
       // It may have moved since.
       const { address = "" } = await linkAddress(client, last.id);
-      return setCopied({ id: last.id, address, ok: await copyText(address) });
+      return finish(last.id, address);
     }
     const got = await line
       .go(({ as }) => links.copy(id, choices, data.links, as))
@@ -100,8 +108,9 @@ export function SharePane({
     setWent({ to: "" });
     const { link } = got.out;
     sharing.put(link);
-    const { address = "" } = link;
-    setCopied({ id: link.id, address, ok: await copyText(address) });
+    // Even if we left before copying, the next press must reuse this one-person link.
+    setCopied({ id: link.id });
+    await finish(link.id, link.address);
   };
   const one = choices.onePerson ? onePersonRoom(sending.people, went) : undefined;
   const looking = isFirst && !first;
@@ -164,7 +173,7 @@ export function SharePane({
       <span className="sr-only" role="status">
         {copied?.ok ? "The link is copied." : ""}
       </span>
-      {copied && !copied.ok && <ByHand link={copied.address} />}
+      {again && copied?.address && !copied.ok && <ByHand link={copied.address} />}
       <ActionError error={copy.error} />
       {notice}
       <p className="note">{W.accept}</p>

@@ -1,7 +1,7 @@
 import { createClient } from "@cadenza/app-transport";
 import { fakeFetch } from "@cadenza/app-transport/test/fakes";
 import { describe, expect, it, vi } from "vitest";
-import { deleteArtifact, showDeleted } from "./remove.ts";
+import { deleteArtifact, deleteMessage, showDeleted } from "./remove.ts";
 
 const refused = (message: string) => ({ status: 409, body: { error: { kind: "conflict", message } } });
 
@@ -47,6 +47,23 @@ describe("deleting an artifact", () => {
   it("offers no Undo on a server that can't bring it back", async () => {
     const out = await deleteArtifact(server({ delete: { body: null } }).client, "t_1", "Plan", false);
     expect(out).toEqual({ message: "Deleted “Plan”. Copies elsewhere stay." });
+  });
+});
+
+describe("the Delete message", () => {
+  const END = "People lose access and share links stop working. Undo won't bring those back.";
+
+  it("warns of people and share links only when there are any", () => {
+    expect(deleteMessage(undefined, 0, 0)).not.toContain(END);
+    expect(deleteMessage(true, 1, 0)).toContain(END);
+    expect(deleteMessage(true, 0, 1)).toContain(END);
+    expect(deleteMessage(false, 0, 2)).toContain(END);
+    expect(deleteMessage(false, 0, 0)).not.toContain(END);
+  });
+
+  it("says where copies go when the server can't remove them, with or without people", () => {
+    expect(deleteMessage(false, 0, 0)).toContain("Settings → Sharing.");
+    expect(deleteMessage(true, 1, 0)).toContain("here or later in Settings → Sharing.");
   });
 });
 

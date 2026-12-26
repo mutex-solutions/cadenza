@@ -25,7 +25,7 @@ import { Text } from "../../ui/Text";
 import { useSay } from "./said";
 import { LinkFields, type LinkForm } from "./ShareChoicesForm";
 import { useAct } from "./useAct";
-import { useCopyLink } from "./useCopyLink";
+import { useBeginCopy } from "./useCopyLink";
 
 const words = S.shareOriginal;
 
@@ -84,10 +84,11 @@ export function AskShareLink({
   const { colors } = useTheme();
   const { client } = useApp();
   const say = useSay();
-  const copyLink = useCopyLink();
+  const beginCopy = useBeginCopy();
   const act = useAct(onChanged, onChanged);
   const stays = staysLine(cameBy(link, sharing.people));
   const go = async () => {
+    const copyLink = beginCopy();
     let made: ShareLink | undefined;
     const done = await act.run(async () => {
       if (kind === "delete") return deleteShareLink(client, link.id);

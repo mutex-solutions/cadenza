@@ -31,6 +31,7 @@ type Repo interface {
 	// Web sessions of devices approved in Local mode (device approval).
 	CreateWebSession(ctx context.Context, s *accessdomain.WebSession) error
 	GetWebSession(ctx context.Context, tokenHash string) (*accessdomain.WebSession, error)
+	DeleteOwnerWebSessions(ctx context.Context, owner kernel.OwnerID) error
 	DeleteWebSession(ctx context.Context, tokenHash string) error
 
 	SigninRepo

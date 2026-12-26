@@ -132,6 +132,24 @@ async function hasSignIn(store: SecureStoreLike, id: string): Promise<void> {
   if (!(await store.getItemAsync(signInKey(id)))) await newSignIn(store, id);
 }
 
+/** A v0.1 phone had one server and one token: it becomes the first source. */
+async function migrate(store: SecureStoreLike, now: () => number): Promise<SavedSources | null> {
+  const [url, token] = await Promise.all([store.getItemAsync(SERVER_KEY), store.getItemAsync(TOKEN_KEY)]);
+  if (!url) return null;
+  const added = addSource([], url, now());
+  if (!added.ok) return null;
+  const saved: SavedSources = { sources: added.list, tokens: {} };
+  await store.setItemAsync(SOURCES_KEY, serializeSources(added.list));
+  if (token) {
+    saved.tokens[added.source.id] = { kind: "password", token };
+    await store.setItemAsync(tokenKey(added.source.id), JSON.stringify(saved.tokens[added.source.id]));
+  }
+  const device = await store.getItemAsync(DEVICE_KEY);
+  if (device) await store.setItemAsync(deviceKey(added.source.id), device);
+  await Promise.all([TOKEN_KEY, DEVICE_KEY].map((k) => store.deleteItemAsync(k)));
+  return saved;
+}
+
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
 export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
   const leftListeners = new Set<OnLeft>();
@@ -139,33 +157,26 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
 
   const { setToken, dropToken } = tokenWrites(store);
 
-  /** A v0.1 phone had one server and one token: it becomes the first source. */
-  async function migrate(): Promise<SavedSources | null> {
-    const [url, token] = await Promise.all([store.getItemAsync(SERVER_KEY), store.getItemAsync(TOKEN_KEY)]);
-    if (!url) return null;
-    const added = addSource([], url, now());
-    if (!added.ok) return null;
-    const saved: SavedSources = { sources: added.list, tokens: {} };
-    await store.setItemAsync(SOURCES_KEY, serializeSources(added.list));
-    if (token) {
-      saved.tokens[added.source.id] = { kind: "password", token };
-      await store.setItemAsync(tokenKey(added.source.id), JSON.stringify(saved.tokens[added.source.id]));
-    }
-    const device = await store.getItemAsync(DEVICE_KEY);
-    if (device) await store.setItemAsync(deviceKey(added.source.id), device);
-    await Promise.all([TOKEN_KEY, DEVICE_KEY].map((k) => store.deleteItemAsync(k)));
-    return saved;
-  }
-
   return {
     async load(): Promise<SavedSources> {
       const text = await store.getItemAsync(SOURCES_KEY);
-      if (text === null) return (await migrate()) ?? { sources: [], tokens: {} };
+      if (text === null) return (await migrate(store, now)) ?? { sources: [], tokens: {} };
       const sources = parseSources(text);
       const tokens: Record<string, SourceToken> = {};
       for (const s of sources) {
         const t = parseToken(await store.getItemAsync(tokenKey(s.id)));
         if (t) tokens[s.id] = t;
+      }
+      // Expo applies the new Keychain access class on update. Never delete a live sign-in first.
+      try {
+        if (!(await store.getItemAsync(STORE_KEYS.tokensLocal))) {
+          for (const [id, token] of Object.entries(tokens)) await setToken(id, token);
+          const owed = await store.getItemAsync(OWED_KEY);
+          if (owed) await store.setItemAsync(OWED_KEY, owed);
+          await store.setItemAsync(STORE_KEYS.tokensLocal, "1");
+        }
+      } catch {
+        // Keep this sign-in and retry the upgrade on the next load.
       }
       return { sources, tokens };
     },

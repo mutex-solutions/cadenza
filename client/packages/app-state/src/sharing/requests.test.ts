@@ -14,7 +14,7 @@ const item = (x: Partial<SharedItem> = {}): SharedItem => ({
 
 describe("share requests", () => {
   it("say what an answer did, never that the sender is told of a decline", () => {
-    expect(shareAnswerLine(item({ title: "Plan" }), "once")).toBe("Accepted “Plan”");
+    expect(shareAnswerLine(item({ title: "Plan" }), "once")).toBe("Accepted");
     expect(canUndoAnswer(item(), "once")).toBe(true);
     expect(canUndoAnswer(item({ what: "original" }), "once")).toBe(false);
     expect(canUndoAnswer(item({ what: "original" }), "decline")).toBe(true);

@@ -8,7 +8,6 @@ import { SaysLost } from "./original/ActionError.tsx";
 import { isOriginal, originalPlace, type OriginalAt } from "./original/originalPlace.tsx";
 import { SharePane, useShareDraft } from "./original/SharePane.tsx";
 import type { Sharing } from "./original/useSharing.ts";
-import { OwnLink } from "./OwnLink.tsx";
 import { PagesView } from "./PagesView.tsx";
 import { PageView } from "./PageView.tsx";
 import { PersonCopyCard } from "./PersonCopyCard.tsx";
@@ -51,7 +50,7 @@ export function ShareSheet({
   const tab = !chosen || (chosen === "share" && !(pressed ? can : lets)) ? (lets ? "share" : "copy") : chosen;
   // Pages and copies are reached from Share and from Who can see it, and lead back there.
   const [viaWho, setViaWho] = useState(false);
-  const [view, setView] = useState<View>({ at: "give" });
+  const [view, setView] = useState<View>({ at: what.showPeople ? "who" : "give" });
   // What was pressed is gone with its view: the new one starts at its top, and the keyboard goes on there.
   const body = useRef<HTMLDivElement>(null);
   const seen = useRef(view);
@@ -118,6 +117,7 @@ export function ShareSheet({
       true,
     );
   }
+  if (!own && view.at === "who") return shell(S.shareOriginal.who, notice, undefined, !!lost);
   if (own && isOriginal(view)) {
     const out = (at: "pages" | "copies") => () => {
       setViaWho(true);
@@ -195,8 +195,7 @@ export function ShareSheet({
           ) : tab === "copy" ? (
             <>
               <ErrorText error={error} />
-              <SendPane what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
-              <OwnLink link={what.link} here={here} />
+              <SendPane allowLinks={!!own} what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
             </>
           ) : (
             <PublishPane what={what} here={here} data={data} error={error} onPages={pages} />

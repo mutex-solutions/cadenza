@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { watchSharing, type SharingWatch } from "@cadenza/app-state";
 import type { ArtifactSharing, ShareLink } from "@cadenza/app-transport/api";
-import { errorText, useApp } from "../../context";
+import type { Client, SyncEngine } from "@cadenza/app-transport";
+import { errorText } from "../../context";
 
 export interface Sharing {
   sharing?: ArtifactSharing;
@@ -13,8 +14,7 @@ export interface Sharing {
   put: (link: ShareLink) => void;
 }
 
-export function useSharing(id: string, on: boolean): Sharing {
-  const { client, sync } = useApp();
+export function useSharing({ client, sync }: { client: Client; sync: SyncEngine }, id: string, on = true): Sharing {
   const [sharing, setSharing] = useState<ArtifactSharing>();
   const [error, setError] = useState("");
   const watch = useRef<SharingWatch>(undefined);

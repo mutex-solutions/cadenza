@@ -72,7 +72,7 @@ func testOriginalEvents(t *testing.T, s Store) {
 }
 
 // testHeldOfOthers: what quiet hours hold back about other people's artifacts
-// is found and dropped by artifact; what is about one's own stays, also when
+// is dropped if access ends; what is about one's own stays, also when
 // it was deleted.
 func testHeldOfOthers(t *testing.T, s Store, theirs string) {
 	t.Helper()
@@ -87,13 +87,19 @@ func testHeldOfOthers(t *testing.T, s Store, theirs string) {
 	mine := newAgentWork(t, s, "Gone", false).thread
 	hold(owner, mine)
 	must(t, libraryOver(s.Library()).Delete(ctx, owner, mine))
-	if ids, err := s.Notify().HeldOfOthers(ctx, owner); err != nil || len(ids) != 0 {
-		t.Fatalf("the owner's own are listed: %v %v", ids, err)
+	for _, who := range []kernel.OwnerID{owner, person} {
+		_, err := s.Notify().ClaimHeld(ctx, who)
+		must(t, err)
+		if n, err := s.Notify().DropClosedClaimed(ctx, who); err != nil || n != 0 {
+			t.Fatalf("lost own or open notifications: %d %v", n, err)
+		}
 	}
-	if ids, err := s.Notify().HeldOfOthers(ctx, person); err != nil || len(ids) != 1 || ids[0] != theirs {
-		t.Fatalf("held for them about other people's: %v %v", ids, err)
+	must(t, s.Sharing().AddBlock(ctx, owner, person, t0))
+	if n, err := s.Notify().DropClosedClaimed(ctx, person); err != nil || n != 2 {
+		t.Fatalf("dropped %d after block: %v", n, err)
 	}
-	must(t, s.Notify().DropHeld(ctx, person, theirs))
+	must(t, s.Notify().UnclaimHeld(ctx, owner))
+	must(t, s.Notify().UnclaimHeld(ctx, person))
 	for who, want := range map[kernel.OwnerID]int{person: 1, owner: 2} {
 		if n, err := s.Notify().CountHeld(ctx, who); err != nil || n != want {
 			t.Fatalf("%s still has %d held, want %d: %v", who, n, want, err)
@@ -102,4 +108,22 @@ func testHeldOfOthers(t *testing.T, s Store, theirs string) {
 	if rowOf(t, s, theirs, person).State != librarydomain.ShareIn {
 		t.Fatal("they are still on the artifact")
 	}
+}
+
+// Each condition tested by OriginalReach must also apply to a summary.
+func summaryReach(t *testing.T, s Store, when, id string, in bool) {
+	t.Helper()
+	r := s.Notify()
+	must(t, r.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: guest, ThreadID: id, Status: notifydomain.StatusHeld, CreatedAt: t0}))
+	_, err := r.ClaimHeld(ctx, guest)
+	must(t, err)
+	n, err := r.DropClosedClaimed(ctx, guest)
+	must(t, err)
+	if (n == 0) != in {
+		t.Errorf("%s: dropped %d from summary, access %t", when, n, in)
+	}
+	_, err = r.DeliverHeld(ctx, guest)
+	must(t, err)
+	_, err = r.FinishHeld(ctx, guest)
+	must(t, err)
 }

@@ -40,6 +40,9 @@ func exportTable(ctx context.Context, q Querier, d Dialect, t ArchiveTable, owne
 		return err
 	}
 	cols := t.kept(all)
+	if t.carriesCredit() {
+		cols = append(cols, Column{Name: otherAuthor, Bool: true})
+	}
 	query := exportQuery(t, cols, d)
 	rows, err := q.QueryContext(ctx, query, string(owner))
 	if err != nil {
@@ -50,6 +53,9 @@ func exportTable(ctx context.Context, q Querier, d Dialect, t ArchiveTable, owne
 		r, err := scanRow(rows, cols)
 		if err != nil {
 			return kernel.Internal(err, "export %s", t.Name)
+		}
+		if t.carriesCredit() && r[otherAuthor] == false {
+			delete(r, otherAuthor)
 		}
 		if t.Place != "" {
 			r["key_hash"] = ""
@@ -68,6 +74,9 @@ func exportQuery(t ArchiveTable, cols []Column, d Dialect) string {
 	names := make([]string, len(cols))
 	for i, c := range cols {
 		names[i] = "x." + c.Name
+		if t.carriesCredit() && c.Name == otherAuthor {
+			names[i] = "x.author_id <> ''"
+		}
 	}
 	colsSQL := strings.Join(names, ", ")
 	switch {

@@ -15,6 +15,10 @@ import (
 // somebody calls themselves, and "Long, your human" would be one. It says so
 // in the text too, so a CLI from before invited people passes it on.
 
+// AnonymousAuthor stands outside the account id namespace. A moved account
+// keeps other people's contributions, not their identities.
+const AnonymousAuthor kernel.OwnerID = "anonymous"
+
 // MemberAgentLabel identifies the writer to people. The label chosen by
 // the agent is not trusted in text sent to other agents.
 func MemberAgentLabel(agent, handle string) string {
@@ -25,7 +29,10 @@ func MemberAgentLabel(agent, handle string) string {
 }
 
 // toAgents is the person in the server's words for an agent.
-func (n PersonName) toAgents(agent bool) string {
+func (n PersonName) toAgents(author kernel.OwnerID, agent bool) string {
+	if author == AnonymousAuthor {
+		return "somebody"
+	}
 	if agent {
 		if n.Handle == "" {
 			return "agent of invited person"
@@ -96,7 +103,7 @@ func (y *sayers) of(ctx context.Context, author kernel.OwnerID, agent string) (s
 		}
 		y.seen[author] = name
 	}
-	from := name.toAgents(agent != "")
+	from := name.toAgents(author, agent != "")
 	return strings.ToUpper(from[:1]) + from[1:], nil
 }
 

@@ -4,9 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -57,6 +59,41 @@ func TestSharedAskEndsWhenMemberLeaves(t *testing.T) {
 	}
 	if strings.Contains(w.answer(t, "GET", "/api/v1/grants", w.eveToken), w.page) {
 		t.Error("created a grant after leave")
+	}
+}
+
+func TestSharedAskEndsWhenAccountOrArtifactGoesAway(t *testing.T) {
+	for _, end := range []string{"delete account", "admin takedown"} {
+		t.Run(end, func(t *testing.T) {
+			ctx := t.Context()
+			w := &ownersArtifact{harness: newHarness(t)}
+			admin, _ := w.Public(t)
+			w.owner, w.ownerToken = w.Person(t, "ana")
+			w.eve, w.eveToken = w.Person(t, "eve")
+			w.page, _ = w.sharedNote(t, w.ownerToken, "Trip")
+			w.place(t, w.owner, w.page, w.eve, librarydomain.RoleView, librarydomain.ShareIn)
+			_, a, id := w.waitingReader(t)
+			sub := w.Bus.SubscribeTo(w.eve, 8)
+			defer sub.Close()
+			if end == "delete account" {
+				if err := w.Accounts.DeleteSelf(ctx, w.owner, "ana@example.com"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				w.takeDownPage(t, admin)
+			}
+			w.checkSettled(t, a, id, spec.OpenExpired)
+			decisions := 0
+			for len(sub.C) > 0 {
+				e := <-sub.C
+				if e.Kind == spec.EventAccessDecided && e.RefID == id && e.SessionID == a.SessionID && e.ThreadID == w.page {
+					decisions++
+				}
+			}
+			if decisions != 1 {
+				t.Errorf("got %d live decisions, want one", decisions)
+			}
+		})
 	}
 }
 
@@ -115,5 +152,29 @@ func TestMemberUndoCannotReopenAfterLeave(t *testing.T) {
 	w.mustCall(t, "DELETE", "/api/v1/shared-artifacts/"+w.page, w.eveToken, nil, nil)
 	if err := w.Permission.UndoDecision(t.Context(), w.eve, id); err == nil {
 		t.Fatal("reopened after leave")
+	}
+}
+
+// The admin's decision closes outstanding requests in the same transaction as the takedown.
+func (w *ownersArtifact) takeDownPage(t *testing.T, admin kernel.OwnerID) {
+	t.Helper()
+	ctx := t.Context()
+	x, err := w.Library.Resolve(ctx, library.Caller{Account: w.eve}, w.page, librarydomain.RoleView)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Sharing.ReportOriginal(ctx, x, "rude", 1); err != nil {
+		t.Fatal(err)
+	}
+	list, err := w.Accounts.Reports(ctx, admin)
+	if err != nil || len(list.Reports) != 1 {
+		t.Fatalf("expected one report: %v, %v", list, err)
+	}
+	report, err := w.Accounts.OpenReport(ctx, admin, list.Reports[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Accounts.ResolveReport(ctx, admin, report.ID, account.ReportResolveInput{Action: account.ReportRemoved}); err != nil {
+		t.Fatal(err)
 	}
 }

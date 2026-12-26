@@ -1,17 +1,8 @@
 /** Who can see it: the people first, those only invited among them, then one row each for the other ways it is out. */
-import {
-  personCopies,
-  personKey,
-  publicPages,
-  pagesCount,
-  copiesSentCount,
-  roleLabel,
-  sharedName,
-  sharedPersonLine,
-  shareLinks,
-} from "@cadenza/app-state";
+import { personCopies, publicPages, pagesCount, copiesSentCount, shareLinks } from "@cadenza/app-state";
 import type { ArtifactSharing, SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
+import { PeopleRows } from "./PeopleRows.tsx";
 import { Cell } from "../Cell.tsx";
 import type { Shared } from "../shared.ts";
 
@@ -41,26 +32,7 @@ export function WhoView({
   const { onDialog } = what;
   return (
     <>
-      <ul className="cell-g" aria-label="People">
-        <li>
-          <Cell
-            line={opens ? W.you : sharedName({ person: data.owner, role: "", state: "in" })}
-            more={data.owner.handle && `@${data.owner.handle}`}
-          >
-            <span className="share-may">{W.owner}</span>
-          </Cell>
-        </li>
-        {data.people.map((p, i) => {
-          const key = personKey(p);
-          return (
-            <li key={key || i}>
-              <Cell line={sharedName(p)} more={sharedPersonLine(p, data.links)} onOpen={opens && key ? () => opens.person(key) : undefined}>
-                <span className="share-may">{roleLabel(p.role)}</span>
-              </Cell>
-            </li>
-          );
-        })}
-      </ul>
+      <PeopleRows owner={data.owner} people={data.people} links={data.links} onPerson={opens?.person} />
       {opens && (
         <div className="cell-g">
           <Cell line={W.links} more={data.links.length ? pagesCount(shareLinks(data.links)) : W.noLinks} onOpen={opens.links} />

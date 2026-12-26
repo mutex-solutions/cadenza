@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
@@ -8,7 +8,7 @@ import { useLargeText } from "./useLargeText";
 
 /** One cell in a group: a title, a muted line under it, and a control or value on the right; pressable with onPress. */
 export function Cell(props: {
-  title: string;
+  title: string | ReactElement;
   /** Cuts a long title with "…": in a list of one line each. */
   oneLine?: boolean;
   titleLines?: number;
@@ -87,12 +87,14 @@ export function Cell(props: {
     );
   }
   const role = props.role ?? "button";
+  const label =
+    typeof props.title === "string" ? (typeof props.sub === "string" ? `${props.title}, ${props.sub}` : props.title) : undefined;
   const disabled = !!props.disabled;
   return (
     <Pressable
       testID={props.testID}
       accessibilityRole={role === "text" ? "button" : role}
-      accessibilityLabel={props.accessibilityLabel ?? (typeof props.sub === "string" ? `${props.title}, ${props.sub}` : props.title)}
+      accessibilityLabel={props.accessibilityLabel ?? label}
       accessibilityState={role === "radio" || role === "switch" ? { checked: !!props.checked, disabled } : { disabled }}
       accessibilityActions={props.actions?.map((a) => ({ name: a.label, label: a.label }))}
       onAccessibilityAction={(e) => props.actions?.find((a) => a.label === e.nativeEvent.actionName)?.onPress()}

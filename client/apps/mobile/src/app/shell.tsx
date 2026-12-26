@@ -12,6 +12,8 @@ export interface Shell {
   sources: Sources;
   store: SourceStore;
   nav: (a: NavAction) => void;
+  /** Shared by every link opener on this stack. */
+  beginLink?: () => () => boolean;
   appearance: Appearance;
   setAppearance: (a: Appearance) => void;
   /** Style, and Colours under Terminal (Settings, and ⋯ → Theme). */

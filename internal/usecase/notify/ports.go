@@ -24,7 +24,8 @@ type Message struct {
 	Titled bool `json:"-"`
 	// shared: the artifact is somebody else's, so each send first asks again
 	// whether it still opens.
-	shared bool
+	shared  bool
+	writing bool // a note save has its own cooldown, but still pushes as shared
 }
 
 // Result of one send.

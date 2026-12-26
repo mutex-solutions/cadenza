@@ -42,6 +42,8 @@ Usage:
                                          before a restore: list what was shared, changed or removed on other
                                          servers since that backup; reads only
   cadenza-server owner reset-password    set the owner password (reads it from stdin); stop the server first
+                                         signs out all owner devices and agents, unpairs computers,
+                                         cancels recovery codes and keeps passkeys
   cadenza-server owner remove-passkeys   remove the owner's passkeys when they are lost, and say how the owner
                                          signs in now; stop the server first
   cadenza-server device list | approve <code> | deny <code>

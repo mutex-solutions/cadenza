@@ -27,7 +27,7 @@ test("the owner reads what was done, page by page; nobody else and no older serv
   await expect(lines).toHaveCount(63);
   await expect(lines.nth(50)).toBeFocused();
   await expect(lines.nth(60)).toHaveText(/You sent a copy of version 2 to @mai$/);
-  await expect(lines.nth(61)).toHaveText(/You changed the text · version 2$/);
+  await expect(lines.nth(61)).toHaveText(/You changed the text\u00a0· version 2$/);
   await expect(lines.nth(62)).toHaveText(/You added version 1$/);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
@@ -39,4 +39,19 @@ test("the owner reads what was done, page by page; nobody else and no older serv
 
   const eve = await cadenza.people!.join("eve", "Eve");
   await expect(eve.client.call("trace", { params: { id } })).rejects.toMatchObject({ kind: "not_found" });
+});
+
+test("a long title leaves room for trace entries at double text size", async ({ app, page, cadenza }) => {
+  const title = "Kế hoạch khảo sát Hội An — lịch trình, chi phí và những việc cần chuẩn bị trước ngày khởi hành";
+  const id = await makeCanvas(cadenza.owner.client, title, "# Trip");
+  await app.serverNames("share");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/a/${id}`);
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+  await app.moreMenu(/^Trace/);
+  const dialog = app.dialog(`Trace of “${title}”`);
+  const event = dialog.getByRole("listitem").first();
+  await event.scrollIntoViewIfNeeded();
+  await expect(event).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeInViewport();
 });

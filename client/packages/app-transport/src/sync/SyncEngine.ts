@@ -17,7 +17,8 @@ const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {
 
 /** Keeps the inbox and open threads current: the saved copy at once, then the change log, live or by polling. */
 export class SyncEngine {
-  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent" | "onResync" | "onClear">> & Pick<SyncOptions, "eventSource" | "onClear">;
+  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent" | "onResync" | "onGone" | "onClear">> &
+    Pick<SyncOptions, "eventSource" | "onClear">;
   private state: SyncState = EMPTY;
   /** Cached thread ids, most recently opened first. */
   private order: string[] = [];
@@ -75,6 +76,7 @@ export class SyncEngine {
     );
     this.threads = new ThreadRefresh({
       client: this.o.client,
+      onGone: opts.onGone,
       queue: this.queue,
       maxCachedThreads: this.o.maxCachedThreads,
       getState: () => this.state,

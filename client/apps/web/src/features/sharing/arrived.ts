@@ -41,9 +41,13 @@ export function arrived(client: Client, e: ChangeEvent, { toaster, recent, sourc
       toaster.news(a.text, opened ? open : undefined);
     };
     const source = () => nameOf(sources.getState(), id);
-    // The page of that artifact shows who can open it: a message would only cover its Share.
-    const skip = (a: Arrival) => innerWidth <= 640 || innerHeight <= 480 || (!!a.artifact && location.pathname === pathOf(a.artifact));
-    const [came, joined] = [arrivals(client, show, source), comingIn(client, (a) => skip(a) || show(a), source)];
+    // The page of that artifact shows who can open it: a message would only cover its Share, and Open is pointless there.
+    const onScreen = (a: Arrival) => !!a.artifact && location.pathname === pathOf(a.artifact);
+    const skip = (a: Arrival) => innerWidth <= 640 || innerHeight <= 480 || onScreen(a);
+    const [came, joined] = [
+      arrivals(client, (a) => (onScreen(a) ? undefined : show(a)), source),
+      comingIn(client, (a) => skip(a) || show(a), source),
+    ];
     hear = (event) => (event.kind === "sharing.changed" ? joined(event) : came(event));
     heard.set(client, hear);
   }

@@ -80,6 +80,33 @@ describe("text stored while an earlier one is being sent", () => {
   beforeEach(() => void vi.stubGlobal("navigator", {}));
   afterEach(() => vi.unstubAllGlobals());
 
+  function keepMemberWords(id: string, at: number) {
+    const base = { title: "T", body: "one", files: [] };
+    const member = { handle: "lea", name: "Lea" };
+    const state = { artifactId: id, newId: `d_${id}`, revision: 0, baseVersion: 1, base, member };
+    keepUnsentNote(id, { scope: "home", note: `a:${id}`, at, kept: { text: { ...base, body: "mine" }, state } });
+  }
+
+  it("keeps refused words out of later sends even when storage is full at refusal", async () => {
+    const server = noteServer(({ path }) => (path === "/api/v1/version" ? { body: { features: ["notes", "share"] } } : undefined));
+    const client = createClient({ fetch: server.fetch });
+    keepMemberWords("t_1", 1);
+    storageWith({
+      setItem(real, k, v) {
+        if (v.length > (real.getItem(k)?.length ?? 0)) throw new DOMException("full", "QuotaExceededError");
+        real.setItem(k, v);
+      },
+    });
+    // The missing note refuses the save. Later it is shared again and the browser has space.
+    await sendUnsentNotes(client, "home");
+    expect(server.memberSaves()).toHaveLength(1);
+    vi.unstubAllGlobals();
+    server.note("t_1", "one");
+    await sendUnsentNotes(client, "home");
+    expect(server.versions("t_1")).toEqual(["one"]);
+    expect(hasUnsentNotes()).toBe(true);
+  });
+
   /** A server whose saves wait for the test. */
   function slow() {
     const server = noteServer();
@@ -113,6 +140,56 @@ describe("text stored while an earlier one is being sent", () => {
       ...[...server.notes.keys()].flatMap(server.versions),
       ...unsentNotes<KeptNote>("home").map((n) => n.entry.kept.text.body),
     ].join("\n");
+
+  it("keeps a late refusal when leaving an editor without locks", async () => {
+    const server = noteServer();
+    keepMemberWords("t_1", 1);
+    const client = createClient({ fetch: server.fetch });
+    const page = await tab(client, { artifactId: "t_1" });
+    const leaving = page.session.leave();
+    page.session.close();
+    await leaving;
+    server.note("t_1", "one");
+    await sendUnsentNotes(client, "home");
+    expect(server.versions("t_1")).toEqual(["one"]);
+    expect(hasUnsentNotes()).toBe(true);
+  });
+
+  it("respects an outbox refusal in a live editor without locks", async () => {
+    const server = noteServer();
+    const client = createClient({ fetch: server.fetch });
+    keepMemberWords("t_1", 1);
+    server.state.down = true;
+    const page = await tab(client, { artifactId: "t_1" });
+    await settle();
+    server.state.down = false;
+    await sendUnsentNotes(client, "home");
+    expect(unsentNotes<KeptNote>("home")[0]?.entry.kept.closed).toBe(true);
+    server.note("t_1", "one");
+    await page.session.leave();
+    expect(server.versions("t_1")).toEqual(["one"]);
+    expect(page.paper.readOnly).toBe(true);
+  });
+
+  it("rechecks a refusal from another tab while sending the earlier note", async () => {
+    tabLocks();
+    const { server, client, hold, answer } = slow();
+    server.note("t_1", "one");
+    keepMemberWords("t_1", 1);
+    keepMemberWords("t_2", 2);
+    hold(true);
+    const pass = sendUnsentNotes(client, "home");
+    await vi.advanceTimersByTimeAsync(0);
+    // A second tab sends the other note, which is no longer shared.
+    await sendUnsentNotes(createClient({ fetch: server.fetch }), "home", "a:t_2");
+    expect(unsentNotes<KeptNote>("home").find((n) => n.editor === "t_2")?.entry.kept.closed).toBe(true);
+    server.note("t_2", "one");
+    hold(false);
+    answer();
+    await pass;
+    expect(server.versions("t_1")).toEqual(["one", "mine"]);
+    expect(server.versions("t_2")).toEqual(["one"]);
+  });
 
   it("sends what a tab stored before it was killed, not what was there when the pass began", async () => {
     const held = tabLocks();

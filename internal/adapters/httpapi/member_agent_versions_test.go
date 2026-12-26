@@ -15,6 +15,11 @@ func TestSharedReadKeepsVersionBase(t *testing.T) {
 	w := newOwnersArtifact(t)
 	key, _ := w.Session(t, w.machineOf(t, w.eve, "home"), "reader")
 	w.mustCall(t, "POST", "/api/v1/access/level", w.eveToken, spec.AccessLevelInput{Level: 4}, nil)
+	path := "/api/v1/artifacts/" + w.page
+	other, _ := w.Session(t, w.machineOf(t, w.eve, "work"), "reader")
+	for _, token := range []string{key, other, key} {
+		w.mustCall(t, "GET", path+"?originals=true", token, nil, nil)
+	}
 	ref := media.FileRef{SHA256: w.file, Size: 6, Type: media.TypePNG, Name: "a.png"}
 	w.mustCall(t, "POST", "/api/v1/posts", w.agentKey, spec.ShowInput{ThreadID: w.page, Title: "next", BaseVersion: 1, RetryID: "next", Attachments: []spec.Attachment{{File: &ref}}}, nil)
 	for _, token := range []string{w.agentKey, key} {
@@ -23,6 +28,17 @@ func TestSharedReadKeepsVersionBase(t *testing.T) {
 		if len(out.Posts) != 2 || out.Posts[1].BaseVersion != 1 {
 			t.Fatalf("shared by %q: expected two posts, second based on v1; got %+v", out.Artifact.SharedBy, out.Posts)
 		}
+	}
+	var trace spec.Trace
+	w.mustCall(t, "GET", path+"/trace", w.ownerToken, nil, &trace)
+	opens := map[int]int{}
+	for _, l := range trace.Lines {
+		if l.Action == "opened" {
+			opens[l.Version]++
+		}
+	}
+	if len(opens) != 2 || opens[1] != 2 || opens[2] != 1 {
+		t.Fatalf("opens by version: %v", opens)
 	}
 }
 

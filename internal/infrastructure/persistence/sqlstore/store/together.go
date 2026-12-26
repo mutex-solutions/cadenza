@@ -36,11 +36,6 @@ func (r *repo) PersonName(ctx context.Context, person kernel.OwnerID) (library.P
 	return library.PersonName{Handle: p.Handle, Label: p.Label()}, err
 }
 
-func (r *repo) VersionAuthor(ctx context.Context, owner kernel.OwnerID, artifactID string, version int) (kernel.OwnerID, bool, int, error) {
-	x, err := r.q.PostAuthor(ctx, db.PostAuthorParams{OwnerID: string(owner), ThreadID: artifactID, Seq: int64(version)})
-	return kernel.OwnerID(x.AuthorID), x.AuthorAgent != "", int(x.RestoredFrom), notFound(err, "version")
-}
-
 func (r *repo) DeleteAttachedBy(ctx context.Context, owner kernel.OwnerID, artifactID string, person kernel.OwnerID) ([]permissiondomain.Grant, error) {
 	var replies []string
 	var err error
@@ -61,4 +56,8 @@ func (r *repo) DeleteAttachedBy(ctx context.Context, owner kernel.OwnerID, artif
 		out = append(out, grants...)
 	}
 	return out, nil
+}
+
+func (r *repo) StopWaitingComments(ctx context.Context, owner kernel.OwnerID, artifactID string, person kernel.OwnerID) error {
+	return wrap(r.q.StopWaitingComments(ctx, db.StopWaitingCommentsParams{OwnerID: string(owner), ThreadID: artifactID, AuthorID: string(person)}), "stop waiting comments")
 }

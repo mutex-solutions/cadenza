@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { screenReaderProblems } from "../../test/a11y";
 import { textAt } from "../../test/textSize";
@@ -26,7 +26,7 @@ describe("Who can see it", () => {
     expect(screen.getByRole("header", { name: "Who can see it" })).toBeTruthy();
     expect(screen.getByText("You")).toBeTruthy();
     expect(screen.getByText(/^@hoa · link “Customer” · /)).toBeTruthy();
-    expect(screen.getByText(/^invited · /)).toBeTruthy();
+    expect(screen.getByText(/^invited, not accepted yet · /)).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await press("who-copies");
     expect(screen.getByRole("header", { name: "Copies sent" })).toBeTruthy();
@@ -117,7 +117,7 @@ describe("Who can see it", () => {
     await press("who-sl9");
     // A title has no room for an address: the page says it.
     expect(screen.getByRole("header", { name: "Invite" })).toBeTruthy();
-    expect(screen.getByText(/^thu@example\.com · invited · /)).toBeTruthy();
+    expect(screen.getByText(/^thu@example\.com · invited, not accepted yet · /)).toBeTruthy();
     await press("person-remove");
     expect(screen.getByRole("header", { name: "Take it back?" })).toBeTruthy();
     expect(screen.getByText("thu@example.com")).toBeTruthy();
@@ -158,6 +158,7 @@ describe("the links", () => {
     expect(screen.getByRole("header", { name: "Link “Customer”" })).toBeTruthy();
     expect(await screen.findByText("cadenza.test/l/sl1-now")).toBeTruthy();
     expect(screen.getByText("The old one stops. Hoa stays in.")).toBeTruthy();
+    expect(within(screen.getByTestId("came-p2")).getByText("Can view")).toHaveProp("numberOfLines", 1);
     await press("link-switch");
     await waitFor(() => expect(bodies(s.calls("share-link-set"))).toEqual([{ on: false }]));
     expect(await screen.findByText("Nobody new can come. The address stays.")).toBeTruthy();

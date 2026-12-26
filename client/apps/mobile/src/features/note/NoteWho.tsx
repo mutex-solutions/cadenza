@@ -55,9 +55,13 @@ function useWho({ client, sync }: Place, artifactId: string) {
 }
 
 /** `artifactId` is missing for a note without a version, `place` for one on this phone only: both are only the person's. */
-export function NoteWho(props: { place?: Place; artifactId?: string; onOpen: () => void }) {
+interface Actions {
+  onOpen: () => void;
+  onAgents: (line: string | undefined) => void;
+}
+export function NoteWho(props: Actions & { place?: Place; artifactId?: string }) {
   const { colors } = useTheme();
-  if (props.place && props.artifactId) return <Kept place={props.place} artifactId={props.artifactId} onOpen={props.onOpen} />;
+  if (props.place && props.artifactId) return <Kept {...props} place={props.place} artifactId={props.artifactId} />;
   return (
     <Text testID="note-who" style={[styles.text, { color: colors.muted }]}>
       {noteWords.onlyYou}
@@ -65,8 +69,9 @@ export function NoteWho(props: { place?: Place; artifactId?: string; onOpen: () 
   );
 }
 
-function Kept({ place, artifactId, onOpen }: { place: Place; artifactId: string; onOpen: () => void }) {
+function Kept({ place, artifactId, onOpen, onAgents }: Actions & { place: Place; artifactId: string }) {
   const { access, link, people, loadLink } = useWho(place, artifactId);
+  useEffect(() => onAgents(access && accessLine(access)), [access, onAgents]);
   const update = useAct(loadLink);
   const wait = link?.sync === "auto" ? copyWaitLine(link) : undefined;
   return (

@@ -51,6 +51,10 @@ export function Home(props: {
   const [fileTo, setFileTo] = useState<string>();
   const [pairing, setPairing] = useState(false);
   const [share, setShare] = useState<{ source: string; id: string; title: string; kind: string } | null>(null);
+  useEffect(() => {
+    setShare(null);
+    setAccess(null);
+  }, [props.open?.source, props.open?.id]);
   const [shown, setShown] = useState(false);
   const [full, setFull] = useState(false);
   // The full library unmounts while an artifact is open; Back puts it where it was.

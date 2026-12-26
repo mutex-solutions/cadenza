@@ -387,6 +387,7 @@ export class SourceRegistry {
         this.d.onEvent?.(client, e, s.id);
       },
       onResync: () => library.changed(),
+      onGone: (id) => this.d.recent?.gone(s.id, id),
     });
     library.subscribe(() => this.libraryChanged(s.id));
     this.scopes.set(s.id, { source: s, client, library, sync });

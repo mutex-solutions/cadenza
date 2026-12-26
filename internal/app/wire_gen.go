@@ -58,6 +58,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	updates := infrastructure.NewUpdates(settings)
 	place := infrastructure.DatabasePlace(database)
 	accountPorts := usecase.AccountPorts{
+		Bus:      bus,
 		Store:    accountStore,
 		Settings: accountSettings,
 		Mailer:   mailer,

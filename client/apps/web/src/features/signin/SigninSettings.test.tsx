@@ -317,6 +317,17 @@ describe("Settings → Sign-in", () => {
 });
 
 describe("passkeys", () => {
+  it("labels older passkeys and suggests replacing short recovery codes", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/auth/passkeys": () => ({
+        body: { old_recovery_codes: true, passkeys: [{ id: "p1", name: "Key", legacy: true, created_at: Date.now(), synced: false }] },
+      }),
+    });
+    renderWith(<PasskeysPanel />, services);
+    await screen.findByText("Key");
+    expect(screen.queryByText(/May work without a PIN/)).toBeTruthy();
+    expect(screen.queryByText(/Replace your shorter codes/)).toBeTruthy();
+  });
   it("adds the first passkey and shows the recovery codes once", async () => {
     stubPasskeys({ id: "new" });
     let list: unknown[] = [];
@@ -416,6 +427,38 @@ describe("passkeys", () => {
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.queryByText("Devices down.")).toBeNull());
+  });
+
+  it("offers longer recovery codes once per account, even without browser passkey support", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/me": () => ({ body: { owner_id: "short", mode: "public", needs_passkey: true } }),
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [], old_recovery_codes: true } }),
+    });
+    const first = renderWith(<PasskeyBanner />, services);
+    await waitFor(() => expect(f.of("GET", "/api/v1/me")).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.getByText(/shorter recovery codes/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/shorter recovery codes/)).toBeNull();
+    first.unmount();
+    renderWith(<PasskeyBanner />, services);
+    await waitFor(() => expect(f.of("GET", "/api/v1/me")).toHaveLength(2));
+    await act(async () => {});
+    expect(screen.queryByText(/shorter recovery codes/)).toBeNull();
+  });
+
+  it("does not repeat the recovery reminder after a visit to Settings", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/me": () => ({ body: { owner_id: "visits", mode: "public" } }),
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [], old_recovery_codes: true } }),
+    });
+    renderWith(<PasskeyBanner />, services);
+    expect(await screen.findByText(/shorter recovery codes/)).toBeTruthy();
+    act(() => navigate("/settings"));
+    act(() => navigate("/"));
+    await act(async () => {});
+    expect(screen.queryByText(/shorter recovery codes/)).toBeNull();
+    expect(f.of("GET", "/api/v1/auth/passkeys")).toHaveLength(1);
   });
 
   it("asks for a passkey when the account has none, until Not now", async () => {

@@ -228,6 +228,8 @@ type Received struct {
 
 // PeopleRepo stores profiles, contacts, blocks and invites.
 type PeopleRepo interface {
+	// Profiles returns one profile per requested account, defaulting like GetProfile.
+	Profiles(ctx context.Context, ids []kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Profile, error)
 	// GetProfile returns the owner's profile, or DefaultProfile when unset.
 	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
 	// SaveProfile stores p; a Conflict error if another account has its handle.

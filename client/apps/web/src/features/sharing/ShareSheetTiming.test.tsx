@@ -129,7 +129,7 @@ describe("the end of a page", () => {
       await act(() => vi.advanceTimersByTimeAsync(60_001));
       expect(screen.queryByText("Version 4 is public")).toBeNull();
       expect(shown("Publish and copy link")).toBe(true);
-      expect(button(/^Public pages/).textContent).toContain("None active · 1 not");
+      expect(button(/^Public pages/).textContent?.replaceAll("\u00a0", " ")).toContain("None active · 1 not");
     } finally {
       vi.useRealTimers();
     }
@@ -392,11 +392,11 @@ describe("late and lost answers", () => {
     expect(shown("Remove @mai")).toBe(true);
   });
 
-  it("has the link for yourself while the rest still loads", async () => {
+  it("does not offer the personal link while Send a copy loads", async () => {
     shareTabPref.set("copy");
     open({ [HOSTS]: () => new Promise<never>(() => undefined) });
-    await press("Copy the link for yourself");
-    expect(clipboard).toHaveBeenCalledWith("http://c.test/a/t_1");
+    expect(await screen.findByText("Loading…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy the link for yourself" })).toBeNull();
   });
 
   it("has no link for yourself while Publish loads", async () => {

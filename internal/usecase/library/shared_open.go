@@ -29,8 +29,11 @@ func (s *Service) OpenShared(ctx context.Context, x Reach) (ThreadView, error) {
 	if x.Agent() {
 		return ThreadView{}, kernel.NotFound("artifact not found")
 	}
-	v, err := s.ThreadView(ctx, x.owner, x.id)
-	if err != nil || x.Owned() {
+	if x.Owned() {
+		return s.ThreadView(ctx, x.owner, x.id)
+	}
+	v, err := s.threadView(ctx, x.owner, x.id, x.caller)
+	if err != nil {
 		return v, err
 	}
 	marks, err := s.store.MemberMarks(ctx, x)
@@ -64,7 +67,7 @@ func (s *Service) opens(ctx context.Context, person kernel.OwnerID, replies []Re
 
 // memberView is v for an invited person: every version, question and answer.
 // It leaves out what is about the owner's account and not the artifact: the
-// draft, the names of computers, session and send ids, who archived it, where
+// draft, the names of computers, session ids, who archived it, where
 // a file came from, and attached artifacts the person can't open.
 func memberView(v ThreadView, marks Marks, opens map[string]bool) ThreadView {
 	v.Draft, v.ArchivedBy, v.Origin = nil, nil, nil
@@ -80,7 +83,7 @@ func memberView(v ThreadView, marks Marks, opens map[string]bool) ThreadView {
 	}
 	for i := range v.Replies {
 		r := &v.Replies[i]
-		r.SendID, r.From, r.To = "", "", agentOnly(r.To)
+		r.From, r.To = "", agentOnly(r.To)
 		r.Artifacts = slices.DeleteFunc(slices.Clone(r.Artifacts), func(id string) bool { return !opens[id] })
 		r.Files = slices.Clone(r.Files)
 		for j := range r.Files {

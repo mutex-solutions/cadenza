@@ -177,6 +177,19 @@ it("sends a comment of who can edit on a version the owner made, without asking 
 describe("a question several can answer", () => {
   const open = threadView("t1", { questions: [question("q_1")] });
 
+  it("shows queued words to copy when an editor comes back as a viewer", async () => {
+    words.keep(HOME, "answer", "q_1", JSON.stringify({ choice: "Retry once", note: "After lunch", queued: "1" }));
+    openArtifact(open, shared("view"));
+    await screen.findByRole("button", { name: /^Long's/ });
+    await screen.findByText("Not answered yet");
+    expect(words.read(HOME, "answer", "q_1")).toContain("After lunch");
+    expect(screen.queryByRole("button", { name: /Send all/ })).toBeNull();
+    expect(document.body.textContent).toContain("After lunch");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByText("Not sent")).toBeNull();
+  });
+
   it("says that the first answer counts", async () => {
     openArtifact(open, shared("owner"));
     expect(await screen.findByText("You or Mai can answer. The first answer counts.")).toBeTruthy();
@@ -313,7 +326,7 @@ describe("an artifact that goes with an answer", () => {
       threadView("t1", { questions: [question("q_r", { review: true, choices: undefined })] }),
       shared("owner", { "POST /api/v1/threads/t1/answers": () => ({ body: { send_id: "s", replies: [], open: 0, replayed: false } }) }),
     );
-    await screen.findByRole("button", { name: /people$/ });
+    await screen.findByRole("button", { name: "Shared with 1" });
     const press = await screen.findByRole("button", { name: /^Ask for changes/ });
     await waitFor(() => expect((press as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(press);
@@ -334,7 +347,7 @@ describe("an artifact that goes with an answer", () => {
   it("holds back a comment for the queue that was begun with one", async () => {
     words.keep(HOME, "answer", "p_1.comment", JSON.stringify({ text: "See this", artifacts: kept }));
     openArtifact(threadView("t1", { questions: [question("q_r", { review: true, choices: undefined })] }), shared("owner"));
-    await screen.findByRole("button", { name: /people$/ });
+    await screen.findByRole("button", { name: "Shared with 1" });
     fireEvent.click(await screen.findByRole("button", { name: "Add a comment" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(cant)).toBeTruthy();
@@ -350,7 +363,7 @@ describe("an artifact that goes with an answer", () => {
         "POST /api/v1/replies": () => ({ body: { reply: "r_9" } }),
       }),
     );
-    await screen.findByRole("button", { name: /people$/ });
+    await screen.findByRole("button", { name: "Shared with 1" });
     fireEvent.keyDown(document.body, { key: "c" });
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Attach an artifact" }));

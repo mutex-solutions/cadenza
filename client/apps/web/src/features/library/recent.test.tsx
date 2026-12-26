@@ -54,6 +54,16 @@ function page() {
 beforeAll(async () => void (await loadLate()));
 beforeEach(() => history.replaceState(null, "", "/"));
 
+it("forgets only the missing artifact on this source", async () => {
+  const other = { ...t1, source: "other", url: "https://other.example.com/a/t1" };
+  saved(t1, other);
+  const { services } = makeServices({
+    "GET /api/v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "Gone" } } }),
+  });
+  await expect(services.sync.openThread("t1")).rejects.toThrow("Gone");
+  expect(parseRecent(localStorage.getItem(RECENT_KEY))).toEqual([other]);
+});
+
 describe("new marks", () => {
   it("announces new activity for dotted rows without opening history", async () => {
     page();

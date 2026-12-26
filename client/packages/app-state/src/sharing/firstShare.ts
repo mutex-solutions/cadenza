@@ -2,9 +2,7 @@
 import type { ArtifactSharing, FirstShare, SecretCheck } from "@cadenza/app-transport/api";
 
 import { shareLinkState } from "./shareLinks.ts";
-
-/** "note" for what a person wrote, else the kind; "artifact" for none. */
-export const kindWord = (kind: string | undefined): string => (kind === "canvas" ? "note" : kind || "artifact");
+import { kindWord } from "./wording.ts";
 
 /** Nobody is in, nobody is invited and no link lets anybody in: the next one is the first. */
 export const neverShared = (s: Pick<ArtifactSharing, "people" | "links">): boolean =>

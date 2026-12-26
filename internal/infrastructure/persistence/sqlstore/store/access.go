@@ -276,3 +276,7 @@ func (a accessStore) CountActiveSessions(ctx context.Context, owner kernel.Owner
 	err := a.s.p.QueryRowContext(ctx, query, args...).Scan(&count)
 	return count, wrap(err, "count active sessions")
 }
+
+func (r *repo) DeleteOwnerWebSessions(ctx context.Context, owner kernel.OwnerID) error {
+	return wrap(r.q.DeleteOwnerWebSessions(ctx, string(owner)), "end owner sessions")
+}

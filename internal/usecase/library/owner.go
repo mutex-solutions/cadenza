@@ -33,6 +33,11 @@ func postView(p Post) PostView {
 
 // ThreadView is one thread with everything in it.
 func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id string) (ThreadView, error) {
+	return s.threadView(ctx, owner, id, "")
+}
+
+// reader is the invited reader, or empty for the owner, as on posts and replies.
+func (s *Service) threadView(ctx context.Context, owner kernel.OwnerID, id string, reader kernel.OwnerID) (ThreadView, error) {
 	row, err := s.store.GetThreadRow(ctx, owner, id)
 	if err != nil {
 		return ThreadView{}, err
@@ -69,6 +74,7 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 	questions := questionPosts(posts, qs)
 	for _, p := range posts {
 		pv := withMaker(postView(p), p, &row.Thread)
+		pv.SaveID = p.noteSaveID(reader)
 		if by := who.seen[pv.MadeBy.SessionID]; by != nil {
 			pv.MadeBy.Ended = by.Ended
 		}
@@ -84,14 +90,14 @@ func (s *Service) ThreadView(ctx context.Context, owner kernel.OwnerID, id strin
 		v.Questions = append(v.Questions, qv)
 		keys[qs[i].ID] = qs[i].Detail.Key
 	}
-	if v.Replies, err = replyViews(ctx, reps, keys, who); err != nil {
+	if v.Replies, err = replyViews(ctx, reps, keys, who, reader); err != nil {
 		return ThreadView{}, err
 	}
 	return v, nil
 }
 
-// replyViews are a thread's replies as the owner sees them, oldest first.
-func replyViews(ctx context.Context, reps []Reply, keys map[string]string, who *refs) ([]ReplyView, error) {
+// replyViews lists replies oldest first. Only the sender sees the receipt.
+func replyViews(ctx context.Context, reps []Reply, keys map[string]string, who *refs, reader kernel.OwnerID) ([]ReplyView, error) {
 	out := []ReplyView{}
 	var err error
 	answered := map[string]bool{} // replies come oldest first
@@ -103,11 +109,14 @@ func replyViews(ctx context.Context, reps []Reply, keys map[string]string, who *
 		}
 		rv := ReplyView{Response: Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID,
 			QuestionID: r.QuestionID, Correction: again, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra,
-			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, Key: keys[r.QuestionID], SendID: r.SendID,
+			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, Key: keys[r.QuestionID],
 			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil, AuthorID: r.Author, AuthorAgent: r.AuthorAgent,
 		}
 		for _, f := range r.Files {
 			rv.Files = append(rv.Files, ResponseFile{FileRef: f})
+		}
+		if r.Author == reader && r.AuthorAgent == "" {
+			rv.SendID = r.SendID
 		}
 		if r.AgentReplyAt != nil {
 			rv.AgentReplyAt = kernel.Millis(*r.AgentReplyAt)
@@ -381,6 +390,11 @@ func checkReplyFiles(files []media.FileRef) error {
 // saveReply numbers a reply with its event and stores it, giving access to
 // the artifacts it attaches.
 func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, rep *Reply, now time.Time) error {
+	if replyAction(rep) == librarydomain.TraceCommented {
+		if err := countUse(ctx, r, w.by, MemberUse{Comments: 1}, now); err != nil {
+			return err
+		}
+	}
 	seq, err := rec.add(ctx, ownerEvent(rep.Owner, eventlogdomain.EventReplyAdded, w.t, rep.ID, now))
 	if err != nil {
 		return err

@@ -2,7 +2,8 @@ import { leaveWords } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { MenuItem } from "./ui/Menu.tsx";
 
-export type DialogName = "comment" | "share" | "who" | "trace" | "rename" | "delete" | "export" | "save-copy" | "leave" | "members";
+export type DialogName =
+  "comment" | "share" | "who" | "trace" | "rename" | "delete" | "export" | "save-copy" | "leave" | "members" | "people";
 
 export interface MenuState {
   /** Your own upload or canvas. */
@@ -13,7 +14,7 @@ export interface MenuState {
   heard?: boolean;
   unpublished?: boolean;
   starred?: boolean;
-  /** The "Who can read this" line, e.g. "Only you". */
+  /** The "Agent access" line, e.g. "Only you". */
   access?: string;
   id: string;
   /** The server lets you read who did what on it. */
@@ -52,7 +53,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
         ? { label: S.menu.nothingToShare, disabled: true, onSelect: () => {} }
         : { label: "Share", hint: "S", onSelect: () => a.open("share") }),
     { label: S.menu.copyLink, hint: "y", onSelect: a.copyLink },
-    !s.received && { label: "Who can read this", sub: s.access, hint: "w", onSelect: () => a.open("who") },
+    !s.received && { label: S.menu.whoCanRead, sub: s.access, hint: "w", onSelect: () => a.open("who") },
     !!s.trace && { label: "Trace", sub: "Who did what, and when", onSelect: () => a.open("trace") },
     {
       label: s.starred ? "Unstar" : "Star",

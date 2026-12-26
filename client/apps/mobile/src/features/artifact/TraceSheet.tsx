@@ -1,13 +1,16 @@
 /** The owner's trace, newest first. Keep the names and action words the same as on the web. */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { S } from "@cadenza/strings";
-import { traceDays, traceWords } from "@cadenza/app-state";
+import { traceDays, traceWords, wrapLine } from "@cadenza/app-state";
 import type { ArtifactSharing, PostView, Trace } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
+import { Text } from "../../ui/Text";
 
 export function TraceSheet({ id, posts, onClose }: { id: string; posts: PostView[]; onClose: () => void }) {
   const { client } = useApp();
@@ -37,29 +40,44 @@ export function TraceSheet({ id, posts, onClose }: { id: string; posts: PostView
   const say = read && traceWords({ ...read, posts });
   return (
     <Sheet visible title={S.artifact.trace} onClose={onClose}>
-      {read && say && read.lines.length ? (
-        <CellGroup>
-          {traceDays(read.lines).map((day) =>
-            day.lines.map((line) => {
-              const { who, of, what } = say(line);
-              const time = new Date(line.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-              return <Cell key={line.seq} title={`${who}${of ? `, ${of},` : ""} ${what}`} sub={`${day.label} · ${time}`} />;
-            }),
-          )}
-        </CellGroup>
-      ) : null}
+      {read &&
+        say &&
+        traceDays(read.lines).map((day) => (
+          <Fragment key={day.label}>
+            <SectionLabel inSheet>{day.label}</SectionLabel>
+            <CellGroup>
+              {day.lines.map((line) => {
+                const { who, of, what } = say(line);
+                const time = new Date(line.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+                return (
+                  <Cell
+                    key={line.seq}
+                    title={
+                      <>
+                        <Text style={{ fontWeight: "700" }}>{who}</Text>
+                        {of ? `, ${of},` : ""} {wrapLine(what)}
+                      </>
+                    }
+                    sub={time}
+                  />
+                );
+              })}
+            </CellGroup>
+          </Fragment>
+        ))}
       {error ? (
         <>
           <Cell title={error} tone="danger" />
-          <LinkButton label="Try again" onPress={() => request({ ...page })} />
+          <LinkButton inset label="Try again" onPress={() => request({ ...page })} />
         </>
       ) : !read || (page.before && page.before === read.next) ? (
         <Cell title="Loading…" />
       ) : read.next ? (
-        <LinkButton label={S.artifact.earlier} onPress={() => request({ before: read.next })} />
+        <LinkButton inset label={S.artifact.earlier} onPress={() => request({ before: read.next })} />
       ) : !read.lines.length ? (
         <Cell title={S.artifact.emptyTrace} />
       ) : null}
+      {read && <Note>{S.artifact.traceNote}</Note>}
     </Sheet>
   );
 }

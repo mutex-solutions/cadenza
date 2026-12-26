@@ -31,6 +31,8 @@ export function ArtifactDialogs({
   origin,
   accessLine,
   access,
+  people,
+  links,
   agent,
   notify,
 }: {
@@ -45,6 +47,9 @@ export function ArtifactDialogs({
   /** Which agents can read it, in a few words. */
   accessLine?: string;
   access: AccessData & { reload: () => Promise<void> };
+  /** People who can open it, the owner not counted, and its working share links. */
+  people?: number;
+  links?: number;
   agent: string;
   notify: Notify;
 }) {
@@ -87,9 +92,11 @@ export function ArtifactDialogs({
           }}
         />
       );
+    case "people":
     case "share":
       return (
         <ShareDialog
+          showPeople={open === "people"}
           id={id}
           title={thread.title}
           kind={thread.kind}
@@ -119,6 +126,8 @@ export function ArtifactDialogs({
       return (
         <DeleteDialog
           title={thread.title}
+          people={people}
+          links={links}
           onClose={onClose}
           onDelete={async (withCopies) => {
             const deleted = await deleteArtifact(client, id, thread.title, withCopies).catch((error: unknown) => {

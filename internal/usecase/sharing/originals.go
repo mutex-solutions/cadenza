@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -141,6 +142,13 @@ func (s *Service) Sharing(ctx context.Context, x library.Reach) (ArtifactSharing
 	if err != nil {
 		return ArtifactSharing{}, err
 	}
+	ids := make([]kernel.OwnerID, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].Person
+	}
+	if err := v.load(ctx, s.d.Store, ids); err != nil {
+		return ArtifactSharing{}, err
+	}
 	out := ArtifactSharing{Role: x.Role(), Owner: owner, People: []SharedWith{}, Copies: []SentCopy{}, Links: []ShareLinkView{}}
 	for i := range rows {
 		if rows[i].Person == x.Caller() && !x.Owned() {
@@ -220,11 +228,10 @@ func (s *Service) sharedWith(ctx context.Context, r Repo, p *SharePerson, v *vie
 	if p.State != librarydomain.ShareIn && p.CameBy == CameByEmail {
 		return out, true, nil
 	}
-	profile, err := r.GetProfile(ctx, p.Person)
+	who, err := v.lookup(ctx, r, p.Person)
 	if err != nil {
 		return SharedWith{}, false, err
 	}
-	who := v.person(profile)
 	if !forOwner {
 		who.ID = ""
 	}
@@ -294,45 +301,46 @@ func (s *Service) Trace(ctx context.Context, c library.Caller, id string, before
 	if err != nil {
 		return TracePage{}, err
 	}
-	people := map[kernel.OwnerID]*Person{}
+	var ids []kernel.OwnerID
 	for i := range rows {
-		e, err := s.traceEntry(ctx, &rows[i], v, people)
-		if err != nil {
-			return TracePage{}, err
+		l := &rows[i]
+		if id := tracePerson(l); id != "" {
+			ids = append(ids, id)
 		}
-		out.Lines = append(out.Lines, e)
+		if l.SubjectKind == librarydomain.SubjectPerson && l.SubjectID != "" {
+			ids = append(ids, kernel.OwnerID(l.SubjectID))
+		}
+	}
+	profiles, err := s.d.Store.Profiles(ctx, ids)
+	if err != nil {
+		return TracePage{}, err
+	}
+	people := make(map[kernel.OwnerID]*Person, len(profiles))
+	for id, p := range profiles {
+		who := v.person(p)
+		people[id] = &who
+	}
+	for i := range rows {
+		out.Lines = append(out.Lines, traceEntry(&rows[i], people))
 	}
 	return out, nil
 }
 
-func (s *Service) traceEntry(ctx context.Context, l *library.TraceLine, v *viewer, people map[kernel.OwnerID]*Person) (TraceEntry, error) {
-	e := TraceEntry{Seq: l.Seq, At: kernel.Millis(l.At), ByKind: l.By.Kind, Agent: l.Agent, Action: l.Action,
-		SubjectKind: l.SubjectKind, SubjectID: l.SubjectID, Version: l.Version, Question: l.QuestionNo, LinkID: l.LinkID, RoleFrom: l.RoleFrom, RoleTo: l.RoleTo}
-	who := l.By.ForPerson
+func tracePerson(l *library.TraceLine) kernel.OwnerID {
 	if l.By.Kind == librarydomain.ActorPerson {
-		who = kernel.OwnerID(l.By.ID)
+		return kernel.OwnerID(l.By.ID)
 	}
-	var err error
-	if e.Person, err = s.once(ctx, who, v, people); err != nil {
-		return TraceEntry{}, err
-	}
-	if l.SubjectKind == librarydomain.SubjectPerson {
-		e.About, err = s.once(ctx, kernel.OwnerID(l.SubjectID), v, people)
-	}
-	return e, err
+	return l.By.ForPerson
 }
 
-// once is a person, read once for all the lines that name them; nil for "".
-func (s *Service) once(ctx context.Context, who kernel.OwnerID, v *viewer, people map[kernel.OwnerID]*Person) (*Person, error) {
-	if who == "" || people[who] != nil {
-		return people[who], nil
+func traceEntry(l *library.TraceLine, people map[kernel.OwnerID]*Person) TraceEntry {
+	e := TraceEntry{Seq: l.Seq, At: kernel.Millis(l.At), ByKind: l.By.Kind, Agent: l.Agent, Action: l.Action,
+		SubjectKind: l.SubjectKind, SubjectID: l.SubjectID, Version: l.Version, Question: l.QuestionNo, LinkID: l.LinkID, RoleFrom: l.RoleFrom, RoleTo: l.RoleTo}
+	e.Person = people[tracePerson(l)]
+	if l.SubjectKind == librarydomain.SubjectPerson {
+		e.About = people[kernel.OwnerID(l.SubjectID)]
 	}
-	p, err := s.person(ctx, who, v)
-	if err != nil {
-		return nil, err
-	}
-	people[who] = &p
-	return &p, nil
+	return e
 }
 
 // endSharedBetween ends everything shared between two people when by blocks
@@ -373,6 +381,9 @@ func endSharedBetween(ctx context.Context, r Repo, rec *recorder, by, other kern
 			}
 			l := library.TraceLine{Owner: p.Owner, ArtifactID: p.ArtifactID, By: library.ByPerson(by), Action: action, RoleFrom: p.Role, At: now}
 			if err := library.WriteTrace(ctx, r, l.About(librarydomain.SubjectPerson, string(p.Person))); err != nil {
+				return err
+			}
+			if err := rec.add(ctx, p.Owner, sharingdomain.EventSharingChanged, p.ArtifactID, string(p.Person), now); err != nil {
 				return err
 			}
 		}

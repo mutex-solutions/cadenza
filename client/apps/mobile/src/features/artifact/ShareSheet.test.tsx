@@ -196,6 +196,7 @@ describe("ShareSheet", () => {
     const client = fakeClient({});
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: homeShell() });
     expect(await screen.findByTestId("share-load-error")).toBeTruthy();
+    expect(screen.getByText("Try again")).toBeTruthy();
     // As while it loads: nothing turns into the older sheet.
     expect(screen.getByText("Link for yourself")).toBeTruthy();
     expect(screen.queryByRole("header", { name: "Links" })).toBeNull();

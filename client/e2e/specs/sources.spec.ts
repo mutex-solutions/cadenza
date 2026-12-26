@@ -34,9 +34,9 @@ guideCase("src-one", "One source, nothing changes", ["library", "artifact"], asy
   await expect(app.heading("Home")).toBeHidden();
   await app.open("a1");
   await expect(app.crumbs).not.toContainText("Home");
-  await app.moreMenu("Who can read this");
+  await app.moreMenu("Agent access");
   // No "Agents on Home" subtitle; "Agents on one CLI" is a choice, not a source.
-  await expect(app.dialog("Who can read this")).not.toContainText(/Agents on (?!one CLI)/);
+  await expect(app.dialog("Agent access")).not.toContainText(/Agents on (?!one CLI)/);
 });
 
 guideCase("src-filter", "One filter line", ["library"], async ({ app, page }) => {
@@ -169,8 +169,8 @@ guideCase(
   async ({ app }) => {
     await app.signInToMutex();
     await app.row(/Hiring plan/, app.band("Mutex")).click();
-    await app.moreMenu("Who can read this");
-    const dialog = app.dialog("Who can read this");
+    await app.moreMenu("Agent access");
+    const dialog = app.dialog("Agent access");
     await expect(dialog).toContainText("Agents on Mutex");
     // Only the CLIs paired there can be picked, never Home's vm0 or macbook.
     await app.choose(dialog.getByRole("radio", { name: /^Agents on one CLI/ }));
@@ -215,10 +215,10 @@ guideCase(
     await app.signInToMutex();
     await app.row(/Hiring plan/, app.band("Mutex")).click();
     await app.moreMenu("Share");
-    await expect(app.share).toContainText("signed in to Mutex");
+    await expect(app.share.getByText("From Mutex.", { exact: true })).toBeVisible();
     await app.open("u1");
     await app.moreMenu("Share");
-    await expect(app.share).toContainText("signed in to Home");
+    await expect(app.share.getByText("From Home.", { exact: true })).toBeVisible();
   },
   sourcesTest,
 );

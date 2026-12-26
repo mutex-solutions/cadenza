@@ -129,7 +129,7 @@ func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
 		switch p := posts[i]; {
 		case p.Author != "":
 			name, err := r.PersonName(ctx, p.Author)
-			return name.toAgents(p.AuthorAgent != ""), err
+			return name.toAgents(p.Author, p.AuthorAgent != ""), err
 		case p.SessionID == "":
 			return "your human", nil
 		case p.ByAgent != "" && p.ByMachine != "":

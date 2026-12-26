@@ -111,6 +111,17 @@ func parseCommandFlags(name string, args []string) (*flags, error) {
 	return parseFlags(name, args, valued, boolean)
 }
 
+// noArgs refuses positional arguments to a command that takes none, with the
+// wording logout uses: a stray word may have meant something the command would
+// have done more narrowly, and ignoring it silently would lose it.
+func noArgs(f *flags, name string) error {
+	if len(f.pos) == 0 {
+		return nil
+	}
+	return kernel.Invalid("%s takes no arguments, got %q", name, f.pos[0]).
+		WithFix("run `cadenza %s` alone", name)
+}
+
 func (f *flags) str(name string) string {
 	if v := f.values[name]; len(v) > 0 {
 		return v[len(v)-1]

@@ -1,7 +1,6 @@
 /** After a sign-in: whether the source has a new @name to show this person. The sign-in never waits for it, and no answer means no. */
-import { createClient, type Client } from "@cadenza/app-transport";
+import type { Client } from "@cadenza/app-transport";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
-import type { SourceToken } from "../lib/sourceStore";
 
 export interface NameToAsk {
   people: PeopleSettings;
@@ -31,16 +30,15 @@ async function ask(client: Pick<Client, "call">, toOpen: boolean): Promise<NameT
   return { people, owner: role === "owner" };
 }
 
-export function nameToAsk(url: string, token: SourceToken, toOpen: boolean): Promise<NameToAsk | null> {
-  const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token) });
+export function nameToAsk(client: Client, toOpen: boolean): Promise<NameToAsk | null> {
   return ask(client, toOpen).catch(() => null);
 }
 
 /** The answer, or null when it isn't there in time. */
-export async function inTime(asked: Promise<NameToAsk | null>): Promise<NameToAsk | null> {
+export async function inTime<T>(asked: Promise<T | null>): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const tooLate = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), NAME_WAIT_MS)));
-  const name = await Promise.race([asked, tooLate]);
+  const answer = await Promise.race([asked, tooLate]);
   clearTimeout(timer);
-  return name;
+  return answer;
 }

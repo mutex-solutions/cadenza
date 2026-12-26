@@ -155,3 +155,16 @@ button.cz-note-access {
     min-height: 2.75rem;
   }
 }
+
+.cz-send.cz-note-actions {
+  gap: max(8px, 0.5rem);
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-bottom: 0.75rem;
+}
+.cz-note-actions > .cz-btn {
+  min-height: max(44px, 2.75rem);
+}
+.cz-note-actions > :last-child {
+  margin-inline-start: auto;
+}

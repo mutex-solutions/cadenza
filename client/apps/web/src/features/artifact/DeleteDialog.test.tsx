@@ -17,6 +17,18 @@ const copies = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Als
 const press = () => fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
 describe("DeleteDialog", () => {
+  it("warns of people and share links only when there are any", async () => {
+    const { services } = makeServices({ "GET /api/v1/version": () => ({ body: { features } }) });
+    const withPeople = renderWith(
+      <DeleteDialog title="Plan" people={1} links={1} onClose={() => {}} onDelete={vi.fn(async () => {})} />,
+      services,
+    );
+    expect(withPeople.getByText(/People lose access and share links stop working\. Undo won't bring those back\./)).toBeTruthy();
+    withPeople.unmount();
+    renderWith(<DeleteDialog title="Plan" onClose={() => {}} onDelete={vi.fn(async () => {})} />, services);
+    expect(screen.queryByText(/People lose access and share links stop working/)).toBeNull();
+  });
+
   it("says that copies stay, and leaves them alone unless asked", async () => {
     const onDelete = vi.fn(async () => {});
     show(onDelete);
@@ -47,7 +59,7 @@ describe("DeleteDialog", () => {
         body: {
           error: {
             kind: "unavailable",
-            message: "Could not reach “Team site”. The artifact was not deleted. Already removed: the public link on “Studio”.",
+            message: "Could not reach “Team site”. The artifact was not deleted. Already removed: the public page on “Studio”.",
             fix: "try again when “Team site” answers",
           },
         },
@@ -71,7 +83,7 @@ describe("DeleteDialog", () => {
     await waitFor(() => expect(copies().disabled).toBe(false));
     fireEvent.click(copies());
     press();
-    expect(await screen.findByText(/already removed: the public link on “Studio”/i)).toBeTruthy();
+    expect(await screen.findByText(/already removed: the public page on “Studio”/i)).toBeTruthy();
     expect(screen.getByText("Try again when “Team site” answers.")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
     expect(copies().checked).toBe(true);

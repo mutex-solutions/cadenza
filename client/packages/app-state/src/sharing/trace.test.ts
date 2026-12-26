@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Person, PostView, SentCopy, TraceLine } from "@cadenza/app-transport/api";
+import type { Person, PostView, SentCopy, ShareLink, TraceLine } from "@cadenza/app-transport/api";
 import { traceDays, traceWords } from "./trace.ts";
 
 const person = (id: string, name: string, handle = id): Person => ({ id, name, handle, server: "c.test" });
@@ -106,4 +106,11 @@ it("puts the lines under their days, this device's days", () => {
     ["Tuesday 22 December", 1],
     ["Thursday 25 December 2025", 1],
   ]);
+});
+
+it("names a link when made and accepted", () => {
+  const sharing = { owner: long, copies: [], links: [{ id: "l1", name: "Team" } as ShareLink] };
+  const say = traceWords({ sharing, posts: [], lines: [] });
+  expect(say(line("link_made", { subject_kind: "link", subject_id: "l1" })).what).toBe("made link “Team”");
+  expect(say(line("person_joined", { link_id: "l1" })).what).toBe("accepted link “Team”");
 });

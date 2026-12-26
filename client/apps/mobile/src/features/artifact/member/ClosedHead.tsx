@@ -19,7 +19,7 @@ export function ClosedHead({ owner }: { owner: Membership["owner"] }) {
 }
 
 const styles = StyleSheet.create({
-  head: { paddingHorizontal: 16, paddingTop: 14, gap: 8 },
-  title: { fontFamily: MONO, fontSize: 18, lineHeight: 26, fontWeight: "700" },
-  message: { fontFamily: MONO, fontSize: 14, lineHeight: 21 },
+  head: { width: "100%", maxWidth: 560, alignSelf: "center", padding: 16, gap: 12 },
+  title: { fontFamily: MONO, fontSize: 24, lineHeight: 30, letterSpacing: -0.5, fontWeight: "700" },
+  message: { fontFamily: MONO, fontSize: 14, lineHeight: 22 },
 });

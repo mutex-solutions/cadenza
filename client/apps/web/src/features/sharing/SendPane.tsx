@@ -13,6 +13,7 @@ import {
   type ShareCopies,
   type ShareSource,
 } from "@cadenza/app-state";
+import { useCopyLink } from "./useCopyLink.tsx";
 import { ErrorText, Select } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { Cell } from "./Cell.tsx";
@@ -26,13 +27,15 @@ export function SendPane({
   here,
   data: { hosts, copies, left },
   onCopies,
+  allowLinks,
 }: {
   what: Shared;
   here: ShareSource;
   data: ShareCopies;
   onCopies: () => void;
+  allowLinks: boolean;
 }) {
-  const { client } = useServices();
+  const { client, sources } = useServices();
   const { id, version, note, reload } = what;
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
@@ -48,10 +51,13 @@ export function SendPane({
   const invites = !!hostId && hasEmails(sending.people);
   const limits = [limitLine(sending.people, hostId, left), invites && can && !can.matchEmail && openInviteLine(server)];
   const sent = personCopies(copies);
+  const link = useCopyLink(what, hostId, sending.line, sending.busy);
+  const offer = allowLinks && (hostId ? can?.copyLinks : here.mode === "public");
   return (
     <>
       <p className="dlg-hint">
-        A private copy of {version ? `version ${version}` : "the newest version"}, as it is now. It does not change when you write on.
+        {sources.getState().sources.length > 0 && <span>From {here.name}. </span>}A private copy of{" "}
+        {version ? `version ${version}` : "the newest version"}, as it is now. It does not change when you write on.
         {note ? ` ${note}` : ""}
       </p>
       <PeopleForm
@@ -60,10 +66,13 @@ export function SendPane({
         choice={pick}
         lately={!hostId && here.mode === "public"}
         limit={limits.filter(Boolean).join(" ")}
-        disabled={invites && !can}
+        disabled={(invites && !can) || link.busy}
+        beside={offer && link.button}
       >
-        {pick && <Select label="Through" value={hostId} onChange={setHostId} options={via} />}
+        {pick && <Select label="Through" value={hostId} onChange={setHostId} options={via} disabled={link.busy} />}
+        {offer && link.fields}
       </PeopleForm>
+      {offer && link.result}
       {invites && <ErrorText error={error} onRetry={retry} />}
       <p className="note">New people accept first.</p>
       {sent.length > 0 && (

@@ -8,6 +8,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // otherParty are the rows that name an account as the other side, not as
@@ -35,7 +37,7 @@ var otherParty = []string{
 // bytes nobody holds any more. Records others keep about it stay anonymous:
 // a copy sent to it keeps no recipient, and the admin log and abuse reports
 // keep only the id.
-func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) ([]string, error) {
+func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion, r library.MemberRequests, batch *eventlog.Batch) ([]string, error) {
 	p := placeholder(d, 1)
 	id := string(del.Owner)
 	// The account's lock before every other: what it is storing in somebody
@@ -52,6 +54,9 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		return nil, kernel.Internal(err, "delete account rows")
 	}
 	if err := lockArtifacts(ctx, tx, d, id); err != nil {
+		return nil, err
+	}
+	if err := endMemberRequests(ctx, tx, p, del, r, batch); err != nil {
 		return nil, err
 	}
 	// Rows that hang off the account's own rows go first.
@@ -98,6 +103,33 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		return nil, err
 	}
 	return files, nil
+}
+
+// The artifacts are locked against new requests. Only visit those with
+// waiting members, before deleting the memberships that identify them.
+func endMemberRequests(ctx context.Context, tx *sql.Tx, p string, del account.Deletion, r library.MemberRequests, batch *eventlog.Batch) error {
+	var ids []string
+	q := `SELECT DISTINCT p.artifact_id FROM share_people p JOIN access_requests a
+ ON a.owner_id = p.person_id AND a.artifact_id = p.artifact_id
+ WHERE a.status = 'open' AND p.owner_id = ` + p + ` ORDER BY p.artifact_id`
+	err := eachRow(ctx, tx, q, []any{string(del.Owner)}, func(rows *sql.Rows) error {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+		return nil
+	})
+	if err != nil {
+		return kernel.Internal(err, "list member requests")
+	}
+	for _, id := range ids {
+		members := library.MemberAccess{Owner: del.Owner, ArtifactID: id}
+		if err := members.EndRequests(ctx, r, batch, del.Log.At); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // deleteOwnerRows deletes the account's own rows, table by table, and returns

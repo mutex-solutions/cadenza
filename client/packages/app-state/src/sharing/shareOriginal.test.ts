@@ -6,6 +6,7 @@ import { PeopleList } from "../people/peopleList.ts";
 import { firstShareWords, neverShared } from "./firstShare.ts";
 import { readRecipient } from "./recipient.ts";
 import {
+  beginLinkCopy,
   cameBy,
   LinkMaker,
   linkHolds,
@@ -59,6 +60,7 @@ describe("before the first share", () => {
   const first: FirstShare = { versions: 3, files: 0, comments: 2, pages: 0, check: { state: "clean" } };
 
   it("says how much they will see, and of a note that they see it as it is written", () => {
+    expect(firstShareWords(first, "post").lead).toBe("The same artifact, for them too.");
     expect(firstShareWords(first, "canvas")).toEqual({
       lead: "The same note, for them too.",
       all: "They see everything: all 3 versions and 2 comments, also what you said to agents, and the note as you write it.",
@@ -112,7 +114,7 @@ describe("links", () => {
       line: "Can edit",
       more: "“Binh” · never\u00a0ends · one\u00a0person",
     });
-    expect(linkHolds(link(), NOW)).toEqual({ line: "Can view", more: "ends\u00a0in\u00a06\u00a0days · several\u00a0people" });
+    expect(linkHolds(link(), NOW)).toEqual({ line: "Can view", more: "several\u00a0people" });
     // Nobody else can come by a used link, whatever its end was.
     expect(linkHolds(link({ state: "used", one_person: true }), NOW).more).toBe("one\u00a0person");
   });
@@ -133,7 +135,7 @@ describe("links", () => {
     expect(cameBy(link(), people)).toEqual([hoa]);
     expect(shareLinkLine(link(), people, NOW)).toBe("can\u00a0view · Hoa came · ends\u00a0in\u00a06\u00a0days");
     expect(shareLinkLine(link({ state: "off", role: "edit" }), [], NOW)).toBe("can\u00a0edit");
-    expect(shareLinkLine(link({ name: "" }), [], NOW)).toMatch(/ · made \d+\u00a0Dec\u00a02026$/);
+    expect(shareLinkLine(link({ name: "" }), [], NOW)).toMatch(/ · made \d+\u00a0Dec$/);
     expect(staysLine([hoa])).toBe("Hoa stays\u00a0in.");
     expect(staysLine([hoa, hoa])).toBe("2 people stay\u00a0in.");
     expect(staysLine([])).toBe("");
@@ -239,13 +241,13 @@ describe("people", () => {
     expect(sharedPersonLine(hoa, [link()], NOW)).toBe("@hoa · link “Customer” · today\u00a018:05");
     expect(sharedPersonLine(hoa, [], NOW)).toBe("@hoa · a link you deleted · today\u00a018:05");
     expect(sharedPersonLine(person("Mai", { at: new Date(2026, 11, 24, 9).getTime() }), [], NOW)).toBe(
-      "@mai · invited by you · yesterday\u00a009:00",
+      "@mai · you sent it · yesterday\u00a009:00",
     );
     expect(sharedPersonLine(person("Mai", { came_by: undefined, at: undefined }), [], NOW)).toBe("@mai");
     expect(sharedPersonLine(person("Mai", { closed: true }), [], NOW)).toMatch(/their account is suspended$/);
     const thu: SharedWith = { to: "thu@example.com", role: "view", state: "invited", link_id: "sl9", at: NOW };
     expect(sharedName(thu)).toBe("thu@example.com");
-    expect(sharedPersonLine(thu, [], NOW)).toBe("invited · today\u00a021:55");
+    expect(sharedPersonLine(thu, [], NOW)).toBe("invited, not accepted yet · today\u00a021:55");
     // Where the page says how they came, the line doesn't.
     expect(sharedPersonLine(hoa, undefined, NOW)).toBe("@hoa · today\u00a018:05");
     expect([personKey(hoa), personKey(thu)]).toEqual(["p_Hoa", "sl9"]);
@@ -407,4 +409,19 @@ it("does not copy a link closed before a lost creation reply is retried", async 
   const m = new LinkMaker(asClient(vi.fn().mockRejectedValueOnce(lost).mockResolvedValue(off)));
   await expect(m.make("t1", SHARE_START)).rejects.toBe(lost);
   await expect(m.make("t1", SHARE_START)).rejects.toThrow(/no longer active/);
+});
+
+it("only the latest link press can copy, until its view closes", () => {
+  const first = beginLinkCopy();
+  const next = beginLinkCopy();
+  expect(first.current()).toBe(false);
+  first.cancel();
+  expect(next.current()).toBe(true);
+  next.cancel();
+  expect(next.current()).toBe(false);
+  expect(first.current()).toBe(false);
+});
+
+it("excludes suspended people without counting them as invited", () => {
+  expect(outCount({ people: [person("Hoa"), person("Mai", { closed: true })], links: [] }, [])).toBe("Shared with 1");
 });

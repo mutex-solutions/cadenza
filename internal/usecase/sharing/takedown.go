@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Takedowns shows the admin handling a report the copy it was about, and
@@ -26,9 +27,9 @@ func NewTakedowns(store Store, clock kernel.Clock) *Takedowns {
 // RemoveReported removes the reported copy, or closes the reported artifact
 // (original_down.go), in the transaction that closes
 // the report; its link stops working. One already gone counts as removed.
-func (t *Takedowns) RemoveReported(ctx context.Context, repo account.Repo, r account.Report) error {
+func (t *Takedowns) RemoveReported(ctx context.Context, repo account.Repo, r account.Report, batch *eventlog.Batch) error {
 	if id, ok := reportedOriginal(r.TargetRef); ok {
-		return takeDownOriginal(ctx, repo, r.AccountID, id, t.clock.Now())
+		return takeDownOriginal(ctx, repo, r.AccountID, id, t.clock.Now(), batch)
 	}
 	return takeDownCopy(ctx, repo, r.AccountID, r.TargetRef, t.clock.Now())
 }

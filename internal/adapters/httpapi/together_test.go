@@ -158,6 +158,7 @@ var ways = []way{
 // and who may edit, and to all the others the artifact, its questions, versions
 // and replies answer exactly as ones that were never there.
 func TestWhoWritesInAnArtifact(t *testing.T) {
+	t.Parallel()
 	for name := range whoEdits {
 		w := newTogether(t)
 		x := w.workFor(t, name)
@@ -368,7 +369,7 @@ func TestAnAppThatShowsNoAuthorsIsToldToUpdate(t *testing.T) {
 	w.mustCall(t, "POST", "/api/v1/questions/"+x.question+"/answer", w.maiToken, spec.AnswerInput{Text: "yes"}, nil)
 	for who, token := range map[string]string{"the owner": w.anaToken, "mai": w.maiToken} {
 		for _, shows := range []string{"", "author", "stars, no-authors"} {
-			if code, _, e := w.view(t, x.page, token, shows); code != 409 || e.Reason != kernel.ReasonNeedsUpdate || e.Fix != "it opens in the browser" {
+			if code, _, e := w.view(t, x.page, token, shows); code != 403 || e.Reason != kernel.ReasonNeedsUpdate || e.Fix != "it opens in the browser" {
 				t.Errorf("%s with %q: %d %+v", who, shows, code, e)
 			}
 		}

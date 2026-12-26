@@ -88,7 +88,7 @@ func removedCopiesText(removed []sharingdomain.Sent, places map[string]string) s
 	copies := make([]string, 0, min(len(removed), maxNamedRemovals)+1)
 	for i := range removed[:min(len(removed), maxNamedRemovals)] {
 		sent := &removed[i]
-		label := "the public link"
+		label := "the public page"
 		if sent.Audience != sharingdomain.AudiencePublic {
 			label = "the copy sent to " + sent.To
 		}

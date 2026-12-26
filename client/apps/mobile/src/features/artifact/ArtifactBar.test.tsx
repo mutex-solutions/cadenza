@@ -100,7 +100,7 @@ describe("ArtifactBar", () => {
     await openMenu();
     expect(screen.queryByTestId("menu-share")).toBeNull();
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Agent access" })).toBeTruthy();
   });
   it("Archive sets the status, refreshes and offers Restore as undo", async () => {
     const s = setup(aView());
@@ -173,11 +173,11 @@ describe("ArtifactBar", () => {
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith("cadenza open t1");
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Copied"));
   });
-  it("Who can read this opens the access sheet for the artifact", async () => {
+  it("Agent access opens the access sheet for the artifact", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Agent access" }));
     expect(await screen.findByRole("radio", { name: /^Follow the level/ })).toBeTruthy();
     expect(s.client.call).toHaveBeenCalledWith("artifact-access", { params: { id: "t1" } });
   });

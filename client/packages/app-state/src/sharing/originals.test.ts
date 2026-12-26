@@ -15,6 +15,7 @@ import {
   leaveOriginal,
   leaveWords,
   needsUpdate,
+  sharedOut,
   topLine,
   watchCount,
   watchMembership,
@@ -72,7 +73,7 @@ describe("what a row says", () => {
     expect(lineParts(givenLine(item({ what: "copy", version: 12 })))).toEqual(["Copy from Long", "· version 12"]);
     expect(lineParts(fromLabel(row({ from: { ...long, name: "A · can view" } })))).toEqual(["From A · can view", "· can edit"]);
     expect(lineParts("From Long")).toEqual(["From Long", ""]);
-    expect(wrapLine(fromLabel(row({ from: { ...long, name: "Mai Tran" } })))).toBe("From Mai Tran ·\u00a0can\u00a0edit");
+    expect(wrapLine(fromLabel(row({ from: { ...long, name: "Mai Tran" } })))).toBe("From Mai Tran\u00a0· can\u00a0edit");
     expect(wrapLine("From Mai Tran")).toBe("From Mai Tran");
   });
 
@@ -164,6 +165,23 @@ describe("how many can open it", () => {
     expect((await whoIsIn(server(["share"]).client, "t1")).count).toBe(3);
   });
 
+  it("counts the links that still let people in, and sharedOut tells Delete what to warn about", async () => {
+    const links = [
+      { id: "l1", state: "open", role: "view", created_at: 0 },
+      { id: "l2", state: "off", role: "view", created_at: 0 },
+      { id: "l3", state: "open", role: "view", created_at: 0 },
+    ];
+    const sharing = { role: "owner", owner: long, people: [{ state: "in" }], links };
+    const client = { call: vi.fn(async (name: string) => (name === "sharing" ? sharing : { features: ["share"] })) } as unknown as Client;
+    expect((await whoIsIn(client, "t1")).links).toBe(2);
+    expect(await sharedOut(client, "t1")).toEqual({ people: 1, links: 2 });
+  });
+
+  it("tells no people or links of a server that can't share", async () => {
+    const client = { call: vi.fn(async () => ({ features: [] })) } as unknown as Client;
+    expect(await sharedOut(client, "t1")).toEqual({ people: 0, links: 0 });
+  });
+
   it("says who else can answer: by name to the owner, and to who can edit as far as the server says who", async () => {
     const mai = { person: { id: "mai", handle: "mai", name: "Mai", server: "s" }, state: "in", role: "edit" };
     const viewer = { ...mai, role: "view" };
@@ -244,12 +262,12 @@ describe("whose an artifact is", () => {
 describe("an invitation", () => {
   it("says who, what kind and what you will see, and never needs a title", () => {
     expect(invitationWords(item())).toEqual({
-      title: "Long wants to share a note",
+      title: "Long wants to share a note with you",
       may: "You can edit it. You will see everything in it, also older versions. Everybody who has it sees your name.",
     });
-    expect(invitationWords(item({ kind: "upload" })).title).toBe("Long wants to share an upload");
+    expect(invitationWords(item({ kind: "upload" })).title).toBe("Long wants to share an upload with you");
     expect(invitationWords(item({ kind: "post", role: "view" }))).toMatchObject({
-      title: "Long wants to share an artifact",
+      title: "Long wants to share an artifact with you",
       may: expect.stringMatching(/^You can view it\./),
     });
   });
@@ -272,7 +290,11 @@ describe("leaving", () => {
 
 it("says whom to ask once it closed, and not why", () => {
   expect(closedWords(long)).toEqual({
-    title: "This isn't shared with you any more",
+    title: "This isn't here any more",
     message: "It was deleted, or Long no longer shares it with you. Ask them if you still need it.",
   });
+});
+
+it("keeps every separator with the preceding words in sharing details", () => {
+  expect(wrapLine("Mai · link “Team” · can view")).toBe("Mai\u00a0· link “Team”\u00a0· can\u00a0view");
 });

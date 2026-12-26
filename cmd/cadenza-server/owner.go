@@ -15,7 +15,9 @@ const ownerUsage = "usage: cadenza-server owner reset-password | remove-passkeys
 
 const ownerHelp = ownerUsage + `
 
-reset-password sets the owner's password, read from standard input.
+reset-password sets the owner's password, read from standard input. It signs
+out all the owner's devices and agents, unpairs computers, cancels recovery codes
+and keeps passkeys.
 
 remove-passkeys removes every passkey of the owner, for when they are lost,
 signs the owner out on every browser and phone, and says how the owner signs in
@@ -31,7 +33,15 @@ func runOwner(cfg app.Config, args []string, stdin io.Reader, out io.Writer) err
 	if len(args) == 1 {
 		switch args[0] {
 		case "reset-password":
-			return resetPassword(cfg, args, stdin)
+			if err := resetPassword(cfg, args, stdin); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, "All owner devices and agents are signed out. To pair each computer again, run `cadenza login <server address>` on it.")
+			fmt.Fprintln(out, "The owner's recovery codes no longer work. Passkeys still work.")
+			fmt.Fprintln(out, "Check Settings → Account. If you don't recognize the email address, change it and verify your own address first.")
+			fmt.Fprintln(out, "Remove any passkey you don't recognize. To remove all passkeys, stop the server and run `cadenza-server owner remove-passkeys`.")
+			fmt.Fprintln(out, "Make new recovery codes in Settings → Account and save them somewhere safe.")
+			return nil
 		case "remove-passkeys":
 			return removePasskeys(cfg, out)
 		}

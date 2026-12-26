@@ -249,6 +249,7 @@ export function unsentWords(
   read: (key: string) => Words,
   postId?: string,
   owner?: NoteOwner,
+  viewsOnly = false,
 ): { unsent: Unsent[]; arrived: string[] } {
   const latest = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   const first = new Map<string, ReplyView>();
@@ -272,7 +273,7 @@ export function unsentWords(
     const initial = stored && first.get(q.id);
     const again = wordsKey.again(q.id);
     // The first answer counts, and only its owner or who gave it corrects it.
-    const sendable = !!stored?.delivered && !old && mayChange(stored, owner);
+    const sendable = !viewsOnly && !!stored?.delivered && !old && mayChange(stored, owner);
     const by = who(initial);
     // Words the agent already has only stay a draft while a correction can still be written.
     const editable = sendable && !stored?.session_ended;
@@ -293,15 +294,17 @@ export function unsentWords(
           ? answerWords.unsent.skippedBy(by)
           : answerWords.unsent.answeredBy(by)
         : answerWords.unsent.answered;
-    const gone = old
-      ? answerWords.unsent.newVersion
-      : q.status === "open"
-        ? undefined
-        : q.status === "answered"
-          ? answeredBefore
-          : q.status === "withdrawn"
-            ? answerWords.unsent.withdrawn
-            : answerWords.unsent.closed;
+    const gone = viewsOnly
+      ? answerWords.unsent.viewsOnly
+      : old
+        ? answerWords.unsent.newVersion
+        : q.status === "open"
+          ? undefined
+          : q.status === "answered"
+            ? answeredBefore
+            : q.status === "withdrawn"
+              ? answerWords.unsent.withdrawn
+              : answerWords.unsent.closed;
     add(wordsKey.answer(q.id), gone, initial);
     add(wordsKey.changes(q.id), gone, initial);
     // A correction can go once the agent has the answer before it, while its session is there.

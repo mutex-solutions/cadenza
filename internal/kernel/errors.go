@@ -87,7 +87,7 @@ const ReasonWriting = "writing"
 // ReasonOwnerOnly is a forbidden because only the owner may do this.
 const ReasonOwnerOnly = "owner_only"
 
-// ReasonNeedsUpdate is a conflict because the app is too old to show whose
+// ReasonNeedsUpdate means the app is too old to show whose
 // words an artifact holds.
 const ReasonNeedsUpdate = "needs_update"
 
