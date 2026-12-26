@@ -46,6 +46,15 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe("files attached to an answer", () => {
+  it("keep one Attach button from the start: what loads later doesn't take its place", async () => {
+    openArtifact(asked(), stored);
+    const row = (await form()).querySelector(".cz-attach-row")!;
+    const first = row.querySelector("button");
+    await attachIn(await form(), pdf("plan.pdf"));
+    await list();
+    expect(button("Attach")).toBe(first);
+  });
+
   it("go up at once and are sent with it", async () => {
     const { f } = openArtifact(asked(), { ...stored, ...answered });
     await attachIn(await form(), pdf("plan.pdf"));

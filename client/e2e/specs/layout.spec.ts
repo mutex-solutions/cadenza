@@ -176,7 +176,7 @@ test("an error with a long address leaves Send on the screen", async ({ app, cad
   await expect(dialog.getByText("They will see you as")).toBeVisible();
   await dialog.getByRole("combobox", { name: "Email or @name" }).fill("@bao");
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Not sent to @bao");
+  await expect(dialog.getByRole("alert")).toContainText("It may have reached @bao");
   await expect(dialog.getByRole("list", { name: "People added" })).toContainText(/can't reach the source/i);
   const send = await dialog.getByRole("button", { name: "Send", exact: true }).boundingBox();
   const box = await dialog.boundingBox();
