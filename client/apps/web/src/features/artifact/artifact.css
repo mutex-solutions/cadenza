@@ -665,6 +665,16 @@ video.cz-inline-img {
   font-size: 0.8125rem;
   cursor: pointer;
 }
+/* As wide as its longest word, Checklist, so Tick and Untick move nothing beside it. */
+.cz-ed-tools .cz-ed-tick {
+  box-sizing: border-box;
+  min-width: calc(9ch + 1.25rem + 2px);
+}
+@media (pointer: coarse) {
+  .cz-ed-tools button {
+    min-height: 2.75rem;
+  }
+}
 /* The draft was changed in two places: said in full ink, with the ways out under it. */
 .cz-ed-question {
   flex: 1 0 100%;
@@ -948,15 +958,6 @@ video.cz-inline-img {
   border-top: 1px solid var(--line);
 }
 /* A checklist's box stands where the list's dot would. */
-.post-summary li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
-  list-style: none;
-}
-.post-summary li input[type="checkbox"] {
-  width: 1rem;
-  height: 1rem;
-  margin: 0 0.25rem 0 -1.25rem;
-  vertical-align: -0.125rem;
-}
 
 /* Prose breaks long words; the viewer wraps each Markdown table in its own scroll box. */
 .post-summary,

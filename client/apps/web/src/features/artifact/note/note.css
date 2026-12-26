@@ -1,20 +1,37 @@
 /* The note page: one column to write on, with the saving state and the version in the top line. */
 .cz-note-status {
-  color: var(--muted);
   font-size: 0.875rem;
   white-space: nowrap;
+}
+span.cz-note-status {
+  color: var(--muted);
 }
 .cz-note-version {
   font-size: 0.875rem;
   white-space: nowrap;
 }
+/* One quiet line, as the phone has it: who can read it, and for a new canvas Delete at the other end. */
 .cz-note-access {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.375rem;
-  margin: 0.75rem 0 0.25rem;
-  color: var(--muted);
+  margin: 0 0 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text2);
+  font: inherit;
   font-size: 0.875rem;
+  text-align: start;
+}
+button.cz-note-access {
+  cursor: pointer;
+}
+.cz-note-access svg {
+  flex: none;
+}
+.cz-note-access .cz-link {
+  margin-left: auto;
 }
 .cz-note-link {
   margin: 0 0 0.5rem;
@@ -35,9 +52,6 @@
   flex: 1 1 100%;
   margin: 0;
 }
-.cz-note-x {
-  margin-left: auto;
-}
 .cz-note-old {
   flex: 1 1 100%;
   max-height: 16rem;
@@ -48,6 +62,10 @@
 .cz-note-text {
   min-height: 60vh;
   margin-top: 0.5rem;
+}
+/* The column around it has the side padding already: the text starts where the buttons above it do. */
+.cz-note-text .cm-editor .cm-content {
+  padding-inline: 0;
 }
 .cz-note-vim {
   position: sticky;
@@ -63,10 +81,68 @@
   list-style: none;
 }
 .cz-note-vlist li {
-  padding: 0.375rem 0;
   border-bottom: 1px solid var(--line);
 }
+.cz-note-vlist button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  text-align: start;
+}
+.cz-note-vlist time {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+/* A version reads as the page it is written on: the same face, sizes and left edge. */
+.cz-note-versions {
+  scroll-margin-top: 4rem;
+}
+.cz-note-versions:focus {
+  outline: none;
+}
 .cz-note-vtitle {
-  margin: 0.5rem 0;
-  font-size: 1.25rem;
+  margin: 0.5rem 0 1rem;
+  font-family: var(--prose);
+  font-size: min(1.75rem, max(1.2rem, 10vw));
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+:is(.cz-note-versions, .cz-note-old) .cz-md {
+  font-family: var(--prose);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+:is(.cz-note-versions, .cz-note-old) .cz-md > * + * {
+  margin-top: 0.75rem;
+}
+:is(.cz-note-versions, .cz-note-old) .cz-md :is(h1, h2, h3) {
+  font-size: min(1.25rem, max(1.1rem, 8.5vw));
+  line-height: 1.25;
+}
+:is(.cz-note-versions, .cz-note-old) .cz-md h1 {
+  font-size: min(1.5rem, max(1.15rem, 9vw));
+}
+:is(.cz-note-versions, .cz-note-old) .cz-md h3 {
+  font-size: 1.125rem;
+}
+.cz-note-versions .cz-older button {
+  text-align: start;
+}
+@media (max-width: 40rem) {
+  :is(.cz-note-versions, .cz-note-old) .cz-md {
+    font-size: 1.0625rem;
+  }
+}
+@media (pointer: coarse) {
+  .cz-editor .cz-art-nav button,
+  .cz-note-versions .cz-older button,
+  .cz-note-strip .cz-link,
+  .cz-note-access {
+    min-height: 2.75rem;
+  }
 }

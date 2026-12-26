@@ -25,12 +25,12 @@ export function watchTableScroll(box: HTMLElement, label: string): () => void {
   return () => observer.disconnect();
 }
 
-/** Wrap rendered Markdown tables without changing the table or any of its controls. */
+/** Wrap rendered Markdown tables without changing the table or any of its controls. A checklist only needs the styles. */
 export function prepareMarkdownTables(root: HTMLElement, label = ""): (() => void) | undefined {
   const tables = root.querySelectorAll("table:not(.cz-table)");
-  if (!tables.length) return;
   const doc = root.ownerDocument;
-  injectStyles(doc);
+  if (tables.length || root.querySelector("li input[type=checkbox]")) injectStyles(doc);
+  if (!tables.length) return;
   const cleanups = Array.from(tables, (table, i) => {
     let box = table.parentElement;
     if (!box?.classList.contains("cz-md-scroll")) {

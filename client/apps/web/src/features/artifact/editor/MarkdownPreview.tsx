@@ -86,6 +86,9 @@ export function MarkdownPreview({
               <L key={i}>
                 {b.items.map((item, k) => (
                   <li key={k}>
+                    {b.done?.[k] !== undefined && (
+                      <input type="checkbox" disabled checked={b.done[k]} aria-label={b.done[k] ? "Done" : "To do"} />
+                    )}
                     <Spans spans={item} />
                   </li>
                 ))}

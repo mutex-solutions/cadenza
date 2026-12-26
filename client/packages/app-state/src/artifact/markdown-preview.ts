@@ -19,7 +19,12 @@ export interface Span {
 export type MdBlock =
   | { kind: "file"; file: FileRef; alt: string }
   | { kind: "heading"; level: 1 | 2 | 3; spans: Span[] }
-  | { kind: "list"; ordered: boolean; items: Span[][] }
+  | {
+      kind: "list";
+      ordered: boolean;
+      items: Span[][];
+      /** For a checklist: whether each item is done, undefined for one with no box. */ done?: (boolean | undefined)[];
+    }
   | { kind: "table"; head: Span[][]; rows: Span[][][] }
   | { kind: "quote"; spans: Span[] }
   | { kind: "code"; text: string }
@@ -48,6 +53,7 @@ export function inlineSpans(line: string): Span[] {
 }
 
 const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
+const TASK = /^\[([ xX])\]\s+/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const STARTS_BLOCK = /^(#{1,6}\s|```|>)/;
 
@@ -94,8 +100,18 @@ function readBlock(lines: string[], i: number): [MdBlock, number] {
   if (h) return [{ kind: "heading", level: Math.min(3, h[1]?.length ?? 1) as 1 | 2 | 3, spans: inlineSpans(h[2] ?? "") }, 1];
   if (LIST_ITEM.test(line)) {
     const items = takeWhile(lines, i, (l) => LIST_ITEM.test(l));
+    const texts = items.map((l) => LIST_ITEM.exec(l)?.[2] ?? "");
+    const done = texts.map((t) => {
+      const box = TASK.exec(t);
+      return box ? box[1] !== " " : undefined;
+    });
     return [
-      { kind: "list", ordered: /^\s*\d/.test(line), items: items.map((l) => inlineSpans(LIST_ITEM.exec(l)?.[2] ?? "")) },
+      {
+        kind: "list",
+        ordered: /^\s*\d/.test(line),
+        items: texts.map((t) => inlineSpans(t.replace(TASK, ""))),
+        ...(done.some((d) => d !== undefined) && { done }),
+      },
       items.length,
     ];
   }

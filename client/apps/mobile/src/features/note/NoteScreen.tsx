@@ -173,7 +173,10 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
     setBusy(false);
   }
 
-  const status = state ? noteStatusWords[state.status] : "";
+  // Nothing was written yet, so nothing is saved.
+  const blank = !!state && !state.artifactId && !props.at.draftId && !props.at.noteKey && isBlank(state.text);
+  const settled = state?.status === "saved" || state?.status === "onPhone";
+  const status = state && !(blank && settled) ? noteStatusWords[state.status] : "";
   useSpokenOnIOS(status);
   const failed = state?.status === "failed";
   const readOnly = busy || moving || !!state?.old;
@@ -198,7 +201,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         <NotePlace
           place={props.at.place}
           name={place?.name}
-          empty={!!state?.loaded && !state.artifactId && !props.at.draftId && !props.at.noteKey && isBlank(state.text)}
+          empty={!!state?.loaded && blank}
           disabled={busy || moving}
           onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
         />
@@ -225,7 +228,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
                   onOnlyYou: () => {
                     void notePrefs.setStart("owner");
                     noticeSeen();
-                    toast("New notes start as Only you. This note stays as it is.");
+                    toast("New notes start as Only you. This canvas stays as it is.");
                   },
                 }
               : undefined
@@ -299,7 +302,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
       />
       <ConfirmSheet
         visible={sheet === "delete"}
-        title="Delete this note?"
+        title="Delete this canvas?"
         message="It is only on this phone. Its earlier texts go too. This can't be undone."
         confirmLabel="Delete"
         cancelLabel="Keep"
