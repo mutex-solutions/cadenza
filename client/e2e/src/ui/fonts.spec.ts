@@ -73,7 +73,7 @@ async function expectStill(browser: Browser, world: World, screen: "library" | "
     await page.addInitScript(recordShifts);
     const release = await holdFonts(page);
     await page.goto(screen === "library" ? world.url : `${world.url}/a/${world.ids.a1}`, { waitUntil: "commit" });
-    const ready = screen === "library" ? page.getByText(/Alex Le wants/) : page.getByText(/Keep the promo field/);
+    const ready = screen === "library" ? page.getByText(/Alex Le sent you/) : page.getByText(/Keep the promo field/);
     await ready.first().waitFor();
     // A picture without a known size moves the text below it when it arrives, which has nothing to do with fonts.
     // One that keeps its place may wait: the browser loads it only once it is near.
@@ -197,7 +197,7 @@ test("the main font starts loading with the page and is loaded once", async ({ b
   });
   await page.goto(world.url);
   await page
-    .getByText(/Alex Le wants/)
+    .getByText(/Alex Le sent you/)
     .first()
     .waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
