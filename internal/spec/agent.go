@@ -73,6 +73,10 @@ type DoneOutput struct {
 	OK       bool   `json:"ok"`
 	ThreadID string `json:"thread,omitempty"`
 	Title    string `json:"title,omitempty"`
+	// OpenQuestions is how many questions of this session on it still wait
+	// for the owner; NextStep then says how to get or take back the answers.
+	OpenQuestions int    `json:"open_questions,omitempty"`
+	NextStep      string `json:"next_step,omitempty"`
 }
 
 // AskInput asks the owner a question.

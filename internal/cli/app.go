@@ -27,6 +27,9 @@ import (
 type App struct {
 	// lastServer is the server address of the latest call.
 	lastServer atomic.Value
+	// mcpSession is the session of a running `cadenza mcp` whose client
+	// names none.
+	mcpSession atomic.Pointer[agentSession]
 	Stdin      io.Reader
 	Stdout     io.Writer
 	Stderr     io.Writer
@@ -252,7 +255,7 @@ func (a *App) fail(err error) int {
 	}
 	if a.JSON {
 		b, _ := json.Marshal(out)
-		fmt.Fprintln(jsonText{a.Stderr}, string(b))
+		fmt.Fprintln(jsonText{a.Stderr}, string(kernel.PlainJSON(b)))
 	} else {
 		fmt.Fprintf(a.errText(), "error: %s\n", errorSentence(out["error"], a.args))
 		if out["fix"] != "" {
@@ -263,15 +266,19 @@ func (a *App) fail(err error) int {
 }
 
 // print writes v on stdout: for a person, or with --json as one line of JSON.
-// Commands such as `cd dir && cadenza setup` stay readable: no \u0026.
+// Commands such as `cd dir && cadenza setup` stay readable, and a web page
+// can be copied: no \u0026 or \u003c, also where an older server wrote them.
 func (a *App) print(v any) error {
 	v = a.reachableURLs(v)
 	if !a.JSON {
 		return human(plainText{a.Stdout}, v)
 	}
-	enc := json.NewEncoder(jsonText{a.Stdout})
-	enc.SetEscapeHTML(false)
-	return enc.Encode(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(jsonText{a.Stdout}, string(kernel.PlainJSON(b)))
+	return err
 }
 
 // reachableURLs points a link the server built on localhost (no

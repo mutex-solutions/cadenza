@@ -532,6 +532,8 @@ export interface DoneOutput {
   ok: boolean;
   thread?: string;
   title?: string;
+  open_questions?: number;
+  next_step?: string;
 }
 
 export interface Draft {

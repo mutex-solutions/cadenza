@@ -1,7 +1,6 @@
 package mcptools
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -77,38 +76,14 @@ type WithdrawArgs struct {
 	IDs []string `json:"ids" jsonschema:"your own open questions to take back: question ids, or a post id for every open question you asked on that post"`
 }
 
-// takeQuestions moves questions written into the data, under "$questions" as
-// a data file has them, to Questions, so the rest is the post's content.
-func (a *ShowArgs) takeQuestions() error {
-	raw, ok := a.Data["$questions"]
-	if !ok {
+// NotAnArtifact refuses an artifact's id where a wait needs what the agent
+// asked: "not found" would sound as if the artifact were gone.
+func NotAnArtifact(id string) error {
+	if !strings.HasPrefix(id, "t_") {
 		return nil
 	}
-	if len(a.Questions) > 0 {
-		return kernel.Invalid(`questions come from "questions" or from "$questions" in data, not both`).WithFix("keep one of the two")
-	}
-	b, err := json.Marshal(raw)
-	if err == nil {
-		dec := json.NewDecoder(bytes.NewReader(b))
-		dec.DisallowUnknownFields()
-		err = dec.Decode(&a.Questions)
-	}
-	if err != nil {
-		return kernel.Invalid(`"$questions" is not a list of questions: %v`, err).WithFix(`pass "questions": [{"text": "…"}]`)
-	}
-	delete(a.Data, "$questions")
-	return nil
-}
-
-// RedactQuestions hides secret-looking text in questions sent with a post.
-func RedactQuestions(qs []spec.PostQuestion) []spec.PostQuestion {
-	out := make([]spec.PostQuestion, len(qs))
-	for i, q := range qs {
-		q.Text, q.Reason, q.Proposal, q.Group = media.Redact(q.Text), media.Redact(q.Reason), media.Redact(q.Proposal), media.Redact(q.Group)
-		q.Choices, q.Recommend = media.RedactAll(q.Choices), media.Redact(q.Recommend)
-		out[i] = q
-	}
-	return out
+	return kernel.Invalid("%s is an artifact; wait takes a question (q_…), a post with questions (p_…) or a share request (pr_…)", id).
+		WithFix("pass the question or post id that `cadenza ask` or `cadenza post` gave you")
 }
 
 // MakeTemplateArgs is the make-template tool's input.
@@ -322,7 +297,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	})
 	addSeen(s, b, "files", desc("files", picturesHelp), func(ctx context.Context, in FilesArgs, _ Ready) (any, error) { return files(ctx, b, in) })
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
-		return b.Done(ctx, in.ThreadID, media.Redact(in.Summary))
+		return doneNext(b.Done(ctx, in.ThreadID, media.Redact(in.Summary)))
 	})
 	add(s, "archive", desc("archive", ""), func(ctx context.Context, in ArchiveArgs) (any, error) {
 		if strings.TrimSpace(in.Artifact) == "" {
@@ -370,6 +345,15 @@ func inbox(ctx context.Context, b Backend, ready Ready) (any, error) {
 	return out, err
 }
 
+// doneNext is what done says, with its next step in words of tools.
+func doneNext(out any, err error) (any, error) {
+	if d, ok := out.(spec.DoneOutput); ok {
+		d.NextStep = toolFix(d.NextStep)
+		out = d
+	}
+	return out, err
+}
+
 // files is the files tool.
 func files(ctx context.Context, b Backend, in FilesArgs) (any, error) {
 	if strings.TrimSpace(in.ReplyID) == "" {
@@ -386,6 +370,9 @@ func wait(ctx context.Context, b Backend, in WaitArgs, ready Ready) (any, error)
 	}
 	if strings.TrimSpace(in.QuestionID) == "" {
 		return nil, kernel.Invalid("question_id is required").WithFix(`pass "question_id": the id from ask, or a request id from share`)
+	}
+	if err := NotAnArtifact(in.QuestionID); err != nil {
+		return nil, err
 	}
 	if kernel.HasPrefix(in.QuestionID, "ar") {
 		return nil, kernel.Invalid("%s is a request to open an artifact, not a question", in.QuestionID).
@@ -410,7 +397,7 @@ func Result(v any, err error) *mcp.CallToolResult {
 	if merr != nil {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: merr.Error()}}}
 	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(kernel.PlainJSON(b))}}}
 }
 
 // check refuses a post the CLI would refuse, naming the tool's arguments

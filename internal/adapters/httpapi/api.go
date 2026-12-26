@@ -400,7 +400,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) error {
 		_, err := w.Write([]byte("{}\n"))
 		return err
 	}
-	return json.NewEncoder(w).Encode(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(append(kernel.PlainJSON(b), '\n'))
+	return err
 }
 
 func ok(w http.ResponseWriter, v any) error { return writeJSON(w, http.StatusOK, v) }

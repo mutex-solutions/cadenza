@@ -3,7 +3,9 @@ package library
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -71,11 +73,50 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) (
 				return err
 			}
 			out = DoneOutput{OK: true, ThreadID: t.ID, Title: t.Title}
+			if out.OpenQuestions, out.NextStep, err = stillAsked(ctx, r, a, t); err != nil {
+				return err
+			}
 			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadReady, t.ID, t.ID, now))
 			return err
 		})
 	})
 	return out, err
+}
+
+// stillAsked is how many questions the session asked on t are open, and what
+// the agent does about them: after done it may stop, and then nobody would
+// wait for the answers.
+func stillAsked(ctx context.Context, r Repo, a Actor, t *Thread) (int, string, error) {
+	if t.OpenQuestions == 0 {
+		return 0, "", nil
+	}
+	qs, err := r.ListQuestions(ctx, a.Owner, t.ID)
+	if err != nil {
+		return 0, "", err
+	}
+	open, posts := 0, []string{}
+	for _, q := range qs {
+		if q.Status != librarydomain.QuestionOpen || q.SessionID != a.SessionID {
+			continue
+		}
+		open++
+		if !slices.Contains(posts, q.PostID) {
+			posts = append(posts, q.PostID)
+		}
+	}
+	if open == 0 {
+		return 0, "", nil
+	}
+	said := "1 question still waits for your human"
+	if open > 1 {
+		said = fmt.Sprintf("%d questions still wait for your human", open)
+	}
+	latest := posts[len(posts)-1]
+	step := said + ": run `cadenza wait " + latest + "` for the answers, or take them back with `cadenza withdraw " + latest + "`"
+	if len(posts) > 1 {
+		step += "; the same for " + strings.Join(posts[:len(posts)-1], ", ")
+	}
+	return open, step, nil
 }
 
 // doneThread is the thread `cadenza done` names: the session's latest open

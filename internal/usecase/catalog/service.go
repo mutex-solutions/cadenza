@@ -42,7 +42,7 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 		st, err = s.repo.GetTemplate(ctx, owner, name, version)
 	}
 	if kernel.Is(err, kernel.KindNotFound) {
-		return template.Definition{}, "", kernel.NotFound("no template named %q", name).WithFix("run `cadenza templates` to list them")
+		return template.Definition{}, "", kernel.NotFound("no template named %q", name).WithFix("run `cadenza templates` to list them, or post the file itself: `cadenza post --title \"…\" report.md`")
 	}
 	if err != nil {
 		return template.Definition{}, "", err
