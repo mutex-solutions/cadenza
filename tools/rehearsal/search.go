@@ -128,8 +128,9 @@ func (p progress) until(ctx context.Context, srv *server, enough func(done, left
 	}
 }
 
-// allRead waits until search looks inside every artifact. A server from
-// before v0.3.8 has nothing to read.
+// allRead waits until search looks inside every artifact and no artifact waits
+// for its row of the index to be written again. A server from before v0.3.8
+// has nothing to read.
 func (r *run) allRead(ctx context.Context, s site, srv *server) error {
 	p, err := s.progress()
 	if err != nil {
@@ -140,7 +141,13 @@ func (r *run) allRead(ctx context.Context, s site, srv *server) error {
 	if err != nil || !slices.Contains(names, searchRead) {
 		return err
 	}
-	return p.until(ctx, srv, func(_, left int) bool { return left == 0 })
+	var failed error
+	err = p.until(ctx, srv, func(_, left int) bool {
+		var waiting int
+		failed = p.db.QueryRowContext(ctx, `SELECT count(*) FROM `+searchRead+` WHERE thread_id LIKE 'waiting:%'`).Scan(&waiting)
+		return failed != nil || left+waiting == 0
+	})
+	return errors.Join(err, failed)
 }
 
 // unread are artifacts whose text is not read yet, the last in line first.

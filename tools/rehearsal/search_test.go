@@ -48,7 +48,11 @@ func TestWaitingForTheReadingEndsWithTheServer(t *testing.T) {
 	if err := r.allRead(t.Context(), s, ended); err == nil || !strings.Contains(err.Error(), "ended by itself") {
 		t.Errorf("a server that ended: %v", err)
 	}
-	must(t, s, `INSERT INTO search_read VALUES ('old'), ('middle')`)
+	must(t, s, `INSERT INTO search_read VALUES ('old'), ('middle'), ('waiting:old')`)
+	if err := r.allRead(t.Context(), s, ended); err == nil {
+		t.Error("an artifact whose row of the index is out of date counts as read")
+	}
+	must(t, s, `DELETE FROM search_read WHERE thread_id = 'waiting:old'`)
 	if err := r.allRead(t.Context(), s, ended); err != nil {
 		t.Errorf("everything is read: %v", err)
 	}
