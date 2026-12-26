@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderAttachment, renderPost, setLazyLoaders, injectStyles, VERSION } from "./core.ts";
 import { BUILTINS, extraBlocks, md, ref, slotAttachment, templateAttachment, toView } from "./test/fixtures.ts";
 import { flush, installIO, options } from "./test/setup.ts";
+import { prepareMarkdownTables } from "./table-scroll.ts";
 
 const SELECTOR: Record<string, string> = {
   text: ".cz-md",
@@ -166,6 +167,14 @@ describe("XSS safety", () => {
     expect(bad!.hasAttribute("href")).toBe(false);
     good!.click();
     expect(o.openLink).toHaveBeenCalledWith("https://a.test");
+  });
+
+  it("brings its styles for a checklist without a table too, so its boxes are drawn", () => {
+    document.getElementById("cz-viewer-styles")?.remove();
+    const root = document.createElement("div");
+    root.innerHTML = '<ul><li><input checked disabled type="checkbox"> a</li></ul>';
+    prepareMarkdownTables(root);
+    expect(document.getElementById("cz-viewer-styles")).not.toBeNull();
   });
 
   it("names a task list's boxes for a screen reader", () => {

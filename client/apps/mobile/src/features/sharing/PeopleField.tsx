@@ -3,7 +3,7 @@
  * they are chosen for, is up to the PeopleList it is given.
  */
 import { useEffect, useRef, useSyncExternalStore, type ComponentRef } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { fullLine, peoplePlaceholder, type PeopleList, type Selected } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
@@ -12,6 +12,7 @@ import { Text, TextInput } from "../../ui/Text";
 
 export function PeopleField({ people, label, onSubmit }: { people: PeopleList; label: string; onSubmit: () => void }) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const state = useSyncExternalStore(people.subscribe, people.getState);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   // Android tells a new cursor after the new text, iOS before it: the last two hold what a paste replaced.
@@ -26,7 +27,7 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
     input.current?.focus();
   };
   return (
-    <View style={boxes.length ? styles.all : styles.rest}>
+    <View>
       <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         {boxes.map((b) => {
           const why = b.wrong ?? b.failed;
@@ -58,7 +59,7 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${b.name}`}
               >
-                <Icon name="close" size={16} color={colors.text} />
+                <Icon name="close" size={16 * fontScale} color={colors.text} />
               </Pressable>
             </View>
           );
@@ -88,7 +89,6 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
 
 const styles = StyleSheet.create({
   all: { width: "100%" },
-  rest: { flex: 1, minWidth: 0 },
   box: { flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 4, borderWidth: 1, borderRadius: 12 },
   person: { flexDirection: "row", alignItems: "center", maxWidth: "100%", borderWidth: 1, borderRadius: 10 },
   name: { flexShrink: 1, paddingLeft: 10, paddingVertical: 6 },
@@ -96,6 +96,6 @@ const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
   text: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
   why: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
-  x: { minWidth: 36, minHeight: 36, alignItems: "center", justifyContent: "center" },
+  x: { minWidth: 36, minHeight: 36, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   input: { flexGrow: 1, flexBasis: 140, minWidth: 0, minHeight: 44, paddingHorizontal: 8, fontFamily: MONO, fontSize: 15 },
 });

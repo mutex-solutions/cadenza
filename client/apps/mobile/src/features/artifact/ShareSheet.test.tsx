@@ -168,7 +168,7 @@ describe("ShareSheet", () => {
   it("sends to a person in its own section", async () => {
     const s = setup([]);
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
-    expect(await screen.findByRole("header", { name: "Send to a person" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Send a copy" })).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
     await fireEvent.press(screen.getByTestId("share-send"));
     await waitFor(() =>

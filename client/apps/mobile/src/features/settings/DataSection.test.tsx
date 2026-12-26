@@ -85,12 +85,16 @@ describe("DataSection", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("opens Export everything at the web app's origin", async () => {
+  it("opens the export page at the web app's origin, and says what that export leaves out", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await show("member");
     // The export holds no list of people, so the line does not promise one.
-    expect(screen.getByText("Artifacts, files, versions, permissions and settings in one file. Opens in your browser.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: /^Export everything/ }));
+    expect(
+      screen.getByText(
+        "Export this source there: artifacts, files, versions, permissions and settings in one file. Notes on this phone only aren't included.",
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Open export in browser/ }));
     expect(open).toHaveBeenCalledWith("https://work.example:8443/settings/data");
   });
 

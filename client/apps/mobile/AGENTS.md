@@ -35,6 +35,8 @@ signing are in `README.md`.
   app never runs (each rule has a test against the installed library).
 - `metro/directImports.js`: points imports of `@cadenza/app-state` at the files that hold the names while the app is
   built. Source files keep importing from the package.
+- `metro/functionNames.js`: functions keep no names in the app's code, so nothing may read a function's or a class's
+  `name`. `plugins/function-names.js` tells Gradle the same; `README.md` says how to read an error.
 - `assets/fonts/`: Geist Mono (regular, bold; SIL OFL), embedded by the
   expo-font plugin in `app.json` as the family `MONO` names on both platforms.
 

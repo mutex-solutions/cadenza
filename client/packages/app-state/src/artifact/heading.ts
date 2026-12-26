@@ -56,9 +56,14 @@ export function agoText(ms: number, now: number = Date.now()): string {
   return t === "now" ? "just now" : /^\d{4}-/.test(t) ? t : `${t} ago`;
 }
 
+/** "version 1 of 3" for a version that is not the newest; nothing for the newest. */
+export function olderPlace(shown: number, newest: number): string {
+  return shown < newest ? `version ${shown} of ${newest}` : "";
+}
+
 /**
- * The small line under the title: "Canvas · version 3 · edited 5 min ago", "Version 2 · 4 min ago". `shown` is the
- * version on screen when it is not the latest: "version 1 of 3".
+ * The small line under the title: "Canvas · edited 5 min ago". The tabs name the newest version; on an older one,
+ * `shown`, the line says where it stands: "Canvas · version 1 of 3 · edited 2 h ago".
  */
 export function artifactMeta(
   t: Kinded & Pick<ThreadSummary, "updated_at" | "posts"> & { template?: string; files?: { count: number; ext: string; size: number } },
@@ -66,16 +71,14 @@ export function artifactMeta(
   shown: number = t.posts,
 ): string {
   const when = agoText(t.updated_at, now);
-  const older = shown < t.posts;
-  if (t.kind === "canvas") return `Canvas · version ${older ? `${shown} of ${t.posts}` : t.posts} · edited ${when}`;
+  const version = olderPlace(shown, t.posts);
+  const line = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+  if (t.kind === "canvas") return line("Canvas", version, `edited ${when}`);
   if (t.kind === "upload") {
     const f = t.files;
-    if (!f) return `Upload · ${when}`;
+    if (!f) return line("Upload", version, when);
     const what = f.count > 1 ? `${f.count} files` : f.ext.toUpperCase();
-    return `${what} · ${fileSize(f.size)} · uploaded ${when}`;
+    return line(what, fileSize(f.size), version, `uploaded ${when}`);
   }
-  const kind = t.template ? templateLabel(t.template) : "";
-  const version =
-    t.posts > 1 ? (kind ? `version ${shown} of ${t.posts}` : older ? `Version ${shown} of ${t.posts}` : `Version ${t.posts}`) : "";
-  return [kind, version, when].filter(Boolean).join(" · ");
+  return line(t.template ? templateLabel(t.template) : "", version, when);
 }

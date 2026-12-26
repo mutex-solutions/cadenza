@@ -9,7 +9,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
-- Web, Phone: **Share → Send to a person** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
+- Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
 - Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
 - Web, Phone: everybody in one Send gets the same version, also when you press Send again after a newer one came in.
 - Phone: a pasted list replaces exactly the text you had selected in the field.
@@ -30,6 +30,28 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
 - Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
 - Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web, Phone: an artifact says its version once, in the tabs. An older version says "version 1 of 3" and when it was made. Under the tabs stands only who made it.
+- Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
+- Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
+- Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
+- Web, Phone: in a canvas, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
+- Web, Phone: a CSV or text file shows its name and Download first, then its first rows in a box that scrolls.
+- Web, Phone: a long file name takes the whole width of its card, and a long path over code is shown whole.
+- Web: on a narrow screen, a part of the next version's tab always shows. The chosen tab is in view from the start.
+- Web: a long title in the path ends with "…". The hints in the ⋯ menu are shown whole.
+- Web: when an artifact can't be loaded, Try again and Back to the library stand below each other.
+- Web: an earlier version of a canvas reads like the page you write on: the same letters, sizes, tick boxes and left edge. Opening one starts at its top and no longer shrinks the text.
+- Web: the list of versions says when each was kept, and the whole row can be tapped.
+- Web, Phone: a checklist shows a clear tick box and no bullet beside it when you read it, and a finished item is struck through, as while writing.
+- Web: a canvas's text starts at the same left edge as the buttons above it, so a phone screen has more room for it.
+- Web: the line that says who can read a canvas is quieter, never cut off, and shows a globe when there is a public link.
+- Web, Phone: a picture in a canvas hides its line of code until you put the cursor there.
+- Web, Phone: Find has readable text, and its close button no longer lies over the field.
+- Web, Phone: with very large text a long title no longer fills a narrow screen, and the words on an empty canvas no longer overlap.
+- Web, Phone: a new, empty canvas no longer says "Saved".
+- Web, Phone: tick boxes grow with the size of your text.
+- Phone: a long web address in a canvas no longer runs off the screen.
+- Phone: the app's code is about 0.4 MB smaller. Nothing looks or works differently.
 - Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
 - Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
 - Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
@@ -54,6 +76,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: sign-in, the first setup and Company SSO fit a phone's screen with large text and a long email address. The advice about the code is there once.
 - Web, Phone: one name for one thing: "Approve a phone or browser", "Agents' access" and "Computer name".
 - Web, Phone: Add a source says that "not a server" is no web address, in place of "Can't reach not%20a%20server".
+- The page of an invite has **Stop all invites to this address**, as the invite email always said. It asks first. It is there also when the invite has run out.
+- Web: in Settings, an agent's request to read has the same two buttons as elsewhere: **Allow on** and the computer's name, for all agents there, and **Only this session**. The first one was just "Allow".
+- Phone: **Open export in browser** says what it does (it was "Export everything") and that notes on "This phone only" are not in the export.
+- Web, Phone: **Send a test** has one name and says "Sent to at least one device", as it can't know which one showed it. With notifications off on this phone or browser, it says so.
+- Phone: the delivery log counts "2 entries", not "2 sent", as some may have failed.
+- When no device got a test, the message says what to do and where the phone app shows why.
+- Phone: when notifications can't be turned on, the message no longer says "handle", which sounded like your @name.
+- The email with a code no longer says that Cadenza never asks for it: "Enter the code only on the screen where you asked for it. Never send it to anyone."
 - Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
 
 ### Agents and the CLI
@@ -69,6 +99,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
 - API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server. A server that knows a send by its id names the feature `send-once`.
 - API: an answer, a comment or a batch of answers that the server refuses costs no storage. Its files counted as stored before, although nothing showed them.
+- CLI: the example for `--ask`, in the help and after a wrong list, can be copied as it stands, and names the optional fields.
 
 ### For admins and self-hosters
 
@@ -82,10 +113,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: when an agent asks a question on its own, the server makes 7 fewer database calls (about 27 before).
 - Server: a restored backup, a copy of the database and a check that is turned on again wait a whole day of running before a request leaves.
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
+- Server: `cadenza-server backup` reads the finished archive back before it says it succeeded. If a restore could not read it, the command fails and leaves no file. A backup takes a little longer for it.
+- Server: backups of large servers can be restored, also ones made by older versions. A restore used to stop at about 320,000 stored files or 1 TiB; now only free disk space limits it.
+- Server: `cadenza-server restore --force` checks the stored files that the backup has too, and replaces damaged ones. It used to keep them.
 - Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
 - Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
 - Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
 - Every download and image now has the licences of the software and fonts in it (`THIRD_PARTY_LICENSES`), and the Docker Compose archive has Cadenza's own (`LICENSE`, `NOTICE`). In the images they are in `/licenses`.
+- PRIVACY.md says what an alert shows with private titles on: through the relay only "An agent asks a question"; direct alerts may name the agent and the computer.
 - Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
 - Server: four migrations (0065 to 0068) build the search index anew, add a small table for repeated sends, and give every account an @name of its own to keep. @names from before stay as they are. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
 

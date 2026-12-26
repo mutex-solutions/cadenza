@@ -1,4 +1,4 @@
-/** Share → Send to a person, for one or many: one call each, and what didn't go out stays in the field with its reason. */
+/** Share → Send a copy, for one or many: one call each, and what didn't go out stays in the field with its reason. */
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import type { SendsLeft } from "@cadenza/app-transport/api";
 import type { PeopleList, PersonBox } from "../people/peopleList.ts";
@@ -159,10 +159,9 @@ export function copiesNotSentLine(result: SendResult, closed = false): string {
     if (unsure.length) lines.push(`It may have reached ${some(unsure)}. Open Share and look at the copies first.`);
     return lines.join(" ");
   }
-  if (failed.length) lines.push(`Not sent to ${who(failed)}: still in the field.`);
+  if (failed.length) lines.push(`Not sent to ${who(failed)}.`);
   if (unsure.length) lines.push(`It may have reached ${who(unsure)}: look at the copies first.`);
-  const sent = copiesSentLine(result);
-  return `${lines.length && sent ? `${sent}. ` : ""}${lines.join(" ")}`;
+  return lines.join(" ");
 }
 
 /** Send, or how many it goes to when that is more than one. */
@@ -175,15 +174,11 @@ export const sendLabel = (n: number): string => (n > 1 ? `Send to ${n}` : "Send"
 export function limitLine(people: PeopleList, hostId: string, left: SendsLeft | undefined): string {
   const { copies, invites } = (!hostId && left) || USUAL;
   const next = people.next();
-  const n = next.length;
-  if (!n) return "";
-  const emails = next.filter(validEmail).length;
+  if (!next.length) return "";
+  if (!copies) return "No more can go out this hour.";
   const lines: string[] = [];
-  if (n > copies)
-    lines.push(
-      copies ? `Only ${copies} of these can go out this hour. The rest stay in the field.` : "No more copies can go out this hour.",
-    );
-  if (emails > invites)
-    lines.push(`People without an account get an invite, and ${invites ? `at most ${invites} more` : "no more"} can go out today.`);
+  if (next.length > copies) lines.push(`Only ${copies} can go out this hour. The rest stay here.`);
+  if (next.filter(validEmail).length > invites)
+    lines.push(`${invites || "No"} ${invites === 1 ? "invite" : "invites"} left today for people without an account.`);
   return lines.join(" ");
 }

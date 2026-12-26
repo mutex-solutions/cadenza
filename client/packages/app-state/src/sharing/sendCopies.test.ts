@@ -159,7 +159,7 @@ describe("on a server that doesn't know a send by its id", () => {
     const result = await s.send();
     expect(result).toEqual({ sent: [], failed: ["@mai", "@bao"], unsure: ["@mai"] });
     expect(s.list.getState().boxes[0]).toMatchObject({ name: "@mai", failed: LOOK });
-    expect(copiesNotSentLine(result!)).toBe("Not sent to @bao: still in the field. It may have reached @mai: look at the copies first.");
+    expect(copiesNotSentLine(result!)).toBe("Not sent to @bao. It may have reached @mai: look at the copies first.");
     s.answer.refuse = () => undefined;
     s.to();
     expect(await s.send()).toEqual({ sent: ["@bao"], failed: [] });
@@ -225,10 +225,8 @@ it("says how it went", () => {
   expect(["", "@mai"].map((n) => copiesSentLine({ sent: n ? [n] : [], failed: [] }))).toEqual(["", "Sent to @mai"]);
   expect(copiesSentLine({ sent: ["@mai", "@bao"], failed: [] })).toBe("Sent to 2 people");
   expect(copiesNotSentLine({ sent: ["@mai"], failed: [] })).toBe("");
-  expect(copiesNotSentLine({ sent: [], failed: ["@bao"] })).toBe("Not sent to @bao: still in the field.");
-  expect(copiesNotSentLine({ sent: ["@mai", "@chi"], failed: ["@bao", "@lan"] })).toBe(
-    "Sent to 2 people. Not sent to 2 people: still in the field.",
-  );
+  expect(copiesNotSentLine({ sent: [], failed: ["@bao"] })).toBe("Not sent to @bao.");
+  expect(copiesNotSentLine({ sent: ["@mai", "@chi"], failed: ["@bao", "@lan"] })).toBe("Not sent to 2 people.");
   expect(copiesNotSentLine({ sent: [], failed: ["@bao", "@lan"] }, true)).toBe("Not sent to @bao, @lan. Open Share to try again.");
   expect(copiesNotSentLine({ sent: [], failed: ["@a1", "@b1", "@c1", "@d1"] }, true)).toBe(
     "Not sent to 4 people. Open Share to try again.",
@@ -243,18 +241,16 @@ it("says before sending when the list is over what is left, without saying who h
   const { list } = setup("a@x.com, b@x.com, @bao");
   list.type("c@x.com");
   expect(limitLine(list, "", { copies: 4, invites: 3 })).toBe("");
-  expect(limitLine(list, "", { copies: 3, invites: 9 })).toBe("Only 3 of these can go out this hour. The rest stay in the field.");
-  expect(limitLine(list, "", { copies: 0, invites: 9 })).toBe("No more copies can go out this hour.");
-  expect(limitLine(list, "", { copies: 9, invites: 2 })).toBe(
-    "People without an account get an invite, and at most 2 more can go out today.",
-  );
-  expect(limitLine(list, "", { copies: 9, invites: 0 })).toBe("People without an account get an invite, and no more can go out today.");
+  expect(limitLine(list, "", { copies: 3, invites: 9 })).toBe("Only 3 can go out this hour. The rest stay here.");
+  expect(limitLine(list, "", { copies: 0, invites: 9 })).toBe("No more can go out this hour.");
+  expect(limitLine(list, "", { copies: 9, invites: 2 })).toBe("2 invites left today for people without an account.");
+  expect(limitLine(list, "", { copies: 9, invites: 0 })).toBe("No invites left today for people without an account.");
   expect(limitLine(new PeopleList(readRecipient), "", { copies: 0, invites: 0 })).toBe("");
 });
 
 it("goes by the usual limits for another server, and for one that doesn't say", () => {
   const { list } = setup(Array.from({ length: 21 }, (_, i) => `p${i}@x.com`).join(", "));
-  const usual = "People without an account get an invite, and at most 20 more can go out today.";
+  const usual = "20 invites left today for people without an account.";
   expect(limitLine(list, "h1", { copies: 1, invites: 1 })).toBe(usual);
   expect(limitLine(list, "", undefined)).toBe(usual);
 });
@@ -262,8 +258,6 @@ it("goes by the usual limits for another server, and for one that doesn't say", 
 it("counts the addresses of the next press, also when several are still typed", () => {
   const { list } = setup(Array.from({ length: 62 }, (_, i) => `p${i}@x.com`).join(", "));
   for (const b of list.ready()) list.done(b.id);
-  expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe(
-    "People without an account get an invite, and at most 1 more can go out today.",
-  );
+  expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe("1 invite left today for people without an account.");
   expect(limitLine(list, "", { copies: 5, invites: 2 })).toBe("");
 });

@@ -122,6 +122,9 @@ const BRIDGE = `
       if (DROP.indexOf(tag) >= 0) { child.remove(); return; }
       clean(child);
       if (TAGS.indexOf(tag) < 0) { child.replaceWith.apply(child, Array.prototype.slice.call(child.childNodes)); return; }
+      // The server writes a column's alignment as a style, which is never kept.
+      var align = (tag === "th" || tag === "td") && /^text-align:\\s*(left|center|right);?$/.exec(child.getAttribute("style") || "");
+      if (align) child.setAttribute("align", align[1]);
       var keep = ATTRS[tag] || [];
       Array.prototype.slice.call(child.attributes).forEach(function (a) {
         var ok = keep.indexOf(a.name) >= 0 &&
@@ -241,7 +244,7 @@ ${QUESTIONS_SCRIPT}
         sec.id = "post-" + post.id;
         if (post.summary_html) {
           var s = document.createElement("div");
-          s.className = "cz-host-summary";
+          s.className = "cz-host-summary cz-md";
           s.innerHTML = safeHtml(post.summary_html);
           // A kept viewer from an older server may not have this method yet.
           var cleanup = V.prepareMarkdownTables && V.prepareMarkdownTables(s, post.title);
@@ -437,18 +440,18 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   const mono = family(t.mono) ? `"${family(t.mono)}",` : "";
   return [
     `html,body{margin:0;background:${c.bg};color:${c.text};font:${px(17, t.scale)}/${px(27, t.scale)} ${sans}system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
-    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
+    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-u:${px(1, Math.max(1, t.scale))};--cz-mono:${mono}ui-monospace,monospace}`,
     ".cz-host-post{margin:0;counter-reset:blk}",
-    `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
+    // The viewer's Markdown rules take their colours from its root, which a summary stands outside of.
+    `.cz-host-summary{color:${c.text};margin:22px 0 4px;--_line:${c.line};--_surface:${c.surface};--_muted:${c.muted};--_accent:${c.accent};--_mono:var(--cz-mono)}`,
     ".cz-host-summary p{margin:0 0 10px}",
-    ".cz-host-summary pre{overflow-x:auto}",
     ".cz-host-summary :is(p,li,h1,h2,h3,h4,h5,h6,th,td){unicode-bidi:plaintext}",
     ".cz-host-summary img{max-width:100%;height:auto;border-radius:10px;display:block}",
     `.cz-host-error{color:${c.muted}}`,
     "#posts .cz-pickbar{display:none}",
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
-    `#posts .cz-slot>h3{font:600 15px/24px ${mono}ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
-    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";content:"[" counter(blk,upper-alpha) "]" / "";font:600 12px/24px ${mono}ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    `#posts .cz-slot>h3{font:600 ${px(15, t.scale)}/${px(24, t.scale)} ${mono}ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
+    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";content:"[" counter(blk,upper-alpha) "]" / "";font:600 ${px(12, t.scale)}/${px(24, t.scale)} ${mono}ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
     // A paged post names its parts by heading alone, and a folded heading is a button as wide as the line.
     "#posts .cz-paged .cz-slot>h3::before{display:none}",
     "#posts .cz-fold{font:inherit;color:inherit}",

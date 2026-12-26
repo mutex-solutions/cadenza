@@ -99,8 +99,8 @@ function Kept({ artifactId, version }: Props & { artifactId: string }) {
   const wait = link?.sync === "auto" ? copyWaitLine(link) : undefined;
   return (
     <>
-      <button type="button" className="cz-access-line cz-note-access" disabled={!access.access} onClick={() => setOpen(true)}>
-        <Icon name="lock" size={16} />
+      <button type="button" className="cz-note-access" disabled={!access.access} onClick={() => setOpen(true)}>
+        <Icon name={link ? "globe" : "lock"} size={16} />
         <span>{access.access ? accessLine(access.access, { publicLink: !!link }) : "…"}</span>
         <Icon name="chev" size={16} />
       </button>

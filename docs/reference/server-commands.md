@@ -13,8 +13,8 @@ the server. `cadenza-server <command> --help` explains each one.
 |---|---|
 | `cadenza-server` or `cadenza-server serve` | Runs the server (the default). |
 | `cadenza-server address [--wait N]` | Prints the running server's addresses, the setup token while it has no owner, and the QR code for your phone. |
-| `cadenza-server backup <file>` | Writes a backup of the database (and files on disk); safe while the server runs. |
-| `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. |
+| `cadenza-server backup <file>` | Writes a backup of the database (and files on disk) and reads it back to check it; safe while the server runs. |
+| `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's. |
 | `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
 | `cadenza-server owner remove-passkeys` | Removes the owner's passkeys when they are lost, and says how the owner signs in now; stop the server first. |
 | `cadenza-server device list \| approve <code> \| deny <code>` | Local mode: lists, approves or denies phones and browsers asking to connect. |

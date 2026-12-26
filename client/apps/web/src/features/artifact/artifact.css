@@ -20,7 +20,11 @@
 .cz-col {
   max-width: 44rem;
   margin: 0 auto;
-  padding: 1rem 1.25rem 6rem;
+  padding: 1rem min(1.25rem, 5vw) 6rem;
+}
+/* The viewer's small text grows with the reader's text size, and is never smaller than drawn. */
+:root {
+  --cz-u: max(1px, 0.0625rem);
 }
 .cz-col h1,
 .post-head h2,
@@ -46,6 +50,13 @@
   margin: 1rem 0 0.25rem;
   font-size: 2rem;
   line-height: 1.15;
+}
+/* A phone, or a narrow pane beside the library. */
+@media (max-width: 60rem) {
+  .cz-col > h1 {
+    font-size: 1.5rem;
+    line-height: 1.25;
+  }
 }
 .cz-col h1:focus {
   outline: none;
@@ -486,6 +497,10 @@ video.cz-inline-img {
 }
 .cz-rounds button {
   flex: none;
+  /* The version beside it always shows a little, so the strip reads as tabs. */
+  max-width: calc(100% - min(4.5rem, 22%));
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0.375rem 0.75rem;
   border: 0;
@@ -495,6 +510,9 @@ video.cz-inline-img {
   font: inherit;
   font-size: 0.8125rem;
   cursor: pointer;
+}
+.cz-rounds button:focus-visible {
+  outline-offset: -2px;
 }
 .cz-rounds button[aria-selected="true"] {
   background: var(--sheet);
@@ -647,6 +665,16 @@ video.cz-inline-img {
   font-size: 0.8125rem;
   cursor: pointer;
 }
+/* As wide as its longest word, Checklist, so Tick and Untick move nothing beside it. */
+.cz-ed-tools .cz-ed-tick {
+  box-sizing: border-box;
+  min-width: calc(9ch + 1.25rem + 2px);
+}
+@media (pointer: coarse) {
+  .cz-ed-tools button {
+    min-height: 2.75rem;
+  }
+}
 /* The draft was changed in two places: said in full ink, with the ways out under it. */
 .cz-ed-question {
   flex: 1 0 100%;
@@ -743,6 +771,9 @@ video.cz-inline-img {
   display: flex;
   width: fit-content;
   margin: 0 auto;
+}
+.error + .cz-gone-back {
+  margin: 1rem 0 0;
 }
 
 /* Share destinations with icon tiles, the link with Copy on one line, Send beside its field. */
@@ -857,7 +888,7 @@ video.cz-inline-img {
   .cz-where:not(:empty) {
     display: block;
   }
-  .cz-col h1 {
+  .cz-col > h1 {
     margin-top: 0.25rem;
   }
 }
@@ -901,10 +932,32 @@ video.cz-inline-img {
   border-left: 3px solid var(--line);
   color: var(--text2);
 }
+.post-summary :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.post-summary h1 {
+  font-size: 1.25rem;
+}
 .post-summary h2 {
-  margin: 1.25rem 0 0.5rem;
   font-size: 1.125rem;
 }
+.post-summary h3 {
+  font-size: 1rem;
+}
+.post-summary > :first-child {
+  margin-top: 0;
+}
+.post-summary p img {
+  margin: 0.5rem 0;
+}
+.post-summary hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+/* A checklist's box stands where the list's dot would. */
 
 /* Prose breaks long words; the viewer wraps each Markdown table in its own scroll box. */
 .post-summary,
@@ -925,8 +978,14 @@ video.cz-inline-img {
 .cz-md td {
   padding: 0.375rem 0.75rem;
   border: 1px solid var(--line);
-  text-align: start;
   vertical-align: top;
+}
+/* Room for a word or two in each column: a wide table scrolls. */
+.post-summary :is(th, td) {
+  min-width: calc(7ch + 1.5rem);
+}
+:is(.post-summary, .cz-ask-q, .cz-asked, .cz-about, .cz-md) th:not([align]) {
+  text-align: start;
 }
 .post-summary th,
 :is(.cz-ask-q, .cz-asked, .cz-about) th,

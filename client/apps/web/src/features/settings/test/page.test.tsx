@@ -79,8 +79,8 @@ describe("Settings page", () => {
     expect(await screen.findByText("Chrome on Android (this browser)")).toBeTruthy();
     expect(localStorage.getItem("cadenza.device")).toBe("d_1");
 
-    fireEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
-    expect(await screen.findByText(/Sent. It should arrive/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
+    expect(await screen.findByText("Sent to at least one device. Check this browser for the alert.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(1);
 
     fireEvent.click(sw);
@@ -112,7 +112,7 @@ describe("Settings page", () => {
       }),
     );
     const { unmount } = renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Send a test notification" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test" }));
     expect(await screen.findByText(/No device has notifications on yet\./)).toBeTruthy();
     expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(0);
     unmount();
@@ -120,7 +120,7 @@ describe("Settings page", () => {
     devices = [{ id: "d_9", provider: "expo", name: "Pixel 6a", created_at: 1, last_ok_at: 0 }];
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
     await screen.findByText("Android app · nothing delivered yet");
-    fireEvent.click(screen.getByRole("button", { name: "Send a test notification" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
     expect(await screen.findByText("Sent to your other devices. This browser has notifications off.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(1);
   });

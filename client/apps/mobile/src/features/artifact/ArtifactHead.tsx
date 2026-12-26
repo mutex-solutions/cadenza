@@ -80,7 +80,7 @@ export function ArtifactHead(props: {
 const styles = StyleSheet.create({
   head: { paddingHorizontal: 16, paddingTop: 6 },
   crumb: { fontFamily: MONO, fontSize: 13, lineHeight: 24 },
-  title: { fontFamily: MONO, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6, marginTop: 8 },
+  title: { fontFamily: MONO, fontSize: 24, lineHeight: 30, fontWeight: "700", letterSpacing: -0.5, marginTop: 8 },
   meta: { fontFamily: MONO, fontSize: 13, lineHeight: 23, marginTop: 4 },
   newer: { fontFamily: MONO, fontSize: 14, lineHeight: 24, paddingVertical: 10 },
 });

@@ -119,6 +119,11 @@ jobs:
         run: |
           apk=client/apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           bundle=$(unzip -p "$apk" assets/index.android.bundle | wc -c)
+          # Functions keep no names in the app's code (client/apps/mobile/metro/functionNames.js): they would take 0.4 MB.
+          if ! unzip -p "$apk" assets/index.android.bundle | grep -c -a -F function-name-stripped > /dev/null; then
+            echo "::error::The app's code has its functions' names again: Gradle didn't pass the compiler's flag."
+            exit 1
+          fi
           status=0
           node client/tools/bundle-size/src/cli.ts phone --bundle "$bundle" --apk "$(stat -c %s "$apk")" > phone-size.txt || status=$?
           cat phone-size.txt

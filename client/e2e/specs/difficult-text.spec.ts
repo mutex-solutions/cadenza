@@ -61,6 +61,45 @@ test("a long line of code scrolls in its own box in the phone's viewer", async (
   for (const code of await page.locator("pre").all()) expect(await overflow(code)).toBeGreaterThan(0);
 });
 
+test("a long address in a canvas wraps in the phone's viewer, and a quote has its line", async ({ cadenza, page }) => {
+  await page.setViewportSize(PHONE);
+  const { client } = cadenza.owner;
+  const id = await makeCanvas(client, "Long address on the phone", `See https://example.com/${LONG_WORD}\n\n> A quote`);
+  const { posts } = (await client.call("thread-view", { params: { id } })) as { posts: HostPost[] };
+  const url = `${cadenza.server.url}/long-address-phone`;
+  const body = buildHostHtml({ serverUrl: cadenza.server.url, theme: "light", key: "address-test" });
+  await page.route(url, (route) => route.fulfill({ contentType: "text/html", body }));
+  await page.goto(url);
+  await page.evaluate(jsCall("render", posts));
+  const text = page.locator(".cz-host-summary");
+  await expect(text.locator("blockquote")).toBeVisible();
+  expect(await overflow(text)).toBeLessThanOrEqual(0);
+  expect(await pageOverflow(page)).toBe(0);
+  await expect(text.locator("blockquote")).toHaveCSS("border-left-width", "3px");
+});
+
+test("the tick boxes of a canvas stand at the edge of its text, on the web and in the phone's viewer", async ({ cadenza, page }) => {
+  await page.setViewportSize(PHONE);
+  const { client } = cadenza.owner;
+  const id = await makeCanvas(client, "Ticks", "First line\n\n- [x] Done\n- [ ] Open");
+  const inset = async (text: Locator) => {
+    const box = await text.locator("input").first().boundingBox();
+    return box!.x - (await text.locator("p").first().boundingBox())!.x;
+  };
+  // The phone first: the web app's service worker answers every address once it runs.
+  const { posts } = (await client.call("thread-view", { params: { id } })) as { posts: HostPost[] };
+  const url = `${cadenza.server.url}/ticks-phone`;
+  const body = buildHostHtml({ serverUrl: cadenza.server.url, theme: "light", key: "ticks-test" });
+  await page.route(url, (route) => route.fulfill({ contentType: "text/html", body }));
+  await page.goto(url);
+  await page.evaluate(jsCall("render", posts));
+  await expect(page.locator(".cz-host-summary input")).toHaveCount(2);
+  expect(Math.abs(await inset(page.locator(".cz-host-summary")))).toBeLessThanOrEqual(1);
+  await page.goto(`/a/${id}`);
+  await expect(page.locator(".post-summary input")).toHaveCount(2);
+  expect(Math.abs(await inset(page.locator(".post-summary")))).toBeLessThanOrEqual(1);
+});
+
 test("a choice without spaces wraps before and after it is the answer", async ({ cadenza, page }) => {
   const id = await cadenza.seed.post("long-choice", {
     session: "s1",

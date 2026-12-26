@@ -46,15 +46,15 @@ async function show(view: Partial<ThreadView>, opts: { editors?: object[]; maker
 describe("several agents on one artifact", () => {
   it("says who made the version on screen", async () => {
     await show({ posts: [post(1, { kind: "agent", ...CLAUDE }), post(2, { kind: "agent", ...CODEX })] });
-    expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("v2 · Codex on vm-03");
+    expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("By Codex on vm-03");
     await fireEvent.press(screen.getByRole("tab", { name: /^Version 1/ }));
-    expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("v1 · Claude Code on laptop");
+    expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("By Claude Code on laptop");
   });
   it("tells your versions of a canvas from an agent's", async () => {
     await show({ thread: aThread({ kind: "canvas" }), posts: [post(1, { kind: "owner" }), post(2, { kind: "agent", ...CODEX })] });
-    expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("v2 · Codex on vm-03");
+    expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("By Codex on vm-03");
     await fireEvent.press(screen.getByRole("tab", { name: /^Version 1/ }));
-    expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("v1 · you");
+    expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("By you");
     expect(screen.getByTestId("artifact-meta")).toHaveTextContent(/^Canvas · version 1 of 2/);
   });
   it("offers Reply and Comment on your own work only for a version an agent made", async () => {

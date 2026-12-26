@@ -234,11 +234,17 @@ Writes the database and, with files on disk, the files into one archive. Run it
 with the same CADENZA_DATA_DIR and CADENZA_DATABASE as the server; it can run
 while the server serves. Files in S3 are not in the archive: back the bucket up
 on its own.
+
+The archive is read back and checked before the command succeeds. If that
+fails, no backup file is left.
 `,
 	"restore": `usage: cadenza-server restore <file> [--force]
 
 Replaces this server's database (and files on disk) with a backup. Stop the
 server first. --force restores over a database that already has data.
+
+A stored file that is already there is checked: a damaged one is replaced with
+the backup's. The backup may be of any size that fits on the disk.
 `,
 	"owner": ownerHelp,
 	"unused-files": `usage: cadenza-server unused-files

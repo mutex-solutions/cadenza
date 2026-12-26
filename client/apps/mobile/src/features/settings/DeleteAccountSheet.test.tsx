@@ -33,6 +33,12 @@ async function show(error?: ApiError) {
 }
 
 describe("DeleteAccountSheet", () => {
+  it("says that the export opens in the browser and leaves out notes on this phone only", async () => {
+    await show();
+    expect(screen.getByRole("button", { name: "Open export in browser" })).toBeTruthy();
+    expect(screen.getByText("Export this source there first. Notes on this phone only aren't included.")).toBeTruthy();
+  });
+
   it("requires a matching email ignoring case, deletes the account and returns to the library without the source", async () => {
     const { input, call, onClose, sources, nav } = await show();
     expect(screen.getByRole("button", { name: "Delete account" })).toBeDisabled();
