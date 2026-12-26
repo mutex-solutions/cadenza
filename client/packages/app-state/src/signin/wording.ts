@@ -61,6 +61,8 @@ export function securityEntryText(e: SecurityEntry, ssoName?: string): string {
       return "Sign-in code locked after too many wrong tries";
     case "email_changed":
       return e.detail ? `Sign-in email changed to ${e.detail}` : "Sign-in email changed";
+    case "handle_removed":
+      return e.detail ? `An admin took ${e.detail} away` : "An admin took your @name away";
     default:
       return e.kind;
   }
