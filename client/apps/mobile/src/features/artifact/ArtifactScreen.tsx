@@ -300,7 +300,7 @@ export function ArtifactScreen(props: {
             agent={agent}
             onClose={() => setComment(null)}
             onSent={() => void refresh()}
-            onQueue={canCollect ? (at, text, to) => keepComment(qs.store, at.postId, { text, spot: at.spot, to }) : undefined}
+            onQueue={canCollect ? (at, text, to, files) => keepComment(qs.store, at.postId, { text, spot: at.spot, to, files }) : undefined}
           />
           <QuestionList questions={qs} post={shown} visible={sheet?.name === "list"} onClose={() => setSheet(null)} />
           <AnswerSheet questions={qs} sheet={sheet} onClose={() => setSheet(null)} />

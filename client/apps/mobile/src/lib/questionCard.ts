@@ -6,7 +6,9 @@ import {
   askedText,
   answerWords,
   canSend,
+  countFiles,
   doneLine,
+  keptFiles,
   notPickedUp,
   questionWords,
   recommendedNote,
@@ -53,6 +55,8 @@ export interface CardContext {
   canQueue: boolean;
   busy: boolean;
   error?: string;
+  /** Files attached to the answer still go up. */
+  goingUp?: boolean;
   /** Who gets the answer. */
   goes?: Goes;
 }
@@ -87,16 +91,22 @@ export function choicesOf(q: QuestionView, words: Words): HostQuestion["choices"
 /** The reason written for a change to a proposal. */
 const whyOf = (words: Words) => (words.decision === "change" ? (words.why?.trim() ?? "") : "");
 
+/** How many files are attached to the answer. */
+function filesOf(words: Words): string {
+  const { length } = keptFiles(words.files);
+  return length ? countFiles(length) : "";
+}
+
 /** The form of an open question, or of an answer given again. */
 function formOf(q: QuestionView, words: Words, c: CardContext): Partial<HostQuestion> {
   const label = wordsLabel(q, words);
   const note = words.note?.trim() ? (words.note ?? "") : "";
   const nobody = !!c.goes?.blocked;
-  const off = c.busy || nobody || !canSend(q, words);
+  const off = c.busy || nobody || !!c.goingUp || !canSend(q, words);
   return {
     ...(words.failed && !words.sending && !c.error ? { state: answerWords.notSentYet } : {}),
     choices: choicesOf(q, words),
-    words: { text: [note || label, whyOf(words)].filter(Boolean).join("\n"), empty: !note, label },
+    words: { text: [note || label, whyOf(words), filesOf(words)].filter(Boolean).join("\n"), empty: !note, label },
     buttons: [
       ...(c.together ? [{ act: "skip" as const, label: questionWords.skip, off: c.busy || nobody }] : []),
       ...(c.canQueue ? [{ act: "queue" as const, label: questionWords.addToQueue, off }] : []),

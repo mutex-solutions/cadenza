@@ -3,9 +3,12 @@ import {
   answerBody,
   answerWords,
   canSend,
+  filesMayWait,
   queueAnswer,
   questionWords,
   recommendedNote,
+  sameWords,
+  sendWithFiles,
   sendWords,
   wordsKey,
   type ProposalDecision,
@@ -16,6 +19,8 @@ import type { QuestionView, ReplyOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
+import { LazyAttachRow } from "../attach/LazyAttachRow.tsx";
+import { useAttached } from "../attach/useAttached.ts";
 import type { Notify } from "../notify.ts";
 import { useAnswers } from "./answers.ts";
 import { ChoiceList, type Choice } from "./ChoiceList.tsx";
@@ -89,7 +94,7 @@ export function AnswerForm({
   const [words, setWords] = useState<Words>(() => answers.read(key));
   const change = (more: Words) => {
     // Words that change are no longer the ones a send was cut off on.
-    const next = { ...words, ...more, failed: undefined };
+    const next = { ...words, ...more, files: answers.read(key).files, failed: undefined };
     setWords(next);
     answers.keep(key, next);
   };
@@ -110,21 +115,42 @@ export function AnswerForm({
       notify.changed();
     });
   };
+  const attached = useAttached(key, () => [send, queue].forEach((a) => a.setError(null)));
   const send = useAction(async () => {
-    const body = { ...answerBody(q, words), ...(again ? { again } : {}) };
-    const out = await sendWords(answers.whileSending(key, words), words, () => post(body));
+    await attached.settle();
+    const now = { ...words, files: answers.read(key).files };
+    const body = { ...answerBody(q, now), ...(again ? { again } : {}) };
+    // Words typed while a file still went up are not the ones being sent, and stay.
+    const keep = sameWords(answers.read(key), now) ? answers.whileSending(key, now) : () => undefined;
+    const out = await sendWords(keep, now, () => post(body));
+    attached.sent();
     said(out, again ? answerWords.correctionSent(agent) : `Sent to ${sentTo(goes, agent)}`);
   });
   // What is written stays, for Answer after all.
   const skip = useAction(async () => said(await post({ skip: true }), questionWords.skipped));
-  const busy = send.busy || skip.busy;
+  const queue = useAction(async () => {
+    if (attached.files.length) {
+      await attached.settle();
+      await filesMayWait(client, answers.read(key));
+    }
+    // What was changed while a file went up counts; without enough left to say it stays in the form.
+    const now = answers.read(key);
+    if (!canSend(q, now)) return;
+    queueAnswer(answers, q, now);
+    attached.queued();
+  });
+  const busy = send.busy || skip.busy || queue.busy;
   useHoldPage(busy);
+  const goingUp = attached.files.some((f) => f.state === "up");
 
-  const ready = canSend(q, words) && !busy && goes.ready;
+  const enough = canSend(q, words);
+  const ready = enough && !busy && !goingUp && goes.ready;
   const trySend = () => {
     if (ready) void send.run();
   };
-  const label = boxLabel(q, words, canQueue);
+  // Files can't go alone: there is always a place for the words that go with them.
+  const withFiles = attached.files.length > 0;
+  const label = boxLabel(q, words, canQueue || withFiles);
   return (
     <form
       onSubmit={(e: FormEvent) => {
@@ -132,9 +158,10 @@ export function AnswerForm({
         trySend();
       }}
       aria-labelledby={labelledBy}
+      {...attached.takes(busy)}
     >
       {choices.length > 0 && <ChoiceList choices={choices} picked={picked} onPick={pick} onSend={trySend} />}
-      {(choices.length === 0 || canQueue || !!picked || !!words.note) && (
+      {(choices.length === 0 || canQueue || withFiles || !!picked || !!words.note) && (
         <textarea
           className={choices.length ? "cz-field" : "cz-field cz-long"}
           rows={choices.length ? 1 : 3}
@@ -160,6 +187,7 @@ export function AnswerForm({
           }}
         />
       )}
+      <LazyAttachRow attached={attached} off={busy} needsWords={!enough} />
       <GoesTo goes={goes} />
       {canQueue && !again && <QueueHint />}
       <div className="cz-send">
@@ -172,18 +200,18 @@ export function AnswerForm({
         )}
         <span className="cz-send-acts">
           {canQueue && !again && (
-            <button type="button" className="cz-btn" disabled={!ready} aria-keyshortcuts="q" onClick={() => queueAnswer(answers, q, words)}>
+            <button type="button" className="cz-btn" disabled={!ready} aria-keyshortcuts="q" onClick={() => void queue.run()}>
               {questionWords.addToQueue}
               <kbd aria-hidden="true">q</kbd>
             </button>
           )}
           <button type="submit" className="cz-btn primary" disabled={!ready}>
-            {send.busy ? "Sending…" : questionWords.send}
+            {send.busy ? "Sending…" : sendWithFiles(questionWords.send, attached.files)}
             <kbd aria-hidden="true">enter</kbd>
           </button>
         </span>
       </div>
-      <ErrorText error={send.error ?? skip.error} />
+      <ErrorText error={send.error ?? skip.error ?? queue.error} />
       {!busy && !send.error && !skip.error && !!answers.read(key).failed && (
         <p className="cz-hint" role="status">
           {answerWords.notSentYet}

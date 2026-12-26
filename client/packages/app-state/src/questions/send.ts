@@ -1,10 +1,21 @@
 // Sends the queue in one call, all of it or none. The connection can drop after the server stored it: the id of the
 // send is kept until its outcome is known, so pressing Send all again never sends anything twice.
 import type { Client } from "@cadenza/app-transport";
-import type { AgentRef, PostView, QuestionView, SendAnswersInput, SendAnswersOutput, ThreadView } from "@cadenza/app-transport/api";
+import type {
+  AgentRef,
+  FileRef,
+  PostView,
+  QuestionView,
+  SendAnswersInput,
+  SendAnswersOutput,
+  ThreadView,
+} from "@cadenza/app-transport/api";
+import { attachWords } from "../artifact/attachWords.ts";
 import { postParts, type PostPart } from "../artifact/spots.ts";
+import { fileIds } from "../artifact/keptFiles.ts";
 import { newId } from "../artifact/newId.ts";
 import { wordsKey, type Words } from "../artifact/unsent.ts";
+import { askServer, askServerHas } from "../serverFeatures.ts";
 import { askedOn } from "./order.ts";
 import { answerBody, bodyOf, commentsOf, keepComments, parseComments, type QueuedComment, type WordsStore } from "./queue.ts";
 import { MAX_ANSWERS, MAX_COMMENTS, questionWords, tooMuchLine } from "./wording.ts";
@@ -15,6 +26,8 @@ export interface ReviewDecision {
   verdict: "approve" | "request_changes";
   text?: string;
   part?: PostPart;
+  /** All of them up. */
+  files?: FileRef[];
   /** The session that gets it. */
   session_id?: string;
 }
@@ -26,6 +39,8 @@ export interface SendQueue {
   /** The version whose answers and comments go. */
   postId: string;
   review?: ReviewDecision;
+  /** What waited at the press (waitingNow), when files had to come up before this call. */
+  pressed?: Pressed;
   /** The session each answer and comment goes to; without it the server gives them to the agent that asked or wrote. */
   sessionFor?: { answer: (q: QuestionView) => string | undefined; comment: (c: QueuedComment) => string | undefined };
   /** Reads the artifact from the server again. */
@@ -43,23 +58,34 @@ interface Sent {
 
 type Batch = Omit<SendAnswersInput, "send_id">;
 
+const withFiles = (files: FileRef[] | undefined) => (files?.length ? { files } : {});
+
 const goes = (session_id: string | undefined) => (session_id ? { session_id } : {});
 
 function commentBody(c: QueuedComment, post: PostView, session?: string): NonNullable<Batch["comments"]>[number] {
   const spot = c.spot ?? postParts(post).find((p) => p.key === c.part)?.spot;
   // Its id goes along: another tab may send the same comment, and the server stores it once.
-  return { post_id: post.id, kind: spot ? "comment" : "note", text: c.text, ...(spot ? { spot } : {}), ...goes(session), send_id: c.id };
+  return {
+    post_id: post.id,
+    kind: spot ? "comment" : "note",
+    text: c.text,
+    ...(spot ? { spot } : {}),
+    ...withFiles(c.files),
+    ...goes(session),
+    send_id: c.id,
+  };
 }
 
 /** What waited when you pressed Send: each answer by its question, and the comments, with what they said. */
-interface Pressed {
+export interface Pressed {
   answers: Map<string, string>;
   comments: Set<string>;
 }
 
-const said = (w: Words) => JSON.stringify([w.choice, w.decision, w.note, w.why, w.to].map((v) => v ?? ""));
+const said = (w: Words) => JSON.stringify([w.choice, w.decision, w.note, w.why, w.to, fileIds(w)].map((v) => v ?? ""));
 
-function waitingNow({ store, view, postId }: SendQueue): Pressed {
+/** Taken at the press: what is queued or changed after it is not part of that send. */
+export function waitingNow({ store, view, postId }: Pick<SendQueue, "store" | "view" | "postId">): Pressed {
   const read = (key: string) => store.read(key);
   const waiting = askedOn(view, postId, read).filter((a) => a.state === "waiting");
   return {
@@ -96,6 +122,7 @@ function collect(o: SendQueue, view: ThreadView, pressed: Pressed): { batch: Bat
             verdict: r.verdict,
             ...(r.text ? { text: r.text } : {}),
             ...(r.part ? { spot: r.part.spot } : {}),
+            ...withFiles(r.files),
             post_id: o.postId,
             ...goes(r.session_id),
           },
@@ -110,8 +137,8 @@ const isEmpty = (b: Batch) => !b.answers && !b.comments && !b.review;
 /** The words of a request for changes, to tell later whether they were edited after a send. */
 function changesWords(store: WordsStore, review: Batch["review"]): string | undefined {
   if (!review) return undefined;
-  const { text, part } = store.read(wordsKey.changes(review.question_id));
-  return JSON.stringify([text ?? "", part ?? ""]);
+  const { text, part, files } = store.read(wordsKey.changes(review.question_id));
+  return JSON.stringify([text ?? "", part ?? "", ...(files ? [fileIds({ files })] : [])]);
 }
 
 /** Whether the words kept for an answer are still the ones in a send. */
@@ -195,8 +222,22 @@ export async function onDevice(store: WordsStore): Promise<void> {
   });
 }
 
+/** A server from before files could go together drops them without a word: such a send doesn't leave. */
+async function mayCarry(client: SendQueue["client"], { answers = [], comments = [], review }: Batch): Promise<void> {
+  const files = [...answers, ...comments, ...(review ? [review] : [])].some((x) => "files" in x);
+  // Asked each time: the server may have gone back to an older version since it said yes.
+  if (files && !(await askServerHas(client, "queued-files", true)))
+    throw new Error(review && "files" in review ? attachWords.notTogetherReview : attachWords.notTogether);
+}
+
+/** Before something with files is put in the queue: says so at once where the server is known not to take it. */
+export async function filesMayWait(client: SendQueue["client"], words: Pick<Words, "files">): Promise<void> {
+  if (words.files && (await askServer(client, "queued-files")) === false) throw new Error(attachWords.notTogether);
+}
+
 async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery): Promise<SendAnswersOutput> {
   const { send_id, batch, comments } = d;
+  await mayCarry(client, batch);
   const thread = view.thread.id;
   const key = wordsKey.send(thread);
   store.keep(key, { send_id, body: JSON.stringify(batch), list: JSON.stringify(comments), post: d.postId, text: d.changes });
@@ -290,7 +331,7 @@ const running = new Map<string, Promise<unknown>>();
 export function sendQueue(o: SendQueue): Promise<Sent | undefined> {
   const id = o.view.thread.id;
   // Taken now: this send may wait for another one, also in another tab, and you may go on answering meanwhile.
-  const pressed = waitingNow(o);
+  const pressed = o.pressed ?? waitingNow(o);
   const send = () => sendNow(o, pressed);
   const alone = () => (o.alone ? o.alone(`cadenza.send.${id}`, send) : send());
   const mine = (running.get(id) ?? Promise.resolve()).then(alone, alone);

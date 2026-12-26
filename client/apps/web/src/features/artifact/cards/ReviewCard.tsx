@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   agoText,
   answerWords,
@@ -9,10 +9,11 @@ import {
   sendWords,
   wordsKey,
   type PostPart,
+  type Pressed,
   type Recipient,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import type { PostView, QuestionView } from "@cadenza/app-transport/api";
+import type { FileRef, PostView, QuestionView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
@@ -57,11 +58,14 @@ export function Verdict({
   const along = collects && questions.bar.waiting > 0;
   // Never a decision without what waits: not before the server said it takes both, and not on one that doesn't.
   const held = along && !questions.canQueue;
-  const submit = async (verdict: "approve" | "request_changes", text?: string, part?: PostPart) => {
-    if (along) return questions.send({ questionId: q.id, verdict, text, part });
+  /** What waited when Send was pressed: its files may take a while to go up. */
+  const pressed = useRef<Pressed>(undefined);
+  const submit = async (verdict: "approve" | "request_changes", text?: string, part?: PostPart, files: FileRef[] = []) => {
+    if (along) return questions.send({ questionId: q.id, verdict, text, part, files }, files.length ? pressed.current : undefined);
     const body = {
       verdict,
       ...(text ? await changesBody(client, text, part) : {}),
+      ...(files.length ? { files } : {}),
       ...(postId ? { post_id: postId } : {}),
       ...(again ? { again } : {}),
       ...(goes.session ? { session_id: goes.session } : {}),
@@ -132,8 +136,9 @@ export function Verdict({
           parts={postParts(post)}
           optional={along}
           onClose={() => setChanging(false)}
-          onSend={async (text, part) => {
-            await submit("request_changes", text, part);
+          onPress={() => void (pressed.current = along ? questions.pressed() : undefined)}
+          onSend={async (text, part, _, files) => {
+            await submit("request_changes", text, part, files);
             setChanging(false);
           }}
         />

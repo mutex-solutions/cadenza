@@ -41,7 +41,7 @@ export function ReplyPanel(props: Props) {
   const insets = useSafeAreaInsets();
   const { view } = props;
   // The questions themselves are on the version, with their place and the queue. Here is the one you are at, to answer
-  // with photos; a proposal takes none.
+  // with files; a proposal takes none.
   const { asked, current: atId } = props.questions;
   const at = asked.find((a) => a.q.id === atId && a.state === "open") ?? asked.find((a) => a.state === "open");
   const lastPost = view.posts[view.posts.length - 1];

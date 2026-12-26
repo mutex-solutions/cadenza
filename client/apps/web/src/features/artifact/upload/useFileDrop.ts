@@ -16,7 +16,9 @@ export function useFileDrop(onFiles: (files: File[]) => void, on = true): boolea
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      setOver(true);
+      // A form that takes files itself is under the pointer: the cover goes, and the form gets the next events.
+      const under = document.elementsFromPoint?.(e.clientX, e.clientY) ?? [];
+      setOver(!under.some((el) => el.closest("[data-takes-files]")));
     };
     const leave = (e: DragEvent) => {
       if (!e.relatedTarget) setOver(false);

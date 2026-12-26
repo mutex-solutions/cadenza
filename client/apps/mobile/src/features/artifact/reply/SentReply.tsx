@@ -2,7 +2,7 @@
 import { Pressable, View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { useTitleFocus } from "../../../ui/useTitleFocus";
-import { answerSummary, answerWords, describeSpot, notPickedUp, placeOfSpot, type PagePlace } from "@cadenza/app-state";
+import { answerSummary, answerWords, countFiles, describeSpot, notPickedUp, placeOfSpot, type PagePlace } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
@@ -51,9 +51,7 @@ export function SentReply(props: {
       {r.key ? <Text style={{ color: colors.muted }}>{r.key}</Text> : null}
       {r.question_text ? <Text style={{ color: colors.muted }}>{htmlToText(r.question_text)}</Text> : null}
       {r.text && !answer ? <Text style={{ color: colors.text, marginTop: 4 }}>{r.text}</Text> : null}
-      {r.files?.length && !answer ? (
-        <Text style={{ color: colors.muted }}>{r.files.length === 1 ? "1 photo" : `${r.files.length} photos`}</Text>
-      ) : null}
+      {r.files?.length && !answer ? <Text style={{ color: colors.muted }}>{countFiles(r.files.length)}</Text> : null}
       {r.agent_reply ? <Text style={{ color: colors.good, marginTop: 6 }}>Agent: {r.agent_reply}</Text> : null}
       <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
         {[r.correction ? answerWords.correction : "", picked, props.corrected ? answerWords.corrected : ""].filter(Boolean).join(" · ")}

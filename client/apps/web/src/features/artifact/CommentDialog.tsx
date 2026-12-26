@@ -81,11 +81,11 @@ export function CommentDialog({
       disabled={!goes.ready}
       parts={spot ? [] : partsToPick(post, begun)}
       onClose={onClose}
-      onSend={async (text, part, once) => {
+      onSend={async (text, part, once, files) => {
         const to = goes.session ? { session_id: goes.session } : {};
         const on = spot ?? part?.spot;
-        const what = on ? { kind: "comment", text, spot: on } : { kind: "note", text };
-        const body = once({ post_id: post.id, ...what, ...to });
+        const what = on ? { kind: "comment", text, spot: on } : { kind: "note", ...(text ? { text } : {}) };
+        const body = once({ post_id: post.id, ...what, ...(files.length ? { files } : {}), ...to });
         const out = stillThere(await orAskAgain(() => client.call("add-reply", { body }), notify.changed));
         onClose();
         notify.done("Comment added", () => client.call("reply-take-back", { params: { id: out.reply } }));

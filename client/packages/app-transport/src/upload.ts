@@ -3,6 +3,7 @@ import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
 import { withTimeLimit } from "./timeLimit.ts";
 import { asUtf8 } from "./utf16.ts";
+import { xhrPut, type PutAnswer } from "./xhrPut.ts";
 
 /** How long one file may take to upload: a minute, and longer for its size on a very slow connection. */
 const UPLOAD_BASE_MS = 60_000;
@@ -77,6 +78,10 @@ export interface UploadOptions {
   fetch?: typeof fetch;
   /** Called after each file is stored, with how many are done out of the total. */
   onProgress?: (done: number, total: number) => void;
+  /** Called with how much of all the files is up, from 0 to 1. Without a fetch of its own it follows every byte. */
+  onPart?: (part: number) => void;
+  /** Stops the uploads. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -108,31 +113,41 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
     refs.push(ref);
     all.push({ ref, data });
   }
-  const res = await client.call("upload", { body: { files: all.map((a) => a.ref) } });
+  const res = await client.call("upload", { body: { files: all.map((a) => a.ref) }, ...(opts.signal ? { signal: opts.signal } : {}) });
   const bySha = new Map(all.map((a) => [a.ref.sha256, a.data]));
   const total = res.uploads.length;
   let done = 0;
   opts.onProgress?.(done, total);
+  const up = new Map<string, number>();
+  const bytes = res.uploads.reduce((n, u) => n + (bySha.get(u.sha256)?.size ?? 0), 0);
+  const follow = (sha: string, sent: number) => {
+    up.set(sha, sent);
+    opts.onPart?.(bytes ? [...up.values()].reduce((a, b) => a + b, 0) / bytes : 1);
+  };
+  const byBytes = !!opts.onPart && !opts.fetch && typeof XMLHttpRequest === "function";
+  const put = (u: Upload, data: Blob, signal: AbortSignal): Promise<PutAnswer> =>
+    byBytes
+      ? xhrPut(u, data, { signal, onBytes: (sent) => follow(u.sha256, Math.min(sent, data.size)) })
+      : doFetch(u.url, { method: u.method || "PUT", headers: u.headers, body: data, signal });
   await Promise.all(
     res.uploads.map(async (u: Upload) => {
       const data = bySha.get(u.sha256);
       if (!data) throw new ApiError("invalid", `The server asked for a file that was not sent (${u.sha256.slice(0, 12)})`, 0);
-      let put: globalThis.Response;
+      let answer: PutAnswer;
       try {
-        put = await withTimeLimit(UPLOAD_BASE_MS + data.size / UPLOAD_BYTES_PER_MS, (signal) =>
-          doFetch(u.url, { method: u.method || "PUT", headers: u.headers, body: data, signal }),
-        );
+        answer = await withTimeLimit(UPLOAD_BASE_MS + data.size / UPLOAD_BYTES_PER_MS, (signal) => put(u, data, signal), opts.signal);
       } catch {
         throw new ApiError("offline", "Upload failed: can't reach the file store. Try again.", 0);
       }
-      if (!put.ok) {
+      if (!answer.ok) {
         throw new ApiError(
           "unavailable",
-          `Upload failed: the file store answered ${put.status}.`,
-          put.status,
+          `Upload failed: the file store answered ${answer.status}.`,
+          answer.status,
           "Try again. If it keeps failing, check the server's storage settings (CORS must allow uploads from this app).",
         );
       }
+      follow(u.sha256, data.size);
       done++;
       opts.onProgress?.(done, total);
     }),

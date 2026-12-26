@@ -14,6 +14,12 @@ import { followSources } from "../features/sources/pictures.ts";
 import { SourceRegistry } from "../features/sources/registry.ts";
 import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
 
+/** How far an upload is, from 0 to 1, and a way to stop it. */
+interface UploadHow {
+  onPart?: (part: number) => void;
+  signal?: AbortSignal;
+}
+
 /** Everything the screens need from the outside world; tests pass fakes. */
 export interface Services {
   client: Client;
@@ -24,9 +30,9 @@ export interface Services {
   toaster: Toaster;
   resolveFile: (sha256: string, name?: string) => Promise<string>;
   /** Converts picked files (photos to WebP) and stores them; returns refs to send. */
-  upload: (files: File[]) => Promise<FileRef[]>;
+  upload: (files: File[], how?: UploadHow) => Promise<FileRef[]>;
   /** The same, to another server. */
-  uploadTo: (client: Client, files: File[]) => Promise<FileRef[]>;
+  uploadTo: (client: Client, files: File[], how?: UploadHow) => Promise<FileRef[]>;
   /** Subscribe to every change from the server (e.g. machines page); none is given when some may have been missed. */
   onChange: (f: (e?: ChangeEvent) => void) => () => void;
   /** Set by the app shell: called when the server says we're not logged in. */
@@ -116,17 +122,17 @@ export function createServices(o: ServiceOptions = {}): Services {
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
   sources.subscribe(() => followSources(sources));
   const recent = browserRecent();
-  const uploadTo: Services["uploadTo"] = async (to, files) => {
+  const uploadTo: Services["uploadTo"] = async (to, files, how) => {
     if (!files.length) return [];
     const { sendFiles } = await untilLoaded(sendingFiles);
-    return sendFiles(to, files, { converter: o.converter, fetch: o.fetch });
+    return sendFiles(to, files, { ...how, converter: o.converter, fetch: o.fetch });
   };
   return {
     client,
     sync,
     library,
     toaster,
-    upload: (files) => uploadTo(client, files),
+    upload: (files, how) => uploadTo(client, files, how),
     uploadTo,
     resolveFile: fileResolver(client),
     onChange: (f) => {

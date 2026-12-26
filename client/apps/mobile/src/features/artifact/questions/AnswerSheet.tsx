@@ -1,6 +1,6 @@
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { StyleSheet } from "react-native";
-import { answerWords, askedText, canSend, questionWords, wordsKey } from "@cadenza/app-state";
+import { answerWords, askedText, canSend, questionWords, sendWithFiles, wordsKey } from "@cadenza/app-state";
 import { choicesOf, wordsLabel } from "../../../lib/questionCard";
 import { MONO, SANS, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
@@ -10,6 +10,9 @@ import { RichText } from "../../../ui/RichText";
 import { Sheet } from "../../../ui/Sheet";
 import { Text } from "../../../ui/Text";
 import { RecipientLine } from "../Recipient";
+import { AttachRow } from "../attach/AttachRow";
+import { wordsPlace } from "../attach/attaching";
+import { useAttached } from "../attach/useAttached";
 import { useWords } from "../useWords";
 import { Choices } from "./Choices";
 import type { QuestionSheet } from "./useAnswering";
@@ -25,7 +28,13 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
   const titleId = useId();
   const id = sheet?.name === "answer" ? sheet.id : "";
   const again = sheet?.name === "answer" && !!sheet.again;
-  const [words, keep] = useWords(again ? wordsKey.again(id) : wordsKey.answer(id));
+  const key = again ? wordsKey.again(id) : wordsKey.answer(id);
+  const [words, keep] = useWords(key);
+  const { store } = questions;
+  const attached = useAttached(
+    useMemo(() => wordsPlace(store, key), [store, key]),
+    questions.clearError,
+  );
   const asked = questions.asked.find((a) => a.q.id === id);
   // A question answered or taken back meanwhile takes no more words here; its Not sent card has them.
   const takes = again ? asked?.state === "answered" || asked?.state === "skipped" : asked?.state === "open";
@@ -51,16 +60,16 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
               <Button
                 testID="answer-queue"
                 title={questionWords.addToQueue}
-                disabled={busy || goes.blocked}
+                disabled={busy || attached.goingUp || goes.blocked}
                 onPress={() => questions.act(id, "queue")}
               />
             ) : null}
             <Button
               testID="answer-send"
-              title={questionWords.send}
+              title={sendWithFiles(questionWords.send, attached.files)}
               kind="accent"
               busy={busy}
-              disabled={!ready || goes.blocked}
+              disabled={!ready || attached.goingUp || goes.blocked}
               onPress={() => questions.act(id, "send", undefined, again)}
             />
           </>
@@ -111,6 +120,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
           onChangeText={(why) => keep({ ...words, why, sending: undefined, failed: undefined })}
         />
       ) : null}
+      {ended ? null : <AttachRow attached={attached} off={busy} needsWords={!ready} />}
       {ended ? null : <RecipientLine who={goes.who} sessionId={goes.sessionId} pick={(to) => keep({ ...words, to })} />}
       {questions.errors[id] ? <Note tone="error">{questions.errors[id]}</Note> : null}
     </Sheet>

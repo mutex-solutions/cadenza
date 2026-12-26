@@ -1,7 +1,8 @@
 // The answers and comments that wait until you press Send all. They are the words an app keeps for a question anyway,
 // marked as queued, so they live, survive and go exactly like a half-written answer.
-import type { PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
+import type { FileRef, PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
+import { countFiles, filesText, keptFiles, refsOf, type KeptFile } from "../artifact/keptFiles.ts";
 import { newId } from "../artifact/newId.ts";
 import { tryOf, wordsKey, written, type Words } from "../artifact/unsent.ts";
 import { decisionNames } from "../artifact/wording.ts";
@@ -26,6 +27,7 @@ export interface AnswerBody {
   /** What you say with a decision on a proposal. */
   note?: string;
   decision?: ProposalDecision;
+  files?: FileRef[];
 }
 
 function decisionOf(w: Words): ProposalDecision | undefined {
@@ -38,11 +40,13 @@ export function bodyOf(words: Words, proposal: boolean): AnswerBody {
   const decision = proposal ? decisionOf(words) : undefined;
   const text = decision && decision !== "change" ? undefined : said;
   const note = decision === "change" ? words.why?.trim() : decision && said;
+  const files = refsOf(words);
   return {
     ...(words.choice ? { choice: words.choice } : {}),
     ...(decision ? { decision } : {}),
     ...(text ? { text } : {}),
     ...(note ? { note } : {}),
+    ...(files.length ? { files } : {}),
   };
 }
 
@@ -66,6 +70,7 @@ export function queueAnswer(store: WordsStore, q: QuestionView, words: Words): v
     why: words.why,
     decision: words.decision,
     to: words.to,
+    files: words.files,
     queued: "1",
   });
 }
@@ -75,16 +80,18 @@ export function changeWaiting(store: WordsStore, q: QuestionView): void {
   store.keep(wordsKey.answer(q.id), { ...store.read(wordsKey.answer(q.id)), queued: undefined });
 }
 
-/** Takes an answer out of the queue. What you picked goes; words you typed stay in the form. */
+/** Takes an answer out of the queue. What you picked goes; words you typed and files you attached stay in the form. */
 export function takeOut(store: WordsStore, q: QuestionView): void {
-  const { note, why } = store.read(wordsKey.answer(q.id));
-  store.keep(wordsKey.answer(q.id), { note, why });
+  const { note, why, files } = store.read(wordsKey.answer(q.id));
+  store.keep(wordsKey.answer(q.id), { note, why, files });
 }
 
 /** An answer that waits, in one line: "Fixed · “until Monday”". */
 export function waitingAnswer(q: QuestionView, words: Words): string {
-  const { choice, decision, text, note } = answerBody(q, words);
-  return [choice, decision && decisionNames[decision], text && `“${text}”`, note && `“${note}”`].filter(Boolean).join(" · ");
+  const { choice, decision, text, note, files } = answerBody(q, words);
+  return [choice, decision && decisionNames[decision], text && `“${text}”`, note && `“${note}”`, files && countFiles(files.length)]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** The questions "Use recommended for the rest" answers. Never a proposal, and never one you wrote something for. */
@@ -92,7 +99,7 @@ export function recommendedRest(asked: readonly Asked[], read: (key: string) => 
   return asked.filter(({ q, state }) => {
     if (state !== "open" || q.proposal_html || !q.recommend || !q.choices?.includes(q.recommend)) return false;
     const w = read(wordsKey.answer(q.id));
-    return !w.choice && !w.note?.trim();
+    return !w.choice && !w.note?.trim() && !w.files;
   });
 }
 
@@ -108,7 +115,7 @@ export function openProposals(asked: readonly Asked[], read: (key: string) => Wo
   return asked.filter(({ q, state }) => {
     if (state !== "open" || !q.proposal_html) return false;
     const w = read(wordsKey.answer(q.id));
-    return !w.decision && !w.note?.trim() && !w.why?.trim() && !w.sending;
+    return !w.decision && !w.note?.trim() && !w.why?.trim() && !w.files && !w.sending;
   });
 }
 
@@ -124,7 +131,7 @@ export function undoableApprovals(asked: readonly Asked[], ids: readonly string[
   return asked.filter(({ q, state }) => {
     if (state !== "waiting" || !ids.includes(q.id)) return false;
     const w = read(wordsKey.answer(q.id));
-    return w.decision === "approve" && !w.note?.trim() && !w.why?.trim() && !w.sending;
+    return w.decision === "approve" && !w.note?.trim() && !w.why?.trim() && !w.files && !w.sending;
   });
 }
 
@@ -146,6 +153,8 @@ export interface QueuedComment {
   spot?: Spot;
   /** The session picked for it, when the agent that made the version can't get it. */
   to?: string;
+  /** All of them up. */
+  files?: FileRef[];
 }
 
 function isComment(v: unknown): v is QueuedComment {
@@ -155,7 +164,8 @@ function isComment(v: unknown): v is QueuedComment {
     typeof c.text === "string" &&
     (c.part === undefined || typeof c.part === "string") &&
     (c.to === undefined || typeof c.to === "string") &&
-    (c.spot === undefined || typeof c.spot?.attachment === "number")
+    (c.spot === undefined || typeof c.spot?.attachment === "number") &&
+    (c.files === undefined || Array.isArray(c.files))
   );
 }
 
@@ -191,6 +201,7 @@ export function keepComment(store: WordsStore, postId: string, comment: Omit<Que
     ...(comment.part ? { part: comment.part } : {}),
     ...(comment.spot ? { spot: comment.spot } : {}),
     ...(comment.to ? { to: comment.to } : {}),
+    ...(comment.files?.length ? { files: comment.files } : {}),
   };
   const known = list.some((c) => c.id === id);
   keepComments(store, postId, known ? list.map((c) => (c.id === id ? next : c)) : [...list, next]);
@@ -204,10 +215,11 @@ export function dropComment(store: WordsStore, postId: string, id: string): void
   );
 }
 
-/** A comment begun on a part, with the id and content of its last try. */
-type SpotDraft = QueuedComment & Pick<Words, "send_id" | "body" | "failed">;
+/** A comment begun on a part, with the id and content of its last try, and its files (kept as with any words). */
+type SpotDraft = Omit<QueuedComment, "files"> & Pick<Words, "send_id" | "body" | "failed"> & { files?: KeptFile[] };
 
-const spotDrafts = (read: (key: string) => Words, postId: string): SpotDraft[] => parseComments(read(wordsKey.spots(postId)).list);
+const spotDrafts = (read: (key: string) => Words, postId: string): SpotDraft[] =>
+  parseComments(read(wordsKey.spots(postId)).list) as SpotDraft[];
 
 const keepSpots = (store: WordsStore, postId: string, list: readonly SpotDraft[]) =>
   store.keep(wordsKey.spots(postId), { list: list.length ? JSON.stringify(list) : undefined });
@@ -222,10 +234,10 @@ function draftAt(read: (key: string) => Words, postId: string, part: string): Sp
 
 const draftOn = (read: (key: string) => Words, postId: string, spot: Spot) => draftAt(read, postId, spotPart(spot));
 
-/** Keeps one, in the place of the one there was. Without words it goes. */
+/** Keeps one, in the place of the one there was. Without words or files it goes. */
 function putDraft(store: WordsStore, postId: string, draft: SpotDraft): void {
   const others = spotDrafts((key) => store.read(key), postId).filter((c) => c.id !== draft.id && c.id !== oldPart(draft.id));
-  keepSpots(store, postId, draft.text.trim() ? [...others, draft] : others);
+  keepSpots(store, postId, draft.text.trim() || draft.files?.length ? [...others, draft] : others);
 }
 
 /** The words begun for a comment on this part of a version. */
@@ -233,11 +245,12 @@ export function spotDraft(read: (key: string) => Words, postId: string, spot: Sp
   return draftOn(read, postId, spot)?.text ?? "";
 }
 
-/** Keeps the words begun for a comment on a part, until it is sent or collected. Without words it goes. */
+/** Keeps the words begun for a comment on a part, until it is sent or collected. Without words or files it goes. */
 export function keepSpotDraft(store: WordsStore, postId: string, spot: Spot, text: string, tried?: Words): void {
   const read = (key: string) => store.read(key);
-  const { send_id, body } = tried ?? draftOn(read, postId, spot) ?? {};
-  putDraft(store, postId, { id: spotPart(spot), text, send_id, body });
+  const draft = draftOn(read, postId, spot);
+  const { send_id, body } = (text.trim() ? (tried ?? draft) : undefined) ?? {};
+  putDraft(store, postId, { id: spotPart(spot), text, send_id, body, ...(draft?.files?.length ? { files: draft.files } : {}) });
 }
 
 /**
@@ -250,14 +263,27 @@ export function onSpots(store: WordsStore): WordsStore {
     read: (key) => {
       const at = split(key);
       if (!at) return store.read(key);
-      const { text, send_id, body, failed } = draftAt((k) => store.read(k), ...at) ?? {};
-      return { ...(text ? { text } : {}), ...(send_id ? { send_id, body } : {}), ...(failed ? { failed } : {}) };
+      const { text, send_id, body, failed, files } = draftAt((k) => store.read(k), ...at) ?? {};
+      return {
+        ...(text ? { text } : {}),
+        ...(files?.length ? { files: filesText(files) } : {}),
+        ...(send_id ? { send_id, body } : {}),
+        ...(failed ? { failed } : {}),
+      };
     },
     keep: (key, words) => {
       const at = split(key);
       if (!at) return store.keep(key, words);
-      const { text, send_id, body, sending, failed } = words;
-      putDraft(store, at[0], { id: at[1], text: text ?? "", send_id, body, failed: sending ? "1" : failed });
+      const { text, send_id, body, sending, failed, files } = words;
+      const kept = keptFiles(files);
+      putDraft(store, at[0], {
+        id: at[1],
+        text: text ?? "",
+        send_id,
+        body,
+        failed: sending ? "1" : failed,
+        ...(kept.length ? { files: kept } : {}),
+      });
     },
   };
 }
@@ -265,7 +291,7 @@ export function onSpots(store: WordsStore): WordsStore {
 /** The comment on a part as it is sent: with an id that is kept, so pressing Send again after a lost answer sends it once. */
 export function spotOnce<B extends object>(store: WordsStore, postId: string, spot: Spot, body: B): B & { send_id: string } {
   const draft = draftOn((key) => store.read(key), postId, spot);
-  const tried = tryOf(draft ?? {}, body);
+  const tried = tryOf({ send_id: draft?.send_id, body: draft?.body }, body);
   if (draft) keepSpotDraft(store, postId, spot, draft.text, tried);
   return { ...body, send_id: tried.send_id };
 }
@@ -276,14 +302,25 @@ export function spotOnce<B extends object>(store: WordsStore, postId: string, sp
  */
 export function endSpotTry(store: WordsStore, postId: string, spot: Spot, sendId: string, sent?: string): void {
   const draft = draftOn((key) => store.read(key), postId, spot);
-  if (draft?.send_id !== sendId) return;
-  keepSpotDraft(store, postId, spot, draft.text.trim() === sent ? "" : draft.text, {});
+  if (!draft || draft.send_id !== sendId) return;
+  const text = draft.text.trim() === sent ? "" : draft.text;
+  const files = sent === undefined ? draft.files : notSent(draft);
+  putDraft(store, postId, { id: draft.id, text, ...(files?.length ? { files } : {}) });
+}
+
+const triedBody = (body: string | null | undefined) => JSON.parse(body || "{}") as { text?: string; files?: FileRef[] };
+
+/** The files added since the last try. */
+function notSent({ body, files }: SpotDraft): KeptFile[] {
+  const went = new Set(triedBody(body).files?.map((f) => f.sha256));
+  return (files ?? []).filter((f) => !f.ref || !went.has(f.ref.sha256));
 }
 
 /** Whether the server has a begun comment as it stands now, and not as it was before a change. */
-function spotArrived({ send_id, body, text }: SpotDraft, view: ThreadView): boolean {
+function spotArrived(draft: SpotDraft, view: ThreadView): boolean {
+  const { send_id, body, text } = draft;
   if (!send_id || !view.replies.some((r) => r.send_id === send_id)) return false;
-  return (JSON.parse(body || "{}") as { text?: string }).text === text.trim();
+  return triedBody(body).text === text.trim() && !notSent(draft).length;
 }
 
 /** The versions with begun comments on parts that arrived after all, though their answers got lost. */
@@ -300,6 +337,13 @@ export function settleSpots(view: ThreadView, store: WordsStore): void {
       id,
       spotDrafts(read, id).filter((d) => !spotArrived(d, view)),
     );
+}
+
+/** What a comment that waits says, with how many files it has; without words it is named by its files. */
+export function commentWords({ text, files = [] }: QueuedComment): string {
+  const [first, ...more] = files;
+  if (!text && first) return more.length ? `${first.name} and ${more.length} more` : first.name;
+  return [text, first && countFiles(files.length)].filter(Boolean).join(" · ");
 }
 
 /** Where a comment points, in the words the version uses for it. */

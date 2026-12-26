@@ -47,6 +47,11 @@ export type { AgentRef, Goes, Recipient } from "./artifact/editing.ts";
 export { loadFollowing } from "./sharing/following.ts";
 export { cadenzaFileName } from "./artifact/cadenzaFileName.ts";
 export { attachFiles } from "./artifact/attached.ts";
+export { Attaching } from "./artifact/attaching.ts";
+export type { AttachPlace, PickedFile } from "./artifact/attaching.ts";
+export { attachWords, fileState, sendWithFiles, spokenFiles } from "./artifact/attachWords.ts";
+export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, refsOf } from "./artifact/keptFiles.ts";
+export type { AttachedFile, KeptFile } from "./artifact/keptFiles.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
@@ -105,6 +110,7 @@ export {
   unsentWords,
   wordsKey,
   writingOn,
+  written,
 } from "./artifact/unsent.ts";
 export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
@@ -117,6 +123,7 @@ export {
   canSend,
   changeWaiting,
   commentPart,
+  commentWords,
   commentsOf,
   dropComment,
   endSpotTry,
@@ -137,8 +144,8 @@ export {
   waitingAnswer,
 } from "./questions/queue.ts";
 export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
-export { onDevice, sendQueue, settleSend } from "./questions/send.ts";
-export type { ReviewDecision } from "./questions/send.ts";
+export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow } from "./questions/send.ts";
+export type { Pressed, ReviewDecision } from "./questions/send.ts";
 export {
   approvedLine,
   askedLine,

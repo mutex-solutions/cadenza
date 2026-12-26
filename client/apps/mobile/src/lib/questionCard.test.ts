@@ -110,3 +110,19 @@ it("a place shows the question you are at, then a few finished ones or a line th
   expect(ids(many)).toEqual(["a"]);
   expect(many.folded).toBe("3 answered · 1 withdrawn");
 });
+
+describe("a card whose answer has files", () => {
+  const files = JSON.stringify([1, 2].map((n) => ({ id: `${n}`, name: `${n}.png`, size: 1, type: "image/png" })));
+  it("counts them, open and waiting", () => {
+    expect(card({}, { note: "Here", files }).words?.text).toBe("Here\n2 files");
+    expect(card({ state: "waiting" }, { choice: "A", files, queued: "1" }).said).toBe("2 files");
+  });
+  it("sends and queues nothing while one goes up, but can be skipped", () => {
+    const c = card({}, { choice: "A", files }, { goingUp: true });
+    expect(c.buttons.map((b) => [b.act, !!b.off])).toEqual([
+      ["skip", false],
+      ["queue", true],
+      ["send", true],
+    ]);
+  });
+});

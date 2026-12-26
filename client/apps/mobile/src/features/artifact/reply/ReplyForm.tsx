@@ -1,18 +1,18 @@
-/** The reply form on the selected post: a note, with photos. */
+/** The reply form on the selected post: a note, with files. */
 import { useEffect } from "react";
 import { View } from "react-native";
 import { Text } from "../../../ui/Text";
-import { answerWords, commentRecipient, stillThere, wordsKey } from "@cadenza/app-state";
+import { answerWords, commentRecipient, sendWithFiles, stillThere, wordsKey } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PostView } from "@cadenza/app-transport/api";
 import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Field } from "../../../ui/Field";
 import { Message } from "../../../ui/Message";
+import { AttachRow } from "../attach/AttachRow";
 import { RecipientLine, useRecipient } from "../Recipient";
-import { PhotoRow } from "./PhotoRow";
 import { replyStyles as styles } from "./replyStyles";
-import { usePhotoReply } from "./usePhotoReply";
+import { useReply } from "./useReply";
 
 export interface ReplyFormProps {
   /** The post the note is about, fixed when the panel opened. */
@@ -27,7 +27,7 @@ export interface ReplyFormProps {
 
 export function ReplyForm(props: ReplyFormProps) {
   const { colors } = props;
-  const { text, setText, hint, busy, error, ph, run } = usePhotoReply(props.onSent, wordsKey.comment(props.post.id), "text");
+  const { text, setText, hint, busy, error, attached, run } = useReply(props.onSent, wordsKey.comment(props.post.id), "text");
 
   const to = useRecipient((access) => commentRecipient(props.post, access));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
@@ -45,7 +45,7 @@ export function ReplyForm(props: ReplyFormProps) {
       stillThere(await to.sent(client.call("add-reply", { body: sent })));
     });
 
-  const hasBody = !!text.trim() || ph.photos.length > 0;
+  const hasBody = !!text.trim() || attached.files.length > 0;
   return (
     <View style={[styles.card, { borderColor: colors.line }]}>
       <Text style={{ color: colors.text, fontWeight: "600" }}>
@@ -62,12 +62,18 @@ export function ReplyForm(props: ReplyFormProps) {
         onChangeText={setText}
         style={styles.input}
       />
-      <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
+      <AttachRow attached={attached} off={busy} needsWords={false} />
       <RecipientLine {...to.line} />
-      {ph.error || error ? <Message kind="error">{ph.error || error}</Message> : null}
+      {error ? <Message kind="error">{error}</Message> : null}
       {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
       <View style={styles.row}>
-        <Button title={S.artifact.sendNote} kind="primary" onPress={() => void send()} busy={busy} disabled={!hasBody || to.blocked} />
+        <Button
+          title={sendWithFiles(S.artifact.sendNote, attached.files)}
+          kind="primary"
+          onPress={() => void send()}
+          busy={busy}
+          disabled={!hasBody || attached.goingUp || to.blocked}
+        />
       </View>
     </View>
   );

@@ -265,6 +265,15 @@ video.cz-inline-img {
   font-size: 0.75rem;
   font-weight: 700;
 }
+.reply-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+.reply-files button {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
 /* The parts a request for changes can point at. */
 .cz-parts {
   display: flex;

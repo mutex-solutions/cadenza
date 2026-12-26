@@ -1,9 +1,16 @@
 import { useState } from "react";
-import { commentPart, dropComment, keepComment, questionWords, type Goes, type QueuedComment, type WordsStore } from "@cadenza/app-state";
+import {
+  commentPart,
+  commentWords,
+  dropComment,
+  keepComment,
+  questionWords,
+  type Goes,
+  type QueuedComment,
+  type WordsStore,
+} from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
-import { Button } from "../../../ui/Button";
-import { Field } from "../../../ui/Field";
-import { Sheet } from "../../../ui/Sheet";
+import { ChangeComment } from "./ChangeComment";
 import { WaitingRow } from "./WaitingRow";
 
 /** The comments that wait on a version, each with the part it is about. Change opens its words in a sheet. */
@@ -17,13 +24,12 @@ export function CommentRows(props: {
 }) {
   const { post, store } = props;
   const [changing, setChanging] = useState<QueuedComment | null>(null);
-  const text = changing?.text ?? "";
   return (
     <>
       {props.comments.map((c) => (
         <WaitingRow
           key={c.id}
-          title={c.text}
+          title={commentWords(c)}
           line={[questionWords.comment, commentPart(c, post)].filter(Boolean).join(" · ")}
           busy={props.busy}
           goes={props.goesOf(c)}
@@ -32,32 +38,7 @@ export function CommentRows(props: {
           onTakeOut={() => dropComment(store, post.id, c.id)}
         />
       ))}
-      <Sheet
-        visible={!!changing}
-        title="Comment"
-        onClose={() => setChanging(null)}
-        testID="change-comment"
-        footer={
-          <Button
-            testID="change-comment-keep"
-            title={questionWords.addToQueue}
-            kind="accent"
-            disabled={!text.trim()}
-            onPress={() => {
-              if (changing) keepComment(store, post.id, changing);
-              setChanging(null);
-            }}
-          />
-        }
-      >
-        <Field
-          label="Comment"
-          value={text}
-          onChangeText={(t) => setChanging((c) => c && { ...c, text: t })}
-          multiline
-          testID="change-comment-text"
-        />
-      </Sheet>
+      {changing ? <ChangeComment comment={changing} postId={post.id} store={store} onClose={() => setChanging(null)} /> : null}
     </>
   );
 }

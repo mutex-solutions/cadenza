@@ -1,0 +1,78 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { filesMayWait, keepComment, keptOf, questionWords, refsOf, type QueuedComment, type WordsStore } from "@cadenza/app-state";
+import { errorText, useApp } from "../../../context";
+import { Button } from "../../../ui/Button";
+import { Field } from "../../../ui/Field";
+import { Note } from "../../../ui/Note";
+import { Sheet } from "../../../ui/Sheet";
+import { AttachRow } from "../attach/AttachRow";
+import { useAttached } from "../attach/useAttached";
+
+/** The words and files of a comment that waits, to change. Closed without keeping them, it waits as it was. */
+export function ChangeComment(props: { comment: QueuedComment; postId: string; store: WordsStore; onClose: () => void }) {
+  const { client } = useApp();
+  const { comment, onClose } = props;
+  const [text, setText] = useState(comment.text);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [files, setFiles] = useState(() => keptOf(comment.files));
+  // Read at once by what goes up, so it isn't the state of the last render.
+  const [now] = useState(() => ({ files }));
+  const place = useMemo(
+    () => ({
+      read: () => now.files,
+      keep: (next: string | undefined) => {
+        now.files = next;
+        setFiles(next);
+      },
+    }),
+    [now],
+  );
+  const attached = useAttached(place, () => setError(""));
+  // Closed, what was added here belongs to nothing.
+  const last = useRef(attached);
+  last.current = attached;
+  useEffect(
+    () => () => {
+      now.files = undefined;
+      last.current.sent();
+    },
+    [now],
+  );
+  const keep = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      if (attached.files.length) await attached.settle();
+      await filesMayWait(client, { files: now.files });
+      keepComment(props.store, props.postId, { ...comment, text, files: refsOf({ files: now.files }) });
+      onClose();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      visible
+      title="Comment"
+      onClose={onClose}
+      testID="change-comment"
+      footer={
+        <Button
+          testID="change-comment-keep"
+          title={questionWords.addToQueue}
+          kind="accent"
+          busy={busy}
+          disabled={(comment.spot || comment.part ? !text.trim() : !text.trim() && !attached.files.length) || attached.goingUp}
+          onPress={() => void keep()}
+        />
+      }
+    >
+      <Field label="Comment" value={text} onChangeText={setText} editable={!busy} multiline testID="change-comment-text" />
+      <AttachRow attached={attached} off={busy} needsWords={!text.trim() && !!(comment.spot || comment.part)} />
+      {error ? <Note tone="error">{error}</Note> : null}
+    </Sheet>
+  );
+}

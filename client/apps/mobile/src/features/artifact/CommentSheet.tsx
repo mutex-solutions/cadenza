@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
 import {
@@ -6,14 +6,18 @@ import {
   commentRecipient,
   describeSpot,
   endSpotTry,
+  filesMayWait,
   onDevice,
+  onSpots,
   questionWords,
+  sendWithFiles,
   spotDraft,
   spotOnce,
   stillThere,
   TakenBackError,
+  wordsKey,
 } from "@cadenza/app-state";
-import type { PostView, Spot } from "@cadenza/app-transport/api";
+import type { FileRef, PostView, Spot } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -21,6 +25,9 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { AttachRow } from "./attach/AttachRow";
+import { wordsPlace } from "./attach/attaching";
+import { useAttached } from "./attach/useAttached";
 import { RecipientLine, useRecipient } from "./Recipient";
 import { useSpotDraft } from "./useSpotDraft";
 import { useWordsStore } from "./useWords";
@@ -44,7 +51,7 @@ export function CommentSheet(props: {
   onClose: () => void;
   onSent: () => void;
   /** Keeps it with what waits to be sent, where there is something to send it with; to is the agent you picked. */
-  onQueue?: (target: CommentTarget, text: string, to?: string) => void;
+  onQueue?: (target: CommentTarget, text: string, to?: string, files?: FileRef[]) => void;
 }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -52,8 +59,11 @@ export function CommentSheet(props: {
   const to = useRecipient((access) => (props.post ? commentRecipient(props.post, access) : undefined), props.target);
   const [text, setText] = useSpotDraft(props.target);
   const store = useWordsStore();
+  const { target } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const place = useMemo(() => target && wordsPlace(onSpots(store), wordsKey.spot(target.postId, target.spot)), [store, target]);
+  const attached = useAttached(place ?? undefined, () => setError(""));
   useEffect(() => {
     setError("");
     if (props.target) to.check();
@@ -71,17 +81,20 @@ export function CommentSheet(props: {
     setError("");
     const { postId, spot } = props.target;
     const said = { post_id: postId, kind: "comment", text: text.trim(), spot, session_id: to.sessionId };
-    const body = spotOnce(store, postId, spot, said);
+    let body: (typeof said & { send_id: string }) | undefined;
     try {
+      const files = attached.files.length ? await attached.settle() : [];
+      body = spotOnce(store, postId, spot, files.length ? { ...said, files } : said);
       await onDevice(store);
       stillThere(await to.sent(client.call("add-reply", { body })));
       const maker = props.post?.made_by?.agent && agentLabel(props.post.made_by.agent);
       toast(`Comment sent to ${to.other ?? (maker || props.agent)}`);
       endSpotTry(store, postId, spot, body.send_id, body.text);
+      attached.sent();
       props.onSent();
       props.onClose();
     } catch (e) {
-      if (e instanceof TakenBackError) endSpotTry(store, postId, spot, body.send_id);
+      if (body && e instanceof TakenBackError) endSpotTry(store, postId, spot, body.send_id);
       // Unless the artifact showed meanwhile that it arrived.
       if (spotDraft(store.read, postId, spot)) setError(errorText(e));
     } finally {
@@ -89,6 +102,33 @@ export function CommentSheet(props: {
     }
   }
 
+  async function queue() {
+    if (!target) return;
+    let files: FileRef[] = [];
+    if (attached.files.length) {
+      setBusy(true);
+      setError("");
+      try {
+        files = await attached.settle();
+        await filesMayWait(client, { files: place?.read() });
+      } catch (e) {
+        return setError(errorText(e));
+      } finally {
+        setBusy(false);
+      }
+    }
+    // What was changed while a file went up counts; without words left it stays in the field.
+    const now = spotDraft(store.read, target.postId, target.spot);
+    if (!now.trim()) return;
+    props.onQueue?.(target, now, to.other && to.sessionId, files);
+    // What waits has them now.
+    place?.keep(undefined, true);
+    attached.sent();
+    setText("");
+    props.onClose();
+  }
+
+  const off = busy || empty || attached.goingUp || to.blocked;
   const spot = props.target?.spot;
   const where = spot?.block
     ? `On “${describeSpot({ attachment: spot.attachment, block: spot.block }, props.post)}”`
@@ -102,22 +142,13 @@ export function CommentSheet(props: {
       footer={
         <>
           {props.onQueue ? (
-            <Button
-              testID="comment-queue"
-              title={questionWords.addToQueue}
-              disabled={busy || !text.trim() || to.blocked}
-              onPress={() => {
-                if (props.target) props.onQueue?.(props.target, text, to.other && to.sessionId);
-                setText("");
-                props.onClose();
-              }}
-            />
+            <Button testID="comment-queue" title={questionWords.addToQueue} disabled={off} onPress={() => void queue()} />
           ) : null}
           <Button
-            title="Send"
+            title={sendWithFiles("Send", attached.files)}
             kind="accent"
             busy={busy}
-            disabled={!text.trim() || to.blocked}
+            disabled={off}
             onPress={() => void send()}
             testID="comment-send"
           />
@@ -126,6 +157,7 @@ export function CommentSheet(props: {
     >
       <Text style={[styles.hint, { color: colors.text2 }]}>{where}. The agent reads it with this version.</Text>
       <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="What should change?" testID="comment-text" />
+      <AttachRow attached={attached} off={busy} needsWords={empty} />
       <RecipientLine {...to.line} />
       {error ? <Note tone="error">{error}</Note> : null}
     </Sheet>
