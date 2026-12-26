@@ -133,6 +133,12 @@ changed:
   Updated cadenza v0.2.11 → v0.3.0
 ```
 
+Without a systemd user session, as in a container, it runs the server in the background instead. After a restart of the
+computer or container, or a change of the settings, start it again with
+`sh ~/.config/cadenza-server/background/server.sh restart`; `stop` ends it, and its log is in the same folder. If
+something else answers at the server's address already, such as a server you started by hand, it starts nothing and
+says so.
+
 `CADENZA_VERSION=v0.3.0` picks a version. `install.sh` does the same for the CLI on its own; the CLI also updates
 itself with [`cadenza upgrade`](cli.md#upgrade).
 

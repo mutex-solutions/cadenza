@@ -59,7 +59,7 @@ main() {
   unset pg_url s3_endpoint s3_bucket s3_region s3_access s3_secret public_url data_dir
   db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0
   set_db=0 set_storage=0 set_data=0 set_url=0
-  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 down=""
+  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 down="" unpaired="the server is not running."
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -91,6 +91,7 @@ main() {
   detect_platform
   config_dir=$(full_path "${CADENZA_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/cadenza-server}")
   env_file="$config_dir/env"
+  background="$config_dir/background"
   install_dir=$(pick_install_dir)
 
   if [ "$uninstall" = 1 ]; then
@@ -134,7 +135,7 @@ main() {
   keep_update_check
   say_update_check
 
-  if [ -z "$service" ] && [ "$upgrading" = 1 ] && { has_service || [ -n "$(background_pid)" ]; }; then
+  if [ -z "$service" ] && [ "$upgrading" = 1 ] && { has_service || has_background; }; then
     service=1
   fi
   if [ -z "$service" ]; then
@@ -152,7 +153,7 @@ main() {
       elif [ "$started" = 1 ]; then
         pair_later "the server did not come up in time (its logs say why)."
       else
-        pair_later "the server is not running."
+        pair_later "$unpaired"
       fi
     fi
     [ -z "$down" ] || err "$down"
@@ -597,57 +598,116 @@ install_service() {
   elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
     stop_background # from an install before there was a session
     install_systemd
+  elif has_service; then
+    unpaired="its service was not restarted."
+    down="the systemd user service can't be reached from here (after su or in a cron job, for example), so it was not restarted: a server that still answers is the old version
+  Restart it in a login session of $(id -un): systemctl --user restart cadenza-server"
   else
     install_background
   fi
 }
 
 # install_background runs the server without a service manager, where there is
-# no systemd user session: in a container, or WSL without systemd. The file
-# server.pid beside the settings names its process, for the next update and
-# --uninstall.
+# no systemd user session: in a container, or WSL without systemd. It starts
+# nothing beside a server it does not know: what answers may be one started
+# by hand or another program, and /healthz does not tell.
 install_background() {
   info "No systemd user session here, so the server runs in the background and does not start again by itself."
+  write_background
   stop_background
   if answers; then
-    info "A server that was started by hand runs already. Stop it and start it again to run this version."
-    started=1
-    show_address
+    unpaired="what answers at its address was not started by this script."
+    down="something else answers at this server's address already: a server started by hand, or another program. It was left alone, and $BINARY $version is installed but not started
+  Stop that one, or choose another port with --port, then run this script again"
     return 0
   fi
-  log="$config_dir/server.log"
-  (umask 077 && : >>"$log")
-  # shellcheck disable=SC2016 # sh -c expands them
-  as_service sh -c 'nohup "$0" serve >>"$1" 2>&1 </dev/null & echo $! >"$2"' "$install_dir/$BINARY" "$log" "$config_dir/server.pid"
-  again="set -a; . \"$env_file\"; set +a; nohup \"$install_dir/$BINARY\" serve >>\"$log\" 2>&1 & echo \$! >\"$config_dir/server.pid\""
-  if wait_service "server in the background" background_pid "$log" "$again"; then
-    info "After a restart of this computer or container, start it again: $again"
+  again="sh $(quoted "$background/server.sh") restart"
+  sh "$background/server.sh" restart || true
+  if wait_service "server in the background" background_pid "$background/log" "$again"; then
+    info "After a restart of this computer or container, or a change of the settings, start it again: $again"
     show_address
   fi
 }
 
-# background_pid prints the process install_background started, while it still
-# runs: another program may have its number later.
-background_pid() {
-  pid_file="$config_dir/server.pid"
-  [ -f "$pid_file" ] || return 0
-  bg=$(sed -n 's/^\([1-9][0-9]*\)$/\1/p' "$pid_file")
-  if [ -n "$bg" ] && tr '\0' ' ' 2>/dev/null <"/proc/$bg/cmdline" | grep -qF "$install_dir/$BINARY serve"; then printf '%s' "$bg"; fi
+# The folder $background holds what a server without a service manager needs:
+# server.sh, which starts and stops it, its log, and process, which names the
+# process that runs. It is this script's only with that server.sh in it.
+BACKGROUND_MARK="# Written by install-server.sh for a cadenza-server without a service manager."
+has_background() { grep -qxF "$BACKGROUND_MARK" "$background/server.sh" 2>/dev/null; }
+background_pid() { ! has_background || sh "$background/server.sh" pid; }
+stop_background() { ! has_background || sh "$background/server.sh" stop || err "stop the server, then run this again"; }
+
+# quoted prints $1 as one word for sh.
+quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+write_background() {
+  if ! has_background; then
+    rmdir "$background" 2>/dev/null || true # an empty one
+    (umask 077 && mkdir "$background") 2>/dev/null \
+      || err "$background is there already and is not this script's; move it away, then run this again"
+  fi
+  {
+    printf '#!/bin/sh\n%s\n' "$BACKGROUND_MARK"
+    printf 'server=%s\nsettings=%s\nhere=%s\n' "$(quoted "$install_dir/$BINARY")" "$(quoted "$env_file")" "$(quoted "$background")"
+    cat <<'SCRIPT'
+#   sh server.sh restart   stops the server when it runs, and starts it
+#   sh server.sh stop
+#   sh server.sh pid       prints its process while it runs
+set -eu
+
+# started_at prints when process $1 started, as ticks since the start of the
+# computer and which start that was: another process that gets the same number
+# later has another time. It prints nothing for one that ended.
+started_at() {
+  ticks=$(sed -n 's/^.*) [^Z] //p' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f19)
+  [ -z "$ticks" ] || printf '%s/%s' "$ticks" "$(cat /proc/sys/kernel/random/boot_id)"
 }
 
-# stop_background ends that process and waits until its database is free.
-stop_background() {
-  bg_was=$(background_pid)
-  if [ -n "$bg_was" ]; then
-    kill "$bg_was" 2>/dev/null || true
-    i=0
-    while [ -n "$(background_pid)" ] && [ $i -lt 40 ]; do
-      i=$((i + 1))
-      sleep 0.5 2>/dev/null || sleep 1
-    done
-    [ -z "$(background_pid)" ] || err "the server (process $bg_was) does not stop; stop it, then run this again"
-  fi
-  rm -f "$config_dir/server.pid"
+pid() {
+  number="" at=""
+  [ ! -f "$here/process" ] || read -r number at <"$here/process" || true
+  case "$number" in ""|0*|*[!0-9]*) return 0 ;; esac
+  if [ -n "$at" ] && [ "$at" = "$(started_at "$number")" ]; then printf '%s\n' "$number"; fi
+}
+
+# stop also waits until the server's database is free.
+stop() {
+  old=$(pid)
+  [ -n "$old" ] || return 0
+  kill "$old" 2>/dev/null || true
+  i=0
+  while [ -n "$(pid)" ] && [ $i -lt 40 ]; do
+    i=$((i + 1))
+    sleep 0.5 2>/dev/null || sleep 1
+  done
+  [ -z "$(pid)" ] || { echo "the server (process $old) does not stop" >&2; return 1; }
+}
+
+# start gives the server the settings in the file and no CADENZA_ variable of
+# this shell, which may be for another server.
+start() {
+  (umask 077 && : >>"$here/log")
+  (
+    # shellcheck disable=SC2046 # one word per name
+    unset _ $(env | sed -n 's/^\(CADENZA_[A-Z0-9_]*\)=.*/\1/p')
+    set -a
+    # shellcheck disable=SC1090 # the server's settings
+    . "$settings"
+    set +a
+    nohup "$server" serve >>"$here/log" 2>&1 </dev/null &
+    echo "$! $(started_at $!)" >"$here/process"
+  )
+}
+
+case "${1:-}" in
+  restart) stop; start ;;
+  stop) stop ;;
+  pid) pid ;;
+  *) echo "usage: sh server.sh restart|stop|pid" >&2; exit 2 ;;
+esac
+SCRIPT
+  } >"$background/server.sh.new"
+  mv "$background/server.sh.new" "$background/server.sh"
 }
 
 # wait_service says that the service $1 started only once the server answers.
@@ -935,7 +995,6 @@ do_uninstall() {
       found=1
       info "Stopped the server that ran in the background."
     fi
-    rm -f "$config_dir/server.pid"
   fi
   if [ -f "$install_dir/$BINARY" ]; then
     rm -f "$install_dir/$BINARY"
@@ -949,7 +1008,11 @@ do_uninstall() {
       ""|/|"$HOME"|"$HOME/") dir="" ;;
       *) delete_data; info "Deleted the server's data in $dir" ;;
     esac
-    rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told" "$config_dir/server.log"
+    rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told"
+    if has_background; then
+      rm -f "$background/log" "$background/process" "$background/server.sh.new" "$background/server.sh"
+      remove_empty "$background"
+    fi
     info "Deleted the settings in $config_dir"
     [ -z "$dir" ] || remove_empty "$dir"
     [ "$dir" = "$config_dir" ] || remove_empty "$config_dir"
