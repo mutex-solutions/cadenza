@@ -7,7 +7,7 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
-    "export": "expo export --platform android",
+    "export": "expo export --platform android --source-maps",
     "typecheck": "tsc -p .",
     "editor-page": "pnpm --filter @cadenza/note-editor build && node scripts/editor-page.mjs",
     "editor-page:check": "pnpm --filter @cadenza/note-editor build && node scripts/editor-page.mjs --check",
