@@ -15,6 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -23,12 +24,21 @@ const v038Schema = 67
 
 // sharingTables hold everything people shared.
 var sharingTables = []string{"share_hosts", "host_keys", "sent_copies", "copies", "copy_heads", "copy_recipients", "share_profiles",
-	"share_contacts", "share_blocks", "share_invites", "invite_stops", "publish_requests"}
+	"share_contacts", "share_blocks", "share_invites", "invite_stops", "publish_requests", "threads", "posts"}
+
+// sharedNow is when the upgraded server is used.
+var sharedNow = time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
 
 // sharedBefore is one of each thing people shared on the last version: ana
 // sends, thu receives, bob gets nothing.
 func sharedBefore() []string {
 	q := []string{
+		`INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at) VALUES ('m_1', 'ana', 'laptop', 'mk', 1, 1)`,
+		// The artifact all of it is about, and one Ana made by Save a copy (17).
+		`INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, author, kind) VALUES
+			('t_1', 'ana', 's_1', 'm_1', 'Plan', 'active', 2, 1, 1, 'agent', 'post'), ('t_saved', 'ana', '', '', 'Saved', 'active', 2, 1, 1, 'owner', 'upload')`,
+		`INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at) VALUES
+			('p_1', 'ana', 't_1', 1, 'Plan', 'text', '', 's_1', 'r1', 1), ('p_saved', 'ana', 't_saved', 1, 'Saved', 'from another server', '', '', 'r2', 1)`,
 		`INSERT INTO share_hosts (id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at) VALUES
 			('h_here', 'ana', 'Here', 'https://here.test', 'k1', 1, 1, 1), ('h_team', 'ana', 'Team', 'https://team.test', 'k2', 0, 1, 1)`,
 		`INSERT INTO host_keys (id, owner_id, label, key_hash, created_at, last_used_at) VALUES ('k_here', 'ana', 'here', 'hash', 1, 0)`,
@@ -69,7 +79,7 @@ func sharedBefore() []string {
 	sentRow("sc_gone", "public", "h_here", "c_gone", "", "", "off", "", "15", 0)
 	sentRow("sc_team", "public", "h_team", "c_team", "", "", "off", "", "NULL", 0)
 	sentRow("sc_down", "public", "h_team", "c_down", "", "", "off", "", "NULL", 1)
-	// Copies to thu in every state (5 to 7), through a host, and one the host never answered (8, 9).
+	// Copies to thu in every state (5 to 7), through a host, and one the host never answered, which it has (8, 9).
 	for i, state := range []string{"accepted", "request", "declined", "removed", "blocked"} {
 		copyRow("c_"+state, "person", "", "t_"+state, "NULL")
 		sentRow("sc_"+state, "person", "", "c_"+state, "@thu", "thu", "off", "", "NULL", 0)
@@ -84,7 +94,7 @@ func sharedBefore() []string {
 			VALUES ('c_%s', 'thu', '%s', '%s', %d, 1, %d, 12)`, state, state, prev, opened, 10+i))
 	}
 	sentRow("sc_far", "person", "h_team", "c_far", "@lan", "", "off", "", "NULL", 0)
-	sentRow("sc_unsure", "person", "h_team", "", "@lan", "", "off", "", "NULL", 0)
+	sentRow("sc_unsure", "person", "h_team", "", "@mai", "", "off", "", "NULL", 0)
 	// An invite nobody claimed (10).
 	copyRow("c_invited", "person", "", "t_9", "NULL")
 	sentRow("sc_invited", "person", "", "c_invited", "new@acme.dev", "", "off", "", "NULL", 0)
@@ -118,9 +128,13 @@ func SharedBefore(t *testing.T, db *sql.DB, engine string, open func(t *testing.
 	}
 
 	s := open(t)
+	host := &sourceBefore{holds: map[string]string{"sc_unsure": "c_unsure"}}
 	people := fakePeople{email: map[kernel.OwnerID]string{"thu": "thu@example.com", "bob": "bob@example.com"}}
-	svc := sharing.NewService(sharing.Deps{Store: s.Sharing(), Accounts: people, Clock: kernel.SystemClock{}, Publisher: eventlog.NewBus(0), BaseURL: "https://here.test"})
+	svc := sharing.NewService(sharing.Deps{Store: s.Sharing(), Artifacts: planOnly{}, Remote: host, Accounts: people, Clock: fixedClock{}, Publisher: eventlog.NewBus(0), BaseURL: "https://here.test"})
 	sentBefore(t, s)
+	unfinishedBefore(t, s, svc, host)
+	requestBefore(t, svc)
+	savedBefore(t, s, svc)
 	pagesBefore(t, svc)
 	receivedBefore(t, svc)
 	invitedBefore(t, s, svc)
@@ -206,6 +220,48 @@ func sentBefore(t *testing.T, s Store) {
 	}
 }
 
+// unfinishedBefore: a send its host never answered ends as the copy the host
+// has, under the same id, and nobody is sent a second one.
+func unfinishedBefore(t *testing.T, s Store, svc *sharing.Service, host *sourceBefore) {
+	t.Helper()
+	c, err := svc.Send(ctx, "ana", "t_1", sharing.SendInput{HostID: "h_team", To: "@mai", SendID: "send-0001"})
+	if err != nil || c.ID != "sc_unsure" || len(host.holds) != 1 {
+		t.Fatalf("sent again: %+v %v, the host holds %v", c, err, host.holds)
+	}
+	if got, err := s.Sharing().GetSent(ctx, "ana", "sc_unsure"); err != nil || got.RemoteID != "c_unsure" || got.Unfinished() {
+		t.Errorf("finished: %+v %v", got, err)
+	}
+	if _, err := svc.Send(ctx, "ana", "t_1", sharing.SendInput{HostID: "h_team", To: "@lan"}); !kernel.Is(err, kernel.KindConflict) || len(host.holds) != 1 {
+		t.Errorf("a copy that had arrived, sent again: %v, the host holds %v", err, host.holds)
+	}
+}
+
+// requestBefore: an agent's request that waited is refused, and Undo has it
+// wait again under the same id.
+func requestBefore(t *testing.T, svc *sharing.Service) {
+	t.Helper()
+	out, err := svc.DecidePublish(ctx, "ana", "pr_1", sharingdomain.PublishDeny, 2)
+	if err != nil || out.Status != sharingdomain.ShareDenied {
+		t.Fatalf("refused: %+v %v", out, err)
+	}
+	must(t, svc.UndoPublishDecision(ctx, "ana", "pr_1"))
+	if list, err := svc.PublishRequests(ctx, "ana"); err != nil || len(list.Requests) != 1 || list.Requests[0].ID != "pr_1" {
+		t.Errorf("after Undo: %+v %v", list, err)
+	}
+}
+
+// savedBefore: what Save a copy made is the owner's own artifact, in no list
+// of what is shared.
+func savedBefore(t *testing.T, s Store, svc *sharing.Service) {
+	t.Helper()
+	if sent, err := s.Sharing().ListSent(ctx, "ana", "t_saved"); err != nil || len(sent) != 0 {
+		t.Errorf("Save a copy is listed as sent: %+v %v", sent, err)
+	}
+	if got, err := svc.SharedWithPages(ctx, "ana", ""); err != nil || len(got.Items) != 0 {
+		t.Errorf("Save a copy is under Shared with you: %+v %v", got, err)
+	}
+}
+
 // pagesBefore: a public address opens what it opened, and a closed one stays closed.
 func pagesBefore(t *testing.T, svc *sharing.Service) {
 	t.Helper()
@@ -250,7 +306,7 @@ func receivedBefore(t *testing.T, svc *sharing.Service) {
 // for its address only.
 func invitedBefore(t *testing.T, s Store, svc *sharing.Service) {
 	t.Helper()
-	inv, token := sharingdomain.NewInvite("ana", "new@acme.dev", "c_invited", time.Now())
+	inv, token := sharingdomain.NewInvite("ana", "new@acme.dev", "c_invited", sharedNow)
 	must(t, s.Sharing().CreateShareInvite(ctx, inv))
 	if _, err := svc.ClaimInvite(ctx, "thu", token); !kernel.HasReason(err, kernel.ReasonOtherAddress) {
 		t.Errorf("a new invite for another account: %v", err)
@@ -272,3 +328,37 @@ func (f fakePeople) Get(_ context.Context, id kernel.OwnerID) (*account.Account,
 }
 func (fakePeople) Suspended(kernel.OwnerID) bool { return false }
 func (fakePeople) Public() bool                  { return true }
+
+type fixedClock struct{}
+
+func (fixedClock) Now() time.Time { return sharedNow }
+
+// planOnly is the artifact t_1 as sharing reads it.
+type planOnly struct{ sharing.Artifacts }
+
+func (planOnly) Snapshot(_ context.Context, _ kernel.OwnerID, id string, _ int) (library.Snapshot, error) {
+	if id != "t_1" {
+		return library.Snapshot{}, kernel.NotFound("artifact not found")
+	}
+	return library.Snapshot{Title: "Plan", Kind: "post", Version: 3, Number: 3}, nil
+}
+
+func (planOnly) LatestVersion(context.Context, kernel.OwnerID, string) (int, error) { return 3, nil }
+
+// sourceBefore is the other server: holds has its copies by the sender's id,
+// and a repeated id is answered with the copy it has.
+type sourceBefore struct {
+	sharing.Remote
+	holds map[string]string
+}
+
+func (*sourceBefore) Upload(context.Context, sharing.Conn, []sharing.FileSource) (bool, error) {
+	return true, nil
+}
+
+func (h *sourceBefore) Create(_ context.Context, _ sharing.Conn, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
+	if h.holds[in.ID] == "" {
+		h.holds[in.ID] = "c_new"
+	}
+	return sharing.IncomingCopyOutput{ID: h.holds[in.ID], Link: "https://team.test/s/slug-" + h.holds[in.ID], State: sharingdomain.CopySent}, nil
+}

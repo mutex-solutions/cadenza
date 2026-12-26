@@ -147,6 +147,13 @@ func TestAnInviteIsForItsAddressOnly(t *testing.T) {
 	if !kernel.Is(err, kernel.KindForbidden) || !kernel.HasReason(err, kernel.ReasonOtherAddress) || len(f.shared(t, f.chi)) != 0 {
 		t.Fatalf("another account: %v", err)
 	}
+	must(t, f.Signin.SetEmail(ctx, f.chi, "new@acme.dev"))
+	if a, err := f.Accounts.Get(ctx, f.chi); err != nil || a.PendingEmail != "new@acme.dev" {
+		t.Fatalf("the address waits to be confirmed: %+v %v", a, err)
+	}
+	if _, err = f.Sharing.ClaimInvite(ctx, f.chi, token); !kernel.HasReason(err, kernel.ReasonOtherAddress) {
+		t.Fatalf("an account that has not confirmed the address: %v", err)
+	}
 	dan, _ := f.Member(t, "new@acme.dev", account.RoleMember)
 	_, err = f.Sharing.ClaimInvite(ctx, dan, token)
 	must(t, err)
