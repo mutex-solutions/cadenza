@@ -33,12 +33,14 @@ export function plateFor(el: HTMLElement, source: string): string {
 const numbered = (name: string, count: number, color: (i: number) => string) =>
   Object.fromEntries(Array.from({ length: count }, (_, i) => [name + i, color(i)]));
 
-/** Mermaid's color names, from the theme's. */
-function diagramVariables(c: ThemeColors): Record<string, unknown> {
+const hueOf = (c: ThemeColors) => (i: number) => c.hues[i % c.hues.length] ?? c.ink;
+
+/** Mermaid's names for pages, boxes, lines, sequences and plans. */
+function surfaceVariables(c: ThemeColors): Record<string, unknown> {
   const { bg, ink, muted, line, surface } = c;
-  const hue = (i: number) => c.hues[i % c.hues.length] ?? ink;
+  const hue = hueOf(c);
   const [box, note, bad] = [c.tint(hue(0)), c.tint(c.warn), c.tint(c.bad)];
-  const soft = (i: number) => c.tint(hue(i), 0.4);
+  const soft = c.tint(hue(0), 0.4);
   return {
     darkMode: c.dark,
     background: bg,
@@ -71,7 +73,7 @@ function diagramVariables(c: ThemeColors): Record<string, unknown> {
     // Sequences, states, classes, tables.
     signalColor: ink,
     actorLineColor: muted,
-    activationBkgColor: soft(0),
+    activationBkgColor: soft,
     activationBorderColor: hue(0),
     sequenceNumberColor: bg,
     compositeBackground: bg,
@@ -90,7 +92,7 @@ function diagramVariables(c: ThemeColors): Record<string, unknown> {
     gridColor: line,
     taskBkgColor: box,
     taskBorderColor: hue(0),
-    activeTaskBkgColor: soft(0),
+    activeTaskBkgColor: soft,
     activeTaskBorderColor: hue(0),
     doneTaskBkgColor: surface,
     doneTaskBorderColor: muted,
@@ -99,7 +101,16 @@ function diagramVariables(c: ThemeColors): Record<string, unknown> {
     todayLineColor: c.bad,
     vertLineColor: hue(1),
     taskTextClickableColor: ink,
-    // Things told apart by color: filled softly under text, in full color where they are lines.
+  };
+}
+
+/** Mermaid's names for things told apart by color. */
+function seriesVariables(c: ThemeColors): Record<string, unknown> {
+  const { bg, ink, muted, line, surface } = c;
+  const hue = hueOf(c);
+  const soft = (i: number) => c.tint(hue(i), 0.4);
+  return {
+    // Filled softly under text, in full color where they are lines.
     ...numbered("cScale", 12, soft),
     ...numbered("cScaleInv", 12, hue),
     ...numbered("cScalePeer", 12, hue),
@@ -166,7 +177,7 @@ export function diagramLook(el: HTMLElement, source: string): MermaidConfig {
   const fontFamily = (view?.getComputedStyle(el).fontFamily ?? "").replace(/[^A-Za-z0-9 ,'"_.-]/g, "") || "system-ui, sans-serif";
   const c = themeColors(el);
   if (ownTheme(source)) return { theme: c.dark ? "dark" : "default", fontFamily };
-  return { theme: "base", themeVariables: diagramVariables(c), themeCSS: extraCss(c), fontFamily };
+  return { theme: "base", themeVariables: { ...surfaceVariables(c), ...seriesVariables(c) }, themeCSS: extraCss(c), fontFamily };
 }
 
 /** One `style` or `classDef` statement with its colors. */
