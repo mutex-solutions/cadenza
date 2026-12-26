@@ -48,7 +48,7 @@ export function AboutSection({ version, onLogout }: { version: Version | null; o
           </li>
           <li className="set-cell">
             <span className="set-tx">
-              License<small>Open source, Apache 2.0</small>
+              Licence<small>Open source, Apache 2.0</small>
             </span>
           </li>
           <li>

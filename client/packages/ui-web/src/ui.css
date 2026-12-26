@@ -976,6 +976,15 @@ html:has(main.auth):not([data-text-size]) {
     width: auto;
     max-width: none;
     transform: translateY(1.25rem) scale(0.98);
+    /* With large text the button goes below: the words are never squeezed into a column. */
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .toast span {
+    flex-basis: 12rem;
+  }
+  .toast button {
+    margin-left: auto;
   }
   .toast.on {
     transform: none;

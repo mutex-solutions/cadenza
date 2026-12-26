@@ -8,7 +8,8 @@ export type Screen =
   | { name: "artifact"; source: string; id: string; at?: AddressPlace; version?: number }
   /** A copy someone sent you on one source, by the slug of its /s/ link. */
   | { name: "shared-copy"; source: string; slug: string; place?: PagePlace }
-  | { name: "settings" }
+  /** at: how far down it was when one of its rows led on, for Back. */
+  | { name: "settings"; at?: number }
   | { name: "licences" }
   | { name: "sources" }
   /** One source's own settings: its clients, sharing, access, notifications and server. */

@@ -19,6 +19,8 @@ describe("Open-source licences", () => {
     renderWith(<SettingsPage params={{ "*": "server" }} />, inMode("local"));
     const row = await screen.findByRole("link", { name: /^Open-source licences/ });
     expect(row.getAttribute("href")).toBe("/settings/licences");
+    // The row above it spells the word the same way.
+    expect(screen.getByText("Licence", { exact: true })).toBeTruthy();
   });
 
   it("shows THIRD_PARTY_LICENSES as it is", () => {

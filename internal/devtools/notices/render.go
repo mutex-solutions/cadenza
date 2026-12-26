@@ -49,29 +49,21 @@ func (c Component) source() string {
 	}
 }
 
+// The apps show these texts, so a paragraph is one line that wraps where the screen ends.
 const header = `Third-party software and fonts in Cadenza
 
-Cadenza is under the Apache License 2.0 (LICENSE, NOTICE). Its programs also
-carry the components below, unmodified, under their own licences. Not every
-program carries every one: the web app's packages and fonts ("npm") are in
-cadenza-server and cadenza-web, the Go modules ("go") in the programs that use
-them. The source code of each is at the address beside it.
+Cadenza is under the Apache License 2.0. Its programs also carry the components below, unmodified, under their own licences. Not every program carries every one: the web app's packages and fonts ("npm") are in cadenza-server and cadenza-web, the Go modules ("go") in the programs that use them. The source code of each is at the address beside it.
+`
 
-This file is generated: go run ./cmd/cadenza-check notices -update
+const phoneHeader = `Third-party software and fonts in the Cadenza phone app
+
+Cadenza is under the Apache License 2.0. The app for Android and iPhone also carries the components below under their own licences: packages in its code or linked into it ("npm"), libraries in the Android app ("android") and in the iPhone app ("ios"), libraries inside those ("native"), fonts and icons. The source code of each is at the address beside it.
 `
 
 const rule = "\n================================================================================\n"
 
-const phoneHeader = `Third-party software and fonts in the Cadenza phone app
-
-Cadenza is under the Apache License 2.0. The app for Android and iPhone also
-carries the components below under their own licences: packages in its code or
-linked into it ("npm"), libraries in the Android app ("android") and in the
-iPhone app ("ios"), libraries inside those ("native"), fonts and icons. The source
-code of each is at the address beside it.
-
-This file is generated: go run ./cmd/cadenza-check notices -update
-`
+// For whoever works on the repository: last, out of a reader's way.
+const footer = rule + "This file is generated: go run ./cmd/cadenza-check notices -update\n"
 
 // Render writes File, for the programs and the web app.
 func Render(components []Component) ([]byte, error) { return render(header, components) }
@@ -116,6 +108,7 @@ func render(header string, components []Component) ([]byte, error) {
 		out.WriteString(strings.Join(g.users, "\n"))
 		out.WriteString("\n\n" + g.text + "\n")
 	}
+	out.WriteString(footer)
 	return out.Bytes(), nil
 }
 

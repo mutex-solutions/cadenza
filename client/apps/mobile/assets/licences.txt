@@ -1,12 +1,6 @@
 Third-party software and fonts in the Cadenza phone app
 
-Cadenza is under the Apache License 2.0. The app for Android and iPhone also
-carries the components below under their own licences: packages in its code or
-linked into it ("npm"), libraries in the Android app ("android") and in the
-iPhone app ("ios"), libraries inside those ("native"), fonts and icons. The source
-code of each is at the address beside it.
-
-This file is generated: go run ./cmd/cadenza-check notices -update
+Cadenza is under the Apache License 2.0. The app for Android and iPhone also carries the components below under their own licences: packages in its code or linked into it ("npm"), libraries in the Android app ("android") and in the iPhone app ("ios"), libraries inside those ("native"), fonts and icons. The source code of each is at the address beside it.
 
 android androidx.activity:activity-ktx@1.11.0
     Apache-2.0, https://mvnrepository.com/artifact/androidx.activity/activity-ktx/1.11.0
@@ -3536,3 +3530,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+This file is generated: go run ./cmd/cadenza-check notices -update

@@ -9,11 +9,7 @@ export default function LicencesPage() {
   const { version } = useServerCaps();
   return (
     <>
-      <BackBar
-        to={version?.mode === "public" ? "/settings/account" : "/settings/server"}
-        label={S.menu.settings}
-        title="Open-source licences"
-      />
+      <BackBar to={version?.mode === "public" ? "/settings/account" : "/settings/server"} label={S.menu.settings} title="Licences" />
       <div className="set-page">
         <h1>Open-source licences</h1>
         <div className="set-licences">{text}</div>

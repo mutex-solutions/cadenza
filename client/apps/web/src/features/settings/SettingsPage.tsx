@@ -28,6 +28,7 @@ import { chipLine, pickSection, settingsGroups, type SectionKey } from "./sectio
 import { SettingsNav } from "./SettingsNav.tsx";
 import { StyleSection } from "./StyleSection.tsx";
 import { TextSizeSection } from "./TextSizeSection.tsx";
+import { useKeepPlace } from "./useKeepPlace.ts";
 import { useServerCaps } from "./useServerCaps.ts";
 import { useSettings } from "./useSettings.ts";
 import "./settings.css";
@@ -61,15 +62,12 @@ export default function SettingsPage({ params }: RouteProps) {
   const picked = pickSection(groups, key || (pairing ? "clients" : ""));
   const shown = picked ?? (narrow ? null : (groups[0]?.sections[0] ?? null));
   const others = st.enabled ? st.sources.map(({ source }) => ({ id: source.id, name: source.name, url: source.url })) : [];
-  const canonical = picked && key && key !== picked.key ? picked.key : null;
-  // An old link lands on the section's own address.
+  const canonical = show && picked && key && key !== picked.key ? picked.key : null;
+  // An old link lands on the section's own address, once the server's mode says whether that is Server or Account.
   useEffect(() => {
     if (canonical) navigate(`/settings/${canonical}${location.search}`, { replace: true });
   }, [canonical]);
-  const top = shown?.key;
-  useEffect(() => {
-    if (top) window.scrollTo?.(0, 0);
-  }, [top]);
+  const pane = useKeepPlace(show ? shown?.key : undefined);
 
   if (key && !picked && show)
     return (
@@ -156,7 +154,7 @@ export default function SettingsPage({ params }: RouteProps) {
           </>
         )}
         {shown && (
-          <div className="set set-pane">
+          <div ref={pane} className="set set-pane">
             {narrow && chip}
             <PaneTitle title={shown.label} />
             <ErrorText error={state.error} />

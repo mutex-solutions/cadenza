@@ -1,12 +1,6 @@
 Third-party software and fonts in Cadenza
 
-Cadenza is under the Apache License 2.0 (LICENSE, NOTICE). Its programs also
-carry the components below, unmodified, under their own licences. Not every
-program carries every one: the web app's packages and fonts ("npm") are in
-cadenza-server and cadenza-web, the Go modules ("go") in the programs that use
-them. The source code of each is at the address beside it.
-
-This file is generated: go run ./cmd/cadenza-check notices -update
+Cadenza is under the Apache License 2.0. Its programs also carry the components below, unmodified, under their own licences. Not every program carries every one: the web app's packages and fonts ("npm") are in cadenza-server and cadenza-web, the Go modules ("go") in the programs that use them. The source code of each is at the address beside it.
 
 go Go standard library and runtime
     BSD-3-Clause, https://go.dev/
@@ -8685,3 +8679,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+================================================================================
+This file is generated: go run ./cmd/cadenza-check notices -update

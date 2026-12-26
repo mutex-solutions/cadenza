@@ -247,7 +247,7 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
     );
   switch (top.name) {
     case "settings":
-      return swipeBack(<SettingsScreen />);
+      return swipeBack(<SettingsScreen at={top.at} />);
     case "licences":
       return swipeBack(<LicencesScreen />);
     case "source-settings":
