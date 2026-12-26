@@ -32,7 +32,8 @@ signing are in `README.md`.
   Android apps share into Cadenza; the keyboard for a new note;
   who gets a finger that moves sideways); `plugins/`: config plugins.
 - `metro.config.js`, `metro/`: how the app's one file of code is put together. `leaveOut.js` leaves out library code the
-  app never runs (each rule has a test against the installed library).
+  app never runs (each rule has a test against the installed library). Expo's web streams are left out too: read whole
+  answers (`text`, `json`, `blob`, `arrayBuffer`), never `res.body` or `res.clone()`; a build with a new use stops.
 - `licences/`: what of others is in the app, for the page Settings → Open-source licences (`assets/licences.txt`, generated).
   After a change of dependencies see [its README](licences/README.md). `metro/licences.js` stops a build of the app's code
   with a package the page doesn't name.
