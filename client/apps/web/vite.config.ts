@@ -18,8 +18,8 @@ export default defineConfig({
   plugins: [preloadFont(), ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [])],
   css: { postcss: { plugins: [woff2Only()] } },
   server: {
-    // The licences page shows THIRD_PARTY_LICENSES, which is beside client/.
-    fs: { allow: ["../../.."] },
+    // client/, and the one file beside it that the licences page shows.
+    fs: { allow: ["../..", "../../../THIRD_PARTY_LICENSES"] },
     proxy: {
       "/api/v1": { target: api, ws: false },
       "/blob": { target: api },
