@@ -7,6 +7,7 @@ import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import type { KeptFiles } from "../../lib/kept/files";
 import { moveToSource } from "../../lib/notes/move";
+import type { SessionState } from "../../lib/notes/session";
 import { PHONE, type LocalVersion } from "../../lib/notes/store";
 import { pickFiles, readFiles } from "../../native/files";
 import { notePrefs, useNoteFlag } from "../../native/notePrefs";
@@ -43,6 +44,14 @@ export interface NotePlace {
 }
 
 const isBlank = (t: { title: string; body: string; files: readonly unknown[] }) => !t.title.trim() && !t.body.trim() && !t.files.length;
+
+/** Whether the page is a new, empty one, and what stands over it. Nothing was written there yet, so nothing is saved. */
+function headOf(state: SessionState | undefined, at: NoteAt): { blank: boolean; status: string } {
+  if (!state) return { blank: false, status: "" };
+  const blank = !state.artifactId && !at.draftId && !at.noteKey && isBlank(state.text);
+  const settled = state.status === "saved" || state.status === "onPhone";
+  return { blank, status: blank && settled ? "" : noteStatusWords[state.status] };
+}
 
 /** Who is signed in to each source as Move is pressed: whoever signs in while it waits is somebody else. */
 const signedInNow = (ids: string[]) => new Map(ids.map((id) => [id, notes.of(id).samePerson()]));
@@ -173,10 +182,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
     setBusy(false);
   }
 
-  // Nothing was written yet, so nothing is saved.
-  const blank = !!state && !state.artifactId && !props.at.draftId && !props.at.noteKey && isBlank(state.text);
-  const settled = state?.status === "saved" || state?.status === "onPhone";
-  const status = state && !(blank && settled) ? noteStatusWords[state.status] : "";
+  const { blank, status } = headOf(state, props.at);
   useSpokenOnIOS(status);
   const failed = state?.status === "failed";
   const readOnly = busy || moving || !!state?.old;
