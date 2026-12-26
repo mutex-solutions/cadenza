@@ -25,7 +25,7 @@ describe("Field", () => {
   });
   it("has an edge you can see", async () => {
     await render(<Field label="Server" />);
-    expect(screen.getByLabelText("Server")).toHaveStyle({ borderColor: colorsFor("light", null).colors.muted });
+    expect(screen.getByLabelText("Server")).toHaveStyle({ borderColor: colorsFor("light", null).colors.edge });
   });
   it("shows what's wrong right under the input, and tells screen readers", async () => {
     await render(<Field label="Server" value="x" error="That doesn't look like a web address." />);

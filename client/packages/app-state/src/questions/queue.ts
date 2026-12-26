@@ -3,7 +3,7 @@
 import type { FileRef, PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { saidOn } from "../artifact/commenting.ts";
 import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
-import { countFiles, filesText, keptFiles, refsOf, type KeptFile } from "../artifact/keptFiles.ts";
+import { countFiles, fileSaid, filesText, keptFiles, refsOf, type KeptFile, type QueuedFile } from "../artifact/keptFiles.ts";
 import { newId } from "../artifact/newId.ts";
 import { tryOf, wordsKey, written, type Words } from "../artifact/unsent.ts";
 import { decisionNames } from "../artifact/wording.ts";
@@ -154,8 +154,8 @@ export interface QueuedComment {
   spot?: Spot;
   /** The session picked for it, when the agent that made the version can't get it. */
   to?: string;
-  /** All of them up. */
-  files?: FileRef[];
+  /** All of them went up. */
+  files?: QueuedFile[];
 }
 
 function isComment(v: unknown): v is QueuedComment {
@@ -324,10 +324,14 @@ export function endSpotTry(store: WordsStore, postId: string, spot: Spot, sendId
 
 const triedBody = (body: string | null | undefined) => JSON.parse(body || "{}") as { kind?: string; text?: string; files?: FileRef[] };
 
-/** The files added since the last try. */
+/** The files added since the last try. The same bytes under another name, or once more, are another file. */
 function notSent({ body, files }: SpotDraft): KeptFile[] {
-  const went = new Set(triedBody(body).files?.map((f) => f.sha256));
-  return (files ?? []).filter((f) => !f.ref || !went.has(f.ref.sha256));
+  const went = (triedBody(body).files ?? []).map(fileSaid);
+  return (files ?? []).filter(({ ref }) => {
+    const at = ref ? went.indexOf(fileSaid(ref)) : -1;
+    if (at >= 0) went.splice(at, 1);
+    return at < 0;
+  });
 }
 
 /** Whether the server has a begun comment as it stands now, and not as it was before a change. */

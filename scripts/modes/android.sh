@@ -57,7 +57,7 @@ done
 build_apk() {
   say "Build the APK (expo prebuild + gradlew assembleRelease, x86_64)" >&2
   (cd "$root/client/apps/mobile" && CI=1 CADENZA_ALLOW_DEBUG_SIGNING=1 npx expo prebuild --platform android --no-install >"$modes_dir/apk.log" 2>&1 &&
-    cd android && CADENZA_ALLOW_DEBUG_SIGNING=1 ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon >>"$modes_dir/apk.log" 2>&1) ||
+    cd android && CADENZA_ALLOW_DEBUG_SIGNING=1 ./gradlew --init-script ../metro/function-names.gradle assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon >>"$modes_dir/apk.log" 2>&1) ||
     die "APK build failed, see $modes_dir/apk.log"
   printf '%s' "$root/client/apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
 }

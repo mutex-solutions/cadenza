@@ -1,5 +1,5 @@
 // Text at 200 % on a phone-size screen: nothing runs past the right edge and no word is cut.
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { openPost, postAsking } from "../src/ask.ts";
 import { canvasText, makeCanvas, writeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
@@ -298,6 +298,102 @@ peopleTest("a sender's long name without spaces fits at 200 % text", async ({ pa
   await expect(page.getByText(`From ${name}`).first()).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
+});
+
+/** The words of an element that a line break cuts in two. */
+const brokenWords = (el: Locator) =>
+  el.evaluate((root) => {
+    const broken: string[] = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode())
+      for (const word of (node.textContent ?? "").matchAll(/[\p{L}\p{N}]+/gu)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) broken.push(word[0]);
+      }
+    return broken;
+  });
+
+test("Who can read this fits at 200 % text, and names the whole machine", async ({ app, page }) => {
+  await app.open("u1");
+  await app.moreMenu("Who can read");
+  const dialog = app.dialog("Who can read this");
+  await dialog.getByRole("radio", { name: /Agents on one CLI/ }).click();
+  const machine = dialog.getByLabel("Machine");
+  await expect(machine).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+  const box = (await dialog.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(WIDTH);
+  // The name and the arrow beside it.
+  expect((await machine.boundingBox())!.width).toBeGreaterThan(230);
+  expect(await machine.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("svg");
+});
+
+test("a link shows where it goes at 200 % text, also once it is copied", async ({ app, page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await app.open("u1");
+  await app.moreMenu("Share");
+  const row = app
+    .dialog(/^Share/)
+    .locator(".cz-linkrow")
+    .first();
+  await expect(row).toBeVisible();
+  await doubleText(page);
+  const link = row.getByRole("textbox");
+  const width = async () => Math.round((await link.boundingBox())!.width);
+  const before = await width();
+  // "127.0.0.1" in this size.
+  expect(before).toBeGreaterThan(9 * 15);
+  await row.getByRole("button").click();
+  await expect(row.getByRole("button")).toHaveText("Copied");
+  expect(await width()).toBe(before);
+});
+
+test("no word is broken in Notifications and in the choices of a question at 200 % text", async ({ app, page }) => {
+  await app.settings("notifications");
+  await expect(page.getByRole("switch").first()).toBeVisible();
+  await doubleText(page);
+  expect.soft(await brokenWords(page.getByRole("heading", { level: 1 }))).toEqual([]);
+  for (const text of await page.locator(".set-cell > .set-tx").all()) expect.soft(await brokenWords(text)).toEqual([]);
+  await openPost(page, await postAsking(app, [{ key: "q", text: "Which queue?", choices: ["River (Postgres)", "Asynq (Redis)"] }]));
+  const choices = page.locator(".cz-ask .cz-choice-text");
+  await expect(choices.first()).toBeVisible();
+  await doubleText(page);
+  for (const choice of await choices.all()) expect.soft(await brokenWords(choice)).toEqual([]);
+});
+
+for (const big of [false, true])
+  test(`what is new covers neither the title nor its count at ${big ? 200 : 100} % text`, async ({ app, page }) => {
+    await app.gotoLibrary();
+    await expect(app.row(/Checkout tests/).first()).toBeVisible();
+    await app.arrive(`pill-${big}`, { session: "extra", title: `Arrived ${big}`, template: "experiment" });
+    await expect(app.newArtifacts).toBeVisible({ timeout: 15_000 });
+    if (big) await doubleText(page);
+    const pill = (await app.newArtifacts.boundingBox())!;
+    const title = (await page.locator("h1 .lt-n").boundingBox())!;
+    const apart = pill.x >= title.x + title.width || pill.y >= title.y + title.height;
+    expect(apart, JSON.stringify({ pill, title })).toBe(true);
+    expect(pill.x).toBeGreaterThanOrEqual(0);
+    expect(pill.x + pill.width).toBeLessThanOrEqual(WIDTH);
+    expect(pill.y + pill.height).toBeLessThanOrEqual(844);
+    // One line in its pill.
+    expect(await app.newArtifacts.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  });
+
+test("all text of an artifact grows, and stays as it was at the usual size", async ({ app, page }) => {
+  await app.open("a1");
+  const label = page.locator(".cz-metric-label").first();
+  await expect(label).toBeVisible();
+  const size = () => label.evaluate((el) => getComputedStyle(el).fontSize);
+  expect(await size()).toBe("12px");
+  await doubleText(page);
+  expect(await size()).toBe("24px");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await expect(label).toBeVisible();
+  expect(await size()).toBe("12px");
 });
 
 test.describe("on a wide screen", () => {

@@ -29,6 +29,7 @@ export function WriteDialog({
   onClose,
   onPress,
   onSend,
+  waits,
 }: {
   /** What the unsent text belongs to: a question or a version. */
   keepAs: string;
@@ -45,6 +46,8 @@ export function WriteDialog({
   /** What changed since it opened. */
   warning?: string;
   disabled?: boolean;
+  /** onSend only puts it in the queue: its files are still needed. */
+  waits?: boolean;
   /** Sends without words too: something else goes with it. */
   optional?: boolean;
   /** Where it stands when what it is about should stay in sight; else in the middle. */
@@ -93,7 +96,8 @@ export function WriteDialog({
       if (e instanceof TakenBackError) tried.current = {};
       throw e;
     });
-    attached.sent();
+    if (waits) attached.queued();
+    else attached.sent();
   });
   // Files go alone too, but what points at a part needs words.
   const enough = optional || !!text.trim() || (attached.files.length > 0 && !part && !pointed);

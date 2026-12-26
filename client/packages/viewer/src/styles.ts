@@ -89,7 +89,7 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-table-file,.cz-text-file{margin-top:8px}.cz-table-file .cz-table-wrap{max-height:480px;overflow:auto}
 .cz-text-file pre{margin:0;padding:12px;max-height:480px;overflow:auto;border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);font:calc(13*var(--_u))/1.55 var(--_mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .cz-table .cz-num{text-align:right;font-variant-numeric:tabular-nums}
-.cz-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);overflow:hidden}
+.cz-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(140*var(--_u))),1fr));border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface);overflow:hidden}
 .cz-metric{padding:14px 12px 14px 14px;box-shadow:-1px 0 0 var(--_line),0 -1px 0 var(--_line);display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 .cz-metric-label{font-size:calc(12*var(--_u));color:var(--_muted)}
 .cz-metric-value{margin-top:auto;font-size:calc(27*var(--_u));line-height:1.26;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}

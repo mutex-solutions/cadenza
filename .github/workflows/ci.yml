@@ -113,10 +113,6 @@ jobs:
       # Here and not only with the Go tests: a change to a release workflow alone skips those.
       - name: Release workflows keep their keys apart, check their tag and sign
         run: go test ./internal/app/workflows_*test.go
-      # It compares with the release whose build the phones have, so it needs the tags.
-      - name: A patch release changes nothing native without a build of its own
-        if: startsWith(github.base_ref || github.ref_name, 'release/v')
-        run: go run ./cmd/cadenza-check patch
       # shellcheck and pwsh come with the ubuntu runner.
       - name: Installers and the phone check
         run: |
@@ -138,17 +134,21 @@ jobs:
         run: >-
           docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool
           prom/prometheus:v3.5.0 test rules alerts_test.yml
-      # Dependencies change only with Go or web code.
-      - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
+      # Dependencies change only with Go or web code. A release branch needs them for the check of the phone app below.
+      - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true' || startsWith(github.base_ref || github.ref_name, 'release/v')
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           package_json_file: client/package.json
-      - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
+      - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true' || startsWith(github.base_ref || github.ref_name, 'release/v')
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: client/.nvmrc
           cache: pnpm
           cache-dependency-path: client/pnpm-lock.yaml
+      # It builds the native side of this commit and of the release whose build the phones have, so it needs the tags.
+      - name: A patch release is a native build of its own when the native side changed, and only then
+        if: startsWith(github.base_ref || github.ref_name, 'release/v')
+        run: go run ./cmd/cadenza-check patch
       - name: Dependency licences
         if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         run: |

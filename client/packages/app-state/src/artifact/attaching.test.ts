@@ -12,6 +12,7 @@ const picked = (name: string, more: Partial<PickedFile<string>> = {}): PickedFil
   ...more,
 });
 const refOf = (name: string): FileRef => ({ sha256: `sha-${name}`, name, size: 10, type: "application/pdf" });
+const HOUR = 3_600_000;
 const offline = () => new ApiError("offline", "Can't reach the server.", 0);
 
 /** Uploads that end when the test says so, by file name. */
@@ -216,19 +217,37 @@ describe("attached files", () => {
     expect(all.losable()).toBe(false);
   });
 
-  it("are let go once their words wait in the queue, and still named there", async () => {
-    const drop = vi.fn();
-    const { all, place, going, states } = setup({ drop });
-    all.add(place, [picked("a.pdf")]);
-    await settled();
-    going.get("a.pdf")!.done();
-    await settled();
-    const { id } = all.list(place)[0]!;
-    expect(all.sourceOf(id)).toBeDefined();
-    all.queued(place);
-    expect(all.sourceOf(id)).toBeUndefined();
-    expect(drop).toHaveBeenCalledTimes(1);
-    expect(states()).toEqual(["a.pdf ready"]);
+  it("go up again before they are sent when the server let go of them after a day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const send = vi.fn<AttachHow<string>["send"]>(async (_, f) => refOf(f.name));
+      const { all, place, states } = setup({ send });
+      all.add(place, [picked("a.pdf")]);
+      await all.settle(place);
+      vi.advanceTimersByTime(20 * HOUR);
+      expect(states()).toEqual(["a.pdf ready"]);
+      vi.advanceTimersByTime(5 * HOUR);
+      expect(states()).toEqual(["a.pdf waits"]);
+      expect(await all.settle(place)).toEqual([refOf("a.pdf")]);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(states()).toEqual(["a.pdf ready"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the server let go of and the device has no more are asked for again, unless something uses them already", async () => {
+    const { all, place, states, set } = setup();
+    const old = { size: 10, type: "application/pdf", at: Date.now() - 25 * HOUR };
+    set(
+      filesText([
+        { ...old, id: "1", name: "a.pdf", ref: refOf("a.pdf") },
+        { id: "2", name: "b.pdf", size: 10, type: "application/pdf", ref: refOf("b.pdf") },
+      ]),
+    );
+    expect(states()).toEqual(["a.pdf gone", "b.pdf ready"]);
+    await expect(all.settle(place)).rejects.toThrow("a.pdf waited more than a day");
+    await expect(all.again(keptFiles(place.read()))).rejects.toThrow("a.pdf waited more than a day");
   });
 
   it("take the place of the lost one they are picked for, also with another name", async () => {

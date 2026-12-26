@@ -15,6 +15,7 @@ import {
   onSpots,
   placeName,
   questionWords,
+  queuedOf,
   spotDraft,
   spotOnce,
   spotOnPart,
@@ -22,8 +23,9 @@ import {
   TakenBackError,
   wordsKey,
   type CommentPlace,
+  type QueuedFile,
 } from "@cadenza/app-state";
-import type { FileRef, PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
+import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -79,7 +81,7 @@ export function CommentSheet(props: {
   onClose: () => void;
   onSent: () => void;
   /** Keeps it with what waits to be sent, where there is something to send it with; to is the agent you picked. */
-  onQueue?: (target: CommentTarget, text: string, to?: string, files?: FileRef[]) => void;
+  onQueue?: (target: CommentTarget, text: string, to?: string, files?: QueuedFile[]) => void;
 }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -135,12 +137,11 @@ export function CommentSheet(props: {
 
   async function queue() {
     if (!target || !draft || !place) return;
-    let files: FileRef[] = [];
     if (attached.files.length) {
       setBusy(true);
       setError("");
       try {
-        files = await attached.settle();
+        await attached.settle();
         await filesMayWait(client, { files: filesAt?.read() });
       } catch (e) {
         return setError(errorText(e));
@@ -151,10 +152,10 @@ export function CommentSheet(props: {
     // What was changed while a file went up counts; without words left it stays in the field.
     const now = spotDraft(store.read, draft.postId, draft.spot).trim();
     if (!now) return;
-    props.onQueue?.(target, commentSaid(place, now).text, to.other && to.sessionId, files);
+    props.onQueue?.(target, commentSaid(place, now).text, to.other && to.sessionId, queuedOf({ files: filesAt?.read() }));
     // What waits has them now.
     filesAt?.keep(undefined, true);
-    attached.sent();
+    attached.queued();
     setText("");
     props.onClose();
   }

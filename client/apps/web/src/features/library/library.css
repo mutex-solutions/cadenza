@@ -612,14 +612,25 @@
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  height: 2.125rem;
+  min-height: 2.125rem;
   padding: 0 0.875rem;
   border-radius: 1.0625rem;
   background: var(--ink);
+  white-space: nowrap;
   color: var(--onInk);
   font-size: 0.875rem;
   font-weight: 600;
   box-shadow: 0 8px 20px rgb(0 0 0 / 18%);
+}
+
+/* On a phone it stands beside the title. Text too large for both: at the bottom, as the toast. */
+@media (max-width: 40rem) {
+  .newpill {
+    left: auto;
+    right: 1rem;
+    top: clamp(3.625rem, (20rem - 100vw) * 999, 100dvh - 3.625rem);
+    transform: none;
+  }
 }
 
 /* In the sidebar it stays above the rows as they scroll. */

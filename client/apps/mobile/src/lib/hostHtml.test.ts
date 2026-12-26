@@ -82,6 +82,7 @@ describe("hostStyles", () => {
     text: "#E9E9EE",
     text2: "#A6A6B0",
     muted: "#7E7E89",
+    edge: "#6E6E77",
     mutedOnFill: "#B3B3BC",
     accent: "#A594FF",
     good: "#59C48B",
@@ -104,7 +105,7 @@ describe("hostStyles", () => {
     expect(css).toContain("#posts .cz-q{--cz-muted:var(--cz-muted-on-fill);");
   });
   it("draws an edge you can see around the box for your own words", () => {
-    expect(hostStyles(c, "dark")).toMatch(/#posts \.cz-q-words\{[^}]*border:1px solid var\(--cz-muted\)/);
+    expect(hostStyles(c, "dark")).toMatch(/#posts \.cz-q-words\{[^}]*border:1px solid var\(--cz-edge\)/);
   });
   it("leaves picking instructions and Cancel to the native reader", () => {
     expect(hostStyles(c, "dark")).toContain("#posts .cz-pickbar{display:none}");

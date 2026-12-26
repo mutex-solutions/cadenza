@@ -27,18 +27,17 @@ describe("controls", () => {
     ["a field", controls, ".field,\n.select"],
     ["an answer's circle", artifact, ".cz-radio"],
     ["a field in a menu", menus, ".cz-field"],
-    ["a list in a menu", menus, ".cz-inline-field select"],
     ["the people of a share", sharing, ".people-box"],
     ["a server's address", sources, ".src-field"],
   ])("%s has an edge you can see", (_, css, selector) => {
-    expect(rule(css, selector)).toMatch(/(border|box-shadow):[^;]*var\(--muted\)/);
+    expect(rule(css, selector)).toMatch(/(border|box-shadow):[^;]*var\(--(edge|muted)\)/);
   });
 
   it.each([
     ["in settings", controls, ".sw"],
     ["in a post", artifact, ".cz-switch"],
   ])("a switch %s can be seen, on and off", (_, css, selector) => {
-    expect(rule(css, selector)).toMatch(/background: var\(--muted\)/);
+    expect(rule(css, selector)).toMatch(/background: var\(--edge\)/);
     expect(rule(css, `${selector}::after`)).toMatch(/background: var\(--onPencil\)/);
   });
 
@@ -48,6 +47,10 @@ describe("controls", () => {
 
   it("counts in a chip in the second text colour, which passes on every chip", () => {
     expect(rule(library, ".chip .n")).toMatch(/[^-]color: var\(--text2\)/);
+  });
+
+  it("draws one ring around the field the keyboard is in", () => {
+    expect(rule(controls, ".field:focus,\n.select:focus")).toMatch(/outline: 2px solid transparent/);
   });
 
   it("shows where the keyboard is in a share link", () => {

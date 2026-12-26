@@ -44,7 +44,8 @@ async function signIn(top: Screen, add: () => Promise<object> = async () => ({ i
     ref.current = useAddSource(top);
     return null;
   }
-  const shell = { nav, toast, sources: { add, conns: {}, modes: {} } } as unknown as Shell;
+  const here = { signedIn: true };
+  const shell = { nav, toast, sources: { add, isSignedIn: () => here.signedIn, conns: {}, modes: {} } } as unknown as Shell;
   await render(
     <ShellContext.Provider value={shell}>
       <Probe />
@@ -53,7 +54,7 @@ async function signIn(top: Screen, add: () => Promise<object> = async () => ({ i
   const done = ref.current!(URL_, TOKEN, NO_ALSO);
   done.catch(() => undefined);
   await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
-  return { nav, toast, done, shown: () => nav.mock.calls.map(([a]) => a) };
+  return { nav, toast, done, here, shown: () => nav.mock.calls.map(([a]) => a) };
 }
 
 const library = { type: "reset", screen: { name: "library" } };
@@ -114,6 +115,16 @@ describe("useAddSource", () => {
     await expect(s.done).resolves.toBeUndefined();
     expect(s.shown()).toEqual([library]);
     await act(async () => void (await jest.advanceTimersByTimeAsync(NAME_WAIT_MS)));
+    answer(NEW);
+    await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+    expect(s.shown()).toEqual([library]);
+  });
+
+  it("shows nothing for a source that was signed out or removed before the answer", async () => {
+    let answer = (_: unknown) => {};
+    mockAnswers.people = new Promise((r) => (answer = r));
+    const s = await signIn({ name: "library" });
+    s.here.signedIn = false;
     answer(NEW);
     await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
     expect(s.shown()).toEqual([library]);

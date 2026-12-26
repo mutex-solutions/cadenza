@@ -59,25 +59,36 @@ func (s *Service) KeepCompanyName(ctx context.Context, owner kernel.OwnerID, com
 }
 
 // KeepImported offers owner the handle they had on the server an export came
-// from, or one like it. A live handle stays.
+// from, or one like it. A live handle stays. The file can say any handle, so
+// one that isn't free counts like a typed one, and past the limit none is
+// offered.
 func (s *Service) KeepImported(ctx context.Context, owner kernel.OwnerID, typed string) error {
 	handle, err := sharingdomain.HandleOf(typed)
-	if err != nil || s.reserved.Has(handle) || !s.publicMode() {
+	if err != nil || !s.publicMode() {
 		return nil //nolint:nilerr // a name nobody can have here is no reason to fail the import
 	}
 	return s.changeProfile(ctx, owner, func(r Repo, p *sharingdomain.Profile) error {
-		if p.Handle != "" {
+		if p.Handle != "" || handle == p.Kept {
 			return nil
 		}
-		if taken, err := wasTaken(ctx, r, owner, handle); err != nil || taken {
+		if err := s.notFree.take(owner); err != nil {
+			return err
+		}
+		if taken, err := wasTaken(ctx, r, owner, handle); err != nil || taken || s.reserved.Has(handle) {
 			return err
 		}
 		free, err := s.free(ctx, r, owner, handle)
-		if err == nil && !free {
-			handle, err = s.withDigits(ctx, r, owner, handle)
+		if err != nil {
+			return err
 		}
-		p.Kept, p.KeptFrom = handle, sharingdomain.KeptFromExport
-		return err
+		offer := handle
+		if free {
+			s.notFree.giveBack(owner)
+		} else if offer, err = s.withDigits(ctx, r, owner, handle); err != nil {
+			return err
+		}
+		p.Kept, p.KeptFrom = offer, sharingdomain.KeptFromExport
+		return nil
 	})
 }
 

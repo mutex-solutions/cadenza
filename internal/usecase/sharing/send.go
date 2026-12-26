@@ -374,7 +374,7 @@ type target struct {
 func (s *Service) findPerson(ctx context.Context, sender kernel.OwnerID, to string) (target, error) {
 	if !sharingdomain.ByEmail(to) {
 		if err := s.nobody.take(sender); err != nil {
-			return target{}, err
+			return target{}, err.WithReason(kernel.ReasonNobodyTooOften)
 		}
 		h := strings.TrimPrefix(to, "@")
 		p, err := s.d.Store.ProfileByHandle(ctx, strings.ToLower(h))

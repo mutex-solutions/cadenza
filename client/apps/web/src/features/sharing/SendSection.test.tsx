@@ -110,6 +110,17 @@ describe("SendSection", () => {
     expect(f.of("POST", SEND)).toHaveLength(2);
   });
 
+  it("says that a copy may have arrived when its answer was lost", async () => {
+    const { services } = makeServices({
+      ["POST " + SEND]: () => Promise.reject(new TypeError("Failed to fetch")) as never,
+      "GET /api/v1/version": () => ({ body: { features: ["send-once"] } }),
+    });
+    show(services);
+    type("@mai");
+    press("Send");
+    expect((await screen.findByRole("alert")).textContent).toBe("It may have reached @mai. Press Send again: nobody gets it twice.");
+  });
+
   it("sends to a handle from this source, with no Via when there is one place", async () => {
     const { services, f } = makeServices(route);
     const done = vi.fn();

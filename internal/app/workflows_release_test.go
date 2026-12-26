@@ -103,6 +103,22 @@ func TestPackagedLicencesAreChecked(t *testing.T) {
 	}
 }
 
+// The check of the phone app's native side installs packages with pnpm: on a
+// release branch that has to be there first, also when only text changed.
+func TestNativeSideIsCheckedOnReleaseBranches(t *testing.T) {
+	const onRelease = "startsWith(github.base_ref || github.ref_name, 'release/v')"
+	job := workflowJobs(t, "ci.yml")["lint-repo"]
+	check := strings.Index(job, "cadenza-check patch")
+	for _, tool := range []string{"uses: pnpm/action-setup@", "uses: actions/setup-node@"} {
+		at := strings.Index(job, tool)
+		if at < 0 || check < at {
+			t.Fatalf("%s must come before cadenza-check patch", tool)
+		}
+		step := job[strings.LastIndex(job[:at], "\n      - "):at]
+		requireAll(t, tool, step, onRelease)
+	}
+}
+
 func TestReleaseBuildsTheWebAppWithoutKeys(t *testing.T) {
 	jobs := workflowJobs(t, "release.yml")
 	requireAll(t, "release.yml web", jobs["web"], "needs: verify", "make web", "name: webapp")

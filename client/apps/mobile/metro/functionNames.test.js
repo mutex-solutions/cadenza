@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import appJson from "../app.json";
-import plugin from "../plugins/function-names.js";
 import { FLAG, leaveNamesOut } from "./functionNames.js";
 
 const app = path.join(import.meta.dirname, "..");
@@ -58,20 +57,8 @@ it("leaves a compiler folder someone chose, and Windows, as they are", () => {
 });
 
 describe("the Android build", () => {
-  const gradle = 'react {\n    // hermesFlags = ["-O", "-output-source-map"]\n}\n';
-
-  it("gives the compiler the flag beside React Native's own two, once", () => {
-    expect(appJson.expo.plugins).toContain("./plugins/function-names.js");
-    const out = plugin.setHermesFlags(gradle);
-    expect(out).toBe(`react {\n    hermesFlags = ["-O", "-output-source-map", "${FLAG}"]\n}\n`);
-    expect(plugin.setHermesFlags(out)).toBe(out);
-  });
-
-  it("stops when the template no longer names the flags, and when React Native's own are others", () => {
-    expect(() => plugin.setHermesFlags("react {\n}\n")).toThrow(/default flags/);
-    const reactNative = path.dirname(load.resolve("react-native/package.json"));
-    const settings = load.resolve("@react-native/gradle-plugin/package.json", { paths: [reactNative] });
-    const kotlin = "react-native-gradle-plugin/src/main/kotlin/com/facebook/react/ReactExtension.kt";
-    expect(readFileSync(path.join(path.dirname(settings), kotlin), "utf8")).toContain('listOf("-O", "-output-source-map")');
+  it("gets the same flag from outside, and nothing of it is in the native project", () => {
+    expect(readFileSync(path.join(import.meta.dirname, "function-names.gradle"), "utf8")).toContain(`def flag = "${FLAG}"`);
+    expect(JSON.stringify(appJson.expo.plugins)).not.toContain("function-names");
   });
 });

@@ -18,6 +18,7 @@
   background: var(--sheet3);
 }
 .form-problems {
+  color: var(--bad);
   display: grid;
   gap: 0.25rem;
 }

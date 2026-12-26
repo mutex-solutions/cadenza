@@ -73,8 +73,9 @@ function failures(look: string, mode: "light" | "dark", c: ResolvedColors): Cont
   }
   // The chosen button of a few (ui-web/src/ui.css .seg).
   if (mode === "dark") check("ink", "chosen button", c.ink, mix(c.sheet, 0.76, c.ink));
-  for (const s of ["sheet", "bg", "pencilSoft"] as const) check("edge of a control", s, c.muted, c[s], MIN_EDGE);
-  check("knob of a switch that is off", "its track", onPencil(c, mode === "dark"), c.muted, MIN_EDGE);
+  for (const s of ["sheet", "bg", "pencilSoft"] as const)
+    for (const edge of ["muted", "edge"] as const) check(`${edge} edge`, s, c[edge], c[s], MIN_EDGE);
+  check("knob of a switch that is off", "its track", onPencil(c, mode === "dark"), c.edge, MIN_EDGE);
   return out;
 }
 

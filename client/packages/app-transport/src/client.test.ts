@@ -132,12 +132,21 @@ describe("createClient", () => {
     const server = createClient({
       fetch: (async () =>
         new Response(
-          JSON.stringify({ error: { kind: "rate_limited", message: "too many attempts", fix: "try again in 42 s", retry_after: 42 } }),
+          JSON.stringify({
+            error: {
+              kind: "rate_limited",
+              message: "too many attempts",
+              fix: "try again in 42 s",
+              retry_after: 42,
+              reason: "nobody_too_often",
+            },
+          }),
           { status: 429, headers: { "Retry-After": "42" } },
         )) as typeof fetch,
     });
     const e = (await server.call("version").catch((x: unknown) => x)) as ApiError;
     expect([e.rateLimited, e.retryAfter, e.fix]).toEqual([true, 42, "try again in 42 s"]);
+    expect(e.reason).toBe("nobody_too_often");
     const proxy = createClient({
       fetch: (async () => new Response("error code: 1015", { status: 429, headers: { "Retry-After": "4" } })) as typeof fetch,
     });

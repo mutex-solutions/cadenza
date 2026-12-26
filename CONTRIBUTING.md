@@ -138,8 +138,8 @@ heavy features, prefer the platform to libraries, and import icons one by one.
 `scripts/phone-speed.py` measures the Android app on an emulator: cold start, a library of 1,000 rows, a long artifact,
 late frames while scrolling, and memory while artifacts are opened one after another. It starts an emulator and a server of
 its own and touches no other phone or database. Build a release APK of both versions
-(`npx expo prebuild --platform android --no-install`, then `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`)
-and run them on the same computer at the same time, so both meet the same load:
+(`npx expo prebuild --platform android --no-install`, then
+`./gradlew --init-script ../metro/function-names.gradle assembleRelease -PreactNativeArchitectures=x86_64`) and run them on the same computer at the same time, so both meet the same load:
 
 ```sh
 scripts/phone-speed.py run --label main --apk main.apk --server main/cadenza-server --cli main/cadenza --out main.json &
@@ -215,7 +215,8 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   that passes closes; a night without a free runner starts again, up to three times. A release needs a run that
   passed on the tagged commit.
 - **Release branches** (`release/vX.Y`) get the full run on every push. A pull request to one also runs
-  `cadenza-check patch`: a patch release changes the phone app's native side only as a build of its own.
+  `cadenza-check patch`: a patch release is a native build of its own when the phone app's native side changed, and only
+  then ([RELEASING.md](RELEASING.md)).
 - **Several agents at once** (`scripts/e2e-together.sh`) runs nightly on main and on demand, and reports a failed night
   the same way.
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API

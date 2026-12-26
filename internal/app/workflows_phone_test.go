@@ -67,6 +67,40 @@ func TestEveryPhoneKeyHasOneJob(t *testing.T) {
 	}
 }
 
+// Every release build of the Android app leaves the names of functions out (client/apps/mobile/metro/functionNames.js).
+// Nothing in the native project says so: each build passes the flag's file.
+func TestAndroidBuildsLeaveFunctionNamesOut(t *testing.T) {
+	const flag = "./gradlew --init-script ../metro/function-names.gradle "
+	builds := regexp.MustCompile(`(?m)\./gradlew\b.*\b(?:assemble|bundle)Release\b`)
+	texts := map[string]string{}
+	for _, pattern := range []string{".github/workflows/*.yml", "scripts/*.sh", "scripts/*/*.sh", "CONTRIBUTING.md", "client/apps/mobile/README.md"} {
+		files, err := filepath.Glob("../../" + pattern)
+		if err != nil || len(files) == 0 {
+			t.Fatalf("no files for %s: %v", pattern, err)
+		}
+		for _, file := range files {
+			body, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			texts[filepath.Base(file)] = string(body)
+		}
+	}
+	for name, text := range texts {
+		for _, build := range builds.FindAllString(text, -1) {
+			if !strings.HasPrefix(build, flag) {
+				t.Errorf("%s builds the app without %q: %s", name, strings.TrimSpace(flag), build)
+			}
+		}
+	}
+	for _, name := range []string{"android.yml", "android-e2e.yml", "android-firebase.yml", "android-play.yml", "android.sh"} {
+		if !builds.MatchString(texts[name]) {
+			t.Errorf("%s has no release build this test can read", name)
+		}
+	}
+	requireAll(t, "android.yml", texts["android.yml"], "grep -c -a -F function-name-stripped")
+}
+
 // A signed build must not take anything from a cache another job wrote.
 func TestStoreBuildsUseNoCache(t *testing.T) {
 	for _, name := range []string{"android-firebase.yml", "android-play.yml", "ios-testflight.yml"} {

@@ -99,7 +99,9 @@ type ErrorBody struct {
 	// does (an upload retry with a different audience, a newer version).
 	ArtifactID string `json:"artifact_id,omitempty"`
 	// Reason names the cause where the kind alone doesn't tell it apart:
-	// "nobody" when nobody has the handle a copy was sent to, "not_uploaded"
+	// "nobody" when nobody has the handle a copy was sent to,
+	// "nobody_too_often" when no more can go to handles for now, after too many
+	// that nobody has (an email still goes), "not_uploaded"
 	// when a file has to be uploaded (again) first, "deleted" when a wait ends
 	// because the owner deleted the artifact, "handle_not_free"
 	// when a handle can't be had, "handle_too_soon" when yours changed less

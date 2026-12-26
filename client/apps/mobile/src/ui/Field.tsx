@@ -32,7 +32,7 @@ export function Field(
         placeholderTextColor={colors.mutedOnFill}
         style={[
           styles.input,
-          { color: colors.text, borderColor: error ? colors.danger : colors.muted, backgroundColor: colors.surface },
+          { color: colors.text, borderColor: error ? colors.danger : colors.edge, backgroundColor: colors.surface },
           style,
         ]}
         {...rest}

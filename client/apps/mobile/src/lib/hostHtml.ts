@@ -399,7 +399,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   const mono = family(t.mono) ? `"${family(t.mono)}",` : "";
   return [
     `html,body{margin:0;background:${c.bg};color:${c.text};font:${px(17, t.scale)}/${px(27, t.scale)} ${sans}system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
-    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-a1:${c.a1};--cz-a2:${c.a2};--cz-a3:${c.a3};--cz-radius:10px;--cz-u:${px(1, Math.max(1, t.scale))};--cz-mono:${mono}ui-monospace,monospace}`,
+    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-edge:${c.edge};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-a1:${c.a1};--cz-a2:${c.a2};--cz-a3:${c.a3};--cz-radius:10px;--cz-u:${px(1, Math.max(1, t.scale))};--cz-mono:${mono}ui-monospace,monospace}`,
     ".cz-host-post{margin:0;counter-reset:blk}",
     // The viewer's Markdown rules take their colours from its root, which a summary stands outside of.
     `.cz-host-summary{color:${c.text};margin:22px 0 4px;--_line:${c.line};--_surface:${c.surface};--_muted:${c.muted};--_accent:${c.accent};--_mono:var(--cz-mono)}`,

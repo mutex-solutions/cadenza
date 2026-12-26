@@ -12,7 +12,7 @@ import type {
 } from "@cadenza/app-transport/api";
 import { attachWords } from "../artifact/attachWords.ts";
 import { postParts, type PostPart } from "../artifact/spots.ts";
-import { fileIds } from "../artifact/keptFiles.ts";
+import { fileIds, filesText, keptFiles, keptOf, queuedOf, sentRef, type KeptFile } from "../artifact/keptFiles.ts";
 import { newId } from "../artifact/newId.ts";
 import { wordsKey, type Words } from "../artifact/unsent.ts";
 import { askServer, askServerHas } from "../serverFeatures.ts";
@@ -45,6 +45,8 @@ export interface SendQueue {
   sessionFor?: { answer: (q: QuestionView) => string | undefined; comment: (c: QueuedComment) => string | undefined };
   /** Reads the artifact from the server again. */
   refresh: () => Promise<ThreadView>;
+  /** The files that are still on the device: Attaching. */
+  files?: { again: (files: readonly KeptFile[]) => Promise<Map<string, KeptFile>>; free: (files: readonly KeptFile[]) => void };
   /** Runs one at a time what has the same name, also in the other tabs of a browser. */
   alone?: <T>(name: string, run: () => Promise<T>) => Promise<T>;
 }
@@ -70,7 +72,7 @@ function commentBody(c: QueuedComment, post: PostView, session?: string): NonNul
     kind: spot ? "comment" : "note",
     text: c.text,
     ...(spot ? { spot } : {}),
-    ...withFiles(c.files),
+    ...withFiles(c.files?.map(sentRef)),
     ...goes(session),
     send_id: c.id,
   };
@@ -82,6 +84,14 @@ export interface Pressed {
   comments: Set<string>;
 }
 
+const keptIn = (c: QueuedComment) => keptFiles(keptOf(c.files));
+
+/** What a comment said at the press, also once its files had to come up again. */
+const pressedAs = (c: QueuedComment) => JSON.stringify({ ...c, files: fileIds({ files: keptOf(c.files) }) });
+
+/** What a comment says when it is sent, however often its files came up. */
+const sentAs = (c: QueuedComment) => JSON.stringify({ ...c, files: c.files?.map(sentRef) });
+
 const said = (w: Words) => JSON.stringify([w.choice, w.decision, w.note, w.why, w.to, fileIds(w)].map((v) => v ?? ""));
 
 /** Taken at the press: what is queued or changed after it is not part of that send. */
@@ -90,7 +100,7 @@ export function waitingNow({ store, view, postId }: Pick<SendQueue, "store" | "v
   const waiting = askedOn(view, postId, read).filter((a) => a.state === "waiting");
   return {
     answers: new Map(waiting.map(({ q }) => [q.id, said(read(wordsKey.answer(q.id)))])),
-    comments: new Set(commentsOf(read, postId).map((c) => JSON.stringify(c))),
+    comments: new Set(commentsOf(read, postId).map(pressedAs)),
   };
 }
 
@@ -101,7 +111,7 @@ function collect(o: SendQueue, view: ThreadView, pressed: Pressed): { batch: Bat
     ({ q, state }) => state === "waiting" && pressed.answers.get(q.id) === said(read(wordsKey.answer(q.id))),
   );
   const post = view.posts.find((p) => p.id === o.postId);
-  const written = post ? commentsOf(read, o.postId).filter((c) => pressed.comments.has(JSON.stringify(c))) : [];
+  const written = post ? commentsOf(read, o.postId).filter((c) => pressed.comments.has(pressedAs(c))) : [];
   const tooMuch = o.review && tooMuchLine(waiting.length, written.length);
   if (tooMuch) throw new Error(tooMuch);
   // Without a decision the first ones go, and the rest keeps waiting.
@@ -155,7 +165,7 @@ function clearSent(store: WordsStore, postId: string, batch: Batch, comments: re
   const sent = new Map(comments.map((c) => [c.id, c]));
   const left = commentsOf((key) => store.read(key), postId).filter((c) => {
     const was = sent.get(c.id);
-    return !was || JSON.stringify(was) !== JSON.stringify(c);
+    return !was || sentAs(was) !== sentAs(c);
   });
   keepComments(store, postId, left);
   // The words of a request for changes went with it, or an approval made them pointless.
@@ -235,7 +245,30 @@ export async function filesMayWait(client: SendQueue["client"], words: Pick<Word
   if (words.files && (await askServer(client, "queued-files")) === false) throw new Error(attachWords.notTogether);
 }
 
-async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery): Promise<SendAnswersOutput> {
+/** The files of answers and comments that are on the device. */
+function filesIn(store: WordsStore, questionIds: Iterable<string>, comments: readonly QueuedComment[]): KeptFile[] {
+  return [...[...questionIds].flatMap((id) => keptFiles(store.read(wordsKey.answer(id)).files)), ...comments.flatMap(keptIn)];
+}
+
+/** What waited more than a day has files the server let go of: they come up again first, and nothing leaves without them. */
+async function filesUpAgain({ store, postId, files }: SendQueue, { answers, comments }: Pressed): Promise<void> {
+  const read = (key: string) => store.read(key);
+  const written = commentsOf(read, postId).filter((c) => comments.has(pressedAs(c)));
+  const up = await files?.again(filesIn(store, answers.keys(), written));
+  if (!up?.size) return;
+  const now = (text: string | null | undefined) => ({ files: filesText(keptFiles(text).map((f) => up.get(f.id) ?? f)) });
+  for (const id of answers.keys()) {
+    const words = read(wordsKey.answer(id));
+    if (words.files) store.keep(wordsKey.answer(id), { ...words, ...now(words.files) });
+  }
+  keepComments(
+    store,
+    postId,
+    commentsOf(read, postId).map((c) => (c.files ? { ...c, files: queuedOf(now(keptOf(c.files))) } : c)),
+  );
+}
+
+async function deliver({ client, store, view, refresh, files }: SendQueue, d: Delivery): Promise<SendAnswersOutput> {
   const { send_id, batch, comments } = d;
   await mayCarry(client, batch);
   const thread = view.thread.id;
@@ -253,7 +286,17 @@ async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery)
   mark(store, batch, "1");
   try {
     const out = await client.call("send-answers", { params: { id: thread }, body: { send_id, ...batch } });
+    const answered = (batch.answers ?? []).map((a) => a.question_id);
+    const went = filesIn(store, answered, comments);
     clearSent(store, d.postId, batch, comments, d.changes);
+    const left = new Set(
+      filesIn(
+        store,
+        answered,
+        commentsOf((k) => store.read(k), d.postId),
+      ).map((f) => f.id),
+    );
+    files?.free(went.filter((f) => !left.has(f.id)));
     forgetSend(store, key, send_id);
     return out;
   } catch (e) {
@@ -269,16 +312,24 @@ async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery)
 
 /**
  * Whether all of an earlier send still waits as it was, so that sending it again says nothing you took back. With a
- * question the agent took back it can't: the server refuses the whole send, now and if it is still on its way.
+ * question the agent took back it can't: the server refuses the whole send, now and if it is still on its way. Nor when
+ * one of them goes to another session by now: that is a new send, to the one picked.
  */
-function stillWaits(store: WordsStore, d: Delivery, now: ThreadView, review: Batch["review"]): boolean {
+function stillWaits({ store, sessionFor }: SendQueue, d: Delivery, now: ThreadView, review: Batch["review"]): boolean {
   const gone = new Set(now.questions.filter((q) => q.status === "withdrawn").map((q) => q.id));
-  const waiting = commentsOf((key) => store.read(key), d.postId).map((c) => JSON.stringify(c));
+  const waiting = commentsOf((key) => store.read(key), d.postId).map(sentAs);
+  const questions = new Map(now.questions.map((q) => [q.id, q]));
+  const sameAnswerer = ({ question_id, session_id }: NonNullable<Batch["answers"]>[number]) => {
+    const q = questions.get(question_id);
+    return !!q && (sessionFor?.answer(q) || undefined) === session_id;
+  };
   return (
     (d.batch.answers ?? []).every(
-      (a) => !gone.has(a.question_id) && !!store.read(wordsKey.answer(a.question_id)).queued && saysTheSame(store, a),
+      (a) => !gone.has(a.question_id) && !!store.read(wordsKey.answer(a.question_id)).queued && saysTheSame(store, a) && sameAnswerer(a),
     ) &&
-    d.comments.every((c) => waiting.includes(JSON.stringify(c))) &&
+    d.comments.every(
+      (c, i) => waiting.includes(sentAs(c)) && (sessionFor?.comment(c) || undefined) === d.batch.comments?.[i]?.session_id,
+    ) &&
     (!d.batch.review || JSON.stringify(d.batch.review) === JSON.stringify(review))
   );
 }
@@ -297,6 +348,7 @@ function whoGot(replies: SendAnswersOutput["replies"]): AgentRef[] {
 async function sendNow(o: SendQueue, pressed: Pressed): Promise<Sent | undefined> {
   const { store } = o;
   const thread = o.view.thread.id;
+  await filesUpAgain(o, pressed);
   let next = collect(o, o.view, pressed);
   let before = unsettled(store, thread);
   let earlier: SendAnswersOutput | undefined;
@@ -305,7 +357,7 @@ async function sendNow(o: SendQueue, pressed: Pressed): Promise<Sent | undefined
     // id it can go again without being stored twice. What is new goes after it.
     const now = await o.refresh();
     if (!settleSend(now, store)) {
-      if (stillWaits(store, before, now, next.batch.review)) earlier = await deliver(o, before);
+      if (stillWaits(o, before, now, next.batch.review)) earlier = await deliver(o, before);
       else forgetSend(store, wordsKey.send(thread), before.send_id);
     }
     before = undefined;

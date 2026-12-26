@@ -201,6 +201,9 @@ func TestTenWrongHandlesInAnHour(t *testing.T) {
 	}
 	wantKind(t, to("@nobody.here"), kernel.KindRateLimited, "the 11th wrong handle")
 	wantKind(t, to("@bao"), kernel.KindRateLimited, "a right handle after ten wrong ones")
+	if reason, _ := reasonOf(to("@bao")); reason != kernel.ReasonNobodyTooOften {
+		t.Errorf("the reason is %q: an app can't tell that emails still go", reason)
+	}
 	must(t, to("new@acme.dev"))
 	f.Clock.Advance(time.Hour)
 	must(t, to("@bao"))

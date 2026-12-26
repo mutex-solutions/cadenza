@@ -88,5 +88,5 @@ it("lets only the box with a reason grow, so the field is as high as its rows", 
 
 it("has an edge you can see", async () => {
   await show();
-  expect(screen.getByTestId("people")).toHaveStyle({ borderColor: colorsFor("light", null).colors.muted });
+  expect(screen.getByTestId("people")).toHaveStyle({ borderColor: colorsFor("light", null).colors.edge });
 });

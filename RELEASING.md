@@ -28,14 +28,18 @@ The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.m
 
 **A patch release** before 1.0 may hold new features and database migrations as well as fixes. Migrations stay
 numbered in one row: a server refuses to start with two of one number, so a migration reaches a release branch with the
-number it has on `main`. Once the line's first release is out, CI refuses one thing in a pull request to its branch
-(`cadenza-check patch`):
+number it has on `main`. Once the line's first release is out, CI checks `expo.runtimeVersion`
+(`client/apps/mobile/app.json`) in a pull request to its branch (`cadenza-check patch`):
 
-- **no change to the phone app's native side under the old `expo.runtimeVersion`**
-  (`client/apps/mobile/app.json`). Releases that share a runtime version send their fixes to phones over the air,
-  which can replace only JavaScript. A patch that changes the native side sets `expo.runtimeVersion` to its own
-  version: it is a new build, phones get it from the stores or as an APK, and phones with the older build take none
-  of its updates.
+- **When the phone app's native side changed, the patch sets `expo.runtimeVersion` to its own version.** Releases that
+  share a runtime version send their fixes to phones over the air, which can replace only JavaScript. Such a patch is a
+  new build: phones get it from the stores or as an APK, and phones with the older build take none of its updates.
+- **When it did not change, the patch keeps the old one**, or phones would wait for the stores for no reason.
+
+The check looks at what the official app is built from, not at which files changed: it generates the native projects of
+this commit and of the release named by `expo.runtimeVersion`, and compares them and the native packages in them. The
+development app's settings and pictures, and pictures that only JavaScript loads, don't count. Run it before you choose
+the number (it compares commits, so commit first): `go run ./cmd/cadenza-check patch`. It takes a few minutes.
 
 ## Start a new minor
 
@@ -58,7 +62,8 @@ number it has on `main`. Once the line's first release is out, CI refuses one th
 ## Cut a release
 
 1. On the release branch, with a pull request: set `expo.version` in `client/apps/mobile/app.json` to the release, leave
-   `expo.runtimeVersion` as it is, and give the release its section in `CHANGELOG.md`.
+   `expo.runtimeVersion` as it is unless `cadenza-check patch` asks for a new one, and give the release its section in
+   `CHANGELOG.md`.
 
 2. Validate locally:
 
@@ -86,7 +91,15 @@ number it has on `main`. Once the line's first release is out, CI refuses one th
    git push origin vX.Y.Z
    ```
 
-5. Send the update to phones when the app changed: [Phone app updates](#phone-app-updates-ota).
+5. When the phone app changed and `expo.runtimeVersion` is one the stores have, send the update to phones, in this order:
+
+   1. The tag makes the test builds: TestFlight, and Google Play's internal track once its key is set
+      ([android-play-setup.md](docs/maintainers/android-play-setup.md), step 5). Wait for them.
+   2. Try the app there. This is where a release is tried: updates have no channel for testers.
+   3. Make sure that no store is reviewing a build with that `expo.runtimeVersion`: the reviewer would get the update, too.
+   4. Run **Phone app update (OTA)** with the tag, for both platforms: [Phone app updates](#phone-app-updates-ota).
+
+   A release with a new `expo.runtimeVersion` is submitted to the stores by hand instead.
 
 `.github/workflows/release.yml` then:
 
@@ -275,7 +288,7 @@ next minor: TestFlight hides a build whose version is below one testers already 
 
 ## Phone app updates (OTA)
 
-A patch release reaches the phones that have a store build of its minor without a store release. It never happens by
+A patch release reaches the phones that have a store build with its `expo.runtimeVersion` without a store release. It never happens by
 itself: run `.github/workflows/ota.yml` by hand from `main` (its secrets are in the `updates` environment, which only
 `main` may use), giving the release's tag:
 
@@ -283,9 +296,62 @@ itself: run `.github/workflows/ota.yml` by hand from `main` (its secrets are in 
 gh workflow run ota.yml --ref main -f ref=vX.Y.Z -f platform=all -f message="What it fixes"
 ```
 
-The workflow takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews the first
-build of the line, or the reviewer gets it too. Native changes need a store build, so they wait for the next minor. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
+The workflow takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews a
+build with that `runtimeVersion`, or the reviewer gets it too. Native changes need a store build: a release that has some sets a `runtimeVersion` of its own. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
 (`/cadenza-updates`) ships in the server image.
+
+### The first update over the air: v0.3.8
+
+v0.3.8 has the native side of v0.3.7 (`expo.runtimeVersion` 0.3.7). Phones with the app of v0.3.7 get it over the air. Phones
+with an older app get nothing: they install the new app from the store, or the APK.
+
+**Before.** Start only when all of this is true:
+
+1. **No store is reviewing a build with runtime 0.3.7**, on the App Store or on Google Play. v0.3.7 itself went to App Review
+   with it, so wait until it is approved and released, or withdrawn. Look in App Store Connect and the Play Console.
+2. `go run ./cmd/cadenza-check patch` on the commit of the tag says that phones with the build of v0.3.7 can take it.
+3. The release v0.3.8 is published, and its Android build passed the size check, which also fails when the build forgot
+   `--init-script ../metro/function-names.gradle`.
+4. The test builds of v0.3.8 work on a real iPhone and a real Android phone: sign in, read an artifact, answer a question, attach a file,
+   write a canvas, search.
+5. One iPhone and one Android phone are ready with the app of **v0.3.7**, signed in, with a canvas on them. **Settings → About** says
+   `0.3.7`. A test build of v0.3.8 can't show whether the update works: it has the new code already.
+6. The update service has nothing for this runtime yet. Both platforms answer `204`:
+
+   ```sh
+   for p in ios android; do
+     curl -s -o /dev/null -w "$p %{http_code}\n" -H 'accept: multipart/mixed' -H 'expo-protocol-version: 1' \
+       -H "expo-platform: $p" -H 'expo-runtime-version: 0.3.7' https://updates.mutex.solutions/manifest
+   done
+   ```
+
+**Send it**, Android first, and iPhone when Android is good:
+
+```sh
+gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=android -f message="v0.3.8"
+gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=ios -f message="v0.3.8"
+```
+
+**After each one:**
+
+1. The run is green and its summary says `published android update <id> for runtime 0.3.7`. Keep the id: later updates can go
+   back to it.
+2. The command above answers `200` for that platform.
+3. On the phone with v0.3.7: open the app and leave it open for a minute, close it fully, open it again. **Settings → About** says
+   `0.3.8, on 0.3.7 (…)`. You are still signed in, the canvas is there, and the list of step 4 works.
+4. A phone with an older app, if you have one, stays as it is.
+5. Look at the reports of crashes in App Store Connect and the Play Console that day and the next.
+
+**Take it back** when the app doesn't start, signs people out or loses what they wrote. There is no earlier update, so the only way
+back is the code in the installed app:
+
+```sh
+gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=all -f rollback=embedded
+```
+
+Phones load that at their next start and run v0.3.7 again from the one after; **About** says `0.3.7`. Test builds and APKs of v0.3.8 stay on
+v0.3.8. A phone whose app can't start may not get it: reinstalling the app helps, but deletes what was only on
+that phone. Then fix the bug and send v0.3.9 the same way.
 
 ## Homebrew tap
 

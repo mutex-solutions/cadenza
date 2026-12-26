@@ -86,5 +86,7 @@ describe("when nothing can copy", () => {
     expect(copyKeysHint()).toBe("Press Ctrl+C to copy.");
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
     expect(copyKeysHint()).toBe("Press ⌘C to copy.");
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    expect(copyKeysHint()).toBe("Touch and hold the selection, then tap Copy.");
   });
 });

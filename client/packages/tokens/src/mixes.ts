@@ -19,6 +19,8 @@ export const MIXES = {
   sheet3: { a: "sheet", weight: 0.88, b: "ink" },
   line: { a: "sheet", weight: 0.86, b: "ink" },
   lineStrong: { a: "sheet", weight: 0.7, b: "ink" },
+  // The edge of a field and the track of a switch that is off: a step quieter than muted text.
+  edge: { a: "muted", weight: 0.85, b: "sheet" },
   pencilSoft: { a: "pencil", weight: 0.15, b: "sheet" },
   goodSoft: { a: "good", weight: 0.15, b: "sheet" },
   badSoft: { a: "bad", weight: 0.15, b: "sheet" },

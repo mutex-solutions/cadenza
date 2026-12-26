@@ -175,7 +175,8 @@ video.cz-inline-img {
   display: none;
 }
 .cz-ask {
-  padding: 0.875rem 1rem 1rem;
+  /* Here and in its choices the sides give way to large text on a narrow screen, before a word is broken. */
+  padding: 0.875rem min(1rem, 4.2vw) 1rem;
   border-left: 2.5px solid var(--pencil);
   border-radius: 0 0.875rem 0.875rem 0;
   --muted: color-mix(in srgb, var(--text2) 80%, var(--ink));
@@ -407,9 +408,9 @@ video.cz-inline-img {
 .cz-ask .cz-choice {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: min(0.75rem, 3.2vw);
   min-height: 3.125rem;
-  padding: 0.75rem 0.875rem;
+  padding: 0.75rem min(0.875rem, 3.6vw);
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--sheet);
@@ -641,7 +642,7 @@ video.cz-inline-img {
   height: 1.625rem;
   border: 0;
   border-radius: 1rem;
-  background: var(--muted);
+  background: var(--edge);
   cursor: pointer;
 }
 .cz-switch::after {
@@ -883,6 +884,8 @@ video.cz-inline-img {
 }
 .cz-linkrow {
   display: flex;
+  /* Copy goes under the link when too little of the link would show. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.375rem 0.375rem 0.375rem 0.75rem;
@@ -894,7 +897,7 @@ video.cz-inline-img {
   box-shadow: 0 0 0 2px var(--pencil);
 }
 .cz-linkrow input {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
   border: 0;
   outline: none;
@@ -905,6 +908,8 @@ video.cz-inline-img {
 }
 .cz-linkrow button {
   flex: none;
+  /* Room for "Copied", so the link keeps its width. */
+  min-width: 5rem;
   height: 2rem;
   padding: 0 0.75rem;
   border: 0;
@@ -925,7 +930,7 @@ video.cz-inline-img {
   min-width: 0;
 }
 
-/* Choices as option cards; the number hint only with a keyboard. */
+/* Choices as option cards; the number hint only with a keyboard and with room for it. */
 .cz-ask .cz-choice {
   border: 0;
   box-shadow: 0 0 0 1px var(--line);
@@ -933,6 +938,11 @@ video.cz-inline-img {
 }
 .cz-ask .cz-choice[aria-checked="true"] {
   box-shadow: 0 0 0 2px var(--pencil);
+}
+@media (max-width: 30rem) {
+  .cz-ask .cz-choice .cz-key {
+    display: none;
+  }
 }
 @media not ((hover: hover) and (pointer: fine)) {
   .cz-ask .cz-choice .cz-key,

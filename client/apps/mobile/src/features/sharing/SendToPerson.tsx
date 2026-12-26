@@ -72,7 +72,7 @@ export function SendToPerson(props: {
   const asks = host ? (conn?.signedIn ? conn.client : undefined) : client;
   async function send() {
     if (!line) return;
-    const done = await sendCopies(client, people, { id: props.id, hostId, version: props.version, line });
+    const done = await sendCopies(client, people, { id: props.id, hostId, chosen, version: props.version, line });
     if (!done) return;
     props.onDone();
     setFailed({ line: copiesNotSentLine(done), typed: people.getState().typed });

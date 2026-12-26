@@ -191,8 +191,10 @@ What to do by hand afterwards:
 - **Removed links can't be opened again.** That also holds for a page that was taken down; its owner can't answer with a
   counter-notice then. A page of which only a file was taken down is removed as a whole. Owners share anew.
 - **Deleted accounts are disabled**, with everything in them back. Delete them again under **Admin → Users**.
-- **Other things that were closed are open again too**: signed-out browsers and phones, removed computers and keys of
-  other servers, permissions of agents, blocked people. Ask everyone to look at **Settings → Clients** and sign out what
+- **Earlier passwords and removed passkeys work again.** Ask everyone who changed a password or removed a passkey since the
+  backup to do it again.
+- **Other things that were closed are open again too**: signed-out browsers and phones, removed computers, ended agent
+  sessions and keys of other servers, permissions of agents, blocked people. Ask everyone to look at **Settings → Clients** and sign out what
   they don't know.
 - **Withdrawn invites work again**, and people have the role they had, so somebody who is no longer an admin is one again. Look
   through **Admin → Invites** and **Admin → Users**.

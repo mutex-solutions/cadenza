@@ -8,6 +8,8 @@ export interface HostColors {
   text: string;
   text2: string;
   muted: string;
+  /** The edge of a box to write in. */
+  edge: string;
   /** Quiet text on a tinted card. */
   mutedOnFill: string;
   accent: string;
@@ -29,6 +31,7 @@ export const COLORS: Record<"light" | "dark", HostColors> = {
     text: "#0C0C0E",
     text2: "#45454B",
     muted: "#6A6A72",
+    edge: "#808087",
     mutedOnFill: "#3A3A3F",
     accent: "#5B3DF5",
     good: "#1B6E3F",
@@ -45,6 +48,7 @@ export const COLORS: Record<"light" | "dark", HostColors> = {
     text: "#E9E9EE",
     text2: "#A6A6B0",
     muted: "#7E7E89",
+    edge: "#6E6E77",
     mutedOnFill: "#B3B3BC",
     accent: "#A594FF",
     good: "#59C48B",

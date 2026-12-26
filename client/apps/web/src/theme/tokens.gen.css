@@ -1035,6 +1035,7 @@
   --sheet3: color-mix(in srgb, var(--sheet) 88%, var(--ink));
   --line: color-mix(in srgb, var(--sheet) 86%, var(--ink));
   --lineStrong: color-mix(in srgb, var(--sheet) 70%, var(--ink));
+  --edge: color-mix(in srgb, var(--muted) 85%, var(--sheet));
   --pencilSoft: color-mix(in srgb, var(--pencil) 15%, var(--sheet));
   --goodSoft: color-mix(in srgb, var(--good) 15%, var(--sheet));
   --badSoft: color-mix(in srgb, var(--bad) 15%, var(--sheet));

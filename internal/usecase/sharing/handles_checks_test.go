@@ -66,6 +66,34 @@ func TestAHandleTakenAwayIsNotOfferedAgain(t *testing.T) {
 	typed("with another live")
 }
 
+// Handles from exports that aren't free count like typed ones: after ten in an
+// hour an import offers nothing new, free or not. The kept one still goes live.
+func TestAnImportTriesNoMoreHandlesThanTypingDoes(t *testing.T) {
+	f := setup(t)
+	mai := f.joins(t, "mai@x.vn", "")
+	must(t, f.Sharing.KeepImported(ctx, mai, "mai.free"))
+	for range 2 * sharingdomain.NotFreePerHour { // theirs already, so it counts for nothing
+		must(t, f.Sharing.KeepImported(ctx, mai, "mai.free"))
+	}
+	for i, taken := range []string{"bao", "chi", "admin", "bao", "chi", "bao", "chi", "bao", "chi", "bao"} {
+		if err := f.Sharing.KeepImported(ctx, mai, taken); err != nil {
+			t.Fatalf("import %d: %v", i+1, err)
+		}
+	}
+	kept := f.people(t, mai).Suggested
+	if !strings.HasPrefix(kept, "bao.") {
+		t.Fatalf("the tenth import keeps %q", kept)
+	}
+	for _, handle := range []string{"chi", "nobody.here", "admin"} {
+		wantKind(t, f.Sharing.KeepImported(ctx, mai, handle), kernel.KindRateLimited, "an 11th import, of "+handle)
+		if now := f.people(t, mai).Suggested; now != kept {
+			t.Errorf("an import of %s past the limit offers %q", handle, now)
+		}
+	}
+	wantKind(t, f.choose(mai, "bao"), kernel.KindRateLimited, "typing after ten imports")
+	must(t, f.choose(mai, kept))
+}
+
 // Somebody with a live handle is offered two free ones for a reserved word
 // too.
 func TestALiveHandleIsOfferedOthersForAReservedOne(t *testing.T) {

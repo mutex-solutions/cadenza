@@ -1,13 +1,19 @@
-import { Pressable, StyleSheet } from "react-native";
+import { useContext } from "react";
+import { Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { S } from "@cadenza/strings";
 import { useSpokenOnIOS } from "../../ui/spoken";
-import { Text } from "../../ui/Text";
+import { Text, TypeContext } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 
-/** "3 new · Show": artifacts that arrived wait behind it, so the rows you are reading stay where they are. */
-export function NewPill(props: { count: number; onPress: () => void }) {
+/**
+ * "3 new · Show": artifacts that arrived wait behind it, so the rows you are reading stay where they
+ * are. It stands beside the title; with text too large for both, at the bottom, `above` what covers the list there. */
+export function NewPill(props: { count: number; onPress: () => void; above?: number }) {
   const { colors } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  // The title, a count of three digits and the button, at the usual size.
+  const beside = 32 + 300 * fontScale * useContext(TypeContext).scale <= width;
   useSpokenOnIOS(props.count ? S.library.newArtifacts(props.count) : null);
   if (!props.count) return null;
   return (
@@ -17,7 +23,7 @@ export function NewPill(props: { count: number; onPress: () => void }) {
       accessibilityLabel={S.library.newShowLabel(props.count)}
       accessibilityLiveRegion="polite"
       onPress={props.onPress}
-      style={[styles.pill, { backgroundColor: colors.ink }]}
+      style={[styles.pill, beside ? styles.top : { bottom: 16 + (props.above ?? 0) }, { backgroundColor: colors.ink }]}
     >
       <Icon name="up" size={16} color={colors.onInk} />
       <Text style={[styles.text, { color: colors.onInk }]}>{S.library.newShow(props.count)}</Text>
@@ -26,10 +32,10 @@ export function NewPill(props: { count: number; onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  top: { top: 2 },
   pill: {
     position: "absolute",
-    alignSelf: "center",
-    top: 12,
+    right: 16,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,

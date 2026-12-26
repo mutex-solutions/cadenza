@@ -275,6 +275,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
       {view.query.trim() || showingRecent ? null : <AgentPublishNotices onHeight={setCovered} />}
       <NewPill
         count={showingRecent ? 0 : view.waiting}
+        above={covered}
         onPress={() => {
           const row = showNew();
           if (row) bring(row);

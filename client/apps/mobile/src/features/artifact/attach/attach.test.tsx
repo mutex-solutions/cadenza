@@ -266,8 +266,8 @@ describe("files with an answer", () => {
     await fireEvent.press(screen.getByTestId("answer-queue"));
     await waitFor(() => expect(unsent.read("src1", "a")).toMatchObject({ choice: "Red", queued: "1" }));
     expect(screen.getByText("Red · 1 file")).toBeTruthy();
-    // They are up: the phone keeps no copy for the queue.
-    expect(heldFiles.drop).toHaveBeenCalledTimes(1);
+    // The phone keeps its copy until the answer is sent: the server lets go of it after a day.
+    expect(heldFiles.drop).not.toHaveBeenCalled();
     await screen.unmount();
     await unsent.forget("src1");
 
@@ -278,6 +278,42 @@ describe("files with an answer", () => {
     expect((await screen.findAllByText(/This server can't take files with several answers at once/)).length).toBeGreaterThan(0);
     expect(unsent.read("src1", "a").queued).toBeFalsy();
   });
+});
+
+it("files that waited for days in the queue go up again from the phone's copy, also after a restart, before Send all", async () => {
+  const features = ["questions", "queued-files"];
+  await answering({}, features);
+  await attach("Take a photo or video", photo);
+  await screen.findByText("4 B · ready");
+  await fireEvent.press(screen.getByTestId("answer-queue"));
+  await waitFor(() => expect(unsent.read("src1", "a").queued).toBe("1"));
+  await screen.unmount();
+
+  const later = Date.now() + 3 * 24 * 3_600_000;
+  const clock = jest.spyOn(Date, "now").mockImplementation(() => later);
+  try {
+    const held = { ...photo, uri: "file:///held/shot.webp" };
+    jest.mocked(heldFiles.find).mockReturnValue(held);
+    const order: string[] = [];
+    upload.mockClear().mockImplementation(async (_, items) => {
+      order.push("up");
+      return items.map((i) => refOf(i.name));
+    });
+    const send = () => {
+      order.push("sent");
+      return { replies: [{}], open: 0 };
+    };
+    // Another start of the app: it knows the photo only by what it kept.
+    const s = await openArtifact(asking("a"), { "send-answers": send }, features);
+    expect(heldFiles.drop).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("question-send-all"));
+    await waitFor(() => expect(order).toEqual(["up", "sent"]));
+    expect(upload.mock.calls[0]![1]).toEqual([held]);
+    expect(s.sent("send-answers")).toMatchObject([{ body: { answers: [{ choice: "Red", files: [refOf("shot.webp")] }] } }]);
+    await waitFor(() => expect(heldFiles.drop).toHaveBeenCalledTimes(1));
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 describe("files with a comment", () => {
@@ -323,7 +359,7 @@ describe("files with a comment", () => {
     await attach("Files", a("plan.pdf"));
     await screen.findByText("4 B · ready");
     await fireEvent.press(screen.getByTestId("comment-queue"));
-    await waitFor(() => expect(onQueue).toHaveBeenCalledWith(target, "Here", undefined, [refOf("plan.pdf")]));
+    await waitFor(() => expect(onQueue).toHaveBeenCalledWith(target, "Here", undefined, [expect.objectContaining(refOf("plan.pdf"))]));
     expect(screen.queryByTestId("attached-file")).toBeNull();
   });
 
@@ -338,7 +374,7 @@ describe("files with a comment", () => {
     await fireEvent.press(screen.getByTestId("comment-queue"));
     await fireEvent.changeText(screen.getByTestId("comment-text"), "Second");
     await act(async () => answer());
-    expect(onQueue).toHaveBeenCalledWith(target, "Second", undefined, [refOf("plan.pdf")]);
+    expect(onQueue).toHaveBeenCalledWith(target, "Second", undefined, [expect.objectContaining(refOf("plan.pdf"))]);
   });
 
   it("can't be changed while its files are being kept", async () => {
@@ -351,6 +387,21 @@ describe("files with a comment", () => {
     expect(screen.getByTestId("change-comment-text").props.editable).toBe(false);
     await act(async () => answer());
     expect(screen.getByTestId("change-comment-text").props.editable).toBe(true);
+  });
+
+  it("stay with a comment as it was when the change is closed while it is still being kept", async () => {
+    keepComment(store, "p1", { text: "Here", files: [refOf("old.pdf")] });
+    const [comment] = commentsOf(store.read, "p1");
+    let answer: () => void = () => undefined;
+    const version = () => new Promise((r) => (answer = () => r({ features: ["queued-files"] })));
+    const sheet = <ChangeComment comment={comment!} postId="p1" store={store} onClose={jest.fn()} />;
+    const open = await renderInApp(sheet, { client: fakeClient({ version }) });
+    await fireEvent.changeText(screen.getByTestId("change-comment-text"), "There");
+    await fireEvent.press(screen.getByTestId("change-comment-keep"));
+    await open.unmount();
+    await act(async () => answer());
+    expect(commentsOf(store.read, "p1")).toEqual([comment]);
+    expect(heldFiles.drop).not.toHaveBeenCalled();
   });
 
   it("can be changed while it waits, and stay as they were when that is closed", async () => {
@@ -366,7 +417,7 @@ describe("files with a comment", () => {
     await attach("Files", a("new.pdf"));
     await waitFor(() => expect(screen.getAllByText("4 B · ready")).toHaveLength(2));
     await fireEvent.press(screen.getByTestId("change-comment-keep"));
-    await waitFor(() => expect(commentsOf(store.read, "p1")[0]!.files).toEqual([refOf("old.pdf"), refOf("new.pdf")]));
+    await waitFor(() => expect(commentsOf(store.read, "p1")[0]!.files).toMatchObject([refOf("old.pdf"), refOf("new.pdf")]));
   });
 });
 

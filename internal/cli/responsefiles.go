@@ -22,6 +22,14 @@ var instructionFiles = map[string]bool{
 	"gemini.md": true, ".cursorrules": true, ".mcp.json": true,
 }
 
+// takenAsInstructions reports whether agents take a file of that name as their
+// instructions. Windows drops dots and spaces at the end of a name, and what
+// follows a colon names a part of the same file.
+func takenAsInstructions(name string) bool {
+	name, _, _ = strings.Cut(name, ":")
+	return instructionFiles[strings.ToLower(strings.TrimRight(name, ". "))]
+}
+
 // uniqueName keeps two files with the same name in one folder apart, so a
 // later file never overwrites an earlier one the agent was told to read. A name
 // is on one line, and one that agents take as instructions gets "sent-" before
@@ -32,7 +40,7 @@ func uniqueName(name string, used map[string]bool) string {
 		base = "file"
 	}
 	base = media.NameOnOneLine(base)
-	if instructionFiles[strings.ToLower(base)] {
+	if takenAsInstructions(base) {
 		base = "sent-" + base
 	}
 	ext := filepath.Ext(base)
