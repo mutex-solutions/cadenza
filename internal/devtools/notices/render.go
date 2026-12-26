@@ -10,10 +10,11 @@ import (
 
 // Component is one thing that ships inside a program.
 type Component struct {
-	Ecosystem string // "go" or "npm"
+	Ecosystem string // "go" or "npm", and in the phone app "android", "ios" or "native"
 	Name      string
-	Version   string // "" when it follows the toolchain
+	Version   string // "" when it follows the toolchain, or nothing in the repository says it
 	License   string // an SPDX expression
+	Source    string // where its source is, when the name doesn't say it
 	Texts     []Text
 }
 
@@ -37,6 +38,8 @@ func (c Component) line() string {
 // the EPL ask to say.
 func (c Component) source() string {
 	switch {
+	case c.Source != "":
+		return c.Source
 	case c.Version == "":
 		return "https://go.dev/"
 	case c.Ecosystem == "go":
@@ -59,9 +62,26 @@ This file is generated: go run ./cmd/cadenza-check notices -update
 
 const rule = "\n================================================================================\n"
 
-// Render writes the file: every component with its licence and source, then
-// each licence text once with the components it belongs to.
-func Render(components []Component) ([]byte, error) {
+const phoneHeader = `Third-party software and fonts in the Cadenza phone app
+
+Cadenza is under the Apache License 2.0. The app for Android and iPhone also
+carries the components below under their own licences: packages in its code or
+linked into it ("npm"), libraries in the Android app ("android") and in the
+iPhone app ("ios"), libraries inside those ("native"), fonts and icons. The source
+code of each is at the address beside it.
+
+This file is generated: go run ./cmd/cadenza-check notices -update
+`
+
+// Render writes File, for the programs and the web app.
+func Render(components []Component) ([]byte, error) { return render(header, components) }
+
+// RenderPhone writes PhoneFile, for the phone app.
+func RenderPhone(components []Component) ([]byte, error) { return render(phoneHeader, components) }
+
+// render writes every component with its licence and source, then each licence
+// text once with the components it belongs to.
+func render(header string, components []Component) ([]byte, error) {
 	all := slices.Clone(components)
 	slices.SortFunc(all, func(a, b Component) int { return cmp.Compare(a.line(), b.line()) })
 	var out bytes.Buffer

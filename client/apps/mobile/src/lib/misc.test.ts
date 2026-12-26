@@ -126,6 +126,8 @@ describe("navigation", () => {
     const settings: Screen = { name: "settings" };
     const artifact: Screen = { name: "artifact", source: "home", id: "t_1" };
     expect(navReducer([library, settings], { type: "offer", screen: name })).toEqual([library, settings, name]);
+    const licences: Screen = { name: "licences" };
+    expect(navReducer([library, settings, licences], { type: "offer", screen: name })).toEqual([library, settings, licences, name]);
     for (const into of [artifact, { name: "add-source" } as Screen, { name: "canvas", source: "home" } as Screen]) {
       const s = [library, into];
       expect(navReducer(s, { type: "offer", screen: name })).toBe(s);

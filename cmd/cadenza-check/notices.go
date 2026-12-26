@@ -18,11 +18,11 @@ import (
 // shippedPrograms are the programs a release has, in archives and images.
 var shippedPrograms = []string{"./cmd/cadenza", "./cmd/cadenza-server", "./cmd/cadenza-web", "./cmd/cadenza-updates"}
 
-// runNotices checks that THIRD_PARTY_LICENSES is what the dependencies say,
-// or with -update writes it.
+// runNotices checks that THIRD_PARTY_LICENSES and the phone app's file are
+// what the dependencies say, or with -update writes them.
 func runNotices(args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("notices", flag.ContinueOnError)
-	update := fl.Bool("update", false, "write "+notices.File)
+	update := fl.Bool("update", false, "write "+notices.File+" and "+notices.PhoneFile)
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
@@ -34,24 +34,41 @@ func runNotices(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	want, err := notices.Render(append(goParts, npmParts...))
+	phoneParts, err := phoneComponents()
 	if err != nil {
 		return err
 	}
-	if *update {
-		if err := os.WriteFile(notices.File, want, 0o644); err != nil { //nolint:gosec // a public file of the repository
+	programs, err := notices.Render(append(goParts, npmParts...))
+	if err != nil {
+		return err
+	}
+	phone, err := notices.RenderPhone(phoneParts)
+	if err != nil {
+		return err
+	}
+	current := true
+	for _, f := range []struct {
+		name string
+		want []byte
+	}{{notices.File, programs}, {notices.PhoneFile, phone}} {
+		if *update {
+			if err := os.WriteFile(f.name, f.want, 0o644); err != nil { //nolint:gosec // a public file of the repository
+				return err
+			}
+		}
+		have, err := os.ReadFile(f.name)
+		if err != nil {
 			return err
 		}
+		if !bytes.Equal(have, f.want) {
+			current = false
+			fmt.Fprintf(out, "FAIL %s is not what the dependencies say: run `go run ./cmd/cadenza-check notices -update` and commit it\n", f.name)
+		}
 	}
-	have, err := os.ReadFile(notices.File)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(have, want) {
-		fmt.Fprintf(out, "FAIL %s is not what the dependencies say: run `go run ./cmd/cadenza-check notices -update` and commit it\n", notices.File)
+	if !current {
 		return errChecksFailed
 	}
-	fmt.Fprintf(out, "notices: %d Go modules and %d npm packages credited\n", len(goParts), len(npmParts))
+	fmt.Fprintf(out, "notices: %d Go modules and %d npm packages credited, and %d parts of the phone app\n", len(goParts), len(npmParts), len(phoneParts))
 	return nil
 }
 

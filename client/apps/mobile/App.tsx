@@ -24,6 +24,7 @@ import { useToast } from "./src/app/useToast";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { useNoteOutbox } from "./src/features/note/useNoteOutbox";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
+import { LicencesScreen } from "./src/features/settings/LicencesScreen";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { YourNameScreen } from "./src/features/names/YourNameScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
@@ -247,6 +248,8 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
   switch (top.name) {
     case "settings":
       return swipeBack(<SettingsScreen />);
+    case "licences":
+      return swipeBack(<LicencesScreen />);
     case "source-settings":
       return swipeBack(<SourceSettingsScreen sourceId={top.source} />);
     case "sources":

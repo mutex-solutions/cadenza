@@ -860,3 +860,10 @@ select.set-inline {
 .set-pane-body > .set-section:first-child > .set-note:first-child {
   margin-top: 0.75rem;
 }
+/* The licences as their authors laid them out, wrapped where the screen ends. */
+.set-licences {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text2);
+  font: 400 0.8125rem/1.25rem var(--ui);
+}

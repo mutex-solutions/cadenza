@@ -264,3 +264,16 @@ test("Settings shows a whole access request: who asks, for what and for which ar
   await row.getByRole("button", { name: "Don't allow" }).click();
   await expect(line).toHaveCount(0);
 });
+
+test("the bar of the licences keeps their name apart from Back", async ({ app, page }) => {
+  await app.settings("licences");
+  await expect(page.getByText("Third-party software and fonts in Cadenza")).toBeVisible();
+  await page.evaluate(() => scrollTo(0, 2000));
+  await expect(page.locator(".back-bar.solid")).toBeVisible();
+  const gap = await page.locator(".back-bar").evaluate((bar) => {
+    const range = document.createRange();
+    range.selectNodeContents(bar.querySelector(".back-mid")!);
+    return range.getBoundingClientRect().left - bar.querySelector(".back span")!.getBoundingClientRect().right;
+  });
+  expect(gap).toBeGreaterThanOrEqual(8);
+});
