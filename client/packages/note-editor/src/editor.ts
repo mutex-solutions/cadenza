@@ -1,5 +1,5 @@
 // The note editor: CodeMirror 6 with live Markdown, behind the interface in types.ts.
-import { S } from "@cadenza/strings";
+import { noteEditor } from "@cadenza/strings/noteEditor";
 import { history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type ViewUpdate, keymap } from "@codemirror/view";
@@ -91,7 +91,7 @@ class Editor implements NoteEditor {
       EditorView.perLineTextDirection.of(true),
       linesPutIn,
       EditorView.contentAttributes.of({
-        "aria-label": S.noteEditor.label,
+        "aria-label": noteEditor.label,
         spellcheck: "true",
         autocorrect: "on",
         autocapitalize: "sentences",
@@ -177,7 +177,7 @@ class Editor implements NoteEditor {
     this.view.dispatch(this.view.state.replaceSelection(text), { userEvent: "input", scrollIntoView: true });
   }
 
-  insertPicture(name: string, description = S.noteEditor.picture): void {
+  insertPicture(name: string, description = noteEditor.picture): void {
     this.view.dispatch(pictureBlock(this.view.state, name, description));
   }
 

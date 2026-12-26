@@ -1,6 +1,6 @@
 // Edits that put a whole thing at the caret: a checklist item, a table, a picture, a tick. Each is one change,
 // so undo takes it back in one step.
-import { S } from "@cadenza/strings";
+import { noteEditor } from "@cadenza/strings/noteEditor";
 import { type EditorState, type TransactionSpec } from "@codemirror/state";
 import { noteConfig } from "./config.ts";
 import { fences, lineInfo } from "./fences.ts";
@@ -79,8 +79,8 @@ export function taskOn(state: EditorState, n: number): { at: number; checked: bo
 export function tick(state: EditorState, n: number): TransactionSpec | null {
   const task = taskOn(state, n);
   if (!task || state.readOnly) return null;
-  const item = task.text || S.noteEditor.item;
-  state.facet(noteConfig).announce(task.checked ? S.noteEditor.notDone(item) : S.noteEditor.done(item));
+  const item = task.text || noteEditor.item;
+  state.facet(noteConfig).announce(task.checked ? noteEditor.notDone(item) : noteEditor.done(item));
   return { changes: { from: task.at, to: task.at + 1, insert: task.checked ? " " : "x" }, userEvent: "input.tick" };
 }
 

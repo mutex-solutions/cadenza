@@ -74,7 +74,7 @@ describe(".cadenza files", () => {
     });
     renderWith(<AddMenu />, services);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     // Over the whole window, not inside the library's header that opened it.
     expect(dialog.closest(".cz-scrim")?.parentElement).toBe(document.body);
@@ -110,7 +110,7 @@ describe(".cadenza files", () => {
     });
     renderWith(<AddMenu />, made.services);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     fireEvent.change(dialog.querySelector("input[type=file]") as HTMLInputElement, {
       target: { files: [new File(["PK"], "notes.cadenza")] },
@@ -139,7 +139,7 @@ describe(".cadenza files", () => {
     });
     renderWith(<AddMenu />, services);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Open a .cadenza file/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     fireEvent.change(dialog.querySelector("input[type=file]")!, { target: { files: [new File(["PK"], "notes.cadenza")] } });
     press(await within(dialog).findByRole("button", { name: "Open it" }));

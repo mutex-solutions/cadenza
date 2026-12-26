@@ -48,6 +48,8 @@ pnpm --filter @cadenza/note-editor e2e     # browser tests, desktop and phone si
 - A web build must use `editorChunkGroups()`: left to itself the bundler puts
   CodeMirror in one file over the budget, or splits it into files that import
   each other in a loop.
+- Words come from `@cadenza/strings/noteEditor`, never from `S`: the phone page would hold every screen's words and
+  be stale after each change to one. `words.test.ts` checks it.
 - The phone page has no network and may load nothing: every byte is in the one
   file, and pictures come only as addresses the app hands in.
 - The phone page's count of changes never starts again, also not when another

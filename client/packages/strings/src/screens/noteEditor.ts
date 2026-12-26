@@ -1,4 +1,7 @@
+import { UNTITLED_CANVAS } from "../untitledCanvas.ts";
+
 export const noteEditor = {
+  untitled: UNTITLED_CANVAS,
   label: "Canvas text",
   start: "Start writing",
   item: "Checklist item",

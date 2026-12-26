@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { focusables, trapTab, useOpeningClick } from "@cadenza/ui-web";
+import "./iconButton.css";
 import "./ui.css";
 
 /**

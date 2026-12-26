@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { S } from "./index.ts";
+import { noteEditor } from "./screens/noteEditor.ts";
 
 type Tree = { [k: string]: string | ((...a: never[]) => string) | Tree };
 
@@ -14,7 +15,7 @@ function leaves(t: Tree, path = ""): [string, string][] {
 
 describe("strings", () => {
   it("are sentence case and never empty", () => {
-    for (const [key, text] of leaves(S as unknown as Tree)) {
+    for (const [key, text] of leaves({ ...S, noteEditor } as unknown as Tree)) {
       expect(text.trim(), key).not.toBe("");
       expect(text[0], key).toBe(text[0]!.toUpperCase());
     }

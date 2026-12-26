@@ -1,3 +1,5 @@
+import { UNTITLED_CANVAS } from "../untitledCanvas.ts";
+
 export const library = {
   title: "Library",
   loading: "Loading your library…",
@@ -35,7 +37,7 @@ export const library = {
   nothingNeedsYou: "Nothing needs you.",
   sessionFilter: "Show only this session",
   yours: "Yours",
-  untitledCanvas: "Untitled canvas",
+  untitledCanvas: UNTITLED_CANVAS,
   onlyYou: "Only you",
   recent: "Recently viewed",
   recentChip: "Recent",
