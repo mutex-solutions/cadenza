@@ -19,6 +19,7 @@ func publicPageTests() map[string]func(*testing.T, Store) {
 		"PageReaders":             testPageReaders,
 		"PageReaderAnswers":       testPageReaderAnswers,
 		"PageReaderToldAgain":     testPageReaderToldAgain,
+		"PageInviteCountsOnce":    testPageInviteCountsOnce,
 		"PagesArePaged":           testPagesArePaged,
 		"InviteForOneAddress":     testInviteForOneAddress,
 	}

@@ -48,8 +48,12 @@ func (r *repo) updatePageReader(ctx context.Context, rc *sharingdomain.Recipient
 }
 
 func (r *repo) CountToldSince(ctx context.Context, from kernel.OwnerID, since time.Time) (int, error) {
-	n, err := r.q.CountToldSince(ctx, db.CountToldSinceParams{FromID: string(from), Since: ms(since)})
-	return int(n), wrap(err, "count who was told about pages")
+	people, err := r.q.CountToldSince(ctx, db.CountToldSinceParams{FromID: string(from), Since: ms(since)})
+	if err != nil {
+		return 0, wrap(err, "count who was told about pages")
+	}
+	invites, err := r.q.CountPageInvitesSince(ctx, db.CountPageInvitesSinceParams{SenderID: string(from), Since: ms(since)})
+	return int(people + invites), wrap(err, "count invites to pages")
 }
 
 func (r *repo) pagesFrom(ctx context.Context, person, sender kernel.OwnerID) ([]sharing.Received, error) {

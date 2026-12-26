@@ -289,11 +289,12 @@ SELECT COUNT(*) FROM share_invites
 WHERE copy_id = sqlc.arg(copy_id) AND email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
 
 -- name: SavePageReader :exec
+-- Told again, created_at stays: only the first time counts (CountToldSince).
 INSERT INTO shared_pages (copy_id, person_id, from_id, state, prev_state, created_at, updated_at)
 VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(from_id), sqlc.arg(state), sqlc.arg(prev_state), sqlc.arg(created_at),
   sqlc.arg(updated_at))
 ON CONFLICT (copy_id, person_id) DO UPDATE SET from_id = excluded.from_id, state = excluded.state, prev_state = excluded.prev_state,
-  created_at = excluded.created_at, updated_at = excluded.updated_at;
+  updated_at = excluded.updated_at;
 
 -- name: GetPageReader :one
 SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
@@ -303,7 +304,13 @@ UPDATE shared_pages SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_stat
 WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
 
 -- name: CountToldSince :one
-SELECT COUNT(*) FROM shared_pages WHERE from_id = sqlc.arg(from_id) AND created_at >= sqlc.arg(since);
+-- Without the pages an invite brought: CountPageInvitesSince has those.
+SELECT COUNT(*) FROM shared_pages p WHERE p.from_id = sqlc.arg(from_id) AND p.created_at >= sqlc.arg(since)
+  AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = p.copy_id AND i.claimed_at = p.created_at);
+
+-- name: CountPageInvitesSince :one
+SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
+WHERE i.sender_id = sqlc.arg(sender_id) AND i.created_at >= sqlc.arg(since) AND c.audience = 'public';
 
 -- name: ListPageReaders :many
 SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_id;

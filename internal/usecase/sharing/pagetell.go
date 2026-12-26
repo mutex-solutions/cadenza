@@ -121,36 +121,54 @@ func (s *Service) tell(ctx context.Context, r Repo, rec *recorder, c *Copy, to t
 	if p.Owner == c.Owner {
 		return "", d, kernel.Invalid("that's you").WithFix("copy the link instead")
 	}
+	invited := false
+	if to.email != "" {
+		if invited, err = r.OpenShareInviteTo(ctx, c.ID, to.email, now); err != nil {
+			return "", d, err
+		}
+	}
 	if p.Owner == "" {
-		if open, err := r.OpenShareInviteTo(ctx, c.ID, to.email, now); err != nil || open {
-			return sharingdomain.CopyInvited, d, err
+		if invited {
+			return sharingdomain.CopyInvited, d, nil
+		}
+		if err := checkHour(ctx, r, c.Owner, now); err != nil {
+			return "", d, err
 		}
 		if d.invite, err = s.invite(ctx, r, c, to); err != nil || d.invite == nil {
 			return sharingdomain.CopySent, d, err
 		}
 		return sharingdomain.CopyInvited, d, nil
 	}
-	had, err := r.GetPageReader(ctx, c.ID, p.Owner)
-	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+	// Only the first time counts and can be refused: a limit that also held
+	// for telling again would say who removed the page or blocked its owner.
+	if _, err := r.GetPageReader(ctx, c.ID, p.Owner); kernel.Is(err, kernel.KindNotFound) {
+		err = checkHour(ctx, r, c.Owner, now)
+		if err != nil {
+			return "", d, err
+		}
+	} else if err != nil {
 		return "", d, err
-	}
-	if err == nil && !had.TellAgain() {
-		return sharingdomain.CopySent, d, nil
-	}
-	n, err := sentThisHour(ctx, r, c.Owner, now)
-	if err != nil {
-		return "", d, err
-	}
-	if n >= sharingdomain.SendsPerHour {
-		return "", d, kernel.Forbidden("you sent to %d people in the last hour, the most allowed", sharingdomain.SendsPerHour).
-			WithFix("wait an hour and tell them again")
 	}
 	shown, err := s.showPage(ctx, r, rec, c, p, now)
-	if err != nil || !shown {
+	// An invite that waits at their address has the link already.
+	if err != nil || !shown || invited {
 		return sharingdomain.CopySent, d, err
 	}
 	d.notice, err = s.notice(ctx, r, c, to)
 	return sharingdomain.CopySent, d, err
+}
+
+// checkHour refuses to tell one more person when owner's hour is used up.
+func checkHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) error {
+	n, err := sentThisHour(ctx, r, owner, now)
+	if err != nil {
+		return err
+	}
+	if n >= sharingdomain.SendsPerHour {
+		return kernel.Forbidden("you sent to %d people in the last hour, the most allowed", sharingdomain.SendsPerHour).
+			WithFix("wait an hour and tell them again")
+	}
+	return nil
 }
 
 // showPage puts c into p's Shared with you as p's consent says, unless it is
@@ -160,7 +178,7 @@ func (s *Service) showPage(ctx context.Context, r Repo, rec *recorder, c *Copy, 
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return false, err
 	}
-	if err == nil && !had.TellAgain() {
+	if had != nil && !had.TellAgain() {
 		return false, nil
 	}
 	contact, blocked, err := standing(ctx, r, p.Owner, c.Owner)
@@ -168,6 +186,9 @@ func (s *Service) showPage(ctx context.Context, r Repo, rec *recorder, c *Copy, 
 		return false, err
 	}
 	d := sharingdomain.Deliver(p, contact, blocked)
+	if had != nil && d == sharingdomain.Drop {
+		return false, nil // it stays hidden, and the row keeps what Undo brings back
+	}
 	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)
 	rc.Page = true
 	if err := r.SavePageReader(ctx, c.Owner, rc); err != nil {

@@ -150,12 +150,14 @@ type CopyRepo interface {
 	GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
 	UpdateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
 	// SavePageReader records that from told rc.Person about the public page
-	// rc.CopyID, in place of an earlier time.
+	// rc.CopyID. Told again, the time of the first stays.
 	SavePageReader(ctx context.Context, from kernel.OwnerID, rc *sharingdomain.Recipient) error
 	// GetPageReader is where a public page stands for somebody who was told
 	// about it; UpdateRecipient stores it too (Recipient.Page).
 	GetPageReader(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
-	// CountToldSince counts whom an owner told about public pages here since a time.
+	// CountToldSince counts whom an owner told about public pages here since a
+	// time: people for the first time, and invites, which a claim counts no
+	// second time.
 	CountToldSince(ctx context.Context, from kernel.OwnerID, since time.Time) (int, error)
 	// ListRecipients lists everyone here a copy reached, or who was told about a page.
 	ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error)

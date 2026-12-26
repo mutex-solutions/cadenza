@@ -64,17 +64,18 @@ func testPageReaderAnswers(t *testing.T, s Store) {
 }
 
 // testPageReaderToldAgain: somebody told again has one row still, with the
-// new answer and time, until the page is unpublished.
+// new answer and the time of the first, until the page is unpublished.
 func testPageReaderToldAgain(t *testing.T, s Store) {
 	st := s.Sharing()
 	addPage(t, s, "c_page", sharingdomain.ShareDeclined, t0)
 	again := &sharingdomain.Recipient{CopyID: "c_page", Person: owner, State: sharingdomain.ShareAccepted, CreatedAt: at, UpdatedAt: at, Page: true}
 	must(t, st.SavePageReader(ctx, teller, again))
 	readers, err := st.ListRecipients(ctx, "c_page")
+	again.CreatedAt = t0
 	if err != nil || len(readers) != 1 || readers[0] != *again {
 		t.Errorf("the page's readers: %+v %v", readers, err)
 	}
-	for since, want := range map[time.Time]int{at.Add(-time.Second): 1, at.Add(time.Second): 0} {
+	for since, want := range map[time.Time]int{t0: 1, at: 0} {
 		if n, err := st.CountToldSince(ctx, teller, since); err != nil || n != want {
 			t.Errorf("told since %v: %d %v, want %d", since, n, err, want)
 		}
@@ -90,6 +91,35 @@ func testPageReaderToldAgain(t *testing.T, s Store) {
 	if reached, err = st.ListReached(ctx, teller); err != nil || len(reached) != 0 {
 		t.Errorf("reached by a page that is gone: %+v %v", reached, err)
 	}
+}
+
+// testPageInviteCountsOnce: an invite to a page counts from when it went out,
+// and what its claim brings doesn't count again. An invite to a copy counts
+// with the copies, not here.
+func testPageInviteCountsOnce(t *testing.T, s Store) {
+	st := s.Sharing()
+	addPage(t, s, "c_page", sharingdomain.ShareRequest, t0)
+	must(t, st.CreateCopy(ctx, &sharing.Copy{ID: "c_copy", Owner: teller, Slug: "slug-copy", Audience: sharingdomain.AudiencePerson,
+		CreatedAt: t0, UpdatedAt: t0}))
+	var invites []*sharingdomain.Invite
+	for _, id := range []string{"c_page", "c_copy"} {
+		inv, _ := sharingdomain.NewInvite(teller, "new@acme.dev", id, t0.Add(time.Second))
+		must(t, st.CreateShareInvite(ctx, inv))
+		invites = append(invites, inv)
+	}
+	count := func(since time.Time, want int, when string) {
+		t.Helper()
+		if n, err := st.CountToldSince(ctx, teller, since); err != nil || n != want {
+			t.Errorf("%s: %d %v, want %d", when, n, err, want)
+		}
+	}
+	count(t0, 2, "one told, one invited")
+	invites[0].ClaimedAt = &at
+	must(t, st.UpdateShareInvite(ctx, invites[0]))
+	must(t, st.SavePageReader(ctx, teller, &sharingdomain.Recipient{CopyID: "c_page", Person: "o_new", State: sharingdomain.ShareRequest,
+		CreatedAt: at, UpdatedAt: at, Page: true}))
+	count(t0, 2, "claimed")
+	count(at, 0, "since the claim")
 }
 
 // testPagesArePaged: pages told in the same moment are neither skipped nor

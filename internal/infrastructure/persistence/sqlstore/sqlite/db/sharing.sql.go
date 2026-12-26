@@ -112,6 +112,23 @@ func (q *Queries) CountAgentLinksSince(ctx context.Context, arg CountAgentLinksS
 	return count, err
 }
 
+const countPageInvitesSince = `-- name: CountPageInvitesSince :one
+SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
+WHERE i.sender_id = ?1 AND i.created_at >= ?2 AND c.audience = 'public'
+`
+
+type CountPageInvitesSinceParams struct {
+	SenderID string
+	Since    int64
+}
+
+func (q *Queries) CountPageInvitesSince(ctx context.Context, arg CountPageInvitesSinceParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPageInvitesSince, arg.SenderID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countPersonCopiesSince = `-- name: CountPersonCopiesSince :one
 SELECT COUNT(*) FROM copies WHERE owner_id = ?1 AND audience = 'person' AND created_at >= ?2
 `
@@ -145,7 +162,8 @@ func (q *Queries) CountShareInvitesSince(ctx context.Context, arg CountShareInvi
 }
 
 const countToldSince = `-- name: CountToldSince :one
-SELECT COUNT(*) FROM shared_pages WHERE from_id = ?1 AND created_at >= ?2
+SELECT COUNT(*) FROM shared_pages p WHERE p.from_id = ?1 AND p.created_at >= ?2
+  AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = p.copy_id AND i.claimed_at = p.created_at)
 `
 
 type CountToldSinceParams struct {
@@ -153,6 +171,7 @@ type CountToldSinceParams struct {
 	Since  int64
 }
 
+// Without the pages an invite brought: CountPageInvitesSince has those.
 func (q *Queries) CountToldSince(ctx context.Context, arg CountToldSinceParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countToldSince, arg.FromID, arg.Since)
 	var count int64
@@ -1876,7 +1895,7 @@ INSERT INTO shared_pages (copy_id, person_id, from_id, state, prev_state, create
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7)
 ON CONFLICT (copy_id, person_id) DO UPDATE SET from_id = excluded.from_id, state = excluded.state, prev_state = excluded.prev_state,
-  created_at = excluded.created_at, updated_at = excluded.updated_at
+  updated_at = excluded.updated_at
 `
 
 type SavePageReaderParams struct {
@@ -1889,6 +1908,7 @@ type SavePageReaderParams struct {
 	UpdatedAt int64
 }
 
+// Told again, created_at stays: only the first time counts (CountToldSince).
 func (q *Queries) SavePageReader(ctx context.Context, arg SavePageReaderParams) error {
 	_, err := q.db.ExecContext(ctx, savePageReader,
 		arg.CopyID,
