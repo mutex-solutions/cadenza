@@ -20,7 +20,9 @@ Expo account or EAS is involved.
   so does a candidate of a minor's first release (0.4.0-rc.1), whose native side may still change. They get no updates;
   test an update on a release build.
 - **Version shown.** Settings → About names both: `0.3.4, on 0.3.3 (1000037)` is release 0.3.4 on the store build of
-  0.3.3. The notice that a server needs a newer app compares with the first.
+  0.3.3. The notice that a server needs a newer app compares with the first. Under it are the commit the running code was
+  built from (`app.config.js` reads it from the checkout, `extra.commit`) and the id of the update, the one `ota.yml` prints
+  and takes to roll back. A tap copies all of it for a bug report.
 - **Signing.** The app embeds `client/apps/mobile/certs/updates-certificate.pem` and rejects any manifest or
   directive that is not signed by its key (`codeSigningMetadata` keyid `main`, alg `rsa-v1_5-sha256`). The private
   key is the `EXPO_UPDATES_PRIVATE_KEY` secret; only the publisher has it. The service stores and sends the
