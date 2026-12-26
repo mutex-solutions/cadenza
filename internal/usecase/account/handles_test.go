@@ -142,6 +142,21 @@ func TestOnlyAnAdminOfNowChangesAnotherAccount(t *testing.T) {
 	}
 }
 
+// The admin log keeps that a handle was taken away, but not which once the
+// account is gone.
+func TestADeletedAccountsTakenHandleLeavesTheAdminLog(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	bao, _ := e.Person(t, "bao")
+	must(t, e.Accounts.RemoveHandle(ctx, owner, bao, "bao"))
+	must(t, e.Accounts.DeleteSelf(ctx, bao, "bao@example.com"))
+	log, err := e.Accounts.AdminLog(ctx)
+	must(t, err)
+	if s := fmt.Sprintf("%+v", log.Items); strings.Count(s, "handle-remove") != 1 || strings.Contains(s, "@bao ") || strings.Contains(s, "@bao}") {
+		t.Fatalf("admin log %s", s)
+	}
+}
+
 // Nobody gets a deleted account's handle for 90 days.
 func TestADeletedAccountsHandleIsHeld(t *testing.T) {
 	e := testkit.New(t)

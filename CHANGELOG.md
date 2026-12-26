@@ -21,6 +21,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
 - Everybody gets an @name, made from the company account, the email or the profile name. Sharing no longer fails for a missing one. Nobody else sees it before its owner sends, accepts or allows something, or takes it.
 - After a change of an @name or a deleted account, the old @name is kept from others for 90 days. People who know you see "was @…" for that time, and a new holder of the name is marked for a year. An @name can change once in 30 days.
+- Somebody you blocked goes on seeing your old @name when you change it after the block. When an account is deleted, those who sent to its @name read "Deleted account" in their list.
+- Sending to a person on another server: your list takes over their new @name with the next update, and they no longer get a second copy under it.
+- A request to accept something waits while its sender has no @name, instead of coming from nobody.
 - An @name that is taken, kept, reserved or looks like one of those gets one answer, "@mai is not free here", with two free ones. Ten such tries, or ten sends to @names nobody has, and you wait up to an hour. Emails still go.
 - Web: reloading the library keeps your search. It is in the address now.
 - A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.

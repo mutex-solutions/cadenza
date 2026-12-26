@@ -45,8 +45,9 @@ func (s *Service) names(ctx context.Context, p *sharingdomain.Profile) (Names, e
 
 // FindPeople is who the people field offers for q: those the owner knows
 // first, then, where the server says so, everyone with a live handle. It
-// never shows an email, and finds nobody by one. Suspended people and those
-// the owner blocked are left out.
+// never shows an email, and finds nobody by one. Suspended people, those the
+// owner blocked and those who blocked the owner and changed their handle
+// since are left out.
 func (s *Service) FindPeople(ctx context.Context, owner kernel.OwnerID, q string) (PeopleFound, error) {
 	out := PeopleFound{People: []FoundPerson{}}
 	words := searchtext.Words(searchtext.Plain(q))
@@ -64,6 +65,9 @@ func (s *Service) FindPeople(ctx context.Context, owner kernel.OwnerID, q string
 	skip := map[kernel.OwnerID]bool{owner: true}
 	for _, p := range blocked {
 		skip[p.Owner] = true
+	}
+	for p := range v.away {
+		skip[p] = true
 	}
 	known, err := s.d.Store.KnownPeople(ctx, owner)
 	if err != nil {
@@ -150,12 +154,14 @@ func (s *Service) IncomingHandle(ctx context.Context, k *sharingdomain.HostKey) 
 }
 
 // viewer is what somebody may learn of the people they see: which look like
-// their contacts, and which handles the people they know had before.
+// their contacts, and which handles the people they know had before. Of those
+// in away, who blocked them, they know the handle from then and no newer one.
 type viewer struct {
 	server   string
 	now      time.Time
 	contacts []sharingdomain.Profile
 	old      []sharingdomain.OldHandle
+	away     map[kernel.OwnerID]string
 }
 
 func (s *Service) viewer(ctx context.Context, owner kernel.OwnerID) (*viewer, error) {
@@ -164,15 +170,24 @@ func (s *Service) viewer(ctx context.Context, owner kernel.OwnerID) (*viewer, er
 		return nil, err
 	}
 	old, err := s.d.Store.KnownOldHandles(ctx, owner)
-	return &viewer{server: s.server(), now: s.d.Clock.Now(), contacts: contacts, old: old}, err
+	if err != nil {
+		return nil, err
+	}
+	away, err := s.d.Store.MovedAway(ctx, owner)
+	old = slices.DeleteFunc(old, func(o sharingdomain.OldHandle) bool { _, moved := away[o.Owner]; return moved })
+	return &viewer{server: s.server(), now: s.d.Clock.Now(), contacts: contacts, old: old, away: away}, err
 }
 
 // person is a profile as the viewer sees it, with the handle a person they
 // know had until lately. When somebody they know had this one before, it says
 // so: this is another person.
 func (v *viewer) person(p sharingdomain.Profile) Person {
+	old, moved := v.away[p.Owner]
+	if moved {
+		p.Handle = old
+	}
 	out := personView(p, v.server, v.contacts)
-	if p.Handle == "" {
+	if p.Handle == "" || moved {
 		return out
 	}
 	for i := range v.old {

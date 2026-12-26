@@ -83,6 +83,14 @@ func (s *Sent) Updated(v int, title string, now time.Time) {
 	s.Version, s.Title, s.UpdatedAt = v, title, now
 }
 
+// Renamed records the @handle a source says the person has now, of a copy
+// that was sent by handle.
+func (s *Sent) Renamed(to string) {
+	if h, err := HandleOf(to); err == nil && !ByEmail(s.To) {
+		s.To = "@" + h
+	}
+}
+
 // Remove records that the copy was removed or taken back.
 func (s *Sent) Remove(now time.Time) {
 	if s.RemovedAt == nil {

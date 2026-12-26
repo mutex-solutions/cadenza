@@ -85,10 +85,7 @@ func (s *Service) KeepImported(ctx context.Context, owner kernel.OwnerID, typed 
 // handles, so of two changes at once neither is lost.
 func (s *Service) changeProfile(ctx context.Context, owner kernel.OwnerID, change func(r Repo, p *sharingdomain.Profile) error) error {
 	return s.tx(ctx, func(r Repo, _ *recorder) error {
-		if err := r.LockHandles(ctx); err != nil {
-			return err
-		}
-		p, err := r.GetProfile(ctx, owner)
+		p, err := lockedProfile(ctx, r, owner)
 		if err != nil {
 			return err
 		}
@@ -99,36 +96,49 @@ func (s *Service) changeProfile(ctx context.Context, owner kernel.OwnerID, chang
 	})
 }
 
+// lockedProfile is owner's profile under the lock of all handles. An account
+// deleted meanwhile has none: saving one would hold a handle for nobody.
+func lockedProfile(ctx context.Context, r Repo, owner kernel.OwnerID) (sharingdomain.Profile, error) {
+	if err := r.LockHandles(ctx); err != nil {
+		return sharingdomain.Profile{}, err
+	}
+	there, err := r.HasAccount(ctx, owner)
+	if err != nil {
+		return sharingdomain.Profile{}, err
+	}
+	if !there {
+		return sharingdomain.Profile{}, kernel.NotFound("this account was deleted")
+	}
+	return r.GetProfile(ctx, owner)
+}
+
 // goLive makes sure owner is seen by handle when something of theirs reaches
 // a person: as is what their app showed them, or "" from an app that shows
 // nothing, for which the kept one goes live. Nothing reaches anybody under
-// another handle than the one shown.
-func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as string) error {
+// another handle than the one shown: whoever names the owner takes the profile
+// returned, as a handle read again may be another. It takes the lock of all
+// handles, so it comes after every other change of its transaction.
+func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as string) (p sharingdomain.Profile, err error) {
 	if !s.publicMode() {
-		return nil
+		return r.GetProfile(ctx, owner)
 	}
 	handle := ""
 	if as != "" {
-		var err error
 		if handle, err = sharingdomain.HandleOf(as); err != nil {
-			return err
+			return p, err
 		}
 	}
-	p, err := r.GetProfile(ctx, owner)
-	if err != nil {
-		return err
+	if p, err = r.GetProfile(ctx, owner); err != nil {
+		return p, err
 	}
 	if p.Handle == "" { // once more, under the lock
-		if err := r.LockHandles(ctx); err != nil {
-			return err
-		}
-		if p, err = r.GetProfile(ctx, owner); err != nil {
-			return err
+		if p, err = lockedProfile(ctx, r, owner); err != nil {
+			return p, err
 		}
 	}
 	switch {
 	case p.Handle != "":
-		return stillLive(&p, handle)
+		return p, stillLive(&p, handle)
 	case handle == "":
 		err = s.keptGoesLive(ctx, r, &p)
 	case handle == p.Taken:
@@ -137,9 +147,9 @@ func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as s
 		err = s.claimHandle(ctx, r, &p, handle)
 	}
 	if err != nil {
-		return err
+		return p, err
 	}
-	return r.SaveProfile(ctx, p)
+	return p, r.SaveProfile(ctx, p)
 }
 
 // keptGoesLive makes the kept handle live, or another when there is none or

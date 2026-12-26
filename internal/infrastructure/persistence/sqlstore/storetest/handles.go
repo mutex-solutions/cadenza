@@ -23,6 +23,7 @@ func handleTests() map[string]func(*testing.T, Store) {
 		"KnownPeople":        testKnownPeople,
 		"TakeHandle":         testTakeHandle,
 		"HeldAfterDeletion":  testHeldAfterDeletion,
+		"MovedAway":          testMovedAway,
 		"HandleMadeOnceRace": testHandleMadeOnceRace,
 		"HandleClaimRace":    testHandleClaimRace,
 	}
@@ -157,6 +158,37 @@ func testKnownPeople(t *testing.T, s Store) {
 	}
 }
 
+// Who blocked ana and got another handle since, with the one she knew; not who
+// changed it before the block, or only blocked her.
+func testMovedAway(t *testing.T, s Store) {
+	st := s.Sharing()
+	for who, changedAt := range map[string]time.Duration{"bao": time.Hour, "chi": -time.Hour, "dung": 0, "eve": time.Hour} {
+		p := handled(kernel.OwnerID(who), who+".now")
+		if changedAt != 0 {
+			p.ChangedAt = at.Add(changedAt)
+			must(t, st.AddOldHandle(ctx, sharingdomain.NewOldHandle(p.Owner, who+".old", sharingdomain.HandleChanged, p.ChangedAt)))
+		}
+		must(t, st.SaveProfile(ctx, p))
+		if who != "eve" {
+			must(t, st.AddBlock(ctx, p.Owner, "ana", at))
+		}
+	}
+	must(t, st.AddOldHandle(ctx, sharingdomain.NewOldHandle("bao", "bao.later", sharingdomain.HandleTaken, at.Add(2*time.Hour))))
+	away, err := st.MovedAway(ctx, "ana")
+	must(t, err)
+	if len(away) != 1 || away["bao"] != "bao.old" {
+		t.Fatalf("moved away from ana: %v", away)
+	}
+	must(t, st.PurgeOldHandles(ctx, at.Add(3*sharingdomain.UsedBeforeFor)))
+	must(t, st.DropOldHandle(ctx, "bao", "bao.old"))
+	if away, err = st.MovedAway(ctx, "ana"); err != nil || len(away) != 1 {
+		t.Fatalf("once the old handle is forgotten: %v, %v", away, err)
+	}
+	if away, err = st.MovedAway(ctx, "chi"); err != nil || len(away) != 0 {
+		t.Fatalf("from chi: %v, %v", away, err)
+	}
+}
+
 func testTakeHandle(t *testing.T, s Store) {
 	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: "bao", Email: "bao@example.com", Role: account.RoleMember, CreatedAt: at}))
 	must(t, s.Sharing().SaveProfile(ctx, handled("bao", "bao")))
@@ -247,16 +279,21 @@ func handleService(s Store, a sharing.Accounts) *sharing.Service {
 // many accounts with the same address before the @ have one each.
 func testHandleMadeOnceRace(t *testing.T, s Store) {
 	for _, same := range []bool{true, false} {
+		ids := make([]kernel.OwnerID, raceCalls)
+		for i := range ids {
+			if ids[i] = "o_same"; !same {
+				ids[i] = kernel.OwnerID(fmt.Sprintf("o_many_%d", i))
+			}
+			if !same || i == 0 {
+				must(t, s.Account().CreateAccount(ctx, &account.Account{ID: ids[i], Email: string(ids[i]) + "@example.com", Role: account.RoleMember, CreatedAt: at}))
+			}
+		}
 		all := &sync.WaitGroup{}
 		all.Add(raceCalls)
 		svc := handleService(s, joining{all: all})
 		got, errs := make([]string, raceCalls), make([]error, raceCalls)
 		parallel(func(i int) {
-			who := kernel.OwnerID("o_same")
-			if !same {
-				who = kernel.OwnerID(fmt.Sprintf("o_many_%d", i))
-			}
-			p, err := svc.People(ctx, who)
+			p, err := svc.People(ctx, ids[i])
 			got[i], errs[i] = p.Suggested, err
 		})
 		for i, err := range errs {
@@ -276,7 +313,9 @@ func testHandleMadeOnceRace(t *testing.T, s Store) {
 func testHandleClaimRace(t *testing.T, s Store) {
 	svc := handleService(s, publicMode{})
 	for i := range raceCalls {
-		must(t, s.Sharing().SaveProfile(ctx, handled(kernel.OwnerID(fmt.Sprintf("o_%d", i)), "")))
+		who := fmt.Sprintf("o_%d", i)
+		must(t, s.Account().CreateAccount(ctx, &account.Account{ID: kernel.OwnerID(who), Email: who + "@example.com", Role: account.RoleMember, CreatedAt: at}))
+		must(t, s.Sharing().SaveProfile(ctx, handled(kernel.OwnerID(who), "")))
 	}
 	errs := make([]error, raceCalls)
 	parallel(func(i int) {

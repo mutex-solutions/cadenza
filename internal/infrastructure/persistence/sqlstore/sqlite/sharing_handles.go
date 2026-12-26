@@ -62,6 +62,23 @@ func (r *repo) KnownOldHandles(ctx context.Context, viewer kernel.OwnerID) ([]sh
 	return out, wrap(err, "list old handles")
 }
 
+// MovedAway are who blocked viewer and got another handle since, with the
+// one viewer knew.
+func (r *repo) MovedAway(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]string, error) {
+	rows, err := r.q.MovedAway(ctx, string(viewer))
+	out := make(map[kernel.OwnerID]string, len(rows))
+	for _, x := range rows {
+		out[kernel.OwnerID(x.OwnerID)] = x.Handle
+	}
+	return out, wrap(err, "list who moved away")
+}
+
+// HasAccount reports whether owner's account is still there.
+func (r *repo) HasAccount(ctx context.Context, owner kernel.OwnerID) (bool, error) {
+	n, err := r.q.CountAccount(ctx, string(owner))
+	return n > 0, wrap(err, "look for the account")
+}
+
 // OldHandles are the handles owner had, the last first.
 func (r *repo) OldHandles(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.OldHandle, error) {
 	rows, err := r.q.ListOldHandles(ctx, string(owner))

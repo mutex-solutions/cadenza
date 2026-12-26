@@ -804,6 +804,7 @@ export interface IncomingCopyOutput {
   id: string;
   link: string;
   state: string;
+  to?: string;
 }
 
 export interface Invite {

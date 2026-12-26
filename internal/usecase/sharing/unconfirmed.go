@@ -42,6 +42,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 			return out, err
 		}
 		sent.RemoteID, sent.Link = out.ID, out.Link
+		sent.Renamed(out.To)
 		return out, s.keepSent(ctx, sent, h.Name, ownWork)
 	}
 	fresh, err := s.begin(ctx, h, sent, ownWork)
@@ -78,6 +79,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 		}
 		return out, err
 	}
+	sent.Renamed(out.To)
 	sent.RemoteID, sent.Link, sent.TakenDown = out.ID, out.Link, out.State == sharingdomain.CopyTakenDown
 	return out, s.finish(ctx, sent, h.Name, ownWork)
 }

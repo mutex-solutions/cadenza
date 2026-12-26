@@ -278,8 +278,8 @@ type delivered struct {
 }
 
 // deliver stores a copy for a person (an account here, or an invite) and
-// applies their consent. A sender with no live handle gets one: as (goLive). A blocked sender's copy is stored but never shown,
-// so the sender can't tell.
+// applies their consent. A sender with no live handle gets one: as (goLive).
+// A blocked sender's copy is stored but never shown, so the sender can't tell.
 func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (delivered, error) {
 	now := s.d.Clock.Now()
 	if err := r.LockOwner(ctx, c.Owner); err != nil {
@@ -303,14 +303,24 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	if err := r.CreateCopy(ctx, c); err != nil {
 		return delivered{}, err
 	}
-	if err := s.goLive(ctx, r, c.Owner, as); err != nil {
+	token := ""
+	if p.Owner == "" {
+		token, err = s.invite(ctx, r, c, to)
+	} else {
+		err = s.reach(ctx, r, rec, c, p, now)
+	}
+	if err != nil {
 		return delivered{}, err
 	}
-	if p.Owner == "" {
-		m, err := s.invite(ctx, r, c, to)
-		return delivered{mail: m}, err
+	from, err := s.goLive(ctx, r, c.Owner, as)
+	if err != nil {
+		return delivered{}, err
 	}
-	return delivered{person: p.Owner}, s.reach(ctx, r, rec, c, p, now)
+	d := delivered{person: p.Owner}
+	if token != "" {
+		d.mail = s.inviteMail(from, to.email, token)
+	}
+	return d, nil
 }
 
 // reach delivers c to p as p's consent says. The caller holds the sender's

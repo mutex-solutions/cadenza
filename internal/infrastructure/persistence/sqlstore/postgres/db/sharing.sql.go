@@ -120,6 +120,17 @@ func (q *Queries) ClearPublishNotice(ctx context.Context, ownerID string) error 
 	return err
 }
 
+const countAccount = `-- name: CountAccount :one
+SELECT COUNT(*) FROM accounts WHERE id = $1
+`
+
+func (q *Queries) CountAccount(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAccount, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countAgentLinksSince = `-- name: CountAgentLinksSince :one
 SELECT COUNT(*) FROM sent_copies
 WHERE owner_id = $1 AND audience = 'public' AND sent_by <> '' AND machine_id = $2
@@ -566,8 +577,8 @@ func (q *Queries) FinishPublishRequest(ctx context.Context, arg FinishPublishReq
 
 const finishSent = `-- name: FinishSent :execrows
 UPDATE sent_copies SET remote_id = $1, link = $2, title = $3, version = $4,
-  sync = $5, sent_by = $6, taken_down = $7, updated_at = $8
-WHERE owner_id = $9 AND id = $10 AND removed_at IS NULL
+  to_person = $5, sync = $6, sent_by = $7, taken_down = $8, updated_at = $9
+WHERE owner_id = $10 AND id = $11 AND removed_at IS NULL
 `
 
 type FinishSentParams struct {
@@ -575,6 +586,7 @@ type FinishSentParams struct {
 	Link      string
 	Title     string
 	Version   int64
+	ToPerson  string
 	Sync      string
 	SentBy    string
 	TakenDown int64
@@ -591,6 +603,7 @@ func (q *Queries) FinishSent(ctx context.Context, arg FinishSentParams) (int64, 
 		arg.Link,
 		arg.Title,
 		arg.Version,
+		arg.ToPerson,
 		arg.Sync,
 		arg.SentBy,
 		arg.TakenDown,
@@ -1696,6 +1709,44 @@ func (q *Queries) LiveHandles(ctx context.Context) ([]ShareProfile, error) {
 	return items, nil
 }
 
+const movedAway = `-- name: MovedAway :many
+SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
+  ORDER BY o.ended_at, o.id LIMIT 1), '') AS TEXT) AS handle
+FROM share_blocks b JOIN share_profiles p ON p.owner_id = b.owner_id
+WHERE b.person_id = $1 AND (p.changed_at >= b.created_at
+  OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
+`
+
+type MovedAwayRow struct {
+	OwnerID string
+	Handle  string
+}
+
+// Who blocked viewer and got another handle since, with the first one they
+// gave up after that: the one viewer knew.
+func (q *Queries) MovedAway(ctx context.Context, viewer string) ([]MovedAwayRow, error) {
+	rows, err := q.db.QueryContext(ctx, movedAway, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MovedAwayRow{}
+	for rows.Next() {
+		var i MovedAwayRow
+		if err := rows.Scan(&i.OwnerID, &i.Handle); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const oldHandlesByHash = `-- name: OldHandlesByHash :many
 SELECT id, key_hash, owner_id, handle, why, ended_at, held_until FROM share_old_handles WHERE key_hash = $1 ORDER BY ended_at DESC, id
 `
@@ -2256,20 +2307,21 @@ func (q *Queries) UpdateRecipient(ctx context.Context, arg UpdateRecipientParams
 
 const updateSent = `-- name: UpdateSent :execrows
 UPDATE sent_copies SET title = $1, version = $2, recipient_id = $3,
-  updated_at = $4
-WHERE owner_id = $5 AND id = $6 AND removed_at IS NULL
+  to_person = CASE WHEN host_id = '' THEN to_person ELSE CAST($4 AS TEXT) END, updated_at = $5
+WHERE owner_id = $6 AND id = $7 AND removed_at IS NULL
 `
 
 type UpdateSentParams struct {
 	Title       string
 	Version     int64
 	RecipientID string
+	ToPerson    string
 	UpdatedAt   int64
 	OwnerID     string
 	ID          string
 }
 
-// Version-related columns only: an update in flight must not overwrite a
+// Version-related columns, and of a copy on a source the handle it names now: an update in flight must not overwrite a
 // sync setting changed meanwhile (SetSentSync owns sync). 0 rows means the
 // copy was removed meanwhile, which is final.
 func (q *Queries) UpdateSent(ctx context.Context, arg UpdateSentParams) (int64, error) {
@@ -2277,6 +2329,7 @@ func (q *Queries) UpdateSent(ctx context.Context, arg UpdateSentParams) (int64, 
 		arg.Title,
 		arg.Version,
 		arg.RecipientID,
+		arg.ToPerson,
 		arg.UpdatedAt,
 		arg.OwnerID,
 		arg.ID,

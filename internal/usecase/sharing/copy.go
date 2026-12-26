@@ -80,6 +80,7 @@ func (c *Copy) Replace(content CopyContent, origin CopyOrigin, now time.Time) er
 	if !same {
 		c.UpdatedAt = now
 	}
+	origin.ByHandle = c.Origin.ByHandle
 	c.Content, c.Origin = content, origin
 	return nil
 }

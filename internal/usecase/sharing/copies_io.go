@@ -1,6 +1,9 @@
 package sharing
 
-import "github.com/mutex-solutions/cadenza/internal/usecase/library"
+import (
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
 
 // SentCopy is a copy the owner sent, as the apps show it.
 type SentCopy struct {
@@ -77,6 +80,9 @@ type CopyOrigin struct {
 	ArtifactID string `json:"artifact_id"`
 	Version    int    `json:"version"`
 	At         int64  `json:"at"`
+	// ByHandle is this server's note that another server sent the copy to a
+	// person's handle, not to their email. It is stored, never sent.
+	ByHandle bool `json:"by_handle,omitempty"`
 }
 
 // IncomingCopy is a copy another server sends with a host key.
@@ -92,9 +98,16 @@ type IncomingCopy struct {
 	As string `json:"as,omitempty"`
 }
 
+// byHandle reports whether the copy is for a person named by their handle.
+func (in IncomingCopy) byHandle() bool {
+	return in.Audience == sharingdomain.AudiencePerson && !sharingdomain.ByEmail(in.To)
+}
+
 // IncomingCopyOutput is the host's answer: the copy's id, link and state.
 type IncomingCopyOutput struct {
 	ID    string `json:"id"`
 	Link  string `json:"link"`
 	State string `json:"state"`
+	// To is the @handle the person has now, of a copy sent by handle.
+	To string `json:"to,omitempty"`
 }

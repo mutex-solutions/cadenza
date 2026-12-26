@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -72,6 +73,43 @@ func SendDuringAccountDeletion(t *testing.T, s Store, remove func(context.Contex
 	}
 	if w.recorded(t, w.pic) {
 		t.Error("the account's file is still on record")
+	}
+}
+
+// ReceiveDuringAccountDeletion is the same for a copy another server sends
+// with the account's key, whose sender's kept handle goes live with it: both
+// take the lock of all handles after the files.
+func ReceiveDuringAccountDeletion(t *testing.T, s Store, remove func(context.Context, account.Deletion) error, wait func()) {
+	w := &sentWorld{fileWorld: newFileWorld(s)}
+	w.member(t)
+	pic := w.stored(t, "sent")
+	kept := sharingdomain.Profile{Owner: owner, Kept: "sender", WhoCanSend: sharingdomain.SendersApprove}
+	must(t, s.Sharing().SaveProfile(ctx, kept))
+	must(t, s.Sharing().SaveProfile(ctx, sharingdomain.Profile{Owner: peer, Handle: "peer", WhoCanSend: sharingdomain.SendersApprove}))
+	limited, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	deleted := make(chan error, 1)
+	held := &heldFiles{Store: s.Sharing(), then: func() {
+		go func() { deleted <- remove(limited, deletion) }()
+		wait()
+	}}
+	_, err := w.sharing(held).Receive(limited, &sharingdomain.HostKey{ID: "hk_1", Owner: owner}, sharing.IncomingCopy{
+		Audience: sharingdomain.AudiencePerson, To: "@peer", As: "sender",
+		Content: sharing.CopyContent{Title: "Plan", Kind: "post", Version: 1, Post: library.PostView{Attachments: []library.AttachmentView{{File: &pic}}}}})
+	if held.then != nil {
+		t.Fatalf("the copy never held the file: %v", err)
+	}
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("the copy: %v", err)
+	}
+	if err := <-deleted; err != nil {
+		t.Errorf("the deletion: %v", err)
+	}
+	// It went live before the deletion read it, so it is held.
+	old, err := s.Sharing().OldHandlesLike(ctx, "sender")
+	must(t, err)
+	if len(old) != 1 || old[0].Handle != "" {
+		t.Errorf("held after the deletion: %+v", old)
 	}
 }
 
