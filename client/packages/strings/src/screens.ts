@@ -1,11 +1,11 @@
 // One file per screen, so that the web app loads the words of a screen with that screen: a bundler that sees
 // S.<screen> takes that file only. Never pass S around whole: that would put every word back into the first load.
+// The note editor's words are not here: it takes them from @cadenza/strings/noteEditor, and S would bring all the others.
 export { app } from "./screens/app.ts";
 export { account } from "./screens/account.ts";
 export { signin } from "./screens/signin.ts";
 export { library } from "./screens/library.ts";
 export { canvas } from "./screens/canvas.ts";
-export { noteEditor } from "./screens/noteEditor.ts";
 export { privacyPolicy } from "./screens/privacyPolicy.ts";
 export { onboarding } from "./screens/onboarding.ts";
 export { sources } from "./screens/sources.ts";

@@ -1,10 +1,10 @@
 // Find and replace, loaded the first time it is asked for.
-import { S } from "@cadenza/strings";
+import { noteEditor } from "@cadenza/strings/noteEditor";
 import { closeSearchPanel, findNext, findPrevious, openSearchPanel, search } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 
-const W = S.noteEditor;
+const W = noteEditor;
 
 export const find: Extension = [
   search({ top: true }),
