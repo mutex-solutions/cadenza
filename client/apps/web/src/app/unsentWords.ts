@@ -30,7 +30,16 @@ const times = (source: string) => forgotten.get(source) ?? 0;
  * The sign-in a source's words are written under: random ids, new each time they are forgotten, which all tabs see. What
  * is kept carries it (unsentStore.ts), so a tab that writes as another one forgets leaves nothing for the next person.
  */
-const signInOf = (source: string) => [read(MARK), read(MARK + encodeURIComponent(source))].join("/");
+function signInOf(source: string): string {
+  try {
+    return [MARK, MARK + encodeURIComponent(source)].map((k) => localStorage.getItem(k)).join("/");
+  } catch {
+    return UNKNOWN;
+  }
+}
+
+/** The marks can't be read: not the same as none, which is a sign-in of its own, and nothing is kept or read for it. */
+export const UNKNOWN = "?";
 
 /** The sign-in, first in the JSON of what is kept. In a list, so that a tab of an older version doesn't take it for an answer's words. */
 const BY = /^\{"by":\["([^"]*)"\],?/;
@@ -45,7 +54,7 @@ export function readOwn(source: string, name: string): string | null {
   const text = read(name);
   const by = text && BY.exec(text);
   if (!by) return text;
-  return by[1] === signInOf(source) ? text.replace(BY, "{") : null;
+  return by[1] !== UNKNOWN && by[1] === signInOf(source) ? text.replace(BY, "{") : null;
 }
 
 /** A mark that changes when a source's words are forgotten: words that belong to an earlier one are not kept any more. */
