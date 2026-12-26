@@ -49,7 +49,7 @@ async function show(people: object = PEOPLE) {
 describe("PeopleSection", () => {
   it("changes who can send to you and unblocks", async () => {
     const s = await show();
-    expect(await screen.findByText("To send an artifact to someone, open it and choose Share → Send to a person.")).toBeTruthy();
+    expect(await screen.findByText("To send an artifact to someone, open it and choose Share → Send a copy.")).toBeTruthy();
     await fireEvent.press(await screen.findByRole("radio", { name: /^Nobody/ }));
     expect(s.call).toHaveBeenCalledWith("people-set", { body: { who_can_send: "nobody" } });
     await fireEvent.press(screen.getByRole("button", { name: "Unblock Alex Le" }));

@@ -1,7 +1,7 @@
 /**
  * Share: where should the link live? One card per place, each named with its address: the private link on this
  * source, a public link on each connected source (the link itself once it exists), and the sources you could
- * connect. It starts on the place used last on this phone. Then Send to a person.
+ * connect. It starts on the place used last on this phone. Then Send a copy.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";

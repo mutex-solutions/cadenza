@@ -1,4 +1,4 @@
-/** Share → Send to a person: one or several, by @handle or email, then the copies people have. Via shows only with a choice. */
+/** Share → Send a copy: one or several, by @handle or email, then the copies people have. Via shows only with a choice. */
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   limitLine,
@@ -58,7 +58,7 @@ export function SendSection({
   return (
     <section className="share-sec" aria-labelledby="share-send">
       <h3 id="share-send" className="share-lbl">
-        Send to a person
+        Send a copy
       </h3>
       <form className="cz-dest" onSubmit={(e) => void submit(e)}>
         <div className="cz-send-row">
@@ -81,7 +81,7 @@ export function SendSection({
         </p>
         {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} />}
         <span className="sr-only" role="status">
-          {!busy && !result.failed && result.sent}
+          {!busy && result.sent}
         </span>
         {/* A new one for each press, so the same refusal comes into view again. It goes once something else is typed. */}
         <ErrorText key={result.press} error={!busy && (!typed || typed === result.typed) && result.failed} />

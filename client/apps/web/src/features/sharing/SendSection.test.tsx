@@ -38,14 +38,15 @@ describe("SendSection", () => {
       );
       type("@bao");
       press("Send");
-      expect((await screen.findByRole("alert")).textContent).toBe("Not sent to @bao: still in the field.");
+      expect((await screen.findByRole("alert")).textContent).toBe("Not sent to @bao.");
       expect(screen.getByRole("listitem").textContent).toContain("Nobody is called @bao.");
-      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      const errors = () => scroll.mock.contexts.filter((e) => (e as Element).matches(".error"));
+      await waitFor(() => expect(errors()).toHaveLength(1));
       type("@chi");
       expect(screen.queryByRole("alert")).toBeNull();
       type("");
       press("Send");
-      await waitFor(() => expect(scroll.mock.calls.length).toBeGreaterThanOrEqual(3));
+      await waitFor(() => expect(errors()).toHaveLength(2));
     } finally {
       scroll.mockRestore();
     }
@@ -60,7 +61,8 @@ describe("SendSection", () => {
     type("mai@example.com, @bao, ");
     type("@chi");
     press("Send to 3");
-    expect((await screen.findByRole("alert")).textContent).toBe("Sent to 2 people. Not sent to @bao: still in the field.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Not sent to @bao.");
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain("Sent to 2 people");
     expect(done).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     press("Send");
@@ -80,7 +82,7 @@ describe("SendSection", () => {
     press("Send to 2");
     type("chi");
     answer();
-    expect((await screen.findByRole("alert")).textContent).toBe("Sent to @mai. Not sent to @bao: still in the field.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Not sent to @bao.");
     type("chin");
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -91,7 +93,7 @@ describe("SendSection", () => {
     type("@mai");
     expect(screen.queryByText(/can go out this hour/)).toBeNull();
     type("@mai, @bao,");
-    expect(screen.getByText("Only 1 of these can go out this hour. The rest stay in the field.")).toBeTruthy();
+    expect(screen.getByText("Only 1 can go out this hour. The rest stay here.")).toBeTruthy();
   });
 
   it("goes on when Share is closed, and then says who didn't get it", async () => {
@@ -112,7 +114,7 @@ describe("SendSection", () => {
     const { services, f } = makeServices(route);
     const done = vi.fn();
     renderWith(<SendSection id="t_1" here={here} data={{ hosts: [], copies: [] }} onDone={done} />, services);
-    expect(screen.getByRole("heading", { name: "Send to a person" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Send a copy" })).toBeTruthy();
     expect(screen.queryByLabelText("Via")).toBeNull();
     fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: " @bao " } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));

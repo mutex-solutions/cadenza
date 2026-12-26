@@ -58,7 +58,7 @@ describe("SendToPerson", () => {
     await fireEvent.changeText(screen.getByTestId("share-to"), "mai@");
     await fireEvent.press(screen.getByTestId("share-send"));
     expect(s.client.call).not.toHaveBeenCalled();
-    expect(screen.getByText(/Enter an @handle/)).toBeTruthy();
+    expect(screen.getByText("Not an @handle or email.")).toBeTruthy();
   });
 
   it("forgets the server's refusal once the address changes", async () => {
@@ -79,10 +79,8 @@ describe("SendToPerson", () => {
     await fireEvent.changeText(screen.getByTestId("share-to"), "chi@example.com");
     expect(screen.getByRole("button", { name: "Send to 3" })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("share-send"));
-    await waitFor(() =>
-      expect(screen.getByTestId("share-error")).toHaveTextContent("Sent to @mai. Not sent to 2 people: still in the field."),
-    );
-    expect(s.shell.toast).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("share-error")).toHaveTextContent("Not sent to 2 people."));
+    expect(s.shell.toast).toHaveBeenCalledWith("Sent to @mai");
     expect(s.onDone).toHaveBeenCalledTimes(1);
     expect(screen.getAllByTestId("person")).toHaveLength(2);
     await fireEvent(screen.getByTestId("share-to"), "submitEditing");
@@ -106,7 +104,7 @@ describe("SendToPerson", () => {
     await fireEvent.press(screen.getByTestId("share-send"));
     await fireEvent.changeText(screen.getByTestId("share-to"), "chi");
     open();
-    await waitFor(() => expect(screen.getByTestId("share-error")).toHaveTextContent("Sent to @mai. Not sent to @bao: still in the field."));
+    await waitFor(() => expect(screen.getByTestId("share-error")).toHaveTextContent("Not sent to @bao."));
     await fireEvent.changeText(screen.getByTestId("share-to"), "chin");
     expect(screen.queryByTestId("share-error")).toBeNull();
   });
@@ -115,7 +113,7 @@ describe("SendToPerson", () => {
     const s = setup([], [], false, HERE, { copies: 1, invites: 20 });
     await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai, @bao");
-    expect(screen.getByText("Only 1 of these can go out this hour. The rest stay in the field.")).toBeTruthy();
+    expect(screen.getByText("Only 1 can go out this hour. The rest stay here.")).toBeTruthy();
   });
 
   it("goes on when Share is closed, and then says who didn't get it", async () => {
@@ -181,7 +179,7 @@ describe("SendToPerson", () => {
     await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByTestId("share-to"), "@nobody");
     await fireEvent.press(screen.getByTestId("share-send"));
-    expect(await screen.findByTestId("share-error")).toHaveTextContent("Not sent to @nobody: still in the field.");
+    expect(await screen.findByTestId("share-error")).toHaveTextContent("Not sent to @nobody.");
     expect(screen.getByText("No one with that handle.")).toBeTruthy();
     expect(s.shell.toast).not.toHaveBeenCalled();
   });

@@ -1,4 +1,4 @@
-// Share → Send to a person takes several people: typed, pasted, sent with one press, and nobody twice.
+// Share → Send a copy takes several people: typed, pasted, sent with one press, and nobody twice.
 import type { Page } from "@playwright/test";
 import { makeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest as test, type Cadenza } from "../src/fixtures.ts";
@@ -30,7 +30,7 @@ test("a pasted column and a typed handle go out with the keyboard alone; what is
   await to.focus();
   await paste(page, "first@else.example\nMai Tran <mai@acme.dev>\nFIRST@else.example\nnot-an@address\n");
   await expect(boxes).toHaveCount(3);
-  await expect(boxes.nth(2)).toContainText("Enter an @handle or an email address");
+  await expect(boxes.nth(2)).toContainText("Not an @handle or email.");
   await page.keyboard.type("alex,second@else.example");
   await expect(dialog.getByRole("button", { name: "Send to 4" })).toBeEnabled();
   await page.keyboard.press("Enter");
@@ -58,7 +58,7 @@ test("a send whose answer was lost is sent again to nobody twice", async ({ app,
   });
   await to.fill("@alex, @mai, late@else.example,");
   await dialog.getByRole("button", { name: "Send to 3" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Sent to @alex. Not sent to 2 people: still in the field.");
+  await expect(dialog.getByRole("alert")).toHaveText("Not sent to 2 people.");
   await expect(boxes.first()).toContainText("Press Send again: nobody gets it twice.");
   await dialog.getByRole("button", { name: "Send to 2" }).click();
   await expect(boxes).toHaveCount(0);
@@ -75,7 +75,7 @@ for (const colorScheme of ["light", "dark"] as const)
     });
     const { dialog, to } = await share(app, page, cadenza, `Boxes ${colorScheme}`);
     await to.fill("@alex, someone@else.example, not-an@address,");
-    await expect(dialog.getByText("Only 1 of these can go out this hour. The rest stay in the field.")).toBeVisible();
+    await expect(dialog.getByText("Only 1 can go out this hour. The rest stay here.")).toBeVisible();
     expect(await axeProblems(page)).toEqual([]);
   });
 
@@ -91,6 +91,9 @@ test("at 390 px with text at 200 %, long addresses break and nothing runs off th
       .map((x) => x.outerHTML.slice(0, 80));
   });
   expect(wide).toEqual([]);
+  const field = (await dialog.locator(".people-box").boundingBox())!;
+  const send = (await dialog.getByRole("button", { name: "Send to 2" }).boundingBox())!;
+  expect([send.x, send.width].map(Math.round)).toEqual([field.x, field.width].map(Math.round));
   for (const button of await dialog.getByRole("button", { name: /^Remove / }).all()) {
     const box = await button.boundingBox();
     expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(24);
@@ -124,12 +127,41 @@ test("at 1440 px Send keeps its height beside several rows", async ({ app, page,
   expect((await send.boundingBox())!.height).toBeLessThanOrEqual(before + 1);
 });
 
-test("after a long pasted list the place to type in is in view", async ({ app, page, cadenza }) => {
-  const { dialog, to, boxes } = await share(app, page, cadenza, "Long list");
-  await to.focus();
-  await paste(page, Array.from({ length: 40 }, (_, i) => `somebody${i}@else.example`).join("\n"));
-  await expect(boxes).toHaveCount(40);
-  const field = (await dialog.locator(".people-box").boundingBox())!;
-  const input = (await to.boundingBox())!;
-  expect(input.y + input.height).toBeLessThanOrEqual(field.y + field.height + 1);
-});
+for (const width of [390, 1280])
+  test(`at ${width} px Send stays in its place under or beside the field, and the field keeps its width`, async ({
+    app,
+    page,
+    cadenza,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { dialog, to, boxes } = await share(app, page, cadenza, `Steady ${width}`);
+    const send = dialog.getByRole("button", { name: "Send to 13" });
+    // The dialog slides in; it is measured where it comes to rest.
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    // Both at once, and nothing that depends on how far the dialog is scrolled.
+    const place = () =>
+      dialog.locator(".cz-send-row").evaluate((row) => {
+        const [field, button] = [".people-box", ".btn"].map((q) => row.querySelector(q)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+        return [field.x, field.width, button.x, button.width, button.bottom - field.bottom].map(Math.round);
+      });
+    const empty = await place();
+    await to.fill("@alex,");
+    await expect(boxes).toHaveCount(1);
+    expect(await place()).toEqual(empty);
+    await to.fill(Array.from({ length: 12 }, (_, i) => `p${i}@else.example,`).join(" "));
+    await expect(send).toBeVisible();
+    expect(await place()).toEqual(empty);
+  });
+
+for (const width of [390, 1280])
+  test(`at ${width} px a long pasted list cuts no box, and the place to type and Send are in view`, async ({ app, page, cadenza }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { dialog, to, boxes } = await share(app, page, cadenza, `Long list ${width}`);
+    await to.focus();
+    await paste(page, Array.from({ length: 40 }, (_, i) => `somebody${i}@else.example`).join("\n"));
+    await expect(boxes).toHaveCount(40);
+    await expect(to).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("button", { name: "Send to 40" })).toBeInViewport({ ratio: 1 });
+    // The field doesn't scroll by itself, so nothing in it is cut or painted over its ring.
+    expect(await dialog.locator(".people-box").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  });

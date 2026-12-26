@@ -1,4 +1,4 @@
-/** Share → Send to a person: one or several, by @handle or email, then the copies people have. Via shows only with a choice. */
+/** Share → Send a copy: one or several, by @handle or email, then the copies people have. Via shows only with a choice. */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 import {
@@ -58,25 +58,23 @@ export function SendToPerson(props: {
     if (!done) return;
     props.onDone();
     setFailed({ line: copiesNotSentLine(done), typed: people.getState().typed });
-    if (!done.failed.length) toast(copiesSentLine(done));
-    else if (!open.current) toast(copiesNotSentLine(done, true));
+    if (done.failed.length && !open.current) toast(copiesNotSentLine(done, true));
+    else if (done.sent.length) toast(copiesSentLine(done));
   }
   return (
     <>
-      <SectionLabel inSheet>Send to a person</SectionLabel>
+      <SectionLabel inSheet>Send a copy</SectionLabel>
       <View style={[styles.card, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
-        <View style={styles.row}>
-          <PeopleField people={people} label="Email or @handle" onSubmit={() => void send()} />
-          <Button
-            title={sendLabel(people.count())}
-            kind="primary"
-            size="small"
-            busy={busy}
-            disabled={!typed && !people.count()}
-            onPress={() => void send()}
-            testID="share-send"
-          />
-        </View>
+        <PeopleField people={people} label="Email or @handle" onSubmit={() => void send()} />
+        <Button
+          title={sendLabel(people.count())}
+          kind="primary"
+          size="small"
+          busy={busy}
+          disabled={!typed && !people.count()}
+          onPress={() => void send()}
+          testID="share-send"
+        />
         {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
         <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
         {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
@@ -100,6 +98,5 @@ export function SendToPerson(props: {
 
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8 },
   small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
 });

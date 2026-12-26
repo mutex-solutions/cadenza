@@ -17,14 +17,13 @@ export function PeopleField({
   input: RefObject<HTMLInputElement | null>;
 }) {
   const state = useSyncExternalStore(people.subscribe, people.getState);
-  // A long list makes the field scroll: what was added last and the input stay in view.
-  const box = useRef<HTMLDivElement>(null);
+  // A long list pushes the input down the dialog: it stays in view.
   const shown = useRef(0);
   const n = state.boxes.length;
   useLayoutEffect(() => {
-    if (n > shown.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+    if (n > shown.current) input.current?.scrollIntoView?.({ block: "nearest" });
     shown.current = n;
-  }, [n]);
+  }, [n, input]);
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
     // In the empty field Enter is the form's, but not one still held down from adding somebody.
@@ -46,7 +45,7 @@ export function PeopleField({
   const full = fullLine(state);
   return (
     <div className="people">
-      <div ref={box} className="people-box">
+      <div className="people-box">
         {state.boxes.length > 0 && (
           <ul aria-label="People added">
             {state.boxes.map((b) => (

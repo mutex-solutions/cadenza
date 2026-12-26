@@ -89,17 +89,16 @@ it("doesn't send while Enter is still held down from adding somebody", () => {
   expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(true);
 });
 
-it("scrolls to the end of the boxes when some are added, not when one is removed", () => {
-  const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(500);
+it("brings the input into view when people are added, not when one is removed", () => {
+  const scroll = vi.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
   try {
     const { field, type } = show();
-    const box = field.closest(".people-box")!;
     type("mai, bao,");
-    expect(box.scrollTop).toBe(500);
-    box.scrollTop = 0;
+    expect(scroll.mock.contexts).toEqual([field]);
     fireEvent.click(screen.getByRole("button", { name: "Remove mai" }));
-    expect(box.scrollTop).toBe(0);
+    expect(scroll).toHaveBeenCalledTimes(1);
   } finally {
-    height.mockRestore();
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   }
 });

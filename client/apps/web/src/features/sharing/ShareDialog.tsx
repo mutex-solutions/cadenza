@@ -1,7 +1,7 @@
 /**
  * Share: where should the link live? One card per place, each named with its address: the private link on this
  * source, a public link on each connected source (the link itself once it exists), and the sources you could
- * connect. It starts on the place used last on this browser. Then Send to a person.
+ * connect. It starts on the place used last on this browser. Then Send a copy.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shareRows, watchShareCopies, type ShareCopies, type ShareCopiesWatch, type ShareRow, type ShareSource } from "@cadenza/app-state";
