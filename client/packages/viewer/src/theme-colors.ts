@@ -83,16 +83,29 @@ function behind(el: HTMLElement, view: Window): string {
 
 const apart = (a: string, b: string) => Math.hypot(...[0, 1, 2].map((i) => (read(a)[i] ?? 0) - (read(b)[i] ?? 0)));
 
-/** The theme's accents that differ enough to tell apart, then the same ones nearer the text color. */
-function huesOf(accents: string[], strong: (color: string) => string, ink: string): string[] {
-  const out: string[] = [];
-  for (const near of [40, 24, 0])
-    for (const part of [1, 0.6])
-      for (const accent of accents) {
-        const hue = strong(mix(accent, part, ink));
-        if (out.length < 8 && !out.includes(hue) && out.every((o) => apart(o, hue) >= near)) out.push(hue);
-      }
+/**
+ * The theme's accents and its gray, each the one least like those before it, so the first few are told apart at a glance;
+ * then the same nearer the text color, once only look-alikes are left.
+ */
+function huesOf(accents: string[], gray: string, strong: (color: string) => string, ink: string): string[] {
+  const out = accents.slice(0, 1).map(strong);
+  let left = [...accents.map(strong), gray];
+  let mixed = false;
+  while (out.length < 8) {
+    const far = (hue: string) => Math.min(...out.map((o) => apart(o, hue)));
+    const next = left.reduce((a, b) => (far(b) > far(a) ? b : a));
+    if (!mixed && far(next) < 30) {
+      mixed = true;
+      left = [...left, ...accents.map((a) => strong(mix(a, 0.6, ink)))];
+    } else out.push(next);
+  }
   return out;
+}
+
+/** How much larger than usual the reader's text is, 1 or more: the apps set it on the root, the phone at 17 px. */
+export function textScale(el: HTMLElement): number {
+  const px = parseFloat(el.ownerDocument.defaultView?.getComputedStyle(el.ownerDocument.documentElement).fontSize ?? "");
+  return Math.max(1, (px || 0) / 17);
 }
 
 /** Reads the colors around `el`. The viewer's own light ones stand in for what the page does not say. */
@@ -130,13 +143,14 @@ export function themeColors(el: HTMLElement): ThemeColors {
     while (part > 0.02 && contrast(ink, mix(c, part, bg)) < TEXT) part -= 0.02;
     return mix(c, part, bg);
   };
+  const muted = strong(named.muted);
   return {
     ...named,
     bg,
-    muted: strong(named.muted),
+    muted,
     surface: tint(named.surface, 1),
     dark: luminance(ink) > luminance(bg),
-    hues: huesOf(accents, strong, ink),
+    hues: huesOf(accents, muted, strong, ink),
     tint,
   };
 }
@@ -146,5 +160,5 @@ export const textOn = (color: string) => (contrast(color, "#111111") >= contrast
 
 /** Series of a chart, and the two ends of a scale. The faint line color can't be told from the page. */
 export function seriesColors(c: ThemeColors): { category: string[]; ramp: string[] } {
-  return { category: [...c.hues, c.muted], ramp: [mix(c.ink, 0.3, c.bg), c.ink] };
+  return { category: c.hues, ramp: [mix(c.ink, 0.3, c.bg), c.ink] };
 }

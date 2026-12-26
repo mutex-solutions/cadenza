@@ -6,15 +6,28 @@ import type { MermaidConfig } from "mermaid";
 import { parseColor, textOn, themeColors, type ThemeColors } from "../theme-colors.ts";
 
 const NAMES_THEME = /(?:^|[\s{,"'])theme(?:Variables|CSS)?["']?\s*:/;
+const THEME = /(?:^|[\s{,"'])theme["']?\s*:\s*["']?([\w-]+)/;
 
-/** Whether a diagram's settings name a theme or its colors: an init line, or the YAML before the diagram. */
-function hasOwnTheme(source: string): boolean {
+/** A diagram's own settings that name a theme or its colors, from an init line or the YAML before the diagram. */
+function ownTheme(source: string): string {
   const lines = source.trimStart().split("\n");
   const end = lines[0]?.trim() === "---" ? lines.findIndex((line, i) => i > 0 && line.trim() === "---") : -1;
   const inits = source.split("%%{").slice(1);
-  return [...lines.slice(0, Math.max(0, end)), ...inits.map((rest) => rest.split("}%%", 1)[0] ?? "")].some((part) =>
-    NAMES_THEME.test(part),
-  );
+  return [...lines.slice(0, Math.max(0, end)), ...inits.map((rest) => rest.split("}%%", 1)[0] ?? "")]
+    .filter((part) => NAMES_THEME.test(part))
+    .join("\n");
+}
+
+/**
+ * The page a diagram's own theme was made for, when the reader's is the other one: its lines are black, or pale, and
+ * would be lost there.
+ */
+export function plateFor(el: HTMLElement, source: string): string {
+  const own = ownTheme(source);
+  const name = THEME.exec(own)?.[1];
+  if (!name) return "";
+  const dark = name.includes("dark") || /darkMode["']?\s*:\s*true/.test(own);
+  return dark === themeColors(el).dark ? "" : dark ? "#333333" : "#ffffff";
 }
 
 const numbered = (name: string, count: number, color: (i: number) => string) =>
@@ -98,7 +111,9 @@ function diagramVariables(c: ThemeColors): Record<string, unknown> {
     ...numbered("gitBranchLabel", 8, () => bg),
     commitLabelColor: ink,
     commitLabelBackground: bg,
-    ...numbered("pie", 13, (i) => soft(i + 7)), // pie1 is the first
+    // In full color, as a chart's: soft ones can't be told apart on a dark page.
+    ...numbered("pie", 13, (i) => hue(i + 7)), // pie1 is the first
+    pieSectionTextColor: bg,
     pieStrokeColor: bg,
     pieOuterStrokeColor: line,
     pieOpacity: "1",
@@ -129,16 +144,28 @@ function diagramVariables(c: ThemeColors): Record<string, unknown> {
   };
 }
 
-/** What mermaid colors without asking its theme: a mind map's lines are as pale as its boxes, a journey's names are gray. */
-const extraCss = (c: ThemeColors) =>
-  Array.from({ length: 12 }, (_, i) => `.section-edge-${i - 1}{stroke:${c.hues[i % c.hues.length]}}`).join("") + `.legend{fill:${c.ink}}`;
+/**
+ * What mermaid colors without asking its theme: a mind map's lines are as pale as its boxes, a journey's names are gray,
+ * a plan's grid is as strong as its words, the words on a class diagram's lines stand on a box's color.
+ */
+const extraCss = (c: ThemeColors) => {
+  const edge = (x: string, y: string) => `drop-shadow(${x} ${y} 0 ${c.bg})`;
+  return [
+    ...Array.from({ length: 12 }, (_, i) => `.section-edge-${i - 1}{stroke:${c.hues[i % c.hues.length]}}`),
+    `.legend{fill:${c.ink}}`,
+    `.grid .tick{stroke:none}.grid .tick line{stroke:${c.line}}`,
+    `.edgeLabel .label rect{fill:${c.bg}}.labelBkg,.edgeLabel .label span{background:${c.bg}}`,
+    // A line over bars, which can be as light as they are, gets an edge in the page's color.
+    `[class^="line-plot"] path{filter:${edge("2px", "0")} ${edge("-2px", "0")} ${edge("0", "2px")} ${edge("0", "-2px")}}`,
+  ].join("");
+};
 
 /** The part of mermaid's settings that says how a diagram looks on the screen around `el`. */
 export function diagramLook(el: HTMLElement, source: string): MermaidConfig {
   const view = el.ownerDocument.defaultView;
   const fontFamily = (view?.getComputedStyle(el).fontFamily ?? "").replace(/[^A-Za-z0-9 ,'"_.-]/g, "") || "system-ui, sans-serif";
   const c = themeColors(el);
-  if (hasOwnTheme(source)) return { theme: c.dark ? "dark" : "default", fontFamily };
+  if (ownTheme(source)) return { theme: c.dark ? "dark" : "default", fontFamily };
   return { theme: "base", themeVariables: diagramVariables(c), themeCSS: extraCss(c), fontFamily };
 }
 

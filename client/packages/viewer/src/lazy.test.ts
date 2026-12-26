@@ -54,6 +54,18 @@ describe("another look while the artifact is open", () => {
     box.remove();
   });
 
+  it("draws it again when the reader changes the size of the text", async () => {
+    const { drawn, box, viewer } = await onPage(true);
+    document.documentElement.style.fontSize = "34px";
+    await settle();
+    FakeIO.fireAll();
+    await settle();
+    expect(drawn).toHaveLength(2);
+    document.documentElement.style.fontSize = "";
+    viewer.destroy();
+    box.remove();
+  });
+
   it("leaves it to a host that draws again itself", async () => {
     const { drawn, box, viewer } = await onPage(false);
     wear("rgb(34, 34, 34)");

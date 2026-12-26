@@ -90,6 +90,23 @@ describe("sizedToContainer", () => {
     done();
   });
 
+  it("grows its words with the reader's text, and names its series below in a narrow place", async () => {
+    const { themedConfig } = await import("./blocks/chartLook.ts");
+    const el = document.createElement("div");
+    document.body.append(el);
+    const drawnIn = (width: number, text: string) => {
+      Object.defineProperty(el, "clientWidth", { value: width, configurable: true });
+      document.documentElement.style.fontSize = text;
+      const c = themedConfig(el) as { axis: { labelFontSize: number }; legend: { labelFontSize: number; orient?: string } };
+      return [c.axis.labelFontSize, c.legend.labelFontSize, c.legend.orient];
+    };
+    expect(drawnIn(700, "16px")).toEqual([11, 11, undefined]);
+    expect(drawnIn(350, "16px")).toEqual([11, 11, "bottom"]);
+    expect(drawnIn(700, "34px")).toEqual([22, 22, "bottom"]);
+    document.documentElement.style.fontSize = "";
+    el.remove();
+  });
+
   it("takes the old chart down when it is drawn again", async () => {
     const { renderChart } = await import("./lazy/chart.ts");
     const el = document.createElement("div");

@@ -1,13 +1,14 @@
 /** Charts and diagrams hold the colors they were drawn with: they are drawn again when the look around them changes. */
 import { whenVisible } from "../dom.ts";
+import { textScale } from "../theme-colors.ts";
 import type { Ctx } from "../types.ts";
 
-/** Everything of the look a drawing takes: its colors and its font. */
+/** Everything of the look a drawing takes: its colors, its font and the size of the text. */
 function lookAround(el: HTMLElement): string {
   const css = el.ownerDocument.defaultView?.getComputedStyle(el);
   if (!css) return "";
   const names = ["text", "muted", "line", "surface", "bg", "accent", "a1", "a2", "a3", "good", "bad", "warn"];
-  return [css.color, css.fontFamily, css.colorScheme, ...names.map((n) => css.getPropertyValue(`--cz-${n}`))].join("|");
+  return [css.color, css.fontFamily, css.colorScheme, textScale(el), ...names.map((n) => css.getPropertyValue(`--cz-${n}`))].join("|");
 }
 
 /** Draws into `canvas`, and again after each change of the look, once it is on the screen. */

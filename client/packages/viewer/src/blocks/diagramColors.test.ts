@@ -2,7 +2,7 @@ import mermaid from "mermaid";
 import { describe, expect, it } from "vitest";
 import { LOOKS, putOn } from "../test/looks.ts";
 import { contrast } from "../theme-colors.ts";
-import { diagramLook, namedColor, withReadableWords } from "./diagramColors.ts";
+import { diagramLook, namedColor, plateFor, withReadableWords } from "./diagramColors.ts";
 
 /** What mermaid makes of the settings, with the colors it works out itself. */
 function mermaidColors(el: HTMLElement): Record<string, string> {
@@ -49,8 +49,8 @@ const PAIRS: [words: string[], on: string[]][] = [
   [["sequenceNumberColor"], ["signalColor"]],
   [["commitLabelColor"], ["commitLabelBackground"]],
   [["textColor"], each("fillType", 8)],
-  [["pieSectionTextColor", "pieLegendTextColor"], each("pie", 12, 1)],
-  [["pieTitleTextColor", "quadrantTitleFill", "quadrantXAxisTextFill"], ["background"]],
+  [["pieSectionTextColor"], each("pie", 12, 1)],
+  [["pieTitleTextColor", "pieLegendTextColor", "quadrantTitleFill", "quadrantXAxisTextFill"], ["background"]],
   [["quadrantPointTextFill"], each("quadrant", 4, 1).map((q) => `${q}Fill`)],
 ];
 const SAME_NUMBER: [string, string, number][] = [
@@ -67,6 +67,7 @@ const SHAPES = [
   "clusterBorder",
   "noteBorderColor",
   ...each("git", 8),
+  ...each("pie", 12, 1),
 ];
 
 describe("a diagram in the reader's theme", () => {
@@ -112,6 +113,30 @@ describe("a diagram in the reader's theme", () => {
     ])
       expect(diagramLook(el, source).theme).toBe("base");
     done();
+  });
+});
+
+describe("the page behind a diagram that names its own theme", () => {
+  const plate = (look: string, source: string) => {
+    const { el, done } = putOn(LOOKS.find((l) => l.name === look)!);
+    const color = plateFor(el, `${source}\ngraph TD; A-->B`);
+    done();
+    return color;
+  };
+  const init = (theme: string) => `%%{init: {"theme": "${theme}"}}%%`;
+
+  it("is light or dark as that theme is, when the reader's is not", () => {
+    expect(plate("Nord, dark", init("forest"))).toBe("#ffffff");
+    expect(plate("Nord, dark", "---\nconfig:\n  theme: neutral\n---")).toBe("#ffffff");
+    expect(plate("Nord Light, light", init("dark"))).toBe("#333333");
+    expect(plate("Nord Light, light", '%%{init: {"theme": "base", "themeVariables": {"darkMode": true}}}%%')).toBe("#333333");
+  });
+
+  it("is the reader's in every other case", () => {
+    expect(plate("Nord Light, light", init("forest"))).toBe("");
+    expect(plate("Nord, dark", init("dark"))).toBe("");
+    expect(plate("Nord, dark", "")).toBe("");
+    expect(plate("Nord, dark", "%%{init: {'themeVariables': {'lineColor': '#ff0000'}}}%%")).toBe("");
   });
 });
 

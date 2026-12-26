@@ -5,7 +5,7 @@ import { watchTableScroll } from "../table-scroll.ts";
 import type { Ctx } from "../types.ts";
 import { themedConfig } from "./chartLook.ts";
 import { namedColor, withReadableWords } from "./diagramColors.ts";
-import { keepReadable, rulesFor } from "./diagramRules.ts";
+import { fitDiagram, rulesFor } from "./diagramRules.ts";
 import { withoutAddresses, withPlainWords } from "./diagramSource.ts";
 import { drawInLook } from "./redraw.ts";
 import { stripExternal } from "./svgsafe.ts";
@@ -46,10 +46,14 @@ export function diagram(ctx: Ctx, source: string): HTMLElement {
     const m = await loadDiagram();
     const words = withoutAddresses(withReadableWords(source, namedColor(canvas)));
     const rules = rulesFor(canvas, source);
+    // The phone draws again with these, so what a drawing needs each time is in them.
+    const finish = (drawn: ParentNode) => {
+      stripExternal(drawn);
+      fitDiagram(drawn, canvas, source);
+    };
     await drawInLook(ctx, canvas, async () => {
-      await m.renderDiagram(canvas, words, `cz-mermaid-${++diagramIds}`, rules, stripExternal);
+      await m.renderDiagram(canvas, words, `cz-mermaid-${++diagramIds}`, rules, finish);
       withPlainWords(canvas);
-      keepReadable(canvas);
     });
     ctx.cleanups.push(watchTableScroll(canvas, "Diagram"));
   });

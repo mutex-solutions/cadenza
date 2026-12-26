@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LOOKS, putOn } from "./test/looks.ts";
-import { contrast, parseColor, textOn, themeColors } from "./theme-colors.ts";
+import { contrast, parseColor, textOn, textScale, themeColors } from "./theme-colors.ts";
 
 describe("the theme's colors for drawings", () => {
   it("covers every scheme and style, light and dark", () => {
@@ -24,8 +24,28 @@ describe("the theme's colors for drawings", () => {
 
   it("are the reader's own where those can be read", () => {
     const { el, done } = putOn(LOOKS.find((l) => l.name === "Nord, dark")!);
-    expect(themeColors(el).hues.slice(0, 2)).toEqual(["#88c0d0", "#d99a86"]);
+    // The last of the six is the theme's pink, not a paler first one: in a pie the two lie side by side.
+    expect(themeColors(el).hues.slice(0, 6)).toEqual(["#88c0d0", "#ebcb8b", "#a3be8c", "#c4a2be", "#d99a86", "#e5a5ad"]);
     done();
+  });
+
+  it.each(LOOKS)("start with six that are told apart in $name", (look) => {
+    const { el, done } = putOn(look);
+    const six = themeColors(el).hues.slice(0, 6);
+    const rgb = (color: string) => parseColor(color)!;
+    const apart = six.flatMap((a, i) => six.slice(0, i).map((b) => Math.hypot(...[0, 1, 2].map((n) => rgb(a)[n]! - rgb(b)[n]!))));
+    expect(Math.min(...apart)).toBeGreaterThanOrEqual(30);
+    done();
+  });
+
+  it("know how much larger the reader's text is", () => {
+    const root = document.documentElement;
+    const scale = (size: string) => {
+      root.style.fontSize = size;
+      return textScale(root);
+    };
+    expect([scale("14px"), scale("17px"), scale("34px")]).toEqual([1, 1, 2]);
+    root.style.fontSize = "";
   });
 
   it("have a stand-in where the page names none, as in an older phone app", () => {

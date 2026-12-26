@@ -33,6 +33,7 @@ const DIAGRAMS = {
   quadrant:
     "quadrantChart\n title Reach\n x-axis Low --> High\n y-axis Small --> Big\n quadrant-1 Do\n quadrant-2 Plan\n quadrant-3 Drop\n quadrant-4 Ask\n One: [0.3, 0.6]",
   xy: 'xychart-beta\n title "Sales"\n x-axis [jan, feb, mar]\n y-axis "Sum" 0 --> 10\n bar [3, 6, 9]\n line [2, 5, 7]',
+  own: '%%{init: {"theme": "forest"}}%%\ngraph TD\n A[Start] -->|yes| B[Ship]',
   kanban: "kanban\n todo[To do]\n  a[Write it]\n done[Done]\n  b[Read it]",
 };
 const chart = {
@@ -95,7 +96,7 @@ function measure(): Omit<Found, "looks"> {
       if (!box.width || getComputedStyle(el).visibility === "hidden") continue;
       count++;
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-      let under = page;
+      let under = over(parse(getComputedStyle(svg).backgroundColor), 1, page);
       for (const shape of shapes) {
         if (place.get(shape)! > place.get(el)!) break;
         const at = shape.getScreenCTM();
@@ -118,6 +119,12 @@ function measure(): Omit<Found, "looks"> {
       if (ratio < 4.4) faint.push(`${slot.dataset.slot}: "${text}" ${ratio.toFixed(2)}`);
     }
     if (!count) faint.push(`${slot.dataset.slot}: no words`);
+    // The dates under a plan have room between them.
+    const dates = [...svg.querySelectorAll(".grid .tick text")].map((t) => t.getBoundingClientRect());
+    if (dates.some((d, i) => i > 0 && d.left < dates[i - 1]!.right)) faint.push(`${slot.dataset.slot}: dates run into one another`);
+    const line = svg.querySelector(".flowchart-link");
+    const behind = over(parse(getComputedStyle(svg).backgroundColor), 1, page);
+    if (line && contrast(parse(getComputedStyle(line).stroke), behind) < 3) faint.push(`${slot.dataset.slot}: its lines can't be seen`);
   }
   const node = document.querySelector('[data-slot="flow"] .node rect, [data-slot="flow"] .node path');
   return { faint, border: node ? getComputedStyle(node).stroke : "" };
