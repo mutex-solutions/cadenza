@@ -28,15 +28,23 @@ done
 
 const twoReviewers = `{"protection_rules": [{"type": "branch_policy"}, {"type": "required_reviewers", "reviewers": [{"type": "User"}, {"type": "User"}]}]}`
 
-// phoneRelease runs a step of the job "way" or "send". Releases are given as "tag:runtime", store is the version in the App Store.
-func phoneRelease(t *testing.T, job, step, tag, store string, releases []string, files map[string]string, env ...string) (calls, output string, err error) {
+// outside is what a run of phone-release.yml finds.
+type outside struct {
+	tag      string            // the release it is about
+	store    string            // the version in the App Store
+	releases []string          // "tag:runtime" of each one that is out
+	files    map[string]string // what GitHub answers, by the names in phoneReleaseGH
+}
+
+// phoneRelease runs a step of the job "way" or "send".
+func phoneRelease(t *testing.T, job, step string, is outside, env ...string) (calls, output string, err error) {
 	t.Helper()
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("needs jq")
 	}
 	dir := t.TempDir()
 	list := []string{`{"tag_name": "v0.9.0", "draft": true}`, `{"tag_name": "v0.9.0-rc.1", "prerelease": true}`}
-	for _, release := range releases {
+	for _, release := range is.releases {
 		name, runtime, _ := strings.Cut(release, ":")
 		list = append(list, `{"tag_name": "`+name+`", "draft": false, "prerelease": false}`)
 		write(t, filepath.Join(dir, name), fmt.Sprintf(`{"expo": {"version": %q, "runtimeVersion": %q, "ios": {"bundleIdentifier": "a.b"}}}`,
@@ -44,17 +52,17 @@ func phoneRelease(t *testing.T, job, step, tag, store string, releases []string,
 	}
 	write(t, filepath.Join(dir, "releases"), "["+strings.Join(list, ",")+"]", 0o600)
 	write(t, filepath.Join(dir, "environment"), twoReviewers, 0o600)
-	for name, body := range files {
+	for name, body := range is.files {
 		write(t, filepath.Join(dir, name), body, 0o600)
 	}
 	answer := `{"resultCount": 0, "results": []}`
-	if store != "" {
-		answer = `{"resultCount": 1, "results": [{"version": "` + store + `"}]}`
+	if is.store != "" {
+		answer = `{"resultCount": 1, "results": [{"version": "` + is.store + `"}]}`
 	}
 	out := filepath.Join(dir, "output")
 	calls, err = runStep(t, "phone-release.yml", job, step,
 		map[string]string{"gh": phoneReleaseGH, "curl": "echo '" + answer + "'\n"},
-		append(env, "DIR="+dir, "TAG="+tag, "GITHUB_OUTPUT="+out, "GITHUB_STEP_SUMMARY="+out, "GITHUB_SERVER_URL=https://github.com")...)
+		append(env, "DIR="+dir, "TAG="+is.tag, "GITHUB_OUTPUT="+out, "GITHUB_STEP_SUMMARY="+out, "GITHUB_SERVER_URL=https://github.com")...)
 	body, readErr := os.ReadFile(out)
 	if readErr != nil && !os.IsNotExist(readErr) {
 		t.Fatal(readErr)
@@ -85,7 +93,7 @@ func TestHowAReleaseReachesPhones(t *testing.T) {
 		{"an answer that is no version", "v0.3.8", "0.3.7 way=ota", line, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, got, err := phoneRelease(t, "way", "Compare with the App Store", c.tag, c.store, c.releases, nil)
+			_, got, err := phoneRelease(t, "way", "Compare with the App Store", outside{tag: c.tag, store: c.store, releases: c.releases})
 			if strings.TrimSpace(strings.ReplaceAll(got, "\n", " ")) != c.want || (err == nil) != (c.want != "") {
 				t.Errorf("got %q, %v; want %q", got, err, c.want)
 			}
@@ -105,7 +113,7 @@ func TestNothingGoesOverTheAirUnasked(t *testing.T) {
 			"":                                                  false,
 			"not found":                                         false,
 		} {
-			_, _, err := phoneRelease(t, step[0], step[1], "v0.3.8", "0.3.7", releases, map[string]string{"environment": body})
+			_, _, err := phoneRelease(t, step[0], step[1], outside{"v0.3.8", "0.3.7", releases, map[string]string{"environment": body}})
 			if (err == nil) != ok {
 				t.Errorf("%s with %q: %v, want it to pass: %v", step[1], body, err, ok)
 			}
@@ -129,21 +137,21 @@ func TestNothingGoesOverTheAirUnasked(t *testing.T) {
 		t.Error("phone-release.yml must look again before it starts ota.yml")
 	}
 
-	if _, _, err := phoneRelease(t, "send", "It is still the one to send", "v0.3.8", "0.3.7", releases, nil); err != nil {
+	if _, _, err := phoneRelease(t, "send", "It is still the one to send", outside{"v0.3.8", "0.3.7", releases, nil}); err != nil {
 		t.Errorf("an approved release is refused: %v", err)
 	}
-	if _, _, err := phoneRelease(t, "send", "It is still the one to send", "v0.3.8", "0.3.7", append(releases, "v0.3.9:0.3.7"), nil); err == nil {
+	if _, _, err := phoneRelease(t, "send", "It is still the one to send", outside{"v0.3.8", "0.3.7", append(releases, "v0.3.9:0.3.7"), nil}); err == nil {
 		t.Error("an approval that comes after a newer release would take phones back")
 	}
-	calls, _, err := phoneRelease(t, "send", "Start ota.yml", "v0.3.8", "0.3.7", releases, nil)
+	calls, _, err := phoneRelease(t, "send", "Start ota.yml", outside{"v0.3.8", "0.3.7", releases, nil})
 	if want := "gh workflow run ota.yml --ref main --repo o/r -f ref=v0.3.8 -f platform=all -f message=v0.3.8\n"; calls != want || err != nil {
 		t.Errorf("got %q, %v; want %q", calls, err, want)
 	}
 }
 
 func TestANewerReleaseTakesThePlaceOfAWaitingOne(t *testing.T) {
-	calls, _, err := phoneRelease(t, "way", "Older releases stop waiting", "v0.3.9", "0.3.7", nil,
-		map[string]string{"waiting": `{"workflow_runs": [{"id": 11}, {"id": 12}, {"id": 13}]}`}, "GITHUB_RUN_ID=13")
+	calls, _, err := phoneRelease(t, "way", "Older releases stop waiting",
+		outside{files: map[string]string{"waiting": `{"workflow_runs": [{"id": 11}, {"id": 12}, {"id": 13}]}`}}, "GITHUB_RUN_ID=13")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +165,7 @@ func TestTheApprovalPageSaysWhatHappens(t *testing.T) {
 		"store": "### v0.3.8 needs a store build\n",
 		"none":  "### v0.3.8 goes to no phone\n",
 	} {
-		_, page, err := phoneRelease(t, "way", "Say what there is to approve", "v0.3.8", "0.3.7", nil, nil,
+		_, page, err := phoneRelease(t, "way", "Say what there is to approve", outside{tag: "v0.3.8"},
 			"WAY="+way, "RUNTIME=0.3.7", "STORE=0.3.7")
 		if err != nil || !strings.HasPrefix(page, want) || strings.Count(page, "### ") != 1 {
 			t.Errorf("%s: %v\n%s", way, err, page)
