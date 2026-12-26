@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
 import { appRequest } from "@cadenza/app-state/web";
@@ -22,7 +22,7 @@ function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
 }
 import { enterAccount } from "./account.ts";
-import { OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { KeyProvider } from "./keys.tsx";
 import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
 import { matchRoute } from "./registry.ts";
@@ -42,10 +42,10 @@ const NAME_WAIT_MS = 4000;
 
 type Auth = "checking" | "setup" | "login" | "app" | "name" | "in" | "error";
 
-/** What a new account sees first, if anything. Whatever goes wrong here, or takes too long, leads to the library. */
-const nameScreenFor = (client: Client, role: string | undefined, done: () => void) =>
+/** The screen for their @name when the server asks for it. Whatever goes wrong, or takes too long, leads to the library. */
+const nameScreenFor = (client: Client, role: string | undefined, onDone: () => void) =>
   Promise.race([
-    import("../features/names/afterSignUp.tsx").then((m) => m.afterSignUp(client, role, done)),
+    import("../features/names/afterSignUp.tsx").then((m) => m.afterSignUp(client, role, onDone)),
     new Promise<undefined>((r) => setTimeout(r, NAME_WAIT_MS)),
   ]).catch(() => undefined);
 
@@ -88,7 +88,11 @@ function SignedIn() {
   const [local, setLocal] = useState(false);
   const [nameScreen, setNameScreen] = useState<ReactElement>();
 
+  /** Counts sign-ins and sign-outs: what one was still waiting for is not shown after the next. */
+  const turn = useRef(0);
+
   const resetSession = useCallback(async () => {
+    turn.current++;
     remember(false);
     endSearches();
     signedOut().then(
@@ -106,20 +110,23 @@ function SignedIn() {
 
   /**
    * Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. Gives their role when they
-   * signed in just now, not when they were signed in here before.
+   * signed in just now, not when they, rather than somebody else, were signed in here before.
    */
   const enter = useCallback(async () => {
     const before = read(SIGNED_IN);
+    const account = read(ACCOUNT_KEY);
     const me = await client.call("me");
     await enterAccount(services, me.owner_id);
     remember(true);
-    return before ? undefined : { role: me.role };
+    return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
   }, [client, services]);
 
   const open = useCallback(
     async (now?: { role?: string }) => {
+      const mine = ++turn.current;
       if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
       const screen = now && (await nameScreenFor(client, now.role, () => setAuth("in")));
+      if (mine !== turn.current) return;
       setNameScreen(screen);
       setAuth(screen ? "name" : "in");
     },

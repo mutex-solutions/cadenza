@@ -103,6 +103,19 @@ peopleTest("without a connection it says so and goes on", async ({ page, cadenza
   await expect(library(page)).toBeVisible();
 });
 
+peopleTest("when only the answer to Continue is lost, the @name is live and the library opens", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "lost.answer@acme.dev");
+  await field(page).fill("newchoice");
+  await page.route("**/api/v1/people", async (route) => {
+    if (!(route.request().postDataJSON() as { handle?: string } | null)?.handle) return route.continue();
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort();
+  });
+  await go(page).click();
+  await expect(library(page)).toBeVisible();
+  expect(await me(page)).toMatchObject({ live: "newchoice" });
+});
+
 for (const [what, answer] of [
   ["fails", { status: 500, json: { error: { kind: "internal", message: "something went wrong" } } }],
   ["answers with something else", { status: 200, contentType: "text/html", body: "<p>A page of the network</p>" }],
@@ -132,6 +145,10 @@ peopleTest("with a @name chosen in another tab meanwhile, Continue goes on witho
   await go(page).click();
   await expect(library(page)).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  // The late press took nothing back, and used up no change.
+  expect(await me(page)).toMatchObject({ live: "khoa.vo" });
+  await page.goto("/settings/people");
+  await expect(page.getByRole("button", { name: "Change your @name" })).toBeVisible();
 });
 
 peopleTest("the screen works with the keyboard alone", async ({ page, cadenza }) => {
@@ -163,6 +180,37 @@ peopleTest("somebody an admin invited sees the screen after the emailed link", a
   await go(page).click();
   await expect(library(page)).toBeVisible();
   expect(await me(page)).toEqual({ email: "minh@acme.dev", live: "minh", kept: "" });
+});
+
+peopleTest("somebody new sees the screen also in a browser where somebody else is signed in", async ({ page, cadenza }) => {
+  const { owner, people } = cadenza;
+  await signUp(page, people!.sink, "one.before@acme.dev");
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(library(page)).toBeVisible();
+  const { link } = await owner.client.call("invite-create", { body: { email: "one.after@acme.dev", role: "member" } });
+  const before = people!.sink.mail.length;
+  await page.goto(link);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await page.goto(await people!.sink.linkFor("one.after@acme.dev", "#token=", before));
+  await expect.poll(async () => (await me(page)).email).toBe("one.after@acme.dev");
+  await expect(title(page)).toBeVisible();
+});
+
+peopleTest("somebody who signs up from a share's invitation goes past the screen", async ({ app, page, cadenza }) => {
+  const mail = sink(cadenza);
+  const before = mail.mail.length;
+  await cadenza.owner.client.call("copy-send", { params: { id: app.id("u1") }, body: { to: "vananh@acme.dev" } });
+  const link = await mail.linkFor("vananh@acme.dev", "/invites/", before);
+  await page.context().clearCookies();
+  await page.goto(link);
+  await expect(page.getByRole("button", { name: "Collect it" })).toBeVisible();
+  await signUp(page, mail, "vananh@acme.dev");
+  await expect(library(page)).toBeVisible();
+  await expect(title(page)).toHaveCount(0);
+  await page.goto(link);
+  await page.getByRole("button", { name: "Collect it" }).click();
+  const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
+  await expect(card).toContainText("The others there will see you as @vananh.");
 });
 
 peopleTest("somebody invited by a share sees their @name on the card, and Accept makes it live", async ({ app, page, cadenza }) => {

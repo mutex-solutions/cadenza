@@ -48,7 +48,7 @@ describe("the @name screen after signing up", () => {
     expect(posts()).toEqual([{ handle_seen: true }]);
     press("Continue");
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
-    expect(posts()).toEqual([{ handle_seen: true }, { handle: "mai.tran" }]);
+    expect(posts()).toEqual([{ handle_seen: true }, { handle: "mai.tran", handle_first: true }]);
   });
 
   it("goes on with Not now, and nothing in the library reminds of it", async () => {
@@ -112,21 +112,31 @@ describe("the @name screen after signing up", () => {
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
   });
 
-  it("can be left while a save hangs", async () => {
+  it("doesn't promise that nothing was saved when the server can't be asked", async () => {
+    let away = false;
+    const gone = () => Promise.reject(new TypeError("Failed to fetch"));
+    signUp(() => (away ? gone() : { body: asked }), { "POST /api/v1/people": gone });
+    await screenShown();
+    away = true;
+    press("Continue");
+    expect((await screen.findByRole("alert")).textContent?.trim()).toMatch(
+      /^The server didn't answer, so your @name may be saved or not\./,
+    );
+    press("Go on");
+    expect(await screen.findByText(LIBRARY)).toBeTruthy();
+  });
+
+  it("can be left while a save hangs, and takes no letters that would be lost", async () => {
     signUp(asked, { "POST /api/v1/people": () => new Promise(() => undefined) });
     await screenShown();
     press("Continue");
+    await waitFor(() => expect(field().readOnly).toBe(true));
     press("Not now");
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
   });
 
   it("goes away without an error when another tab chose a name meanwhile", async () => {
-    signUp(asked, {
-      "POST /api/v1/people": (c) =>
-        "handle" in (c.body as object)
-          ? { status: 409, body: { error: { kind: "conflict", message: "too soon", reason: "handle_too_soon" } } }
-          : { body: asked },
-    });
+    signUp(asked, { "POST /api/v1/people": () => ({ body: own({ handle: "mai.vo", suggested: undefined }) }) });
     await screenShown();
     press("Continue");
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
@@ -144,7 +154,26 @@ describe("the @name screen after signing up", () => {
   });
 });
 
+it("asks somebody new also in a browser where somebody else is signed in", async () => {
+  localStorage.setItem("cadenza.signedIn", "1");
+  localStorage.setItem("cadenza.account", "another");
+  signUp(asked);
+  expect(await screenShown()).toBeTruthy();
+});
+
 describe("no @name screen", () => {
+  it("after a sign-out in another tab while the server was asked", async () => {
+    let answer: (r: { body: object }) => void = () => undefined;
+    const { f, posts } = signUp(() => new Promise((r) => (answer = r)));
+    await waitFor(() => expect(f.of("GET", "/api/v1/people")).toHaveLength(1));
+    localStorage.removeItem("cadenza.signedIn");
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "cadenza.signedIn", oldValue: "1", newValue: null })));
+    await screen.findByRole("heading", { name: "Sign in" });
+    await act(async () => answer({ body: asked }));
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect([screen.queryByRole("heading", { name: "Your @name" }), posts()]).toEqual([null, []]);
+  });
+
   it.each([
     ["it was shown before", own()],
     ["the name is live", own({ handle: "mai", suggested: undefined, ask_handle: true })],
@@ -179,6 +208,7 @@ describe("no @name screen", () => {
 
   it("at a reload: this browser knows them, and the library doesn't wait for the question", async () => {
     localStorage.setItem("cadenza.signedIn", "1");
+    localStorage.setItem("cadenza.account", "o");
     const { f } = signUp(asked);
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
     expect(f.of("GET", "/api/v1/people")).toHaveLength(0);
