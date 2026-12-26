@@ -21,11 +21,9 @@ export function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClo
           <li key={c}>{c}</li>
         ))}
       </ul>
-      {copied === false && (
-        <p className="dlg-hint" role="status">
-          The codes are selected. {copyKeysHint()}
-        </p>
-      )}
+      <p className={copied === false ? "dlg-hint" : "sr-only"} role="status">
+        {copied === false ? `The codes are selected. ${copyKeysHint()}` : copied && "Copied"}
+      </p>
       <div className="dlg-actions">
         <Button onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</Button>
         <Button variant="pri" onClick={onClose}>

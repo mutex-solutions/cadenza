@@ -39,7 +39,7 @@ func referencePage(t testing.TB, v view) string {
 	data := map[string]any{
 		"Title": v.Title, "Copy": v.Copy, "By": v.By, "Note": v.Note,
 		"Style":   template.CSS(style), //nolint:gosec // a constant
-		"Summary": trusted(v.Summary), "Post": v.Post, "Base": v.Base, "Live": v.Live, "After": v.After,
+		"Summary": trusted(v.Summary), "Post": v.Post, "Placed": v.Placed, "Base": v.Base, "Live": v.Live, "After": v.After,
 		"Message": v.Message, "Form": v.Form, "Link": v.Link, "Stop": v.Stop, "Report": v.Report, "Leave": v.Leave, "Remove": v.Remove,
 	}
 	parts := make([]refPart, 0, len(v.Parts))
@@ -91,7 +91,8 @@ func views(s string) map[string]view {
 		"copy, bare":        {Copy: cp(0), Title: s},
 		"copy": {Copy: cp(3), Title: s, By: s, Note: s, Base: s, Summary: markup("<p>" + s + "</p>"),
 			Post: file, Parts: parts, Report: s, Leave: s, Remove: s},
-		"copy for a person": {Copy: cp(-1), Title: s, By: s, Note: s, Base: s, Live: s, After: 41, Parts: parts[:1], Remove: s},
+		"copy of a text with a picture": {Copy: cp(1), Title: s, Base: s, Summary: markup("<p>" + s + "</p>"), Placed: file},
+		"copy for a person":             {Copy: cp(-1), Title: s, By: s, Note: s, Base: s, Live: s, After: 41, Parts: parts[:1], Remove: s},
 		"copy on a phone": {Copy: cp(12), Title: s, Base: s, Live: s, Post: []library.AttachmentView{},
 			App: &appBar{Open: s}, Leave: s},
 		"copy with data that is not JSON": {Copy: cp(1), Title: s, Base: s,

@@ -40,7 +40,6 @@ func rehearse(ctx context.Context, args []string) (bool, error) {
 	fs.StringVar(&o.dir, "dir", "", "an empty folder for the data")
 	fs.IntVar(&o.artifacts, "artifacts", 5000, "how many artifacts to make")
 	pgURL := fs.String("postgres", "", "a PostgreSQL server's URL without a database; empty: SQLite")
-	pgTools := fs.String("postgres-tools", "", "what to put before pg_dump and pg_restore, e.g. \"docker exec -i NAME\"")
 	out := fs.String("report", "", "write the report here")
 	name := fs.String("title", "Upgrade rehearsal", "the report's title")
 	if err := fs.Parse(args); err != nil {
@@ -48,7 +47,7 @@ func rehearse(ctx context.Context, args []string) (bool, error) {
 	}
 	o.dumps = filepath.Dir(*out)
 	if *pgURL != "" {
-		o.pg = &postgres{url: strings.TrimRight(*pgURL, "/"), tools: strings.Fields(*pgTools)}
+		o.pg = &postgres{url: strings.TrimRight(*pgURL, "/")}
 	}
 	rep := newReport(os.Stderr)
 	err := rehearsal(ctx, o, rep)
@@ -93,6 +92,8 @@ func rehearsal(ctx context.Context, o options, rep *report) error {
 	if o.pg != nil {
 		r.timeMigrations(ctx, b)
 	}
+	rep.section("Search reads the older artifacts while the server runs (%s)", engine)
+	r.searchTrials(ctx, b, whole)
 	rep.section("Killed inside each migration and started again (%s)", engine)
 	r.waitForDisk(ctx, false)
 	r.interrupt(ctx, b, whole, ran)
@@ -155,10 +156,15 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	}
 	r.upgraded = time.Now()
 	r.settle(ctx, r.site)
+	if err := r.allRead(ctx, r.site, srv); err != nil {
+		return b, srv, err
+	}
 	r.report.differences(compareAnswers(b.seen, r.look(ctx)), from(r.options.release, answerRules))
 
 	r.report.section("Going on where the old server stopped (%s)", r.site.engine())
-	waiting.finish(ctx, r)
+	for _, w := range waiting {
+		w.finish(ctx, r)
+	}
 	t.goOn(ctx, r)
 	r.use(ctx)
 	return b, srv, r.readBefore(ctx, &b)
@@ -173,9 +179,7 @@ func (r *run) readBefore(ctx context.Context, b *before) error {
 	if b.files, err = hashes(b.site.data()); err != nil {
 		return err
 	}
-	if b.site.pg == nil {
-		return nil
-	}
-	b.dump = filepath.Join(r.dir, "before.dump")
-	return b.site.dump(ctx, b.dump)
+	b.archive = filepath.Join(r.dir, "before.tar.gz")
+	_, err = r.host.command(ctx, r.oldServer, b.site, "backup", b.archive)
+	return err
 }

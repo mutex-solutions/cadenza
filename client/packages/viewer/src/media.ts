@@ -3,6 +3,7 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
 import { loadInPage } from "./lazy.ts";
+import { opensPicture, opensVideo } from "./opener.ts";
 import { connectPage, sendPage } from "./page-port.ts";
 import { sandboxSrcdoc } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
@@ -27,7 +28,7 @@ export function isFileRef(v: unknown): v is FileRef {
   return typeof v === "object" && v !== null && typeof (v as FileRef).sha256 === "string";
 }
 
-/** An image, preview first when there is one; a tap opens the full size. One that can't be drawn shows as its file. */
+/** An image, preview first when there is one; a tap opens it over the page, or its link where the host has no place for that. One that can't be drawn shows as its file. */
 export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   const area = h(ctx.doc, "div", { class: "cz-pick-area cz-image" });
   const img = h(ctx.doc, "img", { attrs: { alt: alt || f.name, loading: "lazy", decoding: "async", ...pictureSpace(f) } });
@@ -49,10 +50,19 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
     // What the post says of its size only kept its place: the picture itself knows.
     dropPictureSpace(img);
   });
-  img.addEventListener("click", () => {
-    if (full && !area.closest(".cz-picking")) openLink(ctx, full);
-  });
+  const openFull = () => full && openLink(ctx, full);
+  const { opener } = ctx;
+  const open = () => {
+    if (area.closest(".cz-picking")) return;
+    if (opener) opener.open(area, openFull);
+    else openFull();
+  };
+  if (opener) {
+    opener.add(area, f);
+    opensPicture(img, alt || f.name, open);
+  } else img.addEventListener("click", open);
   whenVisible(ctx, area, () => {
+    opener?.prepare();
     const fail = () => unavailable(ctx, area, "Image");
     if (f.preview_sha256) {
       ctx.opts
@@ -86,7 +96,18 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   return area;
 }
 
-/** A video's player, with a button under it that saves the file. */
+/** Takes the player away until the video is opened, and gives it back where that can't be. */
+function opens(ctx: Ctx, wrap: HTMLElement, v: HTMLVideoElement, f: FileRef): Node {
+  const { opener } = ctx;
+  if (!opener) return v;
+  opener.add(wrap, f);
+  whenVisible(ctx, wrap, () => opener.prepare());
+  return opensVideo(v, f.name, (without) => {
+    if (!wrap.closest(".cz-picking")) opener.open(wrap, without);
+  });
+}
+
+/** A video's player, or its first frame that opens it, with a button under it that saves the file. */
 export function video(ctx: Ctx, f: FileRef): HTMLElement {
   const wrap = h(ctx.doc, "div", { class: "cz-video-wrap" });
   const v = h(ctx.doc, "video", { attrs: { controls: "", playsinline: "", preload: "metadata" } });
@@ -98,7 +119,7 @@ export function video(ctx: Ctx, f: FileRef): HTMLElement {
   const { btn, status } = fileButton(ctx, f, "Download");
   btn.setAttribute("aria-label", `Download ${f.name}`);
   const size = h(ctx.doc, "span", { class: "cz-file-meta", text: fileSize(f.size) });
-  wrap.append(v, h(ctx.doc, "div", { class: "cz-video-bar" }, status, size, btn));
+  wrap.append(opens(ctx, wrap, v, f), h(ctx.doc, "div", { class: "cz-video-bar" }, status, size, btn));
   resolveWhenVisible(ctx, wrap, f, "Video", (u) => {
     v.src = u;
   });

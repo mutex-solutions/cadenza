@@ -65,7 +65,7 @@ func TestSnapshotOfAPathWithURICharacters(t *testing.T) {
 
 func TestRestoreChecksTheCopy(t *testing.T) {
 	cp, v := snapshotOf(t, t.TempDir())
-	if err := Restore(context.Background(), cp, filepath.Join(t.TempDir(), "x.db"), v+1, false); err == nil ||
+	if err := Restore(context.Background(), cp, filepath.Join(t.TempDir(), "x.db"), v+1, false, nil); err == nil ||
 		!strings.Contains(err.Error(), "manifest says") {
 		t.Fatalf("a version that differs from the manifest must fail: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestRestoreChecksTheCopy(t *testing.T) {
 	if err := os.WriteFile(bad, b, 0o600); err != nil { //nolint:gosec // a test file in a temp folder
 		t.Fatal(err)
 	}
-	if err := Restore(context.Background(), bad, filepath.Join(t.TempDir(), "x.db"), v, false); err == nil {
+	if err := Restore(context.Background(), bad, filepath.Join(t.TempDir(), "x.db"), v, false, nil); err == nil {
 		t.Fatal("a damaged copy must fail")
 	}
 }
@@ -98,7 +98,7 @@ func TestForcedRestoreKeepsTheOldDatabase(t *testing.T) {
 	// Tried twice, as after a restore that failed later on: the database
 	// kept first stays the one from before any restore.
 	for range 2 {
-		if err := Restore(context.Background(), cp, target, v, true); err != nil {
+		if err := Restore(context.Background(), cp, target, v, true, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

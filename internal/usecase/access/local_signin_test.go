@@ -2,6 +2,7 @@ package access_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,10 @@ func TestLocalPasswordWorksOnlyOnTheServersComputer(t *testing.T) {
 	sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, Local: func() bool { return true }})
 	_, _, err := sg.PasswordLogin(ctx, browser(), "correct horse battery")
 	wantKind(t, err, kernel.KindForbidden)
+	// In the image the program is not on the PATH: only its full path runs.
+	if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Fix, "docker compose exec cadenza /cadenza-server device approve <code>") {
+		t.Errorf("the fix has no Docker command that works: %v", err)
+	}
 	here := browser()
 	here.Loopback = true
 	if _, _, err := sg.PasswordLogin(ctx, here, "correct horse battery"); err != nil {

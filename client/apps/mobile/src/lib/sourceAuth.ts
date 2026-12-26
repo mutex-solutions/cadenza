@@ -12,44 +12,79 @@ export interface SourceAuthDeps {
   now(): number;
 }
 
+/** What each refreshed token came from: a sign-in is its first token and all that followed it. */
+const cameFrom = new WeakMap<SourceToken, SourceToken>();
+
+const bearerOf = (t: SourceToken) => (t.kind === "app" ? t.access : t.token);
+
+/** Whether a bearer token is of the sign-in `now` is of. */
+function isOf(bearer: string, now: SourceToken | null): boolean {
+  for (let t = now ?? undefined; t; t = cameFrom.get(t)) if (bearerOf(t) === bearer) return true;
+  return false;
+}
+
 /**
  * The bearer token and fetch for one source's API client. A browser
  * sign-in's access token is short-lived: it is refreshed just before it
  * expires, once even when several calls need it at the same moment.
+ * A request belongs to the sign-in whose token it was made with: once that one
+ * is over it is not sent, and what the server says of it signs nobody out.
  */
 export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fetch: typeof fetch } {
-  let pending: Promise<void> | null = null;
+  let pending: { of: SourceToken; done: Promise<void> } | null = null;
+
+  async function refresh(t: SourceToken & { kind: "app" }): Promise<void> {
+    const next: SourceToken = { kind: "app", ...(await refreshTokens(d.fetch, d.origin, t.refresh)) };
+    // Signed out meanwhile, or somebody else is signed in: theirs is not written over.
+    if (d.get() !== t) return;
+    cameFrom.set(next, t);
+    await d.save(next);
+  }
 
   async function fresh(): Promise<void> {
     const t = d.get();
     if (t?.kind !== "app" || !needsRefresh(t, d.now())) return;
-    pending ??= refreshTokens(d.fetch, d.origin, t.refresh)
-      .then((next) => d.save({ kind: "app", ...next }))
-      .finally(() => {
-        pending = null;
-      });
-    await pending;
+    if (pending?.of !== t) {
+      const mine = {
+        of: t,
+        done: refresh(t).finally(() => {
+          if (pending === mine) pending = null;
+        }),
+      };
+      pending = mine;
+    }
+    await pending.done;
   }
 
   function token(): string | null {
     const t = d.get();
-    if (!t) return null;
-    return t.kind === "app" ? t.access : t.token;
+    return t && bearerOf(t);
   }
 
   return {
     token,
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string> | undefined;
+      const bearer = headers?.Authorization?.replace("Bearer ", "");
+      if (!bearer) return d.fetch(input, init);
+      const still = () => {
+        if (!isOf(bearer, d.get())) throw new Error("You signed out, so nothing more is sent.");
+      };
+      still();
       try {
         await fresh();
       } catch (err) {
+        still();
         // Keep the tokens on a network or server failure: the request fails
         // without a 401, and the next call retries the refresh. A refresh the
         // server refused with 401 still reaches the client's onUnauthorized.
         if (err instanceof ApiError && err.status > 0) return responseOf(err);
         throw err;
       }
-      return d.fetch(input, withBearer(init, token()));
+      still();
+      const res = await d.fetch(input, { ...init, headers: { ...headers, Authorization: `Bearer ${token()}` } });
+      if (res.status === 401) still();
+      return res;
     }) as typeof fetch,
   };
 }
@@ -61,11 +96,4 @@ function responseOf(err: ApiError): Response {
     status: err.status,
     headers: { "Content-Type": "application/json" },
   });
-}
-
-/** The request with the current token, when it carried one (the client set it before a refresh). */
-function withBearer(init: RequestInit | undefined, token: string | null): RequestInit | undefined {
-  const headers = init?.headers as Record<string, string> | undefined;
-  if (!headers?.Authorization || !token) return init;
-  return { ...init, headers: { ...headers, Authorization: `Bearer ${token}` } };
 }

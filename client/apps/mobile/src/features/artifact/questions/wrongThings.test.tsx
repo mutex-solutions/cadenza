@@ -1,6 +1,7 @@
 // What a person can do wrong with questions on the phone, and what must not get lost by it.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { questionWords } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import type { HostQuestion } from "../../../lib/hostQuestions";
@@ -158,12 +159,13 @@ describe("Send all", () => {
   it.each([
     ["an outage goes", offline(), 0],
     ["a refusal stays", new ApiError("conflict", "Not now", 409), 1],
-  ])("once the connection is back, the red line of %s", async (_, error, left) => {
+  ])("once the connection is back, the line of %s", async (_, error, left) => {
     await unsent.load(phone(), "src1");
     const o = await openArtifact(asking([ask("a")]), { "send-answers": () => Promise.reject(error) });
     await queueRed();
     await press("question-send-all");
-    const lines = () => within(screen.getByTestId("question-bar")).queryAllByRole("alert");
+    const said = left ? "Not now." : questionWords.noConnection;
+    const lines = () => within(screen.getByTestId("question-bar")).queryAllByText(said);
     expect(lines()).toHaveLength(1);
     await o.becomes({ connection: "offline" });
     expect(lines()).toHaveLength(1);
@@ -336,11 +338,12 @@ describe("while Send all runs", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
     await press("question-queue");
     await press("question-send-all");
-    expect(within(screen.getByTestId("question-bar")).getByRole("alert")).toBeTruthy();
+    const line = () => within(screen.getByTestId("question-bar")).queryByText(questionWords.noConnection);
+    expect(line()).toBeTruthy();
     const reply = aReply({ kind: "answer", question: "a", choice: "Red", text: "", send_id: id });
     await s.arrives(asking([ask("a", { status: "answered" }), ask("b")], { replies: [reply] }));
     expect(screen.queryByTestId("question-waiting")).toBeNull();
-    expect(within(screen.getByTestId("question-bar")).queryByRole("alert")).toBeNull();
+    expect(line()).toBeNull();
   });
 });
 

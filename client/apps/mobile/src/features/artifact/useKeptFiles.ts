@@ -38,6 +38,7 @@ export function useKeptFiles(attachments: AttachmentView[] | undefined) {
       },
       [files, hints],
     ),
+    copyKept: useCallback((sha256: string) => files.copy(sha256, hints), [files, hints]),
     readKept: useCallback((sha256: string) => files.text(sha256, hints), [files, hints]),
   };
 }

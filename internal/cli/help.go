@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
@@ -24,7 +25,7 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 			}
 			cmd, ok := commands()[args[1]]
 			if !ok {
-				a.unknownCommand(args[1])
+				a.unknownCommand(args[1], args)
 				return spec.ExitError, true
 			}
 			a.commandHelp(cmd)
@@ -35,7 +36,7 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 	}
 	cmd, ok := commands()[args[0]]
 	if !ok {
-		a.unknownCommand(args[0])
+		a.unknownCommand(args[0], args)
 		return spec.ExitError, true
 	}
 	if helpRequested(cmd.Command, args[1:]) {
@@ -45,13 +46,24 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 	return 0, false
 }
 
-func (a *App) unknownCommand(name string) {
+// unknownCommand refuses name, the command in args, as every other error is
+// told: the whole help would cost an agent more than the mistake.
+func (a *App) unknownCommand(name string, args []string) {
+	_, asked := takeJSONFlag(args)
+	a.JSON = a.JSON || asked || a.wantsJSON(name)
 	if strings.HasPrefix(name, "-") {
-		fmt.Fprint(a.errText(), "cadenza: flags go after the command, like `cadenza status --json`\n\n")
-	} else {
-		fmt.Fprintf(a.errText(), "cadenza: unknown command %q\n\n", name)
+		a.fail(kernel.Invalid("%s is not a command: flags go after the command", name).WithFix("write it like `cadenza status --json`; `cadenza help` lists the commands"))
+		return
 	}
-	a.usage()
+	fix := "`cadenza help` lists all commands"
+	var names []string
+	for _, c := range spec.Commands {
+		names = append(names, c.Name)
+	}
+	if near := nearest(name, names); near != "" {
+		fix = "did you mean `cadenza " + near + "`? " + fix
+	}
+	a.fail(kernel.Invalid("unknown command %q", name).WithFix("%s", fix))
 }
 
 // helpRequested reports whether args asks for help with -h or --help as a

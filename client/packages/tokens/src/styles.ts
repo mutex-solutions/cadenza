@@ -154,7 +154,7 @@ export const STYLES: readonly Style[] = [
       lineStrong: "#C2CBD6",
       ink: "#13202C",
       text2: "#435263",
-      muted: "#617082",
+      muted: "#606E80",
       staff: "#CDD5DF",
       pencil: "#0A7C70",
       pencilText: "#086A60",

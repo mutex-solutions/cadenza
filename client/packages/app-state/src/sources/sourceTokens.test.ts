@@ -44,7 +44,8 @@ describe("SourceTokens", () => {
     const s = shelf();
     const t = new SourceTokens({ shelf: s, fetch: net().fetch });
     t.set("a.example", { access: "acc", refresh: "ref", expiresAt: 5 });
-    expect([...s.data.values()]).toEqual(["ref"]);
+    expect(s.data.get("cadenza.source-token.a.example")).toBe("ref");
+    expect([...s.data.values()]).not.toContain("acc");
     expect(t.token("a.example")).toBe("acc");
     expect(t.signedIn("a.example")).toBe(true);
     // a reload: only the refresh token survives
@@ -167,5 +168,50 @@ describe("SourceTokens", () => {
     expect(t.token("a")).toBe("old-access");
     s.setItem("cadenza.source-token.a", "r2");
     expect(t.token("a")).toBeNull();
+  });
+});
+
+describe("another sign-in while a request is on its way", () => {
+  const first = { access: "first", refresh: "r-first", expiresAt: 0 };
+  const next = { access: "next", refresh: "r-next", expiresAt: 9_000_000 };
+
+  /** A network that waits before it answers `at`; status: what it answers there. */
+  function waiting(at: string, status: number) {
+    let go = () => {};
+    const sent: (string | null)[] = [];
+    const fetchFn = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const token = String(input).endsWith("/token");
+      if (!token) sent.push(new Headers(init.headers).get("Authorization"));
+      if (String(input).endsWith(at)) await new Promise<void>((r) => (go = r));
+      const body = token ? { access_token: "fresh", refresh_token: "r-fresh", expires: 9_000_000 } : {};
+      return new Response(JSON.stringify(body), { status: String(input).endsWith(at) ? status : 200 });
+    }) as typeof fetch;
+    const s = shelf();
+    const t = new SourceTokens({ shelf: s, fetch: fetchFn, now: () => 0 });
+    return { t, s, sent, go: () => go() };
+  }
+
+  it.each([200, 401])("sends nothing after a refresh answered %i, and keeps the next one's token", async (status) => {
+    const w = waiting("/token", status);
+    w.t.set("a.example", first);
+    const asked = w.t.fetchFor("a.example", A)(`${A}/api/v1/drafts`);
+    await Promise.resolve();
+    w.t.clear("a.example");
+    w.t.set("a.example", next);
+    w.go();
+    await expect(asked).rejects.toThrow("signed out");
+    expect(w.sent).toEqual([]);
+    expect(w.t.token("a.example")).toBe("next");
+  });
+
+  it("a late 401 is not the next one's", async () => {
+    const w = waiting("/me", 401);
+    w.t.set("a.example", { ...first, expiresAt: 9_000_000 });
+    const asked = w.t.fetchFor("a.example", A)(`${A}/api/v1/me`);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.sent).toEqual(["Bearer first"]);
+    w.t.set("a.example", next);
+    w.go();
+    await expect(asked).rejects.toThrow("signed out");
   });
 });

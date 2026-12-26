@@ -295,6 +295,10 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in As
 		replaced = q
 	}
 	if in.PostID != "" {
+		if strings.HasPrefix(in.PostID, "t_") {
+			return "", nil, kernel.Invalid("%s is an artifact; a question is about one version of it", in.PostID).
+				WithFix("pass the version's id (p_…), which `cadenza post` gave you")
+		}
 		post, err := r.GetPost(ctx, a.Owner, in.PostID)
 		if err := s.inThread(ctx, r, a, g, named{what: "post", id: in.PostID, threadID: post.threadOf(), loadErr: err}); err != nil {
 			return "", nil, err
@@ -401,7 +405,7 @@ func decisionPost(in AskInput) (ShowInput, error) {
 	}
 	if strings.TrimSpace(in.Why) == "" {
 		return ShowInput{}, kernel.Invalid("a question on its own needs its context: why you ask").
-			WithFix(`add --why "<the reason and facts that matter>" (and --if-yes/--if-no: what you do on each answer), or ask --about <post id> for a question about work you posted`)
+			WithFix("%s", missingContext(in))
 	}
 	if (in.Review || len(in.Choices) == 0) && (strings.TrimSpace(in.IfYes) == "" || strings.TrimSpace(in.IfNo) == "") {
 		if in.Review {
@@ -433,6 +437,22 @@ func decisionPost(in AskInput) (ShowInput, error) {
 	}
 	return ShowInput{ThreadID: threadID, NewThread: threadID == "" && in.Replaces == "", Title: title, Notify: in.Notify, replaces: in.Replaces,
 		RetryID: "decision:" + in.RetryID, Attachments: []AttachmentInput{{Template: DecisionTemplate, Data: raw}}}, nil
+}
+
+// missingContext says everything a question without its context needs, so that
+// one more call is enough.
+func missingContext(in AskInput) string {
+	fix := `add --why "<the reason and facts that matter>"`
+	if noOutcome := strings.TrimSpace(in.IfYes) == "" || strings.TrimSpace(in.IfNo) == ""; noOutcome {
+		outcome := `--if-yes "<what you do on yes>" and --if-no "<what you do on no>"`
+		switch {
+		case in.Review:
+			fix += ", and " + outcome
+		case len(in.Choices) == 0:
+			fix += `, and --choice "<answer>" for each answer you expect (or, for a yes/no question, ` + outcome + ")"
+		}
+	}
+	return fix + "; or ask --about <post id> for a question about work you posted"
 }
 
 // askThread is where a question goes: the artifact it names, else (from

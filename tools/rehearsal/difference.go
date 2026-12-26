@@ -116,15 +116,16 @@ func (d *differences) compareLists(where string, a, b []any) {
 		d.compareInOrder(where, a, b)
 		return
 	}
+	cut := cutAtATie(was, is)
 	for _, id := range was.ids {
 		if x, ok := is.items[id]; ok {
 			d.compare(where+"[]", was.items[id], x)
-		} else {
+		} else if !cut {
 			d.add(difference{where: where + "[]", kind: lost, was: show(was.items[id])})
 		}
 	}
 	for _, id := range is.ids {
-		if _, ok := was.items[id]; !ok {
+		if _, ok := was.items[id]; !ok && !cut {
 			d.add(difference{where: where + "[]", kind: gained, is: show(is.items[id])})
 		}
 	}
@@ -135,6 +136,27 @@ func (d *differences) compareLists(where string, a, b []any) {
 		}
 		d.add(difference{where: where, kind: changed, was: oneOrder, is: now})
 	}
+}
+
+// cutAtATie says that two lists of one length differ only in which items of
+// their last millisecond they still have: a list that ends after so many
+// items may take either.
+func cutAtATie(was, is identified) bool {
+	if len(was.ids) != len(is.ids) || len(was.ids) == 0 {
+		return false
+	}
+	at := func(l identified, id string) string {
+		item, _ := l.items[id].(map[string]any)
+		return show(item["updated_at"])
+	}
+	last := at(was, was.ids[len(was.ids)-1])
+	if last == "null" || last != at(is, is.ids[len(is.ids)-1]) {
+		return false
+	}
+	odd := func(a, b identified) bool {
+		return slices.ContainsFunc(a.ids, func(id string) bool { _, ok := b.items[id]; return !ok && at(a, id) != last })
+	}
+	return !odd(was, is) && !odd(is, was)
 }
 
 // of notes which object the differences from this one on belong to, unless they are in one inside it.

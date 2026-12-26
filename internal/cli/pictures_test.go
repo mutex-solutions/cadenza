@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // An account that keeps pictures sharp gets PNG from its agents, as a file
@@ -22,7 +24,7 @@ func TestPostKeepsPicturesSharpWhenTheAccountSaysSo(t *testing.T) {
 	}
 	w.writeFile("wide.png", pngBytes(t, 3000, 40))
 	w.writeFile("after.png", pngBytes(t, 40, 30))
-	post := w.mustRun("post", "--title", "Sharp", "--template", "ui-change", "--data", `{"summary":"x","after":{"file":"after.png"}}`, "wide.png")
+	post := w.mustRun("post", "--title", "Sharp", "--template", "ui-change", "--data", `{"summary":"x","after":{"file":"after.png","alt":"The total above one form"}}`, "wide.png")
 	v, err := w.Library.ThreadView(context.Background(), w.owner, post["thread"].(string))
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +38,7 @@ func TestPostKeepsPicturesSharpWhenTheAccountSaysSo(t *testing.T) {
 			slot = string(a.Data)
 		}
 	}
-	if !strings.Contains(slot, `"image/png"`) || !strings.Contains(slot, "after.png") {
+	if !strings.Contains(slot, `"image/png"`) || !strings.Contains(slot, "after.png") || !strings.Contains(slot, `"alt":"The total above one form"`) {
 		t.Errorf("template picture: %s", slot)
 	}
 	if file == nil || file.Type != media.TypePNG || file.Name != "wide.png" || file.PreviewSHA256 == "" {
@@ -102,5 +104,24 @@ func TestAFailedAnswerIsNotSmaller(t *testing.T) {
 	f.refuse("GET /api/v1/pictures", http.StatusServiceUnavailable, "unavailable", "busy", "")
 	if _, err := picturesClient(t, f).keepSharp()(context.Background()); !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A picture's description reaches a server that knows it. One from before
+// would refuse the whole post: it gets the post without, and the agent is told.
+func TestAPicturesDescriptionGoesOnlyWhereItIsKnown(t *testing.T) {
+	def, _ := template.Builtin("ui-change")
+	data := json.RawMessage(`{"after":{"alt":"The total above one form","file":"after.png"},"summary":"x"}`)
+	for _, features := range [][]string{{spec.FeaturePictureSizes}, spec.ServerFeatures()} {
+		f := newFakeAPI(t)
+		f.answer("GET /api/v1/version", spec.Version{Server: "1", API: 1, Features: features})
+		out, warnings, err := picturesClient(t, f).knownAlt(context.Background(), def, data, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		known := len(features) > 1
+		if strings.Contains(string(out), "The total above one form") != known || (len(warnings) == 0) != known {
+			t.Errorf("known %v: %s, %v", known, out, warnings)
+		}
 	}
 }

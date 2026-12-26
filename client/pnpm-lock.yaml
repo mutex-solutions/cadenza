@@ -630,6 +630,9 @@ importers:
       '@cadenza/app-transport':
         specifier: workspace:*
         version: link:../app-transport
+      '@cadenza/strings':
+        specifier: workspace:*
+        version: link:../strings
       d3-dsv:
         specifier: 3.0.1
         version: 3.0.1
@@ -646,6 +649,9 @@ importers:
         specifier: 6.5.0
         version: 6.5.0(vega@6.4.0)
     devDependencies:
+      '@cadenza/tokens':
+        specifier: workspace:*
+        version: link:../tokens
       '@types/d3-dsv':
         specifier: 3.0.7
         version: 3.0.7

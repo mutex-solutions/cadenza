@@ -10,6 +10,7 @@ import {
   sendQueue,
   sendWords,
   namesOf,
+  notSentLine,
   sentLine,
   takeOut,
   wordsKey,
@@ -90,7 +91,9 @@ function useOneSend() {
       setBusy("");
     }
   }
-  const errors: Record<string, string> = failed ? { [failed.id]: errorText(failed.error) } : {};
+  const errors: Record<string, string> = failed
+    ? { [failed.id]: (failed.id === ALL && notSentLine(failed.error)) || errorText(failed.error) }
+    : {};
   return { busy, errors, run };
 }
 

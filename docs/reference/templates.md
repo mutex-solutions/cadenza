@@ -878,8 +878,8 @@ Each slot holds one block. A custom template names a block for each of its slots
 | `callout` | `{"tone": "info", "text": "Some markdown"}` |
 | `checklist` | `[{"text": "Write tests", "done": true}]` |
 | `list` | `["First point", "Second point"]` |
-| `image` | `{"file": "<path>"}` |
-| `gallery` | `[{"file": "<path>", "caption": "Home screen"}]` |
+| `image` | `{"file": "<path>", "alt": "What it shows"}` |
+| `gallery` | `[{"file": "<path>", "alt": "What it shows", "caption": "Home screen"}]` |
 | `compare` | `{"before": {"file": "<path>"}, "after": {"file": "<path>"}, "caption": "..."}` |
 | `video` | `{"file": "<path>"}` |
 | `chart` | `{"mark": "bar", "data": {"values": [{"x": "a", "y": 1}]}, "encoding": {"x": {"field": "x"}, "y": {"field": "y", "type": "quantitative"}}}` |

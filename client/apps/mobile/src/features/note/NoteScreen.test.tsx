@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { AppState } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { NoteHold } from "@cadenza/app-state";
+import { askServerHas, NoteHold } from "@cadenza/app-state";
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { createClient, type SyncEngine } from "@cadenza/app-transport";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Notes, PHONE } from "../../lib/notes/store";
+import { sourceAuth } from "../../lib/sourceAuth";
+import type { SourceToken } from "../../lib/sourceStore";
 import { notesFeatureKey } from "../../lib/storeKeys";
 import { NOTE_PAUSE_MS } from "../../lib/notes/session";
 import { memoryDisk } from "../../test/noteDisk";
@@ -485,6 +487,40 @@ describe("NoteScreen", () => {
       await fireEvent.press(screen.getByTestId("note-move-go"));
       await waitFor(() => expect(s.server.versions("t_1")).toEqual(["plan"]));
       expect(notePage.got.filter((m) => m.type === "readOnly")).toContainEqual({ type: "readOnly", on: true });
+    });
+
+    it("sends nothing to the next person who signs in while a refreshed token is saved during Move", async () => {
+      const [first, next] = [source(), source()];
+      let now = 0;
+      let token: SourceToken = { kind: "app", access: "first", refresh: "test", expiresAt: 900_000 };
+      const auth = sourceAuth({
+        origin: "https://home.test",
+        now: () => now,
+        get: () => token,
+        async save(t) {
+          token = t;
+          await notes.forget(HOME.id);
+          token = { kind: "password", token: "next" };
+        },
+        async fetch(input, init) {
+          if (String(input).endsWith("/token"))
+            return new Response(JSON.stringify({ access_token: "fresh", refresh_token: "test2", expires: 2_000_000 }));
+          const to = new Headers(init?.headers).get("Authorization") === "Bearer next" ? next : first;
+          return to.server.fetch(input, init);
+        },
+      });
+      const client = createClient({ token: auth.token, fetch: auth.fetch });
+      await askServerHas(client, "notes");
+      await show({ place: PHONE }, undefined, client);
+      await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+      await type("Secret\nphonePrivate");
+      await fireEvent.press(screen.getByTestId("note-more"));
+      await fireEvent.press(screen.getByTestId("note-move"));
+      await screen.findByText("On Home, your agents will see its title.");
+      now = 890_000;
+      await fireEvent.press(screen.getByTestId("note-move-only-you"));
+      expect(await screen.findByText(/You signed out/)).toBeTruthy();
+      expect(next.server.saves().map((d) => d.body)).toEqual([]);
     });
 
     it("asks nothing for the next person when somebody else signs in while Move waits", async () => {

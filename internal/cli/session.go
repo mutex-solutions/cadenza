@@ -26,8 +26,8 @@ var knownSessionVars = []struct{ env, agent string }{
 }
 
 // resolveSession finds the agent session: an explicit
-// --session or CADENZA_SESSION first, then a known agent variable. With
-// neither it refuses rather than guess, because a guessed id would not
+// --session or CADENZA_SESSION first, then a known agent variable, then the
+// one `cadenza mcp` made for its client. With none it refuses rather than guess, because a guessed id would not
 // survive the agent resuming.
 func (a *App) resolveSession(f *flags) (agentSession, error) {
 	agent := strings.ToLower(f.str("agent-name"))
@@ -45,12 +45,15 @@ func (a *App) resolveSession(f *flags) (agentSession, error) {
 			return agentSession{Agent: orDefault(agent, v.agent), ID: id}, nil
 		}
 	}
+	if own := a.mcpSession.Load(); own != nil {
+		return agentSession{Agent: orDefault(agent, own.Agent), ID: own.ID}, nil
+	}
 	if a.Getenv(opencodeEnv) != "" {
 		return agentSession{}, kernel.Invalid("OpenCode did not say which session this is: it needs Cadenza's plugin").
 			WithFix("run `" + opencodeSetup + "`, then quit OpenCode and start it again; or pass --session <your session id> and --agent-name opencode, the same each time")
 	}
 	return agentSession{}, kernel.Invalid("no agent session id found").
-		WithFix("pass --session <your session id> and --agent-name <your name>, the same each time, or set CADENZA_SESSION and CADENZA_AGENT; Claude Code, Codex, Gemini and DeepSeek Harness set one automatically, OpenCode after `cadenza setup`")
+		WithFix("pass --session <your session id> and --agent-name <your name>, the same each time (by hand, for example: --session my-notes --agent-name me), or set CADENZA_SESSION and CADENZA_AGENT; Claude Code, Codex, Gemini and DeepSeek Harness set one automatically, OpenCode after `cadenza setup`")
 }
 
 func detectAgent(getenv func(string) string) string {

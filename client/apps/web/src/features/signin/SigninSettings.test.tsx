@@ -369,6 +369,15 @@ describe("passkeys", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("says Copied for the recovery codes in a line that was there before", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} }, configurable: true });
+    render(<RecoveryCodesDialog codes={["aaaaa-bbbbb"]} onClose={() => {}} />);
+    const line = screen.getByRole("status");
+    expect(line.textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(line.textContent).toBe("Copied"));
+  });
+
   it("closes the company SSO dialog with Escape", async () => {
     const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: settings }) });
     renderWith(<SigninMethodsPanel />, services);

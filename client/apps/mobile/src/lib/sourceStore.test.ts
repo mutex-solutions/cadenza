@@ -3,7 +3,7 @@ import { addSource } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore } from "./sourceStore";
-import { STORE_KEYS, accountKey, shareDestKey, syncNewCopiesKey, unsavedCanvasKey, unsentKey } from "./storeKeys";
+import { STORE_KEYS, accountKey, shareDestKey, signInKey, syncNewCopiesKey, unsavedCanvasKey, unsentKey } from "./storeKeys";
 
 const { sources: SOURCES_KEY, legacyServer: SERVER_KEY, legacyToken: TOKEN_KEY, legacyDevice: DEVICE_KEY } = STORE_KEYS;
 
@@ -227,4 +227,41 @@ describe("words of the last person, when someone else signs in", () => {
     await store.signedInAs("home", "ana", true);
     expect(words.filter((k) => mem.data.has(k))).toEqual(words);
   });
+});
+
+it("gives each person's sign-in an id of its own, which one that only ran out keeps", async () => {
+  const mem = memStore();
+  const store = createSourceStore(mem);
+  const ids: (string | undefined)[] = [];
+  const signIn = async (who: string) => {
+    await store.signedInAs("a", who, ids.length > 0);
+    ids.push(mem.data.get(signInKey("a")));
+  };
+  await signIn("ana");
+  await store.signOut("a", true);
+  await signIn("ana");
+  await signIn("ben");
+  await store.signOut("a");
+  await signIn("ben");
+  expect(ids.every(Boolean)).toBe(true);
+  expect(ids[1]).toBe(ids[0]);
+  expect(new Set(ids).size).toBe(3);
+});
+
+it("writes no token of an earlier sign-in after the next one's", async () => {
+  const mem = memStore();
+  let free = () => {};
+  const slow = new Promise<void>((r) => (free = r));
+  const store = createSourceStore({
+    ...mem,
+    setItemAsync: async (k, v) => {
+      if (v.includes("first")) await slow;
+      mem.data.set(k, v);
+    },
+  });
+  const first = store.setToken("a", { kind: "password", token: "first" });
+  const next = store.setToken("a", { kind: "password", token: "next" });
+  free();
+  await Promise.all([first, next]);
+  expect([...mem.data.values()].join()).toContain("next");
 });

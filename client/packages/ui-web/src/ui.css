@@ -70,8 +70,39 @@
   box-shadow: none;
   cursor: default;
 }
-.btn[aria-busy="true"] {
+.btn[aria-busy="true"],
+.linkbtn[aria-busy="true"] {
+  position: relative;
   cursor: progress;
+}
+/* The line along a button that works. A quick answer comes before it shows. */
+.btn-busy {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.btn-busy::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  height: 0.1875rem;
+  background: currentColor;
+  opacity: 0;
+  animation: btn-busy 0.9s ease-in-out 0.3s infinite alternate;
+}
+@keyframes btn-busy {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 1;
+    transform: translateX(150%);
+  }
 }
 @media (hover: hover) {
   .btn:hover:not(:disabled) {
@@ -176,7 +207,7 @@ kbd.kh {
   border: 0;
   border-radius: 0.625rem;
   background: var(--sheet);
-  box-shadow: inset 0 0 0 1px var(--lineStrong);
+  box-shadow: inset 0 0 0 1px var(--muted);
   color: var(--ink);
   font: 400 0.9375rem/1.375rem var(--ui);
   outline: none;
@@ -293,7 +324,7 @@ input[type="radio"] {
   padding: 0;
   border: 0;
   border-radius: 1rem;
-  background: var(--lineStrong);
+  background: var(--muted);
   cursor: pointer;
   transition: background-color 0.25s ease;
 }
@@ -305,7 +336,7 @@ input[type="radio"] {
   width: 1.6875rem;
   height: 1.6875rem;
   border-radius: 50%;
-  background: #fff;
+  background: var(--onPencil);
   box-shadow: 0 2px 5px rgb(0 0 0 / 0.2);
   transition: transform 0.3s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
@@ -941,5 +972,10 @@ html:has(main.auth):not([data-text-size]) {
     animation-iteration-count: 1 !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+  /* A busy button says so without the movement. */
+  .btn-busy::after {
+    width: 100%;
+    opacity: 1;
   }
 }

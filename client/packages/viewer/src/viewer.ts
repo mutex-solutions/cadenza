@@ -2,12 +2,13 @@ import { renderBlock } from "./blocks/renderBlock.ts";
 import { h } from "./dom.ts";
 import { strip } from "./strip.ts";
 import { plainFile } from "./media.ts";
+import { PostOpener } from "./opener.ts";
 import { isPaged, PagedSection, pageMoves } from "./paged.ts";
 import { placeAfter } from "./place.ts";
 import { MarkerLayer, spotFor } from "./spots.ts";
 import { injectStyles } from "./styles.ts";
 import { prepareMarkdownTables, watchTableScroll } from "./table-scroll.ts";
-import type { AttachmentView, Ctx, Marker, PostViewer, Spot, View, ViewerOptions, ViewSlot } from "./types.ts";
+import type { AttachmentView, Ctx, PostViewer, Spot, View, ViewerOptions, ViewSlot } from "./types.ts";
 
 export const VERSION = "0.1.0";
 
@@ -74,6 +75,15 @@ function drawSections(track: HTMLElement, attachments: AttachmentView[], base: O
   return { sections, paged };
 }
 
+/** Shown on narrow screens only, by CSS. */
+function navBar(doc: Document) {
+  const prev = h(doc, "button", { text: "‹", attrs: { type: "button", "aria-label": "Previous attachment" } });
+  const next = h(doc, "button", { text: "›", attrs: { type: "button", "aria-label": "Next attachment" } });
+  const counter = h(doc, "span", { class: "cz-counter", attrs: { "aria-live": "polite" } });
+  const nav = h(doc, "div", { class: "cz-nav" }, prev, counter, next);
+  return { nav, prev, next, counter };
+}
+
 /** Draws a post's attachments into `container`, with spot picking and pinned-comment markers. */
 export function renderPost(container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions): PostViewer {
   const doc = opts.document ?? container.ownerDocument;
@@ -84,15 +94,12 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   const cancelBtn = h(doc, "button", { text: "Cancel", attrs: { type: "button" } });
   const pickbar = pickBar(doc, cancelBtn);
 
-  // Shown on narrow screens only, by CSS.
-  const prev = h(doc, "button", { text: "‹", attrs: { type: "button", "aria-label": "Previous attachment" } });
-  const next = h(doc, "button", { text: "›", attrs: { type: "button", "aria-label": "Next attachment" } });
-  const counter = h(doc, "span", { class: "cz-counter", attrs: { "aria-live": "polite" } });
-  const nav = h(doc, "div", { class: "cz-nav" }, prev, counter, next);
+  const { nav, prev, next, counter } = navBar(doc);
   const track = h(doc, "div", { class: "cz-track" });
   root.append(pickbar, nav, track);
 
-  const { sections, paged } = drawSections(track, attachments, { opts, doc, cleanups });
+  const opener = opts.media && new PostOpener(doc, opts, opts.media);
+  const { sections, paged } = drawSections(track, attachments, { opts, doc, cleanups, ...(opener ? { opener } : {}) });
 
   const files = strip(track, sections, (i) => {
     counter.textContent = sections.length ? `${i + 1} / ${sections.length}` : "";
@@ -158,8 +165,6 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   cancelBtn.addEventListener("click", () => finish(null));
 
   const markers = new MarkerLayer(doc, root, sections, opts.onMarkerClick);
-  const setMarkers = (list: Marker[]) => markers.set(list);
-
   return {
     element: root,
     placeAfter: (attachment, block) => placeAfter(doc, sections, attachment, block),
@@ -173,11 +178,16 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
     cancelPick() {
       if (pending) finish(null);
     },
-    setMarkers,
+    setMarkers(list) {
+      markers.set(list);
+      opener?.setMarkers(list);
+    },
+    openFiles: (files, at, without) => opener?.openFiles(files, at, without),
     show,
     ...pageMoves(paged, sections, show),
     destroy() {
       if (pending) finish(null);
+      opener?.destroy();
       for (const c of cleanups) c();
       cleanups.length = 0;
       root.removeEventListener("pointerdown", onDown, true);

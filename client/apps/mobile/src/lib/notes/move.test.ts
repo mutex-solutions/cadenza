@@ -22,6 +22,7 @@ function source() {
       const link = {
         artifactId: undefined as string | undefined,
         snapshot: () => ({ newId }),
+        sending: () => ({ newId }),
         async save(mine: DraftText) {
           there.set(newId, { text: mine, onlyYou: there.get(newId)?.onlyYou ?? to.onlyYou });
           await s.during();
@@ -57,7 +58,7 @@ async function phone() {
       { place, onlyYou },
       {
         from,
-        to,
+        at: (p) => (p === place ? to : new NoteStore(memoryDisk())),
         link: (at, state) => sources[at.place]?.link(at, state),
         nameOf: (p) => p.toUpperCase(),
         // What waits in the editor goes into the file, as the note's page does it.

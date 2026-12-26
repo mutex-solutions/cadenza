@@ -1,7 +1,7 @@
 /** An open question from the agent: pick a choice, write an answer, add photos, or dismiss it. */
 import { Pressable, View } from "react-native";
 import { Text } from "../../../ui/Text";
-import { askedText, recipient, wordsKey } from "@cadenza/app-state";
+import { askedText, questionWords, recipient, wordsKey } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
@@ -66,7 +66,7 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
       </View>
       <Field
         testID="reply-answer"
-        label={q.choices?.length ? "Add a note (optional)" : "Your answer"}
+        label={q.choices?.length ? questionWords.addNote : "Your answer"}
         inCard
         multiline
         value={text}

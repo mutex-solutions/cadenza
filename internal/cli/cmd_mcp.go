@@ -3,7 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"os"
+	"io"
 	"strings"
 	"time"
 
@@ -16,7 +16,8 @@ import (
 )
 
 // cmdMCP serves the tools on stdin/stdout. The session key is resolved per
-// call, so a session id that changes (e.g. after /clear) is picked up.
+// call, so a session id that changes (e.g. after /clear) is picked up. A
+// client that names no session gets one for as long as this process runs.
 func cmdMCP(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("mcp", args)
 	if err != nil {
@@ -27,8 +28,15 @@ func cmdMCP(ctx context.Context, a *App, args []string) error {
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: a.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
 	mcptools.Register(s, &localBackend{a: a, f: f}, false)
-	return s.Run(ctx, mcptools.Stdio(os.Stdin, os.Stdout))
+	s.AddReceivingMiddleware(a.ownSession)
+	defer a.forgetOwnSession(f)
+	return s.Run(ctx, mcptools.Stdio(io.NopCloser(a.Stdin), nopWriteCloser{a.Stdout}))
 }
+
+// nopWriteCloser leaves stdout open when the transport closes.
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
 
 // remoteMCP is what a client needs to reach the server's /api/mcp as this
 // agent session.

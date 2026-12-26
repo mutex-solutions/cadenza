@@ -2,8 +2,10 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { SyncState } from "@cadenza/app-transport";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
+import { questionWords } from "@cadenza/app-state";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { forgetWords } from "../../../app/unsentWords.ts";
+import { answeredBeforePref } from "../cards/QueueHint.tsx";
 import { settle } from "../../sharing/useSettled.ts";
 import { key, openArtifact, question, threadView } from "./setup.tsx";
 
@@ -29,6 +31,30 @@ async function openList() {
   fireEvent.click(within(await bar()).getAllByRole("button", { name: /left|waiting/ })[0]!);
   return screen.findByRole("dialog", { name: "Questions" });
 }
+
+describe("what Add to queue and Skip do", () => {
+  const line = /keeps your answer here until you press Send all\. Skip tells the agent/;
+
+  it("is said under the first question, and no more once you used one", async () => {
+    answeredBeforePref.set(false);
+    openArtifact(view([ask(1), ask(2)]), version);
+    expect(await screen.findByText(line)).toBeTruthy();
+    await queueOne();
+    await goOn();
+    expect(screen.getByText("Question 2?")).toBeTruthy();
+    expect(screen.queryByText(line)).toBeNull();
+    answeredBeforePref.set(false);
+  });
+
+  it("is said no more once you skipped one", async () => {
+    answeredBeforePref.set(false);
+    openArtifact(view([ask(1), ask(2)]), { ...version, "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }) });
+    expect(await screen.findByText(line)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(screen.queryByText(line)).toBeNull());
+    answeredBeforePref.set(false);
+  });
+});
 
 describe("the queue", () => {
   it("sends nothing until Send all, then everything in one call", async () => {
@@ -96,7 +122,7 @@ describe("the queue", () => {
     });
     await queueOne();
     fireEvent.click(button("Send all"));
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(await screen.findByText(questionWords.notSent)).toBeTruthy();
     fireEvent.click(button("Send all"));
     await waitFor(() => expect(f.of("POST", SEND)).toHaveLength(2));
     const [a, b] = f.of("POST", SEND).map((c) => c.body);
@@ -106,7 +132,7 @@ describe("the queue", () => {
   it.each([
     ["an outage goes", 0, 0],
     ["a refusal stays", 409, 1],
-  ])("once the connection is back, the red line of %s", async (_, status, left) => {
+  ])("once the connection is back, the line of %s", async (_, status, left) => {
     const { services } = openArtifact(view([ask(1), ask(2)]), {
       ...version,
       [`POST ${SEND}`]: () => {
@@ -116,13 +142,21 @@ describe("the queue", () => {
     });
     await queueOne();
     fireEvent.click(button("Send all"));
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    const line = status ? "Not now." : questionWords.noConnection;
+    expect(await screen.findByText(line)).toBeTruthy();
     const turns = (connection: SyncState["connection"]) => act(() => services.sync["set"]({ connection }));
     turns("offline");
-    expect(screen.getAllByRole("alert").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(line)).toHaveLength(1);
     turns("live");
-    expect(screen.queryAllByRole("alert")).toHaveLength(left);
+    expect(screen.queryAllByText(line)).toHaveLength(left);
     expect(kept("q_1").queued).toBe("1");
+  });
+
+  it("says that your answers are kept when the server fails, not its status number", async () => {
+    openArtifact(view([ask(1), ask(2)]), { ...version, [`POST ${SEND}`]: () => ({ status: 500, body: "" }) });
+    await queueOne();
+    fireEvent.click(button("Send all"));
+    expect((await screen.findByRole("alert")).textContent).toBe(questionWords.notSent);
   });
 
   it("keeps your words as Not sent when a question was closed meanwhile, and the rest still waits", async () => {

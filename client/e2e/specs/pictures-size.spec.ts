@@ -11,7 +11,7 @@ test("a picture in a canvas's text is drawn in its own size, whatever the post s
   const draft = await client.call("draft-save", { body: { title: "Wrong size", body: "Before\n\n![Small](small.png)\n\nAfter", files } });
   const { artifact_id } = await client.call("draft-publish", { params: { id: draft.id } });
   await page.goto(`/a/${artifact_id}`);
-  const picture = page.getByRole("img", { name: "Small" });
+  const picture = page.getByRole("button", { name: "Open picture: Small" });
   await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(60);
   await expect.poll(() => picture.evaluate((i) => i.clientWidth)).toBe(60);
 });

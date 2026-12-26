@@ -31,8 +31,8 @@ type listenRecord struct {
 func (c Config) AutoListen() bool { return c.autoAddr }
 
 // ResolveListen gives a server without CADENZA_ADDR its port: the one saved in
-// the data folder, or on the first start a free one, which it saves. If the
-// saved port is taken, it picks a new one and says so in note.
+// the data folder, or on the first start a free one. If the saved port is
+// taken, it picks a new one and says so in note. SaveListen keeps the port.
 func (c *Config) ResolveListen() (note string, err error) {
 	if !c.autoAddr {
 		return "", nil
@@ -43,9 +43,6 @@ func (c *Config) ResolveListen() (note string, err error) {
 		if port, err = pickPort(); err != nil {
 			return "", err
 		}
-		if err := writeListen(c.DataDir, port); err != nil {
-			return "", err
-		}
 		if saved != 0 {
 			note = fmt.Sprintf("port %d, saved from an earlier start, is in use, so the server now listens on %d. "+
 				"Phones and CLIs connected at the old address need the new one; set CADENZA_ADDR to keep a fixed port.", saved, port)
@@ -53,6 +50,27 @@ func (c *Config) ResolveListen() (note string, err error) {
 	}
 	c.setPort(port)
 	return note, nil
+}
+
+// SaveListen keeps the port of a server without CADENZA_ADDR for its next
+// start and its commands. Call it once the server holds its database: a
+// second server for the same data stops there, and must not move the first.
+func (c *Config) SaveListen() error {
+	if !c.autoAddr {
+		return nil
+	}
+	_, p, err := net.SplitHostPort(c.Addr)
+	if err != nil {
+		return err
+	}
+	port, err := strconv.Atoi(p)
+	if err != nil {
+		return err
+	}
+	if saved, err := readListen(c.DataDir); err == nil && saved == port {
+		return nil
+	}
+	return writeListen(c.DataDir, port)
 }
 
 // FirstListen picks and saves the port of a server that never started, so

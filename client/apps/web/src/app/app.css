@@ -19,6 +19,9 @@
   --cz-good: var(--good);
   --cz-bad: var(--bad);
   --cz-warn: var(--warn);
+  --cz-a1: var(--a1);
+  --cz-a2: var(--a2);
+  --cz-a3: var(--a3);
   --cz-mono: var(--mono);
   --cz-radius: 0.5rem;
 }

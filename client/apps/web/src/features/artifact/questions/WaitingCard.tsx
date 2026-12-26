@@ -1,11 +1,14 @@
+import { useEffect } from "react";
 import { changeWaiting, questionWords, takeOut, waitingAnswer } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { AskedText } from "../cards/AskedText.tsx";
 import { useAnswers } from "../cards/answers.ts";
+import { answeredBeforePref } from "../cards/QueueHint.tsx";
 
 /** A question whose answer waits in the queue: what you will send, and Change or Take out. */
 export function WaitingCard({ q }: { q: QuestionView }) {
   const answers = useAnswers();
+  useEffect(() => answeredBeforePref.set(true), []);
   return (
     <section className="cz-ask answered" aria-label={questionWords.waiting} id={`ask-${q.id}`}>
       <AskedText q={q} />

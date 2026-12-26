@@ -13,6 +13,7 @@ import { Text } from "../../ui/Text";
 import { PagesBar } from "../artifact/PagesBar";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { PostWebView } from "../artifact/PostWebView";
+import { useFilesOut } from "../artifact/useFilesOut";
 import { useFullScreen } from "../artifact/useFullScreen";
 import { usePostPages } from "../artifact/usePostPages";
 import { ScreenBar } from "../settings/ScreenBar";
@@ -106,7 +107,11 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
   useEffect(() => {
     if (postId && place) goTo(postId, place, "replace");
   }, [postId, place, goTo]);
-  const resolveFile = async (sha256: string) => (await client.call("shared-file", { params: { id: id ?? "", sha256 } })).url;
+  const resolveFile = useCallback(
+    async (sha256: string) => (await client.call("shared-file", { params: { id: id ?? "", sha256 } })).url,
+    [client, id],
+  );
+  const out = useFilesOut(posts[0]?.attachments, resolveFile);
   const viewerJs = useCallback(() => viewer.get(), [viewer]);
   return (
     <View style={[styles.fill, { backgroundColor: colors.bg }]}>
@@ -153,6 +158,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
             resolveFile={resolveFile}
             viewer={viewerJs}
             part={(name) => viewer.part(name)}
+            {...out}
             {...pages.viewer}
             full={full.on}
             onFull={full.set}

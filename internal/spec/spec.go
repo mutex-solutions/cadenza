@@ -226,6 +226,9 @@ const (
 	// FeaturePictureSizes: a file in a template's data may say its width and
 	// height; an older server refuses such a file.
 	FeaturePictureSizes = "picture-sizes"
+	// FeaturePictureAlt: a picture in a template's data may say what it shows
+	// ("alt"); an older server refuses such data.
+	FeaturePictureAlt = "picture-alt"
 	// FeatureSearchText: search looks inside artifacts, and a library page
 	// says while older ones are still read (still_reading).
 	FeatureSearchText = "search-text"
@@ -244,7 +247,7 @@ const (
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
-		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce}
+		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt}
 }
 
 // Discovery is whether the server announces itself on the local network.

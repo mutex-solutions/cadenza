@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { safeHtml } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 
@@ -28,6 +28,64 @@ describe("canvas files in the text", () => {
     const video = root.querySelector("video[controls]")!;
     expect(video.getAttribute("src")).toBe("/blob/c");
     expect(video.nextElementSibling?.matches('a[download="demo.mp4"][href="/blob/c"]')).toBe(true);
+  });
+});
+
+describe("a press on a picture of the text", () => {
+  it("opens it among the others, and a picture in a link stays the link's", async () => {
+    const files = ["a", "b", "c"].map((n) => ({ sha256: n, name: `${n}.png`, type: "image/png", size: 1 }));
+    const root = document.createElement("div");
+    root.innerHTML = safeHtml(
+      '<p><img src="cadenza-file:a" alt="First"></p><p><a href="#b"><img src="cadenza-file:b" alt="Linked"></a></p><p><img src="cadenza-file:c" alt=""></p>',
+    );
+    const open = vi.fn();
+    await placeInlineFiles(root, files, async (sha) => `/blob/${sha}`, open);
+    const buttons = [...root.querySelectorAll<HTMLElement>("[role=button]")];
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Open picture: First", "Open picture: c.png"]);
+    root.querySelector<HTMLElement>("a img")!.click();
+    expect(open).not.toHaveBeenCalled();
+    buttons[1]!.click();
+    expect(open).toHaveBeenCalledWith(
+      [
+        { file: files[0], el: buttons[0], caption: "First" },
+        { file: files[2], el: buttons[1], caption: "" },
+      ],
+      1,
+    );
+  });
+});
+
+describe("a press on a video of the text", () => {
+  const files = [
+    { sha256: "a", name: "a.png", type: "image/png", size: 1 },
+    { sha256: "v", name: "demo.mp4", type: "video/mp4", size: 1 },
+  ];
+  const text = async (html: string, open: Parameters<typeof placeInlineFiles>[3]) => {
+    const root = document.createElement("div");
+    root.innerHTML = safeHtml(html);
+    await placeInlineFiles(root, files, async (sha) => `/blob/${sha}`, open);
+    return root;
+  };
+
+  it("opens it among the pictures, in the text's order, and gives the player back where that can't be", async () => {
+    const open = vi.fn();
+    const root = await text('<p><img src="cadenza-file:v" alt="Demo"></p><p><img src="cadenza-file:a" alt="First"></p>', open);
+    const video = root.querySelector("video")!;
+    expect(video.controls).toBe(false);
+    root.querySelector<HTMLElement>("[aria-label='Play video: demo.mp4']")!.click();
+    const [all, at, without] = open.mock.calls[0]!;
+    expect([all.map((p: { file: { name: string } }) => p.file.name), at]).toEqual([["demo.mp4", "a.png"], 0]);
+    expect(all[0].el.contains(video)).toBe(true);
+    const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+    without();
+    expect([video.controls, play.mock.calls.length, root.querySelector("button")]).toEqual([true, 1, null]);
+    expect(root.querySelector("a[download='demo.mp4']")).toBeTruthy();
+  });
+
+  it("leaves one inside a link its player", async () => {
+    const root = await text('<p><a href="#x"><img src="cadenza-file:v" alt="Demo"></a></p>', vi.fn());
+    expect(root.querySelector("video")!.controls).toBe(true);
+    expect(root.querySelector("button")).toBeNull();
   });
 });
 

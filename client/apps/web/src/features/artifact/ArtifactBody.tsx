@@ -6,6 +6,7 @@ import { S } from "@cadenza/strings";
 import { useKeys } from "../../app/keys.tsx";
 import { inReadingPane } from "./keys.ts";
 import { PostCard } from "./post/PostCard.tsx";
+import type { Pictures } from "./usePictures.tsx";
 
 /** The artifact, one version at a time, latest first; h and l step through the versions and say which one shows. */
 export function ArtifactBody({
@@ -17,6 +18,7 @@ export function ArtifactBody({
   title,
   attempt = 0,
   onViewer,
+  pictures,
 }: {
   /** Goes up on Try again or back online: the post is drawn anew, so files that failed load again. */
   attempt?: number;
@@ -29,6 +31,7 @@ export function ArtifactBody({
   keys: boolean;
   /** The drawn version, and null when it goes: questions show at its parts. */
   onViewer: (postId: string, viewer: PostViewer | null) => void;
+  pictures: Pictures;
 }) {
   const [said, setSaid] = useState("");
   const step = (d: number) => (e: globalThis.KeyboardEvent) => {
@@ -54,6 +57,7 @@ export function ArtifactBody({
         replies={replies.filter((r) => r.post === post.id && (!r.question || pinned.has(r.id)))}
         onViewer={onViewer}
         threadTitle={title}
+        pictures={pictures}
       />
     </div>
   );

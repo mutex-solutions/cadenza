@@ -24,7 +24,7 @@ export function Choices(props: { choices: HostQuestion["choices"]; disabled?: bo
             { transform: [{ scale: pressed ? 0.985 : 1 }] },
           ]}
         >
-          <View style={[styles.rad, { borderColor: c.on ? colors.accent : colors.lineStrong }]}>
+          <View style={[styles.rad, { borderColor: c.on ? colors.accent : colors.muted }]}>
             {c.on ? <View style={[styles.dot, { backgroundColor: colors.accent }]} /> : null}
           </View>
           <View style={styles.label}>

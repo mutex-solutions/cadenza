@@ -15,7 +15,8 @@ export interface LinkSource {
 
 export interface SourceLink extends NoteLink {
   snapshot(next?: Parameters<NoteLink["snapshot"]>[0]): NoteHoldState;
-  takeBack(mine: DraftText): Promise<boolean>;
+  takeBack(): Promise<boolean>;
+  sending(text: DraftText): NoteHoldState;
   shown(): void;
 }
 
@@ -64,7 +65,8 @@ export function sourceLink(
       return hold.useOld(mine);
     },
     discardOld: (mine) => hold.discardOld(mine),
-    takeBack: (mine) => hold.deleteNew(mine),
+    takeBack: () => hold.deleteNew(true),
+    sending: (text) => hold.sending(text),
   };
 }
 

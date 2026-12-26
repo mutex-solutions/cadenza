@@ -48,6 +48,29 @@ describe("first-run setup page", () => {
   });
 });
 
+describe("where the password will work", () => {
+  const at = (mode: string) => makeServices({ "GET /api/v1/version": () => ({ body: { mode, setup_needed: true } }) }).services;
+
+  it("is said before you choose it, with Docker or from another computer", async () => {
+    renderWith(<Login setup tokenNeeded onDone={() => {}} />, at("local"));
+    const note = await screen.findByText(/only on the server's own computer, and with Docker usually nowhere/);
+    expect(note.textContent).toContain("Settings → Clients");
+    expect(screen.getByText(/docker compose logs cadenza/)).toBeTruthy();
+  });
+
+  it("is said on the server's own computer", async () => {
+    renderWith(<Login setup onDone={() => {}} />, at("local"));
+    expect(await screen.findByText(/signs you in only on this computer/)).toBeTruthy();
+  });
+
+  it("is everywhere on a Public server, so nothing is said", async () => {
+    const { services, f } = makeServices({ "GET /api/v1/version": () => ({ body: { mode: "public", setup_needed: true } }) });
+    renderWith(<Login setup tokenNeeded onDone={() => {}} />, services);
+    await waitFor(() => expect(f.of("GET", "/api/v1/version")).toHaveLength(1));
+    expect(screen.queryByText(/signs you in only/)).toBeNull();
+  });
+});
+
 describe("choosing the first password", () => {
   it("shows one problem at a time: the current one", async () => {
     const { services } = makeServices({

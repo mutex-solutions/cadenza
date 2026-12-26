@@ -1,11 +1,11 @@
 // Half-written answers and comments, one per question or version, kept in this browser until sent, for the source they
 // were written in. They come back when the tab or the browser was closed. Nothing here sends them.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { keepWhileSending, sameWords, unsentWords, type Unsent, type Words } from "@cadenza/app-state";
+import { arrivedSpots, keepWhileSending, onSpots, sameWords, settleSpots, unsentWords, type Unsent, type Words } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 import { dropOldAnswer, oldAnswer, words } from "../../../app/unsentStore.ts";
-import { HOME, markOf, OLD_ANSWERS, oldAnswers } from "../../../app/unsentWords.ts";
+import { HOME, markOf, OLD_ANSWERS, oldAnswers, signInAt } from "../../../app/unsentWords.ts";
 
 const listeners = new Set<() => void>();
 
@@ -29,14 +29,14 @@ function read(source: string, key: string): Words {
 }
 
 /** In storage, words on their way count as failed: if the page closes now, nobody knows if they arrived. */
-function store(source: string, key: string, { sending, ...answer }: Words): void {
-  words.keep(source, "answer", key, JSON.stringify(sending ? { ...answer, failed: "1" } : answer));
+function store(source: string, key: string, { sending, ...answer }: Words, mark: string): void {
+  words.keep(source, "answer", key, JSON.stringify(sending ? { ...answer, failed: "1" } : answer), signInAt(mark));
 }
 
-function keep(source: string, key: string, answer: Words): void {
+function keep(source: string, key: string, answer: Words, mark: string): void {
   if (Object.values(answer).some(Boolean)) {
-    mine.set(mineKey(source, key), { mark: markOf(source), words: answer });
-    store(source, key, answer);
+    mine.set(mineKey(source, key), { mark, words: answer });
+    store(source, key, answer, mark);
   } else {
     // What another tab wrote under this key meanwhile is not this page's to throw away.
     const own = mine.get(mineKey(source, key));
@@ -71,7 +71,7 @@ function goneElsewhere(e: StorageEvent): void {
     const [source, key] = [at.slice(0, slash), at.slice(slash + 1)];
     if (e.key !== words.nameOf(source, "answer", key) || own.mark !== markOf(source)) continue;
     if (sameWords(parse(e.oldValue), own.words)) mine.delete(at);
-    else store(source, key, own.words);
+    else store(source, key, own.words, own.mark);
     for (const f of listeners) f();
   }
 }
@@ -96,10 +96,12 @@ export function useAnswers(): Answers {
   return useMemo(() => {
     const mark = markOf(source);
     const answers: Answers = {
-      read: (key) => read(source, key),
-      keep: (key, answer) => {
-        if (markOf(source) === mark) keep(source, key, answer);
-      },
+      ...onSpots({
+        read: (key) => read(source, key),
+        keep: (key, answer) => {
+          if (markOf(source) === mark) keep(source, key, answer, mark);
+        },
+      }),
       whileSending: (key, sent) =>
         keepWhileSending(
           () => answers.read(key),
@@ -127,10 +129,11 @@ export function useUnsent(view: ThreadView, postId?: string): Unsent[] {
   const find = useCallback(() => unsentWords(view, answers.read, postId), [view, answers, postId]);
   const snapshot = useSyncExternalStore(subscribeAnswers, () => {
     const { unsent, arrived } = find();
-    return `${unsent.map((u) => u.key).join()}:${arrived.join()}`;
+    return `${unsent.map((u) => u.key).join()}:${arrived.join()}:${arrivedSpots(view, answers.read).join()}`;
   });
   useEffect(() => {
     for (const key of find().arrived) answers.keep(key, {});
-  }, [find, answers, snapshot]);
+    settleSpots(view, answers);
+  }, [find, view, answers, snapshot]);
   return find().unsent;
 }

@@ -17,7 +17,7 @@ func checkGallery(c *checker, where string, v any, lim int) any {
 	out := make([]any, 0, len(a))
 	for i, it := range a {
 		w := item(where, i)
-		m, ok := c.obj(w, it, "an image with an optional caption", itemShape, "file", "caption")
+		m, ok := c.obj(w, it, "an image with an optional caption", itemShape, "file", "alt", "caption")
 		if !ok {
 			continue
 		}
@@ -27,6 +27,7 @@ func checkGallery(c *checker, where string, v any, lim int) any {
 				o["file"] = t
 			}
 		}
+		c.optStr(m, o, w, "alt")
 		c.optStr(m, o, w, "caption")
 		out = append(out, o)
 	}

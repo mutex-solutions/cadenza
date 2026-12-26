@@ -60,6 +60,7 @@ var commandFlagHelp = map[string]map[string]string{
 		"check":      "only say whether the installed copies are current",
 		"remove":     "take the guide, the plugin and the hook out again",
 	},
+	"templates":  {"start": "write the page the template starts from to this new file, to fill in (web-page has one)"},
 	"plan-check": {"timeout": "how long to hold the agent for your answer (default 30m)"},
 	"mcp":        {"remote": "print the URL and key for the server's /api/mcp instead of serving on stdin/stdout"},
 	"upgrade": {
@@ -90,7 +91,13 @@ var commandNotes = map[string][]string{
 	"inbox": {
 		"After /clear or in a new chat you are a new session. Only the session your human answered gets the answer; if it has not read it, next_step names the artifact and says how to go on.",
 	},
-	"done": {"Prints the artifact it marked: thread and title."},
+	"done": {
+		"Prints the artifact it marked: thread and title. If questions of yours on it still wait, open_questions counts them and next_step says how to get or take back the answers.",
+	},
+	"mcp": {
+		"A client that names no session needs no setting: each start of `cadenza mcp` is a new session, shown under the client's name.",
+		"To keep one session over restarts, set CADENZA_SESSION (any fixed text) and CADENZA_AGENT (the agent's name) in this server's `env` in the client's MCP settings, then restart it.",
+	},
 	"open": {
 		"Exit 2 means your human was asked. `cadenza open <id> --wait` waits for the answer; `cadenza wait` does not take the request id.",
 	},
@@ -104,6 +111,7 @@ var commandNotes = map[string][]string{
 		"--to takes a name from `cadenza hosts`: \"Cadenza Hosted\" exists only if your human added it.",
 	},
 	"templates": {
+		"For a web page: `cadenza templates web-page --start page.html` writes the start page in your human's theme; fill its body and post it.",
 		"With a name and --json: \"definition\" holds the whole template (name, use_for, guide, slots, example).",
 	},
 	"add-template": {

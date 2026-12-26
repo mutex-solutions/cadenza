@@ -43,7 +43,7 @@ func (s *Service) storedMode(ctx context.Context) (string, error) {
 // ServerMode describes the mode for Settings → Server admin → Server.
 func (s *Service) ServerMode() ServerMode {
 	return ServerMode{Mode: s.Mode(), Locked: ValidMode(s.d.Config.ModeEnv), PublicURL: s.d.Config.PublicURL,
-		Email: s.d.Mailer != nil && s.d.Mailer.Enabled()}
+		Email: s.d.Mailer != nil && s.d.Mailer.Enabled(), OpenSignup: s.d.Config.OpenSignup}
 }
 
 // SetMode switches the mode. CADENZA_MODE, when set, wins. Local is one

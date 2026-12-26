@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { Dimensions, Linking } from "react-native";
+import * as ReactNative from "react-native";
+import { Dimensions, Linking, Platform } from "react-native";
 import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import type { HostQuestion } from "../../lib/hostQuestions";
@@ -102,6 +103,19 @@ describe("PostWebView", () => {
     expect(webPage()).toBe(page);
     await resize(before.width, before.height);
   });
+  it("is as large as the phone's text size asks: an iPhone leaves that to the page, Android does it itself", async () => {
+    const size = jest.spyOn(ReactNative, "useWindowDimensions").mockReturnValue({ width: 360, height: 800, scale: 3, fontScale: 2 });
+    const large = await render(<PostWebView {...setup()} />);
+    await frames();
+    expect(webPage()).toContain("font:34px/54px");
+    await large.unmount();
+    const os = jest.replaceProperty(Platform, "OS", "android");
+    await render(<PostWebView {...setup()} />);
+    await frames();
+    expect(webPage()).toContain("font:17px/27px");
+    os.restore();
+    size.mockRestore();
+  });
   it("fills its parent in full screen and takes its height back after, in the same WebView", async () => {
     const p = setup();
     const { rerender } = await render(<PostWebView {...p} />);
@@ -152,6 +166,40 @@ describe("PostWebView", () => {
     expect(mockInject).not.toHaveBeenCalledWith(jsCall("render", newer));
     await rerender(<PostWebView {...p} posts={newer} />);
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
+  });
+  it("shows a comment just written on an open picture, without drawing the post again", async () => {
+    const p = { ...setup(), comments: true };
+    const { rerender } = await render(<PostWebView {...p} />);
+    await frames();
+    await send({ type: "ready" });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("render", POSTS, {}, true));
+    await rerender(<PostWebView {...p} full commenting />);
+    mockInject.mockReset();
+    const more = { p1: [...MARKERS.p1!, { id: "r2", spot: { attachment: 0, x: 0.5, y: 0.5 }, label: "2" }] };
+    await rerender(<PostWebView {...p} markers={more} full commenting />);
+    expect(mockInject.mock.calls).toEqual([[jsCall("markers", "p1", more.p1)]]);
+    await rerender(<PostWebView {...p} markers={more} full />);
+    expect(mockInject).toHaveBeenLastCalledWith(jsCall("commented"));
+    await rerender(<PostWebView {...p} markers={more} />);
+    const drew = mockInject.mock.calls.filter(([js]) => ["render", "markers"].some((fn) => String(js).includes(`__cz.${fn}`)));
+    expect(drew).toHaveLength(1);
+  });
+  it("saves an opened picture or hands it on, and tells the page how that went", async () => {
+    const saveFile = jest.fn(async () => "left");
+    const sendFile = jest.fn(() => Promise.reject(new Error("offline")));
+    const { rerender } = await render(<PostWebView {...setup()} saveFile={saveFile} sendFile={sendFile} />);
+    await frames();
+    await send({ type: "saveFile", id: 3, sha256: SHA });
+    await send({ type: "sendFile", id: 4, sha256: SHA });
+    expect([saveFile.mock.calls, sendFile.mock.calls]).toEqual([[[SHA]], [[SHA]]]);
+    expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", 3, "left"));
+    expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", 4, null));
+    await rerender(<PostWebView {...setup()} />);
+    await send({ type: "saveFile", id: 5, sha256: SHA });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", 5, null));
+    // An agent's page can't sign a message, so it can't ask for a file.
+    await post({ type: "saveFile", id: 6, sha256: SHA });
+    expect(saveFile).toHaveBeenCalledTimes(1);
   });
   it("waits a frame, then hands the viewer the posts and markers, scrolling with the screen, not on its own", async () => {
     // The frames are held here: on a busy machine real ones pass while the screen is drawn.

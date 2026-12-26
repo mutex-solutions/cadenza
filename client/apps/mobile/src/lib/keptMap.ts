@@ -1,6 +1,17 @@
 // Values by source and key that outlast the app: in memory to read at once, and written behind to the secure store,
 // which device backups leave out. They go when the person leaves the source.
 import type { SecureStoreLike } from "./session";
+import { signInKey } from "./storeKeys";
+
+/** The id of the sign-in the values in store were written under: an entry beside them says it. */
+function byOf(text: string | null): unknown {
+  try {
+    const list = JSON.parse(text ?? "[]") as unknown;
+    return Array.isArray(list) ? list.map((entry: { by?: unknown } | null) => entry?.by).find(Boolean) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export class KeptMap<T> {
   private readonly sources = new Map<string, Map<string, T>>();
@@ -68,7 +79,11 @@ export class KeptMap<T> {
     const text = await store.getItemAsync(this.keyOf(source)).catch(() => undefined);
     if (this.mark(source) !== at) return;
     if (text === undefined) return void this.unread.add(source);
+    const by = byOf(text);
+    const signIn = by && (await this.signIn(source));
+    if (this.mark(source) !== at) return;
     this.unread.delete(source);
+    if (signIn && by !== signIn) return this.save(source);
     const saved = this.read(text);
     if (!saved.length) return;
     // What was written since the app opened is newer.
@@ -93,6 +108,11 @@ export class KeptMap<T> {
     for (const f of this.listeners) f();
   }
 
+  /** The sign-in the source has now; nothing when that isn't known, and then nobody's words are thrown away. */
+  private async signIn(source: string): Promise<string | undefined> {
+    return (await this.shelf?.getItemAsync(signInKey(source)).catch(() => undefined)) ?? undefined;
+  }
+
   /** Nothing when the text can't be read. */
   private read(text: string | null): [string, T][] {
     try {
@@ -112,8 +132,9 @@ export class KeptMap<T> {
     this.waiting.delete(source);
     // Written over, words that could not be read would be lost.
     if (!(await this.readable(source))) throw new Error("The phone couldn't read");
+    const by = await this.signIn(source);
     const all = this.all(source);
-    if (all.length) await this.shelf?.setItemAsync(this.keyOf(source), JSON.stringify(all));
+    if (all.length) await this.shelf?.setItemAsync(this.keyOf(source), JSON.stringify([...(by ? [{ by }] : []), ...all]));
     else await this.shelf?.deleteItemAsync(this.keyOf(source));
   }
 

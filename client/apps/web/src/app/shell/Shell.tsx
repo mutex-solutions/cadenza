@@ -107,6 +107,8 @@ export function Shell() {
   useEffect(() => {
     document.title = tabTitle(need, pageTitle);
   }, [need, pageTitle]);
+  // Signed out, the tab no longer names what was open.
+  useEffect(() => () => void (document.title = S.app.name), []);
 
   useShellKeys({ reading, editing: EDITORS.has(match?.route.name ?? ""), rows, currentId: onSource ? undefined : currentId });
 

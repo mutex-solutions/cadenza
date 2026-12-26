@@ -74,6 +74,9 @@ func parseQuestions(from string, raw json.RawMessage) ([]spec.PostQuestion, erro
 	dec.DisallowUnknownFields()
 	var qs []spec.PostQuestion
 	if err := dec.Decode(&qs); err != nil {
+		if n := mcptools.PlainQuestion(raw); n > 0 {
+			return nil, kernel.Invalid("%s: question %d is plain text", from, n).WithFix(`write each question as {"text": "…"}`)
+		}
 		return nil, kernel.Invalid("%s is not a list of questions: %v", from, err).WithFix("%s", askFix)
 	}
 	if len(qs) == 0 {

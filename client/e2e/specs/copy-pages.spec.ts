@@ -288,13 +288,13 @@ test("a picture in the text of a public page is drawn in its own size, and one b
     await route.fallback();
   });
   await page.goto(new URL(published.link!, host.url).href, { waitUntil: "domcontentloaded" });
-  const right = page.locator("#cz-view").getByRole("img", { name: "right.png" });
+  const right = page.locator("#cz-view").getByRole("button", { name: "Open picture: right.png" });
   await right.scrollIntoViewIfNeeded();
   const height = () => right.evaluate((i) => Math.round(i.getBoundingClientRect().height));
   await expect.poll(height).toBeGreaterThan(1300);
   const before = await height();
   come();
-  const wrong = page.getByRole("img", { name: "Wrong" });
+  const wrong = page.getByRole("button", { name: "Open picture: Wrong" });
   await expect.poll(() => wrong.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.clientWidth])).toEqual([60, 60]);
   await expect.poll(() => right.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.getAttribute("width")])).toEqual([400, null]);
   expect(await height()).toBe(before);

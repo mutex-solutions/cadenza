@@ -1,7 +1,7 @@
 {
   "name": "test-report",
   "use_for": "Test or CI results.",
-  "guide": "Use this after running tests or CI.\n\n- **verdict**: a callout. Tone `success` if all passed, `danger` if anything failed, `warning` for flaky or skipped.\n- **counts**: key numbers: passed, failed, skipped, duration.\n- **failures**: a table with one row per failing test: name and short reason.\n- **output**: the relevant part of the log for the first failure.\n- **coverage**: coverage numbers, with before values if you know them.\n- **screenshots**: for UI tests, shots of failures.\n\nTip: put the failure that matters most first.",
+  "guide": "Use this after running tests or CI.\n\n- **verdict**: a callout. Tone `success` if all passed, `danger` if anything failed, `warning` for flaky or skipped.\n- **counts**: key numbers: passed, failed, skipped, duration.\n- **failures**: a table with one row per failing test: name and short reason.\n- **output**: the relevant part of the log for the first failure.\n- **coverage**: coverage numbers, with before values if you know them.\n- **screenshots**: for UI tests, shots of failures.\n\nTip: put the failure that matters most first.\n\nA picture can say what it shows, for a reader who can't see it: `{\"file\": \"./after.png\", \"alt\": \"The total above one form\"}`. An older CLI refuses `alt`: leave it out there.",
   "slots": [
     {
       "name": "verdict",

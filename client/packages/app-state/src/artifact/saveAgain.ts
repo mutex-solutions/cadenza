@@ -25,12 +25,14 @@ export class SaveAgain {
   constructor(
     connection: Connection,
     private readonly again: () => void,
+    /** Also when the connection is back and no save failed: something may wait that nobody here knows of. */
+    private readonly always = false,
   ) {
     this.wasUp = up(connection);
     this.unsubscribe = connection.subscribe(() => {
       const back = !this.wasUp && up(connection);
       this.wasUp = up(connection);
-      if (back && this.timer !== undefined) this.run();
+      if (back && (this.always || this.timer !== undefined)) this.run();
     });
   }
 

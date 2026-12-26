@@ -3,6 +3,7 @@ import {
   agentLabel,
   answerWords,
   commentRecipient,
+  describeSpot,
   placeFromQuery,
   postPages,
   postParts,
@@ -11,7 +12,7 @@ import {
   workVersion,
   type PostPart,
 } from "@cadenza/app-state";
-import type { PostView } from "@cadenza/app-transport/api";
+import type { PostView, Spot } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { useAnswers } from "./cards/answers.ts";
 import { GoesTo, orAskAgain, useGoes } from "./GoesTo.tsx";
@@ -36,6 +37,7 @@ export function CommentDialog({
   access,
   agent,
   notify,
+  spot,
   onClose,
 }: {
   post: PostView;
@@ -43,11 +45,15 @@ export function CommentDialog({
   access: AccessData;
   agent: string;
   notify: Notify;
+  /** What it is about, when that was pointed at already; else the dialog lists the parts. */
+  spot?: Spot;
   onClose: () => void;
 }) {
   const { client } = useServices();
   const answers = useAnswers();
-  const [begun] = useState(() => answers.read(wordsKey.comment(post.id)).part);
+  // Words for one picture never stand in the comment on another, or on the version.
+  const keepAs = spot ? wordsKey.spot(post.id, spot) : wordsKey.comment(post.id);
+  const [begun] = useState(() => answers.read(keepAs).part);
   const goes = useGoes(commentRecipient(post, access.access));
   const failed = !!access.error && !access.access;
   useEffect(() => {
@@ -59,19 +65,26 @@ export function CommentDialog({
   const by = post.made_by?.agent ? agentLabel(post.made_by.agent) : agent;
   return (
     <WriteDialog
-      keepAs={wordsKey.comment(post.id)}
+      keepAs={keepAs}
       title="Comment"
-      about={posts.length > 1 && version ? <p className="cz-hint">About version {version}</p> : undefined}
+      about={
+        spot ? (
+          <p className="cz-hint">On {describeSpot(spot, post)}</p>
+        ) : posts.length > 1 && version ? (
+          <p className="cz-hint">About version {version}</p>
+        ) : undefined
+      }
       warning={post.id === posts[posts.length - 1]?.id ? undefined : answerWords.olderVersion(version)}
       placeholder="What should change?"
       hint={goes.to ? <GoesTo goes={goes} /> : `${by} reads it the next time it checks.`}
       action="Add comment"
       disabled={!goes.ready}
-      parts={partsToPick(post, begun)}
+      parts={spot ? [] : partsToPick(post, begun)}
       onClose={onClose}
       onSend={async (text, part, once) => {
         const to = goes.session ? { session_id: goes.session } : {};
-        const what = part ? { kind: "comment", text, spot: part.spot } : { kind: "note", text };
+        const on = spot ?? part?.spot;
+        const what = on ? { kind: "comment", text, spot: on } : { kind: "note", text };
         const body = once({ post_id: post.id, ...what, ...to });
         const out = stillThere(await orAskAgain(() => client.call("add-reply", { body }), notify.changed));
         onClose();

@@ -4,6 +4,7 @@ import { ApiError, type SyncEngine } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
 import { fakeClient, fakeSync, inApp, renderInApp } from "../../test/artifact";
 import { screenReaderOn } from "../../test/reader";
+import { jsCall } from "../../lib/bridge";
 import { SharedCopyScreen } from "./SharedCopyScreen";
 
 const mockInject = jest.fn();
@@ -133,6 +134,10 @@ describe("SharedCopyScreen", () => {
     await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     await says({ type: "ready" });
     expect(mockInject.mock.calls.some(([js]) => String(js).includes("Three days"))).toBe(true);
+    // A comment on a picture of the copy would reach nobody, so the page is told of no reader.
+    expect(mockInject).toHaveBeenCalledWith(
+      jsCall("render", [{ id: "p1", title: "Trip", summary_html: "<p>Three days</p>", attachments: [] }]),
+    );
     await says({ type: "resolve", id: 7, sha256: SHA });
     expect(client.call).toHaveBeenCalledWith("shared-file", { params: { id: "c1", sha256: SHA } });
     await waitFor(() => expect(mockInject.mock.calls.some(([js]) => String(js).includes("https://files.test/pic"))).toBe(true));

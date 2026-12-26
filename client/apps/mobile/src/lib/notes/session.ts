@@ -406,6 +406,8 @@ export class NoteSession {
     const link = this.d.link;
     if (!link) return;
     this.news = false;
+    // From here on the source may have this text: going back to the one before is a change to send too.
+    if (how === "save") this.confirmed = undefined;
     let out: NoteSaved;
     try {
       out = await link[how](this.state.text);

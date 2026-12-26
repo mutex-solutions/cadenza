@@ -110,3 +110,12 @@ func TestRenderBuiltinExamplesAfterUpload(t *testing.T) {
 		}
 	}
 }
+
+// A step written as plain text is shown as a step that is not done yet.
+func TestAPlainStepIsNotDoneYet(t *testing.T) {
+	out, err := oneSlot(BlockChecklist).Render(raw(`{"x": ["Write tests"]}`), upperRenderer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, string(out), `"done":false`, "Write tests")
+}

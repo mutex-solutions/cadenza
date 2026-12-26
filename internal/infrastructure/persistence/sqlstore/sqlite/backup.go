@@ -106,8 +106,10 @@ func referencedFiles(ctx context.Context, db *sql.DB) ([]string, error) {
 // integrity_check and be at version want. The server must be stopped:
 // Restore takes the same claim a server takes and fails with
 // OtherWriterError while one runs. An existing database at path is replaced
-// only with force, and then kept as path + BeforeRestoreSuffix.
-func Restore(ctx context.Context, src, path string, want int64, force bool) error {
+// only with force, and then kept as path + BeforeRestoreSuffix. files, unless
+// nil, puts the stored files in place; it runs last, still under the claim,
+// so no server starts on a database whose files are not there yet.
+func Restore(ctx context.Context, src, path string, want int64, force bool, files func() error) error {
 	if got, err := checkCopy(ctx, src); err != nil {
 		return err
 	} else if got != want {
@@ -150,7 +152,10 @@ func Restore(ctx context.Context, src, path string, want int64, force bool) erro
 	if _, err := st.p.ExecContext(ctx, sqlstore.ForgetUpdateSchedule); err != nil {
 		return errors.Join(fmt.Errorf("restart the update check's schedule: %w", err), st.Close())
 	}
-	return st.Close()
+	if files != nil {
+		err = files()
+	}
+	return errors.Join(err, st.Close())
 }
 
 // keepOld moves the database at path, with its -wal and -shm, aside to

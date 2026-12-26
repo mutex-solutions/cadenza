@@ -24,7 +24,7 @@ export function CommentRows(props: {
         <WaitingRow
           key={c.id}
           title={c.text}
-          line={commentPart(c, post) ?? ""}
+          line={[questionWords.comment, commentPart(c, post)].filter(Boolean).join(" · ")}
           busy={props.busy}
           goes={props.goesOf(c)}
           onGoes={(to) => keepComment(store, post.id, { ...c, to })}

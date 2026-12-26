@@ -372,6 +372,23 @@ describe("post layout", () => {
     expect(el.querySelectorAll(".cz-attachment")).toHaveLength(3);
   });
 
+  it("moves at once for a reader who asks for less motion", () => {
+    const moves: (string | undefined)[] = [];
+    const proto = HTMLElement.prototype as unknown as { scrollTo: (to: ScrollToOptions) => void };
+    proto.scrollTo = (to) => void moves.push(to.behavior);
+    const v = renderPost(
+      document.createElement("div"),
+      [slotAttachment("text", md("a"), "s", "L", 0), slotAttachment("text", md("b"), "s", "L", 1)],
+      options(),
+    );
+    for (const matches of [false, true]) {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: matches && q === "(prefers-reduced-motion: reduce)" }));
+      v.show(1);
+    }
+    vi.unstubAllGlobals();
+    expect(moves).toEqual(["smooth", "auto"]);
+  });
+
   it("side by side, gives the strip the height of the attachment on screen", () => {
     const el = document.createElement("div");
     const v = renderPost(

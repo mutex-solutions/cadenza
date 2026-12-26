@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -31,7 +32,7 @@ func writeTestArchive(t *testing.T, files map[string]string) string {
 		t.Fatal(err)
 	}
 	m := Manifest{Format: Format, Engine: "sqlite"}
-	if err := writeArchive(f, work, blobs, &m); err != nil {
+	if err := writeArchive(context.Background(), f, work, blobs, &m); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Close(); err != nil {
@@ -47,7 +48,7 @@ const helloSum = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b98
 // manifest was rewritten to match.
 func TestRestoreChecksFileNames(t *testing.T) {
 	good := writeTestArchive(t, map[string]string{helloSum[:2] + "/" + helloSum[2:]: "hello"})
-	if _, err := extract(good, t.TempDir(), defaultLimits); err != nil {
+	if _, err := extract(context.Background(), good, t.TempDir(), defaultLimits); err != nil {
 		t.Fatal(err)
 	}
 	for name, files := range map[string]map[string]string{
@@ -55,7 +56,7 @@ func TestRestoreChecksFileNames(t *testing.T) {
 		"wrong folder":  {"ff/" + helloSum[2:]: "hello"},
 		"flat name":     {helloSum: "hello"},
 	} {
-		_, err := extract(writeTestArchive(t, files), t.TempDir(), defaultLimits)
+		_, err := extract(context.Background(), writeTestArchive(t, files), t.TempDir(), defaultLimits)
 		if err == nil || !strings.Contains(err.Error(), "does not hold the file its name says") {
 			t.Errorf("%s: %v", name, err)
 		}

@@ -90,8 +90,6 @@ function SignedIn() {
     services.library.stop();
     await sync.clear();
     setAuth("login");
-    // The tab still named what was open.
-    document.title = "Cadenza";
   }, [services, sync]);
 
   /** Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. */

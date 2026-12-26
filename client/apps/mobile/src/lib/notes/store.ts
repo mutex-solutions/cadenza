@@ -39,6 +39,8 @@ export interface NoteRecord {
   moving?: unknown;
   /** Earlier texts of a phone-only note, newest last. */
   versions?: LocalVersion[];
+  /** In the file only: the id of the sign-in it was written under. */
+  by?: string;
 }
 
 const NAME = /^[A-Za-z0-9_-]{1,80}$/;
@@ -76,7 +78,11 @@ export class NoteStore {
   /** Some file is there and could not be read. */
   private unread = false;
 
-  constructor(private readonly disk: NoteDisk) {}
+  /** signIn: the id of the sign-in the place has now; nothing when that isn't known, or nobody signs in there. */
+  constructor(
+    private readonly disk: NoteDisk,
+    private readonly signIn?: () => Promise<string | null | undefined>,
+  ) {}
 
   private load(): Promise<Map<string, NoteRecord>> {
     this.all ??= (async () => {
@@ -92,6 +98,7 @@ export class NoteStore {
     const at = this.cleared;
     let unread = false;
     const names = await this.disk.list().catch(() => ((unread = true), []));
+    const signIn = this.signIn && (await this.signIn().catch(() => undefined));
     for (const { name } of names) {
       const key = name.replace(/\.json$/, "");
       if (key === name || out.has(key)) continue;
@@ -99,6 +106,11 @@ export class NoteStore {
       const r = readRecord(await this.disk.read(name).catch(() => undefined));
       // One written or removed meanwhile is as it was left.
       if (out.has(key) || this.writes.has(key)) continue;
+      if (r?.by && signIn && r.by !== signIn) {
+        // Another person's, or from before a sign-out: it is deleted and never shown or sent.
+        if (at === this.cleared) await this.disk.remove(name).catch(() => undefined);
+        continue;
+      }
       if (r && r.key === key) out.set(key, r);
       else unread = true;
     }
@@ -141,9 +153,10 @@ export class NoteStore {
     all.set(record.key, record);
     this.changed();
     await this.toDisk(record.key, async () => {
+      const by = this.signIn && (await this.signIn().catch(() => undefined));
       if (at !== this.cleared) return;
       this.failed.add(record.key);
-      await this.disk.write(fileOf(record.key), JSON.stringify(record));
+      await this.disk.write(fileOf(record.key), JSON.stringify(by ? { ...record, by } : record));
       this.failed.delete(record.key);
     });
   }
@@ -255,11 +268,16 @@ export class NoteStore {
 export class Notes {
   private stores = new Map<string, NoteStore>();
 
-  constructor(private readonly diskOf: (place: string) => NoteDisk) {}
+  constructor(
+    private readonly diskOf: (place: string) => NoteDisk,
+    private readonly signInOf?: (sourceId: string) => Promise<string | null | undefined>,
+  ) {}
 
   of(place: string): NoteStore {
     let s = this.stores.get(place);
-    if (!s) this.stores.set(place, (s = new NoteStore(this.diskOf(place))));
+    const { signInOf } = this;
+    if (!s)
+      this.stores.set(place, (s = new NoteStore(this.diskOf(place), place === PHONE ? undefined : signInOf && (() => signInOf(place)))));
     return s;
   }
 

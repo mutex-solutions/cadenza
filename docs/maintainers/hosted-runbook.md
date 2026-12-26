@@ -261,12 +261,47 @@ An artifact that can't be read three times is named in the log and left out unti
 
 ## Rollback
 
-Name exactly the previous release in the infrastructure repository, by a merge request, and let Argo CD sync.
+First try to fix forward: going back loses everything people did since the backup, and **opens every link that was
+removed or taken down since, and every account that was disabled or deleted**. A person who deleted their account or took
+back a page must not find it public again.
 
-**Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
-`pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling
-back, confirm the previous release can run on the migrated schema (its release notes and migrations) or restore
-the database backup taken before the deploy; when in doubt, restore the pre-deployment backup.
+A release that brought no new files in `internal/infrastructure/persistence/sqlstore/schema/postgres` can be replaced by
+the one before it without a restore: name exactly that release in the infrastructure repository, by a merge request, and
+let Argo CD sync. Nothing opens again then. With new files there, the older release refuses the database, so follow the steps below.
+
+### Going back to the backup
+
+The same steps as for [everybody](../reference/server-commands.md#go-back-to-an-earlier-version), and the ones the
+upgrade rehearsal runs. `<new>` is the release that runs now, `<old>` the one to go back to. No server runs from step 1
+to step 7, so nobody can open anything early.
+
+1. Post on the status page. Stop Argo CD from syncing the application and scale the API to 0
+   (`kubectl -n <ns> scale deploy/<api> --replicas=0`). `kubectl -n <ns> get pods` must show no API pod.
+2. Take a backup of the database as it is now, and save which links are open, both with `<new>` and the API's settings:
+   ```sh
+   docker run --rm --env-file <the API's settings> -v "$PWD:/out" ghcr.io/mutex-solutions/cadenza:<new> backup /out/after.tar.gz
+   docker run --rm --env-file <the API's settings> -v "$PWD:/out" ghcr.io/mutex-solutions/cadenza:<new> open-links save /out/open-links.json
+   ```
+3. Restore the backup from before the deploy with `<old>`: `restore /out/before.tar.gz --force`. The tables of `<new>` stay
+   in the schema `cadenza_before_restore`. With a dump of the provider instead, load it into a new, empty database
+   and point the settings at that one.
+4. Bring back the R2 objects that were deleted since that backup, from the bucket's versions. Don't delete newer ones.
+5. `open-links check /out/open-links.json` with `<new>`. Compare `links` and `accounts` with the admin log and the reports of the
+   last days: a takedown you remember must be in the list.
+6. `open-links close /out/open-links.json` with `<new>`, then `check` again: `links` and `accounts` must be empty. Decide about
+   `older`, the links that show an earlier text: when in doubt close them too (`close --older`).
+7. Name exactly `<old>` in the infrastructure repository, let Argo CD sync, and check `/healthz` and `/api/v1/version`.
+8. Open some links from step 5: each must say that it is gone. Then:
+   - Delete again, under **Admin → Users**, the accounts that were deleted before. Until then their data is back.
+   - Takedowns: `close` removes the page, so it answers as removed and not with `451`, and its owner can't send a
+     counter-notice. Reports that came in after the backup are gone from the list; they are in `after.tar.gz`. Tell their
+     senders and the owners.
+   - Signed-out devices, removed computers, share-host keys, permissions and blocks are back as well. Tell people to
+     look at **Settings → Clients**.
+9. Keep `after.tar.gz` only as long as you need it: it holds what people deleted.
+
+If the later version's database can't be read, there is no list. Keep the service closed and ask the owner: closing
+every link is then the only safe start.
 
 ## Restore drill (monthly)
 

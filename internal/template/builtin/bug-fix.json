@@ -1,7 +1,7 @@
 {
   "name": "bug-fix",
   "use_for": "A fixed bug: symptom, cause, fix and proof.",
-  "guide": "Use this when you fixed a bug.\n\n- **symptom**: what the user saw, in their words. Include how to reproduce it.\n- **cause**: the real reason, in one short paragraph. Name the file or function.\n- **fix**: the diff that fixes it (`git diff`). Keep it to the fix; leave refactors out.\n- **proof**: test output that failed before and passes now.\n- **screenshot**: when the bug was visible, a shot of it fixed.\n- **risks**: what else the change could affect.\n\nTip: add a test that reproduces the bug before fixing it, and show its output in proof.",
+  "guide": "Use this when you fixed a bug.\n\n- **symptom**: what the user saw, in their words. Include how to reproduce it.\n- **cause**: the real reason, in one short paragraph. Name the file or function.\n- **fix**: the diff that fixes it (`git diff`). Keep it to the fix; leave refactors out.\n- **proof**: test output that failed before and passes now.\n- **screenshot**: when the bug was visible, a shot of it fixed.\n- **risks**: what else the change could affect.\n\nTip: add a test that reproduces the bug before fixing it, and show its output in proof.\n\nA picture can say what it shows, for a reader who can't see it: `{\"file\": \"./after.png\", \"alt\": \"The total above one form\"}`. An older CLI refuses `alt`: leave it out there.",
   "slots": [
     {
       "name": "symptom",

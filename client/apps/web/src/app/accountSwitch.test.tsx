@@ -296,7 +296,7 @@ describe("signing out", () => {
     await screen.findByLabelText("Password");
     await waitFor(() => expect(unsubscribe).toHaveBeenCalled());
     expect(close).toHaveBeenCalled();
-    expect(document.title).toBe("Cadenza");
+    expect(document.title).toBe("Sign in · Cadenza");
   });
 
   it.each([

@@ -60,7 +60,7 @@ describe("an error is said when it appears", () => {
   });
   it("when an answer can't be taken back", async () => {
     await openArtifact(aView({ questions: [answered], replies: [answer] }), { "reply-take-back": fails });
-    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change your answer" }));
     await isSaid("Server down.");
   });
   it("when a request can't be decided", async () => {

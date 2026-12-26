@@ -1,7 +1,7 @@
 {
   "name": "feature-demo",
   "use_for": "Showing a new feature working.",
-  "guide": "Use this to show a finished feature in action.\n\n- **summary**: what the feature does for the user, in plain words.\n- **walkthrough**: a recording of the main path from start to finish. Keep it under a minute.\n- **screenshots**: key screens, each with a caption saying what it shows.\n- **try_it**: exact steps or a command so the owner can try it themselves.\n- **limits**: what it does not do yet.\n\nTip: record with realistic data, not \"test test\".",
+  "guide": "Use this to show a finished feature in action.\n\n- **summary**: what the feature does for the user, in plain words.\n- **walkthrough**: a recording of the main path from start to finish. Keep it under a minute.\n- **screenshots**: key screens, each with a caption saying what it shows.\n- **try_it**: exact steps or a command so the owner can try it themselves.\n- **limits**: what it does not do yet.\n\nTip: record with realistic data, not \"test test\".\n\nA picture can say what it shows, for a reader who can't see it: `{\"file\": \"./after.png\", \"alt\": \"The total above one form\"}`. An older CLI refuses `alt`: leave it out there.",
   "slots": [
     {
       "name": "summary",

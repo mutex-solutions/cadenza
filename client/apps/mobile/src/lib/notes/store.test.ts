@@ -157,3 +157,14 @@ describe("a new note's name", () => {
     expect(newNoteKey((n) => new Uint8Array(n).fill(171))).toBe("n" + "ab".repeat(12));
   });
 });
+
+it("a note written under another sign-in is never shown, only deleted; one that names none stays", async () => {
+  const disk = memoryDisk(new Map([["n0.json", JSON.stringify(note("n0", "from the version before"))]]));
+  await new NoteStore(disk, async () => "ana-1").put(note("n1", "Ana's"));
+  const seen = async (signIn: string | undefined) => (await new NoteStore(disk, async () => signIn).list()).map((r) => r.key).sort();
+  // Not known who is signed in: nothing is thrown away.
+  expect(await seen(undefined)).toEqual(["n0", "n1"]);
+  expect(await seen("ana-1")).toEqual(["n0", "n1"]);
+  expect(await seen("ben-1")).toEqual(["n0"]);
+  expect([...disk.files.keys()]).toEqual(["n0.json"]);
+});

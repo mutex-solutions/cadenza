@@ -1,9 +1,10 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { File } from "expo-file-system";
+import { Directory, File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { downloadToShare, openLocalFile, shareFile } from "./shareFile";
+import { downloadToShare, openLocalFile, pickFolder, saveInto, shareFile } from "./shareFile";
 
 const deleted: string[] = [];
+const mockCopied: string[] = [];
 const mockPreview = jest.fn(async (_uri: string, _options: { title?: string; mimeType?: string }) => undefined);
 
 jest.mock("expo-file-system", () => {
@@ -21,9 +22,13 @@ jest.mock("expo-file-system", () => {
     preview(options: { title?: string; mimeType?: string }) {
       return mockPreview(this.uri, options);
     }
+    async copy(dest: { uri: string }) {
+      mockCopied.push(`${this.uri} > ${dest.uri}`);
+    }
     static downloadFileAsync = jest.fn(async (_url: string, dest: { uri: string }) => dest);
   }
-  return { File: FakeFile, Paths: { cache: { uri: "file:///cache" } } };
+  const FakeDirectory = { pickDirectoryAsync: jest.fn() };
+  return { File: FakeFile, Directory: FakeDirectory, Paths: { cache: { uri: "file:///cache" } } };
 });
 jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(async () => undefined) }));
 
@@ -77,4 +82,29 @@ describe("opening a file that is on the phone", () => {
       expect.objectContaining({ mimeType: "application/zip", UTI: "public.data", dialogTitle: "code.zip" }),
     );
   });
+});
+
+describe("saving a file in a folder of the phone", () => {
+  const pick = () => jest.mocked(Directory.pickDirectoryAsync);
+
+  it("puts the file in the picked folder with its name and type", async () => {
+    const createFile = jest.fn((name: string, _type: string | null) => new File(`content://pictures/${name}`));
+    pick().mockResolvedValueOnce({ createFile } as never);
+    const folder = await pickFolder();
+    await saveInto(folder!, "file:///cache/a.png", "a.png", "image/png");
+    expect(createFile).toHaveBeenCalledWith("a.png", "image/png");
+    expect(mockCopied).toEqual(["file:///cache/a.png > content://pictures/a.png"]);
+  });
+
+  it("takes going back for no folder, and passes on every other failure", async () => {
+    pick().mockRejectedValueOnce(new Error("File picking was cancelled by the user"));
+    expect(await pickFolder()).toBeUndefined();
+    pick().mockRejectedValueOnce(new Error("No activity"));
+    await expect(pickFolder()).rejects.toThrow("No activity");
+  });
+});
+
+it("tells the apps of the share sheet what kind of file it is", async () => {
+  await shareFile("file:///cache/a.png", "a.png", "image/png");
+  expect(Sharing.shareAsync).toHaveBeenLastCalledWith("file:///cache/a.png", expect.objectContaining({ mimeType: "image/png" }));
 });

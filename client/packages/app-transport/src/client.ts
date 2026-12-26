@@ -204,14 +204,38 @@ interface CallParts {
 /** One request as sent: the body already encoded, with its content type; a file takes as long as it takes. */
 type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string; unlimited?: boolean };
 
-/** The CSRF value each change carries; askMe calls "me", whose answer is learned. */
-function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<unknown>) {
+/** same: whether the session is still the one it was asked under. */
+type SentParts = RequestParts & { same: () => boolean };
+
+/**
+ * The session a browser is signed in with, by its CSRF value, which each change carries; askMe calls "me", whose answer
+ * is learned. The browser adds whatever session it has by then, also one another tab started for somebody else.
+ */
+function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{ owner_id?: string }>) {
   // A web app on another origin than the API can't read its CSRF cookie, so it keeps the value /api/v1/me returned.
   let learned: string | undefined;
+  /** Whose session it was when the server last said so. */
+  let known: { session: string; owner: string } | undefined;
+  /** Goes up with each sign-in and sign-out of this page. */
+  let turn = 0;
+  /** Another session than the known one is the same person's again, or nothing is sent. */
+  const samePerson = async (session: string): Promise<void> => {
+    if (!known || known.session === session) return;
+    const was = known;
+    const { owner_id } = await askMe();
+    if (owner_id === was.owner && opts.csrf?.() === session) return;
+    // This page is still the other person's.
+    known = was;
+    throw new Error("Somebody else signed in, so nothing more is sent.");
+  };
   const valueFor = async (name: EndpointName): Promise<string | undefined> => {
     if (opts.token || endpoints[name].method === "GET") return undefined;
     const fromCookie = opts.csrf?.();
-    if (fromCookie) return fromCookie;
+    if (fromCookie) {
+      // Sign out means this browser, whoever is signed in by then.
+      if (endpoints[name].auth !== "none" && name !== "logout") await samePerson(fromCookie);
+      return fromCookie;
+    }
     // Only an API on another origin keeps its cookie out of reach. Calls that need no sign-in are not checked;
     // every other change is, also the ones under /api/v1/auth/ (adding a passkey, signing out).
     if (baseUrl && !learned && endpoints[name].auth !== "none") {
@@ -223,10 +247,29 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<u
     }
     return learned;
   };
-  const learn = (value: string | undefined) => {
-    learned = value;
+  const forget = () => {
+    learned = undefined;
   };
-  return { valueFor, learn };
+  /** The server said who is signed in. */
+  const heard = (me: { csrf?: string; owner_id?: string }) => {
+    learned = me.csrf || undefined;
+    const session = opts.csrf?.();
+    if (me.owner_id) known = session ? { session, owner: me.owner_id } : undefined;
+  };
+  /** After a sign-in or a sign-out nobody is known until the server says who. */
+  const changed = (done: boolean) => {
+    learned = undefined;
+    if (!done) return;
+    known = undefined;
+    turn++;
+  };
+  /** Tells later whether the session is still the one it is now, or has ended with none after it. */
+  const sameSession = (): (() => boolean) => {
+    const at = turn;
+    const session = opts.csrf?.();
+    return () => at === turn && (!session || (opts.csrf?.() ?? session) === session);
+  };
+  return { valueFor, forget, heard, changed, sameSession };
 }
 
 export function createClient(opts: ClientOptions = {}): Client {
@@ -250,21 +293,22 @@ export function createClient(opts: ClientOptions = {}): Client {
   }
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
+    const sent = { ...o, same: csrf.sameSession() };
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     if (o.contentType) headers["Content-Type"] = o.contentType;
     const csrfValue = await csrf.valueFor(name);
     if (csrfValue) headers[CSRF_HEADER] = csrfValue;
-    if (o.unlimited) return exchange(name, o, headers);
+    if (o.unlimited) return exchange(name, sent, headers);
     return withTimeLimit(
       limitFor(name),
-      (signal) => exchange(name, { ...o, signal }, headers),
+      (signal) => exchange(name, { ...sent, signal }, headers),
       o.signal,
       () => noAnswer(name),
     );
   }
 
   /** Sends one request and reads its answer. */
-  async function exchange<N extends EndpointName>(name: N, o: RequestParts, headers: Record<string, string>): Promise<Output<N>> {
+  async function exchange<N extends EndpointName>(name: N, o: SentParts, headers: Record<string, string>): Promise<Output<N>> {
     const body = o.body;
     let res: globalThis.Response;
     try {
@@ -279,11 +323,12 @@ export function createClient(opts: ClientOptions = {}): Client {
     } catch (err) {
       throw isAbort(err) ? err : unreachable();
     }
-    if (startsOrEndsSession(name)) csrf.learn(undefined);
+    if (startsOrEndsSession(name)) csrf.changed(res.ok);
     if (!res.ok) {
       const err = await errorFromResponse(res);
-      if (lostSession(name, err)) {
-        csrf.learn(undefined);
+      // What an earlier session is told says nothing about the one that is signed in now.
+      if (lostSession(name, err) && o.same()) {
+        csrf.forget();
         opts.onUnauthorized?.();
       }
       throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
@@ -298,7 +343,7 @@ export function createClient(opts: ClientOptions = {}): Client {
     } catch {
       throw answeredByAnother(name);
     }
-    if (name === "me") csrf.learn((out as { csrf?: string }).csrf || undefined);
+    if (name === "me" && o.same()) csrf.heard(out as { csrf?: string; owner_id?: string });
     return out;
   }
 

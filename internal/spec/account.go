@@ -31,6 +31,9 @@ type ServerMode struct {
 	PublicURL string `json:"public_url"`
 	// Email is true when the server can send email (SMTP is set up).
 	Email bool `json:"email"`
+	// OpenSignup is true when anyone who proves an email address gets an
+	// account in Public mode (CADENZA_SIGNUP=open), also while it is Local.
+	OpenSignup bool `json:"open_signup,omitempty"`
 }
 
 // ServerModeInput changes the mode.

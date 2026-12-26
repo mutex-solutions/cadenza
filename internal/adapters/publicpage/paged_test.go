@@ -55,7 +55,7 @@ func TestPagesThatDontFitDrawFlat(t *testing.T) {
 		if strings.Contains(got, `class="page"`) || strings.Contains(got, "onclick") {
 			t.Errorf("%s: drew pages:\n%s", name, got)
 		}
-		for _, want := range []string{"<h3>Review</h3>", "<h3>Plan / Build order</h3>", "<h3>Plan / How we check</h3>", "Change a plan"} {
+		for _, want := range []string{"<h2>Review</h2>", "<h2>Plan / Build order</h2>", "<h2>Plan / How we check</h2>", "Change a plan"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: missing %q in:\n%s", name, want, got)
 			}

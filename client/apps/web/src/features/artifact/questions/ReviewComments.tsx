@@ -6,8 +6,8 @@ import { CommentDialog } from "./CommentDialog.tsx";
 import type { Questions } from "./useQuestions.ts";
 import { WaitingRow } from "./WaitingRow.tsx";
 
-/** The comments that wait on a version: each with the part it is about, Change and Take out. */
-export function CommentRows({ comments, post }: { comments: readonly QueuedComment[]; post: PostView }) {
+/** The comments that wait on a version: each with the part it is about, Change and Take out. named says what they are, among answers. */
+export function CommentRows({ comments, post, named = false }: { comments: readonly QueuedComment[]; post: PostView; named?: boolean }) {
   const answers = useAnswers();
   const [changing, setChanging] = useState<QueuedComment>();
   return (
@@ -17,6 +17,7 @@ export function CommentRows({ comments, post }: { comments: readonly QueuedComme
           const part = commentPart(c, post);
           return (
             <WaitingRow key={c.id} about={c.text} onChange={() => setChanging(c)} onTakeOut={() => dropComment(answers, post.id, c.id)}>
+              {named && <small className="cz-muted">{questionWords.comment} </small>}
               {part && <b>{part}: </b>}
               {c.text}
             </WaitingRow>

@@ -161,20 +161,81 @@ describe("text stored while an earlier one is being sent", () => {
     expect(hasUnsentNotes()).toBe(false);
   });
 
-  it("without locks a full browser still takes the newest words, in the place of the older ones", async () => {
-    const never = createClient({ fetch: () => new Promise(() => undefined) });
-    const a = await tab(never);
-    a.type("A\nold");
-    await vi.advanceTimersByTimeAsync(300);
+  it("words stored just as another tab forgets everything are not sent for the next person", async () => {
+    const a = await tab(createClient({ fetch: () => new Promise(() => undefined) }));
+    a.type("A\nprivate old");
+    a.session.store();
+    let pending: [string, string] | undefined;
+    let crossed = false;
+    storageWith({
+      setItem(real, k, v) {
+        if (!crossed && k.includes("/note/")) {
+          pending = [k, v];
+          // Another tab changes the account after the editor looked whether its person is still here.
+          forgetWords();
+        } else real.setItem(k, v);
+      },
+      removeItem(real, k) {
+        if (pending && k.includes("/note/")) {
+          // The editor writes after the other tab listed what to delete, and before it deletes.
+          real.setItem(...pending);
+          pending = undefined;
+          crossed = true;
+        }
+        real.removeItem(k);
+      },
+    });
+    a.type("A\nprivate updated");
+    a.session.store();
+    expect(crossed).toBe(true);
+    const next = slow();
+    await sendUnsentNotes(next.client, "home");
+    expect([...next.server.drafts.values()].map((d) => d.body)).toEqual([]);
+    expect(Object.keys(localStorage).filter((k) => k.includes("/note/"))).toEqual([]);
+  });
+
+  /** A browser with room for what is there already and nothing more. */
+  const full = (removeItem = (real: Storage, k: string) => real.removeItem(k)) =>
     storageWith({
       setItem(real, k, v) {
         if (real.getItem(k) === null) throw new DOMException("full", "QuotaExceededError");
         real.setItem(k, v);
       },
+      removeItem,
     });
+
+  it("without locks a full browser says that the newest words are not kept, until they are sent", async () => {
+    const { server, client } = slow();
+    server.state.down = true;
+    const a = await tab(client);
+    a.type("A\nold");
+    a.session.store();
+    full();
     a.type("A\nold and new");
+    expect(a.session.wouldLose()).toBe(true);
+    expect(unsentNotes<KeptNote>("home").map((n) => n.entry.kept.text.body)).toEqual(["old"]);
+    server.state.down = false;
+    await a.session.flush();
     expect(a.session.wouldLose()).toBe(false);
-    expect(unsentNotes<KeptNote>("home").map((n) => n.entry.kept.text.body)).toEqual(["old and new"]);
+    expect(everywhere(server)).toBe("old and new");
+  });
+
+  it("without locks a full browser never says it kept words that go as older ones are sent", async () => {
+    const a = await tab(createClient({ fetch: () => new Promise(() => undefined) }));
+    a.type("A\nfirstText");
+    a.session.store();
+    let warned: boolean | undefined;
+    full((real, k) => {
+      if (warned === undefined) {
+        a.type("A\nlaterText");
+        warned = a.session.wouldLose();
+      }
+      real.removeItem(k);
+    });
+    const { server, client } = slow();
+    await sendUnsentNotes(client, "home");
+    expect(warned).toBe(true);
+    expect(everywhere(server)).toContain("firstText");
   });
 
   it("two pages that took up one stored text without locks don't write over each other's", async () => {
@@ -193,6 +254,45 @@ describe("text stored while an earlier one is being sent", () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(everywhere(server)).toContain("more a");
     expect(everywhere(server)).toContain("more b");
+  });
+
+  it("two pages that take up the text of a closed one without locks each keep their own words", async () => {
+    const { server, client } = slow();
+    server.note("t_1", "base");
+    const never = createClient({
+      fetch: (input, init) => (init?.method === "POST" ? new Promise(() => undefined) : server.fetch(input, init)),
+    });
+    const crashed = await tab(never, { artifactId: "t_1" });
+    crashed.type("T\nbase\ncrashed");
+    await vi.advanceTimersByTimeAsync(300);
+    // The browser opens both its tabs again before either has stored anything.
+    const [b, c] = await Promise.all([tab(never, { artifactId: "t_1" }), tab(never, { artifactId: "t_1" })]);
+    b.type("T\nbase\ncrashed\nmore b");
+    c.type("T\nbase\ncrashed\nmore c");
+    await vi.advanceTimersByTimeAsync(300);
+    const kept = unsentNotes<KeptNote>("home").map((n) => n.entry.kept.text.body);
+    expect(kept).toContain("base\ncrashed\nmore b");
+    expect(kept).toContain("base\ncrashed\nmore c");
+    expect(await sendUnsentNotes(client, "home")).toBe(0);
+    expect(server.text("t_1").split("\n").sort()).toEqual(["base", "crashed", "more b", "more c"]);
+  });
+
+  it("without locks a refused text is named once, also when its open page stores it again", async () => {
+    const refusing = createClient({
+      fetch: async () => new Response(JSON.stringify({ error: { kind: "invalid", message: "the title is too long" } }), { status: 400 }),
+    });
+    const never = createClient({ fetch: () => new Promise(() => undefined) });
+    // This page remembers whom it named: an editor of its own, or it is passed over in the tests after this one.
+    ids = 900;
+    const a = await tab(never);
+    const said: string[] = [];
+    for (const text of ["Long title\none", "Long title\none two", "Long title\none two three"]) {
+      a.type(text);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(unsentNotes("home").length).toBe(1);
+      await sendUnsentNotes(refusing, "home", undefined, (m) => said.push(m));
+    }
+    expect(said.length).toBe(1);
   });
 
   it("a closed page whose save fails late leaves no old copy beside the page that went on from its text", async () => {

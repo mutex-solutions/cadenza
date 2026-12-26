@@ -102,26 +102,30 @@ function Queue({ questions, post, onGo }: { questions: Questions; post?: PostVie
           })}
         </ul>
       )}
-      {comments.length > 0 && post && <CommentRows comments={comments} post={post} />}
-      <div className="cz-send">
+      {comments.length > 0 && post && <CommentRows comments={comments} post={post} named />}
+      {bar.waiting > 0 && (
+        <div className="cz-send">
+          <SendAll questions={questions} wait={approvals.fresh} />
+        </div>
+      )}
+      <SendProblem questions={questions} />
+      <div className="cz-bulk">
         {rest.length > 0 && (
-          <button type="button" className="cz-btn" disabled={approvals.fresh} onClick={recommend}>
+          <button type="button" className="cz-link" disabled={approvals.fresh} onClick={recommend}>
             {questionWords.useRecommended} ({rest.length})
           </button>
         )}
         {approvals.open > 0 && (
-          <button type="button" className="cz-btn" disabled={approvals.fresh} onClick={approvals.approve}>
+          <button type="button" className="cz-link" disabled={approvals.fresh} onClick={approvals.approve}>
             {questionWords.approveOpen} ({approvals.open})
           </button>
         )}
-        {bar.waiting > 0 && <SendAll questions={questions} wait={approvals.fresh} />}
       </div>
-      <SendProblem questions={questions} />
     </section>
   );
 }
 
-/** All questions of the version in one list, or only the open ones; a press goes to the question. */
+/** What waits, then the other questions of the version, or only the open ones; a press goes to the question. */
 export default function QuestionsDialog({
   questions,
   posts,
@@ -138,7 +142,7 @@ export default function QuestionsDialog({
     onClose();
     questions.goTo(id);
   };
-  const rows = questions.asked.filter((a) => filter === "all" || a.state === "open");
+  const rows = questions.asked.filter((a) => (filter === "all" ? a.state !== "waiting" : a.state === "open"));
   return (
     <Dialog title={questionWords.questions} onClose={onClose}>
       <Queue questions={questions} post={posts.find((p) => p.id === postId)} onGo={go} />

@@ -21,6 +21,8 @@ const tick = setImmediate;
 
 export class World {
   readonly server = noteServer();
+  /** The account of somebody else who signs in on one of the devices, and writes nothing. */
+  readonly next = noteServer();
   /** Words that have to be somewhere at the end. */
   readonly written = new Set<string>();
   /** Words that were on a device's own storage at some time: from then on a kill is no excuse. */
@@ -149,7 +151,11 @@ export class World {
 export class Running {
   dead = false;
 
-  constructor(private readonly world: World) {}
+  /** server: whoever's account the device sends to now. */
+  constructor(
+    private readonly world: World,
+    private readonly server = () => world.server,
+  ) {}
 
   /** Its connection to the server. A killed app hears nothing more, not even that a request took too long. */
   readonly client: Client = (() => {
@@ -168,6 +174,7 @@ export class Running {
 
   private async ask(input: RequestInfo | URL, init: RequestInit | undefined): Promise<Response> {
     const { world } = this;
+    const server = this.server();
     world.busy++;
     const fate = world.calm ? "well" : world.fate();
     if (fate === "unsent") throw new TypeError("network");
@@ -175,7 +182,7 @@ export class Running {
     if (fate === "busy") return new Response(JSON.stringify({ error: { kind: "rate_limited", message: "slowly" } }), { status: 429 });
     if (fate === "heldBack") await world.gate();
     const go = async () => {
-      const answer = await world.server.fetch(input, init);
+      const answer = await server.fetch(input, init);
       world.busy++;
       world.tell();
       return answer;
@@ -285,4 +292,8 @@ export interface Device {
   onDevice(): string[];
   /** The files there, as they are. */
   files(): string[];
+  /** Somebody else is signed in, with pages of the first person still open. */
+  readonly others: boolean;
+  /** Somebody else signs in, or the first person again. */
+  signIn(others: boolean): void;
 }

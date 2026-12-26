@@ -22,6 +22,7 @@ import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelco
 
 // Share requests and the notice after an update are rare: they load after the first screen, not with it.
 const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));
+const DeviceWaits = lazy(() => import("../settings/DeviceWaits.tsx").then((m) => ({ default: m.DeviceWaits })));
 const AgentPublishNotice = lazy(() => import("../sharing/AgentPublishNotice.tsx").then((m) => ({ default: m.AgentPublishNotice })));
 
 // The rows j and k step into from anywhere on the page: the library's, or Recently viewed.
@@ -66,6 +67,9 @@ export default function LibraryPage() {
             <ResultLine state={state} />
             {showsRequests && (
               <>
+                <Suspense fallback={null}>
+                  <DeviceWaits />
+                </Suspense>
                 <Suspense fallback={null}>
                   <ShareRequests onAnswer={answered} />
                 </Suspense>
