@@ -34,6 +34,23 @@ func NewInvite(sender kernel.OwnerID, email, copyID string, now time.Time) (*Inv
 		CreatedAt: now, ExpiresAt: now.Add(InviteTTL), EmailOnly: true}, token
 }
 
+// NewAsked records that sender gave copyID to an email address that gets no
+// invite: it has an account, or stopped them. It counts as an invite does, and
+// nobody can collect it.
+func NewAsked(sender kernel.OwnerID, email, copyID string, now time.Time) *Invite {
+	i, _ := NewInvite(sender, email, copyID, now)
+	i.ExpiresAt = now
+	return i
+}
+
+// NewStopLink returns the secret of the stop link in an email to an account's
+// address. It is no invite: it counts nowhere and nobody can collect it.
+func NewStopLink(sender kernel.OwnerID, email, copyID string, now time.Time) (*Invite, string) {
+	i, token := NewInvite(sender, email, copyID, now)
+	i.ExpiresAt, i.EmailOnly = now, false
+	return i, token
+}
+
 // Open reports whether the invite can still be collected.
 func (i *Invite) Open(now time.Time) bool { return i.ClaimedAt == nil && now.Before(i.ExpiresAt) }
 
@@ -51,11 +68,12 @@ type InviteRules struct {
 }
 
 // Check refuses an invite the rules don't allow; sentToday counts the
-// sender's invites in the last day.
+// sender's invites in the last day. Every email address is checked, with an
+// account or without.
 func (r InviteRules) Check(email string, sentToday int) error {
 	if sentToday >= InvitesPerDay {
 		return kernel.Forbidden("you sent %d invites today, the most for one day", InvitesPerDay).
-			WithFix("send to people who have an account here, or wait until tomorrow")
+			WithFix("send to their @name, or wait until tomorrow")
 	}
 	if len(r.Domains) == 0 {
 		return nil
@@ -63,7 +81,7 @@ func (r InviteRules) Check(email string, sentToday int) error {
 	domain := email[strings.LastIndexByte(email, '@')+1:]
 	if !slices.Contains(r.Domains, domain) {
 		return kernel.Forbidden("invites on this server go only to %s addresses", strings.Join(r.Domains, ", ")).
-			WithFix("send to someone with an address on an allowed domain")
+			WithFix("send to their @name, or to an address on an allowed domain")
 	}
 	return nil
 }

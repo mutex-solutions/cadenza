@@ -22,7 +22,7 @@ const (
 	CopySent    = "sent"    // sent to someone who always accepts from you, or through a share host
 	CopyPending = "pending" // sent to someone who hasn't accepted you: it shows only once they accept; a decline looks the same
 	CopyOpened  = "opened"  // a contact opened it
-	CopyInvited = "invited" // no account yet: an invite went out
+	CopyInvited = "invited" // sent to an email address, whether or not it has an account
 	CopyRemoved = "removed" // removed from the host, or taken back
 	// CopyUnconfirmed is a copy sent to another source whose answer never
 	// arrived: it may be there or not. Sending it again or removing it settles it.

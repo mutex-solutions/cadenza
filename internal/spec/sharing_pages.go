@@ -26,9 +26,9 @@ type PageTellInput struct {
 	As string `json:"as,omitempty"`
 }
 
-// PageTold is what became of telling one person. State is CopySent, or
-// CopyInvited when the address has no account; it never says how somebody
-// answered. NoMail is true when
+// PageTold is what became of telling one person. State is CopySent for a
+// @handle and CopyInvited for an email, whether or not it has an account; it
+// never says how somebody answered. NoMail is true when
 // this server sends no email: they see it in Cadenza only.
 type PageTold struct {
 	To     string `json:"to"`

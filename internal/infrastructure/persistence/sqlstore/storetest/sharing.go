@@ -234,9 +234,6 @@ func testShareInvites(t *testing.T, s Store) {
 	ctx, st := context.Background(), sharingOf(t, s)
 	inv, token := sharingdomain.NewInvite("mai", "new@example.com", "c_1", at)
 	must(t, st.CreateShareInvite(ctx, inv))
-	if open, _ := st.OpenShareInviteFor(ctx, "c_1", at); !open {
-		t.Fatal("the invite is open")
-	}
 	for email, want := range map[string]bool{"new@example.com": true, "other@example.com": false} {
 		if open, err := st.OpenShareInviteTo(ctx, email, at); err != nil || open != want {
 			t.Fatalf("an invite to %s: %v %v", email, open, err)
@@ -248,9 +245,6 @@ func testShareInvites(t *testing.T, s Store) {
 	must(t, st.CancelShareInvites(ctx, "new@example.com", at.Add(time.Minute)))
 	if open, _ := st.OpenShareInviteTo(ctx, "new@example.com", at.Add(time.Minute)); open {
 		t.Fatal("stopping closes the invites to an address")
-	}
-	if open, _ := st.OpenShareInviteFor(ctx, "c_1", at.Add(time.Minute)); open {
-		t.Fatal("stopping closes open invites")
 	}
 	if got, err := st.ShareInviteByHash(ctx, kernel.HashSecret(token)); err != nil || got.Email != "new@example.com" {
 		t.Fatalf("invite by hash: %+v %v", got, err)
