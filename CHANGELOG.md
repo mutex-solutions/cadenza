@@ -11,6 +11,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Pictures and videos open over the artifact.** Tap one to see it large: go through the set, zoom, swipe, and close it with Back. Download, Share and Comment are right under it. It works on the web, on public links and on the phone, there also in a copy kept for offline.
 - **Answers and comments take files.** Web, Phone: attach them to an answer, a comment or a request for changes: up to 20, of any kind. On the web pick, paste or drop them; on the phone take a photo or video, or choose from your photos or files. Each shows how far it is, and Send waits until all are up.
 - **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
+- **Comment on any part.** Web, Phone: each block, file, web page, picture and heading of a text has a comment button at the end of its title line. It opens the comments on that part and a field for a new one, and says how many there are. A comment on a heading tells the agent which heading it is about, and one you began stays with its part until you send it.
 - **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
 - **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
@@ -33,6 +34,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: pull to refresh without a connection ends after ten seconds and says which source it can't reach. It could say "Checking…" for much longer. If the answer comes later, it still shows.
 - Phone: a canvas that could not open or save because the server was away for a moment tries again by itself while it is open. It could stay empty, or say "Saved on this phone", until you typed or left it.
 - Phone: a second tap on **Skip** no longer undoes the skip.
+- Web, Phone: when an agent took all its questions back, the bar says "No questions left" instead of "All answered".
 - Phone: questions at the top of an artifact show bold, italic and code, and their links open.
 - Phone: "Agents can now make public links" is a card over the library now. It no longer pushes the rows down.
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
@@ -131,6 +133,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### Agents and the CLI
 
 - MCP: a client that names no session now works with nothing to set. Each start of `cadenza mcp` is a session of its own, shown under the client's name. `cadenza mcp --help` says how to keep one session over restarts.
+- MCP: when a client that names no session closes, its session ends on the server too. The app then lets you choose another agent, instead of sending your answer to a program that is gone.
+- API: `DELETE /api/v1/session` ends the calling agent session.
 - CLI: `cadenza templates web-page --start page.html` writes the start page to a file, so an agent need not type it again. It never writes over a file.
 - Files sent together with several answers now reach the agent. The server dropped them before.
 - Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
@@ -169,7 +173,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
 - Server: `cadenza-server backup` reads the finished archive back before it says it succeeded. If a restore could not read it, the command fails and leaves no file. A backup takes a little longer for it.
 - Server: backups of large servers can be restored, also ones made by older versions. A restore used to stop at about 320,000 stored files or 1 TiB; now only free disk space limits it.
-- Server: `cadenza-server restore --force` checks the stored files that are already there and replaces damaged ones with the backup's; it used to keep them. Damaged files that aren't in the backup are moved to `blobs/damaged-before-restore` and named, so the server can be backed up again.
+- Server: `cadenza-server restore --force` checks the stored files that are already there and replaces damaged ones with the backup's; it used to keep them. Damaged files that aren't in the backup are moved to `blobs/damaged-before-restore` and named, so the server can be backed up again. The output names the file in which the replaced database was kept (`replaced_database_kept_as`).
 - Server: with Postgres, `backup` is refused when Cadenza's schema has tables that aren't Cadenza's, and names them. Such a backup could never be restored. Keep your own tables in another schema.
 - Server: a restore refuses a backup that is cut off in its last bytes or counts its files wrong, and a file storage with linked folders inside. No server can start before the restored files are in place.
 - Server: stopping `backup` with Ctrl-C leaves no half-written file, and the same name works again.
