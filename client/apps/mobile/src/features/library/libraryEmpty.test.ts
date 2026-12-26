@@ -39,6 +39,11 @@ describe("emptyMessage", () => {
   it("says what the filter left out", () => {
     expect(emptyMessage([lib()], { ...EMPTY_FILTER, star: true }, names).title).toMatch(/^Nothing starred/);
   });
+  it("advises no filter to remove when Shared with you is the only one", () => {
+    const shared = { ...EMPTY_FILTER, who: "shared" as const };
+    expect(emptyMessage([lib()], shared, names)).toEqual({ title: "Nothing shared with you yet." });
+    expect(emptyMessage([lib()], { ...shared, star: true }, names).body).toMatch(/^Remove a filter/);
+  });
 });
 
 describe("signedOutOfAll", () => {

@@ -51,6 +51,8 @@ describe("the Share sheet", () => {
     expect(screen.getByText("Link for yourself")).toBeTruthy();
     await publishTab();
     expect(screen.getByText(/^A public page of version 4\./)).toBeTruthy();
+    // A private link has no place where things are made public.
+    expect(screen.queryByText("Link for yourself")).toBeNull();
     expect(shareTabPref.get()).toBe("publish");
   });
 
@@ -114,7 +116,7 @@ describe("publishing", () => {
     expect(body).toMatchObject({ host_id: "h1", version: 4, name: "Customer", sync: false, send_id: expect.any(String) });
     expect(Math.abs(body.ends_at - Date.now() - 7 * DAY)).toBeLessThan(60_000);
     expect(screen.getByText("Version 4 is public")).toBeTruthy();
-    expect(screen.getByText("“Customer” · Anybody with the address reads it.")).toBeTruthy();
+    expect(screen.getByText("“Customer”")).toBeTruthy();
     click("Copied");
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(2));
     expect(clipboard).toHaveBeenLastCalledWith("https://mutex.test/p/new");

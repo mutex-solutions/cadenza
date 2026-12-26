@@ -3,7 +3,6 @@ import { Text } from "../../ui/Text";
 import { sharedLine, shortAgo } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
-import { Icon } from "../../ui/Icon";
 
 /** A share request as one compact row at the top of the library; tapping it opens the request. */
 export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; first: boolean; last: boolean; onOpen: () => void }) {
@@ -25,19 +24,16 @@ export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; 
       <Pressable
         testID={`share-row-${item.id}`}
         accessibilityRole="button"
-        accessibilityLabel={`${line}, ${sender}, wants to share with you`}
+        accessibilityLabel={`${line}, ${sender}`}
         onPress={props.onOpen}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
       >
         <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
           {line}
         </Text>
-        <Text style={[styles.kind, { color: colors.muted }]}>{sender}</Text>
-        <View testID="share-row-meta" style={styles.meta}>
-          <Icon name="users" size={15} color={colors.accentInk} />
-          <Text style={[styles.flag, { color: colors.accentInk }]}>Wants to share with you</Text>
-          <Text style={[styles.when, { color: colors.muted }]}>{shortAgo(item.created_at)}</Text>
-        </View>
+        <Text style={[styles.kind, { color: colors.muted }]}>
+          {sender} · {shortAgo(item.created_at)}
+        </Text>
       </Pressable>
     </View>
   );
@@ -50,7 +46,4 @@ const styles = StyleSheet.create({
   row: { padding: 14 },
   title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
   kind: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
-  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, marginTop: 3 },
-  flag: { flexShrink: 1, fontFamily: MONO, fontSize: 13, lineHeight: 18, fontWeight: "600" },
-  when: { fontFamily: MONO, fontSize: 12, marginLeft: 5 },
 });

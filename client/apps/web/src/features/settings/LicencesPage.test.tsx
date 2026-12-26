@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import notices from "../../../../../../THIRD_PARTY_LICENSES?raw";
 import LicencesPage from "./LicencesPage.tsx";
 import SettingsPage from "./SettingsPage.tsx";
 import { settingsRoutes } from "./test/fixtures.ts";
@@ -23,13 +24,18 @@ describe("Open-source licences", () => {
     expect(screen.getByText("Licence", { exact: true })).toBeTruthy();
   });
 
-  it("shows THIRD_PARTY_LICENSES as it is", () => {
+  it("shows THIRD_PARTY_LICENSES to be read, without what is for its makers", () => {
     renderWith(<LicencesPage />, inMode("local"));
     expect(screen.getByRole("heading", { level: 1, name: "Open-source licences" })).toBeTruthy();
     const text = document.querySelector(".set-licences")?.textContent ?? "";
     expect(text).toMatch(/^Third-party software and fonts in Cadenza\n/);
     expect(text).toContain("\nnpm react-dom@");
-    expect(text).toContain("Permission is hereby granted, free of charge");
+    expect(text).toContain("to any person obtaining a copy of this software and associated documentation files");
+    expect(text).not.toMatch(/={9}|This file is generated/);
+    // Not a word of a licence is lost.
+    const words = (s: string) => s.split(/\s+/).filter((w) => w && !/^=+$/.test(w));
+    const parts = [...document.querySelectorAll(".set-licences > div")].map((el) => el.textContent);
+    expect(words(parts.join("\n"))).toEqual(words(notices.replace(/^This file is generated.*$/m, "")));
   });
 
   it.each([

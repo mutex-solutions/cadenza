@@ -55,9 +55,17 @@ export function receivedLine(from: Person, version?: number, what?: SharedItem["
   return `From ${personLabel(from)}${page}${which}`;
 }
 
-/** What a share request says: who and what kind, never the title until asked. */
+/** What a received item is called: a public page that is off or has ended comes without its title and address. */
+export const receivedTitle = (it: SharedItem): string => it.title || (it.what === "page" && !it.link ? "Public page closed" : "Untitled");
+
+/**
+ * What a share request says: who, and whether it is a copy or a public page, never the title until asked. A server from
+ * before pages could be told of doesn't say which.
+ */
 export function sharedLine(it: SharedItem, shownTitle?: string): string {
   const who = personLabel(it.from);
+  if (it.what === "page") return shownTitle ? `${who} sent you the public page “${shownTitle}”` : `${who} sent you a public page`;
+  if (it.what === "copy") return shownTitle ? `${who} sent you a copy of “${shownTitle}”` : `${who} sent you a copy`;
   return shownTitle ? `${who} wants to share “${shownTitle}”` : `${who} wants to share ${/^[aeiou]/.test(it.kind) ? "an" : "a"} ${it.kind}`;
 }
 

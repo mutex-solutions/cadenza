@@ -398,7 +398,7 @@ describe("LibraryScreen share requests", () => {
       },
     });
     expect(await screen.findByText("Alex Le wants to share a post")).toBeTruthy();
-    expect(screen.getByText("@alex on c.test").props.numberOfLines).toBeUndefined();
+    expect(screen.getByText(/^@alex on c\.test · /).props.numberOfLines).toBeUndefined();
     // The row opens the request in a sheet.
     await fireEvent.press(screen.getByTestId("share-row-c1"));
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));

@@ -38,6 +38,22 @@ describe("Add menu", () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it("is the sheet from the bottom that ⋯ is at phone width, outside the button's place, and n still picks New canvas", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width: 40rem"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    render(<AddMenu />);
+    const button = screen.getByRole("button", { name: "Add a canvas or files" });
+    fireEvent.click(button);
+    const menu = await screen.findByRole("menu", { name: "Add a canvas or files" });
+    expect([menu.className, menu.parentElement]).toEqual(["menu", document.body]);
+    fireEvent.keyDown(menu, { key: "n" });
+    expect(location.pathname).toBe("/new");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("leaves the camera out with a mouse", async () => {
     pointer(false);
     render(<AddMenu />);

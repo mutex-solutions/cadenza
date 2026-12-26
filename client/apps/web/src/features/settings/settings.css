@@ -878,3 +878,8 @@ select.set-inline {
   color: var(--text2);
   font: 400 0.8125rem/1.25rem var(--prose);
 }
+.set-licences > div + div {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}

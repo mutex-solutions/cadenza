@@ -14,17 +14,13 @@ import { PublicLinkCard } from "./PublicLinkCard.tsx";
 import { SendSection } from "./SendSection.tsx";
 import type { Shared } from "./shared.ts";
 
-export function OldShare({ what, here, data }: { what: Shared; here: ShareSource; data: ShareCopies | null }) {
+export function OldShare({ what, here, data }: { what: Shared; here: ShareSource; data: ShareCopies }) {
   const { id, link, version, latest, note, reload } = what;
   // Read once: the card Share starts on stays put while the dialog is open.
   const [lastUsed] = useState(() => shareDestPref.get());
   const list = useRef<HTMLUListElement>(null);
-  const loaded = data !== null;
-  useEffect(() => {
-    if (loaded) list.current?.querySelector<HTMLElement>("[data-share-start]")?.focus();
-  }, [loaded]);
-  // Without the answers only the private link shows: it needs none of them.
-  const rows = data ? shareRows(here, data.hosts, data.copies, lastUsed) : shareRows(here, [], []).slice(0, 1);
+  useEffect(() => list.current?.querySelector<HTMLElement>("[data-share-start]")?.focus(), []);
+  const rows = shareRows(here, data.hosts, data.copies, lastUsed);
   const row = (r: ShareRow) => {
     switch (r.kind) {
       case "private":
@@ -60,7 +56,7 @@ export function OldShare({ what, here, data }: { what: Shared; here: ShareSource
           {rows.map(row)}
         </ul>
       </section>
-      {data && <SendSection id={id} here={here} data={data} version={version} onDone={reload} />}
+      <SendSection id={id} here={here} data={data} version={version} onDone={reload} />
     </>
   );
 }
