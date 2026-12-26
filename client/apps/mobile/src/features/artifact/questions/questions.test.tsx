@@ -490,7 +490,7 @@ describe("questions at a part of the post", () => {
     await fireEvent.changeText(screen.getByTestId("answer-text"), "but darker");
     await press("answer-queue");
     expect(screen.queryByTestId("answer-sheet")).toBeNull();
-    expect(drawn()[0]).toMatchObject({ open: false, state: "Waiting to be sent", said: "but darker" });
+    expect(drawn()[0]).toMatchObject({ open: false, state: "Waiting to be sent", said: "Blue · “but darker”", choices: [] });
     expect(bar().getByText("1 waiting")).toBeTruthy();
   });
 
@@ -569,7 +569,8 @@ describe("the queue", () => {
     });
     await queueFirst();
     await press("question-send-all");
-    expect(bar().getByRole("alert")).toHaveTextContent("Can't reach the server.");
+    expect(bar().getByText("No connection. Your answers are kept here.")).toBeTruthy();
+    expect(bar().queryByRole("alert")).toBeNull();
     expect(bar().getByText("1 waiting")).toBeTruthy();
     fail = false;
     await press("question-send-all");

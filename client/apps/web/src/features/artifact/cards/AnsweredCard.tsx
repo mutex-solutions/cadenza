@@ -96,9 +96,11 @@ export function AnsweredCard({
     >
       <AskedText q={q} id={`asked-${q.id}`} instead={reply.question_text} whole={whole} />
       {!again && (cut || whole) && (
-        <button type="button" className="cz-link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
-          {whole ? answerWords.showLess : answerWords.showAll}
-        </button>
+        <div className="cz-asked-more">
+          <button type="button" className="cz-link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+            {whole ? answerWords.showLess : answerWords.showAll}
+          </button>
+        </div>
       )}
       <span className="cz-ans-ck" aria-hidden="true">
         ✓

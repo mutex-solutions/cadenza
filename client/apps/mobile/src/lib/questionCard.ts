@@ -11,6 +11,7 @@ import {
   questionWords,
   recommendedNote,
   shownIn,
+  waitingAnswer,
   withdrawnLine,
   wordsKey,
   type Asked,
@@ -117,7 +118,7 @@ function answeredOf(a: Asked, c: CardContext): Partial<HostQuestion> {
     buttons: [
       reply.delivered
         ? { act: "again", label: again, off: c.busy }
-        : { act: "take-back", label: skipped ? again : "Take back", off: c.busy },
+        : { act: "take-back", label: skipped ? again : questionWords.change, off: c.busy },
     ],
   };
 }
@@ -146,13 +147,10 @@ export function questionCard(a: Asked, read: (key: string) => Words, c: CardCont
   // Beside the choice it recommends, or here for a proposal.
   if (q.reason && q.proposal_html) card.reason = q.reason;
   if (c.goes?.who) card.goes = c.goes;
-  const form = formOf(q, words, c);
-  if (a.state === "open") return { ...card, ...form };
-  const said = [words.note?.trim(), whyOf(words)].filter(Boolean).join("\n");
+  if (a.state === "open") return { ...card, ...formOf(q, words, c) };
   return {
     ...card,
-    choices: form.choices ?? [],
-    ...(said ? { said } : {}),
+    said: waitingAnswer(q, words),
     state: questionWords.waiting,
     buttons: [
       { act: "change", label: questionWords.change, off: c.busy },

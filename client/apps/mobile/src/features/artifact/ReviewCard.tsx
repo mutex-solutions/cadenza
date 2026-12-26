@@ -5,6 +5,7 @@ import {
   agentLabel,
   agoText,
   answerWords,
+  askedText,
   changesBody,
   correctionRecipient,
   postParts,
@@ -142,7 +143,7 @@ export function ReviewCard(props: {
         <Text style={[cardStyles.who, { color: colors.accentInk }]}>{agent} wants your OK</Text>
         <Text style={[styles.when, { color: colors.mutedOnFill }]}>{agoText(q.created_at)}</Text>
       </View>
-      <RichText style={[cardStyles.question, { color: colors.text }]} html={q.text_html} />
+      <RichText style={[cardStyles.question, { color: colors.text }]} html={askedText(q)} />
       {stale ? <Text style={[cardStyles.small, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
       {props.again ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{answerWords.correctionHint(agent)}</Text> : null}
       {queue && post ? (

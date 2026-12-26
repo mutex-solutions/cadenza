@@ -40,7 +40,7 @@ function choicesOf(q: QuestionView): readonly Choice[] {
 function boxLabel(q: QuestionView, words: Words, own: boolean): string {
   if (q.proposal_html) return words.decision === "change" ? questionWords.newWording : questionWords.addNote;
   if (!q.choices?.length) return "Your answer";
-  return own && !words.choice ? questionWords.writeYourOwn : "Add a note (optional)";
+  return own && !words.choice ? questionWords.writeYourOwn : questionWords.addNote;
 }
 
 /** A reload while an answer is on its way would drop it without a word: the browser asks first. */
@@ -133,8 +133,8 @@ export function AnswerForm({
       {choices.length > 0 && <ChoiceList choices={choices} picked={picked} onPick={pick} onSend={trySend} />}
       {(choices.length === 0 || canQueue || !!picked || !!words.note) && (
         <textarea
-          className="cz-field"
-          rows={1}
+          className={choices.length ? "cz-field" : "cz-field cz-long"}
+          rows={choices.length ? 1 : 3}
           aria-label={label}
           placeholder={label}
           value={words.note ?? ""}

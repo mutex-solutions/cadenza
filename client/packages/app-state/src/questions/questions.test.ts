@@ -3,7 +3,7 @@ import type { PostView, QuestionView, ReplyView, Spot, ThreadView } from "@caden
 import { thread } from "@cadenza/app-transport/test/fakes";
 import { unsentWords, wordsKey, writingOn, type Words } from "../artifact/unsent.ts";
 import { answerSummary } from "../artifact/cards.ts";
-import { askedOn, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./order.ts";
+import { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./order.ts";
 import {
   answerBody,
   arrivedSpots,
@@ -759,4 +759,15 @@ it("words left at a question you skipped are not lost, not called unsent, and ho
   const read = store({ a: { note: "Half an answer" } }).read;
   expect(unsentWords(v, read, "p1")).toEqual({ unsent: [], arrived: [] });
   expect(writingOn(v, "p1", read)).toBe(false);
+});
+
+describe("the question of a review", () => {
+  const says = (text_html: string, review = true) => askedText({ text_html, review } as QuestionView);
+  it("names the version without the title that stands right above it", () => {
+    expect(says("<p>Approve “Plan “B” (draft)” (version 12)?</p>")).toBe("<p>Approve version 12?</p>");
+  });
+  it("keeps the agent's own words, and those of a question that is no review", () => {
+    expect(says("<p>Approve the plan?</p>")).toBe("<p>Approve the plan?</p>");
+    expect(says("<p>Approve “A” (version 1)?</p>", false)).toBe("<p>Approve “A” (version 1)?</p>");
+  });
 });

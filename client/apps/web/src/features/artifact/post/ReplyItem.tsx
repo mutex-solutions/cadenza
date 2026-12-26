@@ -5,7 +5,7 @@ import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 
 const KIND: Record<string, string> = {
-  note: "Note",
+  note: "Comment",
   comment: "Comment",
   sketch: "Sketch",
   answer: "Answer",

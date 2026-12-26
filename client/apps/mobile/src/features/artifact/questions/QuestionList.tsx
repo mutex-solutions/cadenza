@@ -30,13 +30,13 @@ function stateLine(a: Asked, post?: PostView): string {
   return a.reply ? answerSummary(a.reply, post ? [post] : []) : "";
 }
 
-/** All questions of a version. First what waits to be sent, to change or take out; then every question, or the open ones. */
+/** All questions of a version. First what waits to be sent, to change or take out; then the others, or only the open ones. */
 export function QuestionList(props: { questions: Questions; post?: PostView; visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const { questions: qs, post, onClose } = props;
   const [filter, setFilter] = useState<"all" | "open">("all");
   const waiting = qs.asked.filter((a) => a.state === "waiting");
-  const rows = qs.asked.filter((a) => filter === "all" || a.state === "open");
+  const rows = qs.asked.filter((a) => (filter === "all" ? a.state !== "waiting" : a.state === "open"));
   const recommended = qs.canQueue ? recommendedRest(qs.asked, qs.store.read).length : 0;
   const approvals = useApprovals(qs, props.visible);
   const goTo = (id: string) => {
@@ -45,8 +45,8 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
   };
   const footer = (
     <>
-      {qs.errors[ALL] ? <Note tone="error">{qs.errors[ALL]}</Note> : null}
-      {qs.held ? <Note>{qs.held}</Note> : null}
+      {qs.failed ? <Note tone="error">{qs.failed}</Note> : null}
+      {qs.offline || qs.held ? <Note>{qs.offline || qs.held}</Note> : null}
       {approvals.approved ? <ApprovedLine count={approvals.approved} onUndo={approvals.undo} /> : null}
       {recommended ? (
         <Button

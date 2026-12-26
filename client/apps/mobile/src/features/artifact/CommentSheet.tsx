@@ -125,7 +125,7 @@ export function CommentSheet(props: {
       }
     >
       <Text style={[styles.hint, { color: colors.text2 }]}>{where}. The agent reads it with this version.</Text>
-      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="What should change here?" testID="comment-text" />
+      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="What should change?" testID="comment-text" />
       <RecipientLine {...to.line} />
       {error ? <Note tone="error">{error}</Note> : null}
     </Sheet>

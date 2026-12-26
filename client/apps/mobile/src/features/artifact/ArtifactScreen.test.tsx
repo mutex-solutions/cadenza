@@ -143,7 +143,7 @@ describe("ArtifactScreen", () => {
     await fireEvent.press(screen.getByText("Show less"));
     expect(lines()).toBe(2);
   });
-  it("keeps your answer on the version, with what was asked, when, pickup and Take back", async () => {
+  it("keeps your answer on the version, with what was asked, when, pickup and Change", async () => {
     const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
     const reply = aReply({ id: "r1", question: "q1", choice: "Blue", text: "", delivered: false });
     const s = setup(aView({ questions: [q], replies: [reply] }), []);
@@ -152,18 +152,18 @@ describe("ArtifactScreen", () => {
     expect(screen.getByText("Which colour?")).toBeTruthy();
     expect(screen.getByText("You answered Blue")).toBeTruthy();
     expect(screen.getByText("just now · Not picked up yet")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change your answer" }));
     expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r1" } });
     expect(s.shell.toast).toHaveBeenCalledWith("Taken back. Nothing was sent");
   });
-  it("says the agent has your answer and offers no Take back once it does", async () => {
+  it("says the agent has your answer and offers no Change once it does", async () => {
     const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
     const reply = aReply({ id: "r1", question: "q1", verdict: "approve", text: "", delivered: true });
     const s = setup(aView({ questions: [q], replies: [reply] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText("You approved")).toBeTruthy();
     expect(screen.getByText("just now · Claude Code has it")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Take back your answer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change your answer" })).toBeNull();
   });
   it("answers again once the agent has your answer, as a correction", async () => {
     const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
@@ -187,7 +187,7 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText("You answered Red")).toBeTruthy();
     expect(screen.getByText("just now · Correction · Not picked up yet")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change your answer" }));
     expect(s.shell.toast).toHaveBeenCalledWith("Taken back. Claude Code keeps your earlier answer");
   });
   it("says a correction can't reach a session that has ended, before you type one", async () => {
@@ -208,7 +208,7 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ questions: [q], replies: [first, fix] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText("just now · Correction · Not picked up: the agent's session has ended")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change your answer" }));
     expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r2" } });
   });
   it("reads an open artifact again when the session its correction waits for is revoked or its CLI removed", async () => {

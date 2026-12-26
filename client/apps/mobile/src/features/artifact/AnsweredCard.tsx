@@ -108,8 +108,8 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
           <Text style={[styles.summary, { color: colors.text }]}>{answerSummary(reply, props.posts)}</Text>
           {canTakeBack ? (
             <LinkButton
-              label={reply.skipped ? questionWords.answerAfterAll : "Take back"}
-              accessibilityLabel={reply.skipped ? questionWords.answerAfterAll : "Take back your answer"}
+              label={reply.skipped ? questionWords.answerAfterAll : questionWords.change}
+              accessibilityLabel={reply.skipped ? questionWords.answerAfterAll : "Change your answer"}
               disabled={busy}
               onPress={() => void takeBack()}
             />

@@ -146,6 +146,7 @@ export {
   doneLine,
   elsewhereLine,
   namesOf,
+  notSentLine,
   questionWords,
   recommendedNote,
   sendsLine,
