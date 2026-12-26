@@ -76,6 +76,13 @@ export function App() {
   return <SignedIn />;
 }
 
+/** Who is signed in now, asked again when the answer is about before they signed in, e.g. in another tab. */
+const whoIsIn = (client: Client): Promise<Output<"me">> =>
+  client.call("me").catch((e: unknown) => {
+    if (e instanceof ApiError && e.earlier) return whoIsIn(client);
+    throw e;
+  });
+
 /**
  * Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. Gives their role when they
  * signed in just now, not when they, rather than somebody else, were signed in here before.
@@ -83,7 +90,7 @@ export function App() {
 async function enterAs(services: Services): Promise<{ role?: string } | undefined> {
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
-  const me = await services.client.call("me");
+  const me = await whoIsIn(services.client);
   await enterAccount(services, me.owner_id);
   remember(true);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
@@ -105,7 +112,7 @@ function SignedIn() {
   const turn = useRef(0);
 
   const resetSession = useCallback(async () => {
-    turn.current++;
+    const mine = ++turn.current;
     remember(false);
     endSearches();
     signedOut().then(
@@ -118,7 +125,8 @@ function SignedIn() {
     services.sources.resetSession();
     services.library.stop();
     await sync.clear();
-    setAuth("login");
+    // Emptying can take long enough for somebody to sign in.
+    if (mine === turn.current) setAuth("login");
   }, [services, sync]);
 
   const enter = useCallback(() => enterAs(services), [services]);

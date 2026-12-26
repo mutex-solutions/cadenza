@@ -470,3 +470,38 @@ describe("another tab", () => {
     expect(localStorage.getItem("cadenza.unsent/home/draft/ben")).toBe("{}");
   });
 });
+
+describe("an answer from before a sign-in", () => {
+  it("does not sign out who signed in in another tab while this one opened", async () => {
+    let refuse = () => {};
+    const w = world("");
+    const me = w.routes["GET /api/v1/me"]!;
+    let asked = 0;
+    w.routes["GET /api/v1/me"] = (call) => (++asked === 1 ? new Promise((go) => (refuse = () => go(refused))) : me(call));
+    renderWith(<App />, makeServices(w.routes).services);
+    await waitFor(() => expect(asked).toBe(1));
+    // Ben signs in in another tab, which shares the cookie and what the browser keeps.
+    w.at.account = "ben";
+    document.cookie = "cadenza_csrf=ben-1";
+    localStorage.setItem("cadenza.signedIn", "1");
+    await act(async () => refuse());
+    // Taking the mark away would sign the other tab out.
+    expect(localStorage.getItem("cadenza.signedIn")).toBe("1");
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+  });
+
+  it("does not take the page from who signs in while the last one's copy is still being emptied", async () => {
+    const { at, expire, services } = start();
+    await screen.findByText(/Nothing here yet/);
+    await expire();
+    let emptied = () => {};
+    vi.spyOn(services.sync, "clear").mockImplementationOnce(() => new Promise((ok) => (emptied = ok)));
+    act(() => services.unauthorized.handler());
+    at.next = "ben";
+    await signIn();
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+    await act(async () => emptied());
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.getByText(/Nothing here yet/)).toBeTruthy();
+  });
+});

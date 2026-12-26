@@ -272,14 +272,14 @@ describe("a browser whose session changes", () => {
     const client = createClient({ fetch: f.fetch, csrf: () => at.cookie, onUnauthorized: () => out.push("signed out") });
     const answers = () => f.calls.filter((c) => c.url.endsWith("/answer")).length;
     const answer = () => client.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
-    return { at, out, client, answers, answer, late: () => late?.() };
+    return { at, out, client, answers, answer, waits: () => !!late, late: () => late?.() };
   }
 
   it("a late no to a request of an earlier session signs nobody out", async () => {
     for (const how of ["here", "in another tab"]) {
       const b = browser();
       const asked = b.client.call("threads").catch((e: unknown) => e);
-      await vi.waitFor(() => expect(b.late).toBeDefined());
+      await vi.waitFor(() => expect(b.waits()).toBe(true));
       await Promise.resolve();
       if (how === "here") await b.client.call("logout");
       b.at.cookie = "ben-1";
@@ -300,6 +300,28 @@ describe("a browser whose session changes", () => {
       await asked;
       expect(b.out).toEqual(["signed out"]);
     }
+  });
+
+  it("a late no to a request made signed out signs out nobody who signed in since", async () => {
+    const b = browser();
+    b.at.cookie = undefined;
+    const asked = b.client.call("threads").catch((e: unknown) => e);
+    await vi.waitFor(() => expect(b.waits()).toBe(true));
+    b.at.cookie = "ben-1";
+    b.late();
+    const no = await asked;
+    expect(b.out).toEqual([]);
+    expect(no).toMatchObject({ status: 401, earlier: true });
+  });
+
+  it("a no to a request made signed out counts while nobody has signed in", async () => {
+    const b = browser();
+    b.at.cookie = undefined;
+    const asked = b.client.call("threads").catch((e: unknown) => e);
+    await vi.waitFor(() => expect(b.waits()).toBe(true));
+    b.late();
+    expect(await asked).toMatchObject({ status: 401 });
+    expect(b.out).toEqual(["signed out"]);
   });
 
   it("sends no change of one person as somebody else who signed in in another tab", async () => {

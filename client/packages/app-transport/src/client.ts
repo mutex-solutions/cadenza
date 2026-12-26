@@ -216,8 +216,8 @@ interface CallParts {
 /** One request as sent: the body already encoded, with its content type; a file takes as long as it takes. */
 type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string; unlimited?: boolean };
 
-/** same: whether the session is still the one it was asked under. */
-type SentParts = RequestParts & { same: () => boolean; fetch: typeof fetch };
+/** same: whether the session is still the one it was asked under, given whether the server took it for signed in. */
+type SentParts = RequestParts & { same: (accepted: boolean) => boolean; fetch: typeof fetch };
 
 /**
  * The session a browser is signed in with, by its CSRF value, which each change carries; askMe calls "me", whose answer
@@ -276,10 +276,14 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
     turn++;
   };
   /** Tells later whether the session is still the one it is now, or has ended with none after it. */
-  const sameSession = (): (() => boolean) => {
+  const sameSession = (): SentParts["same"] => {
     const at = turn;
     const session = opts.csrf?.();
-    return () => at === turn && (!session || (opts.csrf?.() ?? session) === session);
+    return (accepted) => {
+      const now = opts.csrf?.();
+      // Asked without one: a server that accepts it gives the browser the value it lacked; one it refuses came since.
+      return at === turn && (!now || (session ? now === session : accepted));
+    };
   };
   return { valueFor, forget, heard, changed, sameSession };
 }
@@ -308,7 +312,11 @@ export function createClient(opts: ClientOptions = {}): Client {
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
     const [session, same] = [opts.session?.(), csrf.sameSession()];
-    const sent = { ...o, fetch: session?.fetch ?? opts.fetch ?? plainFetch, same: () => same() && (session?.still() ?? true) };
+    const sent = {
+      ...o,
+      fetch: session?.fetch ?? opts.fetch ?? plainFetch,
+      same: (accepted: boolean) => same(accepted) && (session?.still() ?? true),
+    };
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     if (o.contentType) headers["Content-Type"] = o.contentType;
     const csrfValue = await csrf.valueFor(name);
@@ -342,9 +350,12 @@ export function createClient(opts: ClientOptions = {}): Client {
     if (!res.ok) {
       const err = await errorFromResponse(res);
       // What an earlier session is told says nothing about the one that is signed in now.
-      if (lostSession(name, err) && o.same()) {
-        csrf.forget();
-        opts.onUnauthorized?.();
+      if (lostSession(name, err)) {
+        err.earlier = !o.same(false);
+        if (!err.earlier) {
+          csrf.forget();
+          opts.onUnauthorized?.();
+        }
       }
       throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
     }
@@ -358,7 +369,7 @@ export function createClient(opts: ClientOptions = {}): Client {
     } catch {
       throw answeredByAnother(name);
     }
-    if (name === "me" && o.same()) csrf.heard(out as { csrf?: string; owner_id?: string });
+    if (name === "me" && o.same(true)) csrf.heard(out as { csrf?: string; owner_id?: string });
     return out;
   }
 
