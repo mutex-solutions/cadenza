@@ -353,6 +353,20 @@ describe("files with a comment", () => {
     expect(screen.getByTestId("change-comment-text").props.editable).toBe(true);
   });
 
+  it("stay with a comment as it was when the change is closed while it is still being kept", async () => {
+    keepComment(store, "p1", { text: "Here", files: [refOf("old.pdf")] });
+    const [comment] = commentsOf(store.read, "p1");
+    let answer: () => void = () => undefined;
+    const version = () => new Promise((r) => (answer = () => r({ features: ["queued-files"] })));
+    const sheet = <ChangeComment comment={comment!} postId="p1" store={store} onClose={jest.fn()} />;
+    const open = await renderInApp(sheet, { client: fakeClient({ version }) });
+    await fireEvent.changeText(screen.getByTestId("change-comment-text"), "There");
+    await fireEvent.press(screen.getByTestId("change-comment-keep"));
+    await open.unmount();
+    await act(async () => answer());
+    expect(commentsOf(store.read, "p1")).toEqual([comment]);
+  });
+
   it("can be changed while it waits, and stay as they were when that is closed", async () => {
     keepComment(store, "p1", { text: "Here", files: [refOf("old.pdf")] });
     const [comment] = commentsOf(store.read, "p1");

@@ -17,7 +17,7 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
   const [error, setError] = useState("");
   const [files, setFiles] = useState(() => keptOf(comment.files));
   // Read at once by what goes up, so it isn't the state of the last render.
-  const [now] = useState(() => ({ files }));
+  const [now] = useState(() => ({ files, closed: false }));
   const place = useMemo(
     () => ({
       read: () => now.files,
@@ -32,19 +32,22 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
   // Closed, what was added here belongs to nothing.
   const last = useRef(attached);
   last.current = attached;
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    now.closed = false;
+    return () => {
+      now.closed = true;
       now.files = undefined;
       last.current.sent();
-    },
-    [now],
-  );
+    };
+  }, [now]);
   const keep = async () => {
     setBusy(true);
     setError("");
     try {
       if (attached.files.length) await attached.settle();
       await filesMayWait(client, { files: now.files });
+      // Closed meanwhile: it waits as it was.
+      if (now.closed) return;
       keepComment(props.store, props.postId, { ...comment, text, files: refsOf({ files: now.files }) });
       onClose();
     } catch (e) {
