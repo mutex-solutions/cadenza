@@ -1,6 +1,7 @@
 /** The fixed parts of an opened picture's window: its buttons and lines. */
 import { PICTURES } from "@cadenza/strings";
 import { h } from "../dom.ts";
+import type { MediaItem } from "../types.ts";
 import { icon, type Sign } from "./media-icons.ts";
 
 const button = (doc: Document, cls: string, text = "", name = "") =>
@@ -95,3 +96,7 @@ export function goneNote(doc: Document, video: boolean, others: boolean, again: 
   const why = `${PICTURES.goneWhy}${others ? ` ${PICTURES.othersOpen}` : ""}`;
   return h(doc, "div", { class: "cz-over-note", attrs: { role: "alert" } }, title, h(doc, "span", { text: why }), again);
 }
+
+/** The picture as the page shows it. It may have a description of its own there, for who can't see it. */
+export const onPage = ({ el }: MediaItem): HTMLImageElement | null | undefined =>
+  el instanceof HTMLImageElement ? el : el?.querySelector("img");
