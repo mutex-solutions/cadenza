@@ -118,8 +118,8 @@ describe("hostStyles", () => {
     expect(css).toContain('font:19.1px/30.4px "IBM Plex Sans",system-ui');
     expect(css).toContain('--cz-mono:"IBM Plex Mono",ui-monospace');
     expect(css).toContain(".cz-md{font-size:19.1px;line-height:30.4px}");
-    // The headings of a template's parts too, like the screen around them.
-    expect(css).toContain('h3{font:600 15px/24px "IBM Plex Mono",ui-monospace');
+    // The headings of a template's parts too, like the screen around them, and they grow with the text.
+    expect(css).toContain('h3{font:600 16.9px/27px "IBM Plex Mono",ui-monospace');
     expect(hostStyles(c, "dark", { scale: 0.875, sans: 'x";}body{', mono: "" })).toContain('font:14.9px/23.6px "xbody",system-ui');
   });
 });
