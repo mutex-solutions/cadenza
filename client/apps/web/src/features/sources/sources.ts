@@ -3,7 +3,7 @@
 // somebody is signed in. What was asked for before it was there is done in the same order when it is, but for what ends
 // sign-ins or forgets: that is done at once (sourcesKept.ts), as those it would find later are somebody else's.
 import type { GroupBy, LibraryFilters } from "@cadenza/app-state";
-import { untilLoaded } from "../../app/staleChunks.ts";
+import { byItself, untilLoaded } from "../../app/staleChunks.ts";
 import type { SourceRegistry } from "./registry.ts";
 import type { RegistryDeps, SourceScope, SourcesState } from "./sourceModel.ts";
 import { closeKept, endKept, forgetKept, HOME_NAME_KEY, LIST_KEY, OWED_KEY, read, takeList } from "./sourcesKept.ts";
@@ -46,9 +46,10 @@ export class Sources {
     for (const f of this.listeners) f();
   };
 
-  private load(): void {
+  /** `waits`: the first screen waits for it, so it says when it can't come. */
+  private load(waits: boolean): void {
     if (this.real) return;
-    this.loading ??= untilLoaded(() => import("./registry.ts")).then(
+    this.loading ??= untilLoaded(() => import("./registry.ts"), waits ? undefined : byItself()).then(
       () => undefined,
       () => void (this.loading = undefined),
     );
@@ -61,7 +62,7 @@ export class Sources {
 
   /** Both lists are JSON; an entry in either has an address. */
   private loadIfAny(): void {
-    if (this.listed() || this.kept(OWED_KEY).includes('"url"')) this.load();
+    if (this.listed() || this.kept(OWED_KEY).includes('"url"')) this.load(true);
   }
 
   /** Resolves when the servers this browser has can be shown: at once when there are none. */
@@ -134,7 +135,7 @@ export class Sources {
 
   start(): void {
     this.ask((r) => r.start());
-    this.load();
+    this.load(false);
   }
 
   stop(): void {

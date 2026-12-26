@@ -190,6 +190,28 @@ test.describe("when something else answers", () => {
     expect(loads()).toBe(0);
   });
 
+  test("what loads by itself after the rows waits without a word, and a menu pressed meanwhile says so and opens", async ({ page }) => {
+    let gone = true;
+    let refused = 0;
+    // Everything but what the rows need, as when the server goes just after they show.
+    await page.route(
+      /\/assets\/(LibraryMenuItems|AddMenuItems|late|background|PasskeyBanner|AgentPublishNotice|registry)-[^/]*\.js$/,
+      (r) => (gone ? (refused++, r.abort()) : r.continue()),
+    );
+    await page.route(`${server.url}/`, (r) => (gone && !r.request().isNavigationRequest() ? r.abort() : r.continue()));
+    await page.reload();
+    await expect(link(page, "First plan")).toBeVisible();
+    await expect.poll(() => refused).toBeGreaterThan(4);
+    // Time for the page to have asked whether the server is there, twice.
+    await page.waitForTimeout(1_500);
+    await expect(away(page)).toBeHidden();
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    await expect(away(page)).toHaveText("Can't reach the server. Cadenza keeps trying.");
+    gone = false;
+    await expect(page.getByRole("menuitem", { name: /^Keys/ })).toBeVisible({ timeout: 20_000 });
+    await expect(away(page)).toBeHidden();
+  });
+
   test("a proxy's maintenance page doesn't count as the server", async ({ page }) => {
     const loads = pageLoads(page);
     let asked = 0;

@@ -16,7 +16,7 @@ const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
 const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
 const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
 // On its own: the pages above come with much that nobody signed in needs.
-const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })));
+const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })), byItself());
 const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
 
 /** Waits quietly for a lazy screen: the page background, no flash of text. */
@@ -31,7 +31,7 @@ import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
 import { endSearches, hideOldSearches } from "./searchAddress.ts";
-import { untilLoaded } from "./staleChunks.ts";
+import { byItself, quietly } from "./staleChunks.ts";
 import { sendingFiles, useServices, type Services } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
@@ -112,7 +112,7 @@ function useUnsavedCanvases(signedIn: boolean, services: Services): void {
     let live = true;
     const load = () => {
       off();
-      void untilLoaded(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
+      void quietly(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
         if (live) stop = m.saveUnsavedDrafts(services);
       });
     };
@@ -229,14 +229,14 @@ function SignedIn() {
 
   useEffect(() => {
     if (auth !== "in" || !later) return;
-    signedOut().catch(() => undefined);
-    sendingFiles().catch(() => undefined);
+    quietly(signedOut).catch(() => undefined);
+    quietly(sendingFiles).catch(() => undefined);
   }, [auth, later]);
 
   // With the rows, not after them: what has focus may go away as soon as they show.
   useEffect(() => {
     if (auth !== "in") return;
-    const kept = import("./keepFocus.ts").then(
+    const kept = quietly(() => import("./keepFocus.ts")).then(
       (m) => m.keepFocus(),
       () => undefined,
     );
@@ -248,7 +248,7 @@ function SignedIn() {
     if (auth !== "in" || !later) return;
     let stop: (() => void) | undefined;
     let live = true;
-    void untilLoaded(() => import("./background.ts")).then((m) => {
+    void quietly(() => import("./background.ts")).then((m) => {
       if (live) stop = m.startBackground(client, services);
     });
     return () => {
