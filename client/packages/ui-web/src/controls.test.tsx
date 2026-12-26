@@ -68,6 +68,18 @@ describe("TextField", () => {
     expect(screen.getByRole("alert").textContent).toBe("Enter an email like you@acme.dev");
   });
 
+  it("says the same error again at each press on the form's button", () => {
+    render(
+      <form onSubmit={(e) => e.preventDefault()}>
+        <TextField label="Email" error="Enter an email like you@acme.dev" />
+      </form>,
+    );
+    const before = screen.getByRole("alert");
+    fireEvent.submit(before.closest("form")!);
+    expect(screen.getByRole("alert")).not.toBe(before);
+    expect(screen.getByRole("alert").textContent).toBe("Enter an email like you@acme.dev");
+  });
+
   it("can be monospace, for codes", () => {
     render(<TextField label="Setup token" mono />);
     expect(screen.getByLabelText("Setup token").className).toBe("field mono");

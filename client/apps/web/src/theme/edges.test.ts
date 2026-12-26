@@ -1,11 +1,8 @@
 // What tells a control apart from the page. tokens' readability test holds the colours named here to WCAG AA in every look.
 import { describe, expect, it } from "vitest";
+import controls from "@cadenza/ui-web/ui.css?inline";
 
-const SHEETS = import.meta.glob<string>(["../features/**/*.css", "../../../../packages/ui-web/src/ui.css"], {
-  query: "?inline",
-  import: "default",
-  eager: true,
-});
+const SHEETS = import.meta.glob<string>("../features/**/*.css", { query: "?inline", import: "default", eager: true });
 
 function sheet(path: string): string {
   const css = Object.entries(SHEETS).find(([p]) => p.endsWith(path))?.[1];
@@ -16,7 +13,7 @@ const artifact = sheet("/artifact/artifact.css");
 const menus = sheet("/artifact/ui/ui.css");
 const sharing = sheet("/sharing/sharing.css");
 const sources = sheet("/sources/sources.css");
-const controls = sheet("/ui-web/src/ui.css");
+const library = sheet("/library/library.css");
 
 /** What a rule says, by its selector as written. */
 function rule(css: string, selector: string): string {
@@ -47,6 +44,10 @@ describe("controls", () => {
 
   it("says who asks in the accent for text", () => {
     expect(rule(artifact, ".cz-ask-who")).toMatch(/[^-]color: var\(--pencilText\)/);
+  });
+
+  it("counts in a chip in the second text colour, which passes on every chip", () => {
+    expect(rule(library, ".chip .n")).toMatch(/[^-]color: var\(--text2\)/);
   });
 
   it("shows where the keyboard is in a share link", () => {

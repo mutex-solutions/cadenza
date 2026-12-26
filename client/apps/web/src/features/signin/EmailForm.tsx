@@ -35,7 +35,8 @@ export function EmailForm({
   const [bad, setBad] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
   const [accepted, setAccepted] = useState(false);
-  const [needTerms, setNeedTerms] = useState(false);
+  // Counts the presses without them, so each one says so again.
+  const [needTerms, setNeedTerms] = useState(0);
   const terms = legal?.terms_version;
   const human = useHumanCheck("email");
   const ask = async (addr: string) => {
@@ -54,7 +55,7 @@ export function EmailForm({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setBad(!looksLikeEmail(email));
-    setNeedTerms(!!terms && !accepted);
+    setNeedTerms((n) => (terms && !accepted ? n + 1 : 0));
     if (looksLikeEmail(email) && (!terms || accepted)) void send.run(email.trim());
   };
   return (
@@ -86,8 +87,8 @@ export function EmailForm({
             onChange={(e) => setEmail(e.target.value)}
           />
           {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
-          {needTerms && !accepted && (
-            <p className="error" role="alert">
+          {needTerms > 0 && !accepted && (
+            <p key={needTerms} className="error" role="alert">
               Accept the terms to set up this server.
             </p>
           )}

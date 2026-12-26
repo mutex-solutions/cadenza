@@ -60,7 +60,6 @@ export const S = {
     olderSessions: "Older sessions",
     done: "Done",
     nothingNeedsYou: "Nothing needs you.",
-    newNeedsYou: (title: string, more: number) => (more ? `New: ${title} and ${more} more need you` : `New: ${title} needs you`),
     sessionFilter: "Show only this session",
     yours: "Yours",
     untitledCanvas: "Untitled canvas",

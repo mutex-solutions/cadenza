@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { LibraryState } from "@cadenza/app-state/web";
 import { useServices } from "../../app/services.tsx";
 import { LibraryList } from "../library/LibraryList.tsx";
+import { NeedsYouNews } from "../library/NeedsYouNews.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
 import { SourceBand } from "./SourceBand.tsx";
 import { SourceServices } from "./SourceServices.tsx";
@@ -11,7 +12,12 @@ import type { SourceView } from "./sourceModel.ts";
 /** One other source's rows, with its own services. */
 function SourceRows(props: { compact: boolean; currentId?: string; shut: boolean }) {
   const state = useLibrary();
-  return <LibraryList state={state} {...props} />;
+  return (
+    <>
+      <LibraryList state={state} {...props} />
+      <NeedsYouNews state={state} currentId={props.currentId} />
+    </>
+  );
 }
 
 function OtherSource({ view, compact, currentId }: { view: SourceView; compact: boolean; currentId?: string }) {

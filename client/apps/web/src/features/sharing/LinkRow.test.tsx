@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { speaks } from "../../app/test/spoken.ts";
 import { LinkRow } from "./LinkRow.tsx";
 
 function setClipboard(value: unknown) {
@@ -24,6 +25,9 @@ describe("LinkRow", () => {
     expect(line.textContent).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(line.textContent).toBe("Copied"));
+    const again = async () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Copied" })));
+    expect(await speaks(line, again)).toBe(true);
+    expect(line.textContent).toBe("Copied");
   });
   it("copies on a plain-HTTP page, where the browser has no Clipboard API", async () => {
     setClipboard(undefined);

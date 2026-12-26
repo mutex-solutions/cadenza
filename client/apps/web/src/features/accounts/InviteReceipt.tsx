@@ -1,18 +1,13 @@
 import type { InviteOutput } from "@cadenza/app-transport/api";
-import { Button, ErrorText, useAction } from "@cadenza/ui-web";
-import { useRef, useState } from "react";
-import { copyKeysHint, copyText, selectText } from "../../app/clipboard.ts";
+import { Button, ErrorText } from "@cadenza/ui-web";
+import { useRef } from "react";
+import { copyKeysHint } from "../../app/clipboard.ts";
+import { useCopy } from "../../app/useCopy.ts";
 
 /** The server only returns the link once, when an invite is created or resent. */
 export function InviteReceipt({ invite, resent }: { invite: InviteOutput; resent?: boolean }) {
-  const [copied, setCopied] = useState(false);
   const line = useRef<HTMLElement>(null);
-  const copy = useAction(async () => {
-    if (await copyText(invite.link)) return setCopied(true);
-    // The browser refused: select the link and say which keys copy it, rather than show a TypeError.
-    if (line.current) selectText(line.current);
-    throw new Error(`The link is selected. ${copyKeysHint()}`);
-  });
+  const { copied, presses, copy } = useCopy(invite.link, line);
   if (invite.emailed)
     return (
       <p className="set-note" role="status">
@@ -26,11 +21,11 @@ export function InviteReceipt({ invite, resent }: { invite: InviteOutput; resent
         <code ref={line} className="field mono set-code-line">
           {invite.link}
         </code>
-        <Button small busy={copy.busy} onClick={() => void copy.run()}>
-          {copied ? "Copied" : "Copy"}
+        <Button small onClick={() => void copy()}>
+          <span key={presses}>{copied ? "Copied" : "Copy"}</span>
         </Button>
       </div>
-      <ErrorText error={copy.error} />
+      <ErrorText key={presses} error={copied === false && new Error(`The link is selected. ${copyKeysHint()}`)} />
     </div>
   );
 }
