@@ -27,15 +27,7 @@ export class Person {
     return { server: this.town.server, owner: { client: this.client, token: this.token }, seed: emptySeed };
   }
 
-  /** Opens a browser of theirs, with a server that says it can share; it doesn't by itself until the release does. */
   async opens(browser: Browser, look: "laptop" | "phone" = "laptop", more?: BrowserContextOptions): Promise<Device> {
-    const device = await this.opensPlain(browser, look, more);
-    await device.serverNames("share");
-    return device;
-  }
-
-  /** The same with the server's own words about what it can do. */
-  async opensPlain(browser: Browser, look: "laptop" | "phone" = "laptop", more?: BrowserContextOptions): Promise<Device> {
     const device = await Device.of(browser, this.cadenza, look, this.cadenza.owner, more);
     this.town.closing.push(() => device.context.close());
     return device;

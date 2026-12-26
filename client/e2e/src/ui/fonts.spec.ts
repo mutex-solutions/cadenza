@@ -75,6 +75,11 @@ async function expectStill(browser: Browser, world: World, screen: "library" | "
     await page.goto(screen === "library" ? world.url : `${world.url}/a/${world.ids.a1}`, { waitUntil: "commit" });
     const ready = screen === "library" ? page.getByText(/Alex Le sent you/) : page.getByText(/Keep the promo field/);
     await ready.first().waitFor();
+    if (screen === "library") {
+      // Measure the real controls, not the two disabled stand-ins that leave the DOM as the menus load.
+      await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeEnabled();
+      await expect(page.getByRole("button", { name: /^Group by:/ })).toBeEnabled();
+    }
     // A picture without a known size moves the text below it when it arrives, which has nothing to do with fonts.
     // One that keeps its place may wait: the browser loads it only once it is near.
     const waiting = () =>

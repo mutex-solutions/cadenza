@@ -2,8 +2,7 @@
 import { makeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest as test } from "../src/fixtures.ts";
 
-// The server doesn't name "share" in its features yet: the real Share stays off until the lead turns that last switch on.
-test.fixme("Share on a Public server offers the artifact itself", async ({ app, page, cadenza }) => {
+test("Share on a Public server offers the artifact itself", async ({ app, page, cadenza }) => {
   const id = await makeCanvas(cadenza.owner.client, "Team notes", "Two bags");
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
@@ -19,7 +18,6 @@ test("Delete warns that Undo will not bring back people or share links", async (
   await client.call("share-give", { params: { id }, body: { to: "@sam", role: "view" } });
   await reader.client.call("shared-decide", { params: { id }, body: { decision: "once" } });
   await client.call("share-link-create", { params: { id }, body: { role: "view", send_id: "team-link" } });
-  await app.serverNames("share");
   await page.goto(`/a/${id}`);
   await expect(page.getByRole("button", { name: "Shared with 1" })).toBeVisible();
   await app.moreMenu("Delete");

@@ -46,6 +46,19 @@ describe("what Add to queue and Skip do", () => {
     answeredBeforePref.set(false);
   });
 
+  it("keeps the first card in place when another question is answered", async () => {
+    answeredBeforePref.set(false);
+    onTestFinished(() => answeredBeforePref.set(false));
+    openArtifact(view([ask(1), ask(2)]), version);
+    const hint = await screen.findByText(line);
+    await act(async () => answeredBeforePref.set(true));
+    expect(screen.queryByText(line)).toBe(hint);
+    cleanup();
+    openArtifact(view([ask(3)]), version);
+    await screen.findByText("Question 3?");
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
   it("is said no more once you skipped one", async () => {
     answeredBeforePref.set(false);
     openArtifact(view([ask(1), ask(2)]), { ...version, "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }) });

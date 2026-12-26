@@ -10,13 +10,13 @@ test("the owner reads what was done, page by page; nobody else and no older serv
   await client.call("copy-send", { params: { id }, body: { to: "@mai" } });
   for (let n = 1; n <= 60; n++) await client.call("artifact-rename", { params: { id }, body: { title: `Offer ${n}` } });
 
-  // The server doesn't name sharing yet: no row.
+  await app.serverWithout("share");
   await page.goto(`/a/${id}`);
   await app.more.click();
   await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /^Trace/ })).toHaveCount(0);
 
-  await app.serverNames("share");
+  await page.unroute("**/api/v1/version");
   await page.goto(`/a/${id}`);
   await app.moreMenu(/^Trace/);
   const dialog = app.dialog("Trace of “Offer 60”");
@@ -44,7 +44,6 @@ test("the owner reads what was done, page by page; nobody else and no older serv
 test("a long title leaves room for trace entries at double text size", async ({ app, page, cadenza }) => {
   const title = "Kế hoạch khảo sát Hội An — lịch trình, chi phí và những việc cần chuẩn bị trước ngày khởi hành";
   const id = await makeCanvas(cadenza.owner.client, title, "# Trip");
-  await app.serverNames("share");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/a/${id}`);
   await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));

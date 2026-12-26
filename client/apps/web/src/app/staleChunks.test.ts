@@ -159,6 +159,35 @@ describe("a script that can't be loaded while the server is down", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("finishes replacing a shared script once before any of its screens import it again", async () => {
+    const untilLoaded = await freshPage();
+    const file = "https://cadenza.example/assets/Shared.js";
+    vi.spyOn(document, "querySelectorAll").mockReturnValue([{ href: file }] as never);
+    let ready = false;
+    const get = vi.fn(async () => {
+      const body = new ReadableStream(
+        {
+          pull(controller) {
+            ready = true;
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      return new Response(body, { headers: { "content-type": "text/javascript" } });
+    });
+    vi.stubGlobal("fetch", (url: string) => (url === "/" ? asked() : get()));
+    const load = async () => {
+      if (!ready) throw new TypeError(`'text/html' is not a valid JavaScript MIME type for module script '${file}'.`);
+      return "screen";
+    };
+    const both = Promise.all([untilLoaded(load), untilLoaded(load)]);
+    await pass(0);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+    await expect(both).resolves.toEqual(["screen", "screen"]);
+  });
+
   it("leaves a script the browser has right as it is", async () => {
     const untilLoaded = await freshPage();
     vi.spyOn(document, "querySelectorAll").mockReturnValue([{ href: "https://cadenza.example/assets/BackBar.js" }] as never);

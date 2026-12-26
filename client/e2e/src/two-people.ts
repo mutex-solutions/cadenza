@@ -17,17 +17,10 @@ export interface TwoPeople {
   give(id: string): Promise<void>;
 }
 
-/** The page of one of them, on a server that names sharing as a later release of it will. */
 async function pageOf(browser: Browser, url: string, person: Person): Promise<Page> {
   const context = await browser.newContext({ baseURL: url, viewport: { width: 1280, height: 800 } });
   await context.addCookies([{ name: sessionCookie, value: person.token, url }]);
-  const page = await context.newPage();
-  await page.route("**/api/v1/version", async (route) => {
-    const response = await route.fetch();
-    const version = (await response.json()) as { features?: string[] };
-    await route.fulfill({ response, json: { ...version, features: [...(version.features ?? []), "share"] } });
-  });
-  return page;
+  return context.newPage();
 }
 
 export async function twoPeople(browser: Browser, cadenza: Cadenza): Promise<TwoPeople> {

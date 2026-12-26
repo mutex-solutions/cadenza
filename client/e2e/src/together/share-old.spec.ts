@@ -38,7 +38,7 @@ async function serverBefore(town: Town): Promise<RunningServer> {
 
 /** A browser tab that still runs the web app of the release before: its files come from that release's own server, its calls go to today's. */
 async function oldTab(town: Town, browser: Browser, person: Person, before: RunningServer) {
-  const device = await person.opensPlain(browser, "laptop", { serviceWorkers: "block" });
+  const device = await person.opens(browser, "laptop", { serviceWorkers: "block" });
   await device.context.route(
     (url) => url.origin === town.server.url && !url.pathname.startsWith("/api/"),
     async (route) => {

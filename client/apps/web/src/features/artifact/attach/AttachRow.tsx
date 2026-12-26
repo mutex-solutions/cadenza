@@ -29,7 +29,8 @@ export function AttachRow({
   const input = useRef<HTMLInputElement>(null);
   /** The lost file that Add again is about. */
   const instead = useRef<string>(undefined);
-  const note = attachNote(attached.files, needsWords);
+  // Keep the wrapped line above Send when the upload finishes beside the artifact picker.
+  const note = attachNote(attached.files, needsWords) ?? (picker && attached.files.length ? attachWords.upTo : undefined);
   const open = (lost?: string) => {
     instead.current = lost;
     input.current?.click();

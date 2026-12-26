@@ -15,7 +15,7 @@ func TestAppsDiscoverInvitationsToOriginals(t *testing.T) {
 	// Like receivedItems in both apps, ask for originals only if advertised.
 	query := "pages=true"
 	if !w.base.has("share") {
-		t.Skip("the server does not advertise Share yet")
+		t.Fatal("the server does not advertise Share")
 	}
 	query += "&what=copy,page,original"
 	if got := inbox(query); len(got) != 1 || str(got[0], "id") != id {

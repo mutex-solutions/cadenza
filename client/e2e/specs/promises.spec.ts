@@ -269,7 +269,7 @@ async function losePasskey(ctx: BrowserContext, server: RunningServer): Promise<
   await page.getByRole("button", { name: "Add a passkey" }).last().click();
   await expect(page.getByRole("button", { name: "I saved them" })).toBeVisible();
   const text = await page.getByRole("dialog").innerText();
-  const codes = text.match(/\b[a-z2-7]{5}-[a-z2-7]{5}\b/g) ?? [];
+  const codes = text.match(/\b(?:[a-z2-7]{5}-){4}[a-z2-7]{6}\b/g) ?? [];
   expect(codes).toHaveLength(10);
   await page.getByRole("button", { name: "I saved them" }).click();
   // The passkey is lost.
@@ -359,9 +359,10 @@ test("a lost passkey on a Public server: what the docs say, step by step", async
     await owner.client.call("server-mode-set", { body: { mode: "public" } });
     const ctx = await signedIn(browser, server, owner.token);
     const codes = await losePasskey(ctx, server);
-    await resetDoesNotReplaceIt(server);
     await codeFromSignedInDevice(browser, server, owner);
     await recover(browser, server, codes[0]!);
+    // A password reset signs out all devices and cancels the recovery codes.
+    await resetDoesNotReplaceIt(server);
     await ctx.close();
   } finally {
     await server.stop();

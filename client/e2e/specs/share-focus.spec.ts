@@ -9,7 +9,6 @@ test("the reader gets a keyboard dialog while the list of people loads", async (
   await cadenza.owner.client.call("share-give", { params, body: { to: "@mai", role: "view" } });
   await mai.client.call("shared-decide", { params, body: { decision: "always" } });
   await app.become(mai.token);
-  await app.serverNames("share");
   let requested!: () => void;
   const loading = new Promise<void>((resolve) => (requested = resolve));
   let release!: () => void;
@@ -33,7 +32,6 @@ test("the reader gets a keyboard dialog while the list of people loads", async (
 });
 
 test("Share keeps keyboard focus when the open link is deleted in another window", async ({ app, page, cadenza }) => {
-  await app.serverNames("share");
   const { client } = cadenza.owner;
   const link = await client.call("share-link-create", {
     params: { id: app.id("u1") },

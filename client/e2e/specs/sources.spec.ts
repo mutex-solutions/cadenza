@@ -215,9 +215,11 @@ guideCase(
     await app.signInToMutex();
     await app.row(/Hiring plan/, app.band("Mutex")).click();
     await app.moreMenu("Share");
+    await app.share.getByRole("radio", { name: "Send a copy" }).click();
     await expect(app.share.getByText("From Mutex.", { exact: true })).toBeVisible();
     await app.open("u1");
     await app.moreMenu("Share");
+    await app.share.getByRole("radio", { name: "Send a copy" }).click();
     await expect(app.share.getByText("From Home.", { exact: true })).toBeVisible();
   },
   sourcesTest,
