@@ -152,6 +152,7 @@ envf="$home/.config/cadenza-server/env"
 
 # Record questions and take the defaults, even when the test has a terminal.
 # With the folder, service and CLI chosen, storage needs no more answers.
+# shellcheck disable=SC2016 # sed and the stand-in read the $ signs
 sed '/^ask() {$/,/^}$/c\
 ask() { printf "%s\\n" "$1" >>"$HOME/questions"; printf "%s" "$2"; }
 ' "$t/install-server.sh" >"$t/record-questions.sh"
