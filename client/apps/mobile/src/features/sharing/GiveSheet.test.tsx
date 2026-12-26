@@ -120,6 +120,17 @@ describe("Share, Publish", () => {
     expect(s.calls("publish-tell").map((o) => (o as { body: { to: string } }).body.to)).toEqual(["@mai", "thu@example.com"]);
   });
 
+  it("has Never chosen for a page without an end, and saving that alone changes nothing", async () => {
+    const s = await open({ copies: [PAGE] });
+    await tab("Publish");
+    await press("page-change");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Never" })).toBeSelected());
+    expect(screen.getByText("It stays open until you switch it off.")).toBeTruthy();
+    expect(screen.queryByText(/After its end/)).toBeNull();
+    await press("page-save");
+    expect(s.calls("copy-set")).toEqual([]);
+  });
+
   it("changes the page in force, and makes no other", async () => {
     const s = await open({ copies: [{ ...PAGE, behind: 1 }] });
     await tab("Publish");
@@ -232,7 +243,7 @@ describe("Share, the public pages", () => {
     expect(screen.getByText("Customer").props.numberOfLines).toBe(1);
     await press("sheet-back");
     expect(screen.getByText("Version 3 is public")).toBeTruthy();
-    expect(screen.getByText(/^“Customer” · Anybody/)).toBeTruthy();
+    expect(screen.getByText("“Customer”")).toBeTruthy();
   });
 
   it("makes another page only with New page", async () => {

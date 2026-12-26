@@ -43,10 +43,10 @@ describe("ShareRequests", () => {
       "POST /api/v1/shared/pg1/decide": () => ((waiting = []), { body: { ...page, state: "accepted", title: "Price list" } }),
     });
     renderWith(<ShareRequests />, services);
-    expect(await screen.findByText(/Mai wants to share a canvas/)).toBeTruthy();
+    expect(await screen.findByText("Mai sent you a public page")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Accept this time" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/shared/pg1/decide")[0]?.body).toMatchObject({ decision: "once" }));
-    await waitFor(() => expect(screen.queryByText(/wants to share/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Mai sent you a public page")).toBeNull());
   });
 
   it("asks an older server for no pages", async () => {

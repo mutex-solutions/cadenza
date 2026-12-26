@@ -20,6 +20,11 @@ type Feature =
 
 const known = new WeakMap<object, readonly string[]>();
 
+/** The server just said what it can do, as an answer to something else. */
+export function heardFeatures(client: object, features: readonly string[] = []): void {
+  known.set(client, features);
+}
+
 /**
  * Whether the server names the feature. Throws when it can't be asked: for what is only safe once that is known.
  * again: an earlier yes doesn't count, for the server may have been replaced by an older one since.
@@ -28,7 +33,7 @@ export async function askServerHas(client: Pick<Client, "call">, feature: Featur
   if (!again && known.get(client)?.includes(feature)) return true;
   const features = (await client.call("version")).features ?? [];
   // A no is asked again: the server may be updated while the app is open.
-  known.set(client, features);
+  heardFeatures(client, features);
   return features.includes(feature);
 }
 

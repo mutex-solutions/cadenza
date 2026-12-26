@@ -1,6 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { receivedLine, shortAgo } from "@cadenza/app-state";
-import type { SharedItem } from "@cadenza/app-transport/api";
+import { receivedLine, receivedTitle, shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
@@ -14,8 +13,6 @@ import { ReportSheet } from "../shared/ReportSheet";
 import { useRemoveReceived } from "../shared/useRemoveReceived";
 import { useOpenOn } from "./useOpenOn";
 import type { ReceivedShare } from "./useShareRequests";
-
-const nameOf = (item: SharedItem) => item.title || "Untitled";
 
 /**
  * The public pages people told you about, above the copies in Shared with you: the library's own list holds copies
@@ -46,25 +43,30 @@ export function SharedPages(props: {
             <Pressable
               testID={`shared-page-${item.id}`}
               accessibilityRole="button"
-              accessibilityLabel={`${nameOf(item)}, ${line}`}
+              accessibilityLabel={`${receivedTitle(item)}, ${line}`}
               onPress={() => item.link && props.onOpenLink(item.link)}
               style={({ pressed }) => [styles.open, { backgroundColor: pressed ? colors.surface : "transparent" }]}
             >
               <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
-                {nameOf(item)}
+                {receivedTitle(item)}
               </Text>
               <View style={styles.meta}>
                 <Icon name="globe" size={15} color={colors.muted} />
                 <Text style={[styles.line, { color: colors.muted }]}>
-                  {line} · {shortAgo(item.updated_at)}
+                  {line.replace("version ", "version\u00a0")} · {shortAgo(item.updated_at)}
                 </Text>
               </View>
             </Pressable>
-            <IconButton icon="dots" label={`More for ${nameOf(item)}`} testID={`shared-page-menu-${item.id}`} onPress={() => setMenu(p)} />
+            <IconButton
+              icon="dots"
+              label={`More for ${receivedTitle(item)}`}
+              testID={`shared-page-menu-${item.id}`}
+              onPress={() => setMenu(p)}
+            />
           </View>
         );
       })}
-      <Sheet visible={menu !== null} title={menu ? nameOf(menu.item) : ""} onClose={() => setMenu(null)} testID="shared-page-sheet">
+      <Sheet visible={menu !== null} title={menu ? receivedTitle(menu.item) : ""} onClose={() => setMenu(null)} testID="shared-page-sheet">
         {menu ? (
           <CellGroup>
             <SheetItem
@@ -87,7 +89,7 @@ export function SharedPages(props: {
                 hint={S.sharing.removeHint}
                 onPress={() => {
                   setMenu(null);
-                  void remove(menu.item.id, nameOf(menu.item));
+                  void remove(menu.item.id, receivedTitle(menu.item));
                 }}
               />
             ) : null}
@@ -96,7 +98,7 @@ export function SharedPages(props: {
       </Sheet>
       <ReportSheet
         client={report ? conns[report.sourceId]?.client : undefined}
-        copy={report ? { id: report.item.id, title: nameOf(report.item), version: report.item.version } : null}
+        copy={report ? { id: report.item.id, title: receivedTitle(report.item), version: report.item.version } : null}
         onClose={() => setReport(null)}
       />
     </View>

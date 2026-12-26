@@ -35,3 +35,4 @@ export {
 export type { AdminSection, AdminUser } from "./accounts/admin.ts";
 export { updateCheckFixed, updateCheckHint, updateCheckNews, updateCheckStaleIn, updateCheckText } from "./accounts/updateCheck.ts";
 export { appRequest } from "./signin/appRequest.ts";
+export { heardFeatures } from "./serverFeatures.ts";

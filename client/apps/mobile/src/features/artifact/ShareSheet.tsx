@@ -112,19 +112,24 @@ export function ShareSheet(props: {
       </SaidContext.Provider>
     );
   }
-  if (!data && !error) {
+  if (!data) {
     return (
       <SaidContext.Provider value={say}>
         <Sheet visible title={props.title} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
-          <Note>Loading…</Note>
+          {error ? (
+            <Note tone="error" testID="share-load-error">
+              {error}
+            </Note>
+          ) : (
+            <Note>Loading…</Note>
+          )}
           {/* It needs none of the answers. */}
           <OwnLink id={id} here={here} query={props.linkQuery} />
         </Sheet>
       </SaidContext.Provider>
     );
   }
-  // Without the answers only the private link shows: it needs none of them.
-  const rows = data ? shareRows(here, data.hosts, data.copies, lastUsed) : shareRows(here, [], []).slice(0, 1);
+  const rows = shareRows(here, data.hosts, data.copies, lastUsed);
   const card = (r: ShareRow) => {
     switch (r.kind) {
       case "private":
@@ -185,7 +190,7 @@ export function ShareSheet(props: {
             {error}
           </Note>
         ) : null}
-        {data ? <SendToPerson id={id} version={props.version} here={here} data={data} onDone={load} /> : null}
+        <SendToPerson id={id} version={props.version} here={here} data={data} onDone={load} />
       </Sheet>
     </SaidContext.Provider>
   );

@@ -13,6 +13,7 @@ import {
   removeHostAsk,
   receivedLine,
   sharedLine,
+  receivedTitle,
   undoneLateLine,
 } from "./wording.ts";
 
@@ -81,6 +82,17 @@ describe("people and requests", () => {
     expect(receivedLine(item().from)).toBe("From Mai");
     expect(receivedLine(item().from, 3, "copy")).toBe("From Mai · version 3");
     expect(receivedLine(item().from, 3, "page")).toBe("From Mai · public page · version 3");
+  });
+  it("tell a copy from a public page in a request, with and without the title, when the server says which it is", () => {
+    const lines = (what: string) => [sharedLine(item({ what })), sharedLine(item({ what }), "Plan")];
+    expect(lines("copy")).toEqual(["Mai sent you a copy", "Mai sent you a copy of “Plan”"]);
+    expect(lines("page")).toEqual(["Mai sent you a public page", "Mai sent you the public page “Plan”"]);
+  });
+  it("call a page that is closed so, not Untitled", () => {
+    expect(receivedTitle(item({ what: "page" }))).toBe("Public page closed");
+    expect(receivedTitle(item({ what: "page", link: "https://c.test/p/x" }))).toBe("Untitled");
+    expect(receivedTitle(item({ what: "copy" }))).toBe("Untitled");
+    expect(receivedTitle(item({ what: "page", title: "Plan" }))).toBe("Plan");
   });
   it("say that a page somebody told you about doesn't open now", () => {
     expect(receivedLine(item().from, undefined, "page")).toBe("From Mai · public page · not open now");

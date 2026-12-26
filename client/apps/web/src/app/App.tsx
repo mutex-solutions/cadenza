@@ -1,7 +1,8 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
+import { afterFirstScreen, useFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
-import { appRequest } from "@cadenza/app-state/web";
+import { appRequest, heardFeatures } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Client, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
@@ -13,8 +14,9 @@ const AppConsent = lazy(() => signin().then((m) => ({ default: m.AppConsent })))
 const EmailLinkPage = lazy(() => signin().then((m) => ({ default: m.EmailLinkPage })));
 const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
 const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
-const PasskeyBanner = lazy(() => signin().then((m) => ({ default: m.PasskeyBanner })));
 const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
+// On its own: the pages above come with much that nobody signed in needs.
+const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })));
 const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
 
 /** Waits quietly for a lazy screen: the page background, no flash of text. */
@@ -96,6 +98,34 @@ async function enterAs(services: Services, opened?: boolean): Promise<{ role?: s
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
 }
 
+/** Sign-in, or what an emailed link opened: for as long as it shows, as the link takes itself out of the address. */
+function AtSignIn({ onDone }: { onDone: () => void }) {
+  const [link] = useState(() => location.pathname === "/signin/email");
+  return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} />;
+}
+
+/** Canvas text that could not be saved, also before the browser was closed, is saved in the background. */
+function useUnsavedCanvases(signedIn: boolean, services: Services): void {
+  useEffect(() => {
+    if (!signedIn) return;
+    let stop: (() => void) | undefined;
+    let live = true;
+    const load = () => {
+      off();
+      void untilLoaded(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
+        if (live) stop = m.saveUnsavedDrafts(services);
+      });
+    };
+    const off = onUnsaved(load);
+    if (hasUnsaved()) load();
+    return () => {
+      live = false;
+      off();
+      stop?.();
+    };
+  }, [signedIn, services]);
+}
+
 /** Everything behind sign-in: first run, log in, then the app. */
 function SignedIn() {
   const services = useServices();
@@ -110,6 +140,7 @@ function SignedIn() {
 
   /** Counts sign-ins and sign-outs: what one was still waiting for is not shown after the next. */
   const turn = useRef(0);
+  const later = useFirstScreen();
 
   const resetSession = useCallback(async () => {
     const mine = ++turn.current;
@@ -158,6 +189,7 @@ function SignedIn() {
     if (services.sources.listed()) loadSourceParts();
     try {
       const v = await client.call("version");
+      heardFeatures(client, v.features);
       setLegal(v.legal);
       setSetupByEmail(v.setup_by_email ?? false);
       setSetupTokenNeeded(v.setup_token_needed ?? false);
@@ -196,9 +228,14 @@ function SignedIn() {
   useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
 
   useEffect(() => {
-    if (auth !== "in") return;
+    if (auth !== "in" || !later) return;
     signedOut().catch(() => undefined);
     sendingFiles().catch(() => undefined);
+  }, [auth, later]);
+
+  // With the rows, not after them: what has focus may go away as soon as they show.
+  useEffect(() => {
+    if (auth !== "in") return;
     const kept = import("./keepFocus.ts").then(
       (m) => m.keepFocus(),
       () => undefined,
@@ -208,7 +245,7 @@ function SignedIn() {
 
   // Settings sync, and sending canvas text a closed tab left here, load after the library, outside the first bundle.
   useEffect(() => {
-    if (auth !== "in") return;
+    if (auth !== "in" || !later) return;
     let stop: (() => void) | undefined;
     let live = true;
     void untilLoaded(() => import("./background.ts")).then((m) => {
@@ -218,33 +255,17 @@ function SignedIn() {
       live = false;
       stop?.();
     };
-  }, [auth, client, services]);
+  }, [auth, client, services, later]);
 
-  // Canvas text that could not be saved, also before the browser was closed, is saved in the background.
-  useEffect(() => {
-    if (auth !== "in") return;
-    let stop: (() => void) | undefined;
-    let live = true;
-    const load = () => {
-      off();
-      void untilLoaded(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
-        if (live) stop = m.saveUnsavedDrafts(services);
-      });
-    };
-    const off = onUnsaved(load);
-    if (hasUnsaved()) load();
-    return () => {
-      live = false;
-      off();
-      stop?.();
-    };
-  }, [auth, services]);
+  useUnsavedCanvases(auth === "in", services);
 
   useEffect(() => {
     if (auth !== "in") return;
     void sync.start();
     const stopResting = restWhenHidden(sync);
-    services.sources.start();
+    // Without another server in the list nothing shows of them: what talks to them can come later.
+    const { sources } = services;
+    const unstarted = sources.listed() ? void sources.start() : afterFirstScreen(() => sources.start());
     const online = () => {
       sync.reconnect();
       services.sources.retrySignOuts();
@@ -261,6 +282,7 @@ function SignedIn() {
       window.removeEventListener("online", online);
       window.removeEventListener("storage", storage);
       stopResting();
+      unstarted?.();
       sync.stop();
       services.sources.stop();
     };
@@ -319,7 +341,11 @@ function SignedIn() {
     case "name":
       return <Lazy>{nameScreen}</Lazy>;
     case "login":
-      return <Lazy>{location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />}</Lazy>;
+      return (
+        <Lazy>
+          <AtSignIn onDone={signedIn} />
+        </Lazy>
+      );
     case "error":
       return (
         <AuthPage title="Can't open Cadenza">
@@ -333,9 +359,7 @@ function SignedIn() {
       return (
         <SessionProvider value={session}>
           <KeyProvider>
-            <Lazy>
-              <PasskeyBanner />
-            </Lazy>
+            <Lazy>{later && <PasskeyBanner />}</Lazy>
             <Shell />
           </KeyProvider>
         </SessionProvider>

@@ -41,7 +41,7 @@ export function PeopleForm({
   children?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const { people, line, host, busy, nobody, press, sent, failed } = sending;
+  const { people, line, host, busy, nobody, press, sent, failed, failedInBox } = sending;
   const { offers, submit } = useSendOffers(sending, choice ? here : undefined);
   return (
     <form className="share-give" onSubmit={(e) => void submit(e)}>
@@ -68,7 +68,11 @@ export function PeopleForm({
       <p className="note" role="status">
         {sent}
       </p>
-      <ErrorText key={press} error={failed} />
+      {failed && (
+        <div className={failedInBox ? "sr-only" : undefined}>
+          <ErrorText key={press} error={failed} />
+        </div>
+      )}
     </form>
   );
 }

@@ -8,6 +8,7 @@ import {
   choicesLine,
   endLine,
   holdsLine,
+  inForceLine,
   limitLine,
   pagePlace,
   pagesCount,
@@ -165,10 +166,7 @@ export function PublishPane({
     <>
       {page ? (
         <div className="cell-g">
-          <Cell
-            line={`Version ${page.version} is public`}
-            more={`${page.name ? `“${page.name}” · ` : ""}Anybody with the address reads it.${page.behind > 0 ? ` You are at version ${page.version + page.behind}.` : ""}`}
-          >
+          <Cell line={`Version ${page.version} is public`} more={inForceLine(page)}>
             {page.behind > 0 && (
               <Button variant="pri" small busy={update.busy} onClick={() => void update.run(page)}>
                 Update

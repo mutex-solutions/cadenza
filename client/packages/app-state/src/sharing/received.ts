@@ -2,17 +2,8 @@
 import type { Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, SharedItem } from "@cadenza/app-transport/api";
 import type { Deleted } from "../artifact/remove.ts";
-import { askServerHas } from "../serverFeatures.ts";
+import { receivedItems } from "./waiting.ts";
 import { personLabel } from "./wording.ts";
-
-/**
- * What people sent you, also the public pages they told you about. Pages only from a server that has all of it: there
- * each row can be reported and removed as a copy can. Fails when the server can't say, or its pages would seem gone.
- */
-export async function receivedItems(client: Pick<Client, "call">, from = ""): Promise<SharedItem[]> {
-  const pages = await askServerHas(client, "give");
-  return (await client.call("shared", { query: { ...(from ? { from } : {}), ...(pages ? { pages } : {}) } })).items;
-}
 
 /** What the message says. One copy has a link to open; several only say so. */
 export interface Arrival {

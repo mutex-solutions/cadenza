@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { LibraryState } from "@cadenza/app-state/web";
 import { useServices } from "../../app/services.tsx";
 import { LibraryList } from "../library/LibraryList.tsx";
-import { NeedsYouNews } from "../library/NeedsYouNews.tsx";
+import { NeedsYouNews } from "../library/lazy.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
 import { SourceBand } from "./SourceBand.tsx";
 import { SourceServices } from "./SourceServices.tsx";

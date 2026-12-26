@@ -49,7 +49,7 @@ export function PeopleField({
           {peoplePlaceholder({ ...state, boxes: [] }, empty)}
         </Text>
       ) : null}
-      <View testID="people" style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.edge }]}>
+      <View testID="people" style={[styles.box, { backgroundColor: colors.sheet, borderColor: colors.edge }]}>
         {boxes.map((b) => {
           const why = b.wrong ?? b.failed;
           return (
@@ -99,7 +99,7 @@ export function PeopleField({
           autoCorrect={false}
           keyboardType="email-address"
           placeholder={large ? undefined : peoplePlaceholder(state, empty)}
-          placeholderTextColor={colors.mutedOnFill}
+          placeholderTextColor={colors.muted}
           style={[styles.input, { color: colors.text }]}
           testID="share-to"
         />

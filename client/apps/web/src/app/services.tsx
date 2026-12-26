@@ -5,6 +5,7 @@ import { LibraryStore } from "@cadenza/app-state/web";
 import { createClient, csrfFromCookies, indexedDBStorage, SyncEngine, type Client, type KV, type SyncState } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, FileRef } from "@cadenza/app-transport/api";
 import { Toaster } from "@cadenza/ui-web";
+import { withEarly } from "./early.ts";
 import { fileResolver } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { read, SIGNED_IN } from "./kept.ts";
@@ -75,7 +76,7 @@ export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
   const direct = createClient({
     baseUrl: o.baseUrl ?? apiUrl(),
-    fetch: o.fetch,
+    fetch: withEarly(o.fetch ?? ((input, init) => globalThis.fetch(input, init))),
     onUnauthorized: () => unauthorized.handler(),
     csrf: () => csrfFromCookies(document.cookie),
     signIn: () => read(SIGNED_IN),

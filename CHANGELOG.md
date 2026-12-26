@@ -20,7 +20,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: a page or a copy you give to an email address reads "Invited", whether or not the address has an account. Every email address counts as one of the 20 invites a day, and `CADENZA_INVITE_DOMAINS` holds for all of them. @names are not limited by either.
 - Server: telling the same people about a page again has a limit of 60 an hour.
 - Server: the email about something shared has a link that stops such emails, also for people with an account.
-- Server: a visitor of a page that is off or has ended reads "This link was switched off".
 - Web, Phone: in the list of people a long display name takes one line, with the whole @name under it. Somebody without a display name is shown by their @name, as large as the other names.
 - Web, Phone: when your own @name is refused while you send a copy or tell people about a page, Share says so once, at the name.
 - Web, Phone: the library says "Claude Code wants to share" when an agent asks to publish or to send something. It said "wants to publish" also for a private copy.
@@ -39,6 +38,17 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: with large text on a phone, the top bar no longer shows a cut-off page name, and "Can't reach the server" keeps its words together with Reload below.
 - Web: **+** and **⋯** at the top of the library work from the moment you see them. A press while their menu is still loading opens it as soon as it is there, and + no longer changes its look when it arrives.
 - Phone: the note editor's page is 13 KB smaller: it holds only its own words.
+- Web: the library opens about a quarter faster on a slow computer or phone, after it had become slower in v0.3.8. The list is asked for while the app still loads, and menus and notices load after the rows.
+- Phone: the field for people and the address of a page in Share are white with a line, as on the web, and no longer look like the grey **Send**.
+- Web on a phone: **+** in the library opens the same sheet from the bottom as **⋯**. With large text its words are no longer cut off.
+- A share request says whether somebody sent you a copy or a public page. On the web every request is laid out the same way; on the phone it no longer says the same thing twice.
+- Web: **Link for yourself** shows only under **Send a copy**, and on a phone the two buttons of **Publish** stay in their place after the first page.
+- Under "Version 3 is public" stands the name of the page. Who can read it is said there only when the page has no name.
+- A send to one person whose answer was lost says so once, beside the name.
+- When Share can't be loaded, the error stands above your private link, in the same sheet.
+- Whoever opens a page you closed reads **This page is closed**, and to ask the person who gave them the address. In Shared with you it is called **Public page closed**, no longer "Untitled".
+- Phone: a page without an end has **Never** chosen in **Change**. Shared with you counts what it lists, and says "Nothing shared with you yet." when there is nothing.
+- The open-source licences are paragraphs that fit the screen, without the developers' notes.
 - Phone: the app's code is about 77 KB smaller. Expo's web streams, which the app never read from, are no longer in it.
 - Web: the app's first download is 8 KB smaller.
 - Web: a tab that was still opening while you signed in in another tab no longer signs you out there. It follows the sign-in instead.

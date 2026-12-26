@@ -13,6 +13,7 @@ export {
   withExtension,
 } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
+export { licenceParts } from "./licenceParts.ts";
 export { agentLabel, agoText, clock, dayText, fileSize, momentText, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
@@ -337,7 +338,7 @@ export {
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
-export { arrivals, receivedItems, removeReceived } from "./sharing/received.ts";
+export { arrivals, removeReceived } from "./sharing/received.ts";
 export {
   agentLinkLine,
   agentLinks,
@@ -362,6 +363,7 @@ export {
   pageState,
   pageStateLabels,
   pageStateLine,
+  inForceLine,
   pageTitle,
   publicPages,
   renewPage,
@@ -404,9 +406,11 @@ export {
   removeCopyAsk,
   removeHostAsk,
   sharedLine,
+  receivedTitle,
   undoneLateLine,
 } from "./sharing/wording.ts";
-export { publishDecision, publishPages, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
+export { publishDecision, publishPages, publishScope, shareAnswerLine } from "./sharing/requests.ts";
+export { receivedItems, shareEvent, shareRequests } from "./sharing/waiting.ts";
 export {
   SYNC_OFF,
   asksWhose,

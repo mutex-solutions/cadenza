@@ -67,9 +67,9 @@ describe("ShareRequestCard", () => {
     }
   });
 
-  it("offers Always accept by the sender's first name", async () => {
-    await render(<ShareRequestCard item={item} actions={actions()} />);
-    expect(screen.getByText("Always accept from Alex")).toBeTruthy();
+  it("offers Always accept without a part of the name, which is the family's in many languages", async () => {
+    await render(<ShareRequestCard item={{ ...item, from: { ...item.from, name: "Nguyễn Thị Hoàng Mai Linh" } }} actions={actions()} />);
+    expect(screen.getByText("Always accept")).toBeTruthy();
   });
 
   it("tells its sheet it is done after an answer", async () => {

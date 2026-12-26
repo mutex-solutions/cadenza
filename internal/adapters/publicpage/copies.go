@@ -26,7 +26,7 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	v := copyView(c, p.d.Sharing.Readable(c), "/p/"+c.Slug, "Public copy · read-only")
+	v := copyView(c, p.d.Sharing.Readable(c), "/p/"+c.Slug, "Public page · read-only")
 	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug, c.Content.Version)
 	v.App = p.appBar(r)
 	if p.mayRemove(r, c) {
@@ -40,7 +40,7 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 // that sent the page reads from the header that it is not gone. The answer is
 // 403 because servers from before v0.3.9 take a page that answers 404 as gone.
 func (p *Pages) switchedOff(w http.ResponseWriter, r *http.Request) {
-	v := view{Title: "This link was switched off", Message: "Ask the person who gave it to you for a new one.", App: p.appBar(r)}
+	v := view{Title: "This page is closed", Message: "Ask the person who gave you the address.", App: p.appBar(r)}
 	if _, err := p.removable(r); err == nil {
 		v.Remove = "/p/" + r.PathValue("slug") + "/remove"
 	}

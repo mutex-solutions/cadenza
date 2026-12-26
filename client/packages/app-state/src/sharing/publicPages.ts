@@ -148,3 +148,9 @@ export async function renewPage(client: Caller, c: Pick<SentCopy, "id" | "link">
     throw e;
   }
 }
+
+/** Under "Version 3 is public": the page's name, or who reads it when it has none, and your version when it is behind. */
+export function inForceLine(c: SentCopy, now: number = Date.now()): string {
+  const yours = c.behind > 0 ? `You are at version\u00a0${c.version + c.behind}.` : "";
+  return c.name ? [`“${c.name}”`, yours].filter(Boolean).join(" · ") : [pageStateLine(c, now), yours].filter(Boolean).join(" ");
+}

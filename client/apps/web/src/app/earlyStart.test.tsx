@@ -1,0 +1,135 @@
+// What public/start.js asks for as the page opens, and that the app takes exactly those answers.
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App.tsx";
+import { groupByPref } from "./prefs.ts";
+import start from "../../public/start.js?raw";
+import { fakeFetch, libItem, libPage, makeServices, renderWith, type Routes } from "./test/helpers.tsx";
+import "./test/screens.ts";
+
+const me = { body: { owner_id: "o" } };
+const routes: Routes = {
+  "GET /api/v1/version": () => ({ body: { server: "1.0.0", api: 1, mode: "public", setup_needed: false, features: ["give"] } }),
+  "GET /api/v1/me": () => me,
+  "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+  "GET /api/v1/shared": () => ({ body: { items: [] } }),
+  "GET /api/v1/library": () => libPage([libItem("t1", { title: "Early plan" })]),
+};
+type Fake = ReturnType<typeof fakeFetch>;
+
+/** Opens the page: start.js runs with the page's own fetch, then the app with another, so it shows who asked. */
+function open(page: Fake = fakeFetch(routes), app = routes) {
+  vi.stubGlobal("fetch", page.fetch);
+  new Function(start)();
+  return { page, ...makeServices(app) };
+}
+const asked = (f: Fake) => f.calls.map((c) => c.url).sort();
+const library = "/api/v1/library?sessions=true&limit=50";
+
+beforeEach(() => {
+  history.replaceState(null, "", "/");
+  localStorage.setItem("cadenza.signedIn", "a");
+  groupByPref.set("client");
+});
+afterEach(() => {
+  cleanup();
+  groupByPref.set("client");
+  delete window.cadenzaEarly;
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("what the page asks for before the app has loaded", () => {
+  it.each(["client", "author", "none"] as const)("is what the app needs for the rows, grouped by %s", async (by) => {
+    groupByPref.set(by);
+    const never = () => new Promise<never>(() => undefined);
+    const { page, services } = open(fakeFetch(routes), {
+      ...routes,
+      "GET /api/v1/version": never,
+      "GET /api/v1/me": never,
+      "GET /api/v1/library": never,
+    });
+    expect(page.calls).toHaveLength(3);
+    // Asked by the app itself, none of the three is ever answered.
+    renderWith(<App />, services);
+    expect(await screen.findByRole("link", { name: /^Early plan/ })).toBeTruthy();
+    expect(window.cadenzaEarly?.answers).toEqual({});
+  });
+
+  it("leaves the list to the app when the address has a search, and beside an artifact", () => {
+    for (const at of ["/?q=plan", "/a/t1"]) {
+      history.replaceState(null, "", at);
+      expect(asked(open().page)).toEqual(["/api/v1/me", "/api/v1/version"]);
+    }
+  });
+
+  it("has no list where nobody signed in", () => {
+    localStorage.removeItem("cadenza.signedIn");
+    expect(asked(open().page)).toEqual(["/api/v1/me", "/api/v1/version"]);
+  });
+
+  it.each([
+    ["the page needs no sign-in", "/signin", false],
+    ["storage is blocked", "/", true],
+  ])("is nothing when %s", (_, at, blocked) => {
+    history.replaceState(null, "", at);
+    if (blocked)
+      vi.stubGlobal("localStorage", {
+        getItem: () => {
+          throw new Error("blocked");
+        },
+      });
+    expect(open().page.calls).toEqual([]);
+    expect(window.cadenzaEarly).toBeUndefined();
+  });
+
+  it("goes to the API that /config.js names, with its cookies", () => {
+    vi.stubGlobal("cadenzaConfig", { apiUrl: "https://api.example.com/" });
+    const fetched = vi.fn<typeof fetch>(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetched);
+    new Function(start)();
+    expect(fetched.mock.calls.map(([url]) => url)).toContain(`https://api.example.com${library}`);
+    for (const [, init] of fetched.mock.calls) expect(init?.credentials).toBe("include");
+  });
+});
+
+describe("an early answer is asked for again", () => {
+  it("when somebody else signed in meanwhile", async () => {
+    const { services, f } = open();
+    localStorage.setItem("cadenza.signedIn", "b");
+    renderWith(<App />, services);
+    expect(await screen.findByRole("link", { name: /^Early plan/ })).toBeTruthy();
+    expect(asked(f)).toEqual(expect.arrayContaining(["/api/v1/me", "/api/v1/version", library]));
+  });
+
+  it("when it is old, and never used twice", async () => {
+    const { services, f } = open();
+    await services.client.call("me");
+    expect(f.calls).toHaveLength(0);
+    await services.client.call("me");
+    expect(asked(f)).toEqual(["/api/v1/me"]);
+    const now = performance.now();
+    vi.spyOn(performance, "now").mockReturnValue(now + 20_001);
+    await services.client.call("version");
+    expect(asked(f)).toEqual(["/api/v1/me", "/api/v1/version"]);
+  });
+});
+
+it("the app shows the sign-in page when the early answers say that the sign-in is over", async () => {
+  const over = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials" } } };
+  const gone: Routes = { ...routes, "GET /api/v1/me": () => over, "GET /api/v1/library": () => over };
+  const app: Routes = { ...gone, "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }) };
+  const { services } = open(fakeFetch(gone), app);
+  renderWith(<App />, services);
+  expect(await screen.findByLabelText(/password/i)).toBeTruthy();
+  expect(localStorage.getItem("cadenza.signedIn")).toBeNull();
+});
+
+it("the app opens what it kept when the early requests found no server", async () => {
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
+  new Function(start)();
+  const { services } = makeServices(routes);
+  renderWith(<App />, services);
+  expect(await screen.findByRole("heading", { name: /^Library/ })).toBeTruthy();
+  await waitFor(() => expect(window.cadenzaEarly?.answers).toEqual({}));
+});

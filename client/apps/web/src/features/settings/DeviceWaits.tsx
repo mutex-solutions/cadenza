@@ -9,9 +9,10 @@ import { useLatest } from "../../app/useLatest.ts";
 import { Link } from "../../app/router.tsx";
 import "../signin/signin.css";
 
-export function DeviceWaits() {
+export function DeviceWaits({ known }: { /** The answer, when they were asked for just now. */ known?: PendingDevice[] }) {
   const { client } = useServices();
-  const [waiting, setWaiting] = useState<PendingDevice[]>([]);
+  const [waiting, setWaiting] = useState<PendingDevice[]>(known ?? []);
+  const [asked] = useState(!!known);
   const begin = useLatest();
   useEffect(() => {
     let local: boolean | undefined; // unknown until the server said its mode
@@ -30,7 +31,7 @@ export function DeviceWaits() {
     const back = () => {
       if (!document.hidden) void load();
     };
-    void load();
+    if (!asked) void load();
     window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", back);
     return () => {
@@ -38,7 +39,7 @@ export function DeviceWaits() {
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [client, begin]);
+  }, [client, begin, asked]);
   const [first] = waiting;
   if (!first) return null;
   return (

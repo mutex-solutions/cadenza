@@ -2,7 +2,7 @@
  * One accepted copy, or a public page somebody told you about, in Shared with you; it opens read-only at its link. What
  * you can do with it is in its ⋯ menu, as in the library.
  */
-import { personLabel, receivedLine } from "@cadenza/app-state";
+import { personLabel, receivedLine, receivedTitle } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
@@ -19,7 +19,7 @@ export function SharedRow({
   /** Takes it out of the library; absent on a server that can't. */
   onRemove?: (item: SharedItem) => void;
 }) {
-  const title = item.title || "Untitled";
+  const title = receivedTitle(item);
   return (
     <li className="set-cell share-copy">
       <span className="set-tx">

@@ -18,12 +18,15 @@ func TestAPageOnAnotherServerIsSwitchedOff(t *testing.T) {
 	var pub, set spec.SentCopy
 	w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, spec.PublishInput{HostID: w.hostID, Name: "Secret customer"}, &pub)
 	at := "/api/v1/copies/" + pub.ID
+	if _, body := w.page(t, pub.Link, ""); !strings.Contains(body, "Public page · read-only") {
+		t.Errorf("an open page doesn't say what it is: %s", body)
+	}
 	w.home.mustCall(t, "POST", at, w.owner, spec.CopySetInput{On: new(false)}, &set)
 	if !set.Off || set.Name != "Secret customer" || set.Link != pub.Link {
 		t.Fatalf("switched off: %+v", set)
 	}
 	code, body := w.page(t, pub.Link, "")
-	if code != http.StatusForbidden || !strings.Contains(body, "This link was switched off") || strings.Contains(body, "Checkout redesign") ||
+	if code != http.StatusForbidden || !strings.Contains(body, "This page is closed") || !strings.Contains(body, "Ask the person who gave you the address.") || strings.Contains(body, "Checkout redesign") ||
 		strings.Contains(body, "/remove") {
 		t.Errorf("a visitor gets %d: %s", code, body)
 	}

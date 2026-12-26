@@ -1,4 +1,5 @@
 import { Suspense, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useFirstScreen } from "./firstScreen.ts";
 import { MenuButton, type MenuParts } from "@cadenza/ui-web";
 
 interface LateMenuProps {
@@ -12,21 +13,27 @@ interface LateMenuProps {
 }
 
 /**
- * A menu that loads just after the page shows (bundle budget). Its button is there from the start and stays; pressed
- * before the menu has loaded, it opens the menu as soon as it has.
+ * A menu that loads just after the first screen shows, or as it is pressed (bundle budget). Its button is there from the
+ * start and stays; pressed before the menu has loaded, it opens the menu as soon as it has.
  */
 export function LateMenu({ label, menu: Menu, children, wrapClass, buttonClass }: LateMenuProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  // Once pressed it stays: a dialog opened from the menu goes on after the menu has closed.
+  const pressed = useRef(false);
+  pressed.current ||= open;
+  const loads = useFirstScreen() || pressed.current;
   const parts: MenuParts = { label, id: useId(), button, open, setOpen };
   return (
     <span className={wrapClass}>
       <MenuButton {...parts} className={buttonClass}>
         {children}
       </MenuButton>
-      <Suspense fallback={<Waiting {...parts} />}>
-        <Menu {...parts} />
-      </Suspense>
+      {loads && (
+        <Suspense fallback={<Waiting {...parts} />}>
+          <Menu {...parts} />
+        </Suspense>
+      )}
     </span>
   );
 }

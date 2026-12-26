@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { watchShareCopies, type ShareCopies, type ShareCopiesWatch, type ShareSource } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Dialog, ErrorText } from "@cadenza/ui-web";
+import { shareTabPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 import { OldShare } from "./OldShare.tsx";
 import { OwnLink } from "./OwnLink.tsx";
@@ -43,17 +44,18 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
   const what = { ...about, reload, put };
   if (data?.pages) return <ShareSheet what={what} here={here} data={data} error={error} onClose={onClose} />;
   return (
-    <Dialog className="share-dlg share-sheet" title={data || error ? `Share “${title}”` : title} onClose={onClose}>
-      {data || error ? (
+    <Dialog className="share-dlg share-sheet" title={data ? `Share “${title}”` : title} onClose={onClose}>
+      {data ? (
         <OldShare what={what} here={here} data={data} />
       ) : (
         <>
-          <p className="cz-hint">Loading…</p>
+          {!error && <p className="cz-hint">Loading…</p>}
+          <ErrorText error={error} />
           {/* It needs none of the answers. */}
-          <OwnLink link={link} here={here} />
+          {(!!error || shareTabPref.get() === "copy") && <OwnLink link={link} here={here} />}
         </>
       )}
-      <ErrorText error={error} />
+      {data && <ErrorText error={error} />}
     </Dialog>
   );
 }

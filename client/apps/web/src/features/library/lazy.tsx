@@ -3,6 +3,7 @@ import { Suspense, useState, type ComponentType, type ReactNode } from "react";
 import { GROUP_OPTIONS } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
+import { useFirstScreen } from "../../app/firstScreen.ts";
 import { lazy } from "../../app/lazy.ts";
 
 type Late = typeof import("./late.ts");
@@ -14,41 +15,44 @@ export async function loadLate(): Promise<Late> {
   return late;
 }
 
-/** A part from there; `meanwhile` holds its place until it has loaded. */
-function part<P extends object>(pick: (m: Late) => ComponentType<P>, meanwhile?: (p: P) => ReactNode): ComponentType<P> {
+/**
+ * A part from there; `meanwhile` holds its place until it has loaded. One that shows only when it is needed loads then;
+ * the others wait for the rows.
+ */
+function part<P extends object>(
+  pick: (m: Late) => ComponentType<P>,
+  { needed = false, meanwhile }: { needed?: boolean; meanwhile?: (p: P) => ReactNode } = {},
+): ComponentType<P> {
   const Loading = lazy(() => loadLate().then((m) => ({ default: pick(m) }))) as unknown as ComponentType<P>;
   return function LatePart(props: P) {
     // One or the other for as long as it is on screen: changing it would close an open menu.
     const [Part] = useState(() => (late ? pick(late) : Loading));
-    return (
-      <Suspense fallback={meanwhile?.(props)}>
-        <Part {...props} />
-      </Suspense>
-    );
+    const loads = useFirstScreen() || needed || Part !== Loading;
+    return <Suspense fallback={meanwhile?.(props)}>{loads ? <Part {...props} /> : meanwhile?.(props)}</Suspense>;
   };
 }
 
-export const FilterMenu = part(
-  (m) => m.FilterMenu,
-  (p) => (
+export const FilterMenu = part((m) => m.FilterMenu, {
+  meanwhile: (p) => (
     <button type="button" className="chip fbtn" aria-label={S.library.filter} disabled>
       <Icon name="funnel" size={14} />
       {!p.compact && <span>{S.library.filter}</span>}
       {!p.compact && <Icon name="down" size={12} />}
     </button>
   ),
-);
-export const GroupByMenu = part(
-  (m) => m.GroupByMenu,
-  (p) => (
+});
+export const GroupByMenu = part((m) => m.GroupByMenu, {
+  meanwhile: (p) => (
     <button type="button" className="grp-btn" aria-label={S.library.groupBy} disabled>
       <Icon name="lines" />
       {!p.compact && <span>{GROUP_OPTIONS.find((g) => g.id === p.groupBy)?.label}</span>}
     </button>
   ),
-);
-export const LibraryEmpty = part((m) => m.LibraryEmpty);
+});
+export const LibraryEmpty = part((m) => m.LibraryEmpty, { needed: true });
+/** What changes after the rows show; what is there before is no news. */
+export const NeedsYouNews = part((m) => m.NeedsYouNews);
 export const NewPill = part((m) => m.NewPill);
-export const RecentList = part((m) => m.RecentList);
-export const ResultWords = part((m) => m.ResultWords);
+export const RecentList = part((m) => m.RecentList, { needed: true });
+export const ResultWords = part((m) => m.ResultWords, { needed: true });
 export const RowMenu = part((m) => m.RowMenu);

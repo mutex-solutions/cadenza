@@ -1,10 +1,9 @@
 import { Suspense, useState } from "react";
 import { lazy } from "../../app/lazy.ts";
 import { createPortal } from "react-dom";
-import type { MenuParts } from "@cadenza/ui-web";
+import { MenuItem, MenuPopup, type MenuParts } from "@cadenza/ui-web";
 import { navigate } from "../../app/router.tsx";
 import { NEW_CANVAS_PATH } from "./paths.ts";
-import { MenuList } from "./ui/Menu.tsx";
 import { chooseFilesToUpload } from "./upload/uploadRequests.ts";
 
 // Opening a .cadenza file or a link is rare: their dialogs (and the file reader) load on use.
@@ -21,16 +20,32 @@ export function AddMenuItems(menu: MenuParts) {
   const [opening, setOpening] = useState<"file" | "link">();
   return (
     <>
-      <MenuList
-        {...menu}
-        items={[
-          { label: "New canvas", hint: "n", onSelect: () => navigate(NEW_CANVAS_PATH) },
-          { label: "Upload files", hint: "u", onSelect: () => chooseFilesToUpload() },
-          ...(hasCamera() ? [{ label: "Take a photo or video", onSelect: () => chooseFilesToUpload(true) }] : []),
-          { label: "Open a .cadenza file", sub: "An artifact someone exported for you", onSelect: () => setOpening("file") },
-          { label: "Open a link", sub: "A Cadenza link someone sent you.", onSelect: () => setOpening("link") },
-        ]}
-      />
+      <MenuPopup {...menu}>
+        {(close) => {
+          // Focus goes back first: a dialog the item opens returns it there.
+          const run = (f: () => void) => () => {
+            close();
+            f();
+          };
+          return (
+            <>
+              <MenuItem hotkey="n" onSelect={run(() => navigate(NEW_CANVAS_PATH))}>
+                New canvas
+              </MenuItem>
+              <MenuItem hotkey="u" onSelect={run(() => chooseFilesToUpload())}>
+                Upload files
+              </MenuItem>
+              {hasCamera() && <MenuItem onSelect={run(() => chooseFilesToUpload(true))}>Take a photo or video</MenuItem>}
+              <MenuItem hint="An artifact someone exported for you" onSelect={run(() => setOpening("file"))}>
+                Open a .cadenza file
+              </MenuItem>
+              <MenuItem hint="A Cadenza link someone sent you." onSelect={run(() => setOpening("link"))}>
+                Open a link
+              </MenuItem>
+            </>
+          );
+        }}
+      </MenuPopup>
       {/* In <body>: the header's backdrop-filter would pin the dialog to the header instead of the window. */}
       {opening &&
         createPortal(

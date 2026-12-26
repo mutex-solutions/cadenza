@@ -88,9 +88,10 @@ it("lets only the box with a reason grow, so the field is as high as its rows", 
   expect([grows("mai"), grows("b!o, No ! please")]).toEqual([undefined, 1]);
 });
 
-it("has an edge you can see", async () => {
+it("is on the sheet's own colour with an edge you can see, so it doesn't look like the grey Send under it", async () => {
   await show();
-  expect(screen.getByTestId("people")).toHaveStyle({ borderColor: colorsFor("light", null).colors.edge });
+  const { sheet, edge } = colorsFor("light", null).colors;
+  expect(screen.getByTestId("people")).toHaveStyle({ backgroundColor: sheet, borderColor: edge });
 });
 
 it("says what goes in it above the field with large text, where a placeholder is cut", async () => {
