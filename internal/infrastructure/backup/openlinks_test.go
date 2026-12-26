@@ -25,7 +25,7 @@ func change(t *testing.T, eng engine, tg backup.Target, statements ...string) {
 	t.Helper()
 	name, dsn := "pgx", tg.Database
 	if eng.name == "sqlite" {
-		name, dsn = "sqlite", "file:"+strings.TrimPrefix(tg.Database, "sqlite:")
+		name, dsn = "sqlite", "file:"+strings.TrimPrefix(tg.Database, "sqlite:")+"?_pragma=synchronous(OFF)" // a busy disk made the migrations take minutes
 	}
 	db, err := sql.Open(name, dsn)
 	if err != nil {
