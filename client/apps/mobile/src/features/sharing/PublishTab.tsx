@@ -67,6 +67,8 @@ export function PublishTab(
     /** The page this is about; none yet, or another one is wanted. */
     inForce?: SentCopy;
     onMade: (page: SentCopy) => void;
+    /** A press that made the page has done all it was for: the link is copied, or everybody was told. */
+    onFinished?: (page: SentCopy) => void;
     /** The page in force ended since it was drawn. */
     onEnded: () => void;
     /** Change the page in force. */
@@ -100,8 +102,9 @@ export function PublishTab(
     if (over()) return;
     const it = page ?? (await publish());
     if (it.link) await copyLink(it.link, page ? undefined : "Published. Link copied");
+    props.onFinished?.(it);
   };
-  const tells = data.give && !!onPages && !!can?.tell;
+  const tells = data.give && !!can?.tell;
   // This source has a row of its own once it holds a page; the people and your @name on it are the ones from here.
   const hostId = at?.here ? "" : ((page ? page.host_id : place?.hostId) ?? "");
   const line = useNameLine(client, hostId, !tells);
@@ -110,9 +113,10 @@ export function PublishTab(
     async () => {
       if (!line || over()) return undefined;
       let done: SendResult | undefined;
-      await act.run(
-        async () => (done = await tellPeople(client, people, { page: async () => (page ?? (await publish())).id, hostId, line })),
-      );
+      let on = page;
+      await act.run(async () => (done = await tellPeople(client, people, { page: async () => (on ??= await publish()).id, hostId, line })));
+      // Whoever was not reached is still in the field, to try again for this page.
+      if (on && done?.sent.length && !done.failed.length) props.onFinished?.(on);
       return done;
     },
     props.onChanged,

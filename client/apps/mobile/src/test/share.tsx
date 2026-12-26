@@ -82,7 +82,7 @@ export async function openShare({
     "share-host-handle": () => ({ handle: "long", server: "work.test" }),
     people: () => ({ sent_to: [{ id: "p1", handle: "mai", name: "Mai", server: "" }], contacts: [], blocked: [] }),
     "copy-publish": (o) => {
-      const { name, ends_at, sync } = body(o) as { name?: string; ends_at?: number; sync: boolean };
+      const { name, ends_at, sync, host_id } = body(o) as { name?: string; ends_at?: number; sync: boolean; host_id?: string };
       const page = {
         ...PAGE,
         id: `n${state.copies.length}`,
@@ -90,6 +90,7 @@ export async function openShare({
         name,
         ends_at,
         sync: sync ? "auto" : "manual",
+        host_id,
         link: "https://cz.work.test/p/new",
       };
       state.copies = [page, ...state.copies];

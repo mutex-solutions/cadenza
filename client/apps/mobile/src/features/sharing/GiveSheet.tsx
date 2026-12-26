@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   newCopySync,
   pagePlace,
+  pageState,
   PeopleList,
   publicPages,
   Publisher,
@@ -43,7 +44,8 @@ type Step =
   | { at: "give" }
   | { at: "copies" }
   | { at: "pages" }
-  | { at: "new" }
+  /** made: the page this step has published, while it stays for those who were not told. */
+  | { at: "new"; made?: string }
   | { at: "choices"; from: "give" | "new" }
   | { at: "page"; id: string; changing?: boolean };
 
@@ -69,6 +71,8 @@ export function GiveSheet(props: GiveSheetProps) {
   // Whoever is in a field stays there while you look at a step or the other tab.
   const [toSend] = useState(() => new PeopleList(readRecipient));
   const [toTell] = useState(() => new PeopleList(readRecipient));
+  // Another page is for other people, each time.
+  const [toTellNew, setToTellNew] = useState(() => new PeopleList(readRecipient));
   const { client, sourceId } = useApp();
   const [publisher] = useState(() => new Publisher(client));
   const [syncNew] = useSyncNewCopies(sourceId);
@@ -90,6 +94,7 @@ export function GiveSheet(props: GiveSheetProps) {
   const at = inForce ? pagePlace(inForce, here, data.hosts) : place;
   useDoubtHandles(toSend, via.gone ? undefined : { at: via.hostId, name: via.name });
   useDoubtHandles(toTell, at && { at: at.here ? "" : at.address, name: at.name });
+  useDoubtHandles(toTellNew, place && { at: place.here ? "" : place.address, name: place.name });
   const give: GiveProps = { id, here, data, version, latest, onPut: put, onChanged };
   const page = step.at === "page" ? data.copies.find((c) => c.id === step.id && c.state !== "removed") : undefined;
   // The page on screen was unpublished, here or elsewhere: its step has nothing to show.
@@ -98,6 +103,10 @@ export function GiveSheet(props: GiveSheetProps) {
     if (step.at === "choices") setStep({ at: step.from });
     else if (step.at === "page" && step.changing) setStep({ at: "give" });
     else setStep(on === "page" || on === "new" ? { at: "pages" } : { at: "give" });
+  };
+  const openNew = () => {
+    setToTellNew(new PeopleList(readRecipient));
+    setStep({ at: "new" });
   };
   const openPage = (pageId: string) => setStep({ at: "page", id: pageId });
   const shell = {
@@ -115,9 +124,9 @@ export function GiveSheet(props: GiveSheetProps) {
     remember(places.find((p) => p.hostId === choices.hostId)?.address ?? "");
     // The name was for that page.
     setPicked(({ name: _, ...rest }) => rest);
-    if (step.at === "new") openPage(it.id);
+    setStep((s) => (s.at === "new" ? { ...s, made: it.id } : s));
   };
-  const publish = { ...give, people: toTell, publisher, choices, places, at, connect, onConnected, pollMs, onMade: made, onEnded: redraw };
+  const publish = { ...give, publisher, choices, places, connect, onConnected, pollMs, onMade: made, onEnded: redraw };
   const titles = {
     choices: "Change",
     give: props.title,
@@ -129,8 +138,18 @@ export function GiveSheet(props: GiveSheetProps) {
   return (
     <Sheet {...shell} title={titles[on]}>
       {on === "copies" ? <CopiesSent {...give} /> : null}
-      {on === "pages" ? <PublicPages {...give} onOpen={openPage} onNew={() => setStep({ at: "new" })} /> : null}
-      {on === "new" ? <PublishTab {...publish} onChoose={() => setStep({ at: "choices", from: "new" })} /> : null}
+      {on === "pages" ? <PublicPages {...give} onOpen={openPage} onNew={openNew} /> : null}
+      {on === "new" ? (
+        <PublishTab
+          {...publish}
+          people={toTellNew}
+          at={place}
+          inForce={data.copies.find((c) => step.at === "new" && c.id === step.made && pageState(c) === "active")}
+          onChoose={() => setStep({ at: "choices", from: "new" })}
+          onChangePage={openPage}
+          onFinished={(it) => setStep((s) => (s.at === "new" ? { at: "page", id: it.id } : s))}
+        />
+      ) : null}
       {on === "choices" ? (
         <NewPageChoices choices={choices} onChange={setPicked} places={places} onDone={back} noSync={!newCopySync(true, version, latest)} />
       ) : null}
@@ -146,6 +165,8 @@ export function GiveSheet(props: GiveSheetProps) {
           ) : (
             <PublishTab
               {...publish}
+              people={toTell}
+              at={at}
               inForce={inForce}
               onChoose={() => setStep({ at: "choices", from: "give" })}
               onChangePage={(pageId) => setStep({ at: "page", id: pageId, changing: true })}
