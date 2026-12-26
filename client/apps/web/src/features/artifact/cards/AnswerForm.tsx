@@ -19,7 +19,7 @@ import type { QuestionView, ReplyOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
-import { LazyAttachRow } from "../attach/LazyAttachRow.tsx";
+import { AttachRow } from "../attach/AttachRow.tsx";
 import { useAttached } from "../attach/useAttached.ts";
 import type { Notify } from "../notify.ts";
 import { useAnswers } from "./answers.ts";
@@ -191,7 +191,7 @@ export function AnswerForm({
           }}
         />
       )}
-      <LazyAttachRow attached={attached} off={busy} needsWords={!enough} said={failed ? errorLine(failed) : undefined} />
+      <AttachRow attached={attached} off={busy} needsWords={!enough} said={failed ? errorLine(failed) : undefined} />
       <GoesTo goes={goes} />
       {canQueue && explain && <QueueHint />}
       <div className="cz-send">

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -117,6 +118,37 @@ func TestALinkIsClosedOnlyWhenItSaysSo(t *testing.T) {
 		r.http.Transport = c.answer
 		if closed, open := r.answering(t.Context(), links, http.StatusNotFound), r.showing(t.Context(), links); closed != c.closed || open != c.open {
 			t.Errorf("%d %q: %d closed and %d open, want %d and %d", c.status, c.body, closed, open, c.closed, c.open)
+		}
+	}
+}
+
+// A phone's key runs out after 15 minutes, and a slow run takes longer.
+func TestPhonesRenewTheirKeyOnTheRestoredServer(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		in, _ := io.ReadAll(r.Body)
+		switch {
+		case r.URL.Path == "/api/v1/auth/app/token" && strings.Contains(string(in), "from the backup"):
+			_, _ = io.WriteString(w, `{"access_token":"renewed"}`)
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":{"kind":"unauthorized"}}`)
+		}
+	}))
+	defer s.Close()
+	phone := &person{key: "omar", token: "after the backup", backup: "ran out", refresh: "from the backup"}
+	browser := &person{key: "mai", token: "still good"}
+	r := &run{client: newClient(s.URL, newReport(io.Discard), "v0.3.7"), people: []*person{phone, browser}}
+	r.signedOut(t.Context())
+	if phone.token != "renewed" || browser.token != "still good" || len(r.report.problems) > 0 {
+		t.Errorf("tokens %q and %q, problems %v", phone.token, browser.token, r.report.problems)
+	}
+}
+
+func TestThePasskeyOfferMayEndOnlyWithItsTime(t *testing.T) {
+	for ago, problems := range map[time.Duration]int{11 * time.Minute: 0, 9 * time.Minute: 1} {
+		d := compareAnswers(map[string][]byte{"mai /me": []byte(`{"needs_passkey":true}`)}, map[string][]byte{"mai /me": []byte(`{}`)})
+		if _, open := d.sort([]rule{offerIsOver(time.Now().Add(-ago))}); len(open) != problems {
+			t.Errorf("signed in %s ago: %d problems, want %d", ago, len(open), problems)
 		}
 	}
 }

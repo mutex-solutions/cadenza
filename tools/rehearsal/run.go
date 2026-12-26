@@ -42,6 +42,8 @@ type run struct {
 	links  []publicLink
 	drafts []draft
 	notes  []*note
+	// signedIn is when the first of the people signed in.
+	signedIn time.Time
 	// upgraded is when the new server started on the used data.
 	upgraded time.Time
 	written  map[*person][]string // every text of a note, which no upgrade may lose
@@ -168,6 +170,7 @@ func (r *run) seedWorld(ctx context.Context) error {
 	if r.mail, err = openPostbox(r.host.smtp); err != nil {
 		return err
 	}
+	r.signedIn = time.Now()
 	owner := &person{key: "owner", handle: "long"}
 	owner.token = r.do(ctx, "", "POST", "/auth/login", obj{"password": ownerPassword}).str("token")
 	owner.email = r.do(ctx, owner.token, "GET", "/me", nil).str("email")

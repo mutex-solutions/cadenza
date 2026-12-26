@@ -17,6 +17,9 @@ export function useAddSource(top: Screen): (url: string, token: SourceToken, als
     if (top.name === "add-source" || top.name === "welcome") nav({ type: "pop" });
     // From the first-run Welcome (maybe shown over Settings after the last source was removed): the library.
     else nav({ type: "reset", screen: { name: "library" } });
-    void inTime(asked).then((name) => name && nav({ type: "offer", screen: { name: "your-name", source: s.id, ...name } }));
+    void inTime(asked).then((name) => {
+      // Signed out or removed meanwhile, the source has no screen to show.
+      if (name && sources.isSignedIn(s.id)) nav({ type: "offer", screen: { name: "your-name", source: s.id, ...name } });
+    });
   };
 }

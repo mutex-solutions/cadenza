@@ -3,30 +3,27 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.3.8 (unreleased)
+## v0.3.8
 
 ### What you notice
 
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
 - **Pictures and videos open over the artifact.** Tap one to see it large: go through the set, zoom, swipe, and close it with Back. Download, Share and Comment are right under it. It works on the web, on public links and on the phone, there also in a copy kept for offline.
 - **Answers and comments take files.** Web, Phone: attach them to an answer, a comment or a request for changes: up to 20, of any kind. On the web pick, paste or drop them; on the phone take a photo or video, or choose from your photos or files. Each shows how far it is, and Send waits until all are up.
-- Web, Phone: files that wait in the queue for more than a day go up again from your device when you press Send all. When they are not on the device any more, the app names them and sends nothing until you add them again or remove them.
-- Web, Phone: a file you add to a comment after a lost send stays, also when it has the same content as one that went.
-- Phone: closing a waiting comment while its change is still being kept leaves the comment and its files as they were.
 - **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
 - **Comment on any part.** Web, Phone: each block, file, web page, picture and heading of a text has a comment button at the end of its title line. It opens the comments on that part and a field for a new one, and says how many there are. A comment on a heading tells the agent which heading it is about, and one you began stays with its part until you send it.
 - **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
 - **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud, also when the same happens again. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
 - Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
-- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
+- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. Such a copy is not called "Not sent": the field says that it may have arrived. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
 - Web, Phone: a copy meant for one source is never sent again through another by itself, where the same @name can be somebody else. When that source is gone, the box says so and waits until you add the name again.
-- Phone: after a lost answer, Send all goes to the agent you picked since, not once more to the first one.
 - Web, Phone: everybody in one Send gets the same version, also when you press Send again after a newer one came in.
 - Phone: a pasted list replaces exactly the text you had selected in the field.
 - Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
 - Everybody gets an @name, made from the company account, the email or the profile name. Sharing no longer fails for a missing one. Nobody else sees it before its owner sends, accepts or allows something, or takes it.
 - Web, Phone: a new account sees its @name once, right after sign-up, and can change it there or later. Continue, Not now and Back all lead on, also without a connection. Settings → People shows your @name, changes it, and takes an old one back.
+- Phone: a long @name wraps in its field, so you read all of it before others can see it. With large text the answers to an agent's request stand below each other, whole.
 - Web, Phone: before your first send, accept or allow, a line says how others will see you, "They will see you as @mai.tran", with **Change** beside it. Nothing goes out under a name you have not seen.
 - Web, Phone: the field for a person offers people while you type, by name or @name.
 - After a change of an @name or a deleted account, the old @name is kept from others for 90 days. People who know you see "was @…" for that time, and a new holder of the name is marked for a year. An @name can change once in 30 days.
@@ -47,12 +44,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: questions at the top of an artifact show bold, italic and code, and their links open.
 - Phone: "Agents can now make public links" is a card over the library now. It no longer pushes the rows down.
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
-- Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
+- Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there. If it can't tell for sure, it moves the canvas and asks you to look there.
 - Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
 - Web, Phone: when somebody else signs in on the same browser or phone, nothing the person before wrote or was just sending reaches the new account, even if both happen at the same moment.
 - Web: a late "not signed in" answer meant for the person before no longer signs out the next one.
 - Web: on a server without HTTPS, a browser whose storage is full now warns before you close a canvas that isn't saved yet.
-- Phone: when you move a canvas again with other readers and an earlier try left a version on the source, the app says that it is still there. If it can't tell for sure, it moves the canvas and asks you to look there.
 - Web: words left in a tab you closed while the server was away are sent by another open tab as soon as the connection is back.
 - Phone: a word you take back just after a save whose answer got lost is taken back on the source too.
 - Phone: a canvas moved to another source after a first try leaves no copy on the phone for the first one.
@@ -89,13 +85,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: an error on the sign-in page moves nothing above it.
 - Phone: a long web address in a canvas no longer runs off the screen.
 - Phone: the app's code is about 0.4 MB smaller. Nothing looks or works differently.
-- Phone: with the app of v0.3.7 this version comes by itself. The app loads it in the background and runs it from the next start; **Settings → About** then says `0.3.8, on 0.3.7`. With an older app, install the new one from the store, TestFlight or the release's APK.
+- Phone: this version fits the app of v0.3.7, so it can come without a new install. The app then loads it in the background and runs it from the next start; **Settings → About** then says `0.3.8, on 0.3.7`. With an older app, install the new one from the store, TestFlight or the release's APK.
 - Web: with large text the bar above the questions takes two rows instead of four, and it scrolls away when only a few lines fit on the screen.
 - Web, Phone: a review asks "Approve version 2?" and no longer repeats the artifact's title right under it.
 - Web: a question looks the same at the top and at its part of the document, and an answered one keeps its check mark, your answer and **Change** on one line.
 - Web: a question without choices has a field of three lines, and every answer field grows with what you write.
 - Web: in the list of questions **Send all** is the one button, in the accent colour, and comments say that they are comments. Web, Phone: what waits to be sent is no longer listed twice.
 - Web, Phone: when **Send all** can't reach the server or the server fails, it says that your answers are kept, not a status number.
+- Phone: after a lost answer, Send all goes to the agent you picked since, not once more to the first one.
 - Phone: an answer that waits shows what you chose in one line instead of all the choices.
 - Web, Phone: the same names in both apps: **Change** for an answer the agent hasn't picked up, and "Add a note (optional)".
 - Web: a new server says where its password will work before you choose it: on a Local server only on the server's own computer, and with Docker usually nowhere. Other browsers join with a code you approve.
@@ -106,6 +103,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: files you attached stay with your words when you are offline or close the app. They go when you press Send, and signing out deletes them.
 - Web: after a reload, files that were not fully up are named, so that you can add them again.
 - Web, Phone: files can wait in the queue with their answers. On an older server the app says that it can't take them together, instead of losing them.
+- Web, Phone: files that wait in the queue for more than a day go up again from your device when you press Send all. When they are not on the device any more, the app names them and sends nothing until you add them again or remove them.
+- Web, Phone: a file you add to a comment after a lost send stays, also when it has the same content as one that went.
+- Phone: closing a waiting comment while its change is still being kept leaves the comment and its files as they were.
 - Web: files sent with an answer can be opened from the answer, as from a comment.
 - Phone: photos alone could be sent as an answer, which the server refused. The app now asks for a few words first.
 - Web: the names of several files sent with an answer or a comment have space between them. They ran together.
@@ -182,8 +182,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `cadenza-server upgrade --check` names the backup command for your server before the command that updates it. With `--version` it names that version, not the latest.
 - Server: an admin can take an @name away. It goes in the admin log and in the person's security log, they get an email and another @name, and nobody can have the old one again. `CADENZA_RESERVED_NAMES` lists @names nobody can choose, on top of ours.
 - Server: the field for a person can offer people while you type: everybody on the server, or only people you know. `CADENZA_PEOPLE_FIELD` sets it; a server with open sign-up starts with people you know. It never shows an email, and agents don't get this list.
-- Server: an export carries your @name, and the server you import it on offers it to you.
-- Server: an export names people by the same @name as your lists do.
+- Server: an export carries your @name, and the server you import it on offers it to you. It names other people by the same @name as your lists do.
 - Server: when an agent asks a question on its own, the server makes 7 fewer database calls (about 27 before).
 - Server: a restored backup, a copy of the database and a check that is turned on again wait a whole day of running before a request leaves.
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.

@@ -58,7 +58,7 @@ func (r *run) lookAtRestored(ctx context.Context, b before, s site) {
 	r.signedOut(ctx)
 	r.notes = b.notes
 	seen := r.look(ctx)
-	r.report.differences(compareAnswers(b.seen, seen), backRules)
+	r.report.differences(compareAnswers(b.seen, seen), append([]rule{offerIsOver(r.signedIn)}, backRules...))
 	r.report.failed(srv.stop(), "stop the old release")
 }
 
@@ -121,9 +121,12 @@ func (r *run) answering(ctx context.Context, links []publicLink, status int) int
 }
 
 // signedOut counts the phone apps that must sign in again: they renewed their
-// key after the backup was made. From then on it uses the keys the backup knows.
+// key after the backup was made. From then on each has a key renewed with the
+// backup's: that one itself runs out after 15 minutes, which a slow run takes.
 func (r *run) signedOut(ctx context.Context) {
 	out, renewed := 0, 0
+	app := *r.client
+	app.app = true
 	for _, p := range r.people {
 		if p.backup == "" {
 			continue
@@ -132,7 +135,7 @@ func (r *run) signedOut(ctx context.Context) {
 		if status, _ := r.try(ctx, p.token, "GET", "/me", nil); status == http.StatusUnauthorized {
 			out++
 		}
-		p.token = p.backup
+		p.token = app.do(ctx, "", "POST", "/auth/app/token", obj{"grant": "refresh_token", "refresh_token": p.refresh}).str("access_token")
 	}
 	r.report.say("lost on the way back: %d of %d phone apps that were used after the upgrade must sign in again", out, renewed)
 }

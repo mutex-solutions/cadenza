@@ -46,20 +46,24 @@ apps) Google keeps the real app signing key, and a lost upload key can be reset 
 
 Google Play only accepts API uploads after the app has one bundle uploaded in Play Console.
 
-Run the workflow **Android to Google Play** by hand from `main` with the release tag. While `PLAY_SERVICE_ACCOUNT_JSON`
+Run the workflow **Android to Google Play** by hand from `main` with the release tag. While `GCP_SERVICE_ACCOUNT`
 is not set it uploads nothing; the signed bundle is the artifact `cadenza-android-aab`.
 
 Then Play Console → **Testing → Internal testing → Create new release**, accept **Play App Signing**, upload that
 `app-release.aab` and roll it out.
 
-### 5. Service account for the API
+### 5. Sign-in for the API
 
-1. Google Cloud Console → pick or create a project → **APIs & Services → Enable APIs** → enable
+The workflow signs in to Google as a service account through Workload Identity Federation, the way
+[Firebase App Distribution](android-firebase-setup.md) does. There is no key to download, store or replace.
+
+1. Set up the service account, the pool and the provider: step 4 of
+   [android-firebase-setup.md](android-firebase-setup.md). One service account can serve both.
+2. Google Cloud Console → the same project → **APIs & Services → Enable APIs** → enable
    **Google Play Android Developer API**.
-2. **IAM & Admin → Service accounts → Create**, for example `cadenza-play-upload`. No project roles needed.
-   Open it → **Keys → Add key → JSON** and download the file.
 3. Play Console → **Users and permissions → Invite new users** → enter the service account's email → under
    **App permissions** add Cadenza with **Release apps to testing tracks** (and "View app information").
+   Give no permission for production: that release is made by hand.
    It can take a few minutes, sometimes up to a day, before the API accepts it.
 
 ### 6. Testers
@@ -78,7 +82,7 @@ Repository → **Settings → Environments → `distribution`** (only `main` may
 | `ANDROID_UPLOAD_KEYSTORE_PASSWORD` | the keystore password |
 | `ANDROID_UPLOAD_KEY_ALIAS` | `upload` |
 | `ANDROID_UPLOAD_KEY_PASSWORD` | the same password |
-| `PLAY_SERVICE_ACCOUNT_JSON` | the whole JSON key file's contents |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` | the same as for [Firebase App Distribution](android-firebase-setup.md) |
 
 ### 8. Notifications on the Play build (optional)
 

@@ -90,11 +90,14 @@ it("keeps who was refused with the reason, and the next press sends only to them
 
 it("asks again under the same id when the answer was lost, and stops there: nobody after it was tried", async () => {
   const s = setup("@mai, @bao, @chi", (to) => to === "@bao" && new ApiError("offline", "The server didn't answer", 0));
-  expect(await s.send()).toEqual({ sent: ["@mai"], failed: ["@bao", "@chi"] });
+  expect(await s.send()).toEqual({ sent: ["@mai"], failed: ["@bao", "@chi"], lost: ["@bao"] });
   const first = s.calls.splice(0);
   expect(first.map((c) => c.body.to)).toEqual(["@mai", "@bao"]);
   const [bao, chi] = s.list.getState().boxes;
-  expect([bao?.failed, chi?.failed]).toEqual(["The server didn't answer. Press Send again: nobody gets it twice.", undefined]);
+  expect([bao?.failed, chi?.failed]).toEqual([
+    "The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.",
+    undefined,
+  ]);
   s.answer.refuse = () => undefined;
   await s.send();
   expect(s.calls.map((c) => c.body.to)).toEqual(["@bao", "@chi"]);
@@ -208,8 +211,10 @@ describe("on a server that doesn't know a send by its id", () => {
     await s.send();
     s.to();
     // Still away: nothing is sent, and the same words stay.
-    expect(await s.send()).toEqual({ sent: [], failed: ["@mai", "@bao"] });
-    expect(s.list.getState().boxes[0]?.failed).toBe("The server didn't answer. Press Send again: nobody gets it twice.");
+    expect(await s.send()).toEqual({ sent: [], failed: ["@mai", "@bao"], lost: ["@mai"] });
+    expect(s.list.getState().boxes[0]?.failed).toBe(
+      "The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.",
+    );
     expect(s.to()).toEqual([]);
     s.answer.features = [];
     expect(await s.send()).toEqual({ sent: ["@bao"], failed: ["@mai"], unsure: ["@mai"] });
@@ -524,4 +529,93 @@ it("keeps everybody in the field when the name is refused while telling, and mar
   expect(list.getState().boxes.map((b) => b.failed)).toEqual([undefined, undefined]);
   refuse = false;
   expect((await tellPeople(client, list, how))?.sent).toEqual(["@mai", "@bao"]);
+});
+
+describe("a lost answer is never called not sent", () => {
+  const own = () => ({ handle: "", suggested: "first", people_field: "known" });
+  const ids = (calls: Send[]) => new Set(calls.map((c) => c.body.send_id)).size;
+
+  it("says that it may have arrived, open and closed, beside those who were really not reached", async () => {
+    const s = setup("@mai, @bao", lost);
+    const done = await s.send();
+    expect(copiesNotSentLine(done!)).toBe("Not sent to @bao. It may have reached @mai. Press Send again: nobody gets it twice.");
+    expect(copiesNotSentLine(done!, true)).toBe(
+      "Not sent to @bao. Open Share to try again. It may have reached @mai. Open Share and look at the copies first.",
+    );
+  });
+
+  it("says so too when the source it goes through didn't answer", async () => {
+    const s = setup("@mai", () => new ApiError("unavailable", "Team did not answer", 503));
+    expect(copiesNotSentLine((await s.send("h1"))!)).not.toContain("Not sent");
+    expect(s.list.getState().boxes[0]?.failed).toBe("Team did not answer. It may have arrived. Press Send again: nobody gets it twice.");
+  });
+
+  it("still says so when the next press stops at your own name", async () => {
+    const s = setup("@mai", lost, 2, own);
+    await s.line.load();
+    await s.send();
+    s.line.change();
+    s.line.type("!");
+    const done = await s.send();
+    expect(s.calls).toHaveLength(1);
+    expect(copiesNotSentLine(done!, true)).not.toContain("Not sent");
+    expect(s.list.getState().boxes[0]?.failed).toContain("may have arrived");
+  });
+
+  it.each([
+    ["the name is refused", new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_changed" })],
+    ["the first try is still on its way", new ApiError("conflict", "a copy for @mai is being sent right now", 409)],
+    ["the sign-in ended", new ApiError("unauthorized", "sign in", 401)],
+    ["it is asked too often", new ApiError("rate_limited", "too many", 429)],
+  ])("goes on under the same id when at the next press %s", async (_, error) => {
+    const s = setup("@mai", lost, 2, own);
+    await s.line.load();
+    await s.send();
+    s.answer.refuse = () => error;
+    expect((await s.send())?.lost).toEqual(["@mai"]);
+    s.answer.refuse = () => undefined;
+    expect((await s.send())?.sent).toEqual(["@mai"]);
+    expect([s.calls.length, ids(s.calls)]).toEqual([3, 1]);
+  });
+
+  it("keeps the id for a name taken out of the field and added again, but not for another source", async () => {
+    const s = setup("@mai", lost);
+    await s.send();
+    s.list.remove(s.list.getState().boxes[0]!.id);
+    s.list.type("@Mai");
+    await s.send();
+    expect([s.calls.length, ids(s.calls)]).toEqual([2, 1]);
+    s.list.remove(s.list.getState().boxes[0]!.id);
+    s.list.type("@mai");
+    s.answer.refuse = () => undefined;
+    await s.send("h2");
+    expect(ids(s.calls)).toBe(2);
+  });
+
+  it("is over once the server says what became of it", async () => {
+    const s = setup("@mai", lost);
+    await s.send();
+    s.answer.refuse = () => new ApiError("not_found", "the copy was sent and then removed", 404);
+    expect(copiesNotSentLine((await s.send())!)).toBe("Not sent to @mai.");
+    s.answer.refuse = () => undefined;
+    await s.send();
+    expect(ids(s.calls)).toBe(2);
+  });
+});
+
+it("never says that somebody wasn't told about a page when the answer was lost, and asks again without a look first", async () => {
+  const { list } = setup("@mai, ");
+  let refuse: ApiError | undefined = lost();
+  const call = vi.fn(async (_: string) => {
+    if (refuse) throw refuse;
+    return {};
+  });
+  const how = { page: "sc1", hostId: "", line: nameless() };
+  const done = await tellPeople({ call } as never, list, how);
+  expect(copiesNotSentLine(done!)).toBe("It may have reached @mai. Press Send again: nobody gets it twice.");
+  expect(copiesNotSentLine(done!, true)).toBe("It may have reached @mai. Open Share to send it again: nobody gets it twice.");
+  refuse = undefined;
+  expect(await tellPeople({ call } as never, list, how)).toEqual({ sent: ["@mai"], failed: [] });
+  // Only an older server could make two of it, and that one can't tell anybody: there is nothing to ask it.
+  expect(call.mock.calls.map(([name]) => name)).toEqual(["publish-tell", "publish-tell"]);
 });

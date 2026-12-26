@@ -10,8 +10,12 @@ import { validEmail } from "./recipient.ts";
 export interface SendResult {
   sent: string[];
   failed: string[];
-  /** Those of failed whose copy may have gone out, on a server that would send it again. */
+  /** Those of failed whose answer was lost: the copy may have gone out, and the next press finds out. */
+  lost?: string[];
+  /** Those of failed whose copy may have gone out, where asking again could send it twice. */
   unsure?: string[];
+  /** Asking those of lost again can't reach anybody twice, also after the field is gone. */
+  harmless?: boolean;
   /** This server sends no email, so somebody hears of it only in their Cadenza. */
   noMail?: boolean;
 }
@@ -30,12 +34,32 @@ function endsAll(e: unknown): boolean {
 /** No answer from the server, or none from the one the copy goes through: it may have gone out. */
 const uncertain = (e: unknown): boolean => e instanceof ApiError && (e.offline || e.kind === "unavailable");
 
+/** Whether a refusal says what became of an earlier try too. Any other one may come before the server looks for that copy. */
+const settles = (e: unknown): boolean => e instanceof ApiError && (e.kind === "not_found" || e.kind === "invalid");
+
+/** The sends without an answer while the field is there: a name removed and added again is still the same send. */
+class Unanswered {
+  private readonly ids = new Map<string, string>();
+  private readonly key = (hostId: string, name: string) => `${hostId} ${name.toLowerCase()}`;
+
+  has = (hostId: string, name: string): boolean => this.ids.has(this.key(hostId, name));
+  id = (hostId: string, name: string): string | undefined => this.ids.get(this.key(hostId, name));
+  add = (hostId: string, name: string, id: string): void => void this.ids.set(this.key(hostId, name), id);
+  drop = (hostId: string, name: string): void => void this.ids.delete(this.key(hostId, name));
+}
+
+const waiting = new WeakMap<PeopleList, Unanswered>();
+
+function unansweredOf(people: PeopleList): Unanswered {
+  const now = waiting.get(people) ?? new Unanswered();
+  waiting.set(people, now);
+  return now;
+}
+
 /** One Send, until everybody in the field got it: what the next press goes on with. */
 interface Batch {
   /** The version everybody gets. With none chosen it is the one the first copy got. */
   version: number | undefined;
-  /** The boxes whose copy may have gone out. */
-  readonly lost: Set<string>;
   /** The source each name in the field was first sent through: @mai of another one can be somebody else. */
   readonly meant: Map<string, string>;
 }
@@ -46,7 +70,7 @@ const batches = new WeakMap<PeopleList, Batch>();
 function batchOf(people: PeopleList, version: number | undefined): Batch {
   const going = batches.get(people);
   if (going) return going;
-  const batch: Batch = { version, lost: new Set(), meant: new Map() };
+  const batch: Batch = { version, meant: new Map() };
   batches.set(people, batch);
   const stop = people.subscribe(() => {
     const { boxes, typed } = people.getState();
@@ -59,7 +83,8 @@ function batchOf(people: PeopleList, version: number | undefined): Batch {
   return batch;
 }
 
-const ASK_AGAIN = "The server didn't answer. Press Send again: nobody gets it twice.";
+const ASK_AGAIN = "The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.";
+const MAY_HAVE = "It may have arrived. Press Send again: nobody gets it twice.";
 const LOOK_FIRST = "This may have gone out. Look at the copies first. To send it again, remove the name and add it.";
 const LOOK_ELSEWHERE =
   "This may have gone out through another source. Look at the copies first. To send it through this one, remove the name and add it.";
@@ -76,7 +101,8 @@ interface Way {
 
 /** What one person gets. */
 interface Gift {
-  give: (box: PersonBox, as: { as?: string }, batch: Batch) => Promise<{ version?: number; no_mail?: boolean }>;
+  /** sendId is the same for every try of one send. */
+  give: (box: PersonBox, as: { as?: string }, batch: Batch, sendId: string) => Promise<{ version?: number; no_mail?: boolean }>;
   /** Given again it is a second one, unless the server knows the send by its id. Telling somebody twice changes nothing. */
   twice: boolean;
 }
@@ -88,6 +114,7 @@ class Sending {
   noMail = false;
   /** Why no @name gets through any more. */
   private noNames: unknown;
+  private readonly lost: Unanswered;
 
   constructor(
     private readonly client: Pick<Client, "call">,
@@ -95,7 +122,9 @@ class Sending {
     private readonly batch: Batch,
     private readonly way: Way,
     private readonly gift: Gift,
-  ) {}
+  ) {
+    this.lost = unansweredOf(people);
+  }
 
   /** False when nobody after this one would get through either. */
   async to(box: PersonBox, as: { as?: string }): Promise<boolean> {
@@ -104,13 +133,14 @@ class Sending {
       this.people.failed(box.id, errorLine(this.noNames));
       return true;
     }
-    if (this.batch.lost.has(box.id)) {
+    if (this.gift.twice && this.lost.has(this.way.hostId, box.name)) {
       const known = await askServer(this.client, "send-once", true);
       if (known === undefined) {
         this.people.failed(box.id, ASK_AGAIN);
         return false;
       }
       if (!known) {
+        this.lost.drop(this.way.hostId, box.name);
         this.hold(box);
         return true;
       }
@@ -121,7 +151,6 @@ class Sending {
     } catch (e) {
       if (await this.way.line.refused(e, this.way.hostId, as.as ?? "")) {
         // About the sender's name, not about this person.
-        this.batch.lost.delete(box.id);
         this.people.untried(box.id);
         return false;
       }
@@ -133,11 +162,11 @@ class Sending {
 
   /** Holds a box that was meant for another source, until the person says it is for this one. */
   private movedOn(box: PersonBox): boolean {
-    const { lost, meant } = this.batch;
+    const { meant } = this.batch;
     const { hostId, chosen } = this.way;
     const first = meant.get(box.name);
     if (first !== undefined && first !== hostId) {
-      if (lost.has(box.id)) {
+      if (this.gift.twice && this.lost.has(first, box.name)) {
         this.hold(box, LOOK_ELSEWHERE);
         return true;
       }
@@ -152,9 +181,9 @@ class Sending {
 
   private async send(box: PersonBox, as: { as?: string }): Promise<void> {
     const { batch, way } = this;
-    const got = await this.gift.give(box, as, batch);
+    const got = await this.gift.give(box, as, batch, this.lost.id(way.hostId, box.name) ?? box.id);
     batch.version ||= got.version;
-    batch.lost.delete(box.id);
+    this.lost.drop(way.hostId, box.name);
     this.noMail ||= !!got.no_mail;
     if (!this.sent.length) way.line.sent(way.hostId, as.as ?? "");
     this.sent.push(box.name);
@@ -162,19 +191,34 @@ class Sending {
   }
 
   private async refused(box: PersonBox, e: unknown): Promise<void> {
-    const { batch, people } = this;
-    if (this.gift.twice && uncertain(e)) {
-      batch.lost.add(box.id);
-      if ((await askServer(this.client, "send-once")) === false) return this.hold(box);
-    } else batch.lost.delete(box.id);
+    const { lost, people } = this;
+    const { hostId } = this.way;
+    if (uncertain(e)) {
+      lost.add(hostId, box.name, lost.id(hostId, box.name) ?? box.id);
+      if (this.gift.twice && (await askServer(this.client, "send-once")) === false) {
+        lost.drop(hostId, box.name);
+        return this.hold(box);
+      }
+      const why = e instanceof ApiError && e.offline ? ASK_AGAIN : `${errorLine(e)} ${MAY_HAVE}`;
+      return people.failed(box.id, why);
+    }
+    if (settles(e)) lost.drop(hostId, box.name);
     // Not found: nobody has this handle, or the first copy was removed since. A new try is a new send.
     const over = e instanceof ApiError && e.kind === "not_found";
-    people.failed(box.id, e instanceof ApiError && e.offline ? ASK_AGAIN : errorLine(e), over);
+    people.failed(box.id, errorLine(e), over);
+  }
+
+  /** Whose answer is still missing. One this press didn't get to says so again: its earlier try may have arrived. */
+  unanswered(ready: readonly PersonBox[]): string[] {
+    const lost = ready.filter(
+      ({ name }) => !this.sent.includes(name) && !this.unsure.includes(name) && this.lost.has(this.way.hostId, name),
+    );
+    for (const { id } of lost) if (!this.people.getState().boxes.find((b) => b.id === id)?.failed) this.people.failed(id, ASK_AGAIN);
+    return lost.map((b) => b.name);
   }
 
   /** An older server doesn't know the send by its id: asked again, it would send to somebody whose copy was removed since. */
   private hold(box: PersonBox, why = LOOK_FIRST): void {
-    this.batch.lost.delete(box.id);
     this.unsure.push(box.name);
     this.people.hold(box.id, why);
   }
@@ -199,12 +243,14 @@ async function giveEach(
   const { line } = way;
   const batch = batchOf(people, gift.version);
   // Those that may have a copy go first: only their answer says which version it is.
-  const boxes = [...ready.filter((b) => batch.lost.has(b.id)), ...ready.filter((b) => !batch.lost.has(b.id))];
+  const mayHave = (b: PersonBox) => unansweredOf(people).has(way.hostId, b.name);
+  const boxes = [...ready.filter(mayHave), ...ready.filter((b) => !mayHave(b))];
   const sending = new Sending(client, people, batch, way, gift);
   // Also those this press doesn't get to.
   for (const { name } of ready) if (!batch.meant.has(name)) batch.meant.set(name, way.hostId);
   // Before anything is awaited: who gets it is who was in the field at the press.
   people.busy(true);
+  let lost: string[];
   try {
     const as = await line.begin(way.hostId).catch((e: unknown) => {
       people.failed(first.id, errorLine(e));
@@ -215,6 +261,7 @@ async function giveEach(
       for (const box of boxes) if (!(await sending.to(box, as))) break;
     }
   } finally {
+    lost = sending.unanswered(ready);
     line.end();
     people.busy(false);
     // Everybody has it: who is typed by now gets a Send of their own.
@@ -224,6 +271,7 @@ async function giveEach(
   return {
     sent,
     failed: ready.map((b) => b.name).filter((name) => !sent.includes(name)),
+    ...(lost.length ? { lost, ...(gift.twice ? {} : { harmless: true }) } : {}),
     ...(unsure.length ? { unsure } : {}),
     ...(noMail ? { noMail } : {}),
   };
@@ -238,11 +286,11 @@ export function sendCopies(
   return giveEach(client, people, way, {
     version,
     twice: true,
-    // The box's id names its send, so a try whose answer was lost and the next one make one copy.
-    give: (box, as, batch) =>
+    // A try whose answer was lost and the next one have one id, so they make one copy.
+    give: (box, as, batch, sendId) =>
       client.call("copy-send", {
         params: { id },
-        body: { to: box.name, host_id: way.hostId || undefined, version: batch.version, send_id: box.id, ...as },
+        body: { to: box.name, host_id: way.hostId || undefined, version: batch.version, send_id: sendId, ...as },
       }),
   });
 }
@@ -280,18 +328,24 @@ const who = (names: string[]): string => (names.length === 1 ? names.join() : `$
 export const copiesSentLine = ({ sent, noMail }: SendResult): string =>
   sent.length ? `Sent to ${who(sent)}${noMail ? ". No email went out: this server sends none" : ""}` : "";
 
-/** Who didn't get it, or "" when everybody did. Closed: the field is gone, so it names them. */
+/**
+ * Who didn't get it, or "" when everybody did. Closed: the field is gone, so it names them. One whose answer was lost is
+ * never said not to have it.
+ */
 export function copiesNotSentLine(result: SendResult, closed = false): string {
-  const { unsure = [] } = result;
-  const failed = result.failed.filter((name) => !unsure.includes(name));
+  const { lost = [], unsure = [] } = result;
+  const failed = result.failed.filter((name) => !unsure.includes(name) && !lost.includes(name));
   const some = (names: string[]) => (names.length > 3 ? who(names) : names.join(", "));
   const lines: string[] = [];
   if (closed) {
+    const either = [...lost, ...unsure];
     if (failed.length) lines.push(`Not sent to ${some(failed)}. Open Share to try again.`);
-    if (unsure.length) lines.push(`It may have reached ${some(unsure)}. Open Share and look at the copies first.`);
+    const next = result.harmless ? "Open Share to send it again: nobody gets it twice." : "Open Share and look at the copies first.";
+    if (either.length) lines.push(`It may have reached ${some(either)}. ${next}`);
     return lines.join(" ");
   }
   if (failed.length) lines.push(`Not sent to ${who(failed)}.`);
+  if (lost.length) lines.push(`It may have reached ${who(lost)}. Press Send again: nobody gets it twice.`);
   if (unsure.length) lines.push(`It may have reached ${who(unsure)}: look at the copies first.`);
   return lines.join(" ");
 }
