@@ -211,14 +211,14 @@ guideCase(
   "src-share",
   "Share says where",
   ["artifact", "canvas", "sources"],
-  async ({ app, page, cadenza }) => {
+  async ({ app }) => {
     await app.signInToMutex();
     await app.row(/Hiring plan/, app.band("Mutex")).click();
     await app.moreMenu("Share");
-    await expect(app.dialog(/^Share/)).toContainText(`Link on Mutex${cadenza.mutex!.id}`);
+    await expect(app.share).toContainText("signed in to Mutex");
     await app.open("u1");
     await app.moreMenu("Share");
-    await expect(app.dialog(/^Share/)).toContainText(`Link on Home${new URL(page.url()).host}`);
+    await expect(app.share).toContainText("signed in to Home");
   },
   sourcesTest,
 );

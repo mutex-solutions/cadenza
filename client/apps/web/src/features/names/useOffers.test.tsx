@@ -62,15 +62,15 @@ it("offers people before and while you type, says a former name, and asks only o
   expect(field.getAttribute("aria-expanded")).toBe("true");
 });
 
-it("brings the list into sight when it opens, and the field after it", async () => {
+it("brings Send and the list into sight when the list opens, and the field after them", async () => {
   const had = HTMLElement.prototype.scrollIntoView;
   const seen: (string | null)[] = [];
   HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-    seen.push(this.getAttribute("role"));
+    seen.push(this.getAttribute("role") ?? this.getAttribute("type"));
   };
   try {
     await show();
-    expect(seen).toEqual(["listbox", "combobox"]);
+    expect(seen).toEqual(["submit", "listbox", "combobox"]);
   } finally {
     HTMLElement.prototype.scrollIntoView = had;
   }

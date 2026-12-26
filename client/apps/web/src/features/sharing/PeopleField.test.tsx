@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { PeopleList } from "@cadenza/app-state";
 import { PeopleField } from "./PeopleField.tsx";
@@ -98,6 +98,24 @@ it("brings the input into view when people are added, not when one is removed", 
     expect(scroll.mock.contexts).toEqual([field]);
     fireEvent.click(screen.getByRole("button", { name: "Remove mai" }));
     expect(scroll).toHaveBeenCalledTimes(1);
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  }
+});
+
+it("brings Send into view with a long list, and the input last, so it wins where both don't fit", () => {
+  const scroll = vi.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
+  try {
+    const people = new PeopleList((typed) => ({ name: typed }));
+    render(
+      <form>
+        <PeopleField people={people} label="Email or @name" input={createRef()} />
+        <button type="submit">Send</button>
+      </form>,
+    );
+    act(() => people.type("mai, bao,"));
+    expect(scroll.mock.contexts).toEqual([screen.getByRole("button", { name: "Send" }), screen.getByLabelText("Email or @name")]);
   } finally {
     Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   }

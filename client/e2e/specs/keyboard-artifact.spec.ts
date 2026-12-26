@@ -150,7 +150,7 @@ test("S shares, y copies the link, i the id, w says who can read it, x exports a
   await app.open("a5");
   const id = app.id("a5");
   await press(page, "Shift+S");
-  const share = app.dialog(/^Share “Refunds by country, Q4”/);
+  const share = app.dialog("Refunds by country, Q4").and(app.share);
   await expect(share).toBeVisible();
   await expect(share.locator(":focus")).toHaveCount(1);
   // Under a dialog the keys of the page are off.

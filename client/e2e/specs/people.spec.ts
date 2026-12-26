@@ -192,16 +192,20 @@ guideCase(
   async ({ app }) => {
     await app.open("u1");
     await app.moreMenu("Share");
-    const dialog = app.dialog(/^Share/);
+    const dialog = app.share;
     const to = dialog.getByRole("combobox", { name: "Email or @name" });
     const copies = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem");
     await to.fill("@alex");
     await dialog.getByRole("button", { name: "Send", exact: true }).click();
     // Whether Alex accepts, declines or never answers, it reads the same.
     const alex = copies.filter({ hasText: "alex" });
-    await expect(alex).toContainText("Invited · version 1");
+    const sent = dialog.getByRole("button", { name: /^Copies sent/ });
+    await expect(sent).toContainText("To @alex · version 1");
     await to.fill("someone@unknown.example");
     await dialog.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(sent).toContainText("To 2 people");
+    await sent.click();
+    await expect(alex).toContainText("Invited · version 1");
     await expect(copies.filter({ hasText: "someone@unknown.example" })).toContainText("Invited");
     await alex.getByRole("button", { name: "Take back" }).click();
     const ask = alex.getByRole("group", { name: "Take back" });

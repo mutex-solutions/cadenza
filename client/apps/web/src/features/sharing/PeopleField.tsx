@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { fullLine, peoplePlaceholder, TELL_PEOPLE, type PeopleList, type PersonBox } from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
+import { inView, sendButton } from "../../app/inView.ts";
 import type { useOffers } from "../names/useOffers.tsx";
 
 export function PeopleField({
@@ -28,7 +29,7 @@ export function PeopleField({
   const shown = useRef(0);
   const n = state.boxes.length;
   useLayoutEffect(() => {
-    if (n > shown.current) input.current?.scrollIntoView?.({ block: "nearest" });
+    if (n > shown.current) inView(sendButton(input.current), input.current);
     shown.current = n;
   }, [n, input]);
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
