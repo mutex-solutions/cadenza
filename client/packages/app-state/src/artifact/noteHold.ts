@@ -12,6 +12,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
+import { isThere, keptFrom } from "./keptFrom.ts";
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { isUnkept, madeBy, readNote, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
@@ -282,23 +283,27 @@ export class NoteHold {
 
   /**
    * Deletes a note that has no version yet. False, and nothing is deleted, once it has one: that is the artifact's Delete.
-   * mine: only while the server has that text, or one this hold sent. Another is somebody's who wrote there since.
+   * onlyOwn: only while the server has a text this hold sent, and false too while a version of it is there, also one kept just before it went.
    */
-  async deleteNew(mine?: DraftText): Promise<boolean> {
+  async deleteNew(onlyOwn = false): Promise<boolean> {
     const there = this.canvas ? undefined : await this.findUnanswered();
-    if (mine && there && !sameText(there, mine) && !this.isOwn(there)) return false;
-    if (this.canvas) return false;
-    if (this.id) {
+    if (this.canvas) return onlyOwn && !(await isThere(this.client, this.canvas));
+    if (onlyOwn && there && !this.isOwn(there)) return false;
+    if (this.id)
       try {
         await this.client.call("draft-discard", { params: { id: this.id }, query: { revision: this.revision } });
       } catch (e) {
-        if (mine && hasKind(e, "conflict")) return false;
+        if (onlyOwn && hasKind(e, "conflict")) return false;
         if (!isGone(e)) throw e;
       }
-    }
-    this.startAnew(true);
-    return true;
+    const kept = onlyOwn ? await keptFrom(this.client, this.id ?? this.newId) : undefined;
+    this.startAnew(!kept);
+    this.canvas = kept;
+    return !kept;
   }
+
+  /** What to store before text is sent, for a later hold to know it as its own, beside those of earlier tries. */
+  sending = (text: DraftText): NoteHoldState => ({ ...this.snapshot(), ...this.trying(this.full(text).text) });
 
   /**
    * "Use this text": the earlier draft goes on as the note's text, with what was typed here since. When the note or the

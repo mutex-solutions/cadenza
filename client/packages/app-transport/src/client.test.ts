@@ -246,3 +246,73 @@ it("lets a small save finish after its page is gone, and never asks that of a lo
   await save("chữ ".repeat(6000));
   expect(kept).toEqual([true, undefined]);
 });
+
+describe("a browser whose session changes", () => {
+  /** Two people's sessions, by CSRF value; the browser sends the one it has by then. */
+  function browser() {
+    const at = { cookie: "ana-1" as string | undefined };
+    const out: string[] = [];
+    let late: (() => void) | undefined;
+    const f = fakeFetch({
+      "GET /api/v1/me": () => ({ body: { owner_id: at.cookie?.split("-")[0] ?? "" } }),
+      "GET /api/v1/threads": () =>
+        new Promise((go) => (late = () => go({ status: 401, body: { error: { kind: "unauthorized", message: "signed out" } } }))),
+      "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
+    const client = createClient({ fetch: f.fetch, csrf: () => at.cookie, onUnauthorized: () => out.push("signed out") });
+    const answers = () => f.calls.filter((c) => c.url.endsWith("/answer")).length;
+    const answer = () => client.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
+    return { at, out, client, answers, answer, late: () => late?.() };
+  }
+
+  it("a late no to a request of an earlier session signs nobody out", async () => {
+    for (const how of ["here", "in another tab"]) {
+      const b = browser();
+      const asked = b.client.call("threads").catch((e: unknown) => e);
+      await vi.waitFor(() => expect(b.late).toBeDefined());
+      await Promise.resolve();
+      if (how === "here") await b.client.call("logout");
+      b.at.cookie = "ben-1";
+      b.late();
+      expect(await asked).toMatchObject({ status: 401 });
+      expect(b.out).toEqual([]);
+    }
+  });
+
+  it("a no to the session there is signs out, also when the answer took the cookie away", async () => {
+    for (const cookie of ["ana-1", undefined]) {
+      const b = browser();
+      const asked = b.client.call("threads").catch((e: unknown) => e);
+      await Promise.resolve();
+      await Promise.resolve();
+      b.at.cookie = cookie;
+      b.late();
+      await asked;
+      expect(b.out).toEqual(["signed out"]);
+    }
+  });
+
+  it("sends no change of one person as somebody else who signed in in another tab", async () => {
+    const b = browser();
+    await b.client.call("me");
+    b.at.cookie = "ben-1";
+    for (let i = 0; i < 2; i++) await expect(b.answer()).rejects.toThrow("Somebody else signed in");
+    expect(b.answers()).toBe(0);
+    // Sign out still signs this browser out.
+    await b.client.call("logout");
+    b.at.cookie = "ben-1";
+    // The page is told who is there now: from then on it is theirs.
+    await b.client.call("me");
+    await b.answer();
+    expect(b.answers()).toBe(1);
+  });
+
+  it("sends the changes of a person who signed in again", async () => {
+    const b = browser();
+    await b.client.call("me");
+    b.at.cookie = "ana-2";
+    await b.answer();
+    expect(b.answers()).toBe(1);
+  });
+});

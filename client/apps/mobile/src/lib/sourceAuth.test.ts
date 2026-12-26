@@ -130,3 +130,75 @@ describe("sourceAuth", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1); // the API call is not sent with the expired token
   });
 });
+
+describe("another sign-in while a request is on its way", () => {
+  const first: SourceToken = { kind: "app", access: "first", refresh: "r1", expiresAt: 1 };
+  const next: SourceToken = { kind: "password", token: "next" };
+
+  /** The next person signs in at `when`: while the token is refreshed, while it is saved, or before the answer. */
+  async function changed(when: "refresh" | "save" | "answer", status = 200) {
+    let token: SourceToken = when === "answer" ? { kind: "password", token: "first" } : first;
+    const [sent, saved, out]: [string[], SourceToken[], string[]] = [[], [], []];
+    const auth = sourceAuth({
+      origin: "https://a.example.com",
+      get: () => token,
+      now: () => 1000,
+      async save(t) {
+        saved.push(t);
+        token = t;
+        if (when === "save") token = next;
+      },
+      async fetch(input, init) {
+        const refreshing = String(input).endsWith("/token");
+        if (!refreshing) sent.push(new Headers(init?.headers).get("Authorization") ?? "");
+        if (when === (refreshing ? "refresh" : "answer")) token = next;
+        if (status !== 200) return json({ error: { kind: "unauthorized", message: "over" } }, status);
+        return json(refreshing ? { access_token: "fresh", refresh_token: "r2", expires: 900_000 } : {});
+      },
+    });
+    const client = createClient({ token: auth.token, fetch: auth.fetch, onUnauthorized: () => out.push("signed out") });
+    const error = await client.call("me").catch((e: unknown) => e);
+    return { sent, saved, out, error, token: auth.token() };
+  }
+
+  it.each(["refresh", "save"] as const)("sends nothing as the next person when they come during the %s", async (when) => {
+    const c = await changed(when);
+    expect(c.error).toBeInstanceOf(Error);
+    expect(c.sent).toEqual([]);
+    expect(c.saved).toHaveLength(when === "save" ? 1 : 0);
+    expect(c.token).toBe("next");
+  });
+
+  it.each(["refresh", "answer"] as const)("a refusal that comes late to the %s doesn't sign the next person out", async (when) => {
+    const c = await changed(when, 401);
+    expect(c.error).toBeInstanceOf(Error);
+    expect(c.out).toEqual([]);
+  });
+
+  it("doesn't take a refresh by another connection of the same sign-in for somebody else", async () => {
+    let token: SourceToken = first;
+    const sent: string[] = [];
+    let go = () => {};
+    const waits = new Promise<void>((r) => (go = r));
+    let refreshes = 0;
+    const connection = () =>
+      sourceAuth({
+        origin: "https://a.example.com",
+        get: () => token,
+        now: () => 1000,
+        save: async (t) => void (token = t),
+        async fetch(input, init) {
+          if (!String(input).endsWith("/token")) return (sent.push(new Headers(init?.headers).get("Authorization") ?? ""), json({}));
+          const n = ++refreshes;
+          if (n === 1) await waits;
+          return json({ access_token: `fresh${n}`, refresh_token: "r2", expires: 900_000 });
+        },
+      });
+    const ask = (a: ReturnType<typeof connection>) => a.fetch("https://a.example.com/x", { headers: { Authorization: "Bearer first" } });
+    const slow = ask(connection());
+    await ask(connection());
+    go();
+    await slow;
+    expect(sent).toEqual(["Bearer fresh2", "Bearer fresh2"]);
+  });
+});

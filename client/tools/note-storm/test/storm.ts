@@ -1,5 +1,5 @@
 // One run of the storm: a web browser with one tab or two, a phone and an agent write one note in any order over a bad
-// connection, and the apps are left, killed and opened again. Then all is calm: no word may be missing, and a line is
+// connection, and the apps are left, killed and opened again, and somebody else signs in on a device. Then all is calm: no word may be missing, and a line is
 // there twice only seldom.
 import { vi } from "vitest";
 import { Browser, profile } from "./browser.ts";
@@ -25,6 +25,7 @@ const STEP = {
   agentPosts: 3,
   deaf: 2,
   delete: 1,
+  account: 1,
 };
 class Agent {
   private read: { version: number; body: string } | undefined;
@@ -154,9 +155,40 @@ class Storm {
     else if (what === "agentReads") agent.open();
     else if (what === "agentPosts") agent.post();
     else if (what === "delete") world.deleteOrRestore();
+    else if (what === "account") this.changeAccount(d);
     else ear.turn();
     world.tell();
     await world.still();
+    this.excuse();
+  }
+
+  /** Somebody else signs in on a device; or the first person again, with every page of before closed. */
+  private changeAccount(d: Device): void {
+    if (!d.others) return d.signIn(true);
+    // They may have come in since the last step.
+    this.excuse();
+    for (const each of this.sharing(d)) each.kill();
+    d.signIn(false);
+  }
+
+  /** The devices with the same storage: the tabs of one browser, or the phone. */
+  private sharing(d: Device): Device[] {
+    return this.devices.filter((x) => (x.name === "phone") === (d.name === "phone"));
+  }
+
+  /** What the first person wrote and did not send goes from a device as somebody else signs in there. */
+  private excuse(): void {
+    const { written } = this.world;
+    const gone = this.devices.filter((d) => d.others).map((d) => d.name[0]!);
+    if (!gone.length) return;
+    const safe = wordsOf(...this.world.kept());
+    for (const w of written) if (gone.includes(w[0]!) && !safe.has(w)) written.delete(w);
+  }
+
+  /** What the next person got of it. */
+  leaked(): string[] {
+    const got = this.world.next.saves().map((s) => s.body);
+    return got.length ? [`the next person got ${JSON.stringify(got)}`] : [];
   }
 
   private type(d: Device): void {
@@ -189,6 +221,10 @@ class Storm {
   async calm(): Promise<void> {
     const { world, ears } = this;
     world.calm = true;
+    world.letAll();
+    await world.still();
+    for (const { d } of ears) if (d.others) this.changeAccount(d);
+    await world.still();
     ears.forEach((e) => e.back());
     for (let round = 0; round < 8; round++) {
       world.letAll();
@@ -250,10 +286,12 @@ export async function storm(seed: number): Promise<{ bad: string[]; twice: strin
     const what = pick();
     world.log.push(`${ear.d.name} ${what}`);
     await s.step(what, ear);
+    const leaked = s.leaked();
+    if (leaked.length) return end([`${leaked.join()} at step ${step} (${ear.d.name} ${what})`]);
     const lost = s.missing();
     if (lost.length) return end([`lost ${lost.join(" ")} at step ${step} (${ear.d.name} ${what})`]);
     if (world.random(2)) ears.forEach((e) => e.deliver());
   }
   await s.calm();
-  return end(s.wrong());
+  return end([...s.leaked(), ...s.wrong()]);
 }

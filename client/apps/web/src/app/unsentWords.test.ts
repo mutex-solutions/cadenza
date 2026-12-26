@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enterSource, words } from "./unsentStore.ts";
-import { forgetWords, hasUnsaved, HOME, markOf } from "./unsentWords.ts";
+import { forgetWords, hasUnsaved, HOME, markOf, signInAt } from "./unsentWords.ts";
 
 const WORK = "work.example:8443";
 
@@ -89,4 +89,47 @@ it("marks words as forgotten before they go, so another tab that hears of it wri
   forgetWords();
   expect(marks).toContain(true);
   expect(marks).not.toContain(false);
+});
+
+it.each(["answer", "draft", "note"] as const)("%s: what was written under an earlier sign-in is never read, only deleted", (kind) => {
+  const mark = markOf(WORK);
+  words.keep(WORK, kind, "k1", '{"note":"Ana"}');
+  const text = localStorage.getItem(words.nameOf(WORK, kind, "k1")) ?? "";
+  forgetWords(WORK);
+  // A tab of Ana's that was about to write does so only now.
+  expect(words.keep(WORK, kind, "k1", '{"note":"Ana"}', signInAt(mark))).toBe(false);
+  expect(localStorage.getItem(words.nameOf(WORK, kind, "k1"))).toBeNull();
+  for (const look of [() => words.read(WORK, kind, "k1"), () => words.all(WORK, kind)[0] ?? null]) {
+    localStorage.setItem(words.nameOf(WORK, kind, "k1"), text);
+    expect(look()).toBeNull();
+    expect(localStorage.getItem(words.nameOf(WORK, kind, "k1"))).toBeNull();
+  }
+  expect(words.keep(WORK, kind, "k1", '{"note":"Ben"}')).toBe(true);
+  expect(words.all(WORK, kind)).toEqual([["k1", '{"note":"Ben"}']]);
+});
+
+it("reads what the version before this one kept, which names no sign-in", () => {
+  forgetWords();
+  localStorage.setItem(words.nameOf(HOME, "note", "k1"), '{"note":"mine"}');
+  expect(words.read(HOME, "note", "k1")).toBe('{"note":"mine"}');
+});
+
+it("a full browser still notes that everything was forgotten, once there is room", () => {
+  words.keep(HOME, "answer", "q1", "{}");
+  const mark = signInAt(markOf(HOME));
+  const real = localStorage;
+  const full = {
+    getItem: (k: string) => real.getItem(k),
+    setItem(k: string, v: string) {
+      if (Object.keys(real).length) throw new DOMException("full", "QuotaExceededError");
+      real.setItem(k, v);
+    },
+    removeItem: (k: string) => real.removeItem(k),
+  };
+  vi.stubGlobal(
+    "localStorage",
+    new Proxy(full, { ownKeys: () => Object.keys(real), getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }),
+  );
+  forgetWords();
+  expect(signInAt(markOf(HOME))).not.toBe(mark);
 });

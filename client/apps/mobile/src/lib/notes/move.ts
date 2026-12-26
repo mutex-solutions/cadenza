@@ -23,13 +23,16 @@ type Moving = MoveTo & { state: unknown };
 
 /** The hold on the note at its source. @internal Exported for its tests. */
 export interface MoveLink extends Pick<NoteLink, "artifactId" | "save" | "keep" | "snapshot"> {
-  /** Deletes the note there while it holds only what this phone sent, or `mine`; false once it has more, or a version. */
-  takeBack(mine: DraftText): Promise<boolean>;
+  /** Deletes the note there while it holds only what this phone sent; false once it has more, or a version. */
+  takeBack(): Promise<boolean>;
+  /** The state to write down before `text` is sent: a later try then knows it as this phone's own. */
+  sending(text: DraftText): unknown;
 }
 
 export interface MoveDeps {
   from: NoteStore;
-  to: NoteStore;
+  /** The notes this phone has of a source. */
+  at: (place: string) => NoteStore;
   /** The note on a source: a new hold, or the one an earlier try wrote down. Undefined for a source no longer on this phone. */
   link: (to: MoveTo, state?: unknown) => MoveLink | undefined;
   nameOf: (place: string) => string;
@@ -43,29 +46,27 @@ export interface MoveDeps {
  * source or another choice of readers first takes back what the earlier one may have left on its source.
  */
 export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promise<DraftText> {
-  const still = d.to.samePerson();
+  const target = d.at(to.place);
+  const still = target.samePerson();
   await d.settle();
   if (!still()) throw new Error(SIGNED_OUT);
-  let record = await d.from.get(key);
+  const record = await d.from.get(key);
   if (!record) throw new Error("There is nothing to move yet.");
   // An earlier try may have left a copy there, and somebody wrote in it since: that is not written over.
-  const copy = await d.to.get(key);
+  const copy = await target.get(key);
   const changedThere = `This note is already on ${d.nameOf(to.place)}, and was changed there. Open it there until it says Saved, then move this one again.`;
   if (copy?.unsent) throw new Error(changedThere);
   let earlier = record.moving as Moving | undefined;
   if (earlier && (earlier.place !== to.place || earlier.onlyYou !== to.onlyYou)) {
-    await takeBack(earlier, record.text, d);
+    await takeBack(record, earlier, to.place, d);
     earlier = undefined;
   }
   const link = d.link(to, earlier?.state);
   if (!link) throw new Error("This source is no longer on this phone.");
-  // Written down before anything is sent: the id the source will know the note by, and the text that may be there.
-  if (!earlier) {
-    const begun = { ...record, moving: { ...to, state: link.snapshot(record.text) } satisfies Moving };
-    if (!(await d.from.replace(record, begun))) throw new Error(CHANGED);
-    record = begun;
-  }
+  // Written down before anything is sent: the id the source will know the note by, and the texts that may be there.
   const { text } = record;
+  if (!(await d.from.replace(record, { ...record, moving: { ...to, state: link.sending(text) } satisfies Moving })))
+    throw new Error(CHANGED);
   const out = await link.save(text);
   if (!sameNote(out.text, text)) throw new Error(otherWords(d.nameOf(to.place)));
   await unchanged(key, text, d);
@@ -75,8 +76,8 @@ export async function moveToSource(key: string, to: MoveTo, d: MoveDeps): Promis
   if (!still()) throw new Error(SIGNED_OUT);
   const state = link.snapshot();
   const there = { ...rest, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };
-  if (!copy) await d.to.put(there);
-  else if (!(await d.to.replace(copy, there))) throw new Error(changedThere);
+  if (!copy) await target.put(there);
+  else if (!(await target.replace(copy, there))) throw new Error(changedThere);
   // Written in while the other file was: the note goes only as it was sent.
   if (!(await d.from.removeKept(await unchanged(key, text, d)))) throw new Error(CHANGED);
   return out.text;
@@ -97,11 +98,20 @@ async function unchanged(key: string, text: DraftText, d: MoveDeps): Promise<Not
   return now;
 }
 
-async function takeBack(earlier: Moving, mine: DraftText, d: MoveDeps): Promise<void> {
+async function takeBack(record: NoteRecord, earlier: Moving, place: string, d: MoveDeps): Promise<void> {
   const link = d.link(earlier, earlier.state);
-  if (!link || (await link.takeBack(mine))) return;
+  if (!link) return;
+  if (await link.takeBack()) {
+    // This phone's file of it goes too, unless a word in it is still to be sent. At the same source it is written over.
+    const file = earlier.place === place ? undefined : await d.at(earlier.place).get(record.key);
+    if (file && !file.unsent) await d.at(earlier.place).removeKept(file);
+    return;
+  }
+  // Moved as chosen then, it goes on in the note that is there, whose text it has not seen: that is still to be merged.
+  const { artifactId } = link;
+  if (artifactId) await d.from.replace(record, { ...record, moving: { ...earlier, state: { ...(earlier.state as object), artifactId } } });
   const name = d.nameOf(earlier.place);
   throw new Error(
-    `An earlier try already put this note on ${name}, and it may have changed there. Delete it there first, or move it there as you chose then.`,
+    `An earlier try already put this note on ${name}. It is still there, for whoever could read it then. Delete it there first, or move it there as you chose then.`,
   );
 }

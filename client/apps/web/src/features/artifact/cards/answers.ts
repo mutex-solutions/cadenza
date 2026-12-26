@@ -5,7 +5,7 @@ import { arrivedSpots, keepWhileSending, onSpots, sameWords, settleSpots, unsent
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 import { dropOldAnswer, oldAnswer, words } from "../../../app/unsentStore.ts";
-import { HOME, markOf, OLD_ANSWERS, oldAnswers } from "../../../app/unsentWords.ts";
+import { HOME, markOf, OLD_ANSWERS, oldAnswers, signInAt } from "../../../app/unsentWords.ts";
 
 const listeners = new Set<() => void>();
 
@@ -29,14 +29,14 @@ function read(source: string, key: string): Words {
 }
 
 /** In storage, words on their way count as failed: if the page closes now, nobody knows if they arrived. */
-function store(source: string, key: string, { sending, ...answer }: Words): void {
-  words.keep(source, "answer", key, JSON.stringify(sending ? { ...answer, failed: "1" } : answer));
+function store(source: string, key: string, { sending, ...answer }: Words, mark: string): void {
+  words.keep(source, "answer", key, JSON.stringify(sending ? { ...answer, failed: "1" } : answer), signInAt(mark));
 }
 
-function keep(source: string, key: string, answer: Words): void {
+function keep(source: string, key: string, answer: Words, mark: string): void {
   if (Object.values(answer).some(Boolean)) {
-    mine.set(mineKey(source, key), { mark: markOf(source), words: answer });
-    store(source, key, answer);
+    mine.set(mineKey(source, key), { mark, words: answer });
+    store(source, key, answer, mark);
   } else {
     // What another tab wrote under this key meanwhile is not this page's to throw away.
     const own = mine.get(mineKey(source, key));
@@ -71,7 +71,7 @@ function goneElsewhere(e: StorageEvent): void {
     const [source, key] = [at.slice(0, slash), at.slice(slash + 1)];
     if (e.key !== words.nameOf(source, "answer", key) || own.mark !== markOf(source)) continue;
     if (sameWords(parse(e.oldValue), own.words)) mine.delete(at);
-    else store(source, key, own.words);
+    else store(source, key, own.words, own.mark);
     for (const f of listeners) f();
   }
 }
@@ -99,7 +99,7 @@ export function useAnswers(): Answers {
       ...onSpots({
         read: (key) => read(source, key),
         keep: (key, answer) => {
-          if (markOf(source) === mark) keep(source, key, answer);
+          if (markOf(source) === mark) keep(source, key, answer, mark);
         },
       }),
       whileSending: (key, sent) =>

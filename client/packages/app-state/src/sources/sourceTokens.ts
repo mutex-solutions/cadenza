@@ -20,6 +20,8 @@ export interface SourceTokensOptions {
 }
 
 const KEY_PREFIX = "cadenza.source-token.";
+/** A random id of each sign-in, which its refreshes keep: tabs share it, and requests belong to one. */
+const SIGN_IN_PREFIX = "cadenza.source-sign-in.";
 
 function originOf(url: string): string {
   try {
@@ -78,8 +80,20 @@ export class SourceTokens {
     return !!this.refreshToken(id);
   }
 
-  /** Keeps a source's new tokens after a sign-in or a refresh. */
+  /** The sign-in a source has now; undefined when signed out. */
+  private signIn(id: string): string | undefined {
+    if (!this.signedIn(id)) return undefined;
+    // One from before sign-ins had an id has none.
+    return this.shelf.getItem(SIGN_IN_PREFIX + id) ?? "";
+  }
+
+  /** Keeps a source's tokens after a sign-in: what was asked under an earlier one is not sent any more. */
   set(id: string, t: Tokens): void {
+    this.shelf.setItem(SIGN_IN_PREFIX + id, Math.random().toString(36));
+    this.keep(id, t);
+  }
+
+  private keep(id: string, t: Tokens): void {
     const was = this.signedIn(id);
     this.shelf.setItem(KEY_PREFIX + id, t.refresh);
     this.access.set(id, { token: t.access, expiresAt: t.expiresAt, refresh: t.refresh });
@@ -92,6 +106,7 @@ export class SourceTokens {
     this.access.delete(id);
     try {
       this.shelf.removeItem(KEY_PREFIX + id);
+      this.shelf.removeItem(SIGN_IN_PREFIX + id);
     } catch {
       /* storage blocked: nothing kept */
     }
@@ -143,7 +158,7 @@ export class SourceTokens {
         if (!current) return;
         try {
           const next = await refreshTokens(this.fetchFn, origin, current);
-          if (this.refreshToken(id) === current) this.set(id, next);
+          if (this.refreshToken(id) === current) this.keep(id, next);
         } catch (err) {
           // A lost connection isn't a sign-out, but a refused grant is.
           if (err instanceof ApiError && [400, 401, 403].includes(err.status) && this.refreshToken(id) === current) this.clear(id);
@@ -166,18 +181,26 @@ export class SourceTokens {
         headers.delete("Authorization");
         return this.fetchFn(input, { ...init, headers, credentials: "omit" });
       }
+      const asked = this.signIn(id);
+      // Nothing goes out, and no refusal is told, for a sign-in other than the one it was asked under.
+      const isOver = () => asked !== undefined && this.signIn(id) !== asked;
+      const over = () => new Error("You signed out, so nothing more is sent.");
       try {
         await this.fresh(id, origin);
       } catch (err) {
+        if (isOver() && this.signedIn(id)) throw over();
         // A refused refresh reads as the 401 it was; a network failure fails the call.
         if (err instanceof ApiError && err.status > 0) return responseOf(err);
         throw err;
       }
+      if (isOver()) throw over();
       const headers = new Headers(init?.headers);
       const t = this.signedIn(id) ? this.token(id) : null;
       if (t) headers.set("Authorization", `Bearer ${t}`);
       else headers.delete("Authorization");
-      return this.fetchFn(input, { ...init, headers, credentials: "omit" });
+      const res = await this.fetchFn(input, { ...init, headers, credentials: "omit" });
+      if (res.status === 401 && isOver()) throw over();
+      return res;
     }) as typeof fetch;
   }
 }

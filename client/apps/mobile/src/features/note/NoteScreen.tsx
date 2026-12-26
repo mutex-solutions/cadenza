@@ -137,7 +137,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         { place: sourceId, onlyYou },
         {
           from: notes.of(PHONE),
-          to: notes.of(sourceId),
+          at: (place) => notes.of(place),
           settle: () => session.flush(),
           nameOf,
           link(to, state) {
