@@ -7,6 +7,7 @@ import "../../features/artifact/note/EditScreen.tsx";
 import "../../features/artifact/note/NotePage.tsx";
 import "../../features/library/late.ts";
 import "../../features/library/LibraryMenu.tsx";
+import "../../features/settings/LicencesPage.tsx";
 import "../../features/settings/SettingsPage.tsx";
 import "../../features/sharing/AgentPublishNotice.tsx";
 import "../../features/sharing/SharedPage.tsx";

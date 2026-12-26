@@ -204,6 +204,7 @@ for (const section of [
   "pictures",
   "notifications",
   "server",
+  "licences",
 ])
   test(`Settings, ${section} fits at 200 % text`, async ({ app, page }) => {
     await app.settings(section);

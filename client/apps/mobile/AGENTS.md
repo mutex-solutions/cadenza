@@ -33,6 +33,8 @@ signing are in `README.md`.
   who gets a finger that moves sideways); `plugins/`: config plugins.
 - `metro.config.js`, `metro/`: how the app's one file of code is put together. `leaveOut.js` leaves out library code the
   app never runs (each rule has a test against the installed library).
+- `metro/licences.js`: puts the repository's `THIRD_PARTY_LICENSES` into the app as `assets/licences.txt` (not committed), which
+  Settings → Open-source licences reads.
 - `metro/directImports.js`: points imports of `@cadenza/app-state` at the files that hold the names while the app is
   built. Source files keep importing from the package.
 - `metro/functionNames.js`: functions keep no names in the app's code, so nothing may read a function's or a class's

@@ -1,0 +1,61 @@
+import { useEffect, useMemo, useState } from "react";
+import { FlatList, StyleSheet, View } from "react-native";
+import { useShell } from "../../app/shell";
+import { FORM_MAX_WIDTH } from "../../lib/layout";
+import { textPieces } from "../../lib/textPieces";
+import { licencesText } from "../../native/licences";
+import { MONO, SANS, useTheme } from "../../theme";
+import { Note } from "../../ui/Note";
+import { Text } from "../../ui/Text";
+import { useTitleFocus } from "../../ui/useTitleFocus";
+import { ScreenBar } from "./ScreenBar";
+
+/** The licences of the software and fonts in Cadenza, read from the app itself when the screen opens. */
+export function LicencesScreen() {
+  const { colors } = useTheme();
+  const { nav } = useShell();
+  const heading = useTitleFocus("Open-source licences");
+  const [text, setText] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    licencesText().then(setText, () => setFailed(true));
+  }, []);
+  const pieces = useMemo(() => (text ? textPieces(text) : []), [text]);
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScreenBar title="" backLabel="Settings" onBack={() => nav({ type: "pop" })} />
+      <FlatList
+        testID="licences"
+        data={pieces}
+        keyExtractor={(_, i) => String(i)}
+        renderItem={({ item }) => <Text style={[styles.text, { color: colors.muted }]}>{item}</Text>}
+        contentContainerStyle={styles.wrap}
+        ListHeaderComponent={
+          <View style={styles.head}>
+            <Text ref={heading} accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
+              Open-source licences
+            </Text>
+            <Note>
+              This list covers Cadenza's server, command line and web app. The phone app's own parts, such as React Native and Expo, are not
+              in it yet.
+            </Note>
+          </View>
+        }
+        ListEmptyComponent={
+          failed ? (
+            <Note tone="error">The licences could not be read from the app. Go back and open them again.</Note>
+          ) : (
+            <Note>Loading…</Note>
+          )
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingHorizontal: 16, paddingBottom: 48, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
+  head: { marginBottom: 16 },
+  h1: { fontFamily: MONO, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6, marginTop: 4 },
+  text: { fontFamily: SANS, fontSize: 13, lineHeight: 20 },
+});

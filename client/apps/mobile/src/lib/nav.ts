@@ -9,6 +9,7 @@ export type Screen =
   /** A copy someone sent you on one source, by the slug of its /s/ link. */
   | { name: "shared-copy"; source: string; slug: string; place?: PagePlace }
   | { name: "settings" }
+  | { name: "licences" }
   | { name: "sources" }
   /** One source's own settings: its clients, sharing, access, notifications and server. */
   | { name: "source-settings"; source: string }
@@ -41,7 +42,7 @@ export type NavAction =
 /** Whether a screen shows something of a source. */
 export const isOf = (s: Screen, source: string): boolean => "source" in s && s.source === source;
 
-const RESTING: readonly Screen["name"][] = ["library", "sources", "settings", "source-settings"];
+const RESTING: readonly Screen["name"][] = ["library", "sources", "settings", "source-settings", "licences"];
 
 /** A tiny screen stack. The bottom screen is never popped. */
 export function navReducer(stack: Screen[], a: NavAction): Screen[] {

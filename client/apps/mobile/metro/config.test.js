@@ -1,5 +1,5 @@
 // Check the settings Expo actually loads, independently of the rules they are meant to install.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { expect, it } from "vitest";
@@ -11,6 +11,12 @@ const config = existsSync(file) ? load(file) : load("expo/metro-config").getDefa
 
 it("builds the app with the direct import worker", () => {
   expect(config.transformerPath).toBe(path.join(app, "metro/worker.js"));
+});
+
+it("carries the repository's licences as a file of the app", () => {
+  expect(config.resolver.assetExts).toContain("txt");
+  const read = (from, name) => readFileSync(path.join(from, name), "utf8");
+  expect(read(app, "assets/licences.txt")).toBe(read(path.join(app, "../../.."), "THIRD_PARTY_LICENSES"));
 });
 
 it.each([

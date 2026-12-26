@@ -134,6 +134,13 @@ export function SettingsScreen() {
           <Cell title="Version" sub={appVersion()} testID="app-version" />
           <Cell title="Made by" sub="Mutex Solutions" />
           <Cell title="License" sub="Open source, Apache 2.0" />
+          <Cell
+            testID="licences"
+            title="Open-source licences"
+            sub="The software and fonts in Cadenza"
+            chevron
+            onPress={() => nav({ type: "push", screen: { name: "licences" } })}
+          />
           <Cell testID="privacy-policy" title={S.privacyPolicy} sub="Opens in the browser" chevron onPress={openPrivacyPolicy} />
         </CellGroup>
         <Note>© 2026 Mutex Solutions</Note>

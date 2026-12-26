@@ -10,6 +10,7 @@ describe("route registry", () => {
     ["/a/t_81", "artifact", { id: "t_81" }],
     ["/a/a%20b", "artifact", { id: "a b" }],
     ["/settings", "settings", { "*": "" }],
+    ["/settings/licences", "licences", {}],
     ["/settings/machines", "settings", { "*": "machines" }],
     ["/settings/access/levels", "settings", { "*": "access/levels" }],
   ])("matches %s", (path, name, params) => {
@@ -43,6 +44,7 @@ describe("route registry", () => {
       "edit",
       "new-canvas",
       "new-canvas-draft",
+      "licences",
       "settings",
       "report",
       "report-counter",
