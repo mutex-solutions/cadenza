@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import type { KeyId } from "@cadenza/keys";
 import type { KeyHandlers } from "./keyHandlers.ts";
 import { singleKeysPref } from "./prefs.ts";
-import { untilLoaded } from "./staleChunks.ts";
+import { byItself, untilLoaded } from "./staleChunks.ts";
 
 /** How long a key pressed before the key list has loaded still counts. */
 const FRESH_MS = 3000;
@@ -105,6 +105,7 @@ export function KeyProvider({ children }: { children: ReactNode }) {
     // A key pressed before the key list has loaded runs as soon as it has.
     let early: KeyboardEvent[] = [];
     let loading = false;
+    const part = byItself();
     const load = () => {
       loading = true;
       const loaded = () => {
@@ -117,13 +118,14 @@ export function KeyProvider({ children }: { children: ReactNode }) {
         early = [];
         loading = false;
       };
-      void untilLoaded(loadKeys)
+      void untilLoaded(loadKeys, part)
         .then(loaded, () => undefined)
         .then(done);
     };
     const onKey = (e: KeyboardEvent) => {
       if (!matcher) {
         early.push(e);
+        if (!typingIn(e.target)) part.ask();
         if (!loading) load();
         return;
       }

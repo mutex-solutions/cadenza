@@ -1,5 +1,6 @@
 import { Suspense, useEffect } from "react";
 import { lazy } from "../../app/lazy.ts";
+import { byItself } from "../../app/staleChunks.ts";
 import { S } from "@cadenza/strings";
 import { Logo } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
@@ -21,7 +22,10 @@ import { AddMenu } from "../artifact/AddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
 // The notice after an update is rare: it loads after the first screen, not with it.
-const AgentPublishNotice = lazy(() => import("../sharing/AgentPublishNotice.tsx").then((m) => ({ default: m.AgentPublishNotice })));
+const AgentPublishNotice = lazy(
+  () => import("../sharing/AgentPublishNotice.tsx").then((m) => ({ default: m.AgentPublishNotice })),
+  byItself(),
+);
 
 // The rows j and k step into from anywhere on the page: the library's, or Recently viewed.
 const ROWS = ".lib-main [data-keylist] [data-row], .lib-main .recent a.row";

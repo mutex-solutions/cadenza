@@ -4,7 +4,7 @@
 import { useEffect, useState, type FunctionComponent } from "react";
 import { receivedItems, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { PendingDevice } from "@cadenza/app-transport/api";
-import { needsReload, untilLoaded } from "../../app/staleChunks.ts";
+import { quietly } from "../../app/staleChunks.ts";
 import { useFirstScreen } from "../../app/firstScreen.ts";
 import { useServices, type Services } from "../../app/services.tsx";
 import { keepRequests, lastRequests, waitEnds } from "../sharing/requestsWait.ts";
@@ -38,10 +38,10 @@ function useLoaded<P>(file: PartFile<P>, now: boolean): FunctionComponent<P> | u
   useEffect(() => {
     if (!now || Part) return;
     let live = true;
-    untilLoaded(file.load).then((C) => {
+    quietly(file.load).then((C) => {
       file.loaded = C;
       if (live) setPart(() => C);
-    }, needsReload);
+    }, console.error);
     return () => {
       live = false;
     };

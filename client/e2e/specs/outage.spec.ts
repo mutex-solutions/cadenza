@@ -149,6 +149,34 @@ test("a proxy's page that answered for a script isn't kept in its place when the
   await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
 });
 
+test.describe("when the late files can't be had from the start", () => {
+  // Requests must reach page.route, and a browser that was here before would have the files.
+  test.use({ serviceWorkers: "block" });
+
+  test("what loads by itself after the rows waits without a word, and a menu pressed meanwhile says so and opens", async ({ page }) => {
+    let gone = true;
+    let refused = 0;
+    // Everything but what the rows need, as when the server goes just after they show.
+    await page.route(
+      /\/assets\/(LibraryMenuItems|AddMenuItems|late|background|PasskeyBanner|AgentPublishNotice|registry)-[^/]*\.js$/,
+      (r) => (gone ? (refused++, r.abort()) : r.continue()),
+    );
+    await page.route(`${server.url}/`, (r) => (gone && !r.request().isNavigationRequest() ? r.abort() : r.continue()));
+    await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+    await page.goto(server.url);
+    await expect(link(page, "First plan")).toBeVisible();
+    await expect.poll(() => refused).toBeGreaterThan(4);
+    // Time for the page to have asked whether the server is there, twice.
+    await page.waitForTimeout(1_500);
+    await expect(away(page)).toBeHidden();
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    await expect(away(page)).toHaveText("Can't reach the server. Cadenza keeps trying.");
+    gone = false;
+    await expect(page.getByRole("menuitem", { name: /^Keys/ })).toBeVisible({ timeout: 20_000 });
+    await expect(away(page)).toBeHidden();
+  });
+});
+
 test.describe("when something else answers", () => {
   // Requests must reach page.route, not the service worker.
   test.use({ serviceWorkers: "block" });

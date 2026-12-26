@@ -1,8 +1,7 @@
-import { LateMenu } from "../../app/LateMenu.tsx";
-import { lazy } from "../../app/lazy.ts";
+import { LateMenu, menuFile } from "../../app/LateMenu.tsx";
 import "./ui/iconButton.css";
 
-const Items = lazy(() => import("./AddMenuItems.tsx").then((m) => ({ default: m.AddMenuItems })));
+const Items = menuFile(() => import("./AddMenuItems.tsx").then((m) => ({ default: m.AddMenuItems })));
 
 /** The + menu: start a canvas, upload files, open a .cadenza file, or open a link. */
 export function AddMenu() {
