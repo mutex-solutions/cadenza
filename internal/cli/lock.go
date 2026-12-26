@@ -33,14 +33,12 @@ func lockConfig(dir string) (unlock func(), err error) {
 // the first. Where nothing can be locked (a read-only folder) the command
 // carries on without.
 func (a *App) lockSessionKey(ctx context.Context, server, agent, id string) (unlock func(), err error) {
-	key, err := a.sessionKeyPath(server, agent, id)
-	// Beside the folder of the keys: the lock's file stays.
-	locks := filepath.Join(filepath.Dir(filepath.Dir(key)), "locks")
+	lock, err := a.sessionLockPath(server, agent, id)
 	if err == nil {
-		err = os.MkdirAll(locks, 0o700)
+		err = os.MkdirAll(filepath.Dir(lock), 0o700)
 	}
 	if err == nil {
-		unlock, err = waitForLock(ctx.Done(), filepath.Join(locks, filepath.Base(key)+".lock"), sessionLockWait)
+		unlock, err = waitForLock(ctx.Done(), lock, sessionLockWait)
 	}
 	switch {
 	case err == nil:
@@ -51,6 +49,16 @@ func (a *App) lockSessionKey(ctx context.Context, server, agent, id string) (unl
 		return nil, kernel.Unavailable("another cadenza command is still getting this session's key from %s", server).WithFix("try again")
 	}
 	return func() {}, nil
+}
+
+// sessionLockPath is the file lockSessionKey locks. It is beside the folder
+// of the keys, and stays while the session may be used again.
+func (a *App) sessionLockPath(server, agent, id string) (string, error) {
+	key, err := a.sessionKeyPath(server, agent, id)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(filepath.Dir(key)), "locks", filepath.Base(key)+".lock"), nil
 }
 
 // waitForLock locks the file at path, waiting up to limit while somebody

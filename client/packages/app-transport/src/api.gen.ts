@@ -2186,6 +2186,8 @@ export const endpoints = {
   "discover-pending": { method: "GET", path: "/api/v1/discover/pending", auth: "owner" },
   /** Get a key for one agent session. */
   "session-key": { method: "POST", path: "/api/v1/sessions", auth: "machine" },
+  /** End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent. */
+  "session-end": { method: "DELETE", path: "/api/v1/session", auth: "session" },
   /** Ask to connect a new phone or browser; returns a code to approve on a device that is signed in. */
   "trusted-device-request": { method: "POST", path: "/api/v1/trusted-devices/requests", auth: "none" },
   /** Check whether the device was approved; returns its sign-in once. */
@@ -2604,6 +2606,7 @@ export interface EndpointTypes {
   "pair-approve": { input: PairApproveInput; output: PairApproveOutput };
   "discover-pending": { input: void; output: PendingPairingList };
   "session-key": { input: SessionKeyInput; output: SessionKeyOutput };
+  "session-end": { input: void; output: void };
   "trusted-device-request": { input: DeviceRequestInput; output: DeviceRequestOutput };
   "trusted-device-poll": { input: DevicePollInput; output: DevicePollOutput };
   "trusted-device-cancel": { input: DevicePollInput; output: void };

@@ -1273,6 +1273,15 @@
       "output": "SessionKeyOutput"
     },
     {
+      "name": "session-end",
+      "method": "DELETE",
+      "path": "/api/v1/session",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": false,
+      "summary": "End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent."
+    },
+    {
       "name": "trusted-device-request",
       "method": "POST",
       "path": "/api/v1/trusted-devices/requests",
