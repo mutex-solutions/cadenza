@@ -5,6 +5,7 @@ import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Dialog } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { breakAtDots } from "./breakAtDots.tsx";
 import { NameInput } from "./NameInput.tsx";
 
 const words = S.names.dialog;
@@ -42,7 +43,7 @@ export function ChangeName({
         <NameInput label={live ? words.label : S.names.label} state={s} onType={(t) => choice.type(t)} onPick={(n) => choice.pick(n)} />
         {(live ? [words.atOnce, words.old(live), words.again] : [words.first]).map((line) => (
           <p key={line} className="dlg-hint name-says">
-            {line}
+            {breakAtDots(line)}
           </p>
         ))}
         {s.unsaved && (

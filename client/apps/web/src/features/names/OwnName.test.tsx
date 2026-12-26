@@ -61,7 +61,10 @@ it("keeps the dialog open with the reason when the change didn't happen", async 
 it("after a change shows until when the old name is kept, and from when the next change is possible", async () => {
   const old = [{ handle: "long.dinh", until: Date.now() + 87 * DAY }];
   await show(own({ handle: "long", suggested: undefined, handle_change_at: Date.now() + 27 * DAY, old_handles: old }));
-  expect(screen.getByText(/^You can change your @name again on \d+ \w+\.$/)).toBeTruthy();
+  // A row of its own after the names, not a second line under the one that is live.
+  const again = screen.getByText(/^You can change your @name again on \d+ \w+\.$/).closest("li")!;
+  expect(again.textContent).not.toContain("@long");
+  expect(again.previousElementSibling?.textContent).toMatch(/^@long\.dinhKept for you/);
   expect(screen.getByText(/^Kept for you until \d+ \w+\. Nobody else can take it\.$/)).toBeTruthy();
   expect([change(), screen.queryByRole("button", { name: /^Take it back/ })]).toEqual([null, null]);
 });

@@ -94,9 +94,12 @@ export function SendSection({
         <p className="share-line" role="status">
           {limitLine(people, hostId, left)}
         </p>
-        <p className="share-line">
-          <small>They get a read-only copy. Someone new gets a request first.</small>
-        </p>
+        {/* The open list may have a note of its own; one at a time. */}
+        {!(offers.list && field === "known") && (
+          <p className="share-line">
+            <small>They get a read-only copy. Someone new gets a request first.</small>
+          </p>
+        )}
         {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} disabled={busy} />}
         <span className="sr-only" role="status">
           {!busy && result.sent}

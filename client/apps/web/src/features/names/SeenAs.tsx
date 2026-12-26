@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { NameLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import { breakAtDots } from "./breakAtDots.tsx";
 import { NameInput } from "./NameInput.tsx";
 import "./names.css";
 
@@ -26,8 +27,12 @@ export function SeenAs({
     <div className="seen-as">
       {s.name && !s.open && (
         <p>
-          {S.names.seen[kind]} <b>@{s.name}</b>
-          {server ? ` on ${server}` : ""}.{" "}
+          {S.names.seen[kind]}{" "}
+          <span className="seen-name">
+            <b>{breakAtDots(`@${s.name}`)}</b>
+            {!server && "."}
+          </span>
+          {server && ` on ${server}.`}{" "}
           <button type="button" className="linkbtn" aria-label={`${S.names.change} your @name`} onClick={() => line.change()}>
             {S.names.change}
           </button>

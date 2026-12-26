@@ -39,6 +39,8 @@ async function show(
   await rest();
   return { ...s, field, type, rest, close, finds: () => s.f.calls.filter((c) => c.url.includes("/people/find")).map((c) => c.url) };
 }
+const NOTE = "For anybody else, type the whole @name or an email.";
+const COPY = /^They get a read-only copy\./;
 const names = () => {
   const list = screen.queryByRole("listbox", { name: "People" });
   return list
@@ -56,7 +58,7 @@ it("offers people before and while you type, says a former name, and asks only o
   expect(finds()).toEqual(["/api/v1/people/find?q=", "/api/v1/people/find?q=th"]);
   expect(names()[0]).toBe("TLThu Lê@thu.le");
   expect(names()[1]).toMatch(/@thu · was @thu\.pham until /);
-  expect(screen.getByText(/^Only people you know are offered\./)).toBeTruthy();
+  expect(screen.getByText(NOTE)).toBeTruthy();
   expect(field.getAttribute("aria-expanded")).toBe("true");
 });
 
@@ -74,10 +76,17 @@ it("brings the list into sight when it opens, and the field after it", async () 
   }
 });
 
+it("shows one note at a time: the list's own while it is open", async () => {
+  const { field } = await show();
+  expect([screen.queryByText(NOTE), screen.queryByText(COPY)]).toEqual([expect.anything(), null]);
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect([screen.queryByText(NOTE), screen.queryByText(COPY)]).toEqual([null, expect.anything()]);
+});
+
 it("doesn't claim to know them all when the server offers everybody", async () => {
   await show("everybody");
   expect(names()).toHaveLength(2);
-  expect(screen.queryByText(/^Only people you know/)).toBeNull();
+  expect([screen.queryByText(NOTE), screen.queryByText(COPY)]).toEqual([null, expect.anything()]);
 });
 
 it("chooses with the arrows and Enter, or a press; Enter with nobody chosen takes what is typed", async () => {

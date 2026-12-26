@@ -61,7 +61,7 @@ export function SecurityLogSection() {
             {items.map((it, n) => (
               <li key={`${it.at}-${n}`} className="set-cell">
                 <span className="set-tx">
-                  <span className="set-ink">{actionText(it.action)}</span>
+                  <span className="set-wrap">{actionText(it.action)}</span>
                   <small>
                     {it.actor}
                     {it.target ? ` → ${it.target}` : ""}

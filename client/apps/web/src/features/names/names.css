@@ -7,14 +7,22 @@
   content: "@" / "";
   position: absolute;
   inset: 0 auto 0 0.875rem;
+  /* The space the field leaves for it, against the name: "@" is as wide as this in the prose face, narrower in the mono one. */
+  width: 0.875rem;
   display: grid;
-  place-items: center;
+  place-items: center end;
   color: var(--muted);
   font: 400 0.9375rem/1.375rem var(--ui);
   pointer-events: none;
 }
 .name-at > .field {
   padding-left: 1.75rem;
+}
+.name-full {
+  margin: 0;
+  color: var(--text2);
+  font: 400 0.8125rem/1.1875rem var(--ui);
+  overflow-wrap: anywhere;
 }
 .name-offer {
   display: flex;
@@ -35,6 +43,11 @@
 }
 .auth h1:focus {
   outline: none;
+}
+/* It starts at the same height whatever comes up under the field, so nothing moves away from a finger; higher with large text. */
+.auth:has(.name-form) {
+  align-items: start;
+  padding-top: clamp(1.5rem, calc(30vh - 7rem), 9rem);
 }
 .name-form {
   display: grid;
@@ -71,6 +84,11 @@
 .seen-as p {
   margin: 0;
 }
+/* The name goes to the next line whole, and breaks at a dot only when it is longer than a line. */
+.seen-name {
+  display: inline-block;
+  max-width: 100%;
+}
 .seen-as b {
   color: var(--ink);
 }
@@ -79,6 +97,11 @@
   min-height: 0;
   font-size: inherit;
   line-height: inherit;
+}
+/* The send card has this colour already: a box in it would only move the line aside. */
+.cz-dest > .seen-as {
+  padding: 0;
+  background: none;
 }
 /* Room to press Change with a finger, without a taller line. */
 @media (pointer: coarse) {
@@ -94,6 +117,7 @@
 }
 
 .offers {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -145,6 +169,12 @@
   background: var(--sheet3);
   color: var(--text2);
   font: 700 0.75rem/1 var(--mono);
+}
+/* Large text on a phone: the room is for the name. */
+@container (max-width: 15rem) {
+  .offer-badge {
+    display: none;
+  }
 }
 .offers-note {
   margin: 0;

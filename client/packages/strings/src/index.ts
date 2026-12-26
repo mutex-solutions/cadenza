@@ -340,7 +340,7 @@ export const S = {
       first: "People here can share with you by this name at once. They see it when you share with them.",
       firstSave: "Save name",
     },
-    known: "Only people you know are offered. For anybody else, type the whole @name or an email.",
+    known: "For anybody else, type the whole @name or an email.",
     noName: "No @name. That server is older, or they have not chosen one.",
   },
   announce: {

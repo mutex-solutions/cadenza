@@ -74,6 +74,12 @@ describe("@names", () => {
     const bare = own({ suggested: "reader.4821", suggested_from: "nothing", email: "" });
     expect(startName(bare)).toBe("");
     expect(madeFrom(bare)).toMatch(/^For example your first name\./);
+    expect(madeFrom(bare, "thao")).toMatch(/^For example your first name\./);
+  });
+
+  it("doesn't say the server made a name that was typed", () => {
+    expect(madeFrom(own(), "mai.tran")).toMatch(/^Made from your email\./);
+    expect(madeFrom(own(), "mai")).toBe("You can change it later.");
   });
 
   it("says what somebody was called, and warns of somebody with a name you knew", () => {

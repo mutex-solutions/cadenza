@@ -82,6 +82,19 @@ peopleTest("a @name that is not free is said, with two that are; a press on one 
   expect(await me(page)).toMatchObject({ live: name });
 });
 
+peopleTest("the title and the field stay where they are when something comes up under them", async ({ page, cadenza }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signUp(page, cadenza.people!.sink, "minh.anh@acme.dev");
+  const field = page.getByRole("textbox", { name: "@name" });
+  await expect(field).toBeVisible();
+  const tops = () => page.locator(".auth h1, .name-at").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().top)));
+  const before = await tops();
+  await field.fill("mai");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await tops()).toEqual(before);
+});
+
 peopleTest("a name with letters it can't have is explained, and one without them is offered", async ({ page, cadenza }) => {
   await signUp(page, sink(cadenza), "tran@acme.dev");
   await field(page).fill("Trần Thị Mai");

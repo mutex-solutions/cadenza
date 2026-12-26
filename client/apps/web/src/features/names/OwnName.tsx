@@ -3,6 +3,7 @@ import { useState } from "react";
 import { dayOf, keptName } from "@cadenza/app-state";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
+import { breakAtDots } from "./breakAtDots.tsx";
 import { ChangeName } from "./ChangeName.tsx";
 
 export function OwnName({
@@ -25,10 +26,9 @@ export function OwnName({
       <li className="set-cell set-request">
         <span className="set-tx">
           {S.names.title}
-          {p.handle && <small>{S.names.on(p.handle, server)}</small>}
-          {kept && !p.handle_taken && <small>{S.names.kept(kept)}</small>}
-          {kept && p.handle_taken && <small>{S.names.taken(p.handle_taken, kept)}</small>}
-          {later && <small>{S.names.changeAt(dayOf(later))}</small>}
+          {p.handle && <small>{breakAtDots(S.names.on(p.handle, server))}</small>}
+          {kept && !p.handle_taken && <small>{breakAtDots(S.names.kept(kept))}</small>}
+          {kept && p.handle_taken && <small>{breakAtDots(S.names.taken(p.handle_taken, kept))}</small>}
         </span>
         {!later && (
           <button type="button" className="set-link" aria-label={`${S.names.change} your @name`} onClick={() => setStart(p.handle || kept)}>
@@ -39,7 +39,7 @@ export function OwnName({
       {old.map((o) => (
         <li key={o.handle} className="set-cell set-request">
           <span className="set-tx">
-            @{o.handle}
+            {breakAtDots(`@${o.handle}`)}
             <small>{S.names.keptUntil(dayOf(o.until))}</small>
           </span>
           {!later && (
@@ -49,6 +49,13 @@ export function OwnName({
           )}
         </li>
       ))}
+      {later && (
+        <li className="set-cell">
+          <span className="set-tx">
+            <small>{S.names.changeAt(dayOf(later))}</small>
+          </span>
+        </li>
+      )}
       {start !== undefined && <ChangeName people={p} start={start} onClose={() => setStart(undefined)} onChanged={onChanged} />}
     </>
   );

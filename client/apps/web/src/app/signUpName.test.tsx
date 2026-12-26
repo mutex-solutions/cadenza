@@ -41,7 +41,7 @@ describe("the @name screen after signing up", () => {
   it("shows the kept name once, with the title focused, and Continue takes it", async () => {
     const { posts } = signUp(asked);
     const title = await screenShown();
-    expect(document.activeElement).toBe(title);
+    await waitFor(() => expect(document.activeElement).toBe(title));
     expect(field().value).toBe("mai.tran");
     expect(screen.getByText("Made from your email. You can change it now or later.")).toBeTruthy();
     expect(screen.getByText(/^People here share with you by this name\./)).toBeTruthy();
@@ -49,6 +49,17 @@ describe("the @name screen after signing up", () => {
     press("Continue");
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
     expect(posts()).toEqual([{ handle_seen: true }, { handle: "mai.tran", handle_first: true }]);
+  });
+
+  it("says a name was made from the email only while the field holds that one", async () => {
+    signUp(asked, { "POST /api/v1/people": () => Promise.reject(new TypeError("Failed to fetch")) });
+    await screenShown();
+    fireEvent.change(field(), { target: { value: "mai" } });
+    expect(screen.queryByText(/^Made from your email/)).toBeNull();
+    expect(screen.getByText("You can change it later.")).toBeTruthy();
+    press("Continue");
+    await screen.findByRole("alert");
+    expect(screen.queryByText("You can change it later.")).toBeNull();
   });
 
   it("goes on with Not now, and nothing in the library reminds of it", async () => {

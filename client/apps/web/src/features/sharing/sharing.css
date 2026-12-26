@@ -76,7 +76,12 @@
 .pub-acts {
   display: flex;
   flex-wrap: wrap;
+  max-width: 100%;
   gap: 0.5rem;
+}
+.pub-acts > .btn {
+  flex: 1 1 auto;
+  padding-block: 0.375rem;
 }
 /* The agent's reason: a quote of its own, wrapped anywhere so one long word can't widen the page. */
 .pub-why {

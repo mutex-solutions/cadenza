@@ -18,8 +18,9 @@ export function keptName(p: Pick<SourceHandle, "handle" | "suggested">): string 
   return p.handle ? "" : (p.suggested ?? "");
 }
 
-/** What the server made the name from, under the field of the screen after sign-up. */
-export function madeFrom(p: PeopleSettings): string {
+/** Under the field of the screen after sign-up: what the server made the name from, until another one is typed. */
+export function madeFrom(p: PeopleSettings, typed = startName(p)): string {
+  if (startName(p) && typed !== startName(p)) return "You can change it later.";
   const later = "You can change it now or later.";
   switch (p.suggested_from) {
     case "email":

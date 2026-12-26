@@ -69,7 +69,7 @@ export function UsersSection({ me }: { me: Me }) {
         <TextField
           label="Search"
           type="search"
-          placeholder="Name, @name, email or role"
+          placeholder="Name, @name or email"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"

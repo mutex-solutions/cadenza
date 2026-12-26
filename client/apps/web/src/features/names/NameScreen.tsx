@@ -8,6 +8,7 @@ import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { breakAtDots } from "./breakAtDots.tsx";
 import { NameInput } from "./NameInput.tsx";
 
 export function NameScreen({ people, owner, onDone }: { people: PeopleSettings; owner: boolean; onDone: () => void }) {
@@ -38,10 +39,16 @@ export function NameScreen({ people, owner, onDone }: { people: PeopleSettings; 
     <AuthPage title={S.names.title} heading={title}>
       <p className="auth-lede">{owner ? S.names.introOwner : S.names.intro}</p>
       <form className="name-form" onSubmit={submit} noValidate>
-        <NameInput label={S.names.label} state={s} hint={madeFrom(people)} onType={(t) => choice.type(t)} onPick={(n) => choice.pick(n)} />
+        <NameInput
+          label={S.names.label}
+          state={s}
+          hint={!s.unsaved && madeFrom(people, s.typed)}
+          onType={(t) => choice.type(t)}
+          onPick={(n) => choice.pick(n)}
+        />
         {s.unsaved && (
           <p className="name-unsaved" role="alert">
-            {!s.unsure && <b>{S.names.couldntSave}</b>} {s.unsaved}
+            {!s.unsure && <b>{S.names.couldntSave}</b>} {breakAtDots(s.unsaved)}
           </p>
         )}
         <Button variant="pri" block type="submit" busy={s.busy}>

@@ -57,7 +57,7 @@ export function YourNameScreen(props: { people: PeopleSettings; owner: boolean; 
           </LiveText>
         </View>
       ) : state.error ? null : (
-        <Text style={[styles.small, { color: colors.muted }]}>{madeFrom(people)}</Text>
+        <Text style={[styles.small, { color: colors.muted }]}>{madeFrom(people, state.typed)}</Text>
       )}
       <Button
         testID="name-continue"
