@@ -96,7 +96,8 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 	})
 }
 
-// RevokeSession stops one agent session's key.
+// RevokeSession stops one agent session's key: the owner revokes it, or its
+// program ends and says so.
 func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id string) error {
 	batch := s.pub.Batch()
 	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {

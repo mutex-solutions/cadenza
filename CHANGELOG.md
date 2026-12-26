@@ -9,9 +9,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
 - **Pictures and videos open over the artifact.** Tap one to see it large: go through the set, zoom, swipe, and close it with Back. Download, Share and Comment are right under it. It works on the web, on public links and on the phone, there also in a copy kept for offline.
+- **Answers and comments take files.** Web, Phone: attach them to an answer, a comment or a request for changes: up to 20, of any kind. On the web pick, paste or drop them; on the phone take a photo or video, or choose from your photos or files. Each shows how far it is, and Send waits until all are up.
 - **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
+- **Comment on any part.** Web, Phone: each block, file, web page, picture and heading of a text has a comment button at the end of its title line. It opens the comments on that part and a field for a new one, and says how many there are. A comment on a heading tells the agent which heading it is about, and one you began stays with its part until you send it.
 - **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
-- **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
+- **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud, also when the same happens again. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
 - Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
 - Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
@@ -20,6 +22,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
 - Everybody gets an @name, made from the company account, the email or the profile name. Sharing no longer fails for a missing one. Nobody else sees it before its owner sends, accepts or allows something, or takes it.
 - After a change of an @name or a deleted account, the old @name is kept from others for 90 days. People who know you see "was @…" for that time, and a new holder of the name is marked for a year. An @name can change once in 30 days.
+- Somebody you blocked goes on seeing your old @name when you change it after the block. When an account is deleted, those who sent to its @name read "Deleted account" in their list.
+- Sending to a person on another server: your list takes over their new @name with the next update, and they no longer get a second copy under it.
+- A request to accept something waits while its sender has no @name, instead of coming from nobody.
 - An @name that is taken, kept, reserved or looks like one of those gets one answer, "@mai is not free here", with two free ones. Ten such tries, or ten sends to @names nobody has, and you wait up to an hour. Emails still go.
 - Web: reloading the library keeps your search. It is in the address now.
 - A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.
@@ -29,6 +34,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: pull to refresh without a connection ends after ten seconds and says which source it can't reach. It could say "Checking…" for much longer. If the answer comes later, it still shows.
 - Phone: a canvas that could not open or save because the server was away for a moment tries again by itself while it is open. It could stay empty, or say "Saved on this phone", until you typed or left it.
 - Phone: a second tap on **Skip** no longer undoes the skip.
+- Web, Phone: when an agent took all its questions back, the bar says "No questions left" instead of "All answered".
 - Phone: questions at the top of an artifact show bold, italic and code, and their links open.
 - Phone: "Agents can now make public links" is a card over the library now. It no longer pushes the rows down.
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
@@ -37,14 +43,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: when somebody else signs in on the same browser or phone, nothing the person before wrote or was just sending reaches the new account, even if both happen at the same moment.
 - Web: a late "not signed in" answer meant for the person before no longer signs out the next one.
 - Web: on a server without HTTPS, a browser whose storage is full now warns before you close a canvas that isn't saved yet.
-- Phone: when you move a canvas again as "Only you" and an earlier try already left a version on the source, the app says that it is still there for whoever could read it.
+- Phone: when you move a canvas again with other readers and an earlier try left a version on the source, the app says that it is still there. If it can't tell for sure, it moves the canvas and asks you to look there.
 - Web: words left in a tab you closed while the server was away are sent by another open tab as soon as the connection is back.
 - Phone: a word you take back just after a save whose answer got lost is taken back on the source too.
 - Phone: a canvas moved to another source after a first try leaves no copy on the phone for the first one.
 - Web, Phone: an artifact says its version once, in the tabs. An older version says "version 1 of 3" and when it was made. Under the tabs stands only who made it.
 - Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
 - Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
-- Phone: the text of notes follows the phone's own text size, and on an iPhone so do artifacts.
+- Phone: the text of notes follows the phone's own text size, and on an iPhone so do artifacts, with their headings, tables and code.
 - Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
 - Web, Phone: in a canvas, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
 - Diagrams are drawn in the colours of your theme (Nord, Solarized and the others) on the web and the phone, and their words can be read in every theme. Shared pages use their own light or dark colours. A diagram that sets its own colours keeps them.
@@ -84,6 +90,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: the library of a Local server says when a phone or browser waits for your approval. Before, only Settings → Clients did.
 - Web: under your first questions one line says what **Add to queue** and **Skip** do. On the phone it is in the list of questions.
 - Web: a button shows that it works while it saves.
+- Phone: files you attached stay with your words when you are offline or close the app. They go when you press Send, and signing out deletes them.
+- Web: after a reload, files that were not fully up are named, so that you can add them again.
+- Web, Phone: files can wait in the queue with their answers. On an older server the app says that it can't take them together, instead of losing them.
+- Web: files sent with an answer can be opened from the answer, as from a comment.
+- Phone: photos alone could be sent as an answer, which the server refused. The app now asks for a few words first.
+- Web: the names of several files sent with an answer or a comment have space between them. They ran together.
 - Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
 - Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
 - Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
@@ -121,6 +133,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### Agents and the CLI
 
 - MCP: a client that names no session now works with nothing to set. Each start of `cadenza mcp` is a session of its own, shown under the client's name. `cadenza mcp --help` says how to keep one session over restarts.
+- MCP: when a client that names no session closes, its session ends on the server too. The app then lets you choose another agent, instead of sending your answer to a program that is gone.
+- API: `DELETE /api/v1/session` ends the calling agent session.
 - CLI: `cadenza templates web-page --start page.html` writes the start page to a file, so an agent need not type it again. It never writes over a file.
 - Files sent together with several answers now reach the agent. The server dropped them before.
 - Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
@@ -159,7 +173,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
 - Server: `cadenza-server backup` reads the finished archive back before it says it succeeded. If a restore could not read it, the command fails and leaves no file. A backup takes a little longer for it.
 - Server: backups of large servers can be restored, also ones made by older versions. A restore used to stop at about 320,000 stored files or 1 TiB; now only free disk space limits it.
-- Server: `cadenza-server restore --force` checks the stored files that are already there and replaces damaged ones with the backup's; it used to keep them. Damaged files that aren't in the backup are moved to `blobs/damaged-before-restore` and named, so the server can be backed up again.
+- Server: `cadenza-server restore --force` checks the stored files that are already there and replaces damaged ones with the backup's; it used to keep them. Damaged files that aren't in the backup are moved to `blobs/damaged-before-restore` and named, so the server can be backed up again. The output names the file in which the replaced database was kept (`replaced_database_kept_as`).
 - Server: with Postgres, `backup` is refused when Cadenza's schema has tables that aren't Cadenza's, and names them. Such a backup could never be restored. Keep your own tables in another schema.
 - Server: a restore refuses a backup that is cut off in its last bytes or counts its files wrong, and a file storage with linked folders inside. No server can start before the restored files are in place.
 - Server: stopping `backup` with Ctrl-C leaves no half-written file, and the same name works again.

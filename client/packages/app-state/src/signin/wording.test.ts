@@ -31,6 +31,8 @@ describe("security log wording", () => {
     [entry("device_ended", { detail: "everywhere else" }), "Signed out everywhere else"],
     [entry("passkey_added", { detail: "Laptop" }), "Passkey added: Laptop"],
     [entry("settings_changed"), "Sign-in settings changed"],
+    [entry("handle_removed", { detail: "@bad.word" }), "An admin took @bad.word away"],
+    [entry("handle_removed"), "An admin took your @name away"],
     [entry("something_new"), "something_new"],
   ])("%j reads %s", (e, want) => {
     expect(securityEntryText(e, "Acme SSO")).toBe(want);

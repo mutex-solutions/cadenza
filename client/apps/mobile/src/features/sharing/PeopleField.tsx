@@ -28,7 +28,7 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
   };
   return (
     <View>
-      <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.muted }]}>
+      <View testID="people" style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.muted }]}>
         {boxes.map((b) => {
           const why = b.wrong ?? b.failed;
           return (

@@ -10,6 +10,7 @@ import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { SecurityLog } from "./SecurityLog.tsx";
 import { SigninSettings } from "./SigninSettings.tsx";
 import { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
+import { speaks } from "../../app/test/spoken.ts";
 import { stubPasskeys } from "./webauthn.fake.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -376,6 +377,8 @@ describe("passkeys", () => {
     expect(line.textContent).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(line.textContent).toBe("Copied"));
+    const again = async () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Copied" })));
+    expect(await speaks(line, again)).toBe(true);
   });
 
   it("closes the company SSO dialog with Escape", async () => {

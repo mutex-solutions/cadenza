@@ -2,9 +2,9 @@ import { useState, type FormEvent } from "react";
 import { S } from "@cadenza/strings";
 import type { Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
+import { Command } from "../../app/Command.tsx";
 import { useServices } from "../../app/services.tsx";
 import { LegalLinks } from "../hosted/LegalLinks.tsx";
-import { PasswordNote } from "./PasswordNote.tsx";
 import { TermsCheck } from "./TermsCheck.tsx";
 
 type Legal = Output<"version">["legal"];
@@ -13,12 +13,14 @@ interface LoginProps {
   setup: boolean;
   /** Whether the server asks this browser for its setup token: it says so itself, since a server in a container sees no browser as its own computer's. */
   tokenNeeded?: boolean;
+  /** A Local server: its password works only on its own computer, which is said with the form, before anybody relies on it. */
+  local?: boolean;
   legal?: Legal;
   onDone: () => void;
 }
 
 /** First run with the setup token (set the owner password), or sign in. */
-export function Login({ setup, tokenNeeded = false, legal, onDone }: LoginProps) {
+export function Login({ setup, tokenNeeded = false, local = false, legal, onDone }: LoginProps) {
   const { client } = useServices();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -59,7 +61,14 @@ export function Login({ setup, tokenNeeded = false, legal, onDone }: LoginProps)
           ? "This is a new Cadenza server. Choose the owner's password. Only you can see what your agents show."
           : "Enter your Cadenza password."}
       </p>
-      {setup && <PasswordNote elsewhere={tokenNeeded} />}
+      {setup && local && (
+        <p className="msg">
+          {tokenNeeded
+            ? "The password signs you in only on the server's own computer, and with Docker usually nowhere. Stay signed in here. "
+            : "The password signs you in only on this computer. "}
+          Other browsers and phones join with a code, which you approve here under Settings → Clients.
+        </p>
+      )}
       <form className="form" onSubmit={submit} noValidate>
         <TextField
           id="pw"
@@ -93,9 +102,14 @@ export function Login({ setup, tokenNeeded = false, legal, onDone }: LoginProps)
             value={token}
             onChange={(e) => setToken(e.target.value)}
             hint={
-              tokenNeeded
-                ? "Needed here. It starts cz_setup_ and is in the server's log. With Docker: docker compose logs cadenza, in the folder with the stack. Without: cadenza-server address, on the server."
-                : "Not needed here: this page is open on the server's own computer."
+              tokenNeeded ? (
+                <>
+                  Needed here. It starts cz_setup_ and is in the server&apos;s log. With Docker:{" "}
+                  <Command>docker compose logs cadenza</Command>. Without Docker: <Command>cadenza-server address</Command>.
+                </>
+              ) : (
+                "Not needed here: this page is open on the server's own computer."
+              )
             }
           />
         )}

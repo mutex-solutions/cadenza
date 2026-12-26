@@ -445,5 +445,5 @@ func discardAPublishedDraft(t *testing.T, s Store) {
 	d, err := libraryOver(s.Library()).SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "v1"})
 	must(t, err)
 	store := &meanwhile{Store: s.Library(), on: "draft", change: func(r library.Repo) error { return r.DeleteDraft(ctx, owner, d.ID) }}
-	wantNotFound(t, libraryOver(store).DiscardDraft(ctx, owner, d.ID, 0))
+	wantNotFound(t, discarded(libraryOver(store).DiscardDraft(ctx, owner, d.ID, 0)))
 }

@@ -108,7 +108,7 @@ var drawers = map[string]drawer{
 		writeSource(b, "", decode[struct{ Mermaid string }](raw).Mermaid)
 	},
 	"links":   linksHTML,
-	"choices": func(b *strings.Builder, raw json.RawMessage, _ string) { choicesHTML(b, raw) },
+	"choices": func(b *strings.Builder, raw json.RawMessage, _ string) { choicesHTML(b, raw, "h3") },
 }
 
 func blockHTML(b *strings.Builder, block string, raw json.RawMessage, base string) {
@@ -236,7 +236,8 @@ func linksHTML(b *strings.Builder, raw json.RawMessage, _ string) {
 	b.WriteString("</ul>")
 }
 
-func choicesHTML(b *strings.Builder, raw json.RawMessage) {
+// choicesHTML draws the choices, each named by a heading of the given level.
+func choicesHTML(b *strings.Builder, raw json.RawMessage, heading string) {
 	var items []struct {
 		Title string        `json:"title"`
 		Text  markdownValue `json:"text"`
@@ -245,7 +246,7 @@ func choicesHTML(b *strings.Builder, raw json.RawMessage) {
 	}
 	_ = json.Unmarshal(raw, &items)
 	for _, it := range items {
-		fmt.Fprintf(b, `<div class="choice"><h3>%s</h3>`, esc(it.Title))
+		fmt.Fprintf(b, `<div class="choice"><%[1]s>%[2]s</%[1]s>`, heading, esc(it.Title))
 		writeMarkdown(b, it.Text)
 		for _, pc := range []struct {
 			name  string

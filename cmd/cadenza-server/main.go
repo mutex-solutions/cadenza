@@ -399,7 +399,7 @@ func runRestore(cfg app.Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	answer := map[string]any{"restored": file, "made_by": m.CadenzaVersion, "created_at": m.CreatedAt, "engine": m.Engine,
+	answer := map[string]any{"restored": file, "replaced_database_kept_as": m.KeptAside, "made_by": m.CadenzaVersion, "created_at": m.CreatedAt, "engine": m.Engine,
 		"files": m.Files, "note": storageNote(m.Storage), "before_you_start_the_server": "links and accounts closed after this backup are open again; " +
 			"cadenza-server open-links closes them: " + goBackDoc}
 	if len(m.MovedAside) > 0 {
@@ -420,8 +420,10 @@ func storageNote(storage string) string {
 }
 
 func report(v map[string]any) error {
-	if v["note"] == "" {
-		delete(v, "note")
+	for _, k := range []string{"note", "replaced_database_kept_as"} {
+		if v[k] == "" {
+			delete(v, k)
+		}
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)

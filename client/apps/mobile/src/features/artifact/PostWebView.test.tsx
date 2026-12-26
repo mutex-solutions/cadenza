@@ -108,11 +108,14 @@ describe("PostWebView", () => {
     const large = await render(<PostWebView {...setup()} />);
     await frames();
     expect(webPage()).toContain("font:34px/54px");
+    expect(webPage()).toContain("--cz-u:2px;");
+    expect(webPage()).toContain("h3{font:600 30px/48px");
     await large.unmount();
     const os = jest.replaceProperty(Platform, "OS", "android");
     await render(<PostWebView {...setup()} />);
     await frames();
     expect(webPage()).toContain("font:17px/27px");
+    expect(webPage()).toContain("--cz-u:1px;");
     os.restore();
     size.mockRestore();
   });
@@ -168,7 +171,7 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
   });
   it("shows a comment just written on an open picture, without drawing the post again", async () => {
-    const p = { ...setup(), comments: true };
+    const p = { ...setup(), comments: { postId: "p1", write: true, hint: false, counts: {} } };
     const { rerender } = await render(<PostWebView {...p} />);
     await frames();
     await send({ type: "ready" });

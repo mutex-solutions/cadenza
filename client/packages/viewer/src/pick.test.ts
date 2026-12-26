@@ -160,6 +160,54 @@ describe("pickSpot", () => {
     expect(await p).toBeNull();
   });
 
+  it("keeps Escape from the page around it, which would leave the artifact", async () => {
+    const v = post([bugFix()]);
+    const heard = vi.fn();
+    document.addEventListener("keydown", heard);
+    const escape = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    const p = v.pickSpot();
+    expect(escape()).toBe(false);
+    expect(await p).toBeNull();
+    expect(heard).not.toHaveBeenCalled();
+    escape();
+    expect(heard).toHaveBeenCalledOnce();
+    document.removeEventListener("keydown", heard);
+  });
+
+  it("lets the click of the picking tap close nothing that opened under the finger, and every later one through", async () => {
+    const v = post([bugFix()]);
+    const over = document.body.appendChild(document.createElement("button"));
+    const closed = vi.fn();
+    over.addEventListener("click", closed);
+    const target = el.querySelector('.cz-slot[data-slot="cause"] p')!;
+    const p = v.pickSpot();
+    for (const type of ["pointerdown", "pointerup"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    expect(await p).toMatchObject({ block: "cause" });
+    const tap = () => over.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    tap();
+    expect(closed).not.toHaveBeenCalled();
+    tap();
+    expect(closed).toHaveBeenCalledOnce();
+    // A drag may end without a click: the next press is a new one.
+    void v.pickSpot();
+    for (const type of ["pointerdown", "pointerup"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    press(over);
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
+  it("never drops the press of a screen reader or a key on what opened, when the pick ended without a click", async () => {
+    const v = post([bugFix()]);
+    const over = document.body.appendChild(document.createElement("button"));
+    const pressed = vi.fn();
+    over.addEventListener("click", pressed);
+    const target = el.querySelector('.cz-slot[data-slot="cause"] p')!;
+    const p = v.pickSpot();
+    for (const type of ["pointerdown", "pointerup"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    expect(await p).toMatchObject({ block: "cause" });
+    over.click(); // detail 0, as theirs
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
   it("a new pick cancels the previous one", async () => {
     const v = post([bugFix()]);
     const first = v.pickSpot();

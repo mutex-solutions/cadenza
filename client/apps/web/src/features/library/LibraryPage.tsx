@@ -8,6 +8,7 @@ import { useServices } from "../../app/services.tsx";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { LibraryList } from "./LibraryList.tsx";
+import { NeedsYouNews } from "./NeedsYouNews.tsx";
 import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
 import { GroupByMenu, NewPill, RecentList } from "./lazy.tsx";
 import { ResultLine } from "./ResultLine.tsx";
@@ -82,7 +83,16 @@ export default function LibraryPage() {
             {waiting && <p className="muted lib-msg lib-wait">{S.app.loading}</p>}
             <LazyWelcome empty={state.ready && !state.error && (state.counts?.total ?? state.items.length) === 0} />
             <SourceList />
-            <SourceBands compact={false} homeState={state} home={(shut) => <LibraryList state={state} compact={false} shut={shut} />} />
+            <SourceBands
+              compact={false}
+              homeState={state}
+              home={(shut) => (
+                <>
+                  <LibraryList state={state} compact={false} shut={shut} />
+                  <NeedsYouNews state={state} />
+                </>
+              )}
+            />
           </>
         )}
       </main>

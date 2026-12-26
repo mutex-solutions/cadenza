@@ -49,7 +49,9 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		"DELETE FROM attachments WHERE post_id IN (SELECT id FROM posts WHERE owner_id = " + p + ")",
 		"DELETE FROM session_cursors WHERE session_id IN (SELECT id FROM agent_sessions WHERE owner_id = " + p + ")",
 		"DELETE FROM copy_recipients WHERE copy_id IN (SELECT id FROM copies WHERE owner_id = " + p + ")",
-		"UPDATE sent_copies SET recipient_id = '' WHERE recipient_id = " + p,
+		// Who sent it something by handle keeps the copy, not the handle; an
+		// address is what they typed themselves.
+		"UPDATE sent_copies SET recipient_id = '', to_person = CASE WHEN to_person LIKE '@%' OR to_person NOT LIKE '%@%' THEN '' ELSE to_person END WHERE recipient_id = " + p,
 		// Invites it sent stop working; reports it was handling go back to the other admins.
 		"DELETE FROM invites WHERE invited_by = " + p,
 		"UPDATE account_reports SET handled_by = '' WHERE handled_by = " + p + " AND closed_at IS NULL",
@@ -57,9 +59,6 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return nil, kernel.Internal(err, "delete account rows")
 		}
-	}
-	if err := holdHandles(ctx, tx, d, del); err != nil {
-		return nil, err
 	}
 	files, err := deleteOwnerRows(ctx, tx, d, p, id)
 	if err != nil {
@@ -75,6 +74,9 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	if err := markForDeletion(ctx, tx, d, files); err != nil {
 		return nil, err
 	}
+	if err := deleteHandles(ctx, tx, d, del); err != nil {
+		return nil, err
+	}
 	if err := finishDeletion(ctx, tx, d, del); err != nil {
 		return nil, err
 	}
@@ -86,6 +88,9 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 func deleteOwnerRows(ctx context.Context, tx *sql.Tx, d Dialect, p, id string) ([]string, error) {
 	var files []string
 	for _, table := range ownerTables() {
+		if slices.Contains(handleTables, table) {
+			continue // deleteHandles
+		}
 		if table == "files" {
 			var err error
 			if files, err = deleteFiles(ctx, tx, p, id); err != nil {

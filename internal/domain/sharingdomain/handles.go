@@ -149,6 +149,15 @@ func BeforeDigits(h string) string {
 	return strings.TrimRight(h[:min(len(h), suggestedMax)], ".-_")
 }
 
+// WithoutDigits is h without a dot and digits at its end.
+func WithoutDigits(h string) string {
+	at := strings.LastIndexByte(h, '.')
+	if at < 1 || strings.Trim(h[at+1:], "0123456789") != "" {
+		return h
+	}
+	return h[:at]
+}
+
 func isLetter(r rune) bool { return r >= 'a' && r <= 'z' }
 func isDigit(r rune) bool  { return r >= '0' && r <= '9' }
 
@@ -162,15 +171,23 @@ var ourWords = []string{"admin", "administrator", "owner", "root", "system", "st
 var ourStarts = []string{"cadenza", "mutex"}
 
 // Reserved are the handles nobody can choose on a server.
-type Reserved map[string]bool
+type Reserved struct {
+	like map[string]bool // by their look-alike form
+	ali  bool            // the operator reserved commonName
+}
+
+// commonName is a given name that only looks like "all".
+const commonName = "ali"
 
 // NewReserved is our words with the operator's.
 func NewReserved(words []string) Reserved {
-	r := Reserved{}
+	r := Reserved{like: map[string]bool{}}
 	for _, w := range slices.Concat(ourWords, words) {
-		if k := Skeleton(strings.TrimPrefix(strings.TrimSpace(w), "@")); k != "" {
-			r[k] = true
+		w = strings.TrimPrefix(strings.TrimSpace(w), "@")
+		if k := Skeleton(w); k != "" {
+			r.like[k] = true
 		}
+		r.ali = r.ali || strings.EqualFold(w, commonName)
 	}
 	return r
 }
@@ -183,5 +200,5 @@ func (r Reserved) Has(handle string) bool {
 			return true
 		}
 	}
-	return r[k] && handle != "ali" // a common given name, which only looks like "all"
+	return r.like[k] && (handle != commonName || r.ali)
 }

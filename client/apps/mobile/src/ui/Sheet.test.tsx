@@ -54,6 +54,19 @@ describe("Sheet", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("darkens what is above it, unless its words are about something there", async () => {
+    const color = () => StyleSheet.flatten(screen.getByTestId("sheet-scrim", { includeHiddenElements: true }).props.style).backgroundColor;
+    const sheet = (clear: boolean) => (
+      <Sheet visible clear={clear} title="Comment" onClose={() => undefined}>
+        <Text>Body</Text>
+      </Sheet>
+    );
+    await render(sheet(false), { wrapper: SafeArea });
+    expect(color()).not.toBe("transparent");
+    await screen.rerender(sheet(true));
+    expect(color()).toBe("transparent");
+  });
+
   it("takes the second tap of a double tap for nothing: it neither closes the sheet nor presses a button in it", async () => {
     const onClose = jest.fn();
     const onSend = jest.fn();

@@ -103,6 +103,9 @@ describe("hostStyles", () => {
     expect(css).toContain("--cz-muted-on-fill:#B3B3BC");
     expect(css).toContain("#posts .cz-q{--cz-muted:var(--cz-muted-on-fill);");
   });
+  it("draws an edge you can see around the box for your own words", () => {
+    expect(hostStyles(c, "dark")).toMatch(/#posts \.cz-q-words\{[^}]*border:1px solid var\(--cz-muted\)/);
+  });
   it("leaves picking instructions and Cancel to the native reader", () => {
     expect(hostStyles(c, "dark")).toContain("#posts .cz-pickbar{display:none}");
   });
@@ -124,6 +127,8 @@ describe("hostStyles", () => {
     expect(css).toContain('font:19.1px/30.4px "IBM Plex Sans",system-ui');
     expect(css).toContain('--cz-mono:"IBM Plex Mono",ui-monospace');
     expect(css).toContain(".cz-md{font-size:19.1px;line-height:30.4px}");
+    // What the viewer draws, too: tables, code, numbers.
+    expect(css).toContain("--cz-u:1.1px;");
     // The headings of a template's parts too, like the screen around them, and they grow with the text.
     expect(css).toContain('h3{font:600 16.9px/27px "IBM Plex Mono",ui-monospace');
     expect(hostStyles(c, "dark", { scale: 0.875, sans: 'x";}body{', mono: "" })).toContain('font:14.9px/23.6px "xbody",system-ui');

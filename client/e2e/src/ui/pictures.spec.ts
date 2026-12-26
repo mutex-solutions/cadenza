@@ -21,6 +21,10 @@ async function expectFits(page: Page) {
   const at = (await picture.boundingBox())!;
   expect(at.height).toBeLessThanOrEqual(room.height + 1);
   expect(at.x + at.width / 2).toBeCloseTo(all.x + all.width / 2, 0);
+  // The zoom buttons stand above the picture, not on it.
+  const zoom = await over.locator(".cz-over-zoom").boundingBox();
+  if (zoom) expect(zoom.y + zoom.height).toBeLessThanOrEqual(room.y);
+  await expect(over).toHaveCSS("outline-style", "none");
   expect((await over.locator(".cz-over-acts").boundingBox())!.width).toBeGreaterThan(all.width - 3);
   for (const name of ["Close", "Download picture"]) await expect(over.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
   for (const sign of await over.locator(".cz-over-acts > button:visible").all()) {
@@ -37,6 +41,13 @@ async function look(page: Page, name: string) {
 }
 
 const size = (page: Page, locator: Locator) => expect.poll(async () => Math.round((await locator.boundingBox())!.width));
+
+/** Whether the middle of one lies under the other. */
+async function covers(over: Locator, under: Locator): Promise<boolean> {
+  const [a, b] = [(await over.boundingBox())!, (await under.boundingBox())!];
+  const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  return x > a.x && x < a.x + a.width && y > a.y && y < a.y + a.height;
+}
 
 /** The public page of the artifact with two photos; the first test that needs it publishes it. */
 async function publicPage({ url, token, ids }: World): Promise<string> {
@@ -87,11 +98,12 @@ for (const width of [1280, 390])
           await expect(viewer(page).getByText("Download picture").first()).toBeVisible();
           await look(page, `${width}-${colorScheme}-picture-hint`);
         }
-        await viewer(page).getByRole("button", { name: "More" }).click();
-        await expect(viewer(page).getByRole("menuitem", { name: "Copy picture" })).toBeInViewport({ ratio: 1 });
-        await look(page, `${width}-${colorScheme}-picture-menu`);
-        await page.keyboard.press("Escape");
+        await expect(viewer(page).getByRole("button", { name: "Copy picture" })).toBeInViewport({ ratio: 1 });
+        await expect(viewer(page).getByRole("button", { name: "More" })).toHaveCount(0);
+        const still = await viewer(page).locator(".cz-over-plate").boundingBox();
         await viewer(page).getByRole("button", { name: "Comment", exact: true }).click();
+        // The line that asks for the spot moves nothing.
+        expect(await viewer(page).locator(".cz-over-plate").boundingBox()).toEqual(still);
         await look(page, `${width}-${colorScheme}-picture-spot`);
         await viewer(page).getByRole("button", { name: "Whole picture" }).click();
         const words = page.getByRole("dialog", { name: "Comment", exact: true });
@@ -139,6 +151,29 @@ for (const width of [1280, 390])
         await expect(viewer(page)).toBeVisible();
         await expect(viewer(page).locator(".cz-pin.cz-new")).toBeVisible();
         await look(page, `${width}-${colorScheme}-picture-pin`);
+        expect(await covers(words, viewer(page).locator(".cz-pin.cz-new"))).toBe(false);
+        await page.keyboard.press("Escape");
+        await expect(words).toHaveCount(0);
+        // A spot low on the picture has its words above it. A corner keeps its pin whole.
+        const all = (await picture.boundingBox())!;
+        await viewer(page).getByRole("button", { name: "Comment", exact: true }).click();
+        await press(all.x + all.width - 1, all.y + all.height - 1);
+        await words.getByRole("textbox").waitFor();
+        const pin = viewer(page).locator(".cz-pin.cz-new");
+        await expect(pin).toBeInViewport({ ratio: 1 });
+        expect(await covers(words, pin)).toBe(false);
+        // The message that it was sent leaves the button for the next one free.
+        await words.getByRole("textbox").fill("In the corner");
+        await words.getByRole("button", { name: "Add comment" }).click();
+        await expect(page.getByText("Comment added")).toBeVisible();
+        await viewer(page).getByRole("button", { name: "Comment", exact: true }).click({ timeout: 2_000 });
+        await viewer(page).getByRole("button", { name: "Cancel" }).click();
+        // Taken back: the other tests have the same picture.
+        await page.getByRole("button", { name: "Undo" }).click();
+        await expect(viewer(page).locator(".cz-pin")).toHaveCount(0);
+        await viewer(page).getByRole("button", { name: "Comment", exact: true }).click();
+        await press(x, y);
+        await words.getByRole("textbox").waitFor();
         // Back leaves the words, then the picture.
         await page.goBack();
         await expect(words).toHaveCount(0);

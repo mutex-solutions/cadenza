@@ -166,6 +166,9 @@ describe("the bar", () => {
   it("stays while something waits, and doesn't count what the agent took back", () => {
     expect(barOf(asked([q("b"), q("w", { status: "withdrawn" })], s), "b")).toMatchObject({ show: true, position: "1 of 1", left: "" });
     expect(barOf([], undefined, 1).show).toBe(true);
+    const back = { status: "withdrawn" as const };
+    expect(barOf(asked([q("v", back), q("w", back)]), "w")).toMatchObject({ show: false, left: "No questions left" });
+    expect(barOf(asked([q("v", back), q("a", { status: "answered" })]), "a").left).toBe("All answered");
   });
 
   it("leads on from a question that was taken back while you were at it", () => {

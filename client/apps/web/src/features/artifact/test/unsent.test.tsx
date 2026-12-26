@@ -2,10 +2,12 @@
 // it on, is never sent elsewhere, and is still there when it can't be sent.
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { keepComment } from "@cadenza/app-state";
 import type { ReplyView, ThreadView } from "@cadenza/app-transport/api";
-import { press } from "../../../app/test/helpers.tsx";
+import { makeServices, press, renderWith } from "../../../app/test/helpers.tsx";
 import { words } from "../../../app/unsentStore.ts";
 import { forgetWords, HOME } from "../../../app/unsentWords.ts";
+import { useAnswers, type Answers } from "../cards/answers.ts";
 import { key, openArtifact, question, threadView } from "./setup.tsx";
 
 const p1 = threadView("t1").posts[0]!;
@@ -510,6 +512,41 @@ describe("another tab with the same question", () => {
     localStorage.setItem("cadenza.unsent-mark/", "signed out in the other tab");
     await sends("Ana's words, older");
     expect(kept("q_1")).toBeNull();
+  });
+});
+
+describe("another tab with a list on the same version", () => {
+  const list = (key: string) => (JSON.parse(kept(key) ?? "{}") as { list?: string }).list ?? "";
+  /** What the other tab keeps under the same key, on top of what is there. */
+  const adds = (k: string, comment: object) => {
+    const before = JSON.parse(list(k) || "[]") as object[];
+    localStorage.setItem(`cadenza.unsent/${HOME}/answer/${k}`, JSON.stringify({ list: JSON.stringify([...before, comment]) }));
+  };
+
+  it("keeps the comment it began on another part while this one is written on", async () => {
+    const heading = "On “Two”";
+    const view = threadView("t1");
+    open({ ...view, posts: [{ ...view.posts[0]!, attachments: [], summary_html: "<h2>One</h2><h2>Two</h2>" }] });
+    fireEvent.click(await screen.findByRole("button", { name: "Comment on One" }));
+    const box = within(await screen.findByRole("dialog")).getByRole("textbox");
+    type(box, "first");
+    adds("p_1.spots", { id: "-1:text:Two", text: heading });
+    type(box, "first, longer");
+    expect(list("p_1.spots")).toContain(heading);
+    expect(list("p_1.spots")).toContain("first, longer");
+  });
+
+  it("keeps the comment it put in the queue when this one queues more", () => {
+    let store: Answers | undefined;
+    function Queue() {
+      store = useAnswers();
+      return null;
+    }
+    renderWith(<Queue />, makeServices({}).services);
+    act(() => keepComment(store!, "p_1", { text: "mine" }));
+    adds("p_1.comments", { id: "other", text: "from the other tab" });
+    act(() => keepComment(store!, "p_1", { text: "mine too" }));
+    expect((JSON.parse(list("p_1.comments")) as { text: string }[]).map((c) => c.text)).toEqual(["mine", "from the other tab", "mine too"]);
   });
 });
 

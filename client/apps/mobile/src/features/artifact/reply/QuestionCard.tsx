@@ -1,4 +1,4 @@
-/** An open question from the agent: pick a choice, write an answer, add photos, or dismiss it. */
+/** An open question from the agent: pick a choice, write an answer, attach files, or dismiss it. */
 import { Pressable, View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { askedText, questionWords, recipient, wordsKey } from "@cadenza/app-state";
@@ -8,20 +8,23 @@ import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Field } from "../../../ui/Field";
 import { Message } from "../../../ui/Message";
+import { AttachRow } from "../attach/AttachRow";
 import { RecipientLine, useRecipient } from "../Recipient";
-import { PhotoRow } from "./PhotoRow";
 import { replyStyles as styles } from "./replyStyles";
-import { usePhotoReply } from "./usePhotoReply";
+import { useReply } from "./useReply";
 
 export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: () => void }) {
   const { q, colors } = props;
-  const { words, keep, write, hint, text, setText, busy, error, ph, run, quietly } = usePhotoReply(
+  const { words, keep, write, hint, text, setText, busy, error, attached, run, quietly } = useReply(
     props.onSent,
     wordsKey.answer(q.id),
     "note",
   );
   const to = useRecipient((access) => recipient(q.asked_by, access));
   const choice = words.choice ?? undefined;
+
+  // The server takes no answer of files alone.
+  const enough = !!choice || !!text.trim();
 
   const send = () =>
     run(async (client, files, trimmed) => {
@@ -73,9 +76,9 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
         onChangeText={setText}
         style={styles.input}
       />
-      <PhotoRow count={ph.photos.length} onAdd={ph.add} colors={colors} />
+      <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} />
       <RecipientLine {...to.line} />
-      {ph.error || error ? <Message kind="error">{ph.error || error}</Message> : null}
+      {error ? <Message kind="error">{error}</Message> : null}
       {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
       <View style={styles.row}>
         <Button
@@ -83,7 +86,7 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
           kind="primary"
           onPress={() => void send()}
           busy={busy}
-          disabled={(!choice && !text.trim() && !ph.photos.length) || to.blocked}
+          disabled={!enough || attached.goingUp || to.blocked}
         />
         <Button title="Dismiss" onPress={() => void dismiss()} disabled={busy} />
       </View>

@@ -207,8 +207,11 @@ type PeopleRepo interface {
 	ProfileByHandle(ctx context.Context, handle string) (sharingdomain.Profile, error)
 
 	// LockHandles lets one transaction at a time change who has which handle.
-	// Take it after LockOwner and HoldArtifact.
+	// Take it after everything else a transaction changes: deleting an account
+	// does too, so the two can't wait for each other.
 	LockHandles(ctx context.Context) error
+	// HasAccount reports whether owner's account is still there.
+	HasAccount(ctx context.Context, owner kernel.OwnerID) (bool, error)
 	// HandleInUse reports whether another account than except has handle,
 	// live or kept, or one that looks like it.
 	HandleInUse(ctx context.Context, handle string, except kernel.OwnerID) (bool, error)
@@ -227,6 +230,9 @@ type PeopleRepo interface {
 	// KnownOldHandles are the handles those people changed for another, the
 	// last first.
 	KnownOldHandles(ctx context.Context, viewer kernel.OwnerID) ([]sharingdomain.OldHandle, error)
+	// MovedAway are the people who blocked viewer and got another handle
+	// since, each with the one viewer knew, "" when that is forgotten.
+	MovedAway(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]string, error)
 	// LiveHandles are everyone with a live handle.
 	LiveHandles(ctx context.Context) ([]sharingdomain.Profile, error)
 

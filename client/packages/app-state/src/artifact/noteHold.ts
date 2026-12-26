@@ -12,7 +12,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
-import { isThere, keptFrom } from "./keptFrom.ts";
+import { canvasLeft, discardDraft, dropDraft, type Left } from "./discardDraft.ts";
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { isUnkept, madeBy, readNote, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
@@ -281,25 +281,24 @@ export class NoteHold {
     return true;
   }
 
-  /**
-   * Deletes a note that has no version yet. False, and nothing is deleted, once it has one: that is the artifact's Delete.
-   * onlyOwn: only while the server has a text this hold sent, and false too while a version of it is there, also one kept just before it went.
-   */
-  async deleteNew(onlyOwn = false): Promise<boolean> {
-    const there = this.canvas ? undefined : await this.findUnanswered();
-    if (this.canvas) return onlyOwn && !(await isThere(this.client, this.canvas));
-    if (onlyOwn && there && !this.isOwn(there)) return false;
-    if (this.id)
-      try {
-        await this.client.call("draft-discard", { params: { id: this.id }, query: { revision: this.revision } });
-      } catch (e) {
-        if (onlyOwn && hasKind(e, "conflict")) return false;
-        if (!isGone(e)) throw e;
-      }
-    const kept = onlyOwn ? await keptFrom(this.client, this.id ?? this.newId) : undefined;
-    this.startAnew(!kept);
-    this.canvas = kept;
-    return !kept;
+  /** Deletes a note that has no version yet. False, and nothing is deleted, once it has one: that is the artifact's Delete. */
+  async deleteNew(): Promise<boolean> {
+    if (!this.canvas) await this.findUnanswered();
+    if (this.canvas) return false;
+    if (this.id) await dropDraft(this.client, this.id, this.revision);
+    this.startAnew(true);
+    return true;
+  }
+
+  /** Deletes what this hold sent, and says what is left on the server. A text somebody else wrote there stays. */
+  async takeBack(): Promise<Left> {
+    if (this.canvas) return (await canvasLeft(this.readNow())).left;
+    const there = await this.findUnanswered();
+    if (there && (there.artifact_id || !this.isOwn(there))) return "something";
+    if (!this.id) return "unknown";
+    const { left, canvas } = await discardDraft(this.client, this.id, this.revision);
+    this.canvas = canvas;
+    return left;
   }
 
   /** What to store before text is sent, for a later hold to know it as its own, beside those of earlier tries. */

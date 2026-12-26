@@ -3,7 +3,10 @@ import { renderHook, waitFor } from "@testing-library/react-native";
 import type { SecureStoreLike } from "../lib/session";
 import { unsavedCanvasKey, unsentKey } from "../lib/storeKeys";
 import { unsent } from "../lib/unsent";
+import { heldFiles } from "../native/heldFiles";
 import { useKeptWords } from "./useKeptWords";
+
+jest.mock("../native/heldFiles", () => ({ heldFiles: { sweep: jest.fn() } }));
 
 const HOME = { id: "home", name: "Home", url: "https://home.example", addedAt: 0 };
 const WORK = { id: "work", name: "Work", url: "https://work.example", addedAt: 1 };
@@ -40,4 +43,20 @@ it("waits for the words an earlier list began to load", async () => {
   give(JSON.stringify([["q1", { note: "Monday" }]]));
   await waitFor(() => expect(result.current).toBe(true));
   expect(unsent.read("work", "q1")).toEqual({ note: "Monday" });
+});
+
+it("clears files attached to words that are gone, and keeps those of words that are there or can't be read", async () => {
+  const sweep = jest.mocked(heldFiles.sweep);
+  sweep.mockClear();
+  const words = JSON.stringify([["q1", { files: '[{"id":"f1","name":"a.png","size":1,"type":"image/png"}]' }]]);
+  const get = async (k: string) => {
+    if (k === unsentKey("work")) throw new Error("locked");
+    return k === unsentKey("home") ? words : null;
+  };
+  const store = { getItemAsync: get, setItemAsync: async () => undefined, deleteItemAsync: async () => undefined } as SecureStoreLike;
+  const { result } = await renderHook(() => useKeptWords(store, [HOME, WORK]));
+  await waitFor(() => expect(result.current).toBe(true));
+  expect(sweep.mock.calls.map(([id]) => id)).toEqual(["home"]);
+  const named = sweep.mock.calls[0]![1];
+  expect([named("f1"), named("f2")]).toEqual([true, false]);
 });

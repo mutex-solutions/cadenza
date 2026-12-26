@@ -260,8 +260,8 @@ export const SCHEMES: readonly Scheme[] = [
       colors: {
         bg: "#00212B",
         sheet: "#002B36",
-        ink: "#AAB6B6",
-        text2: "#93A2A4",
+        ink: "#AEBABA",
+        text2: "#95A4A6",
         muted: "#8DA0A4",
         pencil: "#268BD2",
         pencilText: "#50A6E4",

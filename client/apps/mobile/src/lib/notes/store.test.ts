@@ -158,7 +158,7 @@ describe("a new note's name", () => {
   });
 });
 
-it("a note written under another sign-in is never shown, only deleted; one that names none stays", async () => {
+it("a note written under another sign-in is never shown and goes with the sign-out; one that names none stays", async () => {
   const disk = memoryDisk(new Map([["n0.json", JSON.stringify(note("n0", "from the version before"))]]));
   await new NoteStore(disk, async () => "ana-1").put(note("n1", "Ana's"));
   const seen = async (signIn: string | undefined) => (await new NoteStore(disk, async () => signIn).list()).map((r) => r.key).sort();
@@ -166,5 +166,19 @@ it("a note written under another sign-in is never shown, only deleted; one that 
   expect(await seen(undefined)).toEqual(["n0", "n1"]);
   expect(await seen("ana-1")).toEqual(["n0", "n1"]);
   expect(await seen("ben-1")).toEqual(["n0"]);
-  expect([...disk.files.keys()]).toEqual(["n0.json"]);
+  // Reading deletes nothing.
+  expect([...disk.files.keys()].sort()).toEqual(["n0.json", "n1.json"]);
+  await new NoteStore(disk, async () => "ben-1").clear();
+  expect([...disk.files.keys()]).toEqual([]);
+});
+
+it.each(["removed", "replaced"])("a file that is written at the moment it is %s as it was keeps what was written", async (how) => {
+  const disk = memoryDisk();
+  const store = new NoteStore(disk);
+  await store.put(note("n1", "sent"));
+  const kept = (await store.get("n1"))!;
+  const asked = how === "removed" ? store.removeKept(kept) : store.replace(kept, note("n1", "older"));
+  await Promise.all([asked, store.put(note("n1", "typed since"))]);
+  expect((await store.get("n1"))?.text.body).toBe("typed since");
+  expect(disk.files.get("n1.json")).toContain("typed since");
 });

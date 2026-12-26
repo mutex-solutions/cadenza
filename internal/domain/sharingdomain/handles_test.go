@@ -67,6 +67,17 @@ func TestReserved(t *testing.T) {
 	if NewReserved(nil).Has("hr") {
 		t.Error("hr is reserved without the operator's word")
 	}
+	if !NewReserved([]string{"@Ali"}).Has("ali") || NewReserved([]string{"all"}).Has("ali") {
+		t.Error("ali is free only until the operator reserves that very word")
+	}
+}
+
+func TestWithoutDigits(t *testing.T) {
+	for h, want := range map[string]string{"mai.tran.62": "mai.tran", "mai.47": "mai", "mai47": "mai47", "mai.tran": "mai.tran", "mai.4b": "mai.4b", ".47": ".47"} {
+		if got := WithoutDigits(h); got != want {
+			t.Errorf("%s: %s, want %s", h, got, want)
+		}
+	}
 }
 
 func TestHandleTimes(t *testing.T) {

@@ -101,8 +101,11 @@ describe("sign-in page", () => {
     });
     renderWith(<SigninPage onDone={() => {}} here={false} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Connect this browser" }));
-    expect(await screen.findByText("cadenza-server device approve KQ7-4XM")).toBeTruthy();
-    expect(screen.getByText("docker compose exec cadenza /cadenza-server device approve KQ7-4XM")).toBeTruthy();
+    await screen.findByText(/as the account that runs it/);
+    expect([...document.querySelectorAll(".cmd-line")].map((line) => line.textContent)).toEqual([
+      "cadenza-server device approve KQ7-4XM",
+      "docker compose exec cadenza /cadenza-server device approve KQ7-4XM",
+    ]);
   });
 
   it("signs in with a code from a signed-in device in Public mode, as the same install each time", async () => {

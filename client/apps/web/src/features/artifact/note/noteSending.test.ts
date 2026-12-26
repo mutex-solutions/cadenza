@@ -1,11 +1,14 @@
 // What this browser keeps of canvases while it is being sent: written to meanwhile, by a tab that is killed, by another
 // page, or forgotten because the person signed out.
 import { createClient } from "@cadenza/app-transport";
+import { NoteHold } from "@cadenza/app-state";
 import { noteServer } from "@cadenza/app-state/test/notes";
+import { SourceTokens } from "@cadenza/app-state/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unsentNotes } from "../../../app/keptNotes.ts";
+import { enterSource } from "../../../app/unsentStore.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
-import { sendUnsentNotes, type KeptNote } from "./noteSending.ts";
+import { sendUnsentNotes, untilForgotten, type KeptNote } from "./noteSending.ts";
 import { NoteSession, SAVE_AFTER_MS, startNote } from "./noteSession.ts";
 import { paper } from "./test/paper.ts";
 
@@ -191,6 +194,9 @@ describe("text stored while an earlier one is being sent", () => {
     const next = slow();
     await sendUnsentNotes(next.client, "home");
     expect([...next.server.drafts.values()].map((d) => d.body)).toEqual([]);
+    // What is left of them waits for nobody, and goes when this person signs out.
+    expect(hasUnsentNotes()).toBe(false);
+    forgetWords();
     expect(Object.keys(localStorage).filter((k) => k.includes("/note/"))).toEqual([]);
   });
 
@@ -399,4 +405,25 @@ describe("signed out while a save is on its way", () => {
     await sendUnsentNotes(client, "home");
     expect(asked(second)).toEqual([]);
   });
+});
+
+it("somebody else signs in to the source in another tab after a save is made and before it goes: nothing is sent", async () => {
+  const seen: unknown[] = [];
+  const id = "second.example";
+  const baseUrl = `https://${id}`;
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    seen.push([String(input), new Headers(init?.headers).get("Authorization")]);
+    return new Response("{}", { status: 503 });
+  };
+  const tab = () => new SourceTokens({ shelf: localStorage, now: () => 1000, fetch });
+  const [one, two] = [tab(), tab()];
+  enterSource(id, "one");
+  one.set(id, { access: "first", refresh: "r1", expiresAt: 900_000 });
+  const client = createClient({ baseUrl, token: () => one.token(id), session: () => one.session(id, baseUrl) });
+  const hold = new NoteHold(untilForgotten(client, id), { onlyYou: true });
+  const saving = hold.save({ title: "title", body: "first private", files: [] }).catch(() => undefined);
+  enterSource(id, "two");
+  two.set(id, { access: "second", refresh: "r2", expiresAt: 900_000 });
+  await saving;
+  expect(seen).toEqual([]);
 });

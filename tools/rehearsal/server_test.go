@@ -21,6 +21,10 @@ func TestMain(m *testing.M) {
 		fmt.Println("closing the database")
 		stuckServer()
 	}
+	if slices.Equal(os.Args[1:], []string{"answer"}) {
+		answerLinks()
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
 }
 

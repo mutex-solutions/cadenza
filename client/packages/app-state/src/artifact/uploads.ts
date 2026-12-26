@@ -87,13 +87,28 @@ export function cadenzaFile<T extends { name: string }>(files: readonly T[]): T 
   return file;
 }
 
+type Checked = { name: string; size: number; type: string };
+
+/** How many megabytes its kind of file may have, when it has more. */
+function overMb({ size, type }: Checked): number | undefined {
+  const max = maxUploadBytes(type);
+  return size > max ? max / MB : undefined;
+}
+
 /** Why a file can't be uploaded, in plain words, or null when it can. */
-export function uploadProblem(file: { name: string; size: number; type: string }): string | null {
+export function uploadProblem(file: Checked): string | null {
   if (looksSecret(file.name)) return `Looks like a secret (${file.name}). Not uploaded.`;
-  const max = maxUploadBytes(file.type);
-  if (file.size > max) return `Over ${max / MB} MB, the limit for this kind of file. Not uploaded.`;
-  if (file.size === 0) return "The file is empty. Not uploaded.";
-  return null;
+  const max = overMb(file);
+  if (max) return `Over ${max} MB, the limit for this kind of file. Not uploaded.`;
+  return file.size === 0 ? "The file is empty. Not uploaded." : null;
+}
+
+/** The same for a file attached to words, where nothing else names it. */
+export function attachProblem(file: Checked): string | null {
+  if (looksSecret(file.name)) return `${file.name} looks like a secret. Not added.`;
+  const max = overMb(file);
+  if (max) return `${file.name} is over ${max} MB, the limit for this kind of file. Not added.`;
+  return file.size === 0 ? `${file.name} is empty. Not added.` : null;
 }
 
 /**

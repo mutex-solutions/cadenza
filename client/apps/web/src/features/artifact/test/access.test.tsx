@@ -2,10 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { access, key, openArtifact, ownView, request } from "./setup.tsx";
 
-vi.mock("@cadenza/viewer", () => ({
-  loadThrough: () => undefined,
-  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
-}));
+vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
 const ok = () => ({ body: {} });
 

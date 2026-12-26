@@ -38,7 +38,7 @@ const withSettings = (s: object) =>
 describe("Admin → Invites", () => {
   it("says which settings email needs, and where, instead of a form that can't work", async () => {
     renderWith(<InvitesSection owner />, withSettings({ mail_ready: false }));
-    const lines = await screen.findByText(/CADENZA_SMTP_URL=/);
+    const lines = (await screen.findByText(/CADENZA_SMTP_URL=/)).parentElement!;
     expect(lines.textContent).toContain("CADENZA_SMTP_FROM='Cadenza <cadenza@example.com>'");
     expect(screen.getByText("~/.config/cadenza-server/env")).toBeTruthy();
     expect(screen.getByText("compose.override.yml")).toBeTruthy();

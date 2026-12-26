@@ -85,3 +85,24 @@ it("the caption is a stop when Shift+Tab goes round to the last one", async () =
   await key("Tab", { shiftKey: true });
   expect(document.activeElement).toBe(caption);
 });
+
+it("a tap that said a spot sends no click after it, which would close the window for the words; others do", async () => {
+  await draw([gallery(1)], { comment: () => new Promise(() => undefined) });
+  await open();
+  const lifted = () => {
+    const e = new Event("touchend", { bubbles: true, cancelable: true });
+    picture().dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const touch = (t: number) => {
+    pointer("pointerdown", picture(), 100, 300, { t });
+    pointer("pointerup", stage(), 100, 300, { t: t + 40 });
+  };
+  touch(0);
+  expect(lifted()).toBe(false);
+  await press(named("Comment"));
+  touch(5000);
+  expect(lifted()).toBe(true);
+  touch(9000);
+  expect(lifted()).toBe(false);
+});

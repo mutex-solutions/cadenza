@@ -11,7 +11,9 @@ type Feature =
   | "agent-publishing"
   | "one-setting"
   | "remove-received"
-  | "send-once";
+  | "send-once"
+  /** Files with answers and comments that are sent together. */
+  | "queued-files";
 
 const known = new WeakMap<object, readonly string[]>();
 

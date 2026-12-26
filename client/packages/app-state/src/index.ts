@@ -30,7 +30,6 @@ export {
   canSwitchEditing,
   editWords,
   grantRole,
-  madeByAgent,
   makerRow,
   commentRecipient,
   correctionRecipient,
@@ -47,6 +46,11 @@ export type { AgentRef, Goes, Recipient } from "./artifact/editing.ts";
 export { loadFollowing } from "./sharing/following.ts";
 export { cadenzaFileName } from "./artifact/cadenzaFileName.ts";
 export { attachFiles } from "./artifact/attached.ts";
+export { Attaching } from "./artifact/attaching.ts";
+export type { AttachPlace, PickedFile } from "./artifact/attaching.ts";
+export { attachNote, attachWords, fileState, spokenFiles, whyFailed } from "./artifact/attachWords.ts";
+export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, refsOf } from "./artifact/keptFiles.ts";
+export type { AttachedFile, KeptFile } from "./artifact/keptFiles.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
@@ -78,6 +82,20 @@ export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures,
 export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
+export {
+  commentButtonName,
+  commenting,
+  commentSaid,
+  commentsOn,
+  draftSpot,
+  hasReader,
+  headingCounts,
+  headingLabels,
+  isPicture,
+  placeName,
+  samePart,
+} from "./artifact/commenting.ts";
+export type { CommentPlace } from "./artifact/commenting.ts";
 export { searchName } from "./library/searchWords.ts";
 export {
   pageOfPart,
@@ -105,6 +123,7 @@ export {
   unsentWords,
   wordsKey,
   writingOn,
+  written,
 } from "./artifact/unsent.ts";
 export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
@@ -117,11 +136,13 @@ export {
   canSend,
   changeWaiting,
   commentPart,
+  commentWords,
   commentsOf,
   dropComment,
   endSpotTry,
   keepComment,
   keepSpotDraft,
+  moveSpotDraft,
   onSpots,
   openProposals,
   queueAnswer,
@@ -137,8 +158,8 @@ export {
   waitingAnswer,
 } from "./questions/queue.ts";
 export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
-export { onDevice, sendQueue, settleSend } from "./questions/send.ts";
-export type { ReviewDecision } from "./questions/send.ts";
+export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow } from "./questions/send.ts";
+export type { Pressed, ReviewDecision } from "./questions/send.ts";
 export {
   approvedLine,
   askedLine,

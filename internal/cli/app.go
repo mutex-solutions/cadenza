@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -30,16 +31,18 @@ type App struct {
 	// mcpSession is the session of a running `cadenza mcp` whose client
 	// names none.
 	mcpSession atomic.Pointer[agentSession]
-	Stdin      io.Reader
-	Stdout     io.Writer
-	Stderr     io.Writer
-	Getenv     func(string) string
-	HTTP       *http.Client
-	ConfigDir  string // ~/.config/cadenza unless set
-	Cwd        string
-	Home       string
-	Version    string
-	Hostname   string
+	// mcpKeys are the keys that session got: an ownKey for each server.
+	mcpKeys   sync.Map
+	Stdin     io.Reader
+	Stdout    io.Writer
+	Stderr    io.Writer
+	Getenv    func(string) string
+	HTTP      *http.Client
+	ConfigDir string // ~/.config/cadenza unless set
+	Cwd       string
+	Home      string
+	Version   string
+	Hostname  string
 	// Sleep is used between polls (pairing); tests make it instant.
 	Sleep func(context.Context, time.Duration) error
 	// OpenURL opens a link in the desktop browser; nil where there is none.

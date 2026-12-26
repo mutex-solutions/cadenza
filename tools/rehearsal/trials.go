@@ -41,7 +41,7 @@ func (r *run) upgradeAlone(ctx context.Context, b before) (tables, []int64, erro
 	if err := srv.stop(); err != nil {
 		return nil, nil, err
 	}
-	rows, err := s.read(ctx)
+	rows, err := s.readAll(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -141,9 +141,9 @@ func (r *run) interrupt(ctx context.Context, b before, whole tables, ran []int64
 	had := b.rows.versions()
 	previous := had[len(had)-1]
 	for _, v := range ran {
-		for _, at := range []moment{firstChange, beforeEnd} {
-			if b.site.pg == nil && at == firstChange {
-				continue // SQLite has no trigger on table changes
+		for _, at := range []moment{firstChange, beforeEnd, justAfter} {
+			if b.site.pg == nil && at != beforeEnd {
+				continue // SQLite can only be held there; killAnywhere tries the rest
 			}
 			took, err := r.interruptAt(ctx, b, whole, v, previous, at)
 			for errors.Is(err, errNeverHeld) && b.site.pg == nil && r.busy < longestBusy {
@@ -169,35 +169,19 @@ func (r *run) interruptAt(ctx context.Context, b before, whole tables, version, 
 		return 0, err
 	}
 	defer r.drop(ctx, s)
-	kill := r.killPostgres
-	if s.pg == nil {
-		kill = r.killSQLite
+	var srv *server
+	switch {
+	case s.pg == nil:
+		srv, err = r.killSQLite(ctx, s, version, previous)
+	case at == justAfter:
+		srv, err = r.killBetween(ctx, s, version, previous)
+	default:
+		srv, err = r.killPostgres(ctx, s, version, previous, at)
 	}
-	srv, err := kill(ctx, s, version, previous, at)
 	if err != nil {
 		return 0, err
 	}
-	took, err := srv.healthy(ctx, r.host)
-	if err != nil {
-		srv.kill()
-		return 0, fmt.Errorf("the next start: %w", err)
-	}
-	took = took.Round(time.Millisecond)
-	r.settle(ctx, s)
-	if err := srv.stop(); err != nil {
-		return 0, err
-	}
-	rows, err := s.read(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if !slices.Equal(rows.versions(), whole.versions()) {
-		return took, fmt.Errorf("it ended at %v, not at %v", rows.versions(), whole.versions())
-	}
-	if _, open := compareRows(whole, rows).sort(interruptedRows); len(open) > 0 {
-		return took, fmt.Errorf("%d kinds of rows differ, first %s", len(open), open[0])
-	}
-	return took, nil
+	return r.finish(ctx, s, srv, whole)
 }
 
 // killPostgres kills the server while PostgreSQL waits inside a migration,
@@ -243,12 +227,12 @@ func (r *run) answers(ctx context.Context) bool {
 // How long SQLite is held inside a migration: long enough for a start to get
 // there and be killed, and longer after a start that didn't.
 const (
-	firstBusy   = 6 * time.Second
+	firstBusy   = 3 * time.Second
 	longestBusy = 48 * time.Second
 )
 
 // killSQLite kills the server while SQLite is busy inside a migration.
-func (r *run) killSQLite(ctx context.Context, s site, version, previous int64, _ moment) (*server, error) {
+func (r *run) killSQLite(ctx context.Context, s site, version, previous int64) (*server, error) {
 	end := time.Now().Add(r.busy)
 	if err := s.exec(ctx, endlessUntil(version, end)...); err != nil {
 		return nil, err
@@ -272,17 +256,24 @@ func (r *run) killSQLite(ctx context.Context, s site, version, previous int64, _
 
 // at checks that a database's newest migration is this one.
 func (s site) at(ctx context.Context, version int64) error {
-	db, err := s.open()
+	now, err := s.version(ctx)
 	if err != nil {
-		return err
-	}
-	defer db.Close()
-	var now int64
-	if err := db.QueryRowContext(ctx, `SELECT max(version) FROM schema_migrations`).Scan(&now); err != nil {
 		return err
 	}
 	if now != version {
 		return fmt.Errorf("the database is at version %d, not %d", now, version)
 	}
 	return nil
+}
+
+// version is the database's newest migration.
+func (s site) version(ctx context.Context) (int64, error) {
+	db, err := s.open()
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	var now int64
+	err = db.QueryRowContext(ctx, `SELECT max(version) FROM schema_migrations`).Scan(&now)
+	return now, err
 }

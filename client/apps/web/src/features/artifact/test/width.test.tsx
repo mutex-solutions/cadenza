@@ -3,10 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { widthPref } from "../width.ts";
 import { key, openArtifact } from "./setup.tsx";
 
-vi.mock("@cadenza/viewer", () => ({
-  loadThrough: () => undefined,
-  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
-}));
+vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
 afterEach(() => {
   act(() => widthPref.set("normal"));

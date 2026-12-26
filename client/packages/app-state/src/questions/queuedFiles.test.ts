@@ -1,0 +1,175 @@
+// Files attached to answers, comments and a decision that are sent together.
+import { expect, it, vi } from "vitest";
+import type { FileRef, QuestionView, SendAnswersInput } from "@cadenza/app-transport/api";
+import { threadView } from "@cadenza/app-transport/test/fakes";
+import { attachWords } from "../artifact/attachWords.ts";
+import { filesText, keptOf } from "../artifact/keptFiles.ts";
+import { wordsKey, type Words } from "../artifact/unsent.ts";
+import {
+  answerBody,
+  canSend,
+  commentsOf,
+  commentWords,
+  endSpotTry,
+  keepComment,
+  keepSpotDraft,
+  onSpots,
+  queueAnswer,
+  settleSpots,
+  spotDraft,
+  spotOnce,
+  takeOut,
+  waitingAnswer,
+  type WordsStore,
+} from "./queue.ts";
+import { filesMayWait, sendQueue, waitingNow } from "./send.ts";
+
+const ref = (name: string): FileRef => ({ sha256: `sha-${name}`, name, size: 3, type: "image/png" });
+const files = (...names: string[]) => keptOf(names.map(ref));
+
+function device(features: string[]) {
+  const view = threadView("t_files");
+  view.posts.push({ id: "p_1", title: "Plan", seq: 1, attachments: [], created_at: 1 });
+  const q: QuestionView = { id: "q_1", post_id: "p_1", status: "open", waiting: false, text_html: "Which?", choices: ["A"], created_at: 1 };
+  view.questions.push(q);
+  const local = new Map<string, Words>();
+  const store: WordsStore = { read: (k) => local.get(k) ?? {}, keep: (k, w) => void local.set(k, w) };
+  const sent: SendAnswersInput[] = [];
+  const client = {
+    call: vi.fn(async (name: string, init?: unknown) => {
+      if (name === "version") return { features: [...features] };
+      sent.push((init as { body: SendAnswersInput }).body);
+      return { send_id: "s", replies: [], open: 0, replayed: false };
+    }),
+  } as unknown as Parameters<typeof sendQueue>[0]["client"];
+  const send = () => sendQueue({ client, store, view, postId: "p_1", refresh: async () => view });
+  return { view, q, store, client, sent, send };
+}
+
+it("go with the answer and the comment they belong to", async () => {
+  const { q, store, sent, send } = device(["questions", "queued-files"]);
+  queueAnswer(store, q, { choice: "A", files: files("a.png") });
+  keepComment(store, "p_1", { text: "Like this", files: [ref("b.png")] });
+  await send();
+  expect(sent[0]!.answers).toEqual([{ question_id: "q_1", choice: "A", files: [ref("a.png")] }]);
+  expect(sent[0]!.comments).toMatchObject([{ text: "Like this", files: [ref("b.png")] }]);
+  expect(store.read(wordsKey.answer("q_1"))).toEqual({});
+});
+
+it("never leave for a server that would drop them, and everything keeps waiting", async () => {
+  const { q, store, sent, send } = device(["questions"]);
+  queueAnswer(store, q, { choice: "A", files: files("a.png") });
+  await expect(send()).rejects.toThrow(attachWords.notTogether);
+  expect(sent).toEqual([]);
+  expect(store.read(wordsKey.answer("q_1"))).toMatchObject({ choice: "A", queued: "1", files: files("a.png") });
+});
+
+it("stay on the device when the server went back to an older version since it was asked", async () => {
+  const features = ["questions", "queued-files"];
+  const { q, store, client, sent, send } = device(features);
+  const words = { choice: "A", files: files("a.png") };
+  await filesMayWait(client, words);
+  queueAnswer(store, q, words);
+  features.pop();
+  await expect(send()).rejects.toThrow(attachWords.notTogether);
+  expect(sent).toEqual([]);
+  expect(store.read(wordsKey.answer(q.id))).toMatchObject({ queued: "1", files: words.files });
+});
+
+it("of a decision that go up first don't take along what was queued or changed after the press", async () => {
+  const { view, store, client, sent } = device(["questions", "queued-files"]);
+  keepComment(store, "p_1", { id: "c1", text: "First" });
+  keepComment(store, "p_1", { id: "c2", text: "Second" });
+  const pressed = waitingNow({ store, view, postId: "p_1" });
+  keepComment(store, "p_1", { id: "c2", text: "Second, changed" });
+  keepComment(store, "p_1", { id: "c3", text: "Later" });
+  const review = { questionId: "q_r", verdict: "request_changes" as const, files: [ref("a.png")] };
+  await sendQueue({ client, store, view, postId: "p_1", review, pressed, refresh: async () => view });
+  expect(sent[0]!.comments?.map((c) => c.text)).toEqual(["First"]);
+  expect(commentsOf((k) => store.read(k), "p_1").map((c) => c.text)).toEqual(["Second, changed", "Later"]);
+});
+
+it("ask nothing more of an older server when nothing has files", async () => {
+  const { q, store, client, sent, send } = device(["questions"]);
+  queueAnswer(store, q, { choice: "A" });
+  await send();
+  expect(sent[0]!.answers).toEqual([{ question_id: "q_1", choice: "A" }]);
+  expect(client.call).not.toHaveBeenCalledWith("version");
+});
+
+it("say so before they are queued where the server is known not to take them, and wait where it can't be asked", async () => {
+  const old = device(["questions"]);
+  await expect(filesMayWait(old.client, { files: files("a.png") })).rejects.toThrow(attachWords.notTogether);
+  await filesMayWait(old.client, {});
+  const away = { call: () => Promise.reject(new Error("offline")) } as never;
+  await filesMayWait(away, { files: files("a.png") });
+});
+
+it("are no answer by themselves, stay when an answer is taken out, and are counted while it waits", () => {
+  const { q, store } = device([]);
+  expect(canSend(q, { files: files("a.png") })).toBe(false);
+  queueAnswer(store, q, { choice: "A", files: files("a.png", "b.png") });
+  expect(waitingAnswer(q, store.read(wordsKey.answer("q_1")))).toBe("A · 2 files");
+  takeOut(store, q);
+  expect(answerBody(q, store.read(wordsKey.answer("q_1")))).toEqual({ files: [ref("a.png"), ref("b.png")] });
+  keepComment(store, "p_1", { text: "", files: [ref("a.png")] });
+  expect(commentsOf(store.read, "p_1").map(commentWords)).toEqual(["a.png"]);
+  expect(commentWords({ id: "c", text: "", files: [ref("a.png"), ref("b.png"), ref("c.png")] })).toBe("a.png and 2 more");
+  expect(commentWords({ id: "c", text: "Here", files: [ref("a.png")] })).toBe("Here · 1 file");
+});
+
+it("of a comment on a part outlive its words, go once they arrived, and stay when added after the try", () => {
+  const { view, store } = device([]);
+  const spot = { attachment: 0 };
+  const read = (k: string) => store.read(k);
+  const on = onSpots(store);
+  const key = wordsKey.spot("p_1", spot);
+  const attach = (kept?: string) => on.keep(key, { ...on.read(key), files: kept });
+  attach(files("a.png"));
+  expect(on.read(key).files).toBe(files("a.png"));
+  keepSpotDraft(store, "p_1", spot, "Here");
+  const body = spotOnce(store, "p_1", spot, { text: "Here", files: [ref("a.png")] });
+  // Pressed again after a lost answer it is the same comment.
+  expect(spotOnce(store, "p_1", spot, { text: "Here", files: [ref("a.png")] }).send_id).toBe(body.send_id);
+  view.replies.push({ id: "r", thread: "t", post: "p_1", kind: "comment", send_id: body.send_id, delivered: false, created_at: 1 });
+
+  const more = filesText([...JSON.parse(files("a.png")!), { id: "new", name: "b.png", size: 3, type: "image/png" }]);
+  attach(more);
+  settleSpots(view, store);
+  expect(spotDraft(read, "p_1", spot)).toBe("Here");
+
+  attach(files("a.png"));
+  endSpotTry(store, "p_1", spot, body.send_id, "Here");
+  expect(on.read(key).files).toBeUndefined();
+  expect(spotDraft(read, "p_1", spot)).toBe("");
+});
+
+it("of a comment on one part stay with that part, not with the version or another picture beside it", () => {
+  const { store } = device([]);
+  const on = onSpots(store);
+  const picture = (quote: string, x = 0.1) => ({ attachment: 0, block: "shots", quote, x, y: 0.2 });
+  on.keep(wordsKey.spot("p_1", picture("Image 1: Before")), { files: files("a.png") });
+  on.keep(wordsKey.comment("p_1"), { files: files("whole.png") });
+  keepSpotDraft(store, "p_1", picture("Image 2"), "Too wide");
+
+  const filesAt = (quote: string) => on.read(wordsKey.spot("p_1", picture(quote, 0.9))).files;
+  expect([filesAt("Image 1: Before"), filesAt("Image 2")]).toEqual([files("a.png"), undefined]);
+  expect(store.read(wordsKey.comment("p_1")).files).toBe(files("whole.png"));
+  // Writing on the picture leaves its files; taking them off as well leaves nothing.
+  keepSpotDraft(store, "p_1", picture("Image 1: Before"), "Too dark");
+  expect(on.read(wordsKey.spot("p_1", picture("Image 1: Before")))).toEqual({ text: "Too dark", files: files("a.png") });
+  on.keep(wordsKey.spot("p_1", picture("Image 1: Before")), {});
+  expect(store.read(wordsKey.spots("p_1")).list).toContain("Too wide");
+  expect(filesAt("Image 1: Before")).toBeUndefined();
+});
+
+it("kept for a part by an earlier version of the app are found, and kept once", () => {
+  const { store } = device([]);
+  const list = [{ id: "0:shots", text: "Half a thought", files: JSON.parse(files("a.png")!) as unknown }];
+  store.keep(wordsKey.spots("p_1"), { list: JSON.stringify(list) });
+  const on = onSpots(store);
+  const key = wordsKey.spot("p_1", { attachment: 0, block: "shots", quote: "Image 2" });
+  expect(on.read(key)).toEqual({ text: "Half a thought", files: files("a.png") });
+  on.keep(key, { ...on.read(key), text: "A whole thought" });
+  expect(JSON.parse(store.read(wordsKey.spots("p_1")).list!)).toHaveLength(1);
+});

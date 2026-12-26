@@ -1,4 +1,5 @@
 import { clock } from "@cadenza/app-state";
+import type { CommentButtons } from "./comment-buttons.ts";
 import { h } from "./dom.ts";
 import type { Marker, MediaPlace, Spot } from "./types.ts";
 
@@ -78,6 +79,13 @@ export function onPicture(el: HTMLElement | undefined, s: Spot): MediaPlace {
   return s.w === undefined || s.h === undefined ? { x, y } : { x, y, w: round4(s.w / f.w), h: round4(s.h / f.h) };
 }
 
+/** The words of an element as the author wrote them, without the pins and comment buttons the viewer put among them. */
+function ownWords(el: Element | null): string {
+  const copy = el?.cloneNode(true) as Element | undefined;
+  for (const added of Array.from(copy?.querySelectorAll(".cz-marker,.cz-comment") ?? [])) added.remove();
+  return copy?.textContent ?? "";
+}
+
 /**
  * The spot a pick from `s` to (x, y) on `target` points at: a code line, an image point or area, a video moment,
  * or a block with its selected (or first) text. Null outside any attachment.
@@ -95,7 +103,7 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
   if (line?.dataset.line && line.dataset.line !== "undefined") {
     spot.line = Number(line.dataset.line);
     spot.side = line.dataset.side ?? "new";
-    spot.quote = (line.querySelector(".cz-line-text")?.textContent ?? "").slice(0, QUOTE_MAX);
+    spot.quote = ownWords(line.querySelector(".cz-line-text")).slice(0, QUOTE_MAX);
     return spot;
   }
   if (pickArea(spot, target, x, y, s)) return spot;
@@ -107,7 +115,8 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
   if (slot) {
     const sel = doc.getSelection?.();
     const selected = sel && !sel.isCollapsed && sel.anchorNode && slot.contains(sel.anchorNode) ? sel.toString().trim() : "";
-    const text = selected || (slot.querySelector(":scope > :not(h3):not(.cz-marker)")?.textContent ?? "").replace(/\s+/g, " ").trim();
+    const words = () => ownWords(slot.querySelector(":scope > :not(h3,.cz-marker,.cz-comment,.cz-comment-line)"));
+    const text = selected || words().replace(/\s+/g, " ").trim();
     if (text) spot.quote = text.slice(0, QUOTE_MAX);
   }
   return spot;
@@ -123,12 +132,21 @@ export class MarkerLayer {
   private readonly root: HTMLElement;
   private readonly sections: HTMLElement[];
   private readonly onClick: ((id: string) => void) | undefined;
+  private readonly buttons: CommentButtons | undefined;
 
-  constructor(doc: Document, root: HTMLElement, sections: HTMLElement[], onClick: ((id: string) => void) | undefined) {
+  /** buttons: a part's comment button, where it has one, stands for the comments on the part as a whole. */
+  constructor(
+    doc: Document,
+    root: HTMLElement,
+    sections: HTMLElement[],
+    onClick: ((id: string) => void) | undefined,
+    buttons?: CommentButtons,
+  ) {
     this.doc = doc;
     this.root = root;
     this.sections = sections;
     this.onClick = onClick;
+    this.buttons = buttons;
   }
 
   private button(m: Marker, extra = ""): HTMLButtonElement {
@@ -147,6 +165,7 @@ export class MarkerLayer {
   set(markers: Marker[]): void {
     for (const el of Array.from(this.root.querySelectorAll(".cz-marker, .cz-pin-rect, .cz-chips"))) el.remove();
     for (const m of markers) this.place(m);
+    this.buttons?.count(markers);
   }
 
   private place(m: Marker): void {
@@ -155,7 +174,7 @@ export class MarkerLayer {
     if (!section) return;
     const slot = s.block ? section.querySelector<HTMLElement>(`.cz-slot[data-slot="${cssEscape(s.block)}"]`) : null;
     const scope: HTMLElement = slot ?? section;
-    if (this.onLine(m, scope) || this.onImage(m, scope) || this.onVideo(m, scope)) return;
+    if (this.onLine(m, scope) || this.onImage(m, scope) || this.onVideo(m, scope) || this.buttons?.has(s)) return;
     const label = slot?.querySelector(":scope > h3");
     if (label) label.append(this.button(m));
     else scope.prepend(this.button(m));

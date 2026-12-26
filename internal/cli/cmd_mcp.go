@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -28,9 +31,17 @@ func cmdMCP(ctx context.Context, a *App, args []string) error {
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: a.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
 	mcptools.Register(s, &localBackend{a: a, f: f}, false)
-	s.AddReceivingMiddleware(a.ownSession)
-	defer a.forgetOwnSession(f)
-	return s.Run(ctx, mcptools.Stdio(io.NopCloser(a.Stdin), nopWriteCloser{a.Stdout}))
+	// Many clients end the program with a signal, not by closing its input.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	s.AddReceivingMiddleware(a.ownSession, stopWith(ctx))
+	err = s.Run(ctx, mcptools.Stdio(io.NopCloser(a.Stdin), nopWriteCloser{a.Stdout}))
+	if ctx.Err() != nil {
+		err = nil // told to stop, and it did
+	}
+	stop() // a second signal ends it at once
+	a.endOwnSession(context.WithoutCancel(ctx))
+	return err
 }
 
 // nopWriteCloser leaves stdout open when the transport closes.

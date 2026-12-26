@@ -7,10 +7,11 @@ afterEach(() => singleKeysPref.set(true));
 
 vi.mock("@cadenza/viewer", () => ({
   loadThrough: () => undefined,
+  commentHeadings: () => ({ labels: [], show() {}, remove() {} }),
   renderPost: (el: HTMLElement, attachments: unknown[], opts: { followsLook?: boolean }) => {
     el.dataset.followsLook = String(opts.followsLook);
     el.textContent = `viewer with ${attachments.length} attachment(s)`;
-    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} };
+    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, countHeadings() {}, show() {}, destroy() {} };
   },
 }));
 

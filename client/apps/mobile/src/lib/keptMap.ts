@@ -83,11 +83,11 @@ export class KeptMap<T> {
     const signIn = by && (await this.signIn(source));
     if (this.mark(source) !== at) return;
     this.unread.delete(source);
-    if (signIn && by !== signIn) return this.save(source);
-    const saved = this.read(text);
-    if (!saved.length) return;
+    // Another sign-in's words are not read. They stay until this one's are written there, or the person signs out.
+    const saved = signIn && by !== signIn ? [] : this.read(text);
     // What was written since the app opened is newer.
     const newer = this.sources.get(source);
+    if (!saved.length && !newer) return;
     this.sources.set(source, new Map([...saved, ...(newer ?? [])]));
     if (newer) this.save(source);
     this.changed();

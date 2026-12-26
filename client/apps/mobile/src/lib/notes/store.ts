@@ -106,11 +106,8 @@ export class NoteStore {
       const r = readRecord(await this.disk.read(name).catch(() => undefined));
       // One written or removed meanwhile is as it was left.
       if (out.has(key) || this.writes.has(key)) continue;
-      if (r?.by && signIn && r.by !== signIn) {
-        // Another person's, or from before a sign-out: it is deleted and never shown or sent.
-        if (at === this.cleared) await this.disk.remove(name).catch(() => undefined);
-        continue;
-      }
+      // Another person's, or from before a sign-out: never shown or sent. Signing out deletes it, reading nothing.
+      if (r?.by && signIn && r.by !== signIn) continue;
       if (r && r.key === key) out.set(key, r);
       else unread = true;
     }
@@ -146,10 +143,15 @@ export class NoteStore {
 
   /** Writes the note. It resolves once the file is on the phone. */
   async put(record: NoteRecord): Promise<void> {
-    if (!NAME.test(record.key)) throw new Error("Not a note's name");
     const at = this.cleared;
     const all = await this.load();
-    if (at !== this.cleared) return;
+    if (at === this.cleared) await this.keep(all, record);
+  }
+
+  /** What compares a file first calls this and `drop` with nothing waited for between: another write could come there. */
+  private async keep(all: Map<string, NoteRecord>, record: NoteRecord): Promise<void> {
+    if (!NAME.test(record.key)) throw new Error("Not a note's name");
+    const at = this.cleared;
     all.set(record.key, record);
     this.changed();
     await this.toDisk(record.key, async () => {
@@ -187,28 +189,32 @@ export class NoteStore {
     if (!this.holds(claim)) return false;
     const kept = all.get(claim.key);
     const record = next(kept);
-    if (record && (record !== kept || this.failed.has(claim.key))) await this.put(record);
+    if (record && (record !== kept || this.failed.has(claim.key))) await this.keep(all, record);
     return true;
   }
 
   /** Writes the note only while its file is still `kept`. False when somebody changed or removed it since. */
   async replace(kept: NoteRecord, next: NoteRecord): Promise<boolean> {
-    if ((await this.load()).get(kept.key) !== kept) return false;
-    await this.put(next);
+    const at = this.cleared;
+    const all = await this.load();
+    if (at !== this.cleared || all.get(kept.key) !== kept) return false;
+    await this.keep(all, next);
     return true;
   }
 
   /** Removes the note only while its file is still `kept`. False when somebody changed it since. */
   async removeKept(kept: NoteRecord): Promise<boolean> {
-    if ((await this.load()).get(kept.key) !== kept) return false;
-    await this.remove(kept.key);
+    const at = this.cleared;
+    const all = await this.load();
+    if (at !== this.cleared || all.get(kept.key) !== kept) return false;
+    await this.drop(all, kept.key);
     return true;
   }
 
   /** Removes the note's file, unless the claim is over: it is another page's by then. */
   async removeClaimed(claim: Claim): Promise<void> {
-    await this.load();
-    if (this.holds(claim)) await this.remove(claim.key);
+    const all = await this.load();
+    if (this.holds(claim)) await this.drop(all, claim.key);
   }
 
   /** Runs what talks to the source about one note after what talked about it before: two at once would answer each other. */
@@ -221,7 +227,10 @@ export class NoteStore {
   }
 
   async remove(key: string): Promise<void> {
-    const all = await this.load();
+    await this.drop(await this.load(), key);
+  }
+
+  private async drop(all: Map<string, NoteRecord>, key: string): Promise<void> {
     if (all.delete(key)) this.changed();
     await this.toDisk(key, () => this.disk.remove(fileOf(key)));
   }

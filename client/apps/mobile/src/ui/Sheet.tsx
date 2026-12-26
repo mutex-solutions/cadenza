@@ -23,6 +23,8 @@ export function Sheet(props: {
   footer?: ReactNode;
   /** Names what the sheet shows now, when a press in it puts other buttons in the place of the one pressed. */
   step?: string;
+  /** Leaves what is above it in its own colors: the words are about something to be seen there. */
+  clear?: boolean;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -42,7 +44,7 @@ export function Sheet(props: {
         {...opening}
       >
         <Pressable
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: props.clear ? "transparent" : colors.scrim }]}
           onPress={props.onClose}
           // × and Back do the same: a screen reader would land on this one first, before the sheet's title.
           accessibilityElementsHidden
@@ -52,7 +54,11 @@ export function Sheet(props: {
         <View
           testID={props.testID}
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: keyboard ? 8 : insets.bottom + 8 }]}
+          style={[
+            styles.sheet,
+            { backgroundColor: colors.sheet, paddingBottom: keyboard ? 8 : insets.bottom + 8 },
+            props.clear && { borderColor: colors.line, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 1 },
+          ]}
         >
           <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />

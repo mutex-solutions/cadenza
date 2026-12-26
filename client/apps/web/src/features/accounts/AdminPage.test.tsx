@@ -102,7 +102,7 @@ describe("/admin", () => {
   it("says in Local mode where other people are added, not that they join from an invite", async () => {
     screenWidth(true);
     open("signin", { ...meOwner, mode: "local" }, { ...current, mode: "local" });
-    expect(await screen.findByText(/Only you \(Local mode\)/)).toBeTruthy();
+    expect(await screen.findByText("Only you")).toBeTruthy();
     expect(screen.queryByText(/Invite only/)).toBeNull();
     expect(
       screen
@@ -122,7 +122,7 @@ describe("/admin", () => {
   it("shows admins the locked mode, version and sign-up policy", async () => {
     screenWidth(true);
     open("server", { ...meOwner, role: "admin" });
-    expect(await screen.findByText(/set by CADENZA_MODE/)).toBeTruthy();
+    expect(await screen.findByText(/Set by CADENZA_MODE/)).toBeTruthy();
     expect(await screen.findByText("Invite only")).toBeTruthy();
     expect(screen.getByText("0.2.7")).toBeTruthy();
   });

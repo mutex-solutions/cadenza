@@ -33,6 +33,7 @@ describe("ReviewCard", () => {
     expect(await reader.focused()).toEqual([]);
     await fireEvent.press(screen.getByTestId("ask-changes"));
     expect(await reader.focused()).toEqual(["What should change?"]);
+    expect(screen.getByTestId("ask-note")).toHaveStyle({ borderColor: colorsFor("light", null).colors.muted });
     // Writing doesn't move it again.
     await fireEvent.changeText(screen.getByTestId("ask-note"), "Shorter");
     expect(await reader.focused()).toHaveLength(1);
@@ -74,8 +75,17 @@ describe("ReviewCard", () => {
     });
   });
   it("a double tap on Ask for changes doesn't send what waits: the button that takes its place needs a later tap", async () => {
-    const sendAll = jest.fn();
-    const questions = { waiting: 1, canQueue: true, held: "", sends: "", comments: [], errors: {}, sendAll } as unknown as Questions;
+    const sendAll = jest.fn(async () => true);
+    const questions = {
+      waiting: 1,
+      canQueue: true,
+      held: "",
+      sends: "",
+      comments: [],
+      errors: {},
+      pressed: jest.fn(),
+      sendAll,
+    } as unknown as Questions;
     const s = setup(aQuestion({ review: true, choices: undefined }));
     await withClock(async (later) => {
       await renderInApp(

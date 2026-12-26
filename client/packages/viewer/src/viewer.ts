@@ -1,14 +1,16 @@
 import { renderBlock } from "./blocks/renderBlock.ts";
+import { commentButtons } from "./comment-buttons.ts";
 import { h } from "./dom.ts";
 import { strip } from "./strip.ts";
 import { plainFile } from "./media.ts";
 import { PostOpener } from "./opener.ts";
 import { isPaged, PagedSection, pageMoves } from "./paged.ts";
 import { placeAfter } from "./place.ts";
-import { MarkerLayer, spotFor } from "./spots.ts";
+import { SpotPicker } from "./picker.ts";
+import { MarkerLayer } from "./spots.ts";
 import { injectStyles } from "./styles.ts";
 import { prepareMarkdownTables, watchTableScroll } from "./table-scroll.ts";
-import type { AttachmentView, Ctx, PostViewer, Spot, View, ViewerOptions, ViewSlot } from "./types.ts";
+import type { AttachmentView, Ctx, PostViewer, View, ViewerOptions, ViewSlot } from "./types.ts";
 
 export const VERSION = "0.1.0";
 
@@ -51,17 +53,6 @@ export function renderAttachment(att: AttachmentView, opts: ViewerOptions): HTML
   return el;
 }
 
-/** What shows while you pick a spot: what to do, and Cancel. */
-function pickBar(doc: Document, cancelBtn: HTMLElement): HTMLElement {
-  return h(
-    doc,
-    "div",
-    { class: "cz-pickbar", attrs: { role: "status" } },
-    h(doc, "span", { text: "Tap the spot you want to comment on · Esc to cancel" }),
-    cancelBtn,
-  );
-}
-
 /** Draws every attachment into the track, and says which of them show as pages. */
 function drawSections(track: HTMLElement, attachments: AttachmentView[], base: Omit<Ctx, "index">) {
   const paged: PagedSection[] = [];
@@ -91,12 +82,10 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
   const cleanups: (() => void)[] = [];
   const root = h(doc, "div", { class: "cz-root cz-post", attrs: { "data-count": String(attachments.length) } });
 
-  const cancelBtn = h(doc, "button", { text: "Cancel", attrs: { type: "button" } });
-  const pickbar = pickBar(doc, cancelBtn);
-
   const { nav, prev, next, counter } = navBar(doc);
   const track = h(doc, "div", { class: "cz-track" });
-  root.append(pickbar, nav, track);
+  const picker = new SpotPicker(doc, root);
+  root.append(picker.bar, nav, track);
 
   const opener = opts.media && new PostOpener(doc, opts, opts.media);
   const { sections, paged } = drawSections(track, attachments, { opts, doc, cleanups, ...(opener ? { opener } : {}) });
@@ -113,87 +102,26 @@ export function renderPost(container: HTMLElement, attachments: AttachmentView[]
 
   container.replaceChildren(root);
 
-  let pending: ((s: Spot | null) => void) | null = null;
-  let start: { x: number; y: number; target: Element } | null = null;
-  // The click that follows the pointerup that finished a pick must not act (e.g. open the image).
-  let swallowClick = false;
-
-  const finish = (s: Spot | null) => {
-    const p = pending;
-    pending = null;
-    start = null;
-    root.classList.remove("cz-picking");
-    p?.(s);
-  };
-
-  const point = (e: Event) => {
-    const m = e as MouseEvent;
-    return { x: m.clientX ?? 0, y: m.clientY ?? 0 };
-  };
-  const onDown = (e: Event) => {
-    swallowClick = false;
-    if (!pending || pickbar.contains(e.target as Node)) return;
-    const p = point(e);
-    start = { ...p, target: e.target as Element };
-    e.preventDefault();
-  };
-  const onUp = (e: Event) => {
-    if (!pending || !start || pickbar.contains(e.target as Node)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const p = point(e);
-    const spot = spotFor(doc, start.target, p.x, p.y, start);
-    if (spot) {
-      swallowClick = true;
-      finish(spot);
-    } else start = null;
-  };
-  const swallow = (e: Event) => {
-    if ((pending || swallowClick) && !pickbar.contains(e.target as Node)) {
-      swallowClick = false;
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (pending && e.key === "Escape") finish(null);
-  };
-  root.addEventListener("pointerdown", onDown, true);
-  root.addEventListener("pointerup", onUp, true);
-  root.addEventListener("click", swallow, true);
-  doc.addEventListener("keydown", onKey);
-  cancelBtn.addEventListener("click", () => finish(null));
-
-  const markers = new MarkerLayer(doc, root, sections, opts.onMarkerClick);
+  const buttons = commentButtons(doc, sections, attachments, opts.comments);
+  const markers = new MarkerLayer(doc, root, sections, opts.onMarkerClick, buttons);
   return {
     element: root,
     placeAfter: (attachment, block) => placeAfter(doc, sections, attachment, block),
-    pickSpot() {
-      if (pending) finish(null);
-      root.classList.add("cz-picking");
-      return new Promise<Spot | null>((resolve) => {
-        pending = resolve;
-      });
-    },
-    cancelPick() {
-      if (pending) finish(null);
-    },
+    pickSpot: () => picker.pick(),
+    cancelPick: () => picker.cancel(),
     setMarkers(list) {
       markers.set(list);
       opener?.setMarkers(list);
     },
+    countHeadings: (counts) => buttons?.headings?.show(counts),
     openFiles: (files, at, without) => opener?.openFiles(files, at, without),
     show,
     ...pageMoves(paged, sections, show),
     destroy() {
-      if (pending) finish(null);
+      picker.stop();
       opener?.destroy();
       for (const c of cleanups) c();
       cleanups.length = 0;
-      root.removeEventListener("pointerdown", onDown, true);
-      root.removeEventListener("pointerup", onUp, true);
-      root.removeEventListener("click", swallow, true);
-      doc.removeEventListener("keydown", onKey);
       container.replaceChildren();
     },
   };

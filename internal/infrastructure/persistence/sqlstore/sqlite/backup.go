@@ -106,21 +106,21 @@ func referencedFiles(ctx context.Context, db *sql.DB) ([]string, error) {
 // integrity_check and be at version want. The server must be stopped:
 // Restore takes the same claim a server takes and fails with
 // OtherWriterError while one runs. An existing database at path is replaced
-// only with force, and then kept as path + BeforeRestoreSuffix. files, unless
-// nil, puts the stored files in place; it runs last, still under the claim,
-// so no server starts on a database whose files are not there yet.
-func Restore(ctx context.Context, src, path string, want int64, force bool, files func() error) error {
+// only with force; kept is the file it is kept as then. files, unless nil,
+// puts the stored files in place; it runs last, still under the claim, so no
+// server starts on a database whose files are not there yet.
+func Restore(ctx context.Context, src, path string, want int64, force bool, files func() error) (kept string, err error) {
 	if got, err := checkCopy(ctx, src); err != nil {
-		return err
+		return "", err
 	} else if got != want {
-		return fmt.Errorf("the database in the backup is at schema version %d, but its manifest says %d: the backup is damaged", got, want)
+		return "", fmt.Errorf("the database in the backup is at schema version %d, but its manifest says %d: the backup is damaged", got, want)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create the database folder: %w", err)
+		return "", fmt.Errorf("create the database folder: %w", err)
 	}
 	lock, err := lockDatabaseFile(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	lockOwned := true
 	defer func() {
@@ -130,39 +130,40 @@ func Restore(ctx context.Context, src, path string, want int64, force bool, file
 	}()
 	if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
 		if !force {
-			return kernel.Conflict("a database already exists at %s", path).
+			return "", kernel.Conflict("a database already exists at %s", path).
 				WithFix("restore into an empty data folder, or pass --force to replace it")
 		}
-		if err := keepOld(path); err != nil {
-			return err
+		if kept, err = keepOld(path); err != nil {
+			return kept, err
 		}
 	}
 	tmp := path + ".restoring"
 	if err := copyFile(src, tmp); err != nil {
-		return err
+		return kept, err
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		return errors.Join(fmt.Errorf("put the database in place: %w", err), os.Remove(tmp))
+		return kept, errors.Join(fmt.Errorf("put the database in place: %w", err), os.Remove(tmp))
 	}
 	st, err := openWrapped(ctx, path, nil, nil, lock)
 	lockOwned = false // openWrapped owns the lock now, even if it failed
 	if err != nil {
-		return fmt.Errorf("migrate the restored database: %w", err)
+		return kept, fmt.Errorf("migrate the restored database: %w", err)
 	}
 	if _, err := st.p.ExecContext(ctx, sqlstore.ForgetUpdateSchedule); err != nil {
-		return errors.Join(fmt.Errorf("restart the update check's schedule: %w", err), st.Close())
+		return kept, errors.Join(fmt.Errorf("restart the update check's schedule: %w", err), st.Close())
 	}
 	if files != nil {
 		err = files()
 	}
-	return errors.Join(err, st.Close())
+	return kept, errors.Join(err, st.Close())
 }
 
 // keepOld moves the database at path, with its -wal and -shm, aside to
 // path + BeforeRestoreSuffix. One kept there already is never replaced: a
 // forced restore tried again would otherwise put the backup's own database
-// over the one it was meant to keep, so later ones go to a numbered name.
-func keepOld(path string) error {
+// over the one it was meant to keep, so later ones go to a numbered name. It
+// returns the name.
+func keepOld(path string) (string, error) {
 	base := path + BeforeRestoreSuffix
 	for n := 1; fileExists(base); n++ {
 		base = fmt.Sprintf("%s%s.%d", path, BeforeRestoreSuffix, n)
@@ -170,10 +171,10 @@ func keepOld(path string) error {
 	for _, side := range []string{"", "-wal", "-shm"} {
 		from, to := path+side, base+side
 		if err := os.Rename(from, to); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("keep the old database as %s: %w", to, err)
+			return base, fmt.Errorf("keep the old database as %s: %w", to, err)
 		}
 	}
-	return nil
+	return base, nil
 }
 
 func fileExists(p string) bool {

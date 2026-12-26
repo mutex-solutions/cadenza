@@ -1,16 +1,12 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Button, Dialog } from "@cadenza/ui-web";
-import { copyKeysHint, copyText, selectText } from "../../app/clipboard.ts";
+import { copyKeysHint } from "../../app/clipboard.ts";
+import { useCopy } from "../../app/useCopy.ts";
 
 /** Recovery codes, shown once: each works once if you lose your passkeys. */
 export function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () => void }) {
   const list = useRef<HTMLUListElement>(null);
-  const [copied, setCopied] = useState<boolean | null>(null);
-  const copy = async () => {
-    const ok = await copyText(codes.join("\n"));
-    setCopied(ok);
-    if (!ok && list.current) selectText(list.current);
-  };
+  const { copied, presses, copy } = useCopy(codes.join("\n"), list);
   return (
     <Dialog title="Your recovery codes" onClose={onClose}>
       <p className="dlg-hint">
@@ -22,7 +18,7 @@ export function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClo
         ))}
       </ul>
       <p className={copied === false ? "dlg-hint" : "sr-only"} role="status">
-        {copied === false ? `The codes are selected. ${copyKeysHint()}` : copied && "Copied"}
+        <span key={presses}>{copied === false ? `The codes are selected. ${copyKeysHint()}` : copied && "Copied"}</span>
       </p>
       <div className="dlg-actions">
         <Button onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</Button>

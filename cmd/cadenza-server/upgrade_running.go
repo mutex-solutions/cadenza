@@ -90,15 +90,22 @@ func (u upgrader) notRunning(old, want string, why error) error {
 	if !spec.ValidVersion(old) {
 		return errors.New(msg)
 	}
-	msg += fmt.Sprintf("\nTo go back to v%[1]s: cadenza-server upgrade --version %[1]s", old)
-	if spec.ReleaseOlder(old, want) {
-		msg += fmt.Sprintf("\nIf v%s already updated the database, v%s also needs the backup you made before", want, old)
-		if restore := u.restoreCommand(); restore != "" {
-			msg += fmt.Sprintf(":\n  %s\n  %s\n  %s", stop, restore, start)
-		} else {
-			msg += ": " + backupsDoc
-		}
-		msg += "\nA restore opens again the links and accounts that were closed after the backup. Close them before you start the server: " + goBackDoc
+	back := "cadenza-server upgrade --version " + old
+	if !spec.ReleaseOlder(old, want) {
+		return errors.New(msg + fmt.Sprintf("\nTo go back to v%s: %s", old, back))
+	}
+	// Only this version's program knows open-links, so it stays beside the old one's.
+	kept := u
+	kept.exe = u.exe + "-v" + want
+	msg += fmt.Sprintf("\nTo go back to v%s, keep this version's program first:\n  cp %s %s\n  %s\n"+
+		"If v%s already updated the database, v%[1]s also needs the backup you made before. Restoring it opens again the links and accounts "+
+		"that were closed since, so close them before the server starts", old, shellWord(u.exe), shellWord(kept.exe), back, want)
+	links := "<full path for open-links.json>"
+	if restore := u.restoreCommand(); restore != "" {
+		msg += ":\n  " + strings.Join([]string{stop, kept.withServiceSettings(`open-links save "$3"`, links), restore,
+			kept.withServiceSettings(`open-links close "$3"`, links), start}, "\n  ") + "\nEach step is explained in " + goBackDoc
+	} else {
+		msg += ": " + goBackDoc + "\nAbout backups: " + backupsDoc
 	}
 	return errors.New(msg)
 }

@@ -1,6 +1,6 @@
 import type { UploadItem } from "@cadenza/app-transport";
 import { storedType, type PendingFile } from "../features/upload/uploads";
-import { cameraTitle, isPng, preparePhoto, preparePhotoFile, type KeepSharp, type PhotoDeps } from "./photo";
+import { cameraTitle, isPng, photoName, preparePhoto, preparePhotoFile, type KeepSharp, type PhotoDeps } from "./photo";
 
 /** A photo or video the camera took or the library picker returned (the parts of an expo-image-picker asset the app reads). */
 export interface PickedMedia {
@@ -33,6 +33,20 @@ function videoName(m: PickedMedia, index: number, now: number): string {
 
 function isVideo(m: PickedMedia): boolean {
   return m.type === "video" || (m.mimeType ?? "").startsWith("video/");
+}
+
+/** What the picker or the camera gave, as files to attach. A photo is made ready when it goes up. */
+export function asPending(assets: readonly PickedMedia[], now: number = Date.now()): PendingFile[] {
+  return assets.map((m, i) => {
+    const size = m.fileSize ?? undefined;
+    if (isVideo(m)) {
+      const name = videoName(m, i, now);
+      return { uri: m.uri, name, type: storedType(m.mimeType ?? (name.endsWith(".mp4") ? "video/mp4" : "video/quicktime"), name), size };
+    }
+    const png = isPng({ mimeType: m.mimeType, name: m.fileName?.trim() || m.uri });
+    const name = photoName(m, i, now, png ? "png" : (/\.([A-Za-z0-9]{1,5})$/.exec(m.fileName?.trim() || m.uri)?.[1] ?? "jpg"));
+    return { uri: m.uri, name, type: storedType(m.mimeType, name), size, photo: true };
+  });
 }
 
 /** A PNG never comes here (splitMedia keeps it for later), so nobody has to be asked. */

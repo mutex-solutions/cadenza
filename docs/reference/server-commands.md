@@ -154,39 +154,46 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
 1. **Stop the server** and keep the later version's program under another name:
    `cp "$(command -v cadenza-server)" ./cadenza-server-new`. With Docker, note the later version's image tag instead.
 2. **Save which links are open now**, with the later version: `./cadenza-server-new open-links save open-links.json`.
-   The file holds ids, no links.
+   The file holds ids and checksums, no links and no text.
 3. **Install the earlier version.** After `install-server.sh` that is `cadenza-server upgrade --version 0.3.7`. It
    also starts the service, which can't run yet and says so. Stop the service again.
 4. **Restore the backup** with the earlier version: `cadenza-server restore before-update.tar.gz --force`. The later
    version's database is kept aside: SQLite as `cadenza.db.before-restore` beside the database, Postgres in the schema
-   `cadenza_before_restore`. With files in S3, also bring back the files that were deleted since the backup, from the bucket's
+   `cadenza_before_restore`. A number follows the name when an earlier restore left one there. With files in S3, also bring back the files that were deleted since the backup, from the bucket's
    versions.
 5. **See what is open again**, with the later version: `./cadenza-server-new open-links check open-links.json`. It lists
-   `links`, `accounts`, and as `older` the links that show an earlier text than they did.
+   `links`, `accounts`, and as `older` the links that show another text than they did.
 6. **Close them**, with the later version: `./cadenza-server-new open-links close open-links.json`. It removes the
    `links` and disables the `accounts`. Links under `older` stay open; `--older` removes them too, for example when somebody
-   took something private out of a page. Run `check` again: `links` and `accounts` must be empty.
+   took something private out of a page. Run `check` again: `links` and `accounts` must be empty. You can also decide about
+   `older` later, with the server stopped again: what people made or changed after step 2 stays.
 7. **Start the earlier version** and open a link you know.
 
 Run every command with the server's settings, as the account that runs it. With Docker, stop the container and use
 `docker run --rm` with the server's own options and volume, the image of the version named in each step, and the files
-in a folder you mount:
+in a folder you mount. The image runs as user 65532, so give that folder to it, with the backup in it:
 
 ```sh
-docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v "$PWD:/work" \
+mkdir going-back && cp before-update.tar.gz going-back/ && sudo chown -R 65532 going-back
+docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v "$PWD/going-back:/work" \
   ghcr.io/mutex-solutions/cadenza:v0.3.8 open-links save /work/open-links.json
 ```
 
-**You restored before saving?** Save from the database that was kept aside, then go on with step 5. For SQLite set
-`CADENZA_DATABASE=sqlite:<data folder>/cadenza.db.before-restore` for this one command. For Postgres add
-`search_path=cadenza_before_restore` to the address in `CADENZA_DATABASE`.
+**You restored before saving?** Save from the database that was kept aside, then go on with step 5. `restore` prints its
+name as `replaced_database_kept_as`; releases before v0.3.8 don't. Without it, take the newest one: the first restore's has no number, the
+next ones end in 1, 2 and so on (`ls -lt <data folder>/cadenza.db.before-restore*`; for Postgres `\dn` in `psql` lists
+the schemas). For SQLite set `CADENZA_DATABASE=sqlite:<data folder>/cadenza.db.before-restore` for this one command, for
+Postgres add `search_path=cadenza_before_restore` to the address in `CADENZA_DATABASE`, each with the number. If people
+already used the restored server, what they made there before you saved is in the list too: read it before you close.
 
 What to do by hand afterwards:
 
 - **Removed links can't be opened again.** That also holds for a page that was taken down; its owner can't answer with a
-  counter-notice then. Owners share anew.
+  counter-notice then. A page of which only a file was taken down is removed as a whole. Owners share anew.
 - **Deleted accounts are disabled**, with everything in them back. Delete them again under **Admin → Users**.
 - **Other things that were closed are open again too**: signed-out browsers and phones, removed computers and keys of
   other servers, permissions of agents, blocked people. Ask everyone to look at **Settings → Clients** and sign out what
   they don't know.
+- **Withdrawn invites work again**, and people have the role they had, so somebody who is no longer an admin is one again. Look
+  through **Admin → Invites** and **Admin → Users**.
 - **Copies on other servers** stay as they are there.

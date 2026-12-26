@@ -7,8 +7,8 @@ export interface MenuState {
   /** Your own upload or canvas. */
   own: boolean;
   kind?: string;
-  /** The version shown is an agent's, so a comment has someone to go to, also on your canvas. */
-  byAgent?: boolean;
+  /** Somebody gets a comment on the version shown: not on a copy, and on your canvas only where an agent made it. */
+  heard?: boolean;
   unpublished?: boolean;
   starred?: boolean;
   /** The "Who can read this" line, e.g. "Only you". */
@@ -34,10 +34,10 @@ export interface MenuActions {
   toggleArchived: () => void;
 }
 
-/** The artifact ⋯ menu, about the artifact only; Comment lives here, never as a default button. */
+/** The artifact ⋯ menu, about the artifact only; Comment here is about the whole version, beside the button of each part. */
 export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
   const items: (MenuItem | false)[] = [
-    (!s.own || !!s.byAgent) && { label: "Comment", hint: "c", onSelect: () => a.open("comment") },
+    !!s.heard && { label: "Comment", hint: "c", onSelect: () => a.open("comment") },
     s.own && s.kind === "canvas" && { label: "Edit", hint: "e", onSelect: a.edit },
     s.nothingToShare
       ? { label: S.menu.nothingToShare, disabled: true, onSelect: () => {} }

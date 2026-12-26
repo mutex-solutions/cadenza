@@ -1,5 +1,5 @@
 import type { MermaidConfig } from "mermaid";
-import type { PagePlace } from "@cadenza/app-state";
+import type { CommentPlace, PagePlace } from "@cadenza/app-state";
 import type { AttachmentView, FileRef, Spot } from "@cadenza/app-transport/api";
 
 export type { AttachmentView, FileRef, PagePlace, Spot };
@@ -98,6 +98,18 @@ export interface PagesHost {
   missing?: string;
 }
 
+/** What a host gives to have a comment button on every part of a post. */
+export interface CommentsHost {
+  /** The button of a part, or of a heading of the text, was pressed. */
+  open: (place: CommentPlace) => void;
+  /** The person can only read comments: only parts that have some show a button. */
+  readOnly?: boolean;
+  /** Whether the first button also says "Comment", to show once what it is. */
+  hint?: (() => boolean) | undefined;
+  /** What the headings of the post's own text are called (HeadingButtons): those of a text among its parts get other names. */
+  taken?: readonly string[];
+}
+
 export interface ViewerOptions {
   /** Returns a signed URL for a stored file. */
   resolveFile: (sha256: string, name?: string) => Promise<string>;
@@ -116,6 +128,8 @@ export interface ViewerOptions {
   openLink?: (url: string) => void;
   /** Called when a comment marker is tapped. */
   onMarkerClick?: (id: string) => void;
+  /** Puts a comment button on every part. Without it there is none, as on a public page. */
+  comments?: CommentsHost;
   /** Document to build elements in. Default: the container's document. */
   document?: Document;
   /** Shows a paged post as pages. */
@@ -164,6 +178,8 @@ export interface PostViewer {
   pickSpot(): Promise<Spot | null>;
   cancelPick(): void;
   setMarkers(markers: Marker[]): void;
+  /** Shows how many comments each heading has, by its label, in a post whose only part is a text. */
+  countHeadings(counts: Readonly<Record<string, number>>): void;
   /**
    * The empty box right after a part (a slot, or a whole attachment without one), where the app puts what belongs
    * there; the same box each time. Null when the post has no such part.

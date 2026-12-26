@@ -6,9 +6,9 @@
 #   REHEARSAL_ENGINES=postgres REHEARSAL_ARTIFACTS=500 scripts/upgrade-rehearsal.sh v034/join
 #
 # REHEARSAL_FROM names the releases to start from, one after the other: "v0.3.5 v0.3.6". A release that is not out yet is built from
-# a commit: v0.3.7=v037/part8. REHEARSAL_BROWSER=off leaves out the old web app in open tabs. The reports are in REHEARSAL_DIR
-# (default ~/.cache/cadenza-build/rehearsal/<commit>), in a folder for each release when there are several. Ends with 1 when a
-# report has a problem. Needs Go, Node, pnpm and Docker.
+# a commit: v0.3.7=v037/part8. REHEARSAL_BROWSER=off leaves out the old web app in open tabs. REHEARSAL_ONLY_KILLS=1 only kills the
+# upgrade and compares the rows. The reports are in REHEARSAL_DIR (default ~/.cache/cadenza-build/rehearsal/<commit>), in a folder
+# for each release when there are several. Ends with 1 when a report has a problem. Needs Go, Node, pnpm and Docker.
 # shellcheck disable=SC2329 # functions run by the trap and in the background
 set -euo pipefail
 
@@ -150,7 +150,7 @@ rehearse() {
   "$work/rehearsal" -from "$release" -old-server "$work/old/cadenza-server" -old-cli "$work/old/cadenza" -mockdata "$mockdata" \
     -new-server "$new/cadenza-server" -new-cli "$new/cadenza" -tab "$tab" -dir "$work/$engine" \
     -old-editor "$work/old/app-state/src/artifact/drafts.ts" -editors "$root/client/e2e/src/rehearsal/old-editor.ts" \
-    -artifacts "${REHEARSAL_ARTIFACTS:-5000}" -title "From $release to $short on $engine" -report "$out/$engine.md" "${args[@]}" \
+    ${REHEARSAL_ONLY_KILLS:+-only-kills} -artifacts "${REHEARSAL_ARTIFACTS:-5000}" -title "From $release to $short on $engine" -report "$out/$engine.md" "${args[@]}" \
     2> >(sed -u "s/^/$engine /" >&2)
 }
 bad=0 running=()

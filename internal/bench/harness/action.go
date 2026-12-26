@@ -57,6 +57,7 @@ func Actions() []Action {
 
 // Unmeasured lists the spec endpoints the benchmark leaves out, and why.
 var Unmeasured = map[string]string{
+	"session-end":               "the same writes as session-revoke, which is measured; once when an MCP client closes",
 	"synced-settings":           "settings sync: a few small calls per client per change, measured with the sync load model",
 	"synced-settings-merge":     "settings sync: a few small calls per client per change, measured with the sync load model",
 	"synced-settings-clear":     "settings sync: a few small calls per client per change, measured with the sync load model",

@@ -62,7 +62,8 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, i
 		if err := rec.add(ctx, owner, sharingdomain.EventShareDecided, "", id, now); err != nil || !accepts {
 			return err
 		}
-		return s.goLive(ctx, r, owner, in.As)
+		_, err = s.goLive(ctx, r, owner, in.As)
+		return err
 	})
 	if err != nil {
 		return SharedItem{}, err

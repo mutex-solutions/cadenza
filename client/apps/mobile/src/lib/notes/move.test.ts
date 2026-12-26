@@ -34,9 +34,9 @@ function source() {
           link.artifactId = `art-${newId}`;
         },
         async takeBack() {
-          if (there.get(newId)?.kept) return false;
+          if (there.get(newId)?.kept) return "something" as const;
           there.delete(newId);
-          return true;
+          return "nothing" as const;
         },
       };
       return link;
@@ -74,7 +74,7 @@ async function phone() {
 describe("moving a note from this phone to a source", () => {
   it("puts it on the source, then takes it off the phone's own notes", async () => {
     const p = await phone();
-    expect(await p.move("a", true)).toEqual(text);
+    expect(await p.move("a", true)).toBeUndefined();
     expect([...p.a.there.values()]).toEqual([{ text, onlyYou: true, kept: true }]);
     expect(await p.from.list()).toEqual([]);
     const there = await p.to.get("n1");
@@ -128,7 +128,7 @@ describe("moving a note from this phone to a source", () => {
     p.a.fail = true;
     await expect(p.move("a", false)).rejects.toThrow("lost");
     delete p.sources.a;
-    await p.move("b", true);
+    expect(await p.move("b", true)).toBe("The note was sent. An earlier version may still be on A; look there.");
     expect(p.b.there.size).toBe(1);
   });
 

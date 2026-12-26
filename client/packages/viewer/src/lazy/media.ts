@@ -6,7 +6,7 @@ import type { MediaArgs, MediaItem, MediaPlace, MediaView } from "../types.ts";
 import { ActionBar } from "./media-actions.ts";
 import { canCopy, canHandOver, copyPicture, fileOf, handOver, save, seeThrough } from "./media-files.ts";
 import { keepFocus, quietAround, reachLong, stageKey } from "./media-keys.ts";
-import { goneNote, momentChip, pinAt, windowParts, type WindowParts } from "./media-parts.ts";
+import { goneNote, momentChip, onPage, pinAt, windowParts, type WindowParts } from "./media-parts.ts";
 import { Stage, type Area } from "./media-stage.ts";
 import { injectMediaStyles } from "./media-styles.ts";
 
@@ -214,8 +214,7 @@ class MediaWindow implements MediaView {
   private lay(): void {
     const { doc } = this.args;
     const { item } = this;
-    const small = item.el instanceof HTMLImageElement ? item.el : item.el?.querySelector("img");
-    // On the page it may have a description of its own, for who can't see it.
+    const small = onPage(item);
     const img = h(doc, "img", { attrs: { alt: small?.alt || item.caption || item.title, draggable: "false" } });
     this.plate = h(doc, "div", { class: "cz-over-plate" }, img);
     if (!small?.naturalWidth || !small.src) {
@@ -340,7 +339,7 @@ class MediaWindow implements MediaView {
     const shown = !!this.plate?.isConnected;
     p.zoom.hidden = !shown;
     p.fit.textContent = percent ? `${percent}%` : PICTURES.fit;
-    p.fit.setAttribute("aria-label", percent ? `${PICTURES.wholePicture}, ${percent}%` : PICTURES.fit);
+    p.fit.setAttribute("aria-label", percent ? `${PICTURES.fit}, ${percent}%` : PICTURES.fit);
     p.smaller.disabled = !percent;
     p.larger.disabled = !stage.canGrow;
     p.chip.hidden = !shown || !stage.tall || !percent || stage.marking;
@@ -398,6 +397,7 @@ class MediaWindow implements MediaView {
   private setMarking(on: boolean): void {
     this.stage.marking = on;
     this.p.bar.hidden = !on;
+    this.p.head.toggleAttribute("inert", on);
     this.p.stage.classList.toggle("cz-marking", on);
     this.drawPins();
     this.drawZoom();

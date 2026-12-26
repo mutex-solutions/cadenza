@@ -1,3 +1,5 @@
+import { COMMENT_CSS } from "./comment-buttons.ts";
+
 /** The viewer's styles. Colors come from --cz-* variables the app may set; light and dark defaults otherwise. */
 const CSS = `
 .cz-root{--_u:var(--cz-u,max(1px,.0625rem));--_bg:var(--cz-bg,#fff);--_surface:var(--cz-surface,#f6f7f9);--_line:var(--cz-line,#dfe3e8);--_text:var(--cz-text,#1b1f24);--_muted:var(--cz-muted,#5d6875);--_accent:var(--cz-accent,#0b6bcb);--_good:var(--cz-good,#1a7f4b);--_bad:var(--cz-bad,#c62828);--_warn:var(--cz-warn,#9a6700);--_mono:var(--cz-mono,ui-monospace,SFMono-Regular,Consolas,monospace);--_r:var(--cz-radius,10px);--_add:rgba(26,127,75,.12);--_del:rgba(198,40,40,.12);color:var(--_text);font:inherit;line-height:1.5;min-width:0}
@@ -45,7 +47,7 @@ const CSS = `
 .cz-list li+li,.cz-checklist li+li,.cz-links li+li{margin-top:4px}
 .cz-checklist{list-style:none;padding:6px 14px;border:1px solid var(--_line);border-radius:var(--_r);background:var(--_surface)}
 .cz-checklist li{display:flex;gap:10px;align-items:flex-start;padding:8px 0}.cz-checklist li+li{border-top:1px dashed var(--_line)}
-.cz-check{flex:0 0 18px;height:18px;border:1.5px solid var(--_muted);border-radius:4px;font-size:12px;line-height:15px;text-align:center;margin-top:3px;color:var(--_bg)}
+.cz-check{flex:0 0 1.5em;height:1.5em;border:1.5px solid var(--_muted);border-radius:4px;font-size:calc(12*var(--_u));line-height:calc(15*var(--_u));text-align:center;margin-top:3px;color:var(--_bg)}
 .cz-checklist li[data-done="true"] .cz-check{background:var(--_text);border-color:var(--_text)}
 .cz-checklist li[data-done="true"] .cz-md{color:var(--_muted);text-decoration:line-through}
 .cz-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -61,7 +63,7 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-compare img{outline:0;border-radius:0;min-width:100%}
 .cz-compare-line,.cz-tag{z-index:1}
 .cz-compare-line{grid-area:1/1;justify-self:start;margin-left:var(--cz-split,50%);width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);pointer-events:none}
-.cz-tag{grid-area:1/1;align-self:start;justify-self:start;margin:8px;font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}
+.cz-tag{grid-area:1/1;align-self:start;justify-self:start;margin:8px;font-size:calc(11*var(--_u));padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}
 .cz-tag-after{justify-self:end}
 .cz-compare-range{width:100%;margin:8px 0 0;accent-color:var(--_accent)}
 .cz-video-wrap video{display:block;width:100%;max-height:70vh;border-radius:var(--_r);background:#000}
@@ -104,7 +106,7 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-line{display:flex;position:relative}
 .cz-line>span{white-space:pre;padding:0 8px}
 .cz-line>.cz-ln{flex:none;box-sizing:content-box;width:calc(var(--cz-digits,3)*1ch);padding:0 4px 0 8px}
-.cz-ln{text-align:right;color:var(--_muted);user-select:none}.cz-diff-add .cz-ln,.cz-diff-del .cz-ln{color:color-mix(in srgb,var(--_muted) 60%,var(--_text))}
+.cz-ln{text-align:right;color:var(--_muted);user-select:none}.cz-diff-add .cz-ln,.cz-diff-del .cz-ln{color:color-mix(in srgb,var(--_muted) 30%,var(--_text))}
 .cz-line>.cz-sign{flex:none;padding:0 0 0 4px;user-select:none}
 .cz-line-text{flex:1 0 auto;position:relative}
 @container (max-width:719px){.cz-lines{tab-size:2}}
@@ -141,19 +143,19 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-choice ul{margin:2px 0 0;padding-left:max(18px,1.25em)}
 .cz-points-label{font-size:calc(12*var(--_u));font-weight:600;color:var(--_muted)}
 .cz-pros .cz-points-label{color:var(--_good)}.cz-cons .cz-points-label{color:var(--_bad)}
-.cz-pickbar{display:none;position:sticky;top:0;z-index:20;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;margin:0 0 8px;border-radius:var(--_r);background:var(--_accent);color:var(--_bg);font-size:calc(14*var(--_u))}
-.cz-pickbar button{background:var(--_bg);color:var(--_text);border:0}
+.cz-pickbar{display:none;position:sticky;top:0;z-index:20;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 4px 12px;margin:0 0 8px;border-radius:var(--_r);background:var(--_accent);color:var(--_bg);font-size:calc(14*var(--_u))}
+.cz-pickbar button{min-height:44px;padding:0 16px;border-radius:var(--_r);background:var(--_bg);color:var(--_text);border:0}
 .cz-picking .cz-pickbar{display:flex}
 .cz-picking .cz-overlay{display:block}
 .cz-picking .cz-slot,.cz-picking .cz-attachment{cursor:crosshair}
 .cz-picking .cz-slot:hover{outline:1px dashed var(--_accent);outline-offset:4px}
 .cz-picking .cz-line:hover{background:rgba(127,127,127,.18)}
 .cz-picking img{cursor:crosshair}
-.cz-marker{font:600 11px/1 system-ui,sans-serif;background:var(--_accent);color:var(--_bg);border:2px solid var(--_bg);border-radius:999px;min-width:22px;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.cz-marker{font:600 calc(11*var(--_u))/1 system-ui,sans-serif;background:var(--_accent);color:var(--_bg);border:2px solid var(--_bg);border-radius:999px;min-width:2em;height:2em;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .cz-pin{position:absolute;transform:translate(-50%,-50%);z-index:5}
 .cz-pin-rect{position:absolute;border:2px solid var(--_accent);border-radius:4px;pointer-events:none;z-index:4}
 .cz-paging>.cz-slot{display:none}
-.cz-line-text .cz-marker{position:absolute;right:4px;top:50%;transform:translateY(-50%);height:18px;min-width:18px}
+.cz-line-text .cz-marker{position:absolute;right:4px;top:50%;transform:translateY(-50%);height:calc(18em/11);min-width:calc(18em/11)}
 `;
 
 /** Adds the viewer's styles to the document once. */
@@ -161,6 +163,6 @@ export function injectStyles(doc: Document = document): void {
   if (doc.getElementById("cz-viewer-styles")) return;
   const style = doc.createElement("style");
   style.id = "cz-viewer-styles";
-  style.textContent = CSS;
+  style.textContent = CSS + COMMENT_CSS;
   (doc.head ?? doc.documentElement).appendChild(style);
 }

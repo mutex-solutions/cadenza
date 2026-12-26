@@ -75,6 +75,7 @@ function SignedIn() {
   const [legal, setLegal] = useState<Output<"version">["legal"]>();
   const [setupByEmail, setSetupByEmail] = useState(false);
   const [setupTokenNeeded, setSetupTokenNeeded] = useState(false);
+  const [local, setLocal] = useState(false);
 
   const resetSession = useCallback(async () => {
     remember(false);
@@ -121,6 +122,7 @@ function SignedIn() {
       setLegal(v.legal);
       setSetupByEmail(v.setup_by_email ?? false);
       setSetupTokenNeeded(v.setup_token_needed ?? false);
+      setLocal(v.mode === "local");
       services.sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);
       if (v.setup_needed) return setAuth("setup");
       if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, csrfFromCookies(document.cookie))))
@@ -258,7 +260,7 @@ function SignedIn() {
           {setupByEmail ? (
             <OwnerSetup legal={legal} onDone={signedIn} />
           ) : (
-            <Login setup tokenNeeded={setupTokenNeeded} legal={legal} onDone={signedIn} />
+            <Login setup tokenNeeded={setupTokenNeeded} local={local} legal={legal} onDone={signedIn} />
           )}
         </Lazy>
       );

@@ -39,6 +39,11 @@ type Manifest struct {
 	Storage string  `json:"storage"`
 	Files   int     `json:"files"`
 	Entries []Entry `json:"entries"`
+
+	// KeptAside is where a forced Restore put the database it replaced, which
+	// the archive doesn't know: "sqlite:<file>", or "search_path=<schema>" to
+	// add to the database's address. Empty: there was none.
+	KeptAside string `json:"-"`
 }
 
 // Entry is one file in the archive and its checksum.

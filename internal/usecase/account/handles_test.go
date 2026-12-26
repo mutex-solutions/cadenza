@@ -123,6 +123,40 @@ func TestAnImportOffersTheHandleFromTheExport(t *testing.T) {
 	}
 }
 
+// Only who is an admin right now takes a handle away: the role is read again
+// with the change, as it may have ended since the request came in. The same
+// goes for every other change to an account.
+func TestOnlyAnAdminOfNowChangesAnotherAccount(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	was, _ := e.Member(t, "was@example.com", account.RoleAdmin)
+	bao, _ := e.Person(t, "bao")
+	must(t, e.Accounts.SetRole(ctx, owner, was, account.RoleMember))
+	wantKind(t, e.Accounts.RemoveHandle(ctx, was, bao, "bao"), kernel.KindForbidden, "a former admin takes a handle")
+	wantKind(t, e.Accounts.SetRole(ctx, was, bao, account.RoleAdmin), kernel.KindForbidden, "a former admin makes an admin")
+	must(t, e.Accounts.SetRole(ctx, owner, was, account.RoleAdmin))
+	must(t, e.Accounts.Suspend(ctx, owner, was, account.SuspendInput{Suspended: true}))
+	wantKind(t, e.Accounts.RemoveHandle(ctx, was, bao, "bao"), kernel.KindForbidden, "a suspended admin takes a handle")
+	if p, err := e.Sharing.People(ctx, bao); err != nil || p.Handle != "bao" {
+		t.Fatalf("bao is @%s, %v", p.Handle, err)
+	}
+}
+
+// The admin log keeps that a handle was taken away, but not which once the
+// account is gone.
+func TestADeletedAccountsTakenHandleLeavesTheAdminLog(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	bao, _ := e.Person(t, "bao")
+	must(t, e.Accounts.RemoveHandle(ctx, owner, bao, "bao"))
+	must(t, e.Accounts.DeleteSelf(ctx, bao, "bao@example.com"))
+	log, err := e.Accounts.AdminLog(ctx)
+	must(t, err)
+	if s := fmt.Sprintf("%+v", log.Items); strings.Count(s, "handle-remove") != 1 || strings.Contains(s, "@bao ") || strings.Contains(s, "@bao}") {
+		t.Fatalf("admin log %s", s)
+	}
+}
+
 // Nobody gets a deleted account's handle for 90 days.
 func TestADeletedAccountsHandleIsHeld(t *testing.T) {
 	e := testkit.New(t)

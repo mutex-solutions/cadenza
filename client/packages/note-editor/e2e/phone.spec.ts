@@ -46,6 +46,18 @@ test("the page loads from its one file with the network off, and asks for nothin
   expect(requests).toEqual([FILE]);
 });
 
+test("the text is as large as the app says, also past three times, as an iPhone's largest asks", async ({ page }) => {
+  const { send } = await app(page);
+  const size = () => page.evaluate(() => document.documentElement.style.fontSize);
+  for (const [scale, want] of [
+    [1, "100%"],
+    [3.1, "310%"],
+  ] as const) {
+    await send({ type: "look", look: { mode: "light", scale } });
+    expect(await size()).toBe(want);
+  }
+});
+
 test("the page can reach nothing outside itself", async ({ page }) => {
   await app(page);
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");

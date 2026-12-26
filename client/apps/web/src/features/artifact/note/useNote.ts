@@ -87,11 +87,12 @@ interface PageParts {
 }
 
 /** The editor as saving needs it. Once `end` was called the editor may go: saving goes on with the text it had. */
-function paperOf(editor: NoteEditor, mod: PageParts["mod"]): NotePaper & { end: () => void } {
+function paperOf(editor: NoteEditor, mod: PageParts["mod"]): NotePaper & { title: () => string; end: () => void } {
   let last: { title: string; body: string } | undefined;
   const text = () => last ?? mod.splitNote(editor.text());
   return {
     text,
+    title: () => last?.title ?? editor.firstLine(),
     apply: (next, from) => {
       // The very text of the editor: a title without a line after it is not the same as one with an empty line.
       const raw = last ? "" : editor.text();
@@ -126,10 +127,7 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     onVimCommand: (c) => (c === "save" ? void late.session?.leave() : p.leave()),
   });
   const paper = paperOf(editor, mod);
-  const session = new NoteSession(
-    { scope: p.scope, paper, show: (view) => p.show(view, paper.text().title), onSaved: draftsChanged },
-    start,
-  );
+  const session = new NoteSession({ scope: p.scope, paper, show: (view) => p.show(view, paper.title()), onSaved: draftsChanged }, start);
   late.session = session;
   const stop = () => {
     paper.end();

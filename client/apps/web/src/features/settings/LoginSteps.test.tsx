@@ -1,6 +1,7 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { speaks } from "../../app/test/spoken.ts";
 import { LoginSteps } from "./LoginSteps.tsx";
 
 it("says Copied in a line that was there before, so a screen reader hears it", async () => {
@@ -11,4 +12,13 @@ it("says Copied in a line that was there before, so a screen reader hears it", a
   expect(line.textContent).toBe("");
   fireEvent.click(screen.getByRole("button", { name: "Copy the install command" }));
   await waitFor(() => expect(line.textContent).toBe("Copied"));
+  const again = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Copy the install command" })));
+  expect(await speaks(line, again)).toBe(true);
+  // The browser refuses this time: the line no longer says Copied beside the error.
+  Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  Object.defineProperty(document, "execCommand", { value: () => false, configurable: true });
+  await again();
+  expect(line.textContent).toBe("");
+  expect(screen.getByRole("alert").textContent).toMatch(/^The line is selected/);
+  Reflect.deleteProperty(document, "execCommand");
 });

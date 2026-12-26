@@ -9,12 +9,14 @@ import { STORE_KEYS } from "../lib/storeKeys";
 import { unsent } from "../lib/unsent";
 import { fakeDisk } from "../test/disk";
 import { noteMocks } from "../test/noteMocks";
+import { heldFiles } from "../native/heldFiles";
 import { forgetUnsavedCanvases, unsavedCanvases } from "../features/canvas/unsavedCanvases";
 import { phoneRecent } from "./recent";
 import { useForgetPeople } from "./useForgetPeople";
 import { useSources } from "./useSources";
 
 jest.mock("../features/note/notes", () => jest.requireActual<typeof import("../test/noteMocks")>("../test/noteMocks").notesModule);
+jest.mock("../native/heldFiles", () => ({ heldFiles: { forget: jest.fn(), sweep: jest.fn() } }));
 jest.mock("../native/notifications", () => ({ ensureNotifications: async () => undefined }));
 jest.mock("expo-notifications", () => ({
   dismissAllNotificationsAsync: jest.fn(async () => undefined),
@@ -155,6 +157,19 @@ it("signing out to sign in again keeps the words for the same person only", asyn
   await act(() => result.current.signOut(HOME.id, true));
   await act(async () => void (await result.current.add(HOME.url, tokenOf("ben"))));
   expect(unsent.read(HOME.id, "q1")).toEqual({});
+});
+
+it("the files attached to unsent words stay for the same person signing in again, and go with a sign-out or for someone else", async () => {
+  const { result } = await phone();
+  const forgotten = jest.mocked(heldFiles.forget);
+  forgotten.mockReset();
+  await act(() => result.current.signOut(HOME.id, true));
+  await act(async () => void (await result.current.add(HOME.url, tokenOf("ana"))));
+  expect(forgotten).not.toHaveBeenCalled();
+  await act(async () => void (await result.current.add(HOME.url, tokenOf("ben"))));
+  expect(forgotten.mock.calls).toEqual([[HOME.id]]);
+  await act(() => result.current.signOut(WORK.id));
+  expect(forgotten.mock.calls).toEqual([[HOME.id], [WORK.id]]);
 });
 
 it("the same person signing in again keeps their rows and search", async () => {

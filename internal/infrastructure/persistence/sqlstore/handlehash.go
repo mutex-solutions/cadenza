@@ -24,6 +24,40 @@ func HashHandle(secret, handle string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
+// HandlesLock is the PostgreSQL advisory lock of everyone's handles. No
+// account's lock (postgres.LockOwner) shares its class.
+const HandlesLock int64 = 0x63616402 << 32
+
+// handleTables hold an account's handles.
+var handleTables = []string{"share_old_handles", "share_profiles"}
+
+// deleteHandles deletes the handles of an account about to be deleted, and
+// holds them. The lock comes first, so a change on its way is seen, or finds
+// the account gone. It comes after the account's other rows, as in every
+// transaction (sharing.Repo.LockHandles).
+func deleteHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) error {
+	if d == Postgres { // SQLite has one writer at a time
+		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1::bigint)", HandlesLock); err != nil {
+			return kernel.Internal(err, "lock the handles")
+		}
+	}
+	if err := holdHandles(ctx, tx, d, del); err != nil {
+		return err
+	}
+	// The admin log keeps that a handle was taken from this account, not which.
+	q := "UPDATE admin_log SET detail = '' WHERE action = 'handle-remove' AND target = " + placeholder(d, 1) //nolint:gosec // only a placeholder is joined
+	if _, err := tx.ExecContext(ctx, q, string(del.Owner)); err != nil {
+		return kernel.Internal(err, "forget the handles taken from the account")
+	}
+	for _, table := range handleTables {
+		q := "DELETE FROM " + table + " WHERE owner_id = " + placeholder(d, 1) //nolint:gosec // table comes from the fixed list
+		if _, err := tx.ExecContext(ctx, q, string(del.Owner)); err != nil {
+			return kernel.Internal(err, "delete account rows in %s", table)
+		}
+	}
+	return nil
+}
+
 // holdHandles keeps the handles of an account about to be deleted from
 // others for a while, as hashes that name nobody.
 func holdHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) error {

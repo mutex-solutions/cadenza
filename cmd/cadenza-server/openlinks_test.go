@@ -55,6 +55,8 @@ func TestOpenLinksCommand(t *testing.T) {
 	}
 	if out := printed(t, "restore", archive, "--force"); !strings.Contains(fmt.Sprint(out["before_you_start_the_server"]), "open-links") {
 		t.Errorf("restore doesn't say what is open again: %v", out)
+	} else if out["replaced_database_kept_as"] != cfg.Database+".before-restore" {
+		t.Errorf("restore doesn't say where the later version's database is: %v", out)
 	}
 	for _, cmd := range []string{"check", "close"} {
 		links, _ := printed(t, "open-links", cmd, saved)["links"].([]any)

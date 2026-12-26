@@ -34,6 +34,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read an artifact's published content, if the access level or a grant allows it. | `ArtifactQuery` (query) | `ArtifactContent` |
 | `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
+| `session-end` | `DELETE /api/v1/session` | own-session | End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent. |  |  |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
 | `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
@@ -111,7 +112,7 @@ A signed-in person: the web and phone apps.
 | `drafts` | `GET /api/v1/drafts` | owner-only | Your canvas drafts, newest change first. Only you ever see drafts. |  | `DraftList` |
 | `draft` | `GET /api/v1/drafts/{id}` | owner-only | One canvas draft. |  | `Draft` |
 | `draft-save` | `POST /api/v1/drafts` | owner-only | Save a canvas draft. A new draft of a published canvas takes its current name if title matches base_title. The reply includes the saved title. | `DraftInput` | `DraftOutput` |
-| `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. | `DiscardDraftQuery` (query) |  |
+| `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. | `DiscardDraftQuery` (query) | `DiscardDraftOutput` |
 | `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. | `PublishDraftQuery` (query) | `PublishOutput` |
 | `artifact-put-back` | `POST /api/v1/artifacts/{id}/put-back` | owner-only | Put an earlier version of an artifact back, yours or an agent's: it is added as a new version, and nothing is erased. | `PutBackInput` | `PublishOutput` |
 | `artifact-rename` | `POST /api/v1/artifacts/{id}/rename` | owner-only | Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. | `RenameArtifactInput` |  |

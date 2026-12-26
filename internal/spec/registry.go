@@ -80,6 +80,8 @@ var Endpoints = append([]Endpoint{
 	{Name: "session-key", Method: "POST", Path: "/api/v1/sessions", Auth: AuthMachine, Guard: GuardMachineKey,
 		Summary: "Get a key for one agent session.",
 		Input:   SessionKeyInput{}, Output: SessionKeyOutput{}},
+	{Name: "session-end", Method: "DELETE", Path: "/api/v1/session", Auth: AuthSession, Guard: GuardOwnSession,
+		Summary: "End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent."},
 
 	// Device approval by code.
 	{Name: "trusted-device-request", Method: "POST", Path: "/api/v1/trusted-devices/requests", Auth: AuthNone, Guard: GuardPublic,
@@ -200,7 +202,7 @@ var Endpoints = append([]Endpoint{
 		Input:   DraftInput{}, Output: DraftOutput{}},
 	{Name: "draft-discard", Method: "DELETE", Path: "/api/v1/drafts/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Discard a canvas draft. The published canvas stays as it is.",
-		Query:   DiscardDraftQuery{}},
+		Query:   DiscardDraftQuery{}, Output: DiscardDraftOutput{}},
 	{Name: "draft-publish", Method: "POST", Path: "/api/v1/drafts/{id}/publish", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now.",
 		Query:   PublishDraftQuery{}, Output: PublishOutput{}},

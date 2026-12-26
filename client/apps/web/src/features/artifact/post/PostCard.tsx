@@ -1,7 +1,18 @@
 import { useEffect, useRef } from "react";
-import { pinnedReplies, postPages } from "@cadenza/app-state";
+import { headingCounts, pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
-import { backCloses, glide, loadThrough, pagesInAddress, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
+import {
+  backCloses,
+  commentHeadings,
+  glide,
+  loadThrough,
+  pagesInAddress,
+  renderPost,
+  type CommentsHost,
+  type HeadingButtons,
+  type Marker,
+  type PostViewer,
+} from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
 import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
@@ -20,6 +31,11 @@ export function markersFor(replies: ReplyView[]): Marker[] {
   return pinnedReplies(replies).map((r, i) => ({ id: r.id, spot: r.spot, label: String(i + 1) }));
 }
 
+/** The host of the parts' buttons, beside those at the headings of the text above them. */
+function withText(host: CommentsHost, text: HeadingButtons | undefined): CommentsHost {
+  return text ? { ...host, hint: text.labels.length ? undefined : host.hint, taken: text.labels } : host;
+}
+
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
 export function PostCard({
   post,
@@ -27,6 +43,7 @@ export function PostCard({
   latest = true,
   onViewer,
   threadTitle,
+  comments,
   pictures,
 }: {
   post: PostView;
@@ -35,6 +52,8 @@ export function PostCard({
   /** The artifact's title above: a post with the same title doesn't repeat it. */
   threadTitle?: string;
   replies: ReplyView[];
+  /** The comment button of each part; none where nobody would get a comment. */
+  comments?: CommentsHost;
   onViewer: (postId: string, v: PostViewer | null) => void;
   /** Hears of an opened picture, and writes the comments on one. */
   pictures: Pictures;
@@ -45,13 +64,16 @@ export function PostCard({
   const inline = inlineNames(post.summary_html ?? "");
   const shown = post.attachments.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
   const viewer = useRef<PostViewer | null>(null);
+  const headings = useRef<HeadingButtons>(undefined);
+  const press = useRef(comments?.open);
   const isLatest = useRef(latest);
   useEffect(() => {
     isLatest.current = latest;
-  }, [latest]);
-  const host = useRef(pictures);
+    press.current = comments?.open;
+  }, [latest, comments]);
+  const over = useRef(pictures);
   useEffect(() => {
-    host.current = pictures;
+    over.current = pictures;
   }, [pictures]);
   const markers = markersFor(replies);
   const markerKey = markers.map((m) => m.id).join(",");
@@ -70,6 +92,9 @@ export function PostCard({
           onHead: watchBars,
         })
       : undefined;
+    const host = comments && { ...comments, open: (at: Parameters<CommentsHost["open"]>[0]) => press.current?.(at) };
+    const text = summary.current?.querySelector<HTMLElement>(".post-summary");
+    headings.current = host && text ? commentHeadings(text, host, !shown.length) : undefined;
     const v = renderPost(el, shown, {
       resolveFile,
       pageFrame: "/page-frame.html",
@@ -78,9 +103,11 @@ export function PostCard({
       ...(pages ? { pages: pages.host } : {}),
       media: {
         back: (close) => backCloses(close),
-        onOpen: (on) => host.current.onOpen(on),
-        ...(pictures.comment ? { comment: async (spot) => host.current.comment?.(post.id, spot) } : {}),
+        onOpen: (on) => over.current.onOpen(on),
+        ...(pictures.comment ? { comment: async (spot) => over.current.comment?.(post.id, spot) } : {}),
       },
+      // The first button of the post says what it is; the text comes first.
+      ...(host ? { comments: withText(host, headings.current) } : {}),
     });
     viewer.current = v;
     onViewer(post.id, v);
@@ -88,6 +115,7 @@ export function PostCard({
       onViewer(post.id, null);
       viewer.current = null;
       pages?.stop();
+      headings.current?.remove();
       v.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final: the attachments never change for an id
@@ -112,6 +140,13 @@ export function PostCard({
     viewer.current?.setMarkers(markers);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- markerKey stands for markers, which is a new array each render
   }, [markerKey, post.id]);
+
+  // One note in the place of another changes neither the pins nor how many replies there are.
+  useEffect(() => {
+    const counts = headingCounts(replies, post.id);
+    headings.current?.show(counts);
+    viewer.current?.countHeadings(counts);
+  }, [replies, post.id]);
 
   const labels = new Map(markers.map((m) => [m.id, m.label]));
   return (

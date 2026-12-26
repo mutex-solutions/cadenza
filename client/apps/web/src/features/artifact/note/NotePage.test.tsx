@@ -105,9 +105,14 @@ describe("a new note", () => {
     await type(editor, "Plan\nfirst words");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Plan");
     expect(screen.getByText("Saving…")).toBeTruthy();
+    // A long note is not read as a whole at every key, only when it is saved.
+    const read = vi.spyOn(editor, "text");
+    await type(editor, "Plan\nfirst words, and more");
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
     await pause();
     expect(screen.getByText("Saved")).toBeTruthy();
-    expect(server.saves()).toMatchObject([{ title: "Plan", body: "first words", live: true }]);
+    expect(server.saves()).toMatchObject([{ title: "Plan", body: "first words, and more", live: true }]);
     expect(server.saves()[0]?.only_you).toBeUndefined();
   });
 

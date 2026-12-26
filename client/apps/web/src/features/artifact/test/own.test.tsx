@@ -9,10 +9,7 @@ import { matchRoute, redirectFor } from "../../../app/registry.ts";
 import { artifactRoutes } from "../routes.tsx";
 import { key, openArtifact, ownView, threadView } from "./setup.tsx";
 
-vi.mock("@cadenza/viewer", () => ({
-  loadThrough: () => undefined,
-  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
-}));
+vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
 const ok = () => ({ body: {} });
 
@@ -228,7 +225,7 @@ describe("routes and menus", () => {
       toggleArchived: vi.fn(),
     };
     const hints = (s: Parameters<typeof artifactMenu>[0]) => artifactMenu(s, acts).map((i) => i.hint);
-    expect(hints({ own: false, id: "t" })).toEqual(["c", "S", "y", "w", "s", "x", "i"]);
+    expect(hints({ own: false, heard: true, id: "t" })).toEqual(["c", "S", "y", "w", "s", "x", "i"]);
     expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["S", "y", "w", "s", "x", "i", "r", "u", "d"]);
     expect(hints({ own: true, kind: "canvas", id: "t" })).toEqual(["e", "S", "y", "w", "s", "x", "i", "r", "u", "d"]);
     const unpub = artifactMenu({ own: true, kind: "canvas", unpublished: true, id: "t" }, acts).find((i) => i.hint === "u");

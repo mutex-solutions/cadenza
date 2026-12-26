@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -21,6 +22,9 @@ import (
 
 // maxAgentName is how much of an agent's name the server keeps.
 const maxAgentName = 32
+
+// endSessionTimeout is how long a program that ends waits for the server.
+const endSessionTimeout = 3 * time.Second
 
 // ownSession makes the session of this process on the client's first call,
 // when the client has said its name.
@@ -39,26 +43,51 @@ func (a *App) ownSession(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
-// forgetOwnSession removes the saved key of this process's session: nothing
-// can use it any more.
-func (a *App) forgetOwnSession(f *flags) {
-	if a.mcpSession.Load() == nil {
-		return
+// ownKey is a key this process's session got from one server.
+type ownKey struct {
+	sess agentSession
+	key  string
+}
+
+// keepOwnKey remembers the key c just got if it is of this process's session.
+func (a *App) keepOwnKey(c *client) {
+	if own := a.mcpSession.Load(); own != nil && own.ID == c.sess.ID {
+		a.mcpKeys.Store(c.server, ownKey{sess: c.sess, key: c.sessionKey})
 	}
-	sess, err := a.resolveSession(f)
-	if err != nil || sess.ID != a.mcpSession.Load().ID {
-		return // the client named a session of its own, which goes on
-	}
-	cfg, _, err := a.loadConfig(f.str("server"))
-	if err != nil {
-		return
-	}
-	p, err := a.sessionKeyPath(cfg.Server, sess.Agent, sess.ID)
-	if err != nil {
-		return
-	}
-	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		fmt.Fprintf(a.errText(), "cadenza: could not remove the session key %s: %v\n", p, err)
+}
+
+// endOwnSession ends this process's session on every server it used: nothing
+// can use it any more, so the owner must not be able to send it an answer.
+// Its files go first, in case the client ends the program meanwhile. A server
+// that is away or too old to be told ends the session once it is unused for
+// long enough, as any other.
+func (a *App) endOwnSession(ctx context.Context) {
+	a.mcpKeys.Range(func(k, v any) bool {
+		server, own := k.(string), v.(ownKey) //nolint:forcetypeassert // keepOwnKey stores only these
+		key, _ := a.sessionKeyPath(server, own.sess.Agent, own.sess.ID)
+		lock, _ := a.sessionLockPath(server, own.sess.Agent, own.sess.ID)
+		for _, p := range []string{key, lock} {
+			if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				fmt.Fprintf(a.errText(), "cadenza: could not remove %s: %v\n", p, err)
+			}
+		}
+		ctx, cancel := context.WithTimeout(ctx, endSessionTimeout)
+		defer cancel()
+		_ = a.do(ctx, server, "session-end", nil, nil, own.key, nil, nil)
+		return true
+	})
+}
+
+// stopWith ends the calls that still run when ctx is done: the SDK waits for
+// them and doesn't tell them.
+func stopWith(ctx context.Context) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(callCtx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			callCtx, cancel := context.WithCancel(callCtx)
+			defer cancel()
+			defer context.AfterFunc(ctx, cancel)()
+			return next(callCtx, method, req)
+		}
 	}
 }
 

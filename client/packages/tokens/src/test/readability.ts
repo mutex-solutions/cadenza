@@ -44,7 +44,7 @@ export interface ContrastFailure {
   ratio: number;
 }
 
-/** A changed line's tint in a diff, over the card (viewer/src/styles.ts, --_add and --_del). */
+/** A changed line's tint in a diff, over the card: sheet on the web, sheet2 on the phone (viewer/src/styles.ts, --_add and --_del). */
 const DIFF = {
   light: { added: ["#1A7F4B", 0.12], removed: ["#C62828", 0.12] },
   dark: { added: ["#5FD3A0", 0.14], removed: ["#F28B8B", 0.14] },
@@ -65,10 +65,14 @@ function failures(look: string, mode: "light" | "dark", c: ResolvedColors): Cont
   // An agent badge: its accent mixed toward ink, on a tint of the same accent (library.css .agent).
   for (const a of ["a1", "a2", "a3"] as const) check(`${a} badge`, `${a} tint`, mix(c[a], 0.8, c.ink), mix(c[a], 0.14, c.sheet));
   for (const [line, [tint, weight]] of Object.entries(DIFF[mode])) {
-    const bg = mix(tint, weight, c.sheet);
-    check("ink", `${line} line`, c.ink, bg);
-    check("line number", `${line} line`, mix(c.muted, 0.6, c.ink), bg);
+    for (const card of ["sheet", "sheet2"] as const) {
+      const bg = mix(tint, weight, c[card]);
+      check("ink", `${line} line on ${card}`, c.ink, bg);
+      check("line number", `${line} line on ${card}`, mix(c.muted, 0.3, c.ink), bg);
+    }
   }
+  // The chosen button of a few (ui-web/src/ui.css .seg).
+  if (mode === "dark") check("ink", "chosen button", c.ink, mix(c.sheet, 0.76, c.ink));
   for (const s of ["sheet", "bg", "pencilSoft"] as const) check("edge of a control", s, c.muted, c[s], MIN_EDGE);
   check("knob of a switch that is off", "its track", onPencil(c, mode === "dark"), c.muted, MIN_EDGE);
   return out;

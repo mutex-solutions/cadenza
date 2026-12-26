@@ -151,6 +151,16 @@ var agentCases = map[string]guardCase{
 		denied("GET", func(*guarded) string { return "/api/v1/publish-requests/" + req.RequestID + "/wait?timeout=0" }, noBody,
 			http.StatusNotFound)(t, g)
 	},
+	// It ends the caller's own session and no other one.
+	"session-end": func(t *testing.T, g *guarded) {
+		key, _ := g.Session(t, g.Machine(t, "desk"), "ends")
+		g.mustCall(t, "DELETE", "/api/v1/session", key, nil, nil)
+		if code, _ := g.call(t, "GET", "/api/v1/threads", key, nil, nil); code != http.StatusUnauthorized {
+			t.Errorf("an ended session's key: %d", code)
+		}
+		g.mustCall(t, "GET", "/api/v1/threads", g.author, nil, nil)
+		g.mustCall(t, "GET", "/api/v1/threads", g.intruder, nil, nil)
+	},
 	"templates": allowed("GET", "/api/v1/templates", nil),
 	"template":  allowed("GET", "/api/v1/templates/progress", nil),
 	"upload":    allowed("POST", "/api/v1/uploads", spec.UploadRequest{Files: []media.FileRef{{SHA256: sha("new"), Size: 3, Type: media.TypePNG, Name: "a.png"}}}),

@@ -293,7 +293,7 @@ func TestRestoreKeepsEventSequenceHighWater(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := Restore(ctx, url, RestoreInput{Dir: dir, Tables: tables, SchemaVersion: v, Force: true}); err != nil {
+	if _, err := Restore(ctx, url, RestoreInput{Dir: dir, Tables: tables, SchemaVersion: v, Force: true}); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := Open(ctx, url)

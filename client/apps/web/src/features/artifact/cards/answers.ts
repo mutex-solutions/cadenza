@@ -22,21 +22,28 @@ function parse(text: string | null): Record<string, string> {
   }
 }
 
+/**
+ * Whether a key holds a list with a place for each part or comment. Every tab writes into the one list, so it is always
+ * read from storage: this page's own older list would throw away what another tab added.
+ */
+const isList = (key: string) => key.endsWith(".spots") || key.endsWith(".comments");
+
 function read(source: string, key: string): Words {
   const own = mine.get(mineKey(source, key));
   if (own?.mark === markOf(source)) return own.words;
   return parse(words.read(source, "answer", key) ?? oldAnswer(key));
 }
 
-/** In storage, words on their way count as failed: if the page closes now, nobody knows if they arrived. */
-function store(source: string, key: string, { sending, ...answer }: Words, mark: string): void {
-  words.keep(source, "answer", key, JSON.stringify(sending ? { ...answer, failed: "1" } : answer), signInAt(mark));
+/** In storage, words on their way count as failed: if the page closes now, nobody knows if they arrived. False without room. */
+function store(source: string, key: string, { sending, ...answer }: Words, mark: string): boolean {
+  return words.keep(source, "answer", key, JSON.stringify(sending ? { ...answer, failed: "1" } : answer), signInAt(mark));
 }
 
 function keep(source: string, key: string, answer: Words, mark: string): void {
   if (Object.values(answer).some(Boolean)) {
-    mine.set(mineKey(source, key), { mark, words: answer });
-    store(source, key, answer, mark);
+    const kept = store(source, key, answer, mark);
+    if (kept && isList(key)) mine.delete(mineKey(source, key));
+    else mine.set(mineKey(source, key), { mark, words: answer });
   } else {
     // What another tab wrote under this key meanwhile is not this page's to throw away.
     const own = mine.get(mineKey(source, key));

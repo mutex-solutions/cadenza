@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -122,6 +124,34 @@ func TestAPicturesDescriptionGoesOnlyWhereItIsKnown(t *testing.T) {
 		known := len(features) > 1
 		if strings.Contains(string(out), "The total above one form") != known || (len(warnings) == 0) != known {
 			t.Errorf("known %v: %s, %v", known, out, warnings)
+		}
+	}
+}
+
+// The post itself leaves the description out for a server from before it.
+func TestAPostWithADescriptionReachesAnOldServer(t *testing.T) {
+	shot := filepath.Join(t.TempDir(), "after.png")
+	if err := os.WriteFile(shot, pngBytes(t, 40, 30), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, features := range [][]string{{spec.FeaturePictureSizes}, spec.ServerFeatures()} {
+		f := newFakeAPI(t)
+		f.answer("GET /api/v1/version", spec.Version{Server: "1", API: 1, Features: features})
+		f.answer("POST /api/v1/uploads", spec.UploadResponse{})
+		f.answer("POST /api/v1/posts", spec.ShowOutput{PostID: "p_1", ThreadID: "t_1"})
+		data, _ := json.Marshal(map[string]any{"summary": "x", "after": map[string]string{"file": shot, "alt": "The total above one form"}})
+		r := f.run("", "post", "--new", "--title", "T", "--template", "ui-change", "--data", string(data))
+		if r.code != 0 {
+			t.Fatalf("exit %d: %s", r.code, r.errOut.String())
+		}
+		var in spec.ShowInput
+		f.body("POST /api/v1/posts", &in)
+		known := len(features) > 1
+		if sent := string(in.Attachments[0].Data); strings.Contains(sent, `"alt"`) != known {
+			t.Errorf("known %v: %s", known, sent)
+		}
+		if told := strings.Contains(r.out.String(), "left out"); told == known {
+			t.Errorf("known %v, the agent is told %v: %s", known, told, r.out.String())
 		}
 	}
 }

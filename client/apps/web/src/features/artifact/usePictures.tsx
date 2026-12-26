@@ -10,10 +10,16 @@ export interface Pictures {
   comment?: (postId: string, spot: Spot) => Promise<void>;
 }
 
+/** The end of the screen away from the spot just marked, for the words about it. */
+function awayFromSpot(): "top" | "bottom" {
+  const spot = document.querySelector(".cz-over .cz-new")?.getBoundingClientRect();
+  return spot && spot.top + spot.height / 2 > window.innerHeight / 2 ? "top" : "bottom";
+}
+
 /** Whether a picture is open, and the dialog for a comment on it, which opens on top. */
 export function usePictures() {
   const [open, setOpen] = useState(false);
-  const [asked, setAsked] = useState<{ postId: string; spot: Spot }>();
+  const [asked, setAsked] = useState<{ postId: string; spot: Spot; edge: "top" | "bottom" }>();
   /** Ends the comment that is written; without one there is nothing to end. */
   const end = useRef<() => void>(undefined);
   const heard = useMemo<Required<Pictures>>(
@@ -30,7 +36,7 @@ export function usePictures() {
           // Back leaves the words before the picture under them.
           const stepGone = backCloses(close);
           end.current = close;
-          setAsked({ postId, spot });
+          setAsked({ postId, spot, edge: awayFromSpot() });
         }),
     }),
     [],
@@ -49,9 +55,10 @@ export function usePictures() {
     attempt,
     redraw,
     host: (someoneReads: boolean): Pictures => (someoneReads ? heard : quiet),
-    dialog: (props: Omit<ComponentProps<typeof CommentDialog>, "post" | "spot" | "onClose">) => {
+    dialog: (props: Omit<ComponentProps<typeof CommentDialog>, "post" | "spot" | "edge" | "onClose">) => {
       const post = props.posts.find((p) => p.id === asked?.postId);
-      return asked && post ? <CommentDialog {...props} post={post} spot={asked.spot} onClose={() => end.current?.()} /> : null;
+      if (!asked || !post) return null;
+      return <CommentDialog {...props} post={post} spot={asked.spot} edge={asked.edge} onClose={() => end.current?.()} />;
     },
   };
 }

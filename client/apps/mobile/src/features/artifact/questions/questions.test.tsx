@@ -185,13 +185,15 @@ describe("questions at the top", () => {
     const s = await openArtifact(asking([ask("a", { choices: undefined, proposal_html: "<p>Sync at night</p>", ask_html: "<p>OK?</p>" })]));
     expect(screen.getByText("OK?")).toBeTruthy();
     expect(screen.getByTestId("ask-proposal")).toHaveTextContent("Sync at night");
+    const borderColor = colorsFor("light", null).colors.muted;
+    for (const ring of screen.getAllByTestId("choice-ring")) expect(ring).toHaveStyle({ borderColor });
     await fireEvent.press(screen.getByRole("radio", { name: "2. Change" }));
+    expect(screen.getByTestId("ask-note")).toHaveStyle({ borderColor });
     expect(screen.getByTestId("send-answer").props.accessibilityState.disabled).toBe(true);
     await press("ask-note");
     await fireEvent.changeText(within(screen.getByTestId("answer-sheet")).getByLabelText("The new wording"), "Sync hourly");
     expect(screen.getByTestId("answer-why").props.accessibilityLabelledBy).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Add a reason…"), "Fresher.");
-    const borderColor = colorsFor("light", null).colors.muted;
     expect(screen.getByTestId("answer-text")).toHaveStyle({ borderColor });
     expect(screen.getByTestId("answer-why")).toHaveStyle({ borderColor });
     await press("answer-send");
@@ -273,7 +275,7 @@ describe("your own words", () => {
   it("say in the list what Add to queue and Skip do, while a question is open", async () => {
     await openArtifact(asking([ask("a"), ask("b")]), {}, ["questions"]);
     await press("question-list");
-    expect(within(screen.getByTestId("question-sheet")).getByText(/until you press Send all\. Skip tells the agent/)).toBeTruthy();
+    expect(within(screen.getByTestId("question-sheet")).getByText(/until Send all\. Skip tells the agent/)).toBeTruthy();
   });
 
   it("can't change while they are on their way, and sending closes only its own sheet", async () => {

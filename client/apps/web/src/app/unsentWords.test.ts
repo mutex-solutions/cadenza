@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enterSource, words } from "./unsentStore.ts";
-import { forgetWords, hasUnsaved, HOME, markOf, signInAt } from "./unsentWords.ts";
+import { forgetWords, hasUnsaved, hasUnsentNotes, HOME, markOf, signInAt } from "./unsentWords.ts";
 
 const WORK = "work.example:8443";
 
@@ -91,22 +91,26 @@ it("marks words as forgotten before they go, so another tab that hears of it wri
   expect(marks).not.toContain(false);
 });
 
-it.each(["answer", "draft", "note"] as const)("%s: what was written under an earlier sign-in is never read, only deleted", (kind) => {
-  const mark = markOf(WORK);
-  words.keep(WORK, kind, "k1", '{"note":"Ana"}');
-  const text = localStorage.getItem(words.nameOf(WORK, kind, "k1")) ?? "";
-  forgetWords(WORK);
-  // A tab of Ana's that was about to write does so only now.
-  expect(words.keep(WORK, kind, "k1", '{"note":"Ana"}', signInAt(mark))).toBe(false);
-  expect(localStorage.getItem(words.nameOf(WORK, kind, "k1"))).toBeNull();
-  for (const look of [() => words.read(WORK, kind, "k1"), () => words.all(WORK, kind)[0] ?? null]) {
-    localStorage.setItem(words.nameOf(WORK, kind, "k1"), text);
-    expect(look()).toBeNull();
+it.each(["answer", "draft", "note"] as const)(
+  "%s: what was written under an earlier sign-in is never read, and goes when the next person leaves",
+  (kind) => {
+    const mark = markOf(WORK);
+    words.keep(WORK, kind, "k1", '{"note":"Ana"}');
+    const text = localStorage.getItem(words.nameOf(WORK, kind, "k1")) ?? "";
+    forgetWords(WORK);
+    // A tab of Ana's that was about to write does so only now.
+    expect(words.keep(WORK, kind, "k1", '{"note":"Ana"}', signInAt(mark))).toBe(false);
+    expect(words.read(WORK, kind, "k1")).toBeNull();
+    expect(words.all(WORK, kind)).toEqual([]);
+    expect([hasUnsaved(), hasUnsentNotes()]).toEqual([false, false]);
+    words.drop(WORK, kind, "k1");
+    expect(localStorage.getItem(words.nameOf(WORK, kind, "k1"))).toBe(text);
+    forgetWords(WORK);
     expect(localStorage.getItem(words.nameOf(WORK, kind, "k1"))).toBeNull();
-  }
-  expect(words.keep(WORK, kind, "k1", '{"note":"Ben"}')).toBe(true);
-  expect(words.all(WORK, kind)).toEqual([["k1", '{"note":"Ben"}']]);
-});
+    expect(words.keep(WORK, kind, "k1", '{"note":"Ben"}')).toBe(true);
+    expect(words.all(WORK, kind)).toEqual([["k1", '{"note":"Ben"}']]);
+  },
+);
 
 it("reads what the version before this one kept, which names no sign-in", () => {
   forgetWords();
@@ -132,4 +136,34 @@ it("a full browser still notes that everything was forgotten, once there is room
   );
   forgetWords();
   expect(signInAt(markOf(HOME))).not.toBe(mark);
+});
+
+it("a tab that read an earlier sign-in's answer doesn't delete what was written since", () => {
+  words.keep(HOME, "answer", "q1", '{"text":"old words"}');
+  const real = localStorage;
+  const name = words.nameOf(HOME, "answer", "q1");
+  let first = true;
+  const getItem = (k: string) => {
+    const text = real.getItem(k);
+    if (first && k === name) {
+      first = false;
+      // Another tab, between this one's read and what it does next.
+      forgetWords();
+      expect(words.keep(HOME, "answer", "q1", '{"text":"new words"}')).toBe(true);
+    }
+    return text;
+  };
+  vi.stubGlobal(
+    "localStorage",
+    new Proxy(real, {
+      get(_, k) {
+        if (k === "getItem") return getItem;
+        const v: unknown = Reflect.get(real, k);
+        return typeof v === "function" ? (v.bind(real) as unknown) : v;
+      },
+    }),
+  );
+  words.read(HOME, "answer", "q1");
+  expect(first).toBe(false);
+  expect(words.read(HOME, "answer", "q1")).toBe('{"text":"new words"}');
 });

@@ -419,10 +419,11 @@ func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, 
 
 // DiscardDraft throws a draft away; a published canvas stays as it is.
 // revision is the saved draft the person saw: one saved again since stays. It
-// is 0 when the app doesn't say.
-func (s *Service) DiscardDraft(ctx context.Context, owner kernel.OwnerID, id string, revision int64) error {
+// is 0 when the app doesn't say. It gives the canvas the draft belonged to,
+// empty when it never became one.
+func (s *Service) DiscardDraft(ctx context.Context, owner kernel.OwnerID, id string, revision int64) (artifactID string, err error) {
 	now := s.clock.Now()
-	return s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		// Under the row lock: a draft published meanwhile is gone by now.
 		d, err := r.GetDraftForUpdate(ctx, owner, id)
 		if err != nil {
@@ -431,8 +432,10 @@ func (s *Service) DiscardDraft(ctx context.Context, owner kernel.OwnerID, id str
 		if revision != 0 && revision != d.Revision {
 			return draftMovedOn()
 		}
+		artifactID = d.ArtifactID
 		return s.removeDraft(ctx, r, rec, d, d.ArtifactID, now)
 	})
+	return artifactID, err
 }
 
 // removeDraft deletes a draft, discarded or published to artifactID.

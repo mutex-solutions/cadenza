@@ -247,6 +247,8 @@ type IncomingCopyOutput struct {
 	ID    string `json:"id"`
 	Link  string `json:"link"`
 	State string `json:"state"`
+	// To is the @handle the person has now, of a copy sent by handle.
+	To string `json:"to,omitempty"`
 }
 
 // Person is someone who can send to you or receive from you, always with

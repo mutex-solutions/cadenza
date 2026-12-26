@@ -179,13 +179,13 @@ func (r *repo) SentBySend(ctx context.Context, owner kernel.OwnerID, sendID stri
 
 func (r *repo) UpdateSent(ctx context.Context, s *sharingdomain.Sent) error {
 	n, err := r.q.UpdateSent(ctx, db.UpdateSentParams{Title: s.Title, Version: int64(s.Version),
-		RecipientID: string(s.Recipient), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
+		RecipientID: string(s.Recipient), ToPerson: s.To, UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
 	return updated(n, err, "copy", s.ID)
 }
 
 func (r *repo) FinishSent(ctx context.Context, s *sharingdomain.Sent) error {
 	n, err := r.q.FinishSent(ctx, db.FinishSentParams{RemoteID: s.RemoteID, Link: s.Link, Title: s.Title, Version: int64(s.Version),
-		Sync: s.Sync, SentBy: s.SentBy, TakenDown: flag(s.TakenDown), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
+		ToPerson: s.To, Sync: s.Sync, SentBy: s.SentBy, TakenDown: flag(s.TakenDown), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
 	return updated(n, err, "copy", s.ID)
 }
 

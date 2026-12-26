@@ -1,8 +1,6 @@
-import { useState } from "react";
-import { downloadFile } from "@cadenza/viewer";
 import { describeSpot, notPickedUp, timeAgo } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
-import { useServices } from "../../../app/services.tsx";
+import { SentFiles } from "./SentFiles.tsx";
 
 const KIND: Record<string, string> = {
   note: "Comment",
@@ -21,26 +19,19 @@ export function ReplyItem({
   post,
   marker,
   onShow,
+  listed = false,
 }: {
   reply: ReplyView;
   post?: PostView;
   marker?: string;
   /** Shows the part the reply points at, on whichever page it is. */
   onShow?: () => void;
+  /** Shown a second time, over the page that has it: a pin on the page leads to the one there. */
+  listed?: boolean;
 }) {
-  const { resolveFile } = useServices();
-  const [failed, setFailed] = useState(false);
-  const open = async (sha: string, name: string) => {
-    setFailed(false);
-    try {
-      downloadFile(document, await resolveFile(sha, name), name);
-    } catch {
-      setFailed(true);
-    }
-  };
   const labels = (r.extra as { labels?: unknown } | undefined)?.labels;
   return (
-    <div className="reply" id={`reply-${r.id}`}>
+    <div className="reply" id={listed ? undefined : `reply-${r.id}`}>
       <div className="reply-head">
         {marker && (
           <span className="marker-label" aria-label={`Pin ${marker}`}>
@@ -64,16 +55,7 @@ export function ReplyItem({
       </div>
       {r.text && <div style={{ whiteSpace: "pre-wrap" }}>{r.text}</div>}
       {Array.isArray(labels) && labels.length > 0 && <div className="muted small">Labels: {labels.map(String).join(", ")}</div>}
-      {r.files && r.files.length > 0 && (
-        <div className="reply-files">
-          {failed && <span role="alert">File unavailable. Try again later.</span>}
-          {r.files.map((f) => (
-            <button key={f.sha256} className="ghost small" onClick={() => void open(f.sha256, f.name)}>
-              {f.name}
-            </button>
-          ))}
-        </div>
-      )}
+      <SentFiles files={r.files} />
       {r.agent_reply && (
         <div className="agent-reply">
           <span className="small">Agent replied{r.agent_reply_at ? ` · ${timeAgo(r.agent_reply_at)}` : ""}:</span>

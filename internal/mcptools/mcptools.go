@@ -437,6 +437,10 @@ func readableArgumentErrors(next mcp.MethodHandler) mcp.MethodHandler {
 		if !ok || !strings.HasPrefix(t.Text, `validating "arguments"`) {
 			return res, err
 		}
+		if n := plainQuestionIn(req); n > 0 {
+			t.Text = errorText(plainQuestion("questions", n))
+			return r, nil
+		}
 		msg := "these arguments don't fit this tool; see its input schema in tools/list"
 		if m := argumentProblem.FindStringSubmatch(t.Text); m != nil {
 			names := strings.ReplaceAll(m[2], `"`, "")

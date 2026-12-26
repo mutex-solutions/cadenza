@@ -19,8 +19,9 @@ describe("ServerMode", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Public" }));
     const confirm = screen.getByRole("dialog", { name: "Switch to Public mode?" });
     expect(f.of("POST", "/api/v1/server/mode")).toHaveLength(0);
-    // This server has no email: what invites need is said before the switch.
-    expect(confirm.textContent).toContain("CADENZA_SMTP_URL=");
+    // This server has no email: said before the switch in a line; the settings are on Invites.
+    expect(confirm.textContent).toContain("this server can't send any yet");
+    expect(confirm.textContent).not.toContain("CADENZA_SMTP");
     expect(confirm.textContent).toContain("you invite them");
     fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Public" }));
     expect(await screen.findByText(/You invite them, and each signs in/)).toBeTruthy();
@@ -29,12 +30,12 @@ describe("ServerMode", () => {
     expect(screen.getByText("https://cadenza.example.com")).toBeTruthy();
   });
 
-  it("leaves the mode alone when you cancel, and asks for no email settings a server has", async () => {
+  it("leaves the mode alone when you cancel, and says nothing about email where it works", async () => {
     const { services, f } = makeServices({ "GET /api/v1/server/mode": () => ({ body: { ...mode("local"), email: true } }) });
     renderWith(<ServerMode />, services);
     fireEvent.click(await screen.findByRole("radio", { name: "Public" }));
     const confirm = screen.getByRole("dialog", { name: "Switch to Public mode?" });
-    expect(confirm.textContent).not.toContain("CADENZA_SMTP");
+    expect(confirm.textContent).not.toContain("can't send");
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("radio", { name: "Local" }).getAttribute("aria-checked")).toBe("true");
@@ -61,7 +62,7 @@ describe("ServerMode", () => {
   it("has no switch when CADENZA_MODE sets it", async () => {
     const { services } = makeServices({ "GET /api/v1/server/mode": () => ({ body: mode("public", true) }) });
     renderWith(<ServerMode />, services);
-    expect(await screen.findByText(/set by CADENZA_MODE/)).toBeTruthy();
+    expect(await screen.findByText(/Set by CADENZA_MODE/)).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.getByText("Public")).toBeTruthy();
   });

@@ -56,18 +56,18 @@ SELECT s.* FROM sent_took_up u JOIN sent_copies s ON s.owner_id = u.owner_id AND
 WHERE u.owner_id = sqlc.arg(owner_id) AND u.send_id = sqlc.arg(send_id);
 
 -- name: UpdateSent :execrows
--- Version-related columns only: an update in flight must not overwrite a
+-- Version-related columns, and of a copy on a source the handle it names now: an update in flight must not overwrite a
 -- sync setting changed meanwhile (SetSentSync owns sync). 0 rows means the
 -- copy was removed meanwhile, which is final.
 UPDATE sent_copies SET title = sqlc.arg(title), version = sqlc.arg(version), recipient_id = sqlc.arg(recipient_id),
-  updated_at = sqlc.arg(updated_at)
+  to_person = CASE WHEN host_id = '' THEN to_person ELSE CAST(sqlc.arg(to_person) AS TEXT) END, updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: FinishSent :execrows
 -- The source answered: where the copy lives there. 0 rows means the copy was
 -- removed meanwhile, which is final.
 UPDATE sent_copies SET remote_id = sqlc.arg(remote_id), link = sqlc.arg(link), title = sqlc.arg(title), version = sqlc.arg(version),
-  sync = sqlc.arg(sync), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down), updated_at = sqlc.arg(updated_at)
+  to_person = sqlc.arg(to_person), sync = sqlc.arg(sync), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down), updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: DropUnfinishedSent :exec
@@ -249,6 +249,18 @@ WHERE o.why = 'changed' AND o.owner_id IN (
   UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
     WHERE r.person_id = sqlc.arg(viewer) AND r.state IN ('accepted', 'removed')
 ) ORDER BY o.ended_at DESC, o.id;
+
+-- name: MovedAway :many
+-- Who blocked viewer and got another handle since, with the first one they
+-- gave up after that: the one viewer knew.
+SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
+  ORDER BY o.ended_at, o.id LIMIT 1), '') AS TEXT) AS handle
+FROM share_blocks b JOIN share_profiles p ON p.owner_id = b.owner_id
+WHERE b.person_id = sqlc.arg(viewer) AND (p.changed_at >= b.created_at
+  OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at));
+
+-- name: CountAccount :one
+SELECT COUNT(*) FROM accounts WHERE id = sqlc.arg(id);
 
 -- name: ListOldHandles :many
 SELECT * FROM share_old_handles WHERE owner_id = sqlc.arg(owner_id) ORDER BY ended_at DESC, id;

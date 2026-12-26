@@ -177,6 +177,8 @@ func mayChange(ctx context.Context, r Repo, actor, id kernel.OwnerID) (me, targe
 		return nil, nil, err
 	}
 	switch {
+	case !me.Admin() || me.Suspended(): // maybe only since the request came in
+		return nil, nil, kernel.Forbidden("only an admin changes another account")
 	case target.Role == RoleOwner:
 		return nil, nil, kernel.Forbidden("the owner's account can't be changed")
 	case target.Role == RoleAdmin && me.Role != RoleOwner:

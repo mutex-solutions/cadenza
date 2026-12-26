@@ -35,16 +35,26 @@ it("shows signs with a name for a screen reader and the same words as a hint", (
   expect(run.send).toHaveBeenCalledTimes(1);
 });
 
-it("has Copy picture and Background only in the menu", () => {
-  show(6, ALL);
-  expect(inRow()).toEqual(["Do download", "Do send", "Do comment", "More"]);
-  expect(inMenu()).toEqual(["Do copy", "Do background"]);
+it("hides the hint of a button that was pressed until the pointer has left it", () => {
+  show(6, ["download", "comment"]);
+  const pressed = () => button("Do download").classList.contains("cz-used");
+  button("Do download").click();
+  expect(pressed()).toBe(true);
+  button("Do download").dispatchEvent(new Event("pointerleave"));
+  expect(pressed()).toBe(false);
+});
+
+it("has a menu only for Background while the rest fits", () => {
+  show(6, ["download", "copy", "comment"]);
+  expect([inRow(), inMenu()]).toEqual([["Do download", "Do copy", "Do comment"], []]);
+  show(6, ["download", "copy", "comment", "background"]);
+  expect([inRow(), inMenu()]).toEqual([["Do download", "Do copy", "Do comment", "More"], ["Do background"]]);
 });
 
 it("puts what doesn't fit into the menu, and takes it back when there is room", () => {
   show(3, ALL);
-  expect(inRow()).toEqual(["Do send", "Do comment", "More"]);
-  expect(inMenu()).toEqual(["Do download", "Do copy", "Do background"]);
+  expect(inRow()).toEqual(["Do copy", "Do comment", "More"]);
+  expect(inMenu()).toEqual(["Do download", "Do send", "Do background"]);
   show(2, ["download", "send", "comment"]);
   expect([inRow(), inMenu()]).toEqual([
     ["Do comment", "More"],
@@ -55,7 +65,7 @@ it("puts what doesn't fit into the menu, and takes it back when there is room", 
 });
 
 it("keeps the focus when the button that has it goes into the menu", () => {
-  show(4, ALL);
+  show(5, ALL);
   button("Do download").focus();
   show(3, ALL);
   expect(document.activeElement).toBe(button("More"));
@@ -85,13 +95,13 @@ it("does what was picked and closes", () => {
   show(6, ALL);
   button("More").click();
   (document.activeElement as HTMLElement).click();
-  expect(run.copy).toHaveBeenCalledTimes(1);
+  expect(run.background).toHaveBeenCalledTimes(1);
   expect(bar.open).toBe(false);
 });
 
 it("skips an entry that can't be used yet", () => {
-  show(6, ALL);
-  bar.set("copy", { name: "Do copy", shown: true, disabled: true });
+  show(3, ALL);
+  bar.set("download", { name: "Do download", shown: true, disabled: true });
   button("More").click();
-  expect(focused()).toBe("Do background");
+  expect(focused()).toBe("Do send");
 });

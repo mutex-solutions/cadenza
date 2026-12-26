@@ -1,4 +1,4 @@
-/** What Add to queue and Skip do, in one line under your first questions; it goes once you have used or sent one. */
+/** What Add to queue and Skip do, under the first open question; it goes once you have used or sent one. */
 import { questionWords } from "@cadenza/app-state";
 import { makePref } from "../../../app/prefs.ts";
 

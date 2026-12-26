@@ -1,6 +1,7 @@
 package sharing
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"fmt"
@@ -68,6 +69,9 @@ func (s *Service) KeepImported(ctx context.Context, owner kernel.OwnerID, typed 
 		if p.Handle != "" {
 			return nil
 		}
+		if taken, err := wasTaken(ctx, r, owner, handle); err != nil || taken {
+			return err
+		}
 		free, err := s.free(ctx, r, owner, handle)
 		if err == nil && !free {
 			handle, err = s.withDigits(ctx, r, owner, handle)
@@ -81,10 +85,7 @@ func (s *Service) KeepImported(ctx context.Context, owner kernel.OwnerID, typed 
 // handles, so of two changes at once neither is lost.
 func (s *Service) changeProfile(ctx context.Context, owner kernel.OwnerID, change func(r Repo, p *sharingdomain.Profile) error) error {
 	return s.tx(ctx, func(r Repo, _ *recorder) error {
-		if err := r.LockHandles(ctx); err != nil {
-			return err
-		}
-		p, err := r.GetProfile(ctx, owner)
+		p, err := lockedProfile(ctx, r, owner)
 		if err != nil {
 			return err
 		}
@@ -95,36 +96,49 @@ func (s *Service) changeProfile(ctx context.Context, owner kernel.OwnerID, chang
 	})
 }
 
+// lockedProfile is owner's profile under the lock of all handles. An account
+// deleted meanwhile has none: saving one would hold a handle for nobody.
+func lockedProfile(ctx context.Context, r Repo, owner kernel.OwnerID) (sharingdomain.Profile, error) {
+	if err := r.LockHandles(ctx); err != nil {
+		return sharingdomain.Profile{}, err
+	}
+	there, err := r.HasAccount(ctx, owner)
+	if err != nil {
+		return sharingdomain.Profile{}, err
+	}
+	if !there {
+		return sharingdomain.Profile{}, kernel.NotFound("this account was deleted")
+	}
+	return r.GetProfile(ctx, owner)
+}
+
 // goLive makes sure owner is seen by handle when something of theirs reaches
 // a person: as is what their app showed them, or "" from an app that shows
 // nothing, for which the kept one goes live. Nothing reaches anybody under
-// another handle than the one shown.
-func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as string) error {
+// another handle than the one shown: whoever names the owner takes the profile
+// returned, as a handle read again may be another. It takes the lock of all
+// handles, so it comes after every other change of its transaction.
+func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as string) (p sharingdomain.Profile, err error) {
 	if !s.publicMode() {
-		return nil
+		return r.GetProfile(ctx, owner)
 	}
 	handle := ""
 	if as != "" {
-		var err error
 		if handle, err = sharingdomain.HandleOf(as); err != nil {
-			return err
+			return p, err
 		}
 	}
-	p, err := r.GetProfile(ctx, owner)
-	if err != nil {
-		return err
+	if p, err = r.GetProfile(ctx, owner); err != nil {
+		return p, err
 	}
 	if p.Handle == "" { // once more, under the lock
-		if err := r.LockHandles(ctx); err != nil {
-			return err
-		}
-		if p, err = r.GetProfile(ctx, owner); err != nil {
-			return err
+		if p, err = lockedProfile(ctx, r, owner); err != nil {
+			return p, err
 		}
 	}
 	switch {
 	case p.Handle != "":
-		return stillLive(&p, handle)
+		return p, stillLive(&p, handle)
 	case handle == "":
 		err = s.keptGoesLive(ctx, r, &p)
 	case handle == p.Taken:
@@ -133,9 +147,9 @@ func (s *Service) goLive(ctx context.Context, r Repo, owner kernel.OwnerID, as s
 		err = s.claimHandle(ctx, r, &p, handle)
 	}
 	if err != nil {
-		return err
+		return p, err
 	}
-	return r.SaveProfile(ctx, p)
+	return p, r.SaveProfile(ctx, p)
 }
 
 // keptGoesLive makes the kept handle live, or another when there is none or
@@ -184,8 +198,11 @@ func (s *Service) claimHandle(ctx context.Context, r Repo, p *sharingdomain.Prof
 		return kernel.Conflict("you changed your @name less than %d days ago", int(sharingdomain.HandleChangeEvery/(24*time.Hour))).
 			WithFix("you can change it again on %s", at.UTC().Format("2 January 2006")).WithReason(kernel.ReasonHandleTooSoon)
 	}
-	if err := s.notFree.take(p.Owner); err != nil {
-		return err
+	tried := handle != p.Kept // the kept one is theirs already, so asking for it guesses nothing
+	if tried {
+		if err := s.notFree.take(p.Owner); err != nil {
+			return err
+		}
 	}
 	free, err := s.free(ctx, r, p.Owner, handle)
 	if err != nil {
@@ -194,7 +211,9 @@ func (s *Service) claimHandle(ctx context.Context, r Repo, p *sharingdomain.Prof
 	if !free {
 		return s.errNotFree(ctx, r, p, handle)
 	}
-	s.notFree.giveBack(p.Owner)
+	if tried {
+		s.notFree.giveBack(p.Owner)
+	}
 	if err := r.DropOldHandle(ctx, p.Owner, handle); err != nil {
 		return err
 	}
@@ -230,14 +249,19 @@ func (s *Service) free(ctx context.Context, r Repo, owner kernel.OwnerID, handle
 }
 
 // errNotFree says the same whether a handle is somebody's, held, reserved or
-// looks like one of those, and names up to two free ones.
+// looks like one of those, and names up to two free ones. They are not made
+// of a word nobody can have, or one an admin took from this person.
 func (s *Service) errNotFree(ctx context.Context, r Repo, p *sharingdomain.Profile, handle string) error {
+	taken, err := wasTaken(ctx, r, p.Owner, handle)
+	if err != nil {
+		return err
+	}
 	base := handle
-	if s.reserved.Has(handle) {
-		base = p.Kept
+	if taken || s.reserved.Has(handle) {
+		base = cmp.Or(p.Kept, "reader") // somebody with a live one has none kept
 	}
 	var free []string
-	for tries := 0; tries < 10 && len(free) < 2 && base != ""; tries++ { // there may be only one
+	for tries := 0; tries < 10 && len(free) < 2; tries++ { // there may be only one
 		h, err := s.withDigits(ctx, r, p.Owner, base)
 		if err != nil {
 			return err
@@ -251,12 +275,25 @@ func (s *Service) errNotFree(ctx context.Context, r Repo, p *sharingdomain.Profi
 	return out
 }
 
+// wasTaken reports whether handle has one in it that an admin took from owner.
+func wasTaken(ctx context.Context, r Repo, owner kernel.OwnerID, handle string) (bool, error) {
+	old, err := r.OldHandles(ctx, owner)
+	return slices.ContainsFunc(old, func(o sharingdomain.OldHandle) bool {
+		return o.Why == sharingdomain.HandleTaken && strings.Contains(sharingdomain.Skeleton(handle), sharingdomain.Skeleton(o.Handle))
+	}), err
+}
+
 // suggest keeps the first handle seeds make for p, with digits when it isn't
 // free, or a made-up one.
 func (s *Service) suggest(ctx context.Context, r Repo, p *sharingdomain.Profile, seeds []sharingdomain.Seed) error {
 	for _, seed := range seeds {
 		h := sharingdomain.ShapeHandle(searchtext.Plain(seed.Text))
-		if h == "" || s.reserved.Has(h) || p.Taken != "" && strings.Contains(sharingdomain.Skeleton(h), sharingdomain.Skeleton(p.Taken)) {
+		if h == "" || s.reserved.Has(h) {
+			continue
+		}
+		if taken, err := wasTaken(ctx, r, p.Owner, h); err != nil {
+			return err
+		} else if taken {
 			continue
 		}
 		free, err := s.free(ctx, r, p.Owner, h)
@@ -272,9 +309,10 @@ func (s *Service) suggest(ctx context.Context, r Repo, p *sharingdomain.Profile,
 }
 
 // withDigits is a free handle like base: two digits drawn at random, as a
-// count would tell how many people have the name, and more when those are gone.
+// count would tell how many people have the name, and more when those are
+// gone. They take the place of digits base got the same way.
 func (s *Service) withDigits(ctx context.Context, r Repo, owner kernel.OwnerID, base string) (string, error) {
-	return s.numbered(ctx, r, owner, sharingdomain.BeforeDigits(base), 2, 3, 6)
+	return s.numbered(ctx, r, owner, sharingdomain.BeforeDigits(sharingdomain.WithoutDigits(base)), 2, 3, 6)
 }
 
 // numbered is base with a dot and that many digits, the first length that

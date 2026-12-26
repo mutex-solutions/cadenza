@@ -177,7 +177,7 @@
 }
 .chip .n {
   font-weight: 500;
-  color: var(--muted);
+  color: var(--text2);
 }
 .chip.need:not([aria-pressed="true"]) svg {
   color: var(--pencilText);

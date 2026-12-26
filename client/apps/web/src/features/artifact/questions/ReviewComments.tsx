@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { commentPart, dropComment, questionWords, sendsLine, tooMuchLine, type QueuedComment } from "@cadenza/app-state";
+import { commentPart, commentWords, dropComment, questionWords, sendsLine, tooMuchLine, type QueuedComment } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { useAnswers } from "../cards/answers.ts";
 import { CommentDialog } from "./CommentDialog.tsx";
@@ -16,10 +16,15 @@ export function CommentRows({ comments, post, named = false }: { comments: reado
         {comments.map((c) => {
           const part = commentPart(c, post);
           return (
-            <WaitingRow key={c.id} about={c.text} onChange={() => setChanging(c)} onTakeOut={() => dropComment(answers, post.id, c.id)}>
+            <WaitingRow
+              key={c.id}
+              about={commentWords(c)}
+              onChange={() => setChanging(c)}
+              onTakeOut={() => dropComment(answers, post.id, c.id)}
+            >
               {named && <small className="cz-muted">{questionWords.comment} </small>}
               {part && <b>{part}: </b>}
-              {c.text}
+              {commentWords(c)}
             </WaitingRow>
           );
         })}

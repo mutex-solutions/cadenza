@@ -81,6 +81,8 @@ it("sends a comment on the whole picture from the picture, which stays open", as
   fireEvent.click(within(dialog).getByRole("button", { name: "Whole picture" }));
   const words = await screen.findByRole("dialog", { name: "Comment" });
   expect(within(words).getByText("On after.png")).toBeTruthy();
+  // At the edge, and the picture isn't darkened.
+  expect([...words.parentElement!.classList]).toEqual(["cz-scrim", "clear", "bottom"]);
   const text = within(words).getByRole("textbox");
   // The words' own Esc and arrows are theirs.
   fireEvent.keyDown(text, { key: "ArrowLeft" });

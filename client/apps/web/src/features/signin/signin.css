@@ -40,6 +40,18 @@
 .signin-nudge span {
   flex: 1 1 220px;
 }
+/* A device waits, over the library: apart from the filters, its link as easy to press as a button. */
+.device-waits {
+  margin-top: 1.25rem;
+}
+.device-waits a {
+  position: relative;
+}
+.device-waits a::after {
+  content: "";
+  position: absolute;
+  inset: -0.75rem 0;
+}
 
 /* Connect this browser (Local mode on the network): the code to match on a trusted device. */
 .connect-browser {
@@ -58,9 +70,6 @@
 }
 .connect-browser .cmd-line {
   margin: 0.25rem 0 0.75rem;
-  color: var(--ink);
-  font-family: var(--mono);
-  overflow-wrap: anywhere;
 }
 
 /* Where the password will work: room before the first field. */

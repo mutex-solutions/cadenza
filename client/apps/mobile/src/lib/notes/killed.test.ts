@@ -18,7 +18,7 @@ const settle = async () => {
 };
 
 /** The hold as Move has it. */
-const moveLink = (hold: NoteHold): MoveLink => Object.assign(hold, { takeBack: () => hold.deleteNew(true) });
+const moveLink = (hold: NoteHold): MoveLink => hold;
 
 function phone(
   client: ReturnType<typeof createClient>,
@@ -325,7 +325,7 @@ it("a second Move with other readers deletes nothing that another device wrote t
 
 it("a second Move with other readers takes back what only this phone wrote", async () => {
   const m = await halfMoved();
-  await m.move(true);
+  expect(await m.move(true)).toBeUndefined();
   expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
   expect(await m.from.list()).toEqual([]);
   expect((await m.to.get("n1"))?.text.body).toBe("start\nmore");
@@ -354,6 +354,8 @@ it("a second Move with other readers knows every text this phone sent, also one 
   expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
 });
 
+const MAY_BE_LEFT = "The note was sent. An earlier version may still be on Home; look there.";
+
 /** Another device has the source keep a version just before the first try's copy is deleted. */
 async function keptJustBefore() {
   const m = await halfMoved();
@@ -375,7 +377,7 @@ it("a second Move with other readers says so when the source kept a version as t
   // It stays so until the person deletes it there.
   await expect(m.move(true)).rejects.toThrow("already put this note on Home");
   m.server.notes.get("t_1")!.deleted = true;
-  await m.move(true);
+  expect(await m.move(true)).toBe(MAY_BE_LEFT);
   expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
   expect(await m.from.list()).toEqual([]);
 });
@@ -387,19 +389,55 @@ it("such a note moved as chosen first goes on where it is, and is not there twic
   expect(m.server.text("t_1")).toBe("start\nmore");
 });
 
-it("a second Move whose source can't say what became of the first copy doesn't go on", async () => {
+/** The first try's copy is a version by the time it is deleted; `answer` is what the phone hears of the deletion. */
+async function deletedAs(answer: (real: () => Promise<unknown>) => unknown) {
   const m = await halfMoved();
+  const other = new NoteHold(createClient({ fetch: m.server.fetch }), { draftId: [...m.server.drafts.keys()][0] });
+  await other.open();
   const { call } = m.client;
-  let away = true;
+  const asked: string[] = [];
   m.client.call = (async (...args: Parameters<typeof call>) => {
-    if (args[0] === "events" && away) throw new Error("no answer");
-    return call(...args);
+    asked.push(args[0]);
+    if (args[0] !== "draft-discard") return call(...args);
+    await other.keep();
+    return answer(() => call(...args));
   }) as typeof call;
-  await expect(m.move(true)).rejects.toThrow("no answer");
-  expect(await m.from.list()).toHaveLength(1);
-  away = false;
-  await m.move(true);
+  return { ...m, asked };
+}
+
+it("a second Move to an older source, which doesn't tell what is left, goes and says so", async () => {
+  const m = await deletedAs(async (real) => (await real(), {}));
+  expect(await m.move(true)).toBe(MAY_BE_LEFT);
+  expect(m.texts()).toEqual(["start\nmore"]);
   expect(await m.from.list()).toEqual([]);
+  // It asks for no log, which can be late, long or cut short.
+  expect(m.asked).not.toContain("events");
+});
+
+it("a second Move whose deletion got no answer is refused, and the next one goes and says so", async () => {
+  const m = await deletedAs(async (real) => {
+    await real();
+    throw new Error("lost reply");
+  });
+  await expect(m.move(true)).rejects.toThrow("lost reply");
+  expect(await m.from.list()).toHaveLength(1);
+  expect(await m.move(true)).toBe(MAY_BE_LEFT);
+  expect(await m.from.list()).toEqual([]);
+});
+
+it("a second Move after somebody else signed in says that the first copy may still be there, also when it is cut short", async () => {
+  const m = await halfMoved();
+  const other = new NoteHold(createClient({ fetch: m.server.fetch }), { draftId: [...m.server.drafts.keys()][0] });
+  await other.open();
+  await other.keep();
+  await m.to.clear();
+  const second = noteServer();
+  m.client.call = createClient({ fetch: second.fetch }).call;
+  second.state.loseAnswer = true;
+  await expect(m.move(true)).rejects.toThrow();
+  expect(await m.move(true)).toBe(MAY_BE_LEFT);
+  expect([...second.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
+  expect(m.server.text("t_1")).toBe("start");
 });
 
 it("Move sends nothing to the next account while a refreshed token is saved", async () => {

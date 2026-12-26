@@ -1,6 +1,7 @@
 /** The fixed parts of an opened picture's window: its buttons and lines. */
 import { PICTURES } from "@cadenza/strings";
 import { h } from "../dom.ts";
+import type { MediaItem } from "../types.ts";
 import { icon, type Sign } from "./media-icons.ts";
 
 const button = (doc: Document, cls: string, text = "", name = "") =>
@@ -26,12 +27,13 @@ export function windowParts(doc: Document, acts: HTMLElement) {
     smaller: button(doc, "", "−", PICTURES.smaller),
     fit: button(doc, "cz-over-fit", PICTURES.fit),
     larger: button(doc, "", "+", PICTURES.larger),
-    chip: button(doc, "cz-over-chip", PICTURES.wholePicture),
+    chip: button(doc, "cz-over-chip", PICTURES.fit),
     caption: h(doc, "div", { class: "cz-over-cap" }),
     say: h(doc, "p", { class: "cz-over-say", attrs: { role: "status" } }),
     /** Speaks which one it is after a change. */
     spoken: h(doc, "p", { class: "cz-visually-hidden", attrs: { role: "status" } }),
   };
+  // In the place of the title, so that the picture stays where it is.
   const bar = h(
     doc,
     "div",
@@ -41,20 +43,21 @@ export function windowParts(doc: Document, acts: HTMLElement) {
     p.barCancel,
   );
   const zoom = h(doc, "div", { class: "cz-over-zoom" }, p.smaller, p.fit, p.larger);
+  const head = h(doc, "div", { class: "cz-over-head" }, p.count, p.about, zoom, p.close);
   const box = h(
     doc,
     "div",
     { class: "cz-over-box", attrs: { role: "dialog", "aria-modal": "true", tabindex: "-1" } },
-    h(doc, "div", { class: "cz-over-head" }, p.count, p.about, p.close),
+    head,
     bar,
     p.stage,
-    h(doc, "div", { class: "cz-over-mid" }, p.prev, p.next, zoom, p.chip),
+    h(doc, "div", { class: "cz-over-mid" }, p.prev, p.next, p.chip),
     p.caption,
     p.say,
     acts,
     p.spoken,
   );
-  return { ...p, bar, zoom, box, over: h(doc, "div", { class: "cz-root cz-over" }, box) };
+  return { ...p, head, bar, zoom, box, over: h(doc, "div", { class: "cz-root cz-over" }, box) };
 }
 export type WindowParts = ReturnType<typeof windowParts>;
 
@@ -70,7 +73,9 @@ export function pinAt(
   const pin = press
     ? button(doc, "cz-marker cz-pin", label, `Comment ${label}`)
     : h(doc, "span", { class: `cz-marker cz-pin${cls}`, text: label });
-  Object.assign(pin.style, place);
+  // The styles keep it whole at the edges.
+  pin.style.setProperty("--x", place.left);
+  pin.style.setProperty("--y", place.top);
   if (press) pin.addEventListener("click", press);
   if (at.w === undefined || at.h === undefined) return [pin];
   const rect = h(doc, "div", { class: `cz-pin-rect${cls}` });
@@ -91,3 +96,7 @@ export function goneNote(doc: Document, video: boolean, others: boolean, again: 
   const why = `${PICTURES.goneWhy}${others ? ` ${PICTURES.othersOpen}` : ""}`;
   return h(doc, "div", { class: "cz-over-note", attrs: { role: "alert" } }, title, h(doc, "span", { text: why }), again);
 }
+
+/** The picture as the page shows it. It may have a description of its own there, for who can't see it. */
+export const onPage = ({ el }: MediaItem): HTMLImageElement | null | undefined =>
+  el instanceof HTMLImageElement ? el : el?.querySelector("img");

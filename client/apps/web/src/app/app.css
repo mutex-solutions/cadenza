@@ -377,7 +377,8 @@ p {
   letter-spacing: -0.03em;
 }
 
-/* The server is away: above the toast, which may have something to say meanwhile. */
-.toast.away {
+/* The server is away: above the toast, which may have something to say meanwhile. Also above an opened picture's buttons. */
+.toast.away,
+body:has(.cz-over) .toast {
   bottom: 5.5rem;
 }

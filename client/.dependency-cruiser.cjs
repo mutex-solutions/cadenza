@@ -119,7 +119,8 @@ module.exports = {
       comment: "This import doesn't resolve: a typo, or a dependency missing from package.json.",
       severity: "error",
       from: {},
-      to: { couldNotResolve: true },
+      // A package's stylesheet as text ("?inline") is Vite's to resolve: a wrong name fails its test.
+      to: { couldNotResolve: true, pathNot: "\\.css\\?inline$" },
     },
   ],
   options: {

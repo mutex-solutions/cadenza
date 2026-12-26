@@ -2,32 +2,28 @@
 import { useEffect, useRef, useState } from "react";
 import { CLI_INSTALL, loginCommands } from "@cadenza/app-state";
 import type { ServerAddress } from "@cadenza/app-transport/api";
-import { Button, ErrorText, useAction } from "@cadenza/ui-web";
-import { copyKeysHint, copyText, selectText } from "../../app/clipboard.ts";
+import { Button, ErrorText } from "@cadenza/ui-web";
+import { copyKeysHint } from "../../app/clipboard.ts";
 import { useServices } from "../../app/services.tsx";
+import { useCopy } from "../../app/useCopy.ts";
 
 function CopyLine({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
   const line = useRef<HTMLElement>(null);
-  const copy = useAction(async () => {
-    if (await copyText(text)) return setCopied(true);
-    if (line.current) selectText(line.current);
-    throw new Error(`The line is selected. ${copyKeysHint()}`);
-  });
+  const { copied, presses, copy } = useCopy(text, line);
   return (
     <>
       <div className="fld-row">
         <code ref={line} className="field mono set-code-line">
           {text}
         </code>
-        <Button small aria-label={`Copy ${label}`} busy={copy.busy} onClick={() => void copy.run()}>
+        <Button small aria-label={`Copy ${label}`} onClick={() => void copy()}>
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
       <p className="sr-only" role="status">
-        {copied && "Copied"}
+        <span key={presses}>{copied && "Copied"}</span>
       </p>
-      <ErrorText error={copy.error} />
+      <ErrorText key={presses} error={copied === false && new Error(`The line is selected. ${copyKeysHint()}`)} />
     </>
   );
 }
