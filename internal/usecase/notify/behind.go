@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // missed is the stretch of the event log an owner's full queue had no room
@@ -27,7 +28,7 @@ func (d *dispatcher) catchUpOwner(ctx context.Context, owner kernel.OwnerID) {
 		}
 		evs, err := d.s.events.ListEvents(ctx, owner, m.after, catchUpPage)
 		if err != nil {
-			d.s.log.Warn("notification catch-up failed; retrying", "error", err)
+			d.s.log.WarnContext(ctx, "notification catch-up failed; retrying", "error", err)
 			select {
 			case <-ctx.Done():
 				return
@@ -75,9 +76,13 @@ func (d *dispatcher) caughtUp(owner kernel.OwnerID, seq int64) {
 
 // handle handles one event within HandleTimeout.
 func (d *dispatcher) handle(ctx context.Context, e eventlogdomain.Event) {
-	hctx, cancel := context.WithTimeout(ctx, HandleTimeout)
+	ctx, finish := tracework.Delivery(ctx, "notify", e.Seq)
+	defer finish()
+	// ClaimEvent precedes the send. Once started, finish within the regular
+	// limit rather than leaving a claimed event unsent on shutdown.
+	hctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), HandleTimeout)
 	defer cancel()
 	if err := d.s.Handle(hctx, e); err != nil {
-		d.s.log.Warn("notification handling failed", "event", e.Seq, "kind", e.Kind, "error", err)
+		d.s.log.WarnContext(ctx, "notification handling failed", "event", e.Seq, "kind", e.Kind, "error", err)
 	}
 }

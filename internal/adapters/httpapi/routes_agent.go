@@ -20,7 +20,7 @@ func (a *API) agentRoutes() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return writeJSON(w, http.StatusCreated, specmap.ShowOutputToSpec(out))
+			return writeJSON(w, http.StatusCreated, specmap.ShowOutputToSpec(out, a.d.Sharing.PostMentions(r.Context(), actor(p), out)))
 		},
 		"ask": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AskInput
@@ -68,19 +68,7 @@ func (a *API) agentRoutes() map[string]handler {
 		"archive": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Archive(r.Context(), actor(p), r.PathValue("id")))
 		},
-		"threads": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var out spec.ThreadList
-			var err error
-			if p.Role == accessdomain.RoleSession {
-				out, err = specmap.Result(specmap.ThreadListToSpec)(a.d.Library.AgentThreads(r.Context(), actor(p)))
-			} else {
-				out, err = specmap.Result(specmap.ThreadListToSpec)(a.d.Library.Inbox(r.Context(), p.Owner, r.URL.Query().Get("archived") == "1"))
-			}
-			if err != nil {
-				return err
-			}
-			return ok(w, out)
-		},
+		"threads":  a.listThreads,
 		"upload":   a.upload,
 		"file-url": a.fileURL,
 		"pictures": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
@@ -88,4 +76,23 @@ func (a *API) agentRoutes() map[string]handler {
 			return respond(w)(spec.Pictures{KeepSharp: sharp}, err)
 		},
 	}
+}
+
+func (a *API) listThreads(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	if p.Role == accessdomain.RoleSession {
+		return respond(w)(specmap.Result(specmap.ThreadListToSpec)(a.d.Library.AgentThreads(r.Context(), actor(p))))
+	}
+	q := r.URL.Query()
+	inbox, err := a.d.Library.Inbox(r.Context(), p.Owner, q.Get("archived") == "1")
+	if err != nil {
+		return err
+	}
+	if q.Get("ids") != "true" {
+		return ok(w, specmap.ThreadListToSpec(inbox))
+	}
+	ids := make([]string, len(inbox.Threads))
+	for i, t := range inbox.Threads {
+		ids[i] = t.ID
+	}
+	return readingJSON(w, r, spec.ThreadList{Threads: []spec.ThreadSummary{}, IDs: ids})
 }

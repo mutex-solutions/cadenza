@@ -12,7 +12,7 @@ import {
   type LibraryFilter,
   type Source,
 } from "@cadenza/app-state";
-import { createClient } from "@cadenza/app-transport";
+import { createClient, deviceChange } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import { unreached } from "../lib/owedSignOuts";
@@ -148,7 +148,7 @@ async function accountOf(url: string, token: SourceToken, listed: boolean): Prom
   );
 }
 
-/** One connection per saved source, rebuilt when a source is added or removed, signs in or signs out. */
+/** List edits and fresh sign-ins replace just the affected Source. Signing out keeps it but changes signedIn. */
 function useConnections(
   store: SourceStore,
   savedSources: ReturnType<typeof useSavedSources>,
@@ -161,10 +161,12 @@ function useConnections(
 ): Record<string, SourceConn> {
   const { saved, tokens, signedOut } = savedSources;
   const { libraryRef, changes, diskOf, recent } = o;
-  return useMemo(() => {
-    const out: Record<string, SourceConn> = {};
-    for (const s of saved?.sources ?? []) {
-      out[s.id] = connect(s, {
+  const connectionFor = useMemo(() => {
+    const bySource = new WeakMap<Source, SourceConn>();
+    return (s: Source) => {
+      const previous = bySource.get(s);
+      if (previous && previous.signedIn === !!tokens.current[s.id]) return previous;
+      const conn = connect(s, {
         recent,
         token: (id) => tokens.current[id] ?? null,
         saveToken: async (id, t) => {
@@ -173,11 +175,11 @@ function useConnections(
         },
         onSignedOut: (id) => {
           void signedOut(id, true);
-          void forget(out[id], diskOf(id));
+          void forget(conn, diskOf(id));
         },
         onOwn: (id, artifactId) => void libraryRef.current?.reload(id, artifactId),
         onChange: (id, kind, e, own) => {
-          void libraryRef.current?.reload(id, own);
+          if (!deviceChange(kind)) void libraryRef.current?.reload(id, own);
           changes.notify(id, kind, e);
         },
         onResync: (id) => {
@@ -186,10 +188,11 @@ function useConnections(
         },
         disk: diskOf,
       });
-    }
-    return out;
-    // saved.tokens changes when a source signs in or out: rebuild then.
-  }, [saved, store, signedOut, tokens, changes, diskOf, libraryRef, recent]);
+      bySource.set(s, conn);
+      return conn;
+    };
+  }, [store, signedOut, tokens, changes, diskOf, libraryRef, recent]);
+  return useMemo(() => Object.fromEntries((saved?.sources ?? []).map((s) => [s.id, connectionFor(s)])), [saved, connectionFor]);
 }
 
 /** The merged library over the signed-in sources, rebuilt when they change; it keeps the person's filter. */
@@ -287,27 +290,36 @@ function useSavedSources(store: SourceStore) {
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */
 function useFollowChanges(conns: Record<string, SourceConn>, library: SourcesLibraryStore, filter: LibraryFilter): void {
+  const [following] = useState(() => new Set<SourceConn>());
   useEffect(() => {
-    const live = Object.values(conns).filter((c) => c.signedIn);
-    const start = () =>
-      live.forEach((c) => {
+    return () => {
+      following.forEach((c) => c.sync.stop());
+      following.clear();
+    };
+  }, [following]);
+  useEffect(() => {
+    const follow = (active: boolean) => {
+      for (const c of following) {
+        if (active && conns[c.source.id] === c) continue;
+        c.sync.stop();
+        following.delete(c);
+      }
+      if (!active) return;
+      for (const c of Object.values(conns)) {
+        if (!c.signedIn || following.has(c)) continue;
+        following.add(c);
         void c.sync.start();
         void c.viewer.refresh();
-      });
-    const stop = () => live.forEach((c) => c.sync.stop());
-    start();
+      }
+    };
+    follow(AppState.currentState !== "background" && AppState.currentState !== "inactive");
     void library.setFilter(filter);
     const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") {
-        start();
-        void library.reload();
-      } else stop();
+      follow(s === "active");
+      if (s === "active") void library.reload();
     });
-    return () => {
-      sub.remove();
-      stop();
-    };
+    return () => sub.remove();
     // The filter only seeds a new library; later changes go through the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
-  }, [conns, library]);
+  }, [conns, library, following]);
 }

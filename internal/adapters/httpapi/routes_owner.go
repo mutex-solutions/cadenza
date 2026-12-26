@@ -6,21 +6,18 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // version reports the server, API and effective server mode.
 func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-	has, err := a.d.Access.HasOwner(r.Context())
-	if err != nil {
-		return err
-	}
 	mode := a.d.Mode
 	if a.d.Accounts != nil {
 		mode = a.d.Accounts.Mode()
 	}
-	methods, err := a.d.Signin.Methods(r.Context(), a.client(w, r, false))
+	methods, has, err := a.d.Signin.SetupMethods(r.Context(), a.client(w, r, false))
 	if err != nil {
 		return err
 	}
@@ -61,6 +58,8 @@ func (a *API) adminStatus(w http.ResponseWriter, r *http.Request, _ *accessdomai
 		WebSources: a.d.WebSources, Push: spec.Check{Configured: true, OK: true, Detail: "browsers only"}}
 	if a.d.Accounts != nil {
 		out.Mode = a.d.Accounts.Mode()
+		fair := a.d.Accounts.FairUse()
+		out.FairUse = &fair
 		q := a.d.Accounts.DefaultQuota()
 		out.Quotas = spec.AccountQuotaInput{MaxArtifacts: q.MaxArtifacts, MaxBytes: q.MaxBytes}
 	}
@@ -80,7 +79,7 @@ func (a *API) adminStatus(w http.ResponseWriter, r *http.Request, _ *accessdomai
 	if a.checks != nil {
 		if err := a.checks.Storage(ctx); err != nil {
 			out.Storage.OK, out.Storage.Detail = false, a.d.StorageKind+": failing, the server log says why"
-			a.d.Log.Warn("admin status: storage check failed", "error", err)
+			tracework.Log(r.Context(), a.d.Log).Warn("admin status: storage check failed", "error", err)
 		}
 	}
 	on := a.humanSiteKey() != ""

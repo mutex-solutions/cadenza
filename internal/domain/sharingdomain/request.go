@@ -1,7 +1,6 @@
 package sharingdomain
 
 import (
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -14,7 +13,7 @@ const MaxOpenPerSession = 5
 
 // MaxReason is the most characters an agent's reason may have, as for
 // access requests.
-const MaxReason = 500
+const MaxReason = kernel.MaxRequestReason
 
 // PublishRequest is an agent asking its owner to publish or send one version
 // of something: reading never grants publishing, and every send to a person
@@ -85,7 +84,7 @@ func RefusedLast(requests []PublishRequest) bool {
 // CleanReason is an agent's reason as a request keeps it: one paragraph, so
 // blank lines can't push the owner's buttons off the screen.
 func CleanReason(reason string) (string, error) {
-	reason = strings.Join(strings.Fields(reason), " ")
+	reason = kernel.OneParagraph(reason)
 	if n := utf8.RuneCountInString(reason); n > MaxReason {
 		return "", kernel.Invalid("the reason is too long (%d characters; the limit is %d)", n, MaxReason).
 			WithFix("say in a sentence why it should go there")

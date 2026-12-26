@@ -11,6 +11,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // Stat asks the store for the object's size with a HEAD request. A missing
@@ -24,6 +25,8 @@ func (s *Store) Stat(ctx context.Context, sha256 string) (int64, bool, error) {
 // x-amz-meta-upload-id metadata ("" when none). A missing object is
 // (0, "", false, nil); any other failure is kernel.KindUnavailable.
 func (s *Store) head(ctx context.Context, sha256 string) (int64, string, bool, error) {
+	ctx, endSpan := tracework.Start(ctx, "storage.stat")
+	defer endSpan()
 	if !media.ValidSHA256(sha256) {
 		return 0, "", false, kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}

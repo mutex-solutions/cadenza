@@ -2,6 +2,11 @@
 import type { Event as ChangeEvent } from "../api.gen.ts";
 import type { SyncOptions } from "./types.ts";
 
+/** Device changes still reach listeners, but affect neither library nor inbox. */
+export function deviceChange(kind: string): boolean {
+  return kind === "device.changed" || kind === "device.signed_in";
+}
+
 export class ChangeFeed {
   private readonly listeners = new Set<(e?: ChangeEvent) => void>();
   constructor(private readonly o: Pick<SyncOptions, "onEvent" | "onResync">) {}

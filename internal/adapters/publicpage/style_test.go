@@ -9,7 +9,7 @@ import (
 // A message, such as the door of a link, says whose page it is and is as wide as its buttons; a copy has the width of
 // a page to read. Whatever takes the focus shows it.
 func TestMessagePageIsOneNarrowColumnWithTheMark(t *testing.T) {
-	door := pageHTML(view{Title: "Lan shares a note with you", Message: "You can view it."})
+	door := pageHTML(view{Title: "Lan shared a note with you", Message: "You can view it."})
 	for _, want := range []string{`<main class="door">`, `<p class="mark">Cadenza</p>`} {
 		if !strings.Contains(door, want) {
 			t.Errorf("no %s in %s", want, door)

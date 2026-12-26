@@ -84,11 +84,15 @@ ORDER BY t.updated_at DESC
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CreatePost :exec
-INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question,
+INSERT INTO posts (id, owner_id, thread_id, seq, title, lang, summary, summary_html, session_id, retry_id, created_at, question,
   base_seq, by_grant, by_agent, by_machine, restored_from, author_id, author_agent)
-VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(seq), sqlc.arg(title), sqlc.arg(summary),
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(seq), sqlc.arg(title), sqlc.arg(lang), sqlc.arg(summary),
   sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.arg(question),
   sqlc.arg(base_seq), sqlc.arg(by_grant), sqlc.arg(by_agent), sqlc.arg(by_machine), sqlc.arg(restored_from), sqlc.arg(author_id), sqlc.arg(author_agent));
+
+-- name: LatestLanguage :one
+SELECT lang FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
+  AND NOT question ORDER BY seq DESC LIMIT 1;
 
 -- name: VersionsSeen :one
 -- What a post is checked against: the artifact's latest version, the

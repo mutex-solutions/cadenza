@@ -265,6 +265,10 @@ button.set-cell {
 .set-form > .set-hint {
   margin: 0;
 }
+/* Leave room for the password error and its fix without moving the buttons. */
+.set-password-error {
+  min-height: 2.625rem;
+}
 .set-login-steps + .set-form {
   padding-top: 0.625rem;
 }
@@ -537,7 +541,22 @@ button.set-cell {
 .set-after-note {
   margin-top: 0.625rem;
 }
+.set-box.set-after-note,
+.set-box.set-after-note > .fld-row {
+  min-width: 0;
+}
+.set-box.set-after-note > .fld-row {
+  flex-wrap: wrap;
+}
+.set-after-note .fld-row > .set-code-line {
+  flex-basis: 10rem;
+  overflow-x: auto;
+}
+.set-box.set-after-note .btn {
+  min-width: 5.5rem;
+}
 .set-invite {
+  container-type: inline-size;
   display: grid;
   gap: 0.5rem;
 }
@@ -554,7 +573,7 @@ button.set-cell {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 40rem) {
+@container (max-width: 26rem) {
   .set-invite .fld-row {
     flex-wrap: wrap;
   }
@@ -782,8 +801,9 @@ select.set-inline {
 .set-page.wide {
   max-width: 72rem;
   display: grid;
-  grid-template-columns: 17.5rem minmax(0, 1fr);
-  gap: 2.5rem;
+  /* With large text on a tablet the rail must leave room for the open section. */
+  grid-template-columns: min(17.5rem, 38%) minmax(0, 1fr);
+  gap: min(2.5rem, 4vw);
   align-items: start;
   padding-top: 1rem;
 }
@@ -882,4 +902,46 @@ select.set-inline {
   margin-top: 1.25rem;
   padding-top: 1.25rem;
   border-top: 1px solid var(--line);
+}
+
+.usage-notice {
+  color: var(--ink);
+}
+.usage-other summary {
+  cursor: pointer;
+  width: fit-content;
+  padding-block: 0.75rem;
+  min-height: 2.75rem;
+}
+.usage-other ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.usage-other li + li {
+  margin-top: 0.375rem;
+}
+.usage-row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.usage-track {
+  flex: 0 0 100%;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.usage-track > div {
+  height: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--pencil);
+  opacity: 0.88;
+}
+@media (forced-colors: active) {
+  .usage-track > div {
+    background: Highlight;
+  }
 }

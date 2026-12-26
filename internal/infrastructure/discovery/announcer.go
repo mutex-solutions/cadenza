@@ -53,7 +53,10 @@ func (a *Announcer) Run(ctx context.Context) {
 	if !a.cfg.AllowLoopback && IsLoopbackListen(a.cfg.Addr) {
 		return
 	}
-	a.advertise(ctx)
+	// Advertising can still work when the UDP transport fails to open.
+	var mdns sync.WaitGroup
+	defer mdns.Wait()
+	a.advertise(ctx, &mdns)
 	tr, err := a.cfg.Open(ctx)
 	if err != nil {
 		a.warn("LAN discovery unavailable; continuing without it", err)
@@ -244,7 +247,7 @@ func (a *Announcer) targetFor(src netip.Addr) (target, bool) {
 
 // advertise starts the mDNS advertisement beside the UDP announcements; a
 // failure is logged once and the UDP path carries on.
-func (a *Announcer) advertise(ctx context.Context) {
+func (a *Announcer) advertise(ctx context.Context, mdns *sync.WaitGroup) {
 	if a.cfg.Advertise == nil {
 		return
 	}
@@ -254,9 +257,9 @@ func (a *Announcer) advertise(ctx context.Context) {
 		return
 	}
 	s := MDNSService{Name: a.cfg.Name, ID: a.cfg.ServerID, Mode: a.mode(), Version: a.cfg.Version, Port: port}
-	go func() {
+	mdns.Go(func() {
 		if err := a.cfg.Advertise(ctx, s); err != nil && ctx.Err() == nil {
 			a.cfg.Log.Warn("mDNS discovery unavailable; phones can still find this server over UDP or by QR code", "error", err)
 		}
-	}()
+	})
 }

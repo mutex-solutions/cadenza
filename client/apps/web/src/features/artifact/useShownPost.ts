@@ -32,13 +32,16 @@ export function useShownPost(view: ThreadView | undefined, dialogOpen: boolean, 
   const posts = view?.posts ?? [];
   const latest = posts[posts.length - 1]?.id;
   const has = (id?: string) => posts.some((p) => p.id === id);
-  const words = useSyncExternalStore(subscribeAnswers, () => !!view && !!following && writingOn(view, following, answers.read, owner));
+  const behind = following !== latest && has(following);
+  const words = useSyncExternalStore(
+    subscribeAnswers,
+    () => behind && !!view && !!following && writingOn(view, following, answers.read, owner),
+  );
   // A question about no version moves along with the latest one.
   const atForm = () => {
     const id = answering();
     return !!id && !!view?.questions.some((q) => q.id === id && q.post_id === following);
   };
-  const behind = following !== latest && has(following);
   const stays = behind && (stayed === following || (live && asksOn(view, following)));
   if (stays && stayed !== following) setStayed(following);
   const held = stays || (behind && (words || dialogOpen || atForm()));

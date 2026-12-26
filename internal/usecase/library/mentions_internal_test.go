@@ -1,0 +1,60 @@
+package library
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+)
+
+type mentionLog struct {
+	previous *Post
+	saved    []Mention
+}
+
+func (l *mentionLog) MentionPreviousPost(context.Context, *Post) (*Post, error) {
+	return l.previous, nil
+}
+func (l *mentionLog) QueueMention(_ context.Context, m Mention) error {
+	l.saved = append(l.saved, m)
+	return nil
+}
+
+func TestOnlyNewMentionsByTheirAuthor(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		by      TraceActor
+		restore int
+		want    int
+	}{
+		{"guest agent", librarydomain.ByAgent("session", "guest"), 0, 0},
+		{"guest", ByPerson("guest"), 0, 1},
+		{"owner", ByPerson("owner"), 0, 1},
+		{"owners agent", librarydomain.ByAgent("session", "owner"), 0, 1},
+		{"put back", ByPerson("owner"), 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			log := &mentionLog{previous: &Post{Summary: "@mai @khoa `@code`", Author: "guest"}}
+			p := &Post{Owner: "owner", ThreadID: "artifact", ID: "post", Seq: 2, Summary: "typo fixed @khoa @mai @code @bao @bao", RestoredFrom: tc.restore}
+			if err := postMentions(t.Context(), log, p, tc.by); err != nil {
+				t.Fatal(err)
+			}
+			if len(log.saved) != tc.want || tc.want == 1 && (log.saved[0].Handle != "bao" || log.saved[0].By != tc.by) {
+				t.Fatalf("queued %+v", log.saved)
+			}
+		})
+	}
+}
+
+func TestMentionsInTextAndTableOnly(t *testing.T) {
+	log := &mentionLog{}
+	view := json.RawMessage(`{"slots":[{"block":"text","value":{"md":"@mai", "html":"@html"}}, {"block":"code","value":"@code"}, {"block":"table","label":"@label","value":{"rows":[["@bao","@mai"]]}}]}`)
+	p := &Post{Owner: "owner", ThreadID: "artifact", ID: "post", Seq: 1, Attachments: []Attachment{{View: view}}}
+	if err := postMentions(t.Context(), log, p, ByPerson("owner")); err != nil {
+		t.Fatal(err)
+	}
+	if len(log.saved) != 2 || log.saved[0].Handle != "mai" || log.saved[1].Handle != "bao" {
+		t.Fatalf("queued %+v", log.saved)
+	}
+}

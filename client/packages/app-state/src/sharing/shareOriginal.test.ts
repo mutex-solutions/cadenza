@@ -59,41 +59,46 @@ const asClient = (call: unknown) => ({ call }) as unknown as Pick<Client, "call"
 describe("before the first share", () => {
   const first: FirstShare = { versions: 3, files: 0, comments: 2, pages: 0, check: { state: "clean" } };
 
-  it("says how much they will see, and of a note that they see it as it is written", () => {
-    expect(firstShareWords(first, "post").lead).toBe("The same artifact, for them too.");
-    expect(firstShareWords(first, "canvas")).toEqual({
-      lead: "The same note, for them too.",
-      all: "They see everything: all 3 versions and 2 comments, also what you said to agents, and the note as you write it.",
-      check: "No password or key was found.",
+  it("says in one sentence what they will see, and never that they see a note while it is typed", () => {
+    expect(firstShareWords(first)).toEqual({
+      all: "People you share with see everything: all 3 versions and 2 comments, your answers to agents, and later changes.",
+      check: "No passwords or keys found.",
       warn: false,
     });
-    expect(firstShareWords({ ...first, versions: 1, files: 1, comments: 0 }, "plan").all).toBe(
-      "They see everything: 1 file, also what you said to agents.",
+    expect(firstShareWords({ ...first, versions: 1, files: 1, comments: 0 }).all).toBe(
+      "People you share with see everything: 1 file, your answers to agents, and later changes.",
     );
-    expect(firstShareWords({ ...first, comments: 0, pages: 9 }, "plan").all).toBe(
-      "They see everything: all 3 versions and 9 pages, also folded parts and what you said to agents.",
+    expect(firstShareWords({ ...first, comments: 0, pages: 9 }).all).toBe(
+      "People you share with see everything: all 3 versions and 9 pages, collapsed sections, your answers to agents, and later changes.",
     );
-    expect(firstShareWords({ ...first, versions: 1, comments: 0 }, "plan").all).toBe("They see everything, also what you said to agents.");
+    expect(firstShareWords({ ...first, versions: 1, comments: 0 }).all).toBe(
+      "People you share with see everything: every version, your answers to agents, and later changes.",
+    );
+    expect(firstShareWords(undefined).all).toBe(
+      "People you share with see everything: every version, file and comment, your answers to agents, and later changes.",
+    );
+    for (const f of [first, undefined]) expect(firstShareWords(f).all).not.toMatch(/as you (write|type)|for them too/);
   });
 
-  it("names the version that seems to hold a password, and never calls an unfinished or unknown look clean", () => {
-    const check = (c: FirstShare["check"]) => firstShareWords({ ...first, check: c }, "plan");
+  it("names the version that seems to contain a password, and never calls an unfinished or unknown look clean", () => {
+    const check = (c: FirstShare["check"]) => firstShareWords({ ...first, check: c });
     expect(check({ state: "found", number: 2, version: 4, kind: "api-key", where: "text" }).check).toMatch(
-      /^Version 2 seems to hold an API key\. They will see it\./,
+      /^Version 2 seems to contain an API key\. They'll see it\. Change it wherever it's used/,
     );
-    expect(check({ state: "found", kind: "new-one", where: "draft" }).check).toMatch(
-      /^The text as it is now seems to hold a password or key/,
+    // A draft is not shared until it is a version: nobody sees it yet.
+    expect(check({ state: "found", kind: "new-one", where: "draft" }).check).toBe(
+      "Your draft seems to contain a password or key. Remove it before you share, and change it wherever it's used.",
     );
     expect(check({ state: "found", version: 4, where: "file" }).check).toMatch(/^A file in an older version seems/);
     for (const state of ["unfinished", "something-new"]) {
-      expect(check({ state })).toMatchObject({ check: "Not every version could be checked for passwords and keys.", warn: true });
+      expect(check({ state })).toMatchObject({ check: "Couldn't check every version for passwords and keys.", warn: true });
     }
-    expect(firstShareWords("failed", "plan").warn).toBe(true);
-    expect(firstShareWords(undefined, "plan").check).toBe("Looking for passwords and keys…");
+    expect(firstShareWords("failed").warn).toBe(true);
+    expect(firstShareWords(undefined).check).toBe("Checking for passwords and keys…");
   });
 
   it("offers a copy only when the latest version would be without the password", () => {
-    const said = (c: Partial<FirstShare["check"]>) => firstShareWords({ ...first, check: { state: "found", ...c } }, "plan").check;
+    const said = (c: Partial<FirstShare["check"]>) => firstShareWords({ ...first, check: { state: "found", ...c } }).check;
     expect(said({ number: 2, version: 4, where: "text" })).toMatch(/, or send a copy of the latest version instead\.$/);
     expect(said({ number: 3, version: 5, where: "text" })).not.toMatch(/copy/);
     expect(said({ version: 4, where: "file" })).not.toMatch(/copy/);
@@ -109,12 +114,15 @@ describe("before the first share", () => {
 
 describe("links", () => {
   it("says the choices in force", () => {
-    expect(shareChoicesLine(SHARE_START, NOW)).toEqual({ line: "Can view", more: "ends\u00a0in\u00a07\u00a0days · several\u00a0people" });
+    expect(shareChoicesLine(SHARE_START, NOW)).toEqual({
+      line: "Can view",
+      more: "expires in 7\u00a0days · anyone with the\u00a0link",
+    });
     expect(shareChoicesLine({ role: "edit", days: 0, onePerson: true, name: "Binh" }, NOW)).toEqual({
       line: "Can edit",
-      more: "“Binh” · never\u00a0ends · one\u00a0person",
+      more: "“Binh” · never\u00a0expires · one\u00a0person",
     });
-    expect(linkHolds(link(), NOW)).toEqual({ line: "Can view", more: "several\u00a0people" });
+    expect(linkHolds(link(), NOW)).toEqual({ line: "Can view", more: "anyone with the\u00a0link" });
     // Nobody else can come by a used link, whatever its end was.
     expect(linkHolds(link({ state: "used", one_person: true }), NOW).more).toBe("one\u00a0person");
   });
@@ -122,7 +130,7 @@ describe("links", () => {
   it("counts a link as ended by the clock, and never an unknown state as active", () => {
     expect(shareLinkState(link({ ends_at: NOW }), NOW)).toBe("ended");
     expect(shareLinkState(link({ state: "used", ends_at: NOW - 1 }), NOW)).toBe("used");
-    // No later end lets somebody in again: only a new address does.
+    // No later end lets somebody in again: only a reset does.
     expect(shareLinkState(link({ state: "ended", used_by: hoa.person, ends_at: NOW - 1 }), NOW)).toBe("used");
     expect(shareLinkState(link({ state: "later-word" }), NOW)).toBe("off");
     const all = [link({ id: "a", state: "off" }), link({ id: "b", created_at: 1 }), link({ id: "c" })];
@@ -130,16 +138,43 @@ describe("links", () => {
     expect([active.map((l) => l.id), shut.map((l) => l.id)]).toEqual([["c", "b"], ["a"]]);
   });
 
-  it("says who came by it, and who stays", () => {
+  it("says who joined via it", () => {
     const people = [hoa, person("Mai"), person("Thu", { state: "invited", came_by: "link", link_id: "sl1" })];
     expect(cameBy(link(), people)).toEqual([hoa]);
-    expect(shareLinkLine(link(), people, NOW)).toBe("can\u00a0view · Hoa came · ends\u00a0in\u00a06\u00a0days");
+    expect(shareLinkLine(link(), people, NOW)).toBe("can\u00a0view · Hoa joined · expires in 6\u00a0days");
     expect(shareLinkLine(link({ state: "off", role: "edit" }), [], NOW)).toBe("can\u00a0edit");
-    expect(shareLinkLine(link({ name: "" }), [], NOW)).toMatch(/ · made \d+\u00a0Dec$/);
-    expect(staysLine([hoa])).toBe("Hoa stays\u00a0in.");
-    expect(staysLine([hoa, hoa])).toBe("2 people stay\u00a0in.");
+    expect(shareLinkLine(link({ name: "" }), [], NOW)).toMatch(/ · created \d+\u00a0Dec$/);
+  });
+
+  it("says in the popups that one person won't be removed, that no one will with several, and nothing with none", () => {
+    expect(staysLine([hoa])).toBe("Hoa won't\u00a0be\u00a0removed.");
+    expect(staysLine([hoa, hoa])).toBe("No one will be removed.");
     expect(staysLine([])).toBe("");
-    expect(shareLinkStateLine(link({ one_person: true, ends_at: undefined }), NOW)).toBe("One person can come in.");
+  });
+
+  it("calls a link a link in every state, and says what a reset does not do", () => {
+    const one = { one_person: true, ends_at: undefined };
+    expect(shareLinkStateLine(link(one), NOW)).toBe("Only the first person to accept can join.");
+    expect(shareLinkStateLine(link({ state: "off", ends_at: NOW - 1 }), NOW)).toBe("Turn it on and set a later expiry.");
+    const usedOff = link({ state: "off", one_person: true, used_by: hoa.person });
+    expect(shareLinkStateLine(usedOff, NOW)).toBe("Turn it on and reset the link to let one more person join.");
+    expect(shareLinkStateLine({ ...usedOff, ends_at: NOW - 1 }, NOW)).toBe("Turn it on, reset the link and set a later expiry.");
+    expect(shareLinkStateLine(link({ state: "off" }), NOW)).toBe("The same link works again when you turn it on.");
+    expect(shareLinkStateLine(link({ state: "used", ...one }), NOW)).toBe("Reset the link to let one more person join.");
+    // A reset keeps the end: a used link that has also expired needs a later date too.
+    expect(shareLinkStateLine(link({ state: "ended", used_by: hoa.person, one_person: true, ends_at: NOW - 1 }), NOW)).toBe(
+      "Reset the link and set a later date to let one more person join.",
+    );
+    expect(shareLinkStateLine(link({ ends_at: NOW - 1 }), NOW)).toBe("Set a later date and the same link works again.");
+    for (const l of [
+      link(),
+      link({ state: "off" }),
+      link({ state: "used", ...one }),
+      link({ ends_at: NOW - 1 }),
+      link({ state: "taken_down" }),
+    ]) {
+      expect(shareLinkStateLine(l, NOW)).not.toMatch(/address|come/i);
+    }
   });
 });
 
@@ -215,7 +250,7 @@ describe("LinkMaker", () => {
 });
 
 describe("renewShareLink", () => {
-  it("names the old address, and asks once more after a lost answer", async () => {
+  it("names the old link, and asks once more after a lost answer", async () => {
     const call = vi
       .fn()
       .mockResolvedValueOnce(link({ address: "https://x.test/l/old" }))
@@ -226,7 +261,7 @@ describe("renewShareLink", () => {
     expect(asked).toEqual(["https://x.test/l/old", "https://x.test/l/old"]);
   });
 
-  it("still gives a new address when the server can't read the old one", async () => {
+  it("still resets a link when the server can't read the old one", async () => {
     const call = vi
       .fn()
       .mockRejectedValueOnce(new ApiError("conflict", "can't show it", 409))
@@ -238,16 +273,16 @@ describe("renewShareLink", () => {
 
 describe("people", () => {
   it("says how each came, and names an address that has not accepted by the address alone", () => {
-    expect(sharedPersonLine(hoa, [link()], NOW)).toBe("@hoa · link “Customer” · today\u00a018:05");
-    expect(sharedPersonLine(hoa, [], NOW)).toBe("@hoa · a link you deleted · today\u00a018:05");
+    expect(sharedPersonLine(hoa, [link()], NOW)).toBe("@hoa · joined via “Customer” · today\u00a018:05");
+    expect(sharedPersonLine(hoa, [], NOW)).toBe("@hoa · joined via a deleted link · today\u00a018:05");
     expect(sharedPersonLine(person("Mai", { at: new Date(2026, 11, 24, 9).getTime() }), [], NOW)).toBe(
-      "@mai · you sent it · yesterday\u00a009:00",
+      "@mai · invited by you · yesterday\u00a009:00",
     );
     expect(sharedPersonLine(person("Mai", { came_by: undefined, at: undefined }), [], NOW)).toBe("@mai");
-    expect(sharedPersonLine(person("Mai", { closed: true }), [], NOW)).toMatch(/their account is suspended$/);
+    expect(sharedPersonLine(person("Mai", { closed: true }), [], NOW)).toMatch(/ · account suspended$/);
     const thu: SharedWith = { to: "thu@example.com", role: "view", state: "invited", link_id: "sl9", at: NOW };
     expect(sharedName(thu)).toBe("thu@example.com");
-    expect(sharedPersonLine(thu, [], NOW)).toBe("invited, not accepted yet · today\u00a021:55");
+    expect(sharedPersonLine(thu, [], NOW)).toBe("Invited · today\u00a021:55");
     // Where the page says how they came, the line doesn't.
     expect(sharedPersonLine(hoa, undefined, NOW)).toBe("@hoa · today\u00a018:05");
     expect([personKey(hoa), personKey(thu)]).toEqual(["p_Hoa", "sl9"]);
@@ -256,7 +291,7 @@ describe("people", () => {
   it("counts who is in, invited and what is open", () => {
     const sharing = { people: [hoa, person("Mai", { state: "invited" })], links: [link(), link({ state: "off" })] };
     expect(outCount(sharing, [], NOW)).toBe("Shared with 1 · 1 invited · 1\u00a0link");
-    expect(outCount({ people: [], links: [link({ state: "off" })] }, [], NOW)).toBe("no active link");
+    expect(outCount({ people: [], links: [link({ state: "off" })] }, [], NOW)).toBe("no active links");
     expect(outCount({ people: [], links: [] }, [], NOW)).toBe("");
   });
 
@@ -270,18 +305,27 @@ describe("people", () => {
     expect(outCount({ people: [hoa], links: [] }, [page])).toBe("Shared with 1");
   });
 
-  it("offers a new address only for the link they came by, while it is there", () => {
+  it("offers to reset only the link they used, while it is there", () => {
     const binh = link({ id: "sl1", name: "Binh", one_person: true, state: "used" });
     expect(linkToRenew(hoa, [binh])).toBe(binh);
     expect(linkToRenew(hoa, [])).toBeUndefined();
     expect(linkToRenew(hoa, [{ ...binh, state: "taken_down" }])).toBeUndefined();
     expect(linkToRenew(person("Mai", { link_id: "sl1" }), [binh])).toBeUndefined();
+    expect(removePersonWords(hoa, link()).renew?.line).toBe("The old link stops working.");
     expect(removePersonWords(hoa, binh)).toMatchObject({
       title: "Remove Hoa?",
-      line: "They are out at once and stay out, also through other links.",
-      renew: { title: "New address for “Binh”", line: "The link works again, for one person." },
+      line: "They'll lose access and can't rejoin by link.",
+      note: "They may have kept what they saw.",
+      // A reset keeps nobody out who holds the new link: the old one stops.
+      renew: { title: "Also reset “Binh”", line: "The old link stops working. The new one is for one person." },
     });
-    expect(removePersonWords(person("Mai", { state: "invited" }))).toMatchObject({ action: "Take back", note: "" });
+    expect(removePersonWords(person("Mai", { state: "invited" }))).toMatchObject({
+      title: "Revoke invitation?",
+      line: "",
+      action: "Revoke",
+      done: "Invitation revoked",
+      note: "",
+    });
   });
 });
 
@@ -321,11 +365,11 @@ describe("giveOriginal", () => {
     };
     expect(room()).toEqual([true, true, ""]);
     people.type("@Mai,");
-    expect(room({ to: "@mai" })).toEqual([false, false, "This was for one person: @mai"]);
+    expect(room({ to: "@mai" })).toEqual([false, false, "Already sent to @mai, and it's for one person"]);
     expect(room({ to: "@mai", lost: true })).toEqual([true, false, ""]);
-    expect(room({ to: "" })).toEqual([false, true, "The link is for this one person"]);
+    expect(room({ to: "" })).toEqual([false, true, "This link is for one person"]);
     people.type("@bao,");
-    expect(room({ to: "@mai", lost: true })).toEqual([false, false, "@mai may have it already, and this is for one person"]);
+    expect(room({ to: "@mai", lost: true })).toEqual([false, false, "@mai may already have it, and it's for one person"]);
     expect(room()).toEqual([false, true, "This is for one person"]);
   });
 });

@@ -13,6 +13,7 @@ import {
   type ShareCopies,
   type ShareSource,
 } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { useCopyLink } from "./useCopyLink.tsx";
 import { ErrorText, Select } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -56,8 +57,8 @@ export function SendPane({
   return (
     <>
       <p className="dlg-hint">
-        {sources.getState().sources.length > 0 && <span>From {here.name}. </span>}A private copy of{" "}
-        {version ? `version ${version}` : "the newest version"}, as it is now. It does not change when you write on.
+        {sources.getState().sources.length > 0 && <span>From {here.name}. </span>}They get a read-only copy of{" "}
+        {version ? `version ${version}` : "the newest version"}. Later changes aren't sent automatically.
         {note ? ` ${note}` : ""}
       </p>
       <PeopleForm
@@ -69,12 +70,12 @@ export function SendPane({
         disabled={(invites && !can) || link.busy}
         beside={offer && link.button}
       >
-        {pick && <Select label="Through" value={hostId} onChange={setHostId} options={via} disabled={link.busy} />}
+        {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} disabled={link.busy} />}
         {offer && link.fields}
       </PeopleForm>
       {offer && link.result}
       {invites && <ErrorText error={error} onRetry={retry} />}
-      <p className="note">New people accept first.</p>
+      <p className="note">{S.shareOriginal.accept}</p>
       {sent.length > 0 && (
         <div className="cell-g">
           <Cell line="Copies sent" more={copiesSentCount(sent)} onOpen={onCopies} />

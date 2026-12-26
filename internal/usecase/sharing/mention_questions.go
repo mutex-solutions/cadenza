@@ -1,0 +1,110 @@
+package sharing
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// MentionLevel is what the owner's agents may give to known people.
+func (s *Service) MentionLevel(ctx context.Context, owner kernel.OwnerID) (string, error) {
+	return s.d.Store.MentionLevel(ctx, owner)
+}
+
+// SetMentionLevel never changes existing shares or pending questions.
+func (s *Service) SetMentionLevel(ctx context.Context, owner kernel.OwnerID, level string) error {
+	switch level {
+	case "off", librarydomain.RoleView, librarydomain.RoleEdit:
+		return s.d.Store.InTx(ctx, func(r Repo) error {
+			if err := r.LockOwner(ctx, owner); err != nil {
+				return err
+			}
+			return r.SetMentionLevel(ctx, owner, level, s.d.Clock.Now())
+		})
+	default:
+		return kernel.Invalid("choose off, view or edit for mentions")
+	}
+}
+
+// MentionQuestion is private to the owner, including the text around the word.
+type MentionQuestion struct {
+	Person         Person
+	By             library.TraceActor
+	Place, Excerpt string
+}
+
+func (s *Service) ownerMentions(ctx context.Context, c library.Caller, id string) ([]Mention, error) {
+	x, err := s.d.Artifacts.Resolve(ctx, c, id, librarydomain.RoleOwner)
+	if err != nil {
+		return nil, err
+	}
+	return s.d.Store.ListMentions(ctx, x.Owner(), id)
+}
+
+// MentionQuestions shows only unresolved invitations to the same people.
+func (s *Service) MentionQuestions(ctx context.Context, c library.Caller, id string) ([]MentionQuestion, error) {
+	rows, err := s.ownerMentions(ctx, c, id)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.viewer(ctx, c.Account)
+	if err != nil {
+		return nil, err
+	}
+	out := []MentionQuestion{}
+	for _, m := range rows {
+		if m.State != mentionAsked {
+			continue
+		}
+		w := mentionWork{m: m}
+		allowed, err := s.currentMention(ctx, s.d.Store, &w)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			continue
+		}
+		out = append(out, MentionQuestion{Person: v.person(w.to.person), By: m.By, Place: m.Place, Excerpt: m.Excerpt})
+	}
+	return out, nil
+}
+
+// DecideMention binds a decision to the account the owner was shown, not
+// whoever may now have the name. No decision creates a question.
+func (s *Service) DecideMention(ctx context.Context, c library.Caller, id, person string, allow bool) error {
+	rows, err := s.ownerMentions(ctx, c, id)
+	if err != nil {
+		return err
+	}
+	for _, m := range rows {
+		if string(m.Person) == person && m.State == mentionAsked {
+			return s.matchMention(ctx, &mentionWork{m: m, deciding: true, allow: allow})
+		}
+	}
+	return missingShare()
+}
+
+// A direct invitation, a block or a name change can end a question without
+// the decision button. Under the artifact lock, free its place for a new one.
+func (s *Service) makeQuestionRoom(ctx context.Context, r Repo, m Mention) (bool, error) {
+	rows, err := r.ListMentions(ctx, m.Owner, m.ArtifactID)
+	if err != nil {
+		return false, err
+	}
+	for _, row := range rows {
+		if row.State != mentionAsked {
+			continue
+		}
+		active, err := s.currentMention(ctx, r, &mentionWork{m: row})
+		if err != nil {
+			return false, err
+		}
+		if !active {
+			row.State, row.Excerpt = mentionRefused, ""
+			return true, r.StoreMention(ctx, row)
+		}
+	}
+	return false, nil
+}

@@ -7,6 +7,8 @@ import { timeAgo } from "../format.ts";
  */
 export function methodPhrase(method: string | undefined, ssoName = "company SSO"): string {
   switch (method) {
+    case "invite":
+      return "an invite link";
     case "passkey":
       return "a passkey";
     case "email":

@@ -212,7 +212,7 @@ function lostSession(name: EndpointName, err: ApiError): boolean {
 /** Whether a call signs in (a sign-in call needs no session) or signs out, so the session's CSRF value changes. */
 function startsOrEndsSession(name: EndpointName): boolean {
   const ep = endpoints[name];
-  return name === "logout" || (ep.auth === "none" && ep.path.startsWith("/api/v1/auth/"));
+  return name === "logout" || name === "invite-link-join" || (ep.auth === "none" && ep.path.startsWith("/api/v1/auth/"));
 }
 
 /** What one call may pass: path params, a JSON body, a query and an abort signal. */
@@ -389,7 +389,7 @@ export function createClient(opts: ClientOptions = {}): Client {
         credentials: credentialsFor(baseUrl, opts.token),
       });
     } catch (err) {
-      throw isAbort(err) ? err : unreachable();
+      throw isAbort(err) ? err : noAnswer(name);
     }
     if (startsOrEndsSession(name)) csrf.changed(res.ok);
     if (!res.ok) {

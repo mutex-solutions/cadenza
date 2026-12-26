@@ -4,10 +4,10 @@
 <title>{{.Title}}</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;overflow-wrap:anywhere}pre{white-space:pre-wrap}small{color:#666}</style>
 </head><body>
-<h1>{{.Title}}</h1>
+<h1{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</h1>
 <p><small>Version {{.Version}} · from {{.Sender}} ({{.Fingerprint}}) · {{.When}}</small></p>
-{{if .Body}}<pre>{{.Body}}</pre>
+{{with .Lang}}<div lang="{{.}}">{{end}}{{if .Body}}<pre>{{.Body}}</pre>
 {{end}}{{if .Text}}<pre>{{.Text}}</pre>
-{{end}}{{if .Files}}<h2>Files</h2><ul>{{range .Files}}<li><a href="files/{{.SHA256}}" download="{{.Name}}">{{.Name}}</a> <small>{{.Size}}</small></li>{{end}}</ul>{{end}}
+{{end}}{{if .Files}}<h2 lang="en">Files</h2><ul>{{range .Files}}<li><a href="files/{{.SHA256}}" download="{{.Name}}">{{.Name}}</a> <small>{{.Size}}</small></li>{{end}}</ul>{{end}}{{if .Lang}}</div>{{end}}
 <p><small>A Cadenza file. Open it in Cadenza to see it as it was made; this page is for reading without Cadenza.</small></p>
 </body></html>

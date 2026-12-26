@@ -114,7 +114,7 @@ func RoundTrip(t *testing.T, from, to Store) {
 			t.Errorf("the fixture has no %s rows, so the round trip doesn't check them", tb.Name)
 		}
 	}
-	must(t, to.Archive().ImportRows(ctx, mover, tablesOf(before)))
+	must(t, to.Archive().ImportRows(ctx, mover, nil, tablesOf(before)))
 	after := export(t, to, mover)
 	for _, tb := range sqlstore.ArchiveTables {
 		want, got := canonical(before[tb.Name], tb), canonical(after[tb.Name], tb)
@@ -177,7 +177,7 @@ func RoundTripAfterDelete(t *testing.T, from, to Store) {
 			t.Fatal("the export kept a grant pointing at a deleted thread's reply")
 		}
 	}
-	must(t, to.Archive().ImportRows(ctx, mover, tablesOf(before)))
+	must(t, to.Archive().ImportRows(ctx, mover, nil, tablesOf(before)))
 	after := export(t, to, mover)
 	for _, tb := range sqlstore.ArchiveTables {
 		want, got := canonical(before[tb.Name], tb), canonical(after[tb.Name], tb)
@@ -214,13 +214,13 @@ func canonical(rows []account.Row, tb sqlstore.ArchiveTable) []string {
 func testArchiveSameServer(t *testing.T, s Store) {
 	fillAccount(t, s)
 	rows := export(t, s, owner)
-	err := s.Archive().ImportRows(ctx, mover, tablesOf(rows))
+	err := s.Archive().ImportRows(ctx, mover, nil, tablesOf(rows))
 	if !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("import into the same server: %v, want a conflict", err)
 	}
 	// Another account's ids and the importer's own get the same answer,
 	// with no count: an import must not measure other accounts.
-	again := s.Archive().ImportRows(ctx, owner, tablesOf(rows))
+	again := s.Archive().ImportRows(ctx, owner, nil, tablesOf(rows))
 	if again == nil || again.Error() != err.Error() || strings.ContainsAny(err.Error(), "0123456789") {
 		t.Fatalf("answers differ or carry a count: %q and %v", err, again)
 	}
@@ -228,11 +228,11 @@ func testArchiveSameServer(t *testing.T, s Store) {
 		t.Fatalf("a refused import wrote %d tables", len(got))
 	}
 	bad := []account.Table{{Name: "owners", Rows: []account.Row{{"id": "o_x"}}}}
-	if err := s.Archive().ImportRows(ctx, mover, bad); !kernel.Is(err, kernel.KindInvalid) {
+	if err := s.Archive().ImportRows(ctx, mover, nil, bad); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("a table an export never carries: %v", err)
 	}
 	odd := []account.Table{{Name: "stars", Rows: []account.Row{{"artifact_id": "t_x", "created_at": json.Number("1"), "secret": "x"}}}}
-	if err := s.Archive().ImportRows(ctx, mover, odd); !kernel.Is(err, kernel.KindInvalid) {
+	if err := s.Archive().ImportRows(ctx, mover, nil, odd); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("an unknown column: %v", err)
 	}
 }
@@ -242,6 +242,7 @@ func archiveTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"ArchiveSharing":         testArchiveSharing,
 		"ArchiveSharingMoved":    testArchiveSharingMovedAway,
+		"ArchiveLastPlace":       testImportLastPlace,
 		"ArchiveSameServer":      testArchiveSameServer,
 		"ArchiveImportSettings":  testArchiveImportSetsSettings,
 		"ArchiveImportOldAgents": testArchiveImportsFromBeforeAgentArchives,
@@ -260,7 +261,7 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	if len(rows["access_levels"]) != 0 || len(rows["retention_settings"]) != 0 || len(rows["picture_settings"]) != 0 {
 		t.Fatalf("an untouched account exports settings rows: %v", rows)
 	}
-	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(rows)))
+	must(t, s.Archive().ImportRows(ctx, mover, nil, tablesOf(rows)))
 	level, err := s.Permission().GetLevel(ctx, mover)
 	must(t, err)
 	days, err := s.Library().GetRetention(ctx, mover)
@@ -278,7 +279,7 @@ func testArchiveImportSetsSettings(t *testing.T, s Store) {
 	must(t, s.Library().SetRetention(ctx, owner, 30, t0))
 	must(t, s.Files().SetKeepSharp(ctx, owner, true, t0))
 	settings := export(t, s, owner)
-	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(map[string][]account.Row{
+	must(t, s.Archive().ImportRows(ctx, mover, nil, tablesOf(map[string][]account.Row{
 		"access_levels": settings["access_levels"], "retention_settings": settings["retention_settings"],
 		"picture_settings": settings["picture_settings"]})))
 	level, _ = s.Permission().GetLevel(ctx, mover)

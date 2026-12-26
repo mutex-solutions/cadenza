@@ -21,6 +21,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Run gives each scenario an empty database and its own pair of agents.
@@ -68,6 +69,7 @@ func newDesk(t *testing.T, s storetest.Store) *desk {
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: fs, Templates: cat, Renderer: testkit.Markdown{},
 		Clock: clock, Publisher: bus, Permissions: perm, Sessions: env.Access})
 	api := httpapi.New(httpapi.Deps{Access: env.Access, Signin: env.Signin, Files: fs, Catalog: cat, Library: lib,
+		Sharing:   sharing.NewService(sharing.Deps{Store: s.Sharing(), Artifacts: lib, Clock: clock, Publisher: bus}),
 		FileShare: fileshare.NewService(fileshare.Deps{Settings: s.Settings()}), Permission: perm,
 		Events: s.Events(), Bus: bus, Clock: clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(api.StopStreams)

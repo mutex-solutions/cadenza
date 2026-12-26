@@ -24,7 +24,7 @@ export function useSending(
   useEffect(() => {
     if (before.current === server.at) return;
     before.current = server.at;
-    people.doubtHandles(`On ${server.name} this can be somebody else. Press to check it.`);
+    people.doubtHandles(`On ${server.name} this could be someone else. Press to check.`);
   }, [people, server.at, server.name]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();

@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -37,6 +38,9 @@ type EventInfo struct {
 	// action; both empty when the owner did it or it needs no word.
 	Person kernel.OwnerID
 	Did    string
+	// Mention is the notice for somebody named, for an invitation an agent
+	// made, or for a question about one. Handle is never written into the event.
+	Mention, Handle string
 }
 
 // Describe looks up what an event is about. For an access request, the
@@ -141,6 +145,9 @@ func (s *Service) describeQuestion(ctx context.Context, e eventlogdomain.Event, 
 	if err != nil {
 		return err
 	}
+	if q.Ordinal == 0 && !q.Open() {
+		return kernel.NotFound("the question is closed")
+	}
 	info.Waiting, info.Review = q.Waiting, q.Review
 	if q.ByGrant {
 		// Another agent than the one that made the artifact asks.
@@ -184,14 +191,18 @@ func (s *Service) describeAsk(ctx context.Context, owner kernel.OwnerID, p *Post
 	return nil
 }
 
-// sentWith is how many questions were sent together with q.
+// One event speaks for the group. Even if its first question has closed,
+// notify for the others that still need an answer.
 func (s *Service) sentWith(ctx context.Context, q *Question) (int, error) {
 	qs, err := s.store.ListPostQuestions(ctx, q.Owner, q.PostID)
 	n := 0
 	for i := range qs {
-		if qs[i].Ordinal > 0 && qs[i].SessionID == q.SessionID {
+		if qs[i].Ordinal > 0 && qs[i].SessionID == q.SessionID && qs[i].Open() {
 			n++
 		}
+	}
+	if err == nil && n == 0 {
+		return 0, kernel.NotFound("the questions are closed")
 	}
 	return n, err
 }
@@ -203,11 +214,22 @@ func (s *Service) MachineName(ctx context.Context, owner kernel.OwnerID, id stri
 
 // describeRequester is who asked to read or publish an artifact.
 func (s *Service) describeRequester(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
-	agent, machine, err := s.sessionLabel(ctx, e.Owner, e.SessionID)
+	as, err := s.sessions.Session(ctx, e.Owner, e.SessionID)
 	if err != nil {
 		return EventInfo{}, err
 	}
-	return EventInfo{ThreadID: e.ThreadID, Agent: agent, Machine: machine}, nil
+	if e.Kind == eventlogdomain.EventAccessRequested {
+		v := permissiondomain.Viewer{Owner: e.Owner, MachineID: as.MachineID, SessionID: e.SessionID}
+		req, err := s.perms.RequestState(ctx, v, e.RefID)
+		if err != nil {
+			return EventInfo{}, err
+		}
+		if req.Status != permissiondomain.OpenWaiting {
+			return EventInfo{}, kernel.NotFound("the access request is closed")
+		}
+	}
+	machine, err := s.sessions.MachineName(ctx, e.Owner, as.MachineID)
+	return EventInfo{ThreadID: e.ThreadID, Agent: accessdomain.AgentLabel(as.Agent), Machine: machine}, err
 }
 
 // sessionLabel is an agent session's display name and its machine's name.

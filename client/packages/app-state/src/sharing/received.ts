@@ -11,6 +11,8 @@ export interface Arrival {
   link?: string;
   /** One artifact opened to you itself, by its id. */
   artifact?: string;
+  /** The owner's shortcut to review and undo an agent's share. */
+  mention?: { id: string; action: string };
   title?: string;
 }
 

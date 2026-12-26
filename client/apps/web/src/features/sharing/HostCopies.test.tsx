@@ -15,7 +15,7 @@ describe("HostCopies", () => {
     expect(screen.getByText("@bao via Mutex")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unpublish: Plan" }));
     const ask = screen.getByRole("dialog", { name: "Unpublish this page?" });
-    expect(ask.textContent).toContain("Unpublish “Plan” from Mutex? The address stops working.");
+    expect(ask.textContent).toContain("Unpublish “Plan” from Mutex? The link stops working.");
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(0);
     fireEvent.click(within(ask).getByRole("button", { name: "Unpublish" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));

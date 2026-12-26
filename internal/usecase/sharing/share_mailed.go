@@ -37,7 +37,7 @@ func (s *Service) giveEmail(ctx context.Context, r Repo, rec *recorder, g giving
 	if err != nil {
 		return gift{}, err
 	}
-	return gift{with: s.mailedWith(&link), mail: reaches, token: token}, nil
+	return gift{with: s.mailedWith(ctx, &link), mail: reaches, token: token}, nil
 }
 
 // mailedBefore answers for an address the owner's list has already.
@@ -48,11 +48,11 @@ func (s *Service) mailedBefore(ctx context.Context, r Repo, had *SharePerson, g 
 	}
 	for i := range links {
 		l := &links[i]
-		if s.addressOf(l.SentToSealed, l.ID) != g.to.email {
+		if s.addressOf(ctx, l.SentToSealed, l.ID) != g.to.email {
 			continue
 		}
 		if l.waits(g.now) {
-			return s.mailedWith(l), true, sameRole(l.Role, g.role)
+			return s.mailedWith(ctx, l), true, sameRole(l.Role, g.role)
 		}
 		if l.UsedBy != "" && l.UsedBy == had.Person && had.State == librarydomain.ShareIn {
 			before, err := s.givenBefore(ctx, r, had, g)
@@ -69,7 +69,7 @@ func (s *Service) roomToMail(ctx context.Context, r Repo, g giving) error {
 	if err != nil {
 		return err
 	}
-	if err := s.d.Invites.Check(g.to.email, invites); err != nil {
+	if err := s.d.Invites.Check(g.to.email, invites, s.limits(g.owner).ShareInvitesPerDay); err != nil {
 		return err
 	}
 	return s.room(ctx, r, g)
@@ -120,20 +120,20 @@ func (s *Service) askByMail(ctx context.Context, r Repo, rec *recorder, had Shar
 }
 
 // mailedWith is the line of an address in the owner's list.
-func (s *Service) mailedWith(l *MailedLink) SharedWith {
-	return SharedWith{To: s.addressOf(l.SentToSealed, l.ID), Role: l.Role, State: librarydomain.ShareInvited, CameBy: CameByEmail, LinkID: l.ID,
+func (s *Service) mailedWith(ctx context.Context, l *MailedLink) SharedWith {
+	return SharedWith{To: s.addressOf(ctx, l.SentToSealed, l.ID), Role: l.Role, State: librarydomain.ShareInvited, CameBy: CameByEmail, LinkID: l.ID,
 		At: kernel.Millis(l.CreatedAt)}
 }
 
 // addressOf is an address sealed for a link, "" when it can't be read: the
 // key is another one after an import into another server.
-func (s *Service) addressOf(hidden, linkID string) string {
+func (s *Service) addressOf(ctx context.Context, hidden, linkID string) string {
 	if hidden == "" || linkID == "" || s.d.Sealer == nil {
 		return ""
 	}
 	to, err := s.d.Sealer.Open(hidden, linkID)
 	if err != nil {
-		s.log.Error("the address of an invitation can't be read", "link", linkID, "error", err)
+		s.log.ErrorContext(ctx, "the address of an invitation can't be read", "link", linkID, "error", err)
 	}
 	return to
 }

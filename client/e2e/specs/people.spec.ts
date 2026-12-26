@@ -107,7 +107,7 @@ guideCase(
 
 peopleTest("share request actions fit their labels on a phone", async ({ app, page }) => {
   await app.gotoLibrary();
-  const accept = page.getByRole("button", { name: "Accept this time" });
+  const accept = page.getByRole("button", { name: "Accept once" });
   await expect(accept).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   for (const width of [360, 411]) {
@@ -136,10 +136,10 @@ guideCase(
     await card.getByRole("button", { name: "Show title" }).click();
     await expect(card).toContainText("Launch checklist");
     await card.getByRole("button", { name: "Decline" }).click();
-    await expect(app.toast(/isn't told/)).toBeVisible();
+    await expect(app.toast(/won't be told/)).toBeVisible();
     await app.undo();
     await card.getByRole("button", { name: "Always accept" }).click();
-    await expect(app.toast(/can now share with you directly/)).toBeVisible();
+    await expect(app.toast(/Accepted all requests from Alex Le\. New shares will be accepted automatically\./)).toBeVisible();
     await app.settings("people");
     await expect(page.getByRole("listitem").filter({ hasText: "Alex Le" })).toBeVisible();
   },

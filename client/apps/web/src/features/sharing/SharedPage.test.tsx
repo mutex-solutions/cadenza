@@ -27,13 +27,13 @@ describe("reporting an accepted copy", () => {
     renderWith(<SharedPage />, services);
     await rowMenu("Plan", "Report");
     const dialog = screen.getByRole("dialog", { name: "Report “Plan”?" });
-    expect(dialog.textContent).toContain("nobody is blocked");
+    expect(dialog.textContent).toContain("Reporting won't remove it or block the sender");
     expect(f.of("POST", REPORT)).toHaveLength(0);
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: " rude " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Report" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(f.of("POST", REPORT)[0]?.body).toEqual({ reason: "rude", version: 2 });
-    expect(services.toaster.getState()?.text).toBe("Reported to the server's admins");
+    expect(services.toaster.getState()?.text).toBe("Report sent to admins");
     expect(screen.getByText("Plan")).toBeTruthy();
   });
 
@@ -55,7 +55,7 @@ describe("reporting an accepted copy", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps the dialog and says so when the server is too old to take reports", async () => {
+  it("keeps the dialog and explains when reporting needs a server update", async () => {
     const { services } = withPlan(() => ({
       status: 404,
       body: { error: { kind: "not_found", message: "no such API call: POST " + REPORT } },
@@ -63,7 +63,7 @@ describe("reporting an accepted copy", () => {
     renderWith(<SharedPage />, services);
     await rowMenu("Plan", "Report");
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Report" }));
-    expect(await screen.findByText(/too old to take reports/)).toBeTruthy();
+    expect(await screen.findByText(/Reporting requires a server update/)).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
@@ -122,7 +122,7 @@ describe("removing an accepted copy", () => {
     renderWith(<SharedPage />, services);
     const dialog = await screen.findByRole("dialog", { name: "Remove “Plan” from your library?" });
     expect(location.pathname + location.search).toBe("/shared");
-    expect(dialog.textContent).toContain("The sender isn't told");
+    expect(dialog.textContent).toContain("The sender won't be told");
     expect(f.of("DELETE", "/api/v1/shared/c2")).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove from my library" }));
     expect(await screen.findByText("Nothing shared with you yet.")).toBeTruthy();
@@ -158,7 +158,7 @@ describe("removing an accepted copy", () => {
       "DELETE /api/v1/shared/c2": () => ((items = []), { body: {} }),
     });
     renderWith(<SharedPage />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Accept this time" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept once" }));
     expect(await screen.findByText("Accepted")).toBeTruthy();
     await rowMenu("Plan", "Remove from my library");
     expect(await screen.findByText("Nothing shared with you yet.")).toBeTruthy();
@@ -187,7 +187,7 @@ describe("removing an accepted copy", () => {
       removable({ "GET /api/v1/shared/c_gone/title": () => ({ status: 404, body: { error: { kind: "not_found", message: "gone" } } }) })
         .services,
     );
-    expect(await screen.findByText("This isn't in your library any more")).toBeTruthy();
+    expect(await screen.findByText("No longer in your library")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -277,7 +277,7 @@ describe("artifacts opened to you", () => {
     renderWith(<SharedPage />, services);
     expect(await screen.findByText("From Mai · can view")).toBeTruthy();
     expect(screen.getByText("Copy from Mai · version 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Accept this time" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept once" }));
     await waitFor(() => expect(services.toaster.getState()?.text).toBe("Accepted"));
     expect(services.toaster.getState()?.undo).toBeUndefined();
     expect(screen.queryByText("Accepted")).toBeNull();

@@ -35,7 +35,8 @@ export const look: Extension = EditorView.theme({
   ".md-strong": { fontWeight: "700" },
   ".md-em": { fontStyle: "italic" },
   ".md-strike": { textDecoration: "line-through" },
-  ".md-link": { color: "var(--pencilText)", textDecoration: "underline" },
+  ".md-mention.waiting": { textDecorationStyle: "dotted" },
+  ".md-mention, .md-link": { color: "var(--pencilText)", textDecoration: "underline" },
   ".md-inline-code": { ...MONO, backgroundColor: "var(--sheet2)", borderRadius: "0.25rem" },
   ".md-code": { ...MONO, backgroundColor: "var(--sheet2)" },
   // A table keeps its columns: its lines don't wrap, and a wide one scrolls sideways by itself (tables.ts).

@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo } from "react";
+import { useContext, useId, useMemo, useRef } from "react";
 import { StyleSheet } from "react-native";
 import { answerWords, askedText, attachArtifactWords, canSend, questionWords, wordsKey } from "@cadenza/app-state";
 import { choicesOf, wordsLabel } from "../../../lib/questionCard";
@@ -29,7 +29,9 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
   const { colors } = useTheme();
   const { questions, sheet } = props;
   const titleId = useId();
+  const openPicker = useRef<() => void>(null);
   const id = sheet?.name === "answer" ? sheet.id : "";
+  const pick = sheet?.name === "answer" ? sheet.pick : undefined;
   const again = sheet?.name === "answer" && !!sheet.again;
   const key = again ? wordsKey.again(id) : wordsKey.answer(id);
   const [words, keep] = useWords(key);
@@ -58,6 +60,11 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
       titleId={titleId}
       onClose={props.onClose}
       testID="answer-sheet"
+      onShow={() => {
+        if (busy || ended) return;
+        if (pick === "artifact") openPicker.current?.();
+        else if (pick === "files" || pick === "picture") void attached.pick(pick === "files" ? "files" : "library");
+      }}
       footer={
         offersSend ? (
           <>
@@ -106,7 +113,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
           label={label}
           titleId={again ? undefined : titleId}
           // eslint-disable-next-line jsx-a11y/no-autofocus -- you opened the sheet to write: the keyboard is what comes next
-          autoFocus={!again}
+          autoFocus={!again && !pick}
           multiline
           editable={!busy}
           value={words.note ?? ""}
@@ -127,17 +134,19 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
           onChangeText={(why) => keep({ ...words, why, sending: undefined, failed: undefined })}
         />
       ) : null}
-      {ended ? null : <AttachRow attached={attached} off={busy} needsWords={!ready} said={questions.errors[id]} />}
       {ended ? null : (
-        <ArtifactsRow
-          words={words}
-          reminderInFooter={offersSend}
-          off={busy}
-          onChange={(artifacts) => {
-            questions.clearError();
-            keep({ ...words, artifacts, sending: undefined, failed: undefined });
-          }}
-        />
+        <AttachRow attached={attached} off={busy} needsWords={!ready} said={questions.errors[id]}>
+          <ArtifactsRow
+            openPicker={openPicker}
+            words={words}
+            reminderInFooter={offersSend}
+            off={busy}
+            onChange={(artifacts) => {
+              questions.clearError();
+              keep({ ...words, artifacts, sending: undefined, failed: undefined });
+            }}
+          />
+        </AttachRow>
       )}
       {words.artifacts && questions.canQueue && !again ? (
         <Text style={[styles.hint, { color: colors.text2 }]}>{attachArtifactWords.notQueued}</Text>

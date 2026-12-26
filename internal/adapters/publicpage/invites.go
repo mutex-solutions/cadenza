@@ -39,9 +39,8 @@ func (p *Pages) stop(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Pages) inviteForm(w http.ResponseWriter, r *http.Request) {
-	p.render(w, http.StatusOK, view{Title: "Someone shared something with you", Message: "Sign in to Cadenza on this server " +
-		"(or sign up), then collect it here. It waits as a request: you choose whether to see it.",
-		Form: &form{Action: "/invites/claim", Token: r.PathValue("token"), CSRF: p.formToken(w, r), Button: "Collect it"}})
+	p.render(w, http.StatusOK, view{Title: "Someone shared something with you", Message: "Sign in or sign up on this server to get it. You decide whether to open it.",
+		Form: &form{Action: "/invites/claim", Token: r.PathValue("token"), CSRF: p.formToken(w, r), Button: "Get it"}})
 }
 
 func (p *Pages) claim(w http.ResponseWriter, r *http.Request) {
@@ -57,9 +56,8 @@ func (p *Pages) claim(w http.ResponseWriter, r *http.Request) {
 	_, err = p.d.Sharing.ClaimInvite(r.Context(), viewer, token)
 	switch {
 	case kernel.HasReason(err, kernel.ReasonOtherAddress):
-		p.render(w, http.StatusForbidden, view{Title: "This was sent to another address", Message: "Sign in to the account with the address " +
-			"the email came to, then open the invite link again. A new address there has to be confirmed first. " +
-			"Or ask the sender to send it to the address you use here."})
+		p.render(w, http.StatusForbidden, view{Title: "This invitation is for another email", Message: "Sign in with the email this was sent to, confirm it if it is new, then open the link again. " +
+			"Or ask the sender to use the email you sign in with here."})
 		return
 	case err != nil:
 		p.fail(w, err)

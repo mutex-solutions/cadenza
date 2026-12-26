@@ -53,6 +53,19 @@ export default tseslint.config(
     },
   },
   {
+    files: [
+      "apps/web/src/app/shell/**/*.{ts,tsx}",
+      "apps/web/src/features/library/**/*.{ts,tsx}",
+      "apps/web/src/features/artifact/{useArtifactView,useRetryWhenBack,useShownPost,questions/useQuestions}.ts",
+    ],
+    rules: {
+      "react-hooks/set-state-in-effect": "error",
+      "react-hooks/set-state-in-render": "error",
+      "react-hooks/static-components": "error",
+      "react-hooks/use-memo": "error",
+    },
+  },
+  {
     // Tests may assert that a query found something with `!`: a wrong guess
     // fails the test, which is the point.
     files: ["**/*.test.{ts,tsx}", "**/test/**", "**/e2e/**"],

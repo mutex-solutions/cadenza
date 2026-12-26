@@ -205,6 +205,26 @@ func testEvents(t *testing.T, s Store) {
 	if oldest, _ = ev.OldestSeq(ctx, owner); oldest != seqs[2] {
 		t.Fatalf("oldest after prune %d", oldest)
 	}
+	checkExpiredEvents(t, s, other, seqs[4])
+}
+
+func checkExpiredEvents(t *testing.T, s Store, other *eventlogdomain.Event, latest int64) {
+	t.Helper()
+	ev := s.Events()
+	if oldest, err := ev.OldestSeq(ctx, other.Owner); err != nil || oldest != other.Seq+1 {
+		t.Fatalf("empty replay boundary = %d, %v; want %d", oldest, err, other.Seq+1)
+	}
+	_, err := ev.DeleteEventsBefore(ctx, t0.Add(6*time.Hour))
+	must(t, err)
+	if last, err := ev.LatestSeq(ctx, owner); err != nil || last != latest {
+		t.Fatalf("last pruned = %d, %v; want %d", last, err, latest)
+	}
+	if last, err := ev.MaxSeq(ctx); err != nil || last != other.Seq {
+		t.Fatalf("restart cursor = %d, %v; want %d", last, err, other.Seq)
+	}
+	if got := seqsAfter(t, s, 0); len(got) != 0 {
+		t.Fatalf("replayed expired changes: %v", got)
+	}
 }
 
 func checkEventsAfter(t *testing.T, ev eventlogdomain.Reader, seqs []int64) {

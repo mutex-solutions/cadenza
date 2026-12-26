@@ -22,9 +22,6 @@ export interface SendResult {
   named?: boolean;
 }
 
-/** A server that says nothing of what is left (an older one, or another one the copies go through) allows this at most. */
-const USUAL: SendsLeft = { copies: 60, invites: 20 };
-
 /** Too many went to @names nobody has: no @name gets through for now, but an email still does. */
 const endsNames = (e: unknown): boolean => e instanceof ApiError && e.reason === "nobody_too_often";
 
@@ -335,7 +332,7 @@ export function tellPeople(
 const who = (names: string[]): string => (names.length === 1 ? names.join() : `${names.length} people`);
 
 export const copiesSentLine = ({ sent, noMail }: SendResult): string =>
-  sent.length ? `Sent to ${who(sent)}${noMail ? ". No email went out: this server sends none" : ""}` : "";
+  sent.length ? `Sent to ${who(sent)}${noMail ? ". No email sent: this server doesn't send email" : ""}` : "";
 
 /**
  * Who didn't get it, or "" when everybody did. Closed: the field is gone, so it names them. One whose answer was lost is
@@ -383,7 +380,7 @@ export const sendLabel = (n: number): string => (n > 1 ? `Send to ${n}` : "Send"
 
 /** Said before an email address goes to a server from before an invite was for one address only. */
 export const openInviteLine = (server: string): string =>
-  `${server} is an older server: whoever has the link of an invite can take the copy, also when it was forwarded.`;
+  `${server} is an older server: anyone with the invite link can take the copy, even if it was forwarded.`;
 
 /** Whether an email address is among those it would go to now. Only those can become invites. */
 export const hasEmails = (people: PeopleList): boolean => people.next().some(validEmail);
@@ -393,13 +390,14 @@ export const hasEmails = (people: PeopleList): boolean => people.next().some(val
  * email address counts as an invite.
  */
 export function limitLine(people: PeopleList, hostId: string, left: SendsLeft | undefined): string {
-  const { copies, invites } = (!hostId && left) || USUAL;
+  if (hostId || !left) return "";
+  const { copies, invites } = left;
   const next = people.next();
   if (!next.length) return "";
-  if (!copies) return "No more can go out this hour.";
+  if (!copies) return "Hourly limit reached. Try again later.";
   const lines: string[] = [];
-  if (next.length > copies) lines.push(`Only ${copies} can go out this hour. The rest stay here.`);
+  if (next.length > copies) lines.push(`You can send ${copies} more this hour. The rest stay here.`);
   if (next.filter(validEmail).length > invites)
-    lines.push(`${invites || "No"} ${invites === 1 ? "send" : "sends"} to an email address left today. Use @names for the rest.`);
+    lines.push(`${invites || "No"} email ${invites === 1 ? "invitation" : "invitations"} left today. Use @names for the rest.`);
   return lines.join(" ");
 }

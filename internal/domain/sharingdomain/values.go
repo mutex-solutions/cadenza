@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Who a copy is for. The same values as the contract's.
@@ -57,7 +58,7 @@ const (
 
 // A recipient's answers to a share request.
 const (
-	ShareAcceptOnce   = "once"    // Accept this time
+	ShareAcceptOnce   = "once"    // Accept once
 	ShareAcceptAlways = "always"  // Always accept from this person: they become a contact
 	ShareDecline      = "decline" // Decline
 	ShareBlock        = "block"   // Block and report
@@ -102,13 +103,13 @@ const (
 
 // Limits.
 const (
-	SendsPerHour = 60 // copies one account sends to people in an hour
+	SendsPerHour = kernel.CopiesPerHour // copies one account sends to people in an hour
 	// TellAgainPerHour is how often one account tells people about a page again
 	// in an hour, whether or not they still have it.
-	TellAgainPerHour = 60
-	InvitesPerDay    = 20 // invites one account sends in a day
-	InviteDays       = 14 // how long an invite stays open
-	MaxPeople        = 50 // people in one artifact or invited to it at a time
+	TellAgainPerHour = kernel.RepeatSendsPerHour
+	InvitesPerDay    = kernel.InvitationsPerDay // invites one account sends in a day
+	InviteDays       = 14                       // how long an invite stays open
+	MaxPeople        = 50                       // people in one artifact or invited to it at a time
 	// AgentLinksPerHour is how many public links the agents of one computer
 	// make in an hour without asking.
 	AgentLinksPerHour = 30

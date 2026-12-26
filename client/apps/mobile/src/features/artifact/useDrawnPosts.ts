@@ -40,8 +40,11 @@ export function useDrawnPosts(
     const run = (js: string) => web.current?.injectJavaScript(js);
     const last = drawn.current;
     const pins = (before: Drawn["markers"]) => {
-      for (const postId of new Set([...Object.keys(before), ...Object.keys(markers)]))
-        run(jsCall("markers", postId, markers[postId] ?? []));
+      for (const postId of new Set([...Object.keys(before), ...Object.keys(markers)])) {
+        const was = before[postId];
+        const next = markers[postId];
+        if (was !== next && (!was || !next || JSON.stringify(was) !== JSON.stringify(next))) run(jsCall("markers", postId, next ?? []));
+      }
     };
     if (full) {
       // Pins move nothing: one that was just written shows on the opened picture.

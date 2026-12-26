@@ -51,10 +51,10 @@ func (s *Service) RemovablePublic(ctx context.Context, viewer kernel.OwnerID, sl
 // removed, but its account is suspended, so it comes back when that ends.
 // Only who names the copy's id is told: its sender, never a visitor.
 func (s *Service) HiddenPublic(ctx context.Context, slug, id string) bool {
-	if slug == "" || len(slug) > kernel.MaxIDBytes || id == "" || !s.publicMode() {
+	if id == "" || !s.publicMode() {
 		return false
 	}
-	c, err := s.d.Store.GetCopyBySlug(ctx, slug)
+	c, err := s.copyBySlug(ctx, slug)
 	return err == nil && c.Audience == sharingdomain.AudiencePublic && !c.Removed() && s.suspended(c.Owner) &&
 		subtle.ConstantTimeCompare([]byte(c.ID), []byte(id)) == 1
 }
@@ -219,12 +219,19 @@ func (s *Service) CopyFile(ctx context.Context, c *Copy, sha256 string) (files.F
 }
 
 func (s *Service) bySlug(ctx context.Context, slug, audience string) (*Copy, error) {
-	if slug == "" || len(slug) > kernel.MaxIDBytes || audience == sharingdomain.AudiencePublic && !s.publicMode() {
+	if audience == sharingdomain.AudiencePublic && !s.publicMode() {
 		return nil, kernel.NotFound("no such page")
 	}
-	c, err := s.d.Store.GetCopyBySlug(ctx, slug)
+	c, err := s.copyBySlug(ctx, slug)
 	if kernel.Is(err, kernel.KindNotFound) || err == nil && (c.Audience != audience || c.Removed() || s.suspended(c.Owner)) {
 		return nil, kernel.NotFound("no such page")
 	}
 	return c, err
+}
+
+func (s *Service) copyBySlug(ctx context.Context, slug string) (*Copy, error) {
+	if slug == "" || kernel.CheckText("slug", slug, kernel.MaxIDBytes) != nil {
+		return nil, noSuchPage()
+	}
+	return s.d.Store.GetCopyBySlug(ctx, slug)
 }

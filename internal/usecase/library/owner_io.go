@@ -41,6 +41,7 @@ type NoteDraft struct {
 // PostView is one post as the owner sees it.
 type PostView struct {
 	SaveID       string           `json:"save_id,omitempty"`
+	Lang         string           `json:"lang,omitempty"`
 	QuestionOnly bool             `json:"question_only,omitempty"`
 	ID           string           `json:"id"`
 	Seq          int              `json:"seq"`

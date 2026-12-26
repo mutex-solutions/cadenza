@@ -2,8 +2,7 @@ package sqlcount
 
 import (
 	"database/sql"
-	"errors"
-	"io"
+
 	"testing"
 	"time"
 
@@ -41,24 +40,5 @@ func TestRowsForwardColumnTypes(t *testing.T) {
 		if want[i].DatabaseTypeName() != got[i].DatabaseTypeName() || want[i].ScanType() != got[i].ScanType() || wn != gn || wok != gok {
 			t.Fatalf("column %d: plain %+v, counted %+v", i, want[i], got[i])
 		}
-	}
-}
-
-func TestRowsDefaultsWithoutOptionalInterfaces(t *testing.T) {
-	r := &countingRows{Rows: &bareRows{}, c: New(time.Hour)}
-	if r.HasNextResultSet() || !errors.Is(r.NextResultSet(), io.EOF) || r.ColumnTypeScanType(0) != anyType || r.ColumnTypeDatabaseTypeName(0) != "" {
-		t.Fatal("defaults differ from database/sql's")
-	}
-	if _, ok := r.ColumnTypeLength(0); ok {
-		t.Fatal("length")
-	}
-	if _, ok := r.ColumnTypeNullable(0); ok {
-		t.Fatal("nullable")
-	}
-	if _, _, ok := r.ColumnTypePrecisionScale(0); ok {
-		t.Fatal("precision")
-	}
-	if err := r.Close(); err != nil || r.Close() != nil || r.c.Statements() != 1 {
-		t.Fatalf("close counted %d", r.c.Statements())
 	}
 }

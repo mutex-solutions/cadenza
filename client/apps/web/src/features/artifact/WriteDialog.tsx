@@ -30,6 +30,7 @@ export function WriteDialog({
   keepAs,
   pointed = false,
   title,
+  shortTitle,
   field,
   placeholder,
   hint,
@@ -51,6 +52,7 @@ export function WriteDialog({
   /** It is about one part already, which files alone don't say enough about. */
   pointed?: boolean;
   title: string;
+  shortTitle?: string;
   /** The name of the text box, when the title is not it. */
   field?: string;
   placeholder: string;
@@ -130,7 +132,7 @@ export function WriteDialog({
     if (ok) void send.run();
   };
   return (
-    <Dialog title={title} edge={edge} onClose={onClose}>
+    <Dialog title={title} shortTitle={shortTitle} edge={edge} onClose={onClose}>
       <form className="cz-write" onSubmit={submit} {...attached.takes(send.busy)}>
         {about}
         {parts.length > 0 && (

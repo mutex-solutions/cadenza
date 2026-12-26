@@ -78,7 +78,10 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
             The server also serves public pages. You can switch back while yours is the only account.
           </p>
           {!mode.email && (
-            <p>People join by email, and this server can&apos;t send any yet. After the switch, Admin → Invites says what to set.</p>
+            <p>
+              If you want to send email invitations, this server can&apos;t send any yet. After the switch, see Server admin → Invites for
+              your options.
+            </p>
           )}
         </Confirm>
       )}

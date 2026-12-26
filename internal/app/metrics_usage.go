@@ -41,7 +41,7 @@ func (u *usageCache) families(ctx context.Context) []observe.Family {
 		var err error
 		u.accounts, u.bytes, err = u.read(ctx)
 		if err != nil && !u.failing {
-			u.log.Warn("reading the accounts' usage for metrics; cadenza_accounts and cadenza_stored_bytes are left out until it works", "error", err)
+			u.log.WarnContext(ctx, "reading the accounts' usage for metrics; cadenza_accounts and cadenza_stored_bytes are left out until it works", "error", err)
 		}
 		u.failing, u.at = err != nil, time.Now()
 	}

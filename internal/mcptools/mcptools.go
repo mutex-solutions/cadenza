@@ -23,42 +23,43 @@ const MaxWait = 45 * time.Second
 
 // ShowArgs is the post tool's input.
 type ShowArgs struct {
-	Title       string          `json:"title" jsonschema:"the artifact's title when starting one; also the version's title"`
-	Summary     string          `json:"summary,omitempty" jsonschema:"one or two sentences, markdown"`
-	Template    string          `json:"template,omitempty" jsonschema:"built-in or custom template name, e.g. ui-change; see the templates tool"`
-	Data        map[string]any  `json:"data,omitempty" jsonschema:"the template's slots as a JSON object; or, with no template, pages: {\"$pages\": [...]}"`
-	Files       []string        `json:"files,omitempty" jsonschema:"local file paths to show as attachments (local server only)"`
-	FileRefs    []media.FileRef `json:"file_refs,omitempty" jsonschema:"refs of files already uploaded, to show"`
-	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"add a version to this artifact"`
-	NewThread   bool            `json:"new_thread,omitempty" jsonschema:"start a new artifact"`
-	NotifyTitle string          `json:"notify_title,omitempty" jsonschema:"short title for the notification"`
-	Review      bool            `json:"review,omitempty" jsonschema:"ask your human to approve this post; wait on the returned question"`
+	Lang        string          `json:"lang,omitempty" jsonschema:"BCP 47 language; omit to keep"`
+	Title       string          `json:"title"`
+	Summary     string          `json:"summary,omitempty" jsonschema:"1–2 Markdown sentences"`
+	Template    string          `json:"template,omitempty"`
+	Data        map[string]any  `json:"data,omitempty" jsonschema:"template slots or standalone pages"`
+	Files       []string        `json:"files,omitempty" jsonschema:"attachment paths (local only)"`
+	FileRefs    []media.FileRef `json:"file_refs,omitempty"`
+	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"artifact to update"`
+	NewThread   bool            `json:"new_thread,omitempty"`
+	NotifyTitle string          `json:"notify_title,omitempty"`
+	Review      bool            `json:"review,omitempty" jsonschema:"request approval; wait for the answer"`
 	// Questions go with the post: one notification, answered together.
-	Questions   []spec.PostQuestion `json:"questions,omitempty" jsonschema:"questions about this post, sent with it (up to 100): each has text and choices or a proposal, and may name the part it shows after (at: part, 2:part or file:2; use it in a long post, else it shows at the top), a recommendation and a reason; wait on the returned post id for the answers"`
-	BaseVersion int                 `json:"base_version,omitempty" jsonschema:"with thread_id: the version open returned, which yours builds on"`
+	Questions   []spec.PostQuestion `json:"questions,omitempty" jsonschema:"Up to 100 questions with choices or a proposal. Wait on the post id. Use at to place after part, 2:part or file:2; default: top."`
+	BaseVersion int                 `json:"base_version,omitempty" jsonschema:"version from open when updating"`
 }
 
 // AskArgs is the ask tool's input: spec.AskInput without the retry id, which
 // is derived from the arguments.
 type AskArgs struct {
-	ThreadID    string   `json:"thread_id,omitempty" jsonschema:"the artifact to ask in; without post_id the question becomes a version of its own there, else a new artifact"`
-	PostID      string   `json:"post_id,omitempty" jsonschema:"the post (version) the question is about"`
-	Text        string   `json:"text" jsonschema:"the question, markdown"`
-	Choices     []string `json:"choices,omitempty" jsonschema:"optional answers to pick from"`
-	Waiting     bool     `json:"waiting,omitempty" jsonschema:"you are blocked on this answer"`
-	Replaces    string   `json:"replaces,omitempty" jsonschema:"id of an older open question this one replaces"`
+	ThreadID    string   `json:"thread_id,omitempty" jsonschema:"without post_id: update this artifact"`
+	PostID      string   `json:"post_id,omitempty" jsonschema:"version to ask about"`
+	Text        string   `json:"text" jsonschema:"Markdown"`
+	Choices     []string `json:"choices,omitempty"`
+	Waiting     bool     `json:"waiting,omitempty" jsonschema:"blocked on the answer"`
+	Replaces    string   `json:"replaces,omitempty" jsonschema:"open question id to replace"`
 	NotifyTitle string   `json:"notify_title,omitempty"`
 	NewThread   bool     `json:"new_thread,omitempty"`
-	Title       string   `json:"title,omitempty" jsonschema:"the artifact's title if a new one is started"`
-	Review      bool     `json:"review,omitempty" jsonschema:"ask your human to approve; they answer approve or request changes"`
-	Why         string   `json:"why,omitempty" jsonschema:"required without post_id: why you ask, the reason and the facts that matter"`
-	IfYes       string   `json:"if_yes,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on yes"`
-	IfNo        string   `json:"if_no,omitempty" jsonschema:"required for a yes/no or review question without post_id: what you do on no"`
-	At          string   `json:"at,omitempty" jsonschema:"the part of the post the question shows after; needs post_id"`
-	Recommend   string   `json:"recommend,omitempty" jsonschema:"the choice you recommend; it is marked, never picked for your human"`
-	Reason      string   `json:"reason,omitempty" jsonschema:"one line on why you recommend it"`
-	Proposal    string   `json:"proposal,omitempty" jsonschema:"what you propose, markdown; your human approves, changes or rejects it"`
-	Key         string   `json:"key,omitempty" jsonschema:"your own id for this item; it comes back with the answer"`
+	Title       string   `json:"title,omitempty"`
+	Review      bool     `json:"review,omitempty" jsonschema:"approve or request changes"`
+	Why         string   `json:"why,omitempty" jsonschema:"context; required without post_id"`
+	IfYes       string   `json:"if_yes,omitempty" jsonschema:"required for standalone yes/no or review"`
+	IfNo        string   `json:"if_no,omitempty" jsonschema:"required with if_yes"`
+	At          string   `json:"at,omitempty" jsonschema:"place after this part (needs post_id)"`
+	Recommend   string   `json:"recommend,omitempty" jsonschema:"highlight, never preselect"`
+	Reason      string   `json:"reason,omitempty" jsonschema:"why you recommend it"`
+	Proposal    string   `json:"proposal,omitempty" jsonschema:"Markdown for approval, changes or rejection"`
+	Key         string   `json:"key,omitempty" jsonschema:"returned with the answer"`
 }
 
 // Input converts the arguments to the API input with a derived retry id and
@@ -73,7 +74,7 @@ func (a AskArgs) Input() spec.AskInput {
 
 // WithdrawArgs is the withdraw tool's input.
 type WithdrawArgs struct {
-	IDs []string `json:"ids" jsonschema:"your own open questions to take back: question ids, or a post id for every open question you asked on that post"`
+	IDs []string `json:"ids" jsonschema:"question ids or post id"`
 }
 
 // NotAnArtifact refuses an artifact's id where a wait needs what the agent
@@ -88,45 +89,45 @@ func NotAnArtifact(id string) error {
 
 // MakeTemplateArgs is the make-template tool's input.
 type MakeTemplateArgs struct {
-	Definition map[string]any `json:"definition" jsonschema:"template definition: name, use_for, guide, slots built from blocks, example"`
+	Definition map[string]any `json:"definition" jsonschema:"name, use_for, guide, slots of blocks, example"`
 }
 
 // WaitArgs is the wait tool's input.
 type WaitArgs struct {
-	QuestionID string `json:"question_id" jsonschema:"the question id returned by ask, the post id of a post sent with questions (all its answers), or the request id returned by share"`
-	Seconds    int    `json:"seconds,omitempty" jsonschema:"how long to wait in this call, at most 45; call again to keep waiting"`
+	QuestionID string `json:"question_id" jsonschema:"question, post (all answers) or share request id"`
+	Seconds    int    `json:"seconds,omitempty"`
 }
 
 // ReplyArgs is the reply tool's input.
 type ReplyArgs struct {
 	ReplyID string `json:"reply_id" jsonschema:"the comment's id from inbox"`
-	Text    string `json:"text" jsonschema:"your answer, e.g. fixed in round 2"`
+	Text    string `json:"text"`
 }
 
 // FilesArgs is the files tool's input.
 type FilesArgs struct {
-	ReplyID string `json:"reply_id" jsonschema:"the id of the answer, comment or note, from wait or inbox"`
+	ReplyID string `json:"reply_id"`
 }
 
 // DoneArgs is the done tool's input.
 type DoneArgs struct {
-	ThreadID string `json:"thread_id,omitempty" jsonschema:"the artifact; defaults to your latest open one"`
+	ThreadID string `json:"thread_id,omitempty" jsonschema:"defaults to latest open artifact"`
 	Summary  string `json:"summary,omitempty"`
 }
 
 // ArchiveArgs is the archive tool's input.
 type ArchiveArgs struct {
-	Artifact string `json:"artifact" jsonschema:"the artifact's id"`
+	Artifact string `json:"artifact"`
 }
 
 // OpenArgs is the open tool's input.
 type OpenArgs struct {
-	HTML            bool   `json:"html,omitempty" jsonschema:"include rendered HTML alongside Markdown"`
-	Artifact        string `json:"artifact" jsonschema:"the artifact's id from list, or its title"`
-	Reason          string `json:"reason,omitempty" jsonschema:"why you need it, shown to your human if you must ask"`
-	Edit            bool   `json:"edit,omitempty" jsonschema:"ask your human to let you add versions to it, not only read it"`
-	DecisionsBefore string `json:"decisions_before,omitempty" jsonschema:"the decisions_before of an earlier answer: gives the decisions before those"`
-	Seconds         int    `json:"seconds,omitempty" jsonschema:"if you must ask, wait this long for the answer in this call, at most 45"`
+	HTML            bool   `json:"html,omitempty"`
+	Artifact        string `json:"artifact" jsonschema:"id from list or title"`
+	Reason          string `json:"reason,omitempty" jsonschema:"shown when requesting access"`
+	Edit            bool   `json:"edit,omitempty"`
+	DecisionsBefore string `json:"decisions_before,omitempty" jsonschema:"cursor for older decisions"`
+	Seconds         int    `json:"seconds,omitempty" jsonschema:"wait for permission (max 45)"`
 }
 
 // Ask is what the tool's input asks Open for.
@@ -141,12 +142,12 @@ func (a OpenArgs) Wait() time.Duration {
 
 // ShareArgs is the share tool's input.
 type ShareArgs struct {
-	Artifact string `json:"artifact" jsonschema:"the artifact's id"`
-	To       string `json:"to,omitempty" jsonschema:"publish a public page on this share host (its name from hosts)"`
-	ToPerson string `json:"to_person,omitempty" jsonschema:"send a copy to this person: email or @handle; always waits for your human's OK"`
-	Host     string `json:"host,omitempty" jsonschema:"send the copy through this share host"`
-	Sync     bool   `json:"sync,omitempty" jsonschema:"keep the page or the copy up to date with new versions"`
-	Reason   string `json:"reason,omitempty" jsonschema:"why, shown to your human if they must OK it"`
+	Artifact string `json:"artifact"`
+	To       string `json:"to,omitempty" jsonschema:"publish on this host from hosts"`
+	ToPerson string `json:"to_person,omitempty" jsonschema:"email or @handle"`
+	Host     string `json:"host,omitempty" jsonschema:"host for the copy"`
+	Sync     bool   `json:"sync,omitempty"`
+	Reason   string `json:"reason,omitempty" jsonschema:"shown for approval"`
 }
 
 // Input is the API input of the share call, with secret-looking text in the
@@ -179,7 +180,7 @@ func shownOnce(out any, err error) (any, error) {
 
 // TemplatesArgs is the templates tool's input.
 type TemplatesArgs struct {
-	Name string `json:"name,omitempty" jsonschema:"show one template's slots, guide and example; leave out to list all"`
+	Name string `json:"name,omitempty" jsonschema:"omit to list all"`
 }
 
 // Empty is the input of tools that take none.
@@ -205,6 +206,8 @@ type Backend interface {
 	Picture(ctx context.Context, f spec.ResponseFile) (data []byte, contentType string, err error)
 	Done(ctx context.Context, threadID, summary string) (any, error)
 	Archive(ctx context.Context, id string) (any, error)
+	People(ctx context.Context, id string) (any, error)
+	Trace(ctx context.Context, id string, before int64) (any, error)
 	Comment(ctx context.Context, id string, in spec.SharedCommentInput) (any, error)
 	SaveNote(ctx context.Context, id string, in spec.SharedNoteInput) (any, error)
 	Threads(ctx context.Context) (any, error)
@@ -231,13 +234,11 @@ const Instructions = "Cadenza lets you post your work to your human and ask them
 
 // pagesHelp tells an agent how to lay out pages with no template, with an
 // example that posts as it is.
-const pagesHelp = "For long work pass pages as data, with no template: each page has an id, a title and blocks (the blocks of templates, " +
-	"each with block and value, and optionally name, label and folded). Markdown links go to a page (#id) or a named block on it (#id/name), as in the example. " +
-	"At most 64 pages, 30 blocks on a page, 96 in all. Example: " + template.LayoutExample
+const pagesHelp = "Pages: data without template. Link to #id or #id/name. Max 64 pages, 30 blocks each, 96 total. Example: " + template.LayoutExample
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "files", "done", "archive", "comment", "note-save", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
+var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "files", "done", "archive", "people", "trace", "comment", "note-save", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 
@@ -245,6 +246,7 @@ const uploadTool = "upload"
 // for what the agent does rather than after one endpoint; every other tool
 // is the endpoint of its name.
 var Calls = map[string][]string{
+	"people":    {"artifact-people"},
 	"comment":   {"shared-comment"},
 	"note-save": {"shared-note-save"},
 	"list":      {"artifacts"},
@@ -265,6 +267,12 @@ func ToolNames(remote bool) []string {
 
 // Register adds the agent tools to s. Remote servers also get the upload tool.
 func Register(s *mcp.Server, b Backend, remote bool) {
+	RegisterFor(s, func(context.Context) Backend { return b }, remote)
+}
+
+// RegisterFor adds the same tools with a backend selected at call time.
+func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remote bool) {
+	s := tools{server, caller}
 	desc := func(name, extra string) string {
 		e, ok := spec.Lookup(name)
 		if !ok {
@@ -272,9 +280,9 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		}
 		return e.Summary + extra
 	}
-	s.AddReceivingMiddleware(readableArgumentErrors)
+	server.AddReceivingMiddleware(readableArgumentErrors, encodeToolsOnce)
 	post := strings.Replace(desc("post", ""), "Safe to retry with the same retry_id.", "Safe to repeat: the same call twice posts once.", 1)
-	add(s, "post", post+" Pass a template with data, or files. For long text pass template note with data {\"body\": \"…\"}: Markdown, up to 100,000 characters. "+pagesHelp, func(ctx context.Context, in ShowArgs) (any, error) {
+	add(s, "post", post+" For Markdown (up to 100,000 characters) use template note with data {\"body\":\"…\"}. "+pagesHelp, func(ctx context.Context, b Backend, in ShowArgs) (any, error) {
 		if err := in.check(); err != nil {
 			return nil, err
 		}
@@ -285,49 +293,51 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		in.Questions = RedactQuestions(in.Questions)
 		return b.Show(ctx, in)
 	})
-	add(s, "ask", desc("ask", ""), func(ctx context.Context, in AskArgs) (any, error) {
+	add(s, "ask", desc("ask", ""), func(ctx context.Context, b Backend, in AskArgs) (any, error) {
 		return b.Ask(ctx, in.Input())
 	})
-	add(s, "withdraw", desc("withdraw", ""), func(ctx context.Context, in WithdrawArgs) (any, error) {
+	add(s, "withdraw", desc("withdraw", ""), func(ctx context.Context, b Backend, in WithdrawArgs) (any, error) {
 		return b.Withdraw(ctx, in.IDs)
 	})
-	waits := strings.Replace(desc("wait", ""), "The server holds the request up to 30 s;", "Each call waits at most 45 s;", 1)
-	addSeen(s, b, "wait", waits+picturesHelp, func(ctx context.Context, in WaitArgs, ready Ready) (any, error) {
-		return wait(ctx, b, in, ready)
-	})
-	addSeen(s, b, "inbox", desc("inbox", picturesHelp), func(ctx context.Context, _ Empty, ready Ready) (any, error) { return inbox(ctx, b, ready) })
-	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) {
+	waits := strings.Replace(desc("wait", " Marks answers as picked up."), "The server holds the request up to 30 s;", "Each call waits at most 45 s;", 1)
+	addSeen(s, definition("wait", waits+picturesHelp), wait)
+	newReplies := desc("inbox", " Marks replies as picked up and versions as read. No preview.")
+	addSeen(s, definition("inbox", newReplies+picturesHelp), func(ctx context.Context, b Backend, _ Empty, ready Ready) (any, error) { return inbox(ctx, b, ready) })
+	add(s, "reply", desc("reply", ""), func(ctx context.Context, b Backend, in ReplyArgs) (any, error) {
 		return b.Reply(ctx, in.ReplyID, media.Redact(in.Text))
 	})
-	addSeen(s, b, "files", desc("files", picturesHelp), func(ctx context.Context, in FilesArgs, _ Ready) (any, error) { return files(ctx, b, in) })
-	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
+	fileTool := definition("files", desc("files", picturesHelp))
+	fileTool.Annotations.ReadOnlyHint = remote // the local tool saves downloads
+	addSeen(s, fileTool, func(ctx context.Context, b Backend, in FilesArgs, _ Ready) (any, error) { return files(ctx, b, in) })
+	add(s, "done", desc("done", ""), func(ctx context.Context, b Backend, in DoneArgs) (any, error) {
 		return doneNext(b.Done(ctx, in.ThreadID, media.Redact(in.Summary)))
 	})
-	add(s, "archive", desc("archive", ""), func(ctx context.Context, in ArchiveArgs) (any, error) {
+	add(s, "archive", desc("archive", ""), func(ctx context.Context, b Backend, in ArchiveArgs) (any, error) {
 		if strings.TrimSpace(in.Artifact) == "" {
 			return nil, kernel.Invalid("artifact is required").WithFix(`pass "artifact": the id of what you made`)
 		}
 		return b.Archive(ctx, in.Artifact)
 	})
-	registerSharedWrites(s, b, desc)
-	add(s, "artifacts", desc("threads", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Threads(ctx) })
-	add(s, "list", desc("artifacts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.List(ctx) })
-	add(s, "open", desc("artifact", " If you can't yet: "+desc("artifact-request", " Status waiting: call open again later.")),
-		func(ctx context.Context, in OpenArgs) (any, error) {
+	registerShared(s, desc)
+	add(s, "artifacts", desc("threads", ""), func(ctx context.Context, b Backend, _ Empty) (any, error) { return b.Threads(ctx) })
+	add(s, "list", desc("artifacts", ""), func(ctx context.Context, b Backend, _ Empty) (any, error) { return b.List(ctx) })
+	read := desc("artifact", " Opening your work marks the version as read. Set edit to ask your human for permission to add versions.")
+	add(s, "open", read+" If you can't read it yet: "+desc("artifact-request", " Status waiting: call open again later."),
+		func(ctx context.Context, b Backend, in OpenArgs) (any, error) {
 			if strings.TrimSpace(in.Artifact) == "" {
 				return nil, kernel.Invalid("artifact is required").WithFix(`pass "artifact": the id from list, or its title`)
 			}
 			in.Reason = media.Redact(in.Reason)
 			return b.Open(ctx, in)
 		})
-	add(s, "hosts", desc("hosts", ""), func(ctx context.Context, _ Empty) (any, error) { return b.Hosts(ctx) })
-	add(s, "share", desc("share", " Status waiting: your human decides in the app; call wait with the request id for the answer."), func(ctx context.Context, in ShareArgs) (any, error) {
+	add(s, "hosts", desc("hosts", ""), func(ctx context.Context, b Backend, _ Empty) (any, error) { return b.Hosts(ctx) })
+	add(s, "share", desc("share", " If waiting, call wait with the request id."), func(ctx context.Context, b Backend, in ShareArgs) (any, error) {
 		return b.Share(ctx, in)
 	})
-	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, in TemplatesArgs) (any, error) {
+	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, b Backend, in TemplatesArgs) (any, error) {
 		return shownOnce(b.Templates(ctx, in.Name))
 	})
-	add(s, "add-template", desc("add-template", ""), func(ctx context.Context, in MakeTemplateArgs) (any, error) {
+	add(s, "add-template", desc("add-template", ""), func(ctx context.Context, b Backend, in MakeTemplateArgs) (any, error) {
 		def, err := json.Marshal(in.Definition)
 		if err != nil {
 			return nil, err
@@ -335,8 +345,10 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.MakeTemplate(ctx, def)
 	})
 	if remote {
-		add(s, uploadTool, desc("upload", " PUT each file's bytes to its url with exactly the given headers, then pass the refs to post as file_refs or inside template data as {\"file\": <ref>}."),
-			func(ctx context.Context, in spec.UploadRequest) (any, error) { return b.Upload(ctx, in.Files) })
+		add(s, uploadTool, desc("upload", " PUT bytes with the exact headers. Use file_refs or {\"file\": <ref>} in template data."),
+			func(ctx context.Context, b Backend, in spec.UploadRequest) (any, error) {
+				return b.Upload(ctx, in.Files)
+			})
 	}
 }
 
@@ -384,13 +396,6 @@ func wait(ctx context.Context, b Backend, in WaitArgs, ready Ready) (any, error)
 			WithFix("call open with the same artifact again, " + WaitWithSeconds)
 	}
 	return b.Wait(ctx, in.QuestionID, d, ready)
-}
-
-func add[In any](s *mcp.Server, name, description string, fn func(context.Context, In) (any, error)) {
-	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		out, err := fn(ctx, in)
-		return Result(out, err), nil, nil
-	})
 }
 
 // Result turns a value or error into a tool result with JSON text.

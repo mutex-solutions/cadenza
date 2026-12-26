@@ -53,3 +53,10 @@ func TraceToSpec(v sharing.TracePage) spec.Trace {
 			About: (*spec.Person)(l.About), LinkID: l.LinkID, RoleFrom: l.RoleFrom, RoleTo: l.RoleTo}
 	})}
 }
+
+// ArtifactPeopleToSpec maps only the participants on one artifact.
+func ArtifactPeopleToSpec(v []sharing.Participant) spec.ArtifactPeople {
+	return spec.ArtifactPeople{People: mapSlice(v, func(p sharing.Participant) spec.ArtifactPerson {
+		return spec.ArtifactPerson{Handle: p.Handle, Role: p.Role}
+	})}
+}

@@ -12,6 +12,7 @@ export interface Member extends Membership {
 
 /** What the server last said about one artifact: nothing in member when it is your own. */
 interface Said {
+  roster?: Pick<ArtifactSharing, "people" | "links">;
   id: string;
   member?: Member;
   /** How many can open it, its owner too. */
@@ -20,6 +21,7 @@ interface Said {
 }
 
 interface Whose {
+  roster?: Pick<ArtifactSharing, "people" | "links">;
   /** Set on somebody else's. It stays after it closed, so the page can say whose it was. */
   member?: Member;
   /** How many can open it, its owner too, once that is known. */
@@ -68,5 +70,13 @@ export function useMembership(id: string, row: RowItem | undefined): Whose {
     },
     [id],
   );
-  return { member, count: said?.count, answering: said?.answering, pending, unsure: pending && failed !== undefined, ask };
+  return {
+    member,
+    roster: said?.roster,
+    count: said?.count,
+    answering: said?.answering,
+    pending,
+    unsure: pending && failed !== undefined,
+    ask,
+  };
 }

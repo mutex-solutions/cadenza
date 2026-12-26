@@ -57,7 +57,7 @@ const forOne = async () => {
   fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
 };
 const customer = () => link("sl_1", { name: "Customer" });
-const address = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Address" }).value;
+const address = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Link" }).value;
 
 beforeEach(() => {
   clipboard.mockClear();
@@ -72,7 +72,7 @@ describe("only for one person", () => {
     add("@mai");
     await press("Send");
     await screen.findByText("Sent to @mai");
-    expect(await screen.findByText(/^This was for one person: @mai\./)).toBeTruthy();
+    expect(await screen.findByText(/^Already sent to @mai, and it's for one person\./)).toBeTruthy();
     add("@hoa");
     expect((await button("Send")).disabled).toBe(true);
     expect((await button("Copy link")).disabled).toBe(true);
@@ -143,14 +143,14 @@ describe("before the first share", () => {
     expect((await button("Copy link")).disabled).toBe(true);
     expect((await button("Send")).disabled).toBe(true);
     await answer.go();
-    expect(await screen.findByText(/^Version 2 seems to hold an API key/)).toBeTruthy();
+    expect(await screen.findByText(/^Version 2 seems to contain an API key/)).toBeTruthy();
     expect((await button("Copy link")).disabled).toBe(false);
     expect((await button("Send")).disabled).toBe(false);
   });
 
   it("a check that failed says so and holds nobody up", async () => {
     open({}, { [FIRST]: () => down });
-    expect(await screen.findByText("Not every version could be checked for passwords and keys.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't check every version for passwords and keys.")).toBeTruthy();
     expect((await button("Copy link")).disabled).toBe(false);
   });
 
@@ -162,7 +162,7 @@ describe("before the first share", () => {
     expect((await button(/^Who can see it/)).textContent).toContain("1 public page");
     await toLinks();
     await press("New link");
-    expect(await screen.findByText(/^Version 2 seems to hold an API key/)).toBeTruthy();
+    expect(await screen.findByText(/^Version 2 seems to contain an API key/)).toBeTruthy();
   });
 });
 
@@ -176,11 +176,11 @@ describe("the way to who can see it", () => {
   it("shows which agents read it as soon as that is known, and as it changes", async () => {
     const { agents } = open({ people: [person("mai", "Mai")] });
     await press(/^Who can see it/);
-    expect(screen.queryByRole("button", { name: /^Agents/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Agent access/ })).toBeNull();
     agents("Every agent");
-    expect((await button(/^Agents/)).textContent).toContain("Every agent");
+    expect((await button(/^Agent access/)).textContent).toContain("Every agent");
     agents("Only Codex");
-    expect((await button(/^Agents/)).textContent).toContain("Only Codex");
+    expect((await button(/^Agent access/)).textContent).toContain("Only Codex");
   });
 });
 
@@ -217,11 +217,11 @@ describe("the links, while they change", () => {
     );
     await toLinks();
     await press(/^Customer/);
-    const toggle = () => screen.getByRole<HTMLButtonElement>("switch", { name: "It lets new people in" });
+    const toggle = () => screen.getByRole<HTMLButtonElement>("switch", { name: "Allow new people to join" });
     fireEvent.click(toggle());
     await waitFor(() => expect(now.links[0]).toBe(off));
     await changed();
-    await screen.findByText("Nobody new can come. The address stays.");
+    await screen.findByText("The same link works again when you turn it on.");
     now.links = [customer()];
     await changed();
     await screen.findByText("Active");
@@ -230,7 +230,7 @@ describe("the links, while they change", () => {
     expect(toggle().getAttribute("aria-checked")).toBe("true");
   });
 
-  it("stops offering the old address for manual copying after the link is deleted elsewhere", async () => {
+  it("stops offering the old link for manual copying after the link is deleted elsewhere", async () => {
     clipboard.mockRejectedValueOnce(new Error("No clipboard"));
     const { now, changed } = open();
     await press("Copy link");
@@ -239,7 +239,7 @@ describe("the links, while they change", () => {
     now.links = [];
     await changed();
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Who can see it/ })).toBeNull());
-    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Link" })).toBeNull();
   });
 
   it("finishing New link after Back does not replace a later copy or reopen its details", async () => {
@@ -249,7 +249,7 @@ describe("the links, while they change", () => {
     await toLinks();
     await press("New link");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Later" } });
-    await press("Make and copy link");
+    await press("Create and copy link");
     await waitFor(() => expect(f.of("POST", LINKS)).toHaveLength(1));
     await press("Back");
     await press("Copy Customer");
@@ -315,13 +315,13 @@ describe("the links, while they change", () => {
     await answer.go();
     expect(clipboard).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("radio", { name: "Share" }));
-    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Link" })).toBeNull();
     await press("Copy link");
     await button("Copied");
     expect(f.of("POST", LINKS)).toHaveLength(1);
   });
 
-  it("Copied copies the address the link has now", async () => {
+  it("Copied copies the current link", async () => {
     const { services } = open();
     await press("Copy link");
     await button("Copied");
@@ -330,7 +330,7 @@ describe("the links, while they change", () => {
     await waitFor(() => expect(clipboard).toHaveBeenLastCalledWith("https://c.test/l/sl_1-new"));
   });
 
-  it("an open link shows its address again after it got a new one elsewhere", async () => {
+  it("shows the new link after a reset elsewhere", async () => {
     const { services, changed } = open({ links: [customer()] });
     await toLinks();
     await press(/^Customer/);
@@ -342,7 +342,7 @@ describe("the links, while they change", () => {
     await waitFor(() => expect(clipboard).toHaveBeenLastCalledWith("https://c.test/l/sl_1-new"));
   });
 
-  it("an address that could not be read is asked for again", async () => {
+  it("a link that could not be read is asked for again", async () => {
     let asked = 0;
     open(
       { links: [customer()] },
@@ -354,7 +354,7 @@ describe("the links, while they change", () => {
     await waitFor(() => expect(address()).toBe("https://c.test/l/sl_1"));
   });
 
-  it("an address still on its way can't be copied", async () => {
+  it("a link still loading can't be copied", async () => {
     const answer = held();
     open(
       { links: [customer()] },
@@ -383,7 +383,7 @@ describe("the links, while they change", () => {
       fireEvent.click(screen.getByRole("button", { name: /^Links/ }));
       expect(screen.getByRole("button", { name: "Copy Customer" })).toBeTruthy();
       await act(() => vi.advanceTimersByTimeAsync(10_010));
-      expect(screen.getByText("Ended")).toBeTruthy();
+      expect(screen.getByText("Expired")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Copy Customer" })).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -405,11 +405,24 @@ describe("when who can see it can't be read", () => {
   });
 
   it("a server that can't be asked whether it shares is asked again, not taken for an older one", async () => {
-    let asked = 0;
-    open({}, { "GET /api/v1/version": () => (asked++ === 1 ? down : version("public")) });
-    expect(await screen.findByRole("radio", { name: "Share" })).toBeTruthy();
-    await press("Try again");
-    expect(await button("Copy link")).toBeTruthy();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let asked = 0;
+      const { f } = open({}, { "GET /api/v1/version": () => (++asked === 1 ? down : version("public")) });
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(asked).toBe(1);
+      expect(screen.getByRole("alert").textContent).toContain("Try again later.");
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(asked).toBe(2);
+      expect(screen.getByRole("radio", { name: "Share" })).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      });
+      expect(screen.getByRole("button", { name: "Copy link" })).toBeTruthy();
+      expect(f.of("GET", "/api/v1/artifacts/t_1/sharing")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("without an answer it is said once, also after a press that failed, and gone when it is back", async () => {
@@ -472,7 +485,7 @@ it("a server at home starts on Send a copy, also when Share was the last tab, an
   open({}, { "GET /api/v1/version": () => version("local") });
   expect((await screen.findByRole("radio", { name: "Send a copy" })).getAttribute("aria-checked")).toBe("true");
   fireEvent.click(screen.getByRole("radio", { name: "Share" }));
-  expect(await screen.findByText(/can be opened only by you/)).toBeTruthy();
+  expect(await screen.findByText(/is private/)).toBeTruthy();
 });
 
 it("checks again when the last link closes while Share is open", async () => {
@@ -480,7 +493,7 @@ it("checks again when the last link closes while Share is open", async () => {
   await button("Copy link");
   now.links[0]!.state = "off";
   await changed();
-  expect(screen.queryByText(/No password or key was found/)).not.toBeNull();
+  expect(screen.queryByText(/No passwords or keys found/)).not.toBeNull();
 });
 
 it("keeps the one person limit across tabs after a lost reply", async () => {
@@ -521,7 +534,7 @@ it("offers no new link for a closed artifact", async () => {
   expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
   await toLinks();
   expect(screen.queryByRole("button", { name: "New link" })).toBeNull();
-  expect(screen.getByText(/An admin closed/)).toBeTruthy();
+  expect(screen.getByText(/An admin took this down after a report/)).toBeTruthy();
 });
 
 it("checks the open link again at Copy in its details", async () => {

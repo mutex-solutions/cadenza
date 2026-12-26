@@ -13,6 +13,8 @@ the server. `cadenza-server <command> --help` explains each one.
 |---|---|
 | `cadenza-server` or `cadenza-server serve` | Runs the server (the default). |
 | `cadenza-server address [--wait N]` | Prints the running server's addresses, the setup token while it has no owner, and the QR code for your phone. |
+| `cadenza-server keys rewrap FILE` | [Change the key](#keep-the-server-key) that protects stored secrets. Stop the server first. |
+| `cadenza-server keys renew NAME` | Replace one server key. See `keys --help` for what ends. |
 | `cadenza-server backup <file>` | Writes a backup of the database (and files on disk) and reads it back to check it; safe while the server runs. |
 | `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's, or moved to `blobs/damaged-before-restore` when the backup does not have it. |
 | `cadenza-server open-links save \| check \| close <file>` | Closes restored access to shared artifacts, copies, public pages and accounts; see [Go back to an earlier version](#go-back-to-an-earlier-version). |
@@ -27,6 +29,50 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server upgrade [--check] [--version V]` | Updates the server; see below. |
 | `cadenza-server update-check` | Prints what the [daily update check](../update-check.md) sends, and sends nothing. |
 | `cadenza-server version` | Prints the version, such as `cadenza-server 0.3.0`. |
+
+## Keep the server key
+
+With SQLite, Docker and new installations with `install-server.sh` create `secret.key` in the data
+folder (`/data/secret.key` in Docker), beside the database. Keep that folder on a persistent volume.
+With Postgres the server never makes a key itself, since the data folder may not outlive the
+container: supply one as below. A `secret.key` that is already in the folder is used.
+Copy the key to a private place **separate from your backups**. Cadenza's backup command never
+includes this file. A backup of the whole volume does. The key protects stored secrets, not your
+artifacts or the backup as a whole. Keep backups private too.
+
+For a manual installation, set `CADENZA_SECRET_KEY_FILE` to a file readable only by the server.
+Use an absolute path outside the blobs folder. For example, in an empty private directory:
+
+```sh
+(umask 077; set -C; openssl rand -hex 32 > secret.key)
+export CADENZA_SECRET_KEY_FILE="$PWD/secret.key"
+```
+
+Alternatively set `CADENZA_SECRET_KEY` directly. Use 32 random bytes or 64 hexadecimal digits.
+Set only one. Use the same setting for the service and its commands. The next start wraps existing
+secrets. Without either setting or automatic setup, a server with unwrapped data still works;
+Admin and the log remind you to set a key. Only use versions that understand wrapping with wrapped data.
+
+`backup` shows `secrets_wrapped` and `key_fingerprint`. Label the saved key with that fingerprint.
+Restore needs the matching key, even with `--force`. If the key is lost, the server cannot start
+from that backup. For Docker, put the saved file back in the volume before restoring.
+
+To change the wrapping key, stop the server. Keep the current setting and make another key file
+with a new name. Run `cadenza-server keys rewrap /absolute/path/new.key`. After success point the
+service and commands to the new file. If interrupted, the database uses either the old or the new
+key, never half of each. Check the fingerprint with a fresh backup. Keep old keys for older backups.
+
+To change one of the server's own keys, stop the server and run `cadenza-server keys renew NAME`.
+Choose carefully:
+
+| NAME | What changes |
+|---|---|
+| `address_key` | Saved links can no longer be shown. Existing links still open. |
+| `blob_signing_secret` | Current disk file and upload links end. |
+| `file_signing_seed` | Earlier exports no longer verify as this server's files. |
+| `relay_key` | The push relay sees a new server. |
+| `vapid_private` | Browsers must subscribe to notifications again. |
+| `handle_hash_key` | Renewal is refused while any former handle is on record, including names held permanently. You can still use `keys rewrap`. |
 
 ## When someone can't sign in
 
@@ -151,11 +197,15 @@ itself with [`cadenza upgrade`](cli.md#upgrade).
 
 An earlier version doesn't start on a database that a later one updated, so going back means restoring the backup you
 made before the update. Everything since then is undone, **also what people closed**: links they removed,
-switched off, let end or gave a new address, pages an admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
+switched off, let expire or reset, pages an admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
 command for that, `open-links`, came with v0.3.8; the older version's program doesn't need to know it.
 
+**Sign-ins and machines.** Use the same program or Docker image (v0.3.11 or later) for all three
+`open-links` commands: `save`, `check` and `close`. An earlier list cannot check sign-ins or machines.
+If you get that warning, keep the server stopped and save a new list from the later database (see below).
+
 **Shared artifacts.** Since v0.3.10, `open-links` checks share links and people separately. Closing a link
-alone does not remove people who joined. Use v0.3.10 or later for all three `open-links` commands.
+alone does not remove people who joined.
 Going back to v0.3.9 requires a backup from before Share (schema 0070). It has no share links or people on
 originals. Later edits, answers, approvals and trace entries disappear too. A restore cannot undo work an agent
 already did. Check with the people involved before asking again.
@@ -169,7 +219,7 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
    `cp "$(command -v cadenza-server)" ./cadenza-server-new`. With Docker, note the later version's image tag instead.
 2. **Save which links are open now**, with the later version: `./cadenza-server-new open-links save open-links.json`.
    Keep the file private like a backup. It identifies people with access, people who left and those the owner removed.
-   It stores a mark of each share link, not its address or token. If people here publish or send through
+   It stores a mark of each share link, not the full link or token. If people here publish or send through
    other servers, also follow [Other servers and a restore](#other-servers-and-a-restore) now.
 3. **Install the earlier version.** After `install-server.sh` that is `cadenza-server upgrade --version 0.3.7`. It
    also starts the service, which can't run yet and says so. Stop the service again.
@@ -180,18 +230,23 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
 5. **See what is open again**, with the later version: `./cadenza-server-new open-links check open-links.json`. It lists
    `links`, `accounts`, and as `older` the links that show another text than they did, or whose end was set since: an
    earlier version than v0.3.9 knows no end, so they stay open for good.
+   `access` counts sign-ins, machines, agent sessions and host keys to end, removed passkeys, used recovery
+   codes and any owner password that changed since the backup.
    `shares` lists people, invitations and share links to close or limit. `missing_shares` lists access the backup
-   lacks, including new addresses. Nothing grants it again. If an invitation is pending again, the person must
+   lacks, including reset links. Nothing grants it again. If an invitation is pending again, the person must
    accept again. There is no need to send a new invitation. If an older list gives a warning, keep the server
    isolated and compare **Who can see it** and **Links** with owners by hand. Check blocks and **Keep up to date** too.
 6. **Close them**, with the later version: `./cadenza-server-new open-links close open-links.json`. It removes the
-   `links` and disables the `accounts`. It also removes people who no longer had access, deletes closed or renewed
+   `links`, disables the `accounts` and ends the access listed under `access`. Some devices may need to sign in
+   again. If `owner_password` appears, set a fresh password with `cadenza-server owner reset-password` after closing.
+   It also removes people who no longer had access, deletes closed or renewed
    share links and keeps the lower role and earlier end. An owner's removal or explicit **Can view** limit still
    applies to later links. Someone who left can accept an open link again. `people_removed` counts memberships
    and invitations closed, not restrictions added for people already out.
    Pass the notices to owners. They can invite people again by name. Links under `older` stay open. Use `--older`
    to remove them too, for example when somebody took something private out of a page. Run `check` again:
-   `links`, `accounts` and `shares` must be empty. Do not reuse the list after people change sharing again.
+   `links`, `accounts`, `shares` and `access` must be empty, with no warning about an earlier list.
+   Do not reuse the list after people change sharing again.
 7. **Start the earlier version** only after the access checks above. Open a link you know.
 
 Run every command with the server's settings, as the account that runs it. With Docker, stop the container and use
@@ -201,7 +256,7 @@ in a folder you mount. The image runs as user 65532, so give that folder to it, 
 ```sh
 mkdir going-back && cp before-update.tar.gz going-back/ && sudo chown -R 65532 going-back
 docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v "$PWD/going-back:/work" \
-  ghcr.io/mutex-solutions/cadenza:v0.3.10 open-links save /work/open-links.json
+  ghcr.io/mutex-solutions/cadenza:v0.3.11 open-links save /work/open-links.json
 ```
 
 **You restored before saving?** Save from the database that was kept aside, then go on with step 5. `restore` prints its
@@ -216,11 +271,8 @@ What to do by hand afterwards:
 - **Links removed by `open-links close` can't be opened again.** That also holds for a page that was taken down; its owner can't answer with a
   counter-notice then. A page of which only a file was taken down is removed as a whole. Owners share anew.
 - **Deleted accounts are disabled**, with everything in them back. Delete them again under **Admin → Users**.
-- **Earlier passwords and removed passkeys work again.** Ask everyone who changed a password or removed a passkey since the
-  backup to do it again.
-- **Other things that were closed are open again too**: signed-out browsers and phones, removed computers, ended agent
-  sessions and keys of other servers, permissions of agents, blocked people. Ask everyone to look at **Settings → Clients** and sign out what
-  they don't know.
+- **Check agent permissions and blocks by hand.** Ask everyone to review **Settings → Clients** and sign out
+  anything they don't recognize.
 - **Withdrawn server invites work again**, and people have their earlier account roles, so somebody who is no longer an admin is one again. Look
   through **Admin → Invites** and **Admin → Users**.
 - **Copies and pages on other servers** stay as they are there; see the next section.

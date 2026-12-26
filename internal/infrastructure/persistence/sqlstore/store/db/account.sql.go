@@ -168,7 +168,11 @@ func (q *Queries) CountArtifacts(ctx context.Context, ownerID string) (int64, er
 }
 
 const countArtifactsByAccount = `-- name: CountArtifactsByAccount :many
-SELECT owner_id, COUNT(*) AS n FROM threads GROUP BY owner_id
+SELECT owner_id, COUNT(*) AS n FROM (
+  SELECT owner_id FROM threads
+  UNION ALL
+  SELECT owner_id FROM drafts WHERE artifact_id = ''
+) AS places GROUP BY owner_id
 `
 
 type CountArtifactsByAccountRow struct {
@@ -176,6 +180,7 @@ type CountArtifactsByAccountRow struct {
 	N       int64
 }
 
+// Match CountArtifactsAndDrafts: only an unpublished draft reserves a place.
 func (q *Queries) CountArtifactsByAccount(ctx context.Context) ([]CountArtifactsByAccountRow, error) {
 	rows, err := q.db.QueryContext(ctx, countArtifactsByAccount)
 	if err != nil {

@@ -9,10 +9,13 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // ReadBlob opens a stored file's bytes, for packing a .cadenza file.
-func (s *Store) ReadBlob(_ context.Context, sha256 string) (io.ReadCloser, error) {
+func (s *Store) ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error) {
+	_, endSpan := tracework.Start(ctx, "storage.open")
+	defer endSpan()
 	if !media.ValidSHA256(sha256) {
 		return nil, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
@@ -30,7 +33,9 @@ func (s *Store) ReadBlob(_ context.Context, sha256 string) (io.ReadCloser, error
 
 // WriteBlob stores bytes from an opened .cadenza file. Like an upload, they
 // are kept only when their size and SHA-256 are the ones given.
-func (s *Store) WriteBlob(_ context.Context, sha256 string, size int64, r io.Reader) error {
+func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error {
+	_, endSpan := tracework.Start(ctx, "storage.write")
+	defer endSpan()
 	if !media.ValidSHA256(sha256) {
 		return kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}

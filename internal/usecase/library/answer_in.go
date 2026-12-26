@@ -55,7 +55,7 @@ func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, w held, q
 	rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: postID, QuestionID: q.ID,
 		SessionID: sentTo, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict,
 		Decision: in.Decision, Note: in.Note, Skipped: in.Skip, SendID: a.sendID, Spot: in.Spot, Files: in.Files, Artifacts: a.attached, CreatedAt: now, Author: w.by.author()}
-	if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
+	if err := s.saveReply(ctx, r, rec, w, rep, prev); err != nil {
 		return nil, err
 	}
 	if _, err := rec.add(ctx, ownerEvent(owner, eventlogdomain.EventQuestionChanged, t, q.ID, now)); err != nil {

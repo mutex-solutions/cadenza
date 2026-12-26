@@ -4,25 +4,47 @@
 -- the owner's settings ('setting': rule, machine in subject, hidden in num),
 -- the grants naming the session or its machine ('grant': scope in rule,
 -- editing in can_edit) and the artifacts the owner refused the session to
--- edit ('refused'). An empty artifact_id means all artifacts.
+-- edit ('refused').
 SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST(agents_edit AS TEXT) AS rule,
-  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num,
+  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, level AS num,
   CAST(0 AS BIGINT) AS can_edit
 FROM access_levels WHERE access_levels.owner_id = sqlc.arg(owner_id)
 UNION ALL
 SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden, 0
 FROM artifact_access s
-WHERE s.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR s.artifact_id = sqlc.arg(artifact_id))
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.artifact_id = sqlc.arg(artifact_id)
 UNION ALL
 SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at,
   CASE WHEN g.can_edit THEN 1 ELSE 0 END
 FROM grants g
-WHERE g.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR g.artifact_id = sqlc.arg(artifact_id))
+WHERE g.owner_id = sqlc.arg(owner_id) AND g.artifact_id = sqlc.arg(artifact_id)
   AND ((g.scope = 'session' AND g.subject_id = sqlc.arg(session_id)) OR (g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id)))
 UNION ALL
 SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
 FROM access_requests x
-WHERE x.owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR x.artifact_id = sqlc.arg(artifact_id))
+WHERE x.owner_id = sqlc.arg(owner_id) AND x.artifact_id = sqlc.arg(artifact_id)
+  AND x.session_id = sqlc.arg(session_id) AND x.status = 'denied' AND x.wants = 'edit';
+
+-- name: AllPolicyRows :many
+-- The same policy for the whole library.
+SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST(agents_edit AS TEXT) AS rule,
+  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, level AS num,
+  CAST(0 AS BIGINT) AS can_edit
+FROM access_levels WHERE access_levels.owner_id = sqlc.arg(owner_id)
+UNION ALL
+SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden, 0
+FROM artifact_access s
+WHERE s.owner_id = sqlc.arg(owner_id)
+UNION ALL
+SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at,
+  CASE WHEN g.can_edit THEN 1 ELSE 0 END
+FROM grants g
+WHERE g.owner_id = sqlc.arg(owner_id)
+  AND ((g.scope = 'session' AND g.subject_id = sqlc.arg(session_id)) OR (g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id)))
+UNION ALL
+SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
+FROM access_requests x
+WHERE x.owner_id = sqlc.arg(owner_id)
   AND x.session_id = sqlc.arg(session_id) AND x.status = 'denied' AND x.wants = 'edit';
 
 -- name: ListEditRefusals :many
@@ -83,7 +105,11 @@ DELETE FROM grants WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListGrants :many
 SELECT * FROM grants
-WHERE owner_id = sqlc.arg(owner_id) AND (CAST(sqlc.arg(artifact_id) AS TEXT) = '' OR artifact_id = sqlc.arg(artifact_id))
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
+ORDER BY created_at, id;
+
+-- name: ListAllGrants :many
+SELECT * FROM grants WHERE owner_id = sqlc.arg(owner_id)
 ORDER BY created_at, id;
 
 -- name: LinkReplyGrant :exec
@@ -272,7 +298,7 @@ WHERE t.owner_id = sqlc.arg(owner_id) AND t.id IN (
   UNION SELECT g.artifact_id FROM grants g
   WHERE g.owner_id = sqlc.arg(owner_id) AND ((g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id))
     OR (g.scope = 'session' AND g.subject_id IN
-      (SELECT s.id FROM agent_sessions s WHERE s.owner_id = g.owner_id AND s.machine_id = sqlc.arg(machine_id))))
+      (SELECT s.id FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id) AND s.machine_id = sqlc.arg(machine_id))))
   UNION SELECT r.artifact_id FROM access_requests r
   WHERE r.owner_id = sqlc.arg(owner_id) AND r.machine_id = sqlc.arg(machine_id) AND r.status = 'open'
   UNION SELECT p.artifact_id FROM publish_requests p
@@ -286,13 +312,13 @@ ORDER BY t.id;
 SELECT g.id, g.artifact_id, g.scope, g.subject_id FROM grants g
 WHERE g.owner_id = sqlc.arg(owner_id) AND ((g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id))
   OR (g.scope = 'session' AND g.subject_id IN
-    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = g.owner_id AND s.machine_id = sqlc.arg(machine_id))));
+    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id) AND s.machine_id = sqlc.arg(machine_id))));
 
 -- name: DeleteMachineGrants :exec
 DELETE FROM grants
 WHERE grants.owner_id = sqlc.arg(owner_id) AND ((grants.scope = 'machine' AND grants.subject_id = sqlc.arg(machine_id))
   OR (grants.scope = 'session' AND grants.subject_id IN
-    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = grants.owner_id AND s.machine_id = sqlc.arg(machine_id))));
+    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id) AND s.machine_id = sqlc.arg(machine_id))));
 
 -- MachineRules lists artifact rules naming a machine that is removed next.
 -- name: MachineRules :many

@@ -1,4 +1,4 @@
-/** One public page: its switch, its address, what holds for it, New address and Unpublish. */
+/** One public page: its switch, its link, what holds for it, Reset link and Unpublish. */
 import { useState, type ComponentProps } from "react";
 import { StyleSheet } from "react-native";
 import {
@@ -8,7 +8,7 @@ import {
   endsAfter,
   FINISH_FIRST,
   finishFirst,
-  newAddressAsk,
+  resetPageAsk,
   OLD_HOST,
   pagePlace,
   pageState,
@@ -102,10 +102,10 @@ export function OnePage(
   const steps = {
     change: { title: "Change" },
     address: {
-      title: "Make a new address?",
-      message: newAddressAsk,
-      action: "Make a new address",
-      go: () => run(async () => onPut(await renewPage(client, page)), "New address made"),
+      title: "Reset this link?",
+      message: resetPageAsk,
+      action: "Reset link",
+      go: () => run(async () => onPut(await renewPage(client, page)), "Link reset"),
     },
     unpublish: {
       title: last.title,
@@ -172,7 +172,7 @@ export function OnePage(
           <SwitchCell
             title={pageStateLabels[state]}
             sub={pageStateLine(page)}
-            label="Anybody can open it"
+            label="Anyone with the link"
             value={!page.off}
             disabled={act.busy}
             onChange={(on) => void act.run(() => setPage(client, page.id, { on }))}
@@ -225,12 +225,10 @@ export function OnePage(
             testID="page-again"
           />
         ) : null}
-        {sets ? (
-          <Cell title="New address" sub="The old one stops." chevron disabled={act.busy} onPress={ask("address")} testID="page-renew" />
-        ) : null}
+        {sets ? <Cell title="Reset link" chevron disabled={act.busy} onPress={ask("address")} testID="page-renew" /> : null}
         <Cell
           title={last.action}
-          sub={last.line}
+          sub={last.line || undefined}
           tone={last.onlyHere ? undefined : "danger"}
           chevron
           disabled={act.busy}

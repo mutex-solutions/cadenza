@@ -6,7 +6,7 @@ import type { MediaArgs, MediaItem, MediaPlace, MediaView } from "../types.ts";
 import { ActionBar } from "./media-actions.ts";
 import { canCopy, canHandOver, copyPicture, fileOf, handOver, save, seeThrough } from "./media-files.ts";
 import { keepFocus, quietAround, reachLong, stageKey } from "./media-keys.ts";
-import { goneNote, momentChip, onPage, pinAt, windowParts, type WindowParts } from "./media-parts.ts";
+import { drawZoom, goneNote, momentChip, onPage, pinAt, windowParts, type WindowParts } from "./media-parts.ts";
 import { Stage, type Area } from "./media-stage.ts";
 import { injectMediaStyles } from "./media-styles.ts";
 
@@ -51,12 +51,12 @@ class MediaWindow implements MediaView {
       background: () => this.turnDark(),
       comment: () => this.comment(),
     });
-    this.p = windowParts(doc, this.acts.el);
+    this.p = windowParts(doc, this.acts);
     const calm = !!doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     this.stage = new Stage(
       this.p.stage,
       {
-        moved: () => this.drawZoom(),
+        moved: () => drawZoom(this.p, this.stage, !!this.plate?.isConnected),
         turn: (by) => this.go(by),
         leave: () => this.close(),
         mark: (area, done) => this.marked(area, done),
@@ -84,9 +84,10 @@ class MediaWindow implements MediaView {
     const sized = new ResizeObserver(() => {
       this.stage.measure();
       this.acts.fit();
-      reachLong(this.p.caption);
+      reachLong(this.p.moments);
     });
     sized.observe(stage);
+    sized.observe(this.acts.el);
     this.undo.push(() => sized.disconnect());
   }
 
@@ -99,7 +100,6 @@ class MediaWindow implements MediaView {
       [p.smaller, () => stage.zoomBy(1 / 1.5)],
       [p.larger, () => stage.zoomBy(1.5)],
       [p.fit, () => stage.showWhole()],
-      [p.chip, () => stage.showWhole()],
       [p.barWhole, () => void this.write({})],
       [p.barCancel, () => this.stopMarking()],
     ];
@@ -116,7 +116,7 @@ class MediaWindow implements MediaView {
     p.over.addEventListener(
       "wheel",
       (e) => {
-        if ((e.target as Element).closest(".cz-over-cap,.cz-over-menu") && !e.ctrlKey) return;
+        if ((e.target as Element).closest(".cz-over-moments,.cz-over-menu") && !e.ctrlKey) return;
         // Neither the page below nor the browser's own zoom.
         e.preventDefault();
         stage.wheel(e);
@@ -162,8 +162,8 @@ class MediaWindow implements MediaView {
     // A video's player has these keys itself.
     if (target instanceof HTMLVideoElement) return false;
     if (key === "ArrowLeft" || key === "ArrowRight") this.go(key === "ArrowLeft" ? -1 : 1);
-    // The keys that scroll are the caption's own while it is reached.
-    else if (target === this.p.caption && !/^[-+=0]$/.test(key)) return false;
+    // Let the list of video comments scroll when it has focus.
+    else if (target === this.p.moments && !/^[-+=0]$/.test(key)) return false;
     else return stageKey(stage, key, !!target?.closest("button"));
     return true;
   }
@@ -304,14 +304,16 @@ class MediaWindow implements MediaView {
     const { items } = args;
     const many = items.length > 1;
     p.box.setAttribute("aria-label", this.name());
-    p.count.textContent = many ? PICTURES.nth(this.at + 1, items.length) : item.video ? PICTURES.video : PICTURES.picture;
+    p.count.textContent = many ? PICTURES.nth(this.at + 1, items.length) : item.video ? PICTURES.video : item.title;
     const more = item.video ? fileSize(item.file.size) : this.stage.tall ? `${this.size.w} × ${this.size.h}` : "";
-    p.about.textContent = more ? `${item.title} · ${more}` : item.title;
+    const filename = item.file.name === item.title ? "" : item.file.name;
+    p.about.textContent = [many || item.video ? item.title : "", filename, more].filter(Boolean).join(" · ");
+    p.about.hidden = !p.about.textContent;
     p.prev.hidden = p.next.hidden = !many;
     p.prev.disabled = this.at === 0;
     p.next.disabled = this.at === items.length - 1;
     this.drawPins();
-    this.drawZoom();
+    drawZoom(this.p, this.stage, !!this.plate?.isConnected);
     this.drawActs();
   }
 
@@ -333,19 +335,6 @@ class MediaWindow implements MediaView {
     this.acts.set("comment", { name, shown: !!this.args.comment, on: this.stage.marking });
   }
 
-  private drawZoom(): void {
-    const { p, stage } = this;
-    const { percent } = stage;
-    const shown = !!this.plate?.isConnected;
-    p.zoom.hidden = !shown;
-    p.fit.textContent = percent ? `${percent}%` : PICTURES.fit;
-    p.fit.setAttribute("aria-label", percent ? `${PICTURES.fit}, ${percent}%` : PICTURES.fit);
-    p.smaller.disabled = !percent;
-    p.larger.disabled = !stage.canGrow;
-    p.chip.hidden = !shown || !stage.tall || !percent || stage.marking;
-    p.stage.classList.toggle("cz-large", !!percent);
-  }
-
   private drawPins(): void {
     const { doc } = this.args;
     const { item, plate, mark, p } = this;
@@ -363,9 +352,11 @@ class MediaWindow implements MediaView {
         this.openPin(pin.id);
       }),
     );
-    p.caption.replaceChildren(item.caption, ...(chips.length ? [h(doc, "div", { class: "cz-chips" }, ...chips)] : []));
-    p.caption.hidden = !item.caption && !chips.length;
-    reachLong(this.p.caption);
+    p.caption.textContent = item.caption;
+    p.caption.hidden = !item.caption;
+    p.moments.replaceChildren(...chips);
+    p.moments.hidden = !chips.length;
+    reachLong(this.p.moments);
   }
 
   private openPin(id: string): void {
@@ -389,18 +380,20 @@ class MediaWindow implements MediaView {
 
   private stopMarking(): void {
     // The bar goes, and the focus with it.
-    if (this.p.bar.contains(this.args.doc.activeElement)) this.acts.focusComment();
+    const restore = this.p.bar.contains(this.args.doc.activeElement);
     this.mark = undefined;
     this.setMarking(false);
+    if (restore) this.acts.focusComment();
   }
 
   private setMarking(on: boolean): void {
     this.stage.marking = on;
     this.p.bar.hidden = !on;
     this.p.head.toggleAttribute("inert", on);
+    if (on) this.p.barWhole.focus({ preventScroll: true });
     this.p.stage.classList.toggle("cz-marking", on);
     this.drawPins();
-    this.drawZoom();
+    drawZoom(this.p, this.stage, !!this.plate?.isConnected);
     this.drawComment();
   }
 

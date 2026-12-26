@@ -32,6 +32,7 @@ Usage:
   cadenza-server [serve]                 run the server (default)
   cadenza-server address [--wait N]      print the running server's addresses, the setup token
                                          while it has no owner, and the QR code for your phone
+  cadenza-server keys rewrap FILE|renew NAME   change a server key while stopped (see keys --help)
   cadenza-server backup <file>           write a backup of the database (and files on disk) to <file>; safe while serving
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
@@ -90,7 +91,7 @@ func run(args []string) error {
 	switch cmd {
 	case "upgrade":
 		return upgradeCommand(args[1:])
-	case "serve", "address", "owner", "backup", "restore", "open-links", "host-copies", "device", "export", "open", "unused-files", "health":
+	case "keys", "serve", "address", "owner", "backup", "restore", "open-links", "host-copies", "device", "export", "open", "unused-files", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -203,6 +204,8 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 		return runAddress(context.Background(), cfg, args, os.Stdout, httpVersion)
 	case "owner":
 		return runOwner(cfg, args, os.Stdin, os.Stdout)
+	case "keys":
+		return runKeys(cfg, args)
 	case "backup":
 		return runBackup(cfg, args)
 	case "restore":
@@ -240,6 +243,7 @@ Exits with 0 when this machine's running server answers /healthz, else with 1.
 Run it with the same settings as the server.
 `,
 	"address": addressHelp,
+	"keys":    keyHelp,
 	"backup": `usage: cadenza-server backup <file>
 
 Writes the database and, with files on disk, the files into one archive. Run it
@@ -350,7 +354,7 @@ func target(cfg app.Config) (backup.Target, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return backup.Target{}, fmt.Errorf("create the data folder: %w", err)
 	}
-	return backup.Target{Database: cfg.Database, BlobDir: cfg.BlobDir(), WorkDir: cfg.DataDir}, nil
+	return backup.Target{KeyFingerprint: cfg.KeyFingerprint(), Database: cfg.Database, BlobDir: cfg.BlobDir(), WorkDir: cfg.DataDir}, nil
 }
 
 func runBackup(cfg app.Config, args []string) error {
@@ -373,7 +377,7 @@ func runBackup(cfg app.Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	return report(map[string]any{"backup": args[0], "engine": m.Engine, "schema_version": m.SchemaVersion, "files": m.Files,
+	return report(map[string]any{"backup": args[0], "secrets_wrapped": m.SecretsWrapped, "key_fingerprint": m.KeyFingerprint, "engine": m.Engine, "schema_version": m.SchemaVersion, "files": m.Files,
 		"storage": m.Storage, "note": storageNote(m.Storage)})
 }
 

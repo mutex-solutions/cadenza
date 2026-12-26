@@ -28,7 +28,7 @@ describe("ShareRequests", () => {
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Share requests" })).toBeNull());
     const toast = services.toaster.getState();
-    expect(toast?.text).toBe("Declined. Mai isn't told");
+    expect(toast?.text).toBe("Declined. Mai won't be told");
     toast?.undo?.();
     await waitFor(() => expect(f.of("POST", "/api/v1/shared/c1/undo")).toHaveLength(1));
     expect(await screen.findByText(/Mai wants to share an artifact/)).toBeTruthy();
@@ -37,7 +37,7 @@ describe("ShareRequests", () => {
   it("asks for invitations to artifacts, and offers Undo only for declining one", async () => {
     const invited = shared({ id: "t1", what: "original", kind: "canvas", role: "view" });
     for (const [button, undo] of [
-      ["Accept this time", false],
+      ["Accept once", false],
       ["Decline", true],
     ] as const) {
       const { services, f } = makeServices({
@@ -66,7 +66,7 @@ describe("ShareRequests", () => {
     });
     renderWith(<ShareRequests />, services);
     expect(await screen.findByText("Mai sent you a public page")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Accept this time" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept once" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/shared/pg1/decide")[0]?.body).toMatchObject({ decision: "once" }));
     await waitFor(() => expect(screen.queryByText("Mai sent you a public page")).toBeNull());
   });

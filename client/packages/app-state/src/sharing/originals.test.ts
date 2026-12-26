@@ -263,12 +263,12 @@ describe("an invitation", () => {
   it("says who, what kind and what you will see, and never needs a title", () => {
     expect(invitationWords(item())).toEqual({
       title: "Long wants to share a note with you",
-      may: "You can edit it. You will see everything in it, also older versions. Everybody who has it sees your name.",
+      may: "You can edit it and view older versions. Everyone with access will see your name.",
     });
     expect(invitationWords(item({ kind: "upload" })).title).toBe("Long wants to share an upload with you");
     expect(invitationWords(item({ kind: "post", role: "view" }))).toMatchObject({
       title: "Long wants to share an artifact with you",
-      may: expect.stringMatching(/^You can view it\./),
+      may: expect.stringMatching(/^You can view it, older versions too\./),
     });
   });
 });
@@ -282,19 +282,19 @@ describe("leaving", () => {
 
   it("says that the owner sees it, and that words you wrote stay", () => {
     expect(leaveWords.message({ owner: long, role: "edit" })).toBe(
-      "You can't open it any more. Long sees that you left. What you wrote in it stays.",
+      "You'll lose access. Long will see that you left. What you wrote stays.",
     );
-    expect(leaveWords.message({ owner: long, role: "view" })).toBe("You can't open it any more. Long sees that you left.");
+    expect(leaveWords.message({ owner: long, role: "view" })).toBe("You'll lose access. Long will see that you left.");
   });
 });
 
 it("says whom to ask once it closed, and not why", () => {
   expect(closedWords(long)).toEqual({
-    title: "This isn't here any more",
-    message: "It was deleted, or Long no longer shares it with you. Ask them if you still need it.",
+    title: "No longer available",
+    message: "It was deleted, or Long stopped sharing it with you.",
   });
 });
 
 it("keeps every separator with the preceding words in sharing details", () => {
-  expect(wrapLine("Mai · link “Team” · can view")).toBe("Mai\u00a0· link “Team”\u00a0· can\u00a0view");
+  expect(wrapLine("Mai · joined via “Team” · can view")).toBe("Mai\u00a0· joined via “Team”\u00a0· can\u00a0view");
 });

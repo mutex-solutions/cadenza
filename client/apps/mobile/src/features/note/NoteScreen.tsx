@@ -29,6 +29,9 @@ import { NoteStrips } from "./NoteStrips";
 import { NoteToolbar } from "./NoteToolbar";
 import { NoteWho } from "./NoteWho";
 import { NoteProblem } from "./NoteProblem";
+import { MentionCard } from "../sharing/MentionCard";
+import { MentionQuestions } from "../sharing/MentionQuestions";
+import { useNoteMentions } from "../sharing/useMentions";
 import { SharedNoteHeading } from "./SharedNoteHeading";
 import { notes } from "./notes";
 import { sourceLink } from "./sourceLink";
@@ -112,6 +115,29 @@ function useAttachments(place: NotePlace | undefined, n: ReturnType<typeof useNo
   return { problem, attaching, attach, pictures };
 }
 
+function useLocalVersions(keyRef: ReturnType<typeof useNote>["key"], show: () => void) {
+  const [versions, setVersions] = useState<LocalVersion[]>([]);
+  async function openVersions() {
+    const key = keyRef.current;
+    const record = key ? await notes.of(PHONE).get(key) : undefined;
+    setVersions(record?.versions ?? []);
+    show();
+  }
+
+  return { versions, openVersions };
+}
+
+function useVersionChoice() {
+  const [busy, setBusy] = useState(false);
+  async function choose(f: (() => Promise<void>) | undefined) {
+    setBusy(true);
+    await f?.();
+    setBusy(false);
+  }
+
+  return { busy, choose };
+}
+
 /**
  * A note: one full page to write on. It saves itself, on the phone first, and has no Publish. `place` is absent for
  * a note that lives on this phone only.
@@ -123,16 +149,18 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const editor = useRef<NoteEditorHandle>(null);
   const n = useNote(props.at, place, editor, () => toast("Your last changes could not be written to this phone."));
   const { state } = n;
+  const mentions = useNoteMentions(place, state?.closed ? undefined : state?.artifactId);
   const keyboardUp = useKeyboardCover() > 0;
-  const [sel, setSel] = useState<NoteSelection>();
+  const [task, setTask] = useState<NoteSelection["task"]>(null);
+  const lastTask = useRef(task);
   const [sheet, setSheet] = useState<"menu" | "move" | "versions" | "access" | "delete" | null>(null);
   const [agentAccess, setAgentAccess] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { busy, choose } = useVersionChoice();
   const [moving, setMoving] = useState(false);
   const { problem, attaching, attach, pictures } = useAttachments(place, n, editor);
   const [vim, setVim] = useNoteFlag("notesVim");
   const [hardware, setHardware] = useNoteFlag("hardwareKeyboard");
-  const [versions, setVersions] = useState<LocalVersion[]>([]);
+  const { versions, openVersions } = useLocalVersions(n.key, () => setSheet("versions"));
   const [notice, noticeSeen] = useEverythingNotice(place);
 
   const back = () => nav({ type: "pop" });
@@ -183,19 +211,6 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
     back();
   }
 
-  async function openVersions() {
-    const key = n.key.current;
-    const record = key ? await notes.of(PHONE).get(key) : undefined;
-    setVersions(record?.versions ?? []);
-    setSheet("versions");
-  }
-
-  async function choose(f: (() => Promise<void>) | undefined) {
-    setBusy(true);
-    await f?.();
-    setBusy(false);
-  }
-
   const { blank, status } = headOf(state, props.at);
   useSpokenOnIOS(status);
   const owner = state?.owner;
@@ -238,7 +253,15 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
           />
           <Text style={[styles.metaText, { color: colors.muted }]}>·</Text>
-          <NoteWho onAgents={setAgentAccess} place={place} artifactId={state?.artifactId} onOpen={() => setSheet("access")} />
+          <NoteWho
+            onAgents={setAgentAccess}
+            people={mentions.count}
+            opening={!!props.at.artifactId && !state?.artifactId}
+            failed={mentions.failed || failed}
+            place={place}
+            artifactId={state?.artifactId}
+            onOpen={() => setSheet("access")}
+          />
         </View>
       )}
       {state ? (
@@ -269,6 +292,8 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         />
       ) : null}
       <NoteProblem state={state} problem={problem} discard={() => setSheet("delete")} save={() => n.session.current?.saveRefused()} />
+      <MentionQuestions compact mentions={mentions} />
+      {mentions.person ? <MentionCard key={mentions.person.person?.id} mentions={mentions} /> : null}
       {n.opening !== undefined ? (
         <NoteEditorView
           ref={editor}
@@ -276,9 +301,15 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           bodyOnly={!!owner}
           readOnly={readOnly}
           vim={!!vim && !!hardware}
+          names={mentions.lit?.names}
+          onMention={mentions.lit?.open}
           pictures={pictures}
           onText={(text) => n.typed(text)}
-          onSelection={setSel}
+          onSelection={(selection) => {
+            if (selection.task === lastTask.current) return;
+            lastTask.current = selection.task;
+            setTask(selection.task);
+          }}
           onHardwareKeyboard={() => setHardware(true)}
           onVimCommand={(c) => (c === "leave" ? back() : void n.session.current?.keep())}
         />
@@ -311,7 +342,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
       ) : null}
       {state?.closed ? null : (
         <NoteToolbar
-          task={sel?.task ?? null}
+          task={task}
           disabled={readOnly || n.opening === undefined}
           keyboardUp={keyboardUp}
           onAction={(a) => editor.current?.act(a)}

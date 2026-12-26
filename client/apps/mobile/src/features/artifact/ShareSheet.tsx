@@ -106,7 +106,6 @@ export function ShareSheet(props: {
           startAtPeople={props.startAtPeople}
           clearSaid={() => say("")}
           title={props.title}
-          kind={props.kind}
           note={props.note}
           linkQuery={props.linkQuery}
           version={props.version}

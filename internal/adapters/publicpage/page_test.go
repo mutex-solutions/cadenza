@@ -69,3 +69,16 @@ func TestPageLinksRefuseScripts(t *testing.T) {
 		t.Errorf("page lost its link: %s", got)
 	}
 }
+
+func TestArtifactLanguage(t *testing.T) {
+	v := hostileCopy()
+	v.Copy.Content.Post.Lang = "vi"
+	v.Copy.Content.Title = "Chào"
+	if !strings.Contains(draw(t, v), `<h1 lang="vi">Chào</h1>`) {
+		t.Error("missing language on public copy title")
+	}
+	v.Summary = "Xin chào"
+	if !strings.Contains(draw(t, v), `<div lang="vi"><section class="summary">Xin chào`) {
+		t.Fatal("missing language on public copy body")
+	}
+}

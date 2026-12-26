@@ -54,6 +54,8 @@ var EnvVars = []EnvVar{
 		About: "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; " +
 			"without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. " +
 			"`local` refuses to start with a public address."},
+	{Name: "CADENZA_HOME_PASSWORD", Shown: "stored setting, otherwise `off`", Mode: InLocalMode, Group: GroupServer,
+		About: "`on` or `off` overrides Settings → Server → Security. Allow the owner password from private addresses, including Docker. Only turn this on if the internet cannot reach the server, even through a tunnel or proxy. Without HTTPS others on the network could read the password. Both server and web URLs must use a private IP, localhost or a `.local` name."},
 	{Name: "CADENZA_WEB_SOURCES", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one " +
 			"(`web_sources` in `/api/v1/version`). Other apps, and other servers' web apps, can add this server either way."},
@@ -64,6 +66,12 @@ var EnvVars = []EnvVar{
 
 	{Name: "CADENZA_DATA_DIR", Default: "./data", Mode: InAnyMode, Group: GroupStorage,
 		About: "Local files: the SQLite database, the console key and, without S3, uploaded files."},
+	{Name: "CADENZA_SECRET_KEY", Mode: InAnyMode, Group: GroupStorage,
+		About: "Wrap stored server secrets with 32 random bytes or 64 hexadecimal digits. Keep the key separately from backups."},
+	{Name: "CADENZA_SECRET_KEY_FILE", Mode: InAnyMode, Group: GroupStorage,
+		About: "Read the wrapping key from this file instead of `CADENZA_SECRET_KEY`."},
+	{Name: "CADENZA_AUTO_SECRET_KEY", Mode: InAnyMode, Group: GroupStorage,
+		About: "With `1`, create and use `secret.key` in the data folder unless a key is supplied. Creates it only when the SQLite database is in that folder too; with Postgres, supply a key. Docker and new installations with `install-server.sh` set this."},
 	{Name: "CADENZA_DATABASE", Shown: "`sqlite:$CADENZA_DATA_DIR/cadenza.db`", Mode: InAnyMode, Group: GroupStorage,
 		About: "`sqlite:<path>`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server. " +
 			"Cadenza adds TCP keepalives (`tcp_keepalives_idle=30`, `tcp_keepalives_interval=10`, `tcp_keepalives_count=6`, " +
@@ -133,6 +141,8 @@ var EnvVars = []EnvVar{
 		About: "Optional. The Turnstile widget's secret key; required with `CADENZA_TURNSTILE_SITE_KEY`. Cloudflare's " +
 			"test keys (secret `1x0000000000000000000000000000000AA`) work for staging: their answers carry no hostname or " +
 			"action, so only success is checked, and the server logs a warning that the check proves nothing."},
+	{Name: "CADENZA_FAIR_USE", Default: "on", Shown: "`on`", Mode: InPublicMode, Group: GroupAccounts,
+		About: "Set to `off` only on a trusted internal server to remove invitation and copy limits, repeat send limits and the per-minute limits on comments and versions by invited people. This never disables limits on sign-in, codes, passwords, links or calls without sign-in. Storage, artifacts, streams and daily shared bytes are separate."},
 	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
@@ -218,6 +228,11 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_TRUSTED_PROXIES", Shown: "empty: none", Mode: InAnyMode, Group: GroupOps,
 		About: "Comma-separated addresses or CIDR ranges of your reverse proxies. Only their `X-Forwarded-For` is believed, " +
 			"so rate limits and the security log see real clients. Leave it empty when nothing sits in front of the server."},
+	{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Shown: "empty: tracing off", Mode: InAnyMode, Group: GroupOps, About: "Base URL of your OTLP HTTP collector. The server appends `/v1/traces`."},
+	{Name: "OTEL_EXPORTER_OTLP_HEADERS", Mode: InAnyMode, Group: GroupOps, About: "Comma-separated collector headers, with percent-encoded values."},
+	{Name: "OTEL_SERVICE_NAME", Default: "cadenza-server", Mode: InAnyMode, Group: GroupOps, About: "Service name in exported traces."},
+	{Name: "OTEL_TRACES_SAMPLER", Default: "parentbased_always_on", Mode: InAnyMode, Group: GroupOps, About: "Trace sampling: `always_on`, `always_off` or `traceidratio`, optionally prefixed with `parentbased_`."},
+	{Name: "OTEL_TRACES_SAMPLER_ARG", Default: "1", Mode: InAnyMode, Group: GroupOps, About: "Fraction of traces to keep with ratio sampling (0 to 1)."},
 	{Name: "CADENZA_METRICS_TOKEN", Shown: "empty: `/metrics` off", Mode: InAnyMode, Group: GroupOps,
 		About: "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."},
 	{Name: "CADENZA_UPDATE_CHECK", Default: "on", Mode: InAnyMode, Group: GroupOps,

@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -51,6 +52,8 @@ func validUploadID(id string) bool {
 // must send the returned Content-Type; Handler rejects bytes whose size or
 // SHA-256 differ from ref and records uploadID as the blob's proof.
 func (s *Store) PresignPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
+	ctx, endSpan := tracework.Start(ctx, "storage.presignPut")
+	defer endSpan()
 	if !media.ValidSHA256(ref.SHA256) {
 		return files.Upload{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", ref.SHA256)
 	}
@@ -76,6 +79,8 @@ func (s *Store) PresignPut(ctx context.Context, uploadID string, ref media.FileR
 // PresignGet signs a GET that Handler serves with contentType and a
 // Content-Disposition made from name.
 func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl time.Duration) (files.FileURL, error) {
+	ctx, endSpan := tracework.Start(ctx, "storage.presignGet")
+	defer endSpan()
 	if !media.ValidSHA256(sha256) {
 		return files.FileURL{}, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}

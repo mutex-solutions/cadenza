@@ -71,6 +71,7 @@ function Health({ reloadKey }: { reloadKey: unknown }) {
             const { text, bad } = checkText(c);
             return <ValueRow key={label} label={label} value={text} bad={bad} />;
           })}
+          {status.fair_use !== undefined && <ValueRow label="Fair use limits" value={status.fair_use ? "On" : "Off"} />}
           <ValueRow label="Default limit per account" value={limitText(status.quotas)} />
         </ul>
       )}

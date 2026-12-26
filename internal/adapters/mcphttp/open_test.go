@@ -89,7 +89,7 @@ func TestOpenGivesEveryPostOverMCP(t *testing.T) {
 	cs := connect(t, srv.URL, key)
 	var show spec.ShowOutput
 	for _, text := range []string{"First", "Next"} {
-		out, isErr := call(t, cs, "post", map[string]any{"title": "Notes", "thread_id": show.ThreadID,
+		out, isErr := call(t, cs, "post", map[string]any{"title": "Notes", "lang": "vi", "thread_id": show.ThreadID,
 			"template": "note", "data": map[string]string{"body": text}})
 		if isErr || json.Unmarshal([]byte(out), &show) != nil {
 			t.Fatalf("post: %s", out)
@@ -104,6 +104,9 @@ func TestOpenGivesEveryPostOverMCP(t *testing.T) {
 	var got struct{ Content spec.ArtifactContent }
 	if isErr || json.Unmarshal([]byte(out), &got) != nil || got.Content.Version != 2 {
 		t.Fatalf("open: %s", out)
+	}
+	if got.Content.Posts[0].Lang != "vi" {
+		t.Error("MCP post lost language")
 	}
 	var seqs []int
 	for _, p := range got.Content.Posts {

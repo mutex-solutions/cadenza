@@ -10,8 +10,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -32,7 +30,7 @@ func cmdMCP(ctx context.Context, a *App, args []string) error {
 	if f.bool("remote") {
 		return printRemoteMCP(ctx, a, f)
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: a.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
+	s := mcptools.NewServer(a.Version)
 	mcptools.Register(s, &localBackend{a: a, f: f}, false)
 	// Many clients end the program with a signal, not by closing its input.
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -90,6 +88,7 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 	}
 	set("title", in.Title)
 	set("summary", in.Summary)
+	set("lang", in.Lang)
 	set("template", in.Template)
 	set("artifact", in.ThreadID)
 	set("notify-title", in.NotifyTitle)

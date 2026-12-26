@@ -21,3 +21,22 @@ func TestACopyTakesEveryTitleAnArtifactMayHave(t *testing.T) {
 	must(t, try(library.MaxTitle))
 	wantKind(t, try(library.MaxTitle+1), kernel.KindInvalid, "a title no artifact may have")
 }
+
+func TestCopyTitlesAreOneLine(t *testing.T) {
+	in := sharing.CopyContent{Version: 1, Title: "Report\n\u202Eone"}
+	in.Post.Title = in.Title
+	c, err := sharing.NewCopy("owner", sharingdomain.AudiencePublic, in, sharing.CopyOrigin{}, testkit.Start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Content.Title != "Report one" || c.Content.Post.Title != "Report one" {
+		t.Errorf("new copy: %q, post %q", c.Content.Title, c.Content.Post.Title)
+	}
+	in.Title, in.Post.Title = "Report\u2028two", "Post\ntwo"
+	if err := c.Replace(in, sharing.CopyOrigin{}, testkit.Start); err != nil {
+		t.Fatal(err)
+	}
+	if c.Content.Title != "Report two" || c.Content.Post.Title != "Post two" {
+		t.Errorf("updated copy: %q, post %q", c.Content.Title, c.Content.Post.Title)
+	}
+}

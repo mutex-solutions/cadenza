@@ -38,7 +38,7 @@ export function UntilField({ days, endNow, onChange }: { days?: PageDays; endNow
         value={days === undefined ? "" : String(days)}
         onChange={(v) => onChange(Number(v) as PageDays)}
       />
-      <p className="fld-h">{days === undefined ? `${endNow}. Who came in stays.` : days ? W.untilHint : W.neverHint}</p>
+      <p className="fld-h">{days === undefined ? `${endNow}.` : days ? W.untilHint : W.neverHint}</p>
     </div>
   );
 }

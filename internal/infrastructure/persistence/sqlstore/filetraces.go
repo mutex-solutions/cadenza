@@ -198,7 +198,7 @@ func scanTable(ctx context.Context, q Querier, table string, fn func(string)) er
 // text made of escapes can't keep the report busy.
 func eachSpelledHash(s string, fn func(string)) {
 	for round := 1; ; round++ {
-		eachHexWindow(s, fn)
+		eachHexWindow(s, true, fn)
 		plain := unescapeDigits(s, round == 8)
 		if plain == s {
 			return
@@ -211,14 +211,17 @@ func isHex(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
-func eachHexWindow(s string, fn func(string)) {
+func eachHexWindow(s string, fold bool, fn func(string)) {
 	start := 0
 	for i := 0; i <= len(s); i++ {
 		if i < len(s) && isHex(s[i]) {
 			continue
 		}
 		if i-start >= hashLen {
-			run := strings.ToLower(s[start:i])
+			run := s[start:i]
+			if fold {
+				run = strings.ToLower(run)
+			}
 			for j := 0; j+hashLen <= len(run); j++ {
 				fn(run[j : j+hashLen])
 			}

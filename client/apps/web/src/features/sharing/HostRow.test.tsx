@@ -47,7 +47,7 @@ describe("HostRow", () => {
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unpublish: Plan" }));
-    expect(screen.getByRole("dialog", { name: "Unpublish this page?" }).textContent).toContain("so the page stays public");
+    expect(screen.getByRole("dialog", { name: "Unpublish this page?" }).textContent).toContain("so the page is still public");
   });
   it("names this source itself, with nothing to rename or remove", () => {
     const { services } = makeServices({});

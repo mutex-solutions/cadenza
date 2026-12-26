@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // outboxSize is how many sign-in emails may wait to be sent; mailWorkers
@@ -29,6 +30,7 @@ type outbox struct {
 }
 
 type queuedMail struct {
+	cause   tracework.Cause
 	m       Mail
 	deliver bool
 	// until is when the code in it stops working: later it isn't sent.
@@ -93,7 +95,10 @@ func (s *Signin) sendQueued(ctx context.Context, failed func(error)) {
 			if !q.deliver || !s.d.Clock.Now().Before(q.until) {
 				continue
 			}
-			if err := s.d.Mailer.Send(ctx, q.m); err != nil && failed != nil {
+			job, end := tracework.Linked(ctx, "job.mail", q.cause)
+			err := s.d.Mailer.Send(job, q.m)
+			end()
+			if err != nil && failed != nil {
 				failed(err)
 			}
 		}
@@ -110,6 +115,6 @@ func (s *Signin) mail(ctx context.Context, p outboxPlace, m Mail, deliver bool, 
 		return s.d.Mailer.Send(ctx, m)
 	}
 	// The place taken guarantees room: this never blocks.
-	s.out.queue <- queuedMail{m: m, deliver: deliver, until: until}
+	s.out.queue <- queuedMail{cause: tracework.Capture(ctx), m: m, deliver: deliver, until: until}
 	return nil
 }

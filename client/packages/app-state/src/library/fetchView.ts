@@ -134,7 +134,7 @@ const CHECKS_AT_ONCE = 8;
 export async function leftLibrary(client: Lists, ids: readonly string[], archived: boolean): Promise<string[]> {
   const left = async (id: string) => {
     try {
-      const { thread } = await client.call("thread-view", { params: { id } });
+      const { thread } = await client.call("thread-view", { params: { id }, query: { view: "summary" } });
       return (thread.status === "archived") !== archived;
     } catch (err) {
       // Anything else says nothing about the artifact.
@@ -155,7 +155,7 @@ const TITLE_MAX = 200;
 
 /** One artifact's row, wherever it is in the library: found by its title, as no request gives a single row. */
 export async function fetchRow(client: Lists, id: string): Promise<LibraryItem | undefined> {
-  const { thread } = await client.call("thread-view", { params: { id } });
+  const { thread } = await client.call("thread-view", { params: { id }, query: { view: "summary" } });
   if (!thread.title) return undefined;
   // A search for signs only ("???") finds nothing: such a title is looked for in the whole library.
   const q = indexWords(thread.title).length ? [...thread.title].slice(0, TITLE_MAX).join("") : undefined;

@@ -3,10 +3,13 @@
 
 -- name: CreateDraft :exec
 INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version,
-  live, kept_revision, only_owner)
+  live, kept_revision, only_owner, mention_seq)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(files),
   sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(revision),
-  sqlc.arg(base_version), sqlc.arg(live), sqlc.arg(kept_revision), sqlc.arg(only_owner));
+  sqlc.arg(base_version), sqlc.arg(live), sqlc.arg(kept_revision), sqlc.arg(only_owner),
+  COALESCE(NULLIF(CAST(sqlc.arg(mention_seq) AS BIGINT), 0),
+    (SELECT mc.seq FROM mention_clock mc WHERE mc.id = 1 AND EXISTS
+    (SELECT 1 FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id) AND p.handle <> '')), -1));
 
 -- name: GetDraft :one
 SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -21,8 +24,11 @@ UPDATE drafts SET title = title WHERE owner_id = sqlc.arg(owner_id) AND id = sql
 -- name: UpdateDraft :execrows
 UPDATE drafts SET title = sqlc.arg(title), body = sqlc.arg(body), files = sqlc.arg(files),
   updated_at = sqlc.arg(updated_at), revision = revision + 1, base_version = sqlc.arg(base_version),
-  live = sqlc.arg(live), only_owner = sqlc.arg(only_owner)
-WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+  live = sqlc.arg(live), only_owner = sqlc.arg(only_owner),
+  mention_seq = CASE WHEN body = sqlc.arg(body) THEN mention_seq ELSE
+    COALESCE((SELECT mc.seq FROM mention_clock mc WHERE mc.id = 1 AND EXISTS
+      (SELECT 1 FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id) AND p.handle <> '')), -1) END
+WHERE drafts.owner_id = sqlc.arg(owner_id) AND drafts.id = sqlc.arg(id);
 
 -- name: MarkDraftKept :execrows
 -- The draft's text is a version of the canvas now, or holds nothing to keep.
@@ -30,13 +36,15 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 UPDATE drafts SET artifact_id = sqlc.arg(artifact_id), base_version = sqlc.arg(base_version), kept_revision = revision
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- The casts tell sqlc the IDs are text. Concatenating the empty string
+-- removes the casts' SQLite affinity so the index can seek all three keys.
 -- name: ListDraftsToKeep :many
 -- Live drafts of every account with text that is no version yet and no save
 -- since the given time, the longest waiting first, after a given one.
 SELECT owner_id, id, updated_at FROM drafts
 WHERE live AND revision <> kept_revision AND updated_at <= sqlc.arg(idle_since)
-  AND (updated_at > sqlc.arg(after_at) OR (updated_at = sqlc.arg(after_at)
-    AND (id > sqlc.arg(after_id) OR (id = sqlc.arg(after_id) AND owner_id > sqlc.arg(after_owner)))))
+  AND (updated_at, id, owner_id) > (sqlc.arg(after_at),
+    CAST(sqlc.arg(after_id) AS TEXT) || '', CAST(sqlc.arg(after_owner) AS TEXT) || '')
 ORDER BY updated_at, id, owner_id
 LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 

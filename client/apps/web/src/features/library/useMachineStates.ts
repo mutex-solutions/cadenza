@@ -12,10 +12,11 @@ export function machineState(lastSeen: number | undefined, now: number = Date.no
 }
 
 /** Each paired machine's last-seen time, by id; empty until it loads or when it can't. */
-export function useMachineStates(): Map<string, number> {
+export function useMachineStates(shown: boolean): Map<string, number> {
   const { client } = useServices();
   const [seen, setSeen] = useState(new Map<string, number>());
   useEffect(() => {
+    if (!shown) return;
     let live = true;
     client.call("machines").then(
       (r) => live && setSeen(new Map(r.machines.map((m) => [m.id, m.last_seen_at]))),
@@ -24,6 +25,6 @@ export function useMachineStates(): Map<string, number> {
     return () => {
       live = false;
     };
-  }, [client]);
+  }, [client, shown]);
   return seen;
 }

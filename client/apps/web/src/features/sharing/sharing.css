@@ -102,7 +102,7 @@
 .share-req .share-acts {
   gap: 0.5rem;
 }
-/* Where all four don't fit in a row: Decline and Accept this time side by side, Always accept as wide as both, Block and report below. */
+/* Where all four don't fit in a row: Decline and Accept once side by side, Always accept as wide as both, Block and report below. */
 @container (max-width: 36rem) {
   .share-req .share-acts > .btn {
     flex: 1 1 auto;
@@ -568,6 +568,12 @@
   }
 }
 @media (max-width: 40rem) {
+  /* Keep room for “Revoke invitation?” beside Close at double text size. */
+  .share-dlg > .dlg-h,
+  .dlg:has(.share-remove) > .dlg-h {
+    padding-inline: min(1.25rem, 20px) min(0.75rem, 12px);
+    gap: min(0.5rem, 8px);
+  }
   .share-first {
     min-height: min(40.75rem, 100dvh - 0.75rem);
   }

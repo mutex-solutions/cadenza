@@ -52,8 +52,8 @@ describe("PublishCard", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "allow" } });
     // The copy is out: an allow has no Undo. A request without a reason shows no quote.
-    expect(shell.toast).toHaveBeenCalledWith("Public on share.example", undefined, undefined);
-    expect(screen.queryByText(/own words/)).toBeNull();
+    expect(shell.toast).toHaveBeenCalledWith("Published on share.example", undefined, undefined);
+    expect(screen.queryByText(/Written by the agent, not verified/)).toBeNull();
   });
 
   it("gives each answer the room its words need, on a row of its own when both don't fit", async () => {
@@ -76,7 +76,12 @@ describe("PublishCard", () => {
     });
     expect(screen.getByText("“<b>finance</b> asked”")).toBeTruthy();
     const quiet = { color: colorsFor("light", null).colors.mutedOnFill };
-    for (const line of [/own words, not checked/, /Anyone with the address/, /A public page can't be taken back/, /min ago|m ago|5 min/])
+    for (const line of [
+      /Written by the agent, not verified/,
+      /Anyone with the link/,
+      /A public page can't be taken back/,
+      /min ago|m ago|5 min/,
+    ])
       expect(screen.getByText(line)).toHaveStyle(quiet);
   });
 
@@ -93,7 +98,7 @@ describe("PublishCard", () => {
     const onDone = jest.fn();
     await renderInApp(<PublishCard req={REQ} onDone={onDone} />, { client, shell });
     await fireEvent.press(screen.getByTestId("publish-deny"));
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not allowed", expect.any(Function), 10_000));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not published.", expect.any(Function), 10_000));
     const undo = shell.toast.mock.lastCall?.[1];
     undo?.();
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
@@ -204,7 +209,7 @@ describe("PublishCard", () => {
     const start = Date.now();
     const now = jest.spyOn(Date, "now").mockReturnValue(start);
     await fireEvent.press(screen.getByTestId("publish-deny"));
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not allowed", expect.any(Function), 10_000));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not published.", expect.any(Function), 10_000));
     now.mockReturnValue(start + 14_000);
     shell.toast.mock.lastCall?.[1]?.();
     await waitFor(() =>
@@ -220,7 +225,7 @@ describe("PublishCard", () => {
     const shell = fakeShell();
     await renderInApp(<PublishCard req={REQ} onDone={jest.fn()} />, { client, shell });
     await fireEvent.press(screen.getByTestId("publish-deny"));
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not allowed", undefined, undefined));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Not published.", undefined, undefined));
   });
 
   it("says just now for a request made this minute", async () => {

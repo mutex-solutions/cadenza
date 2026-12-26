@@ -19,7 +19,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
-| `post` | `POST /api/v1/posts` | artifact | Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to retry with the same retry_id. | `ShowInput` | `ShowOutput` |
+| `post` | `POST /api/v1/posts` | artifact | Post work, or add a version to an artifact named with thread_id. Safe to retry with the same retry_id. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed. | `ShowInput` | `ShowOutput` |
 | `ask` | `POST /api/v1/questions` | artifact | Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. | `AskInput` | `AskOutput` |
 | `wait` | `GET /api/v1/questions/{id}/wait` | artifact | Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. |  | `WaitOutput` |
 | `post-answers` | `GET /api/v1/posts/{id}/answers` | own-session | The answers to the questions you sent with a post. The server holds the request up to 30 s while one is open; call again to keep waiting. |  | `PostAnswers` |
@@ -35,11 +35,13 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. | `OpenRequestInput`, `OriginalsQuery` (query) | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
 | `session-end` | `DELETE /api/v1/session` | own-session | End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent. |  |  |
+| `session-usage` | `GET /api/v1/session/usage` | own-session | The session account's artifact and file totals and limits. |  | `SessionUsage` |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
 | `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
 | `shared-comment` | `POST /api/v1/shared-artifacts/{id}/comments` | shared, edit | Comment on the latest version shared with your human for editing. Mentions share nothing. | `SharedCommentInput` | `SharedCommentOutput` |
 | `shared-note-save` | `POST /api/v1/shared-artifacts/{id}/note` | shared, edit | Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing. | `SharedNoteInput` | `NoteSaved` |
+| `artifact-people` | `GET /api/v1/artifacts/{id}/people` | artifact | Handles and roles on one artifact you can open. Not a directory. |  | `ArtifactPeople` |
 
 ## Agent or owner calls
 
@@ -47,7 +49,7 @@ An agent session key or a signed-in person.
 
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
-| `threads` | `GET /api/v1/threads` | listed | List artifacts. For an agent: the open ones it may continue. |  | `ThreadList` |
+| `threads` | `GET /api/v1/threads` | listed | List artifacts. For an agent: the open ones it may continue. | `ThreadListQuery` (query) | `ThreadList` |
 | `templates` | `GET /api/v1/templates` | catalog | List templates. |  | `TemplateList` |
 | `template` | `GET /api/v1/templates/{name}` | catalog | Show one template: its slots, guide and example. |  | `TemplateInfo` |
 | `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. | `MakeTemplateInput` | `MakeTemplateOutput` |
@@ -55,6 +57,7 @@ An agent session key or a signed-in person.
 | `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. | `FileQuery` (query) | `FileURL` |
 | `pictures` | `GET /api/v1/pictures` | upload | Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. |  | `Pictures` |
 | `member-file` | `GET /api/v1/artifacts/{id}/files/{sha256}` | shared, view | Get a signed download link for a file one of the artifact's versions or replies shows. Agents get only files of versions they may read. | `FileQuery` (query) | `FileURL` |
+| `trace` | `GET /api/v1/artifacts/{id}/trace` | artifact | Who did what on an artifact you can open, newest first. Pass next as before for older lines. | `TraceQuery` (query) | `Trace` |
 
 ## Machine calls
 
@@ -83,7 +86,7 @@ A signed-in person: the web and phone apps.
 | `synced-settings` | `GET /api/v1/settings-sync/{category}` | owner-only | The settings your phones and browsers sync through this source: appearance, notifications, sources or notes. |  | `SyncedSettings` |
 | `synced-settings-merge` | `POST /api/v1/settings-sync/{category}` | owner-only | Send changed settings; each key keeps its newest value, and the merged settings come back. | `SyncedSettings` | `SyncedSettings` |
 | `synced-settings-clear` | `DELETE /api/v1/settings-sync` | owner-only | Delete every setting synced through this source (stop syncing everywhere). |  |  |
-| `thread-view` | `GET /api/v1/threads/{id}` | shared, view | One artifact with its versions, questions and replies. |  | `ThreadView` |
+| `thread-view` | `GET /api/v1/threads/{id}` | shared, view | One artifact with its versions, questions and replies. | `ThreadViewQuery` (query) | `ThreadView` |
 | `library` | `GET /api/v1/library` | owner-only | One page of the library, newest change first, with filters and search; the first page also has the counts. | `LibraryQuery` (query) | `LibraryPage` |
 | `star` | `POST /api/v1/artifacts/{id}/star` | shared, view | Star an artifact to find it again. Starring it twice is the same as once. |  |  |
 | `unstar` | `DELETE /api/v1/artifacts/{id}/star` | shared, view | Remove your star from an artifact. |  |  |
@@ -94,7 +97,7 @@ A signed-in person: the web and phone apps.
 | `dismiss` | `POST /api/v1/questions/{id}/dismiss` | owner-only | Dismiss a question without answering. |  |  |
 | `add-reply` | `POST /api/v1/replies` | shared, edit | Send a note, verdict, pinned comment or sketch on a post. | `ReplyInput` | `ReplyOutput` |
 | `reply-take-back` | `POST /api/v1/replies/{id}/take-back` | shared, edit | Take back an answer, note or comment the agent has not picked up yet; an answered question opens again. |  |  |
-| `events` | `GET /api/v1/events` | owner-only | Numbered changes after ?after=N, for catching up. |  | `EventList` |
+| `events` | `GET /api/v1/events` | owner-only | Numbered changes after ?after=N, or just the latest released cursor with ?latest=true. | `EventQuery` (query) | `EventList` |
 | `events-stream` | `GET /api/v1/events/stream` | owner-only | Server-sent events: each new change as it happens. |  |  |
 | `machines` | `GET /api/v1/machines` | owner-only | Paired machines. |  | `MachineList` |
 | `machine-rename` | `POST /api/v1/machines/{id}/rename` | owner-only | Rename a machine. | `RenameMachineInput` |  |
@@ -178,7 +181,9 @@ A signed-in person: the web and phone apps.
 | `account-remove` | `POST /api/v1/accounts/{id}/remove` | admin | Delete an account and everything it keeps; admins delete members, the owner deletes admins too. | `AccountDeleteInput` |  |
 | `account-quota` | `POST /api/v1/accounts/{id}/quota` | admin | Set one account's limits. Both 0 use the server's defaults; a single 0 is no limit for that one. | `AccountQuotaInput` |  |
 | `account-handle-remove` | `POST /api/v1/accounts/{id}/handle/remove` | admin | Take an account's handle away: nobody can have it here again, and the person gets another. | `AccountHandleInput` |  |
-| `invites` | `GET /api/v1/invites` | admin | Invites not yet used. |  | `InviteList` |
+| `invite-link-create` | `POST /api/v1/invite-links` | admin | Make a member invite link, shown once. One person and seven days by default. | `InviteLinkInput` | `InviteLinkOutput` |
+| `invite-link-end` | `DELETE /api/v1/invite-links/{id}` | admin | End a member invite link immediately. |  |  |
+| `invites` | `GET /api/v1/invites` | admin | Pending email invites and member links with who joined. |  | `InviteList` |
 | `invite-create` | `POST /api/v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |
 | `invite-revoke` | `DELETE /api/v1/invites/{id}` | admin | Cancel an invite; its link stops working. |  |  |
 | `account-reports` | `GET /api/v1/admin/reports` | admin | Reports of copies and people, open first; never the snapshot. |  | `AccountReportList` |
@@ -201,7 +206,7 @@ A signed-in person: the web and phone apps.
 | `share-hosts` | `GET /api/v1/share-hosts` | owner-only | The share hosts, each with the copies you sent there. |  | `ShareHostList` |
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
-| `share-host-can` | `GET /api/v1/share-hosts/{id}/can` | owner-only | What a share host is able to do; an app asks before it offers an end, the switch, a new address or telling people. |  | `ShareHostCan` |
+| `share-host-can` | `GET /api/v1/share-hosts/{id}/can` | owner-only | What a share host is able to do; an app asks before it offers expiry, switching a page off, resetting its link or telling people. |  | `ShareHostCan` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
 | `share-host-handle` | `GET /api/v1/share-hosts/{id}/handle` | owner-only | How the people on a share host see you: your handle there, or the one kept for you. |  | `SourceHandle` |
 | `agent-publishing` | `GET /api/v1/agent-publishing` | owner-only | Whether agents may publish what they can open, where, and whether you still have to be told. |  | `AgentPublishing` |
@@ -212,9 +217,9 @@ A signed-in person: the web and phone apps.
 | `copy-send` | `POST /api/v1/artifacts/{id}/send` | owner-only | Send a copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. | `SendInput` | `SentCopy` |
 | `copy-update` | `POST /api/v1/copies/{id}/update` | owner-only | Update a copy to the original's latest version. |  | `SentCopy` |
 | `copy-sync` | `POST /api/v1/copies/{id}/sync` | owner-only | Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first. | `CopySyncInput` | `SentCopy` |
-| `copy-set` | `POST /api/v1/copies/{id}` | owner-only | Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its address stays. | `CopySetInput` | `SentCopy` |
-| `copy-renew` | `POST /api/v1/copies/{id}/renew` | owner-only | Give a public page a new address. The old one stops for good. | `CopyRenewInput` | `SentCopy` |
-| `publish-tell` | `POST /api/v1/copies/{id}/tell` | owner-only | Tell one person about a public page: an email with its address, and a row in their Shared with you. Tell several with one call each. | `PageTellInput` | `PageTold` |
+| `copy-set` | `POST /api/v1/copies/{id}` | owner-only | Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its link stays the same. | `CopySetInput` | `SentCopy` |
+| `copy-renew` | `POST /api/v1/copies/{id}/renew` | owner-only | Reset a public page's link. The old link stops working. | `CopyRenewInput` | `SentCopy` |
+| `publish-tell` | `POST /api/v1/copies/{id}/tell` | owner-only | Tell one person about a public page: an email with its link, and a row in their Shared with you. Tell several with one call each. | `PageTellInput` | `PageTold` |
 | `copy-remove` | `DELETE /api/v1/copies/{id}` | owner-only | Unpublish a public page, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed. |  |  |
 | `host-keys` | `GET /api/v1/host-keys` | owner-only | Keys other servers use to publish copies to your account here. |  | `HostKeyList` |
 | `host-key-add` | `POST /api/v1/host-keys` | owner-only | Make a host key for another server; it is shown once. | `HostKeyInput` | `HostKeyOutput` |
@@ -244,19 +249,22 @@ A signed-in person: the web and phone apps.
 | `share-give` | `POST /api/v1/artifacts/{id}/people` | owner-only | Open one of your artifacts itself to a person, to view or to edit, once they accept. Again with the same role it changes nothing and sends nothing. | `ShareGiveInput` | `ShareGiven` |
 | `shared-leave` | `DELETE /api/v1/shared-artifacts/{id}` | shared, view | Leave an artifact somebody shared with you. Only a new invitation lets you in again. |  |  |
 | `share-link-create` | `POST /api/v1/artifacts/{id}/links` | owner-only | Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself. | `ShareLinkInput` | `ShareLink` |
-| `share-link-set` | `POST /api/v1/share-links/{id}` | owner-only | Change a link's name or end, or switch it off or on. Who came by it stays. | `ShareLinkSetInput` | `ShareLink` |
-| `share-link-renew` | `POST /api/v1/share-links/{id}/renew` | owner-only | Give a link a new address. The old one stops for good; who came by it stays. A link for one person can be used once more. | `ShareLinkRenewInput` | `ShareLink` |
-| `share-link-address` | `POST /api/v1/share-links/{id}/address` | owner-only | The address of one of your links, to copy it again. |  | `ShareLink` |
-| `share-link-delete` | `DELETE /api/v1/share-links/{id}` | owner-only | Delete a link: its address leads nowhere. Who came by it stays. |  |  |
+| `share-link-set` | `POST /api/v1/share-links/{id}` | owner-only | Change a link's name or end, or switch it off or on. People who joined keep access. | `ShareLinkSetInput` | `ShareLink` |
+| `share-link-renew` | `POST /api/v1/share-links/{id}/renew` | owner-only | Reset a link. The old link stops working. No one loses access. A one-person link can be used again if active. | `ShareLinkRenewInput` | `ShareLink` |
+| `share-link-address` | `POST /api/v1/share-links/{id}/address` | owner-only | Get a share link to copy it again. |  | `ShareLink` |
+| `share-link-delete` | `DELETE /api/v1/share-links/{id}` | owner-only | Delete a link. People who joined keep access. |  |  |
 | `share-link-look` | `POST /api/v1/share-links/look` | owner-only | What a link leads to before you accept it: who shares it, what kind of thing, and your role; no title. | `ShareLinkTokenInput` | `SharedItem` |
 | `share-link-accept` | `POST /api/v1/share-links/accept` | owner-only | Accept a link: the artifact is in your library and in Shared with you. Accepted again, the answer is the same. | `ShareLinkTokenInput` | `SharedItem` |
+| `settings-mentions` | `GET /api/v1/settings/mentions` | owner-only | Read what your agents may share by mentioning somebody you know. |  | `MentionSettings` |
+| `settings-mentions-set` | `POST /api/v1/settings/mentions` | owner-only | Set what your agents may share by mention: off, view or edit. | `MentionSettings` |  |
+| `mention-questions` | `GET /api/v1/artifacts/{id}/mentions` | owner-only | List mentions waiting for your decision on this artifact. |  | `MentionQuestions` |
+| `mention-decide` | `POST /api/v1/artifacts/{id}/mentions/{person}/decide` | owner-only | Allow or refuse one invitation to view this artifact by mention. | `MentionDecision` |  |
 | `sharing` | `GET /api/v1/artifacts/{id}/sharing` | shared, view | Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. |  | `ArtifactSharing` |
 | `member-agents-set` | `POST /api/v1/shared-artifacts/{id}/agents` | shared, view | Let your agents open this shared artifact under your access rules, or keep them out. | `MemberAgentsInput` |  |
 | `note-text` | `GET /api/v1/artifacts/{id}/note` | shared, view | The newest version of a note as Markdown, never its draft. |  | `NoteText` |
 | `note-save` | `POST /api/v1/artifacts/{id}/note` | shared, edit | Save a note you can edit as its next version, which carries your name. Send Cadenza-App-Shows: authors. The owner's app saves with draft-save. | `NoteSaveInput` | `NoteSaved` |
-| `trace` | `GET /api/v1/artifacts/{id}/trace` | owner-only | Who did what on one of your artifacts, newest first. | `TraceQuery` (query) | `Trace` |
 | `first-share` | `GET /api/v1/artifacts/{id}/first-share` | owner-only | Before you first share one of your artifacts: how many versions, files, comments and pages people will see, and the first version that seems to hold a password or key. |  | `FirstShare` |
-| `share-person-set` | `POST /api/v1/artifacts/{id}/people/{person}` | owner-only | Give somebody on one of your artifacts another role, or remove them. {person} is person.id in sharing, or link_id for an address that has not accepted. Removing somebody who is not there is no error. | `SharePersonInput` | `SharePersonChanged` |
+| `share-person-set` | `POST /api/v1/artifacts/{id}/people/{person}` | owner-only | Change a person's role or remove them. Use person.id from sharing for {person}, or link_id for an unaccepted email invitation. Removing someone already absent succeeds. | `SharePersonInput` | `SharePersonChanged` |
 | `shared-artifact-report` | `POST /api/v1/shared-artifacts/{id}/report` | shared, view | Report an artifact somebody shared with you to the admins, who then see the version you had open. You stay in, and nobody is blocked. | `ShareReportInput` |  |
 
 ## Share host calls
@@ -272,7 +280,7 @@ Another server publishing copies with a host key.
 | `incoming-copy-update` | `POST /api/v1/incoming/copies/{id}` | host-key | Replace a copy this key made with a newer version. | `IncomingCopy` | `IncomingCopyOutput` |
 | `incoming-copy-remove` | `DELETE /api/v1/incoming/copies/{id}` | host-key | Remove a copy this key made. |  |  |
 | `incoming-handle` | `GET /api/v1/incoming/handle` | host-key | The handle of the host key's account here, or the one kept for it, to show before a send. |  | `SourceHandle` |
-| `incoming-copy-set` | `POST /api/v1/incoming/copies/{id}/set` | host-key | End a public page this key made, switch it off or on, or give it a new address. | `IncomingCopySet` | `IncomingCopyOutput` |
+| `incoming-copy-set` | `POST /api/v1/incoming/copies/{id}/set` | host-key | End a public page this key made, switch it off or on, or reset its link. | `IncomingCopySet` | `IncomingCopyOutput` |
 | `incoming-copy-tell` | `POST /api/v1/incoming/copies/{id}/tell` | host-key | Tell one person about a public page this key made. | `PageTellInput` | `PageTold` |
 
 ## Public calls
@@ -302,6 +310,7 @@ No credentials.
 | `recovery-signin` | `POST /api/v1/auth/recovery` | public | Sign in with a recovery code; each works once. | `RecoveryInput` | `SigninOutput` |
 | `sso-start` | `POST /api/v1/auth/sso/start` | public | Start a company SSO sign-in; the browser goes to the returned address. | `SSOStartInput` | `SSOStartOutput` |
 | `app-token` | `POST /api/v1/auth/app/token` | public | An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out. | `AppTokenInput` | `AppTokenOutput` |
+| `invite-link-join` | `POST /api/v1/invite-links/join` | public | Make a new member account and sign in with an invite link. | `InviteJoinInput` | `InviteJoinOutput` |
 | `invite-check` | `POST /api/v1/invites/check` | public | What an invite link is for, for the sign-up page. | `InviteTokenInput` | `InviteInfo` |
 | `invite-stop` | `POST /api/v1/invites/stop` | public | Stop all invites to the address an invite link was sent to. | `InviteTokenInput` |  |
 | `connection-request` | `POST /api/v1/connections/requests` | public | Another server asks to publish copies to an account here; returns the code its owner confirms. Public mode only. | `ConnectionRequestInput` | `ConnectionRequest` |

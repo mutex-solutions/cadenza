@@ -33,7 +33,7 @@ export function ArtifactBody({
   onRound: (i: number) => void;
   keys: boolean;
   /** The drawn version, and null when it goes: questions show at its parts. */
-  onViewer: (postId: string, viewer: PostViewer | null) => void;
+  onViewer: (postId: string, viewer: PostViewer | null, page?: string) => void;
   pictures: Pictures;
 }) {
   const [said, setSaid] = useState("");

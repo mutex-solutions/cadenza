@@ -56,6 +56,13 @@ func tool(t *testing.T, cs *mcp.ClientSession, name string, args any) string {
 	return text
 }
 
+func TestLocalMCPAdvertisesAFixedToolList(t *testing.T) {
+	cs, _ := newWorld(t).mcpClient("test")
+	if tools := cs.InitializeResult().Capabilities.Tools; tools == nil || tools.ListChanged {
+		t.Errorf("want a fixed tool list, got %+v", tools)
+	}
+}
+
 func (w *world) sessionKeys() int {
 	files, _ := filepath.Glob(filepath.Join(w.dir, "config", "sessions", "*.key"))
 	return len(files)

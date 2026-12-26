@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/wire"
@@ -29,7 +30,7 @@ var ProviderSet = wire.NewSet(
 )
 
 func infrastructureSettings(c Config, v Version) infrastructure.Settings {
-	return infrastructure.Settings{Version: string(v), InstallMethod: c.InstallMethod, Database: c.Database, DatabaseLockWait: c.DatabaseLockWait, PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL, Addr: c.Addr,
+	return infrastructure.Settings{SecretKey: c.secretKey, AutoKey: c.autoKey, Version: string(v), InstallMethod: c.InstallMethod, Database: c.Database, DatabaseLockWait: c.DatabaseLockWait, PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL, Addr: c.Addr,
 		Discovery: c.Discovery, ServerName: discoveryName(), Mode: c.mode(), BlobDir: c.BlobDir(),
 		S3: infrastructure.S3Settings{Endpoint: c.S3.Endpoint, PublicEndpoint: c.S3.PublicEndpoint, Region: c.S3.Region,
 			Bucket: c.S3.Bucket, AccessKey: c.S3.AccessKey, SecretKey: c.S3.SecretKey, Checksum: c.S3.Checksum,
@@ -66,7 +67,8 @@ func discoveryNameFrom(host string, err error) string {
 }
 
 func usecaseSettings(c Config) usecase.Settings {
-	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
+	return usecase.Settings{HomePassword: c.HomePassword, HomePasswordBlocked: !c.homePasswordAllowed(),
+		Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
 		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
 		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, OwnerEmail: c.Accounts.OwnerEmail,
 		OpenSignup: c.Accounts.OpenSignup, HostedOff: c.HostedOff,
@@ -74,7 +76,7 @@ func usecaseSettings(c Config) usecase.Settings {
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {
-	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion, Addresses: c.Addresses, ServerName: discoveryName(),
+	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion, Addresses: c.versionAddresses(listenIPs, time.Now), ServerName: discoveryName(),
 		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies,
 		WebSources: c.WebSources, HostedOff: c.HostedOff, ShareHosts: c.Hosts(), PushApps: c.PushRelay != "" || c.ExpoEnabled || c.FCMServiceAccount != "",
 		StorageKind: c.storageKind(), AgentWritesPerMinute: c.AgentWritesPerMinute}
@@ -82,10 +84,14 @@ func adapterSettings(c Config, v Version) adapters.Settings {
 
 // storageKind names where files are kept, for admins.
 func (c Config) storageKind() string {
+	kind := "disk"
 	if c.S3.Bucket != "" {
-		return "S3"
+		kind = "S3"
 	}
-	return "disk"
+	if len(c.secretKey) == 0 && c.autoKey == "" {
+		kind += " · Server secrets are not wrapped. Set CADENZA_SECRET_KEY."
+	}
+	return kind
 }
 
 // consoleKey makes a fresh console key and writes it to the data folder for
@@ -103,6 +109,6 @@ func consoleKey(c Config) (usecase.ConsoleKey, error) {
 // mode is the startup mode resolved from the environment and addresses.
 func (c Config) accountConfig() account.Config {
 	return account.Config{ModeEnv: c.Accounts.Mode, DefaultMode: c.mode(), PublicURL: c.PublicURL, UpdateCheck: c.UpdateCheck, UpdateCheckAsks: !account.UpdateCheckDefaultOn,
-		PublicAddress: c.publicAddress(), OpenSignup: c.Accounts.OpenSignup, InvitesPerDay: c.Accounts.InvitesPerDay, ImportMaxBytes: min(c.Accounts.ImportMaxMB, account.MaxImportBytes>>20) << 20,
+		PublicAddress: c.publicAddress(), OpenSignup: c.Accounts.OpenSignup, FairUseOff: c.Accounts.FairUseOff, InvitesPerDay: c.Accounts.InvitesPerDay, ImportMaxBytes: min(c.Accounts.ImportMaxMB, account.MaxImportBytes>>20) << 20,
 		DefaultQuota: account.Quota{MaxArtifacts: c.Accounts.QuotaItems, MaxBytes: c.Accounts.QuotaMB << 20}}
 }

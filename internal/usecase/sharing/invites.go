@@ -17,7 +17,7 @@ func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (token
 	if err != nil {
 		return "", err
 	}
-	if err := s.d.Invites.Check(to.email, n); err != nil {
+	if err := s.d.Invites.Check(to.email, n, s.limits(c.Owner).ShareInvitesPerDay); err != nil {
 		return "", err
 	}
 	if to.person.Owner != "" || to.stopped {

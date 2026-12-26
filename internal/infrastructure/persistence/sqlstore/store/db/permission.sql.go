@@ -26,6 +26,80 @@ func (q *Queries) AddArtifactFile(ctx context.Context, arg AddArtifactFileParams
 	return err
 }
 
+const allPolicyRows = `-- name: AllPolicyRows :many
+SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST(agents_edit AS TEXT) AS rule,
+  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, level AS num,
+  CAST(0 AS BIGINT) AS can_edit
+FROM access_levels WHERE access_levels.owner_id = ?1
+UNION ALL
+SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden, 0
+FROM artifact_access s
+WHERE s.owner_id = ?1
+UNION ALL
+SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at,
+  CASE WHEN g.can_edit THEN 1 ELSE 0 END
+FROM grants g
+WHERE g.owner_id = ?1
+  AND ((g.scope = 'session' AND g.subject_id = ?2) OR (g.scope = 'machine' AND g.subject_id = ?3))
+UNION ALL
+SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
+FROM access_requests x
+WHERE x.owner_id = ?1
+  AND x.session_id = ?2 AND x.status = 'denied' AND x.wants = 'edit'
+`
+
+type AllPolicyRowsParams struct {
+	OwnerID   string
+	SessionID string
+	MachineID string
+}
+
+type AllPolicyRowsRow struct {
+	Kind       string
+	ArtifactID string
+	ID         string
+	Rule       string
+	Subject    string
+	Origin     string
+	RequestID  string
+	Num        int64
+	CanEdit    int64
+}
+
+// The same policy for the whole library.
+func (q *Queries) AllPolicyRows(ctx context.Context, arg AllPolicyRowsParams) ([]AllPolicyRowsRow, error) {
+	rows, err := q.db.QueryContext(ctx, allPolicyRows, arg.OwnerID, arg.SessionID, arg.MachineID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AllPolicyRowsRow{}
+	for rows.Next() {
+		var i AllPolicyRowsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ArtifactID,
+			&i.ID,
+			&i.Rule,
+			&i.Subject,
+			&i.Origin,
+			&i.RequestID,
+			&i.Num,
+			&i.CanEdit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeMachinePublishRequests = `-- name: CloseMachinePublishRequests :many
 UPDATE publish_requests SET status = 'expired', decided_at = ?1
 WHERE owner_id = ?2 AND machine_id = ?3 AND status = 'open'
@@ -401,7 +475,7 @@ const deleteMachineGrants = `-- name: DeleteMachineGrants :exec
 DELETE FROM grants
 WHERE grants.owner_id = ?1 AND ((grants.scope = 'machine' AND grants.subject_id = ?2)
   OR (grants.scope = 'session' AND grants.subject_id IN
-    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = grants.owner_id AND s.machine_id = ?2)))
+    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = ?1 AND s.machine_id = ?2)))
 `
 
 type DeleteMachineGrantsParams struct {
@@ -717,6 +791,45 @@ func (q *Queries) LinkReplyGrant(ctx context.Context, arg LinkReplyGrantParams) 
 	return err
 }
 
+const listAllGrants = `-- name: ListAllGrants :many
+SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit FROM grants WHERE owner_id = ?1
+ORDER BY created_at, id
+`
+
+func (q *Queries) ListAllGrants(ctx context.Context, ownerID string) ([]Grant, error) {
+	rows, err := q.db.QueryContext(ctx, listAllGrants, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Grant{}
+	for rows.Next() {
+		var i Grant
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ArtifactID,
+			&i.Scope,
+			&i.SubjectID,
+			&i.Origin,
+			&i.RequestID,
+			&i.CreatedAt,
+			&i.ReplyID,
+			&i.CanEdit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEditRefusals = `-- name: ListEditRefusals :many
 SELECT DISTINCT session_id FROM access_requests
 WHERE owner_id = ?1 AND artifact_id = ?2 AND status = 'denied' AND wants = 'edit'
@@ -753,7 +866,7 @@ func (q *Queries) ListEditRefusals(ctx context.Context, arg ListEditRefusalsPara
 
 const listGrants = `-- name: ListGrants :many
 SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit FROM grants
-WHERE owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR artifact_id = ?2)
+WHERE owner_id = ?1 AND artifact_id = ?2
 ORDER BY created_at, id
 `
 
@@ -1027,7 +1140,7 @@ WHERE t.owner_id = ?1 AND t.id IN (
   UNION SELECT g.artifact_id FROM grants g
   WHERE g.owner_id = ?1 AND ((g.scope = 'machine' AND g.subject_id = ?2)
     OR (g.scope = 'session' AND g.subject_id IN
-      (SELECT s.id FROM agent_sessions s WHERE s.owner_id = g.owner_id AND s.machine_id = ?2)))
+      (SELECT s.id FROM agent_sessions s WHERE s.owner_id = ?1 AND s.machine_id = ?2)))
   UNION SELECT r.artifact_id FROM access_requests r
   WHERE r.owner_id = ?1 AND r.machine_id = ?2 AND r.status = 'open'
   UNION SELECT p.artifact_id FROM publish_requests p
@@ -1071,7 +1184,7 @@ const machineGrants = `-- name: MachineGrants :many
 SELECT g.id, g.artifact_id, g.scope, g.subject_id FROM grants g
 WHERE g.owner_id = ?1 AND ((g.scope = 'machine' AND g.subject_id = ?2)
   OR (g.scope = 'session' AND g.subject_id IN
-    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = g.owner_id AND s.machine_id = ?2)))
+    (SELECT s.id FROM agent_sessions s WHERE s.owner_id = ?1 AND s.machine_id = ?2)))
 `
 
 type MachineGrantsParams struct {
@@ -1221,23 +1334,23 @@ func (q *Queries) OpenAccessRequest(ctx context.Context, arg OpenAccessRequestPa
 
 const policyRows = `-- name: PolicyRows :many
 SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST(agents_edit AS TEXT) AS rule,
-  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, CAST(level AS BIGINT) AS num,
+  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, level AS num,
   CAST(0 AS BIGINT) AS can_edit
 FROM access_levels WHERE access_levels.owner_id = ?1
 UNION ALL
 SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden, 0
 FROM artifact_access s
-WHERE s.owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR s.artifact_id = ?2)
+WHERE s.owner_id = ?1 AND s.artifact_id = ?2
 UNION ALL
 SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at,
   CASE WHEN g.can_edit THEN 1 ELSE 0 END
 FROM grants g
-WHERE g.owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR g.artifact_id = ?2)
+WHERE g.owner_id = ?1 AND g.artifact_id = ?2
   AND ((g.scope = 'session' AND g.subject_id = ?3) OR (g.scope = 'machine' AND g.subject_id = ?4))
 UNION ALL
 SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
 FROM access_requests x
-WHERE x.owner_id = ?1 AND (CAST(?2 AS TEXT) = '' OR x.artifact_id = ?2)
+WHERE x.owner_id = ?1 AND x.artifact_id = ?2
   AND x.session_id = ?3 AND x.status = 'denied' AND x.wants = 'edit'
 `
 
@@ -1265,7 +1378,7 @@ type PolicyRowsRow struct {
 // the owner's settings ('setting': rule, machine in subject, hidden in num),
 // the grants naming the session or its machine ('grant': scope in rule,
 // editing in can_edit) and the artifacts the owner refused the session to
-// edit ('refused'). An empty artifact_id means all artifacts.
+// edit ('refused').
 func (q *Queries) PolicyRows(ctx context.Context, arg PolicyRowsParams) ([]PolicyRowsRow, error) {
 	rows, err := q.db.QueryContext(ctx, policyRows,
 		arg.OwnerID,

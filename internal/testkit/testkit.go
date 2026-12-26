@@ -64,24 +64,34 @@ type Env struct {
 var Start = time.Date(2026, 11, 11, 9, 0, 0, 0, time.UTC)
 
 // New builds an Env with an empty database, its schema copied from one migrated once (migrated).
-func New(t testing.TB) *Env {
+func New(t testing.TB) *Env { return newConfigured(t, account.Config{}) }
+
+// Internal builds a server without the fair use limits.
+func Internal(t testing.TB) *Env {
+	return newConfigured(t, account.Config{FairUseOff: true})
+}
+
+func newConfigured(t testing.TB, cfg account.Config) *Env {
 	t.Helper()
 	st, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	return NewOn(t, st)
+	return configuredOn(t, st, cfg)
 }
 
 // NewOn is New over a database the test opened itself, and closes.
-func NewOn(t testing.TB, st *sqlite.Store) *Env {
+func NewOn(t testing.TB, st *sqlite.Store) *Env { return configuredOn(t, st, account.Config{}) }
+
+func configuredOn(t testing.TB, st *sqlite.Store, cfg account.Config) *Env {
 	t.Helper()
 	e := &Env{Store: st, Clock: kernel.NewFakeClock(Start), Bus: eventlog.NewBus(0), Blobs: NewBlobs(), Push: &Push{Name: "webpush"},
 		BaseURL: "https://cadenza.test"}
 	e.Mail = &Mails{}
 	dropper := files.NewDropper(st.Files(), e.Blobs)
-	e.Accounts = e.newAccounts(t, account.Config{PublicURL: e.BaseURL}, dropper)
+	cfg.PublicURL = e.BaseURL
+	e.Accounts = e.newAccounts(t, cfg, dropper)
 	e.Access = access.NewService(st.Access(), e.Clock, e.Bus)
 	e.SigninMail = &Mail{}
 	e.Signin = access.NewSignin(access.SigninDeps{Store: st.Access(), Clock: e.Clock, Pub: e.Bus, Mailer: e.SigninMail, BaseURL: e.BaseURL,

@@ -41,12 +41,12 @@ func (m *metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if _, err := m.requests.WriteTo(w); err != nil {
-		m.s.log.Debug("writing metrics", "error", err)
+		m.s.log.DebugContext(r.Context(), "writing metrics", "error", err)
 		return
 	}
 	fams := slices.Concat(m.families(), m.legalFamilies(r.Context()), m.usage.families(r.Context()))
 	if err := observe.WriteFamilies(w, fams); err != nil {
-		m.s.log.Debug("writing metrics", "error", err)
+		m.s.log.DebugContext(r.Context(), "writing metrics", "error", err)
 	}
 }
 
@@ -102,12 +102,12 @@ func (m *metrics) families() []observe.Family {
 func (m *metrics) legalFamilies(ctx context.Context) []observe.Family {
 	open, due, err := m.s.legal.Counts(ctx)
 	if err != nil {
-		m.s.log.Warn("counting reports for metrics", "error", err)
+		m.s.log.WarnContext(ctx, "counting reports for metrics", "error", err)
 		return nil
 	}
 	reported, err := m.s.accounts.CountOpenReports(ctx)
 	if err != nil {
-		m.s.log.Warn("counting reports for metrics", "error", err)
+		m.s.log.WarnContext(ctx, "counting reports for metrics", "error", err)
 		return nil
 	}
 	return []observe.Family{

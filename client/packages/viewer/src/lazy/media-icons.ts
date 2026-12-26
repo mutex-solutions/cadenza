@@ -1,6 +1,9 @@
 /** The signs on the buttons of an opened picture's window. */
 const SVG = "http://www.w3.org/2000/svg";
 const ICONS = {
+  smaller: "M5 12h14",
+  larger: "M5 12h14M12 5v14",
+  fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   close: "M6 6l12 12M18 6L6 18",
   previous: "M15 6l-6 6 6 6",
   next: "M9 6l6 6-6 6",

@@ -2,7 +2,7 @@
 // and for a link that follows the note, when it takes the new text.
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { accessLine, copyWaitLine, noteWords, pageState, watchCount } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, newestOnly, noteWords, pageState } from "@cadenza/app-state";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { ArtifactAccess, SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -24,21 +24,27 @@ interface Place {
 function useWho({ client, sync }: Place, artifactId: string) {
   const [access, setAccess] = useState<ArtifactAccess>();
   const [link, setLink] = useState<SentCopy>();
-  const loadAccess = useCallback(
-    () => void client.call("artifact-access", { params: { id: artifactId } }).then(setAccess, () => undefined),
-    [client, artifactId],
-  );
-  const loadLink = useCallback(
-    () =>
-      void client.call("artifact-copies", { params: { id: artifactId } }).then(
-        ({ copies }) => {
-          const open = copies.filter((c) => c.audience === "public" && c.state !== "removed" && OPEN.has(pageState(c)));
-          setLink(open.find((c) => c.sync === "auto") ?? open[0]);
-        },
-        () => undefined,
-      ),
-    [client, artifactId],
-  );
+  const [ask] = useState(newestOnly);
+  const loadAccess = useCallback(() => {
+    const newest = ask("access");
+    void client.call("artifact-access", { params: { id: artifactId } }).then(
+      (next) => {
+        if (newest()) setAccess(next);
+      },
+      () => undefined,
+    );
+  }, [client, artifactId, ask]);
+  const loadLink = useCallback(() => {
+    const newest = ask("link");
+    void client.call("artifact-copies", { params: { id: artifactId } }).then(
+      ({ copies }) => {
+        if (!newest()) return;
+        const open = copies.filter((c) => c.audience === "public" && c.state !== "removed" && OPEN.has(pageState(c)));
+        setLink(open.find((c) => c.sync === "auto") ?? open[0]);
+      },
+      () => undefined,
+    );
+  }, [client, artifactId, ask]);
   useEffect(() => {
     loadAccess();
     loadLink();
@@ -49,38 +55,40 @@ function useWho({ client, sync }: Place, artifactId: string) {
       if (mine || e.kind.startsWith("copy.")) loadLink();
     });
   }, [sync, artifactId, loadAccess, loadLink]);
-  const [people, setPeople] = useState(1);
-  useEffect(() => watchCount({ client, id: artifactId, onChange: sync.onChange }, setPeople), [client, sync, artifactId]);
-  return { access, link, people, loadLink };
+  return { access, link, loadLink };
 }
 
-/** `artifactId` is missing for a note without a version, `place` for one on this phone only: both are only the person's. */
-interface Actions {
-  onOpen: () => void;
+interface Readers {
   onAgents: (line: string | undefined) => void;
+  people?: number;
+  failed?: boolean;
+  onOpen: () => void;
 }
-export function NoteWho(props: Actions & { place?: Place; artifactId?: string }) {
+
+/** A source can fail before an existing note opens. Only a new or local note is private by construction. */
+export function NoteWho(props: Readers & { place?: Place; artifactId?: string; opening: boolean }) {
   const { colors } = useTheme();
   if (props.place && props.artifactId) return <Kept {...props} place={props.place} artifactId={props.artifactId} />;
   return (
     <Text testID="note-who" style={[styles.text, { color: colors.muted }]}>
-      {noteWords.onlyYou}
+      {props.opening ? unknownReaders(props.failed) : noteWords.onlyYou}
     </Text>
   );
 }
 
-function Kept({ place, artifactId, onOpen, onAgents }: Actions & { place: Place; artifactId: string }) {
-  const { access, link, people, loadLink } = useWho(place, artifactId);
+const unknownReaders = (failed?: boolean) => (failed ? S.member.checkFailed : "…");
+
+function Kept({ people, failed, onAgents, place, artifactId, onOpen }: Readers & { place: Place; artifactId: string }) {
+  const { access, link, loadLink } = useWho(place, artifactId);
   useEffect(() => onAgents(access && accessLine(access)), [access, onAgents]);
   const update = useAct(loadLink);
   const wait = link?.sync === "auto" ? copyWaitLine(link) : undefined;
+  const accessText = access || link ? accessLine(access, { publicLink: !!link }) : undefined;
+  let label = accessText ? S.member.withPeople(accessText, people) : "…";
+  if (accessText === noteWords.onlyYou && people === undefined) label = unknownReaders(failed);
   return (
     <View style={styles.kept}>
-      <LinkButton
-        label={access || link ? S.member.withPeople(accessLine(access, { publicLink: !!link }), people) : "…"}
-        onPress={onOpen}
-        testID="note-who"
-      />
+      <LinkButton label={label} onPress={onOpen} testID="note-who" />
       {wait && link ? (
         <View style={styles.wait}>
           <Note testID="note-link">{wait.text}</Note>

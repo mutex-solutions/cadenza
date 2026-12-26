@@ -33,7 +33,11 @@ import { useInView } from "./useInView";
 const DONE_MS = 4000;
 
 /** Whether the bar shows, and what it says beside the queue. It goes once there is nothing left to do on this version. */
-function useBar(bar: ReturnType<typeof barOf>, asked: readonly Asked[], postId: string | undefined): { show: boolean; text: string } {
+function useBar(
+  bar: ReturnType<typeof barOf>,
+  asked: readonly Asked[],
+  postId: string | undefined,
+): { show: boolean; text: string; overall?: string } {
   const steps = bar.show && bar.steps;
   const shownOn = useRef<string | undefined>(undefined);
   const [done, setDone] = useState(false);
@@ -49,6 +53,8 @@ function useBar(bar: ReturnType<typeof barOf>, asked: readonly Asked[], postId: 
       setDone(false);
     };
   }, [steps, bar.show, answered, postId]);
+  if (bar.counts && !bar.show) return { show: false, text: "" };
+  if (steps && bar.counts) return { show: true, text: bar.position, overall: bar.left };
   if (bar.show) return { show: true, text: steps ? [bar.position, bar.left].filter(Boolean).join(" · ") : "" };
   return { show: done, text: bar.left };
 }
@@ -121,10 +127,10 @@ function whyFailed(error: string | undefined) {
   return { failed: offline ? "" : error, offline: offline ? error : "" };
 }
 
-/** Everything the artifact screen shows and does about the questions of the version on screen. */
-export function useQuestions(o: {
+interface QuestionOptions {
   view?: ThreadView;
   postId?: string;
+  page?: string;
   agent: string;
   /** Who can edit the artifact. */
   editors: ReturnType<typeof useEditors>;
@@ -137,7 +143,10 @@ export function useQuestions(o: {
   seek: (id: string) => void;
   /** Where the screen is, to name the question on it. */
   screen: Parameters<typeof useInView>[2];
-}) {
+}
+
+/** Everything the artifact screen shows and does about the questions of the version on screen. */
+export function useQuestions(o: QuestionOptions) {
   const { view, postId, agent, editors } = o;
   const [was] = useState(o.place.question);
   const { setCurrent, ...at } = useAsked(view, postId, o.place);
@@ -152,7 +161,7 @@ export function useQuestions(o: {
   };
   const { goesOf, commentGoes, agentOf } = goesIn(view, postId, agent, editors.access, store);
   const answering = useAnswering({ ...at, setCurrent: pick }, { ...o, goesOf, commentGoes, agentOf, reload: editors.reload });
-  const bar = barOf(asked, named, comments.length);
+  const bar = barOf(asked, named, comments.length, o.page);
   const barShown = useBar(bar, asked, postId);
 
   const many = asked.filter((a) => a.state !== "withdrawn");
@@ -182,6 +191,7 @@ export function useQuestions(o: {
     ...at,
     ...answering,
     bar: barShown,
+    counts: bar.counts,
     agentOf,
     goesOf,
     commentGoes,

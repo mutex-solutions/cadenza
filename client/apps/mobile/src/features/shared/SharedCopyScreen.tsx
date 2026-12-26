@@ -5,7 +5,7 @@ import { ApiError, type Client } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
-import type { HostPost } from "../../lib/bridge";
+import { hostPosts } from "../../lib/bridge";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";
@@ -96,10 +96,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
 
   const id = copy?.item.id;
   const heading = useTitleFocus(id ?? "");
-  const posts = useMemo<HostPost[]>(() => {
-    const p = copy?.content.post;
-    return p ? [{ id: p.id, title: p.title, summary_html: p.summary_html, attachments: p.attachments }] : [];
-  }, [copy]);
+  const posts = useMemo(() => hostPosts(copy?.content.post), [copy]);
   const pages = usePostPages(full, { id: posts[0]?.id, pages: postPages(copy?.content.post) });
   const { goTo } = pages;
   const { place } = props;

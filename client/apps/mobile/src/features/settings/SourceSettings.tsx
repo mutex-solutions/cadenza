@@ -1,8 +1,10 @@
+import { AccountUsage } from "../../ui/AccountUsage";
 import { pictureWords } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useApp } from "../../context";
 import { AccessSection } from "./AccessSection";
 import { AccountEmailSection } from "./AccountEmailSection";
+import { HomePassword } from "./HomePassword";
 import { DataSection } from "./DataSection";
 import { ClientsSection } from "./ClientsSection";
 import { SignInSection } from "./SignInSection";
@@ -19,13 +21,17 @@ import { useServerInfo } from "./useServerInfo";
 /** One signed-in source's sections, only those its user, server and mode can use (all until the server answers). */
 export function SourceSettings(props: { name: string; many: boolean; hasClient: boolean }) {
   const info = useServerInfo();
-  const { serverUrl } = useApp();
+  const app = useApp();
+  const { client, serverUrl } = app;
   const show = info?.visible;
   const named = (label: string) => (props.many ? `${label} · ${props.name}` : label);
   return (
     <SettingsErrors>
       {props.hasClient ? <AccountEmailSection canChange={info?.caps.mode === "public"} /> : null}
       {show?.signIn !== false && info?.caps.mode !== "local" ? <SignInSection title={named("Sign-in")} /> : null}
+      {client && props.hasClient ? (
+        <AccountUsage connection={app} title={named("Usage")} publicMode={info?.caps.mode === "public"} admin={!!show?.serverAdmin} />
+      ) : null}
       <ClientsSection
         title={named("Clients")}
         source={props.name}
@@ -48,6 +54,7 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
       <MutedRequestsSection title={named(S.settings.mutedRequests)} />
       <PicturesSection title={named(pictureWords.title)} />
       <DataSection title={named("Data")} webUrl={serverUrl} role={info?.role} />
+      {info?.caps.mode === "local" && info.role === "owner" ? <HomePassword title={named("Security")} /> : null}
       <ServerSection title={named("Server")} info={info} />
     </SettingsErrors>
   );

@@ -65,12 +65,16 @@ func (b *sqlBuilder) place(head, recipient string) string {
 		recipient + ".created_at, " + b.byteOrder(head+".copy_id") + ")"
 }
 
+// SharedRevisionSQL changes in the transaction that changes a copy list.
+// Read it in the same statement as the rows that may be reused.
+const SharedRevisionSQL = "SELECT COALESCE(MAX(revision), 0) FROM shared_revision"
+
 // SharedInboxSQL is one page of the requests and accepted copies person
 // sees, last received first.
 func SharedInboxSQL(d Dialect, person, from string, after *sharing.SharedCursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at, c.ends_at, c.off_at,
-  r.state, r.prev_state, r.opened_at, r.delivered, r.created_at, r.updated_at
+	sql := `SELECT h.copy_id, h.owner_id, h.slug, c.audience, h.title, h.kind, h.posts, h.updated_at, c.ends_at, c.off_at,
+  r.state, r.created_at, (` + SharedRevisionSQL + `)
 FROM ` + received + ` JOIN copies c ON c.id = r.copy_id
 WHERE ` + b.shown(person, from)
 	return b.finish(sql + b.lastReceived(after, limit)), b.args
@@ -79,9 +83,9 @@ WHERE ` + b.shown(person, from)
 // SharedPagesSQL is SharedInboxSQL for the public pages person was told about.
 func SharedPagesSQL(d Dialect, person, from string, after *sharing.SharedCursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at, c.ends_at, c.off_at,
-  r.state, r.prev_state, 0, 0, r.created_at, r.updated_at
-FROM shared_pages r JOIN copies c ON c.id = r.copy_id
+	sql := `SELECT h.copy_id, h.owner_id, h.slug, c.audience, h.title, h.kind, h.posts, h.updated_at, c.ends_at, c.off_at,
+  r.state, r.created_at, 0
+FROM shared_pages r JOIN copy_heads h ON h.copy_id = r.copy_id JOIN copies c ON c.id = r.copy_id
 WHERE r.person_id = ` + b.arg(person) + " AND r.state IN ('" + sharingdomain.ShareRequest + "', '" + sharingdomain.ShareAccepted + "') AND c.removed_at IS NULL"
 	if from != "" {
 		sql += " AND r.from_id = " + b.arg(from)

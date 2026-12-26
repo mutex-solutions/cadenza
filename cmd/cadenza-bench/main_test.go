@@ -20,6 +20,12 @@ func cli(t *testing.T, env map[string]string, args ...string) (int, string, stri
 	return code, out.String(), errOut.String()
 }
 
+func TestMCPLoadRejectsNoWorkers(t *testing.T) {
+	if code, _, msg := cli(t, nil, "mcp", "-agents", "0"); code != exitUsage || !strings.Contains(msg, "-agents must be positive") {
+		t.Fatalf("mcp: %d %s", code, msg)
+	}
+}
+
 func TestUsage(t *testing.T) {
 	if code, _, _ := cli(t, nil); code != exitUsage {
 		t.Fatalf("no command: %d", code)

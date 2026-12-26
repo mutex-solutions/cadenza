@@ -39,7 +39,7 @@ Agents run these; the agent guide covers each one.
 ### post
 
 ```sh
-cadenza post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID]
+cadenza post [files…] --title T [--template NAME] [--data JSON|@file] [--artifact ID] [--lang BCP47]
 ```
 
 Post a filled template or files: a new artifact, or a new version with --artifact.
@@ -62,6 +62,7 @@ cadenza post --title "Checkout redesign" --template ui-change --data '{"summary"
 | `--ask` | yes |
 | `--new` | no |
 | `--review` | no |
+| `--lang` | yes |
 
 `--thread` still works for now; use `--artifact`.
 
@@ -210,6 +211,26 @@ cadenza done --summary "Checkout redesign shipped"
 | `--summary` | yes |
 
 `--thread` still works for now; use `--artifact`.
+
+### people
+
+```sh
+cadenza people ID
+```
+
+Handles and roles on this artifact.
+
+### trace
+
+```sh
+cadenza trace ID
+```
+
+Who did what. Pass next as --before.
+
+| Flag | Takes a value |
+|---|---|
+| `--before` | yes |
 
 ### comment
 

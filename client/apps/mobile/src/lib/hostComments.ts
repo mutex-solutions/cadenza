@@ -6,8 +6,6 @@ export interface HostComments {
   postId: string;
   /** False for someone who can only read: only parts with comments show a button. */
   write: boolean;
-  /** The first button says "Comment". */
-  hint: boolean;
   /** How many comments each heading of the text has, by its label; the parts count their pins. */
   counts: Readonly<Record<string, number>>;
 }
@@ -24,7 +22,6 @@ export const COMMENTS_SCRIPT = `
     if (!c) return undefined;
     return {
       readOnly: function () { return !c.write; },
-      hint: function () { return !!c.hint; },
       open: function (place) {
         var m = { type: "comment", postId: postId, label: place.label };
         if (place.spot) m.spot = place.spot;
@@ -39,8 +36,6 @@ export const COMMENTS_SCRIPT = `
     if (!host || !text || !V.commentHeadings) return host;
     var made = V.commentHeadings(text, host, !post.attachments.length);
     headings[post.id] = made;
-    // Only the first button of the post says what it is.
-    if (made.labels.length) delete host.hint;
     host.taken = made.labels;
     return host;
   }

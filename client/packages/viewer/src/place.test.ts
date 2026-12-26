@@ -47,6 +47,20 @@ describe("the place after a part", () => {
     expect(viewer.placeAfter(0, "goal")).toBe(place);
   });
 
+  it("puts questions before each HTML file but after other files, once", () => {
+    const files = ["text/html", "text/html", "text/plain"].map((type, index) => ({
+      index,
+      file: { type, name: `file${index}`, sha256: "x", size: 1 },
+    }));
+    const viewer = renderPost(document.createElement("div"), files, { resolveFile: async () => "" });
+    for (const index of [0, 1]) {
+      const place = viewer.placeAfter(index)!;
+      expect(place.nextElementSibling?.className).toBe("cz-webpage");
+      expect(viewer.placeAfter(index)).toBe(place);
+    }
+    expect(viewer.placeAfter(2)?.nextElementSibling).toBeNull();
+  });
+
   it("is null for a part the post doesn't have", () => {
     const { viewer } = draw();
     expect(viewer.placeAfter(1)).toBeNull();

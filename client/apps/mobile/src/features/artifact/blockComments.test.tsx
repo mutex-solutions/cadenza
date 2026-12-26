@@ -143,25 +143,25 @@ describe("the comment button of a part", () => {
   });
 });
 
-describe("the hint", () => {
-  it("shows once, until a button is tapped", async () => {
+describe("icon-only comments", () => {
+  it("never sends or remembers a first-use word", async () => {
     await openArtifact(work());
     await pageSays({ type: "ready" });
-    expect(buttons()).toMatchObject({ hint: true });
-    expect(mockKept["cadenza.comment-hint"]).toBe("seen");
+    expect(buttons()).not.toHaveProperty("hint");
+    expect(mockKept["cadenza.comment-hint"]).toBeUndefined();
     await tapped("Summary", { attachment: 0, block: "sum" });
-    expect(buttons()).toMatchObject({ hint: false });
+    expect(buttons()).not.toHaveProperty("hint");
     expect(calls("render")).toHaveLength(1);
   });
 
-  it("does not show on the next visit, and waits for an artifact that can be commented on", async () => {
+  it("ignores the old preference", async () => {
     mockKept["cadenza.comment-hint"] = "seen";
     await openArtifact(work());
     await pageSays({ type: "ready" });
-    expect(buttons()).toMatchObject({ hint: false });
+    expect(buttons()).not.toHaveProperty("hint");
   });
 
-  it("is not used up by your own work", async () => {
+  it("does not record visits to your own work", async () => {
     await openArtifact(work([], { thread: aThread({ kind: "canvas" }) }));
     await pageSays({ type: "ready" });
     expect(mockKept["cadenza.comment-hint"]).toBeUndefined();

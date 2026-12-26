@@ -27,7 +27,7 @@ guideCase("sh-copy", "Public copy", ["artifact", "canvas", "sharing"], async ({ 
   await app.share.getByRole("button", { name: /^Page on Mutex share/ }).click();
   await app.share.getByRole("button", { name: /^Unpublish/ }).click();
   const ask = app.dialog("Unpublish this page?");
-  await expect(ask).toContainText("The address stops working for good. People who already opened it may have kept what they saw.");
+  await expect(ask).toContainText("The link stops working for good. People who opened it may have saved it. Your artifact isn't changed.");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await app.share.getByRole("button", { name: /^Unpublish/ }).click();
   await ask.getByRole("button", { name: "Unpublish" }).click();

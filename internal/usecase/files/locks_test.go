@@ -62,7 +62,7 @@ func TestLockFilesMoreThanStripes(t *testing.T) {
 }
 
 // Concurrent LockFiles calls on overlapping hashes in different input
-// orders all finish: stripes are always locked in the same order.
+// orders all finish without retaining a stripe.
 func TestLockFilesConcurrentCallsDoNotDeadlock(t *testing.T) {
 	d := NewDropper(nil, nil)
 	shas := validShas(shaStripeCount + 10)
@@ -94,8 +94,8 @@ func TestLockFilesConcurrentCallsDoNotDeadlock(t *testing.T) {
 	}
 }
 
-// LockFiles holds the lock on a colliding stripe until its unlock runs.
-func TestLockFilesHoldsCollidingStripe(t *testing.T) {
+// Confirming several files holds each colliding stripe until the commit.
+func TestLockAllHoldsCollidingStripe(t *testing.T) {
 	var l shaLocks
 	first, second := "", ""
 	for _, sha := range validShas(1000) {
@@ -109,20 +109,15 @@ func TestLockFilesHoldsCollidingStripe(t *testing.T) {
 		}
 	}
 	d := NewDropper(nil, nil)
-	unlock := lockFilesTimes(t, d, []string{first, second})
-	locked := make(chan func(), 1)
-	go func() { locked <- d.Lock(second) }()
-	select {
-	case other := <-locked:
-		other()
+	unlock := d.locks.lockAll([]string{first, second})
+	stripe := &d.locks.stripes[d.locks.stripe(second)]
+	if stripe.TryLock() {
+		stripe.Unlock()
 		t.Fatal("the colliding stripe was not held")
-	case <-time.After(20 * time.Millisecond):
 	}
 	unlock()
-	select {
-	case other := <-locked:
-		other()
-	case <-time.After(2 * time.Second):
+	if !stripe.TryLock() {
 		t.Fatal("the colliding stripe was not released")
 	}
+	stripe.Unlock()
 }

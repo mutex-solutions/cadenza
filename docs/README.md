@@ -12,5 +12,7 @@ What stays here:
   pages against the code. [cadenza.md](cadenza.md) is the agent guide as the CLI prints its path.
 - [update-check.md](update-check.md): the server's daily update check: what it sends, how to turn it off and what the
   project keeps.
+- [mentions.md](mentions.md): how an @name in text becomes a mention, and that copies and public pages show names as
+  plain text.
 - [maintainers/](maintainers/): release, store and benchmark setup for contributors.
 - [release-notes/](release-notes/): the notes for each release.

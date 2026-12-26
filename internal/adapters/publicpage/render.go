@@ -13,7 +13,7 @@ func (p *Pages) fail(w http.ResponseWriter, err error) {
 		p.render(w, http.StatusNotFound, view{Title: "Nothing here", Message: "This link doesn't work. It may have been removed."})
 		return
 	}
-	p.d.Log.Error("public page", "error", err)
+	p.logger(w).Error("public page", "error", err)
 	p.render(w, http.StatusInternalServerError, view{Title: "Something went wrong", Message: "Try again in a minute."})
 }
 
@@ -27,6 +27,6 @@ func (p *Pages) render(w http.ResponseWriter, status int, v view) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if _, err := io.WriteString(w, pageHTML(v)); err != nil {
-		p.d.Log.Debug("writing a public page", "error", err)
+		p.logger(w).Debug("writing a public page", "error", err)
 	}
 }

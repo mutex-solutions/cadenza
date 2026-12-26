@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -152,6 +153,8 @@ func continuable(g *gate, a Actor, t *Thread, id string) error {
 // taken editing away since the policy was read: removing it takes the same
 // lock, so a post is in before the removal or refused.
 func stillEditable(ctx context.Context, r Repo, a Actor, h hand, t *Thread) error {
+	ctx, endSpan := tracework.Start(ctx, "permission.edit")
+	defer endSpan()
 	if h != handEdit {
 		return nil
 	}
@@ -321,16 +324,18 @@ func entry(r ThreadRow, d permissiondomain.Decision) ArtifactEntry {
 // is "not found"; listed but not readable answers "ask". before is an earlier
 // answer's DecisionsBefore, "" for the latest decisions.
 func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) (ArtifactContent, error) {
-	p, err := s.policy(ctx, a, id)
-	if err != nil {
-		return ArtifactContent{}, err
-	}
 	row, err := s.store.GetThreadRow(ctx, a.Owner, id)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return ArtifactContent{}, err
 	}
 	if row == nil && a.Originals {
 		return s.readOriginal(ctx, a, id)
+	}
+	// A shared original checks its own session policy under the artifact
+	// lock. Only a thread in this workspace uses this policy.
+	p, err := s.policy(ctx, a, id)
+	if err != nil {
+		return ArtifactContent{}, err
 	}
 	var t *Thread
 	if row != nil {
@@ -346,19 +351,13 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) 
 }
 
 func (s *Service) readOwn(ctx context.Context, a Actor, row *ThreadRow, p *permissiondomain.Policy, before string) (ArtifactContent, error) {
-	t, id := &row.Thread, row.ID
-	var err error
+	t := &row.Thread
 	if t.OwnerMade() {
-		// What an agent reads of a canvas that saves itself is a version.
-		if err := s.KeepNote(ctx, a.Owner, id); err != nil {
+		if err := s.KeepNote(ctx, t.Owner, t.ID); err != nil {
 			return ArtifactContent{}, err
 		}
-		if row, err = s.store.GetThreadRow(ctx, a.Owner, id); err != nil {
-			return ArtifactContent{}, err
-		}
-		t = &row.Thread
 	}
-	posts, err := s.store.ListPosts(ctx, a.Owner, id)
+	posts, err := s.postsForRead(ctx, t)
 	if err != nil {
 		return ArtifactContent{}, err
 	}

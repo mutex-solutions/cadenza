@@ -31,7 +31,7 @@ func TestWaitPostPicksUpOnlyWhatItReturns(t *testing.T) {
 	}
 	b := &backend{d: Deps{Access: e.Access, Library: e.Library}, key: key, p: &accessdomain.Principal{Owner: owner, SessionID: a.SessionID, MachineID: a.MachineID}}
 	naps := 0
-	if out, err := b.waitPost(ctx, ctx, post.PostID, time.Now().Add(time.Hour), noPictures, func(string) bool { naps++; return false }); out != nil || !kernel.Is(err, kernel.KindUnavailable) || naps != 1 {
+	if out, err := b.waitPost(ctx, ctx, post.PostID, time.Now().Add(time.Hour), noPictures, func(string) (int64, bool) { naps++; return 0, false }); out != nil || !kernel.Is(err, kernel.KindUnavailable) || naps != 1 {
 		t.Fatalf("%d naps, %+v, %v", naps, out, err)
 	}
 	if err := e.Library.TakeBack(ctx, owner, rep.ReplyID); err != nil {

@@ -1,7 +1,7 @@
 // The line under a note's title that always says who can read it, the dialog behind it, and what is said once about
 // agents reading along.
 import { useCallback, useEffect, useState } from "react";
-import { accessLine, copyWaitLine, noteWords, pageState, watchCount } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, newestOnly, noteWords, pageState, watchCount } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, useAction } from "@cadenza/ui-web";
@@ -87,12 +87,16 @@ function Kept({ artifactId, version, title }: Props & { artifactId: string }) {
   const [showPeople, setShowPeople] = useState(false);
   const [people, setPeople] = useState(1);
   useEffect(() => watchCount({ client, id: artifactId, onChange }, setPeople), [client, artifactId, onChange]);
+  const [ask] = useState(newestOnly);
   const load = useCallback(() => {
+    const newest = ask();
     client.call("artifact-copies", { params: { id: artifactId } }).then(
-      (out) => setCopies(out.copies.filter((c) => c.audience === "public" && c.state !== "removed" && OPEN.has(pageState(c)))),
+      (out) => {
+        if (newest()) setCopies(out.copies.filter((c) => c.audience === "public" && c.state !== "removed" && OPEN.has(pageState(c))));
+      },
       () => undefined,
     );
-  }, [client, artifactId]);
+  }, [client, artifactId, ask]);
   // A copy's wait moves with every save.
   useEffect(() => {
     load();

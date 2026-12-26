@@ -86,7 +86,12 @@ export function endsRecent(v: LibraryView, now: number): boolean {
 }
 
 function withoutFound(items: LibraryItem[]): LibraryItem[] {
-  return items.some((it) => it.found) ? items.map(({ found: _, ...it }) => it) : items;
+  if (!items.some((it) => it.found)) return items;
+  return items.map((it) => {
+    if (!it.found) return it;
+    const { found: _, ...row } = it;
+    return row;
+  });
 }
 
 /** The rows without where a search found its words: what they say until the answer to another search is here. */

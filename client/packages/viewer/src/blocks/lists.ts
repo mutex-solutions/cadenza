@@ -18,7 +18,7 @@ export function checklist(ctx: Ctx, value: unknown): HTMLElement {
         "li",
         { attrs: { "data-done": String(done) } },
         h(d, "span", { class: "cz-check", text: done ? "✓" : "", attrs: { "aria-hidden": "true" } }),
-        h(d, "span", { class: "cz-visually-hidden", text: done ? "Done: " : "To do: " }),
+        h(d, "span", { class: "cz-visually-hidden", attrs: { lang: "en" }, text: done ? "Done: " : "To do: " }),
         markdown(ctx, o.text),
       );
     }),

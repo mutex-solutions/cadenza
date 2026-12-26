@@ -169,3 +169,31 @@ func TestRequestBaseFollowsTheClientsAddressInLocalMode(t *testing.T) {
 		})
 	}
 }
+
+func TestHomePasswordConfig(t *testing.T) {
+	for _, tt := range []struct {
+		value, server, web string
+		ok                 bool
+	}{
+		{"", "http://localhost", "", true},
+		{"on", "http://box.local", "", true},
+		{"on", "http://[fd00::1]", "", true},
+		{"off", "https://example.org", "", true},
+		{"on", "https://example.org", "", false},
+		{"on", "http://localhost", "https://web.example.org", false},
+		{"on", "http://box.test", "", false},
+		{"yes", "http://localhost", "", false},
+	} {
+		env := map[string]string{"CADENZA_HOME_PASSWORD": tt.value, "CADENZA_PUBLIC_URL": tt.server, "CADENZA_WEB_URL": tt.web}
+		c, err := LoadConfig(func(k string) string { return env[k] })
+		if (err == nil) != tt.ok {
+			t.Errorf("%+v: %v", tt, err)
+		}
+		if err == nil {
+			override := usecaseSettings(c).HomePassword
+			if (override != nil) != (tt.value != "") || override != nil && *override != (tt.value == "on") {
+				t.Errorf("wrong override for %+v", tt)
+			}
+		}
+	}
+}

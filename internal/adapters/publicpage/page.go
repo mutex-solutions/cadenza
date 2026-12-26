@@ -42,7 +42,7 @@ func pageHTML(v view) string {
 			b.WriteString(` <a href="` + escLink(v.Leave) + `" rel="nofollow">Remove from my library</a>`)
 		}
 		if v.Remove != "" {
-			b.WriteString(` <a href="` + escLink(v.Remove) + `" rel="nofollow">Remove this page</a>`)
+			b.WriteString(` <a href="` + escLink(v.Remove) + `" rel="nofollow">Unpublish</a>`)
 		}
 		b.WriteString("\n</footer>")
 	}
@@ -57,8 +57,15 @@ func writeCopy(b *strings.Builder, v view) {
 	if v.By != "" {
 		b.WriteString("\n<p class=\"by\">" + escText(v.By) + "</p>")
 	}
-	b.WriteString("\n<h1>" + escText(v.Copy.Content.Title) +
+	lang := ""
+	if tag := v.Copy.Content.Post.Lang; tag != "" {
+		lang = ` lang="` + escText(tag) + `"`
+	}
+	b.WriteString("\n<h1" + lang + ">" + escText(v.Copy.Content.Title) +
 		"</h1>\n<p class=\"meta\">Version " + strconv.Itoa(v.Copy.Content.Version) + " · " + escText(v.Note) + "</p>\n</header>")
+	if lang != "" {
+		b.WriteString("<div" + lang + ">")
+	}
 	if v.Summary != "" {
 		b.WriteString(`<section class="summary">` + string(v.Summary) + "</section>")
 	}
@@ -89,6 +96,9 @@ func writeCopy(b *strings.Builder, v view) {
 		b.WriteString("\n</section>")
 	}
 	b.WriteString("\n</div>")
+	if lang != "" {
+		b.WriteString("</div>")
+	}
 }
 
 // writeMessage writes a page that is not a copy: a title, a sentence, and

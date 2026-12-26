@@ -27,6 +27,18 @@ function baseRoutes(threadRoute: (call: number) => unknown) {
 }
 
 describe("SyncEngine response generations", () => {
+  it("a read that started before a session change cannot satisfy it", async () => {
+    const f = baseRoutes((n) => ({ body: threadView("t1", n) }));
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: (u) => new FakeES(u) });
+    await sync.start();
+    const earlier = sync.refreshThread("t1");
+    sync.scheduleThread("t1");
+    await earlier;
+    await flush();
+    expect(sync.getState().threads.t1?.thread.updated_at).toBe(2);
+    sync.stop();
+  });
+
   it("retries a queued thread refresh that became stale while offline", async () => {
     const rejects: ((err: Error) => void)[] = [];
     let threadCalls = 0;

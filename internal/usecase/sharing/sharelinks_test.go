@@ -196,12 +196,12 @@ func TestALinkForOnePersonIsUsedUp(t *testing.T) {
 	if renewed.State != sharingdomain.ShareLinkOpen || renewed.Address == l.Address {
 		t.Fatalf("renewed: %+v", renewed)
 	}
-	f.refused(t, "the old address", f.chi, l.Address, kernel.KindNotFound, "")
+	f.refused(t, "the old link", f.chi, l.Address, kernel.KindNotFound, "")
 	if again, err := f.Sharing.RenewShareLink(ctx, f.ana, l.ID, l.Address); err != nil || again.Address != renewed.Address {
 		t.Errorf("the same renewal again moved the link: %+v %v", again, err)
 	}
 	f.accept(t, f.chi, renewed.Address)
-	f.wantRole(t, "came by the old address", f.bao, librarydomain.RoleView)
+	f.wantRole(t, "joined via the old link", f.bao, librarydomain.RoleView)
 }
 
 // Whatever becomes of a link, only new people are kept out.
@@ -257,7 +257,7 @@ func TestALinkIsItsOwnersAlone(t *testing.T) {
 	}
 }
 
-// Whoever the owner put out stays out: by this link, its new address and any
+// Whoever the owner put out stays out: by the old link, the reset link and any
 // other link. A block closes it whichever side it is on.
 func TestNoLinkBringsBackSomebodyRemovedOrBlocked(t *testing.T) {
 	f := setup(t)
@@ -492,7 +492,7 @@ func (f *fixture) keptUpToDate(t *testing.T) (paused func() bool) {
 }
 
 // A link is reported by its id: neither its token nor who shares what is in
-// the report. Taken down, it lets nobody in, with a new address neither, and
+// the report. Taken down, it lets nobody in, even after a reset, and
 // who is in stays.
 func TestAReportNamesALinkByItsID(t *testing.T) {
 	f := setup(t)
@@ -524,7 +524,7 @@ func TestAReportNamesALinkByItsID(t *testing.T) {
 	f.Sharing.UseTakedowns(func(link string) bool { return strings.HasSuffix(link, path) })
 	f.refused(t, "taken down", f.chi, l.Address, kernel.KindNotFound, "")
 	_, err = f.Sharing.RenewShareLink(ctx, f.ana, l.ID, l.Address)
-	wantKind(t, err, kernel.KindConflict, "a new address")
+	wantKind(t, err, kernel.KindConflict, "reset the link")
 	if got := f.sharing(t, f.ana).Links[0].State; got != sharingdomain.ShareLinkTakenDown {
 		t.Errorf("the owner sees %q", got)
 	}

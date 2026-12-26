@@ -77,7 +77,10 @@ function clean(el: Element): void {
     }
     if (tag === "input") {
       if (child.getAttribute("type") !== "checkbox") child.remove();
-      else child.setAttribute("aria-label", child.hasAttribute("checked") ? "Done" : "To do");
+      else {
+        child.setAttribute("lang", "en");
+        child.setAttribute("aria-label", child.hasAttribute("checked") ? "Done" : "To do");
+      }
     }
     if (tag === "a") {
       child.setAttribute("target", "_blank");

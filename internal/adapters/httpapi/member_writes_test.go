@@ -43,13 +43,32 @@ func TestMemberAgentWriteRefusalNamesTheArtifact(t *testing.T) {
 	}
 }
 
+func (w *together) checkNoAgentMentions(t *testing.T, id string) {
+	t.Helper()
+	jobs, err := w.Store.Sharing().PendingMentions(t.Context())
+	w.must(t, err)
+	for _, job := range jobs {
+		if job.ArtifactID == id && job.Handle == "bao" {
+			t.Errorf("invited agent queued @bao as %s", job.By.Kind)
+		}
+	}
+	w.must(t, w.Sharing.ProcessMentions(t.Context()))
+	var questions spec.MentionQuestions
+	w.mustCall(t, "GET", "/api/v1/artifacts/"+id+"/mentions", w.anaToken, nil, &questions)
+	if len(questions.Items) != 0 {
+		t.Errorf("invited agent raised %d mention questions", len(questions.Items))
+	}
+}
+
 func TestMemberAgentCommentsAsAnAgent(t *testing.T) {
 	w := newTogether(t)
 	x := w.edits(t, w.work(t, true))
 	key := w.invitedAgent(t)
 	w.Person(t, "bao")
 	path := "/api/v1/shared-artifacts/" + x.page + "/comments"
-	w.mustCall(t, "POST", path, key, map[string]string{"text": "@bao go ahead"}, nil)
+	if got := w.answerTo(t, "POST", path, key, `{"text":"@bao go ahead"}`); !strings.Contains(got, `"mentions":[]`) {
+		t.Errorf("plain text: %s", got)
+	}
 	w.checkAgentTrace(t, x.page, "commented")
 	_, v, _ := w.view(t, x.page, w.anaToken, spec.ShowsAuthors)
 	if len(v.Replies) != 2 || v.Replies[1].Author == nil || v.Replies[1].Author.Name != "Claude Code, agent of @mai" || v.Replies[1].Kind != spec.ReplyNote {
@@ -59,6 +78,7 @@ func TestMemberAgentCommentsAsAnAgent(t *testing.T) {
 	if strings.Contains(got, "act on it") || !strings.Contains(got, "Agent of invited person @mai commented: @bao go ahead") || strings.Contains(got, "Claude Code, agent of") {
 		t.Fatal(got)
 	}
+	w.checkNoAgentMentions(t, x.page)
 	if people := w.answer(t, "GET", "/api/v1/artifacts/"+x.page+"/sharing", w.anaToken); strings.Contains(people, "bao") {
 		t.Fatal(people)
 	}
@@ -91,6 +111,7 @@ func TestMemberAgentSavesTextAsAnAgent(t *testing.T) {
 	for range 2 {
 		w.mustCall(t, "POST", path, key, map[string]any{"body": "@bao new", "base_version": 1}, nil)
 	}
+	w.checkNoAgentMentions(t, note)
 	if people := w.answer(t, "GET", "/api/v1/artifacts/"+note+"/sharing", w.anaToken); strings.Contains(people, "bao") {
 		t.Fatal(people)
 	}

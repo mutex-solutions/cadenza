@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { updateCheckToldPref } from "../../app/prefs.ts";
@@ -56,6 +56,42 @@ describe("LibraryMenu → Admin", () => {
     fireEvent.click(more());
     fireEvent.click(more());
     expect(await screen.findByText("Version 0.4.1 is out")).toBeTruthy();
+  });
+
+  it("does not check for updates while the menu is closed", async () => {
+    const f = menu("owner");
+    await screen.findByText("Version 0.4.1 is out");
+    fireEvent.click(more());
+    window.dispatchEvent(new Event("focus"));
+    await Promise.resolve();
+    expect(f.of("GET", "/api/v1/admin/update-check")).toHaveLength(1);
+  });
+
+  it.each(["offline", "pending"])("reopens after the first role read is %s", async (first) => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reads = 0;
+    const { services } = makeServices({
+      "GET /api/v1/me": async () => {
+        if (++reads === 1) {
+          if (first === "offline") throw new TypeError("offline");
+          await held;
+        }
+        return { body: { owner_id: "o", role: "owner" } };
+      },
+      "GET /api/v1/admin/update-check": () => ({ body: { state: "off" } }),
+    });
+    renderWith(<LibraryMenu />, services);
+    fireEvent.click(more());
+    const popup = await screen.findByRole("menu");
+    expect(reads).toBe(1);
+    fireEvent.keyDown(popup, { key: "Escape" });
+    fireEvent.click(more());
+    await act(async () => release());
+    expect(reads).toBe(first === "offline" ? 2 : 1);
+    expect(screen.getByRole("menuitem", { name: /Admin/ })).toBeTruthy();
   });
 
   it("asks and tells members nothing", async () => {

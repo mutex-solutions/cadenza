@@ -80,6 +80,8 @@ func TestATakenDownLinkTellsItsAccountAndShowsOnTheCopy(t *testing.T) {
 	if got := state(); got != sharingdomain.CopyPublic {
 		t.Fatalf("restored: state = %q", got)
 	}
+	_, err = f.Sharing.DescribeTakenDown(ctx, f.ana, down[0].RefID)
+	wantKind(t, err, kernel.KindNotFound, "a restored link no longer needs a takedown notification")
 }
 
 // The link of a page that was taken down resolves as not found, without its

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // Appender stores an event and sets its Seq. A context's transaction Repo
@@ -52,12 +53,16 @@ func (t *Batch) Append(ctx context.Context, to Appender, e eventlogdomain.Event)
 		if err != nil {
 			return e, err
 		}
+		for _, event := range all {
+			tracework.Published(ctx, event.Seq)
+		}
 		t.events = append(t.events, all...)
 		return all[0], nil
 	}
 	if err := to.AppendEvent(ctx, &e); err != nil {
 		return e, err
 	}
+	tracework.Published(ctx, e.Seq)
 	t.events = append(t.events, e)
 	return e, nil
 }

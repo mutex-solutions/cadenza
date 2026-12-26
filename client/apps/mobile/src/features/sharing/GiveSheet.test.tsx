@@ -28,7 +28,7 @@ describe("Share, Send a copy", () => {
     expect(screen.getByRole("tab", { name: "Send a copy" }).props.accessibilityState.selected).toBe(true);
     expect(screen.queryByRole("tab", { name: "Share" })).toBeNull();
     expect(screen.getByRole("header", { name: "Offer for Lan" })).toBeTruthy();
-    expect(screen.getByText("A private copy of version 3, as it is now. It does not change when you write on.")).toBeTruthy();
+    expect(screen.getByText("They get a read-only copy of version 3. Later changes aren't sent automatically.")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
 
@@ -61,10 +61,10 @@ describe("Share, Send a copy", () => {
 });
 
 describe("Share, Publish", () => {
-  it("publishes with one press and copies the address", async () => {
+  it("publishes with one press and copies the link", async () => {
     const s = await open();
     await tab("Publish");
-    expect(screen.getByText("Never ends")).toBeTruthy();
+    expect(screen.getByText("Never expires")).toBeTruthy();
     await press("page-copy");
     await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith("https://cz.work.test/p/new"));
     expect(s.calls("copy-publish")).toHaveLength(1);
@@ -81,7 +81,7 @@ describe("Share, Publish", () => {
     await fireEvent.changeText(screen.getByTestId("page-name"), "Customer");
     expect(screenReaderProblems()).toEqual([]);
     await press("choices-done");
-    expect(screen.getByText("Ends in 7 days")).toBeTruthy();
+    expect(screen.getByText("Expires in 7 days")).toBeTruthy();
     const before = Date.now();
     await press("page-copy");
     await waitFor(() => expect(s.calls("copy-publish")).toHaveLength(1));
@@ -125,7 +125,7 @@ describe("Share, Publish", () => {
     await tab("Publish");
     await press("page-change");
     await waitFor(() => expect(screen.getByRole("tab", { name: "Never" })).toBeSelected());
-    expect(screen.getByText("It stays open until you switch it off.")).toBeTruthy();
+    expect(screen.getByText("Open until you turn it off.")).toBeTruthy();
     expect(screen.queryByText(/After its end/)).toBeNull();
     await press("page-save");
     expect(s.calls("copy-set")).toEqual([]);
@@ -139,7 +139,7 @@ describe("Share, Publish", () => {
     await fireEvent.press(screen.getByRole("tab", { name: "1 day" }));
     await press("page-save");
     await waitFor(() => expect(s.calls("copy-set")).toEqual([{ params: { id: "c1" }, body: { ends_at: expect.any(Number) } }]));
-    expect(await screen.findByText("Ends in 1 day")).toBeTruthy();
+    expect(await screen.findByText("Expires in 1 day")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Publish" })).toBeTruthy();
     expect(s.calls("copy-publish")).toEqual([]);
   });
@@ -187,7 +187,7 @@ describe("Share, the public pages", () => {
     await toPages();
     expect(screen.getAllByTestId(/^page-c\d$/).map((r) => r.props.testID)).toEqual(["page-c1", "page-c2", "page-c3"]);
     expect(screen.getByText("Off")).toBeTruthy();
-    expect(screen.getByText("Ended")).toBeTruthy();
+    expect(screen.getByText("Expired")).toBeTruthy();
     expect(screen.getAllByText("Copy")).toHaveLength(1);
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -200,7 +200,7 @@ describe("Share, the public pages", () => {
     await fireEvent.changeText(await screen.findByTestId("share-to"), "@mai");
     await fireEvent.press(screen.getByTestId("page-tell"));
     await waitFor(() =>
-      expect(screen.getByTestId("share-said")).toHaveTextContent("Sent to @mai. No email went out: this server sends none"),
+      expect(screen.getByTestId("share-said")).toHaveTextContent("Sent to @mai. No email sent: this server doesn't send email"),
     );
     // On one page too, which is a step with a sheet of its own.
     await fireEvent.press(screen.getByTestId("public-pages"));
@@ -212,12 +212,12 @@ describe("Share, the public pages", () => {
 
   it("says which place a copy goes through, and asks only when there are several", async () => {
     await open();
-    expect(await screen.findByText("Sent through Work. New people accept first.")).toBeTruthy();
+    expect(await screen.findByText("Via Work. People new to you have to accept first.")).toBeTruthy();
     expect(screen.queryByTestId("share-via")).toBeNull();
     await screen.unmount();
     await open({ hosts: [HOST, { ...HOST, id: "h2", name: "Club", url: "https://club.test" }] });
     expect(await screen.findByTestId("share-via")).toBeTruthy();
-    expect(screen.queryByText(/^Sent through/)).toBeNull();
+    expect(screen.queryByText(/^Via /)).toBeNull();
   });
 
   it("names the place on Publish only when there are several, and offers no connecting among the choices", async () => {
@@ -225,7 +225,7 @@ describe("Share, the public pages", () => {
     await tab("Publish");
     expect(screen.queryByText(/on Work/)).toBeNull();
     // The private link is not among what makes things public.
-    expect(screen.queryByText("Link for yourself")).toBeNull();
+    expect(screen.queryByText("Link for people with access")).toBeNull();
     await screen.unmount();
     await open();
     await tab("Publish");
@@ -324,7 +324,7 @@ describe("Share, the public pages", () => {
     expect(screen.getByTestId("page-tell")).toBeTruthy();
   });
 
-  it("switches a page off and on again, at the same address", async () => {
+  it("switches a page off and on again, with the same link", async () => {
     const s = await toPages();
     await press("page-c1");
     expect(screen.getByRole("header", { name: "Customer" })).toBeTruthy();
@@ -337,12 +337,12 @@ describe("Share, the public pages", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("asks before a new address, then shows it", async () => {
+  it("asks before resetting a link, then shows the new one", async () => {
     const s = await toPages();
     await press("page-c1");
     await press("page-renew");
     expect(s.calls("copy-renew")).toEqual([]);
-    expect(screen.getByRole("header", { name: "Make a new address?" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Reset this link?" })).toBeTruthy();
     expect(screen.getByText("Customer").props.numberOfLines).toBeUndefined();
     await press("page-yes");
     expect(await screen.findByText("cz.work.test/p/other")).toBeTruthy();
@@ -378,7 +378,7 @@ describe("Share, the public pages", () => {
     await tab("Publish");
     await press("public-pages");
     await press("page-c1");
-    expect(await screen.findByText("This host can't end or switch off a page. Unpublish works.")).toBeTruthy();
+    expect(await screen.findByText("This server can't expire or turn off a page. You can still unpublish.")).toBeTruthy();
     expect(screen.queryByTestId("page-switch")).toBeNull();
     expect(screen.queryByTestId("page-renew")).toBeNull();
     expect(screen.getByTestId("page-unpublish")).toBeTruthy();
@@ -397,7 +397,7 @@ describe("Share, the public pages", () => {
     expect(screen.queryByText("Unpublish")).toBeNull();
     await press("page-unpublish");
     expect(screen.getByRole("header", { name: "Remove from the list?" })).toBeTruthy();
-    expect(screen.getByText(/this doesn't change the page there/)).toBeTruthy();
+    expect(screen.getByText(/this won't unpublish the page/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Remove from this list" })).toBeTruthy();
   });
 
@@ -413,9 +413,9 @@ describe("Share, the public pages", () => {
     await press("page-change");
     await fireEvent.press(screen.getByRole("tab", { name: "7 days" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Old, old.test" }));
-    expect(await screen.findByText("This host can't end or switch off a page. Unpublish works.")).toBeTruthy();
+    expect(await screen.findByText("This server can't expire or turn off a page. You can still unpublish.")).toBeTruthy();
     await press("choices-done");
-    expect(await screen.findByText("Never ends")).toBeTruthy();
+    expect(await screen.findByText("Never expires")).toBeTruthy();
     await press("page-copy");
     await waitFor(() => expect(s.calls("copy-publish")).toHaveLength(1));
     const { body } = s.calls("copy-publish")[0] as { body: { host_id: string; ends_at?: number } };
@@ -436,5 +436,5 @@ it("explains whose words will go public when resuming a paused page", async () =
   await tab("Publish");
   await press("page-change");
   await press("page-sync");
-  expect(screen.queryAllByText(/what they write appears there/i)).toHaveLength(1);
+  expect(screen.queryAllByText(/their edits go there too/i)).toHaveLength(1);
 });

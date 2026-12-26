@@ -1,4 +1,4 @@
-/** One link to the artifact itself: its switch, its address, what holds for it, who came by it, New address and Delete. */
+/** One link to the artifact itself: its switch, its link, what holds for it, who joined via it, Reset link and Delete. */
 import { useEffect, useState } from "react";
 import {
   cameBy,
@@ -14,7 +14,6 @@ import {
   shareLinkState,
   shareLinkStateLine,
   shareLinkTitle,
-  staysLine,
 } from "@cadenza/app-state";
 import type { ArtifactSharing, ShareLink as Link } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -65,7 +64,6 @@ export function OneShareLink(props: {
     return () => void (live = false);
   }, [client, link, keeps]);
   const came = cameBy(link, sharing.people);
-  const stays = staysLine(came);
   const holds = linkHolds(link);
   const line = shareLinkStateLine(link);
   return (
@@ -123,7 +121,7 @@ export function OneShareLink(props: {
           }
         />
       </CellGroup>
-      {came.length ? <SectionLabel inSheet>{words.cameByIt}</SectionLabel> : null}
+      {came.length ? <SectionLabel inSheet>{words.joinedVia}</SectionLabel> : null}
       {came.length ? (
         <CellGroup>
           {came.map((p) => (
@@ -144,8 +142,7 @@ export function OneShareLink(props: {
       <CellGroup>
         {state === "taken_down" ? null : (
           <Cell
-            title={words.newAddress}
-            sub={`${words.newAddressHint} ${stays}`.trim()}
+            title={words.resetLink}
             chevron
             disabled={act.busy}
             onPress={() => onStep({ at: "link-address", id: link.id })}
@@ -154,7 +151,6 @@ export function OneShareLink(props: {
         )}
         <Cell
           title={words.deleteLink}
-          sub={`${words.forGood} ${stays}`.trim()}
           tone="danger"
           chevron
           disabled={act.busy}

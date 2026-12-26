@@ -16,6 +16,7 @@ const entry = (kind: string, extra = {}) => ({ id: "sl_1", at: 0, kind, ...extra
 
 describe("security log wording", () => {
   it.each([
+    [entry("signin", { method: "invite" }), "Signed in with an invite link"],
     [entry("signin", { method: "passkey" }), "Signed in with a passkey"],
     [entry("signin", { method: "email" }), "Signed in with an email code or link"],
     [entry("email_code_sent", { method: "email" }), "Sign-in code emailed"],

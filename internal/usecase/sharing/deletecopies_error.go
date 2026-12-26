@@ -25,7 +25,7 @@ func (s *Service) deleteCopyError(ctx context.Context, failed *sharingdomain.Sen
 	problem.Err = cause
 	var places map[string]string
 	if failed != nil {
-		s.log.Warn("deleting with copies: a copy could not be removed", "copy", failed.ID, "error", copyFailureDiagnostic(cause))
+		s.log.WarnContext(ctx, "deleting with copies: a copy could not be removed", "copy", failed.ID, "error", copyFailureDiagnostic(cause))
 		places = s.deleteCopySources(ctx, failed.Owner)
 		place := nameOfCopySource(failed, places)
 		problem.Msg = copyFailureReason(problem.Msg, place) + " The artifact was not deleted."
@@ -106,7 +106,7 @@ func removedCopiesText(removed []sharingdomain.Sent, places map[string]string) s
 func (s *Service) deleteCopySources(ctx context.Context, owner kernel.OwnerID) map[string]string {
 	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
 	if err != nil && ctx.Err() == nil {
-		s.log.Warn("reading source names for a partial delete", "error", copyFailureDiagnostic(err))
+		s.log.WarnContext(ctx, "reading source names for a partial delete", "error", copyFailureDiagnostic(err))
 	}
 	counts := make(map[string]int, len(hosts))
 	for _, host := range hosts {

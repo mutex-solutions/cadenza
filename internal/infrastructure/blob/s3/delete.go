@@ -9,6 +9,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // Bound HEAD and DELETE so an unresponsive store cannot hold import or cleanup indefinitely.
@@ -31,6 +32,8 @@ func (s *Store) DeleteStaged(ctx context.Context, uploadID string) error {
 }
 
 func (s *Store) delete(ctx context.Context, key string) error {
+	ctx, endSpan := tracework.Start(ctx, "storage.delete")
+	defer endSpan()
 	ctx, cancel := context.WithTimeout(ctx, objectRequestTimeout)
 	defer cancel()
 	_, err := s.api.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})

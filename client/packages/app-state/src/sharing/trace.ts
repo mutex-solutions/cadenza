@@ -30,7 +30,7 @@ const SYNC = "Keep up to date";
 const TAKEN = [YOU, SERVER, SYNC].map((n) => n.toLowerCase());
 const ROLES: Record<string, string> = { edit: "can edit", view: "can view" };
 
-const nameOf = (p: Person) => p.name.trim() || (p.handle ? `@${p.handle}` : "Somebody");
+const nameOf = (p: Person) => p.name.trim() || (p.handle ? `@${p.handle}` : "Someone");
 const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ");
 
 /** The people by their names, with the @handle where a name alone could be somebody else's. */
@@ -42,7 +42,7 @@ function namer(you: string, lines: readonly TraceLine[]): (p?: Person) => string
     ids.set(name, (ids.get(name) ?? new Set()).add(p.id));
   }
   return (p) => {
-    if (!p) return "Somebody";
+    if (!p) return "Someone";
     if (p.id === you) return YOU;
     const name = nameOf(p);
     const unsure = TAKEN.includes(name.toLowerCase()) || (ids.get(name.toLowerCase())?.size ?? 0) > 1;
@@ -59,13 +59,13 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
   // An email address stays out of the trace, also here.
   const to = copy?.to && !/\S@\S/.test(copy.to) ? ` to ${copy.to}` : "";
   const page = `the public page${name}`;
-  const synced = !copy ? "a public page or copy" : copy.audience === "public" ? page : `the copy sent${to || " to somebody"}`;
+  const synced = !copy ? "a public page or copy" : copy.audience === "public" ? page : `the copy${to && ` sent${to}`}`;
   const link = linkName ? `link “${linkName}”` : "a link";
   const closed = l.subject_kind === "link" || l.link_id ? "a link" : l.subject_kind === "copy" ? synced : "this artifact";
   const words: Record<string, string> = {
     opened: "opened it",
     version: l.by_kind === "person" && n !== 1 ? join("changed the text", version) : `added ${version ?? "a version"}`,
-    put_back: join("put an older version back", version),
+    put_back: join("restored an earlier version", version),
     asked: join(`asked ${question}`, version),
     withdrew: `took ${question} back`,
     answered: join(`answered ${question}`, version),
@@ -83,24 +83,26 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
     unpublished: "hid it from agents",
     published: "let agents see it again",
     deleted: "deleted it",
-    restored: "brought it back",
+    restored: "restored it",
     page_made: `published ${version ?? "a version"}${name && ` as${name}`}`,
-    page_changed: `changed the name, end or address of ${page}`,
-    page_removed: `removed ${page}`,
+    page_changed: `changed the settings for ${page}`,
+    page_removed: `unpublished ${page}`,
     page_updated: join(`updated ${page}`, version),
     copy_sent: `sent a copy${version ? ` of ${version}` : ""}${to}`,
-    copy_changed: `changed the link of a copy${name}`,
-    copy_removed: `took back a copy sent${to || " to somebody"}`,
-    copy_reader_removed: `removed somebody from a copy${name}`,
-    copy_updated: join(`updated the copy sent${to || " to somebody"}`, version),
+    copy_changed: `changed the copy settings${name}`,
+    copy_removed: `took back a copy${to && ` sent${to}`}`,
+    copy_reader_removed: `removed someone from a copy${name}`,
+    copy_updated: join(`updated the copy${to && ` sent${to}`}`, version),
     sync_on: `turned on ${SYNC} for ${synced}`,
     sync_off: l.by_kind === "server" ? `stopped on ${synced}` : `turned off ${SYNC} for ${synced}`,
     access_given: "gave agents access",
     access_changed: "changed which agents can read it",
     access_removed: "took access away from agents",
-    person_invited: join(l.about ? `shared with ${about}` : "invited somebody by email", role),
-    person_joined: join(l.link_id ? `accepted ${link}` : "accepted", role),
-    person_removed: l.about ? `removed ${about}` : "took back an invitation by email",
+    mention_shared: join(l.about ? `invited ${about} by mention` : "sent an invitation by mention", role),
+    mention_dropped: "mentioned someone without sharing",
+    person_invited: join(l.about ? `invited ${about}` : "invited someone by email", role),
+    person_joined: join(l.link_id ? `joined via ${link}` : "joined", role),
+    person_removed: l.about ? `removed ${about}` : "revoked an invitation by email",
     role_changed: join(l.about ? `changed what ${about} can do` : "changed an invitation by email", role),
     person_left: "left",
     link_made: `made ${link}`,
@@ -108,9 +110,9 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
     link_deleted: "deleted a link",
     // An admin's doing after a report; without a subject it is the artifact itself.
     taken_down: `took ${closed} down after a report`,
-    takedown_ended: `opened ${closed} again after a takedown`,
+    takedown_ended: `restored ${closed} after a takedown`,
   };
-  return (Object.hasOwn(words, l.action) && words[l.action]) || "did something this version of the app has no words for";
+  return (Object.hasOwn(words, l.action) && words[l.action]) || "did something this app version can't show";
 }
 
 /** Says each line of a trace in words. */
@@ -128,7 +130,7 @@ export function traceWords({ sharing, posts, lines }: Around): (l: TraceLine) =>
     const person = name(l.person);
     if (l.by_kind !== "agent") return { who: person, what };
     const yours = person === YOU;
-    if (!l.agent) return { who: yours ? "Your agent" : `An agent of ${person}`, what };
+    if (!l.agent) return { who: yours ? "Your agent" : `${person}'s agent`, what };
     // Always whose: an agent's name is its own choice.
     return { who: agentLabel(l.agent), of: yours ? "your agent" : `agent of ${person}`, what };
   };

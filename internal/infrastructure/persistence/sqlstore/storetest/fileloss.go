@@ -110,7 +110,7 @@ func testPurgeDuringImport(t *testing.T, s Store) {
 	w := newFileWorld(s)
 	ref := w.lastUseDeleted(t, "twice")
 	sweeper := library.NewService(library.Deps{Files: w.files, Renderer: plainText{}, Clock: w.clock, Publisher: eventlog.NewBus(0),
-		Store: afterSearch{s.Library(), func() { must(t, s.Archive().ImportRows(ctx, owner, tablesOf(sheetExport(ref)))) }}})
+		Store: afterSearch{s.Library(), func() { must(t, s.Archive().ImportRows(ctx, owner, nil, tablesOf(sheetExport(ref)))) }}})
 	res, err := sweeper.Sweep(ctx)
 	must(t, err)
 	if res.Purged != 1 {

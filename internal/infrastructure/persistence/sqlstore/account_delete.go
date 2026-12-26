@@ -21,6 +21,9 @@ var otherParty = []string{
 	"shared_pages.person_id",
 	"shared_pages.from_id",
 	"share_people.person_id",
+	"mentions.person_id",
+	"mention_asks.by_id",
+	"mentions.by_id",
 	"member_marks.person_id",
 	"member_usage.person_id",
 	"share_contacts.person_id",
@@ -32,12 +35,19 @@ var otherParty = []string{
 	"terms_acceptances.subject",
 }
 
+// DeletionDeps ties the account's pending requests, events and handle reservations to the deletion.
+type DeletionDeps struct {
+	Requests library.MemberRequests
+	Batch    *eventlog.Batch
+	Vault    *Vault
+}
+
 // DeleteAccountRows removes everything account owner keeps in the database,
 // in tx, and returns the hashes of the files it held so the caller can drop
 // bytes nobody holds any more. Records others keep about it stay anonymous:
 // a copy sent to it keeps no recipient, and the admin log and abuse reports
 // keep only the id.
-func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion, r library.MemberRequests, batch *eventlog.Batch) ([]string, error) {
+func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion, deps DeletionDeps) ([]string, error) {
 	p := placeholder(d, 1)
 	id := string(del.Owner)
 	// The account's lock before every other: what it is storing in somebody
@@ -56,7 +66,7 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	if err := lockArtifacts(ctx, tx, d, id); err != nil {
 		return nil, err
 	}
-	if err := endMemberRequests(ctx, tx, p, del, r, batch); err != nil {
+	if err := endMemberRequests(ctx, tx, p, del, deps.Requests, deps.Batch); err != nil {
 		return nil, err
 	}
 	// Rows that hang off the account's own rows go first.
@@ -96,7 +106,7 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	if err := markForDeletion(ctx, tx, d, files); err != nil {
 		return nil, err
 	}
-	if err := deleteHandles(ctx, tx, d, del); err != nil {
+	if err := deleteHandles(ctx, tx, d, del, deps.Vault); err != nil {
 		return nil, err
 	}
 	if err := finishDeletion(ctx, tx, d, del); err != nil {

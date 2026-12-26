@@ -70,6 +70,29 @@ func TestStreamCatchUpReadsSeveralPagesUpToFrom(t *testing.T) {
 	c.want(t, last+1)
 }
 
+func TestStartCursorWaitsForRelease(t *testing.T) {
+	m := newMemEnv(t, 1, 1, 1)
+	pending := m.bus.Batch()
+	if _, err := pending.Append(ctx, numbered(2), m.ev(2)); err != nil {
+		t.Fatal(err)
+	}
+	m.commit(t, 3)
+
+	var start spec.EventList
+	m.mustCall(t, "GET", "/api/v1/events?after=0&latest=true", m.tok, nil, &start)
+	if start.Reset || start.Last != 1 || len(start.Events) != 0 {
+		t.Fatalf("want only cursor 1 while 2 is pending, got %+v", start)
+	}
+	m.log.commit(m.ev(2))
+	pending.Commit()
+
+	var next spec.EventList
+	m.mustCall(t, "GET", "/api/v1/events?after="+itoa(start.Last), m.tok, nil, &next)
+	if next.Reset || next.Last != 3 || len(next.Events) != 2 || next.Events[0].Seq != 2 || next.Events[1].Seq != 3 {
+		t.Fatalf("want changes 2 and 3 in order, got %+v", next)
+	}
+}
+
 // A client too far behind gets a reset; the cursor it restarts from must
 // never be past a number that may still commit.
 func TestEventsResetLastIsAtMostReleased(t *testing.T) {
@@ -100,5 +123,28 @@ func TestEventsResetLastIsOwnersLatestWhenLower(t *testing.T) {
 	m.mustCall(t, "GET", "/api/v1/events?after=3", m.tok, nil, &list)
 	if !list.Reset || list.Last != 20 {
 		t.Fatalf("reset %+v, want Last = latest (20)", list)
+	}
+}
+
+func TestEventsLatestStopsBeforeAnOpenWrite(t *testing.T) {
+	m := newMemEnv(t, 1, 1, 10000)
+	for seq := int64(2); seq <= 10000; seq++ {
+		m.log.committed = append(m.log.committed, m.ev(seq))
+	}
+	open := m.bus.Batch()
+	if _, err := open.Append(ctx, numbered(10001), m.ev(10001)); err != nil {
+		t.Fatal(err)
+	}
+	m.commit(t, 10002)
+	var list spec.EventList
+	m.mustCall(t, "GET", "/api/v1/events?after=0&latest=1", m.tok, nil, &list)
+	if list.Last != 10000 || list.Reset || len(list.Events) != 0 {
+		t.Fatalf("cursor %d, reset %v, %d events; want 10000 alone", list.Last, list.Reset, len(list.Events))
+	}
+	m.log.commit(m.ev(10001))
+	open.Commit()
+	m.mustCall(t, "GET", "/api/v1/events?after=10000", m.tok, nil, &list)
+	if len(list.Events) != 2 || list.Events[0].Seq != 10001 || list.Last != 10002 {
+		t.Fatalf("catch-up skipped a write: %+v", list)
 	}
 }

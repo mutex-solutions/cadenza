@@ -44,9 +44,29 @@ type ServerModeInput struct {
 // Usage is what an account stores, against its limits. A limit of 0 means
 // no limit.
 type Usage struct {
+	Limits       *UsageLimits `json:"limits,omitempty"`
+	Artifacts    int64        `json:"artifacts"`
+	Bytes        int64        `json:"bytes"`
+	Machines     int64        `json:"machines"`
+	MaxArtifacts int64        `json:"max_artifacts"`
+	MaxBytes     int64        `json:"max_bytes"`
+}
+
+// UsageLimits are the other limits of this account. Zero means no limit.
+type UsageLimits struct {
+	CommentsPerMinute  int `json:"comments_per_minute,omitempty"`
+	InvitesPerDay      int `json:"invites_per_day"`
+	ShareInvitesPerDay int `json:"share_invites_per_day"`
+	CopiesPerHour      int `json:"copies_per_hour"`
+	RepeatPerHour      int `json:"repeat_per_hour"`
+	VersionsPerMinute  int `json:"versions_per_minute"`
+	Streams            int `json:"streams"`
+}
+
+// SessionUsage tells an agent only totals, never the account's devices or identity.
+type SessionUsage struct {
 	Artifacts    int64 `json:"artifacts"`
 	Bytes        int64 `json:"bytes"`
-	Machines     int64 `json:"machines"`
 	MaxArtifacts int64 `json:"max_artifacts"`
 	MaxBytes     int64 `json:"max_bytes"`
 }
@@ -79,6 +99,7 @@ const (
 // ServerStatus is the server's health and settings as its admins see them
 // (admin-status): never a secret.
 type ServerStatus struct {
+	FairUse    *bool  `json:"fair_use,omitempty"`
 	Version    string `json:"version"`
 	Mode       string `json:"mode"`   // ModeLocal or ModePublic
 	Signup     string `json:"signup"` // SignupInvite or SignupOpen
@@ -151,9 +172,48 @@ type InviteOutput struct {
 	Emailed bool   `json:"emailed"`
 }
 
-// InviteList is the pending invites.
+// InviteLinkInput reserves one place per person against the daily invite limit.
+type InviteLinkInput struct {
+	People int `json:"people,omitempty"`
+	Days   int `json:"days,omitempty"` // 1, 7 or 30
+}
+
+// InviteLinkOutput is the only response that contains the secret.
+type InviteLinkOutput struct {
+	ID   string `json:"id"`
+	Link string `json:"link"`
+}
+
+// InviteLink is the history of one link, including after it ends.
+type InviteLink struct {
+	ID        string   `json:"id"`
+	InvitedBy string   `json:"invited_by"`
+	People    int64    `json:"people"`
+	Used      int64    `json:"used"`
+	ExpiresAt int64    `json:"expires_at"`
+	Ended     bool     `json:"ended"`
+	Joined    []string `json:"joined"`
+}
+
+// InviteList includes pending email invites and member links.
 type InviteList struct {
-	Invites []Invite `json:"invites"`
+	Links   []InviteLink `json:"links"`
+	Invites []Invite     `json:"invites"`
+}
+
+// InviteJoinInput deliberately accepts neither a role nor an address.
+type InviteJoinInput struct {
+	NoPasskey   bool   `json:"no_passkey,omitempty"` // this browser cannot create a passkey
+	Turnstile   string `json:"turnstile,omitempty"`
+	AcceptTerms string `json:"accept_terms,omitempty"`
+	Token       string `json:"token"`
+	Name        string `json:"name"`
+}
+
+// InviteJoinOutput includes one-use codes even when the member can add a passkey.
+type InviteJoinOutput struct {
+	SigninOutput
+	RecoveryCodes []string `json:"recovery_codes,omitempty"`
 }
 
 // InviteTokenInput names an invite by the token in its link.

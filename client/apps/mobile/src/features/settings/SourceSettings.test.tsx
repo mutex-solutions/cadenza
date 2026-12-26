@@ -1,6 +1,7 @@
+import { usageAtWarning } from "@cadenza/app-state/test/library";
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Linking } from "react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { AppState, Linking } from "react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { SourceSettings } from "./SourceSettings";
@@ -53,7 +54,7 @@ const PUBLIC = {
 
 async function show(answers: Record<string, unknown>, many = false) {
   const { client } = fakeClient(answers);
-  const { Wrapper } = shellOf([]);
+  const { Wrapper, shell } = shellOf([]);
   await render(
     <Wrapper>
       <InSource client={client}>
@@ -61,6 +62,7 @@ async function show(answers: Record<string, unknown>, many = false) {
       </InSource>
     </Wrapper>,
   );
+  return shell;
 }
 
 describe("SourceSettings", () => {
@@ -106,6 +108,7 @@ describe("SourceSettings", () => {
     await screen.findByText("0.2.6");
     expect(screen.getByText("Notifications")).toBeTruthy();
     expect(screen.getByText("Approved phones and browsers")).toBeTruthy();
+    expect(screen.queryByText("Password on the home network")).toBeNull();
     expect(screen.queryByText("Signed-in phones and browsers")).toBeNull();
     expect(screen.queryByTestId("server-admin")).toBeNull();
   });
@@ -117,4 +120,152 @@ describe("SourceSettings", () => {
     expect(screen.getByText("Approved phones and browsers")).toBeTruthy();
     expect(screen.queryByTestId("server-admin")).toBeNull();
   });
+});
+
+const localOwner = { version: { mode: "local", server: "0.3.11", legal: {} }, me: { role: "owner" } };
+const home = { owner_password: true, owner_password_only: true, password: false, passkey: true };
+
+it("explains the Docker override on a Local server", async () => {
+  await show({
+    ...localOwner,
+    "signin-settings": { ...home, home_password: true, home_password_locked: true },
+  });
+  expect(await screen.findByText("Set by CADENZA_HOME_PASSWORD on the server.")).toBeTruthy();
+  expect(screen.getByText(/Without HTTPS/)).toBeTruthy();
+  expect(screen.getByRole("switch", { name: /Password on the home network/ }).props.accessibilityState.disabled).toBe(true);
+});
+
+it("warns about network access in the confirmation to turn on", async () => {
+  await show({ ...localOwner, "signin-settings": { ...home, home_password: false } });
+  const toggle = await screen.findByRole("switch", {
+    name: /^Password on the home network, Let other devices at home sign in with your password\.$/,
+  });
+  expect(screen.getAllByText(/^(Data|Security)$/).map((line) => line.props.children)).toEqual(["Data", "Security"]);
+  expect(screen.getByText(/Without HTTPS/)).toBeTruthy();
+  await fireEvent.press(toggle);
+  expect(screen.getByRole("header", { name: "Home sign-in" })).toBeTruthy();
+  expect(screen.getByText(/internet.*tunnel or proxy.*Without HTTPS/)).toHaveStyle({ fontWeight: "700" });
+});
+
+it("asks for the owner's password to close home sign-in", async () => {
+  let saved: unknown;
+  await show({
+    ...localOwner,
+    "signin-settings": () => ({ ...home, home_password: !saved }),
+    "signin-settings-change": (options: unknown) => {
+      saved = options;
+    },
+  });
+  const name = /^Password on the home network/;
+  await fireEvent.press(await screen.findByRole("switch", { name }));
+  expect(saved).toBeUndefined();
+  expect(screen.queryByText(/Without HTTPS/)).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText("Current password"), "test");
+  await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
+  expect(saved).toEqual({ body: { home_password: false, current_password: "test" } });
+  expect(await screen.findByRole("switch", { name, checked: false })).toBeTruthy();
+});
+
+it("explains password sign-in after a passkey and lets the owner turn the saved choice off", async () => {
+  let enabled = true;
+  await show({
+    ...localOwner,
+    "signin-settings": () => ({ ...home, owner_password_only: false, home_password: enabled }),
+    "signin-settings-change": () => {
+      enabled = false;
+    },
+  });
+  const name = /^Password on the home network/;
+  const toggle = await screen.findByRole("switch", { name, checked: true });
+  expect(screen.getByText(/No effect.*passkey.*approve.*code/i)).toBeTruthy();
+  await fireEvent.press(toggle);
+  await fireEvent.changeText(screen.getByLabelText("Current password"), "test");
+  await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
+  expect((await screen.findByRole("switch", { name, checked: false })).props.accessibilityState.disabled).toBe(true);
+});
+
+it("reports a saved network choice, not a working password, if a passkey was added during confirmation", async () => {
+  let saved = false;
+  const shell = await show({
+    ...localOwner,
+    "signin-settings": () => ({ ...home, owner_password_only: !saved, home_password: saved }),
+    "signin-settings-change": () => {
+      saved = true;
+    },
+  });
+  await fireEvent.press(await screen.findByRole("switch", { name: /^Password on the home network/ }));
+  await fireEvent.changeText(screen.getByLabelText("Current password"), "test");
+  await fireEvent.press(screen.getByRole("button", { name: "Turn on" }));
+  expect(shell.toast).toHaveBeenCalledWith("Home network setting saved");
+  expect(screen.getByText(/No effect.*passkey.*approve.*code/i)).toBeTruthy();
+});
+
+it("refreshes the home switch when the phone returns to the foreground", async () => {
+  const listen = jest.mocked(AppState.addEventListener);
+  listen.mockClear();
+  let enabled = false;
+  await show({
+    ...localOwner,
+    "signin-settings": () => ({ ...home, home_password: enabled }),
+  });
+  const name = /^Password on the home network/;
+  await screen.findByRole("switch", { name, checked: false });
+  enabled = true;
+  await act(async () => listen.mock.calls.forEach(([, back]) => back("active")));
+  expect(screen.getByRole("switch", { name, checked: true })).toBeTruthy();
+});
+
+it.each([
+  { mode: "public", role: "member" },
+  { mode: "public", role: "admin" },
+  { mode: "local", role: "owner" },
+])("shows applicable usage for a $mode $role", async ({ mode, role }) => {
+  await show({
+    version: { ...PUBLIC, mode },
+    me: { role },
+    usage: usageAtWarning,
+  });
+  expect(await screen.findByText("8,000 of 10,000")).toBeTruthy();
+  expect(screen.getByText(/No limit/)).toBeTruthy();
+  expect(screen.getByText(/80%/)).toBeTruthy();
+  await fireEvent.press(screen.getByText("Other limits"));
+  expect(screen.getByText(/77 live connections/)).toBeTruthy();
+  if (mode === "public") expect(await screen.findByText(/Share by email/)).toBeTruthy();
+  else expect(screen.queryByText(/Share by email|Send a copy|Send again|others’ artifacts/)).toBeNull();
+  if (role === "admin") expect(await screen.findByText(/Invite people to join/)).toBeTruthy();
+  else expect(screen.queryByText(/Invite people to join/)).toBeNull();
+});
+
+it("refreshes usage when the phone returns to the app", async () => {
+  const listen = jest.mocked(AppState.addEventListener);
+  listen.mockClear();
+  let artifacts = 4;
+  await show({ version: PUBLIC, me: { role: "member" }, usage: () => ({ artifacts, max_artifacts: 5, bytes: 0, max_bytes: 0 }) });
+  expect(await screen.findByText("4 of 5")).toBeTruthy();
+  artifacts = 5;
+  await act(async () =>
+    listen.mock.calls.forEach(([event, tell]) => {
+      if (event === "change") tell("active");
+    }),
+  );
+  expect(screen.getByText("5 of 5")).toBeTruthy();
+});
+
+it("keeps the main readings at cell size", async () => {
+  await show({ version: PUBLIC, me: { role: "admin" }, usage: usageAtWarning });
+  expect(screen.getByText("Stored files")).toHaveStyle({ fontSize: 16, lineHeight: 24 });
+});
+
+it("discloses other limits below the warning", async () => {
+  await show({ version: PUBLIC, me: { role: "admin" }, usage: usageAtWarning });
+  const button = screen.getByRole("button", { name: "Other limits" });
+  expect(screen.getAllByText(/80%|Other limits/)[0]).toHaveTextContent(/80%/);
+  await fireEvent.press(button);
+  expect(button.props.accessibilityState).toMatchObject({ expanded: true });
+  expect(screen.getByText(/77 live connections/)).toHaveStyle({ fontSize: 13 });
+});
+
+it("says when usage is unavailable", async () => {
+  await show({ version: PUBLIC, me: { role: "member" }, usage: undefined });
+  expect(screen.getByText("Usage unavailable")).toBeTruthy();
 });

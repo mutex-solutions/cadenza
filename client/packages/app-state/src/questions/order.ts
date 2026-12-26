@@ -1,17 +1,21 @@
 // The questions of one version in the order you read them, which one a place shows, and what the bar on top says.
 import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import { pagesOf, pageOfPart } from "../artifact/pages.ts";
 import type { Words } from "../artifact/unsent.ts";
 import { commentsWait, wordsKey } from "../artifact/unsent.ts";
 
-/** The part of a version a question comes after: a block of an attachment, or the whole attachment. */
+/** A page question goes before its first block. Older viewers use that block as the fallback. */
 export interface Place {
   attachment: number;
   block?: string;
+  page?: string;
 }
 
 /** One question as you see it. waiting: your answer is in the queue and hasn't been sent. */
 export interface Asked {
   q: QuestionView;
+  /** Page containing the question, including questions at blocks. */
+  page?: string;
   /** Missing: it belongs to the whole version and shows at the top. */
   at?: Place;
   /** Your latest answer to it. */
@@ -29,25 +33,8 @@ export interface AskedSpot {
 const TOP = "top";
 
 function placeKey(at: Place | undefined): string {
-  return at ? `${at.attachment}:${at.block ?? ""}` : TOP;
-}
-
-/** The last part of a page: a question about the whole page comes after it. */
-function lastPart(data: unknown, page: string): string | undefined {
-  const pages = (data as { pages?: unknown } | null | undefined)?.pages;
-  if (!Array.isArray(pages)) return undefined;
-  const parts = (pages as { id?: string; slots?: unknown }[]).find((p) => p?.id === page)?.slots;
-  const last: unknown = Array.isArray(parts) ? parts.at(-1) : undefined;
-  return typeof last === "string" ? last : undefined;
-}
-
-/** Where a question belongs in this version; undefined for the whole version, and for a page that isn't there. */
-function placeOf(q: QuestionView, post: PostView | undefined): Place | undefined {
-  if (!q.at) return undefined;
-  const { attachment, page, block } = q.at;
-  if (block || !page) return { attachment, ...(block ? { block } : {}) };
-  const last = lastPart(post?.attachments?.find((a) => a.index === attachment)?.data, page);
-  return last ? { attachment, block: last } : undefined;
+  if (!at) return TOP;
+  return at.page ? `${at.attachment}/${at.page}` : `${at.attachment}:${at.block ?? ""}`;
 }
 
 function slotNames(data: unknown): string[] {
@@ -55,12 +42,21 @@ function slotNames(data: unknown): string[] {
   return Array.isArray(slots) ? (slots as { name?: string }[]).map((s) => s?.name ?? "") : [];
 }
 
-/** Every place of a version, from top to bottom: after each block, then after its attachment. */
-function placesOf(post: PostView | undefined): string[] {
-  return (post?.attachments ?? []).flatMap((a) => [
-    ...slotNames(a.data).map((block) => placeKey({ attachment: a.index, block })),
-    placeKey({ attachment: a.index }),
-  ]);
+/** Map both page and block anchors to reading order, even when several questions share a block. */
+function placesOf(post: PostView | undefined) {
+  const places = new Map<string, { at: Place; page?: string; rank: number }>();
+  for (const a of post?.attachments ?? []) {
+    const attachment = a.index;
+    const pages = pagesOf(a.data);
+    const add = (at: Place, page?: string) => places.set(placeKey(at), { at, page, rank: places.size });
+    for (const block of slotNames(a.data)) {
+      const page = pageOfPart(pages, block);
+      if (page?.parts[0] === block) add({ attachment, block, page: page.id }, page.id);
+      add({ attachment, block }, page?.id);
+    }
+    add({ attachment });
+  }
+  return places;
 }
 
 function stateOf(q: QuestionView, reply: ReplyView | undefined, read: (key: string) => Words): Asked["state"] | undefined {
@@ -94,7 +90,7 @@ export function askedOn(
   const post = view.posts.find((p) => p.id === shown);
   const places = placesOf(post);
   const replies = new Map(view.replies.flatMap((r) => (r.question ? [[r.question, r] as const] : [])));
-  const rank = (at: Place | undefined) => (at ? places.indexOf(placeKey(at)) : -1);
+  const rank = (at: Place | undefined) => places.get(placeKey(at))?.rank ?? -1;
   return view.questions
     .filter((q) => !q.review && (q.post_id || latest) === shown)
     .sort(inOrder)
@@ -102,9 +98,10 @@ export function askedOn(
       const reply = replies.get(q.id);
       const state = stateOf(q, reply, read);
       if (!state) return [];
-      const at = placeOf(q, post);
-      const here = at && places.includes(placeKey(at)) && drawn(at) ? at : undefined;
-      return [{ q, state, ...(here ? { at: here } : {}), ...(reply ? { reply } : {}) }];
+      const at = q.at;
+      const place = at && places.get(placeKey(at.block ? { attachment: at.attachment, block: at.block } : at));
+      const here = place && drawn(place.at) ? place : undefined;
+      return [{ q, state, ...(here ? { at: here.at, ...(here.page ? { page: here.page } : {}) } : {}), ...(reply ? { reply } : {}) }];
     })
     .sort((a, b) => rank(a.at) - rank(b.at));
 }
@@ -141,13 +138,15 @@ export function stepOpen(asked: readonly Asked[], current: string | undefined, d
 
 /** What the bar on top says. */
 export interface AskedBar {
-  /** Not for a single question at the top, and not once nothing is left. One taken back counts: you may be at it. */
+  /** Pages keep the count even when nothing is left here. A single unplaced question needs no arrows. */
   show: boolean;
   /** With the count, the arrows and the list. Without, only the queue: a single question at the top needs no way to it. */
   steps: boolean;
-  /** "3 of 16": the question you are at. Empty when you are at none. */
+  /** Local progress on pages; otherwise the position of the current question. */
   position: string;
-  /** "13 left", "All answered", or "No questions left" when the agent took them all back. Empty while only the queue is left. */
+  /** Open counts by page for Contents. */
+  counts?: Record<string, number>;
+  /** "13 left", "All answered", or "No questions left" after a skip or withdrawal. Empty while only the queue is left. */
   left: string;
   /** How many still have no answer, not even one that waits. */
   open: number;
@@ -155,17 +154,34 @@ export interface AskedBar {
   waiting: number;
 }
 
-export function barOf(asked: readonly Asked[], current: string | undefined, comments = 0): AskedBar {
+export function barOf(asked: readonly Asked[], current: string | undefined, comments = 0, page?: string): AskedBar {
   const counted = asked.filter((a) => a.state !== "withdrawn");
   const open = counted.filter((a) => a.state === "open").length;
   const waiting = counted.filter((a) => a.state === "waiting").length + comments;
+  const needsArrows = asked.length > 1 || !!asked[0]?.at;
+  if (page) {
+    const counts: Record<string, number> = Object.create(null);
+    for (const a of counted) if (a.page && a.state === "open") counts[a.page] = (counts[a.page] ?? 0) + 1;
+    const total = counted.filter((a) => a.page === page).length;
+    const left = counts[page] ?? 0;
+    const steps = !!total || (open > 0 && needsArrows);
+    return {
+      show: steps || waiting > 0,
+      steps,
+      position: !total ? `None here · ${open} left overall` : `${total} question${total === 1 ? "" : "s"} here · ${left} left`,
+      left: total && open > left ? `${open} left overall` : "",
+      counts,
+      open,
+      waiting,
+    };
+  }
+  const answered = counted.length && counted.every((a) => a.state === "answered");
   const at = counted.findIndex((a) => a.q.id === current);
-  const steps = asked.length > 1 || !!asked[0]?.at;
   return {
-    show: waiting > 0 || (open > 0 && steps),
-    steps,
+    show: waiting > 0 || (open > 0 && needsArrows),
+    steps: needsArrows,
     position: at < 0 ? "" : `${at + 1} of ${counted.length}`,
-    left: open ? `${open} left` : waiting ? "" : counted.length ? "All answered" : "No questions left",
+    left: open ? `${open} left` : waiting ? "" : answered ? "All answered" : "No questions left",
     open,
     waiting,
   };

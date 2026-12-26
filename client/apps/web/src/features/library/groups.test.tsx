@@ -158,6 +158,14 @@ describe("the open artifact", () => {
     expect(screen.getByRole("link", { name: /^Artifact a51/ }).getAttribute("aria-current")).toBe("page");
   });
 
+  it("keeps the separately fetched open row until the search answers", async () => {
+    renderWith(<Sidebar currentId="a51" />, far());
+    await waitFor(() => expect(rows()).toContain("a51"));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Artifact a1" } });
+    expect(rows()).toContain("a51");
+    await waitFor(() => expect(rows()).toEqual(["a1"]));
+  });
+
   it("doesn't join the rows of a filter", async () => {
     const services = far();
     renderWith(<Sidebar currentId="a51" />, services);

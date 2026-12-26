@@ -90,9 +90,10 @@ func allowed(method, path string, body any) guardCase {
 
 // agentCases has a case for every endpoint an agent's key can call.
 var agentCases = map[string]guardCase{
-	"post": denied("POST", func(g *guarded) string { return "/api/v1/posts" }, postBody, http.StatusForbidden),
-	"ask":  denied("POST", func(g *guarded) string { return "/api/v1/questions" }, askBody, http.StatusForbidden),
-	"wait": denied("GET", func(g *guarded) string { return "/api/v1/questions/" + g.question + "/wait?timeout=0" }, noBody, http.StatusForbidden),
+	"session-usage": allowed("GET", "/api/v1/session/usage", nil),
+	"post":          denied("POST", func(g *guarded) string { return "/api/v1/posts" }, postBody, http.StatusForbidden),
+	"ask":           denied("POST", func(g *guarded) string { return "/api/v1/questions" }, askBody, http.StatusForbidden),
+	"wait":          denied("GET", func(g *guarded) string { return "/api/v1/questions/" + g.question + "/wait?timeout=0" }, noBody, http.StatusForbidden),
 	// Another session's questions are not found, as missing ones are.
 	"withdraw": func(t *testing.T, g *guarded) {
 		for _, id := range []string{g.question, g.asked} {
@@ -108,6 +109,8 @@ var agentCases = map[string]guardCase{
 	"files":            denied("GET", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/files" }, noBody, http.StatusNotFound),
 	"done":             denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/done" }, func(*guarded) any { return spec.DoneInput{} }, http.StatusForbidden),
 	"archive":          denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/archive" }, noBody, http.StatusForbidden),
+	"artifact-people":  denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/people" }, noBody, http.StatusNotFound),
+	"trace":            denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/trace" }, noBody, http.StatusNotFound),
 	"shared-comment":   denied("POST", func(g *guarded) string { return "/api/v1/shared-artifacts/" + g.thread + "/comments" }, func(*guarded) any { return spec.SharedCommentInput{Text: "hello"} }, http.StatusNotFound),
 	"shared-note-save": denied("POST", func(g *guarded) string { return "/api/v1/shared-artifacts/" + g.thread + "/note" }, func(*guarded) any { return spec.NoteSaveInput{BaseVersion: 1, Body: "hi"} }, http.StatusNotFound),
 	"member-file":      denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/files/" + g.file }, noBody, http.StatusNotFound),

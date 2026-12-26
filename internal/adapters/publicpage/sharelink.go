@@ -32,9 +32,9 @@ func (p *Pages) shareLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who, meta := sharer(it.From)
-	v := view{Title: who + " shares " + article(it.Kind) + " with you", Meta: meta}
+	v := view{Title: who + " shared " + article(it.Kind) + " with you", Meta: meta}
 	if viewer == "" {
-		v.Message = offer(it) + " Sign in to see it."
+		v.Message = offer(it) + " Sign in to accept."
 		v.Link = &link{Href: "/signin?return=" + url.QueryEscape("/l/"+token), Text: "Sign in or create an account", Button: true}
 	} else {
 		as, err := p.d.Sharing.SeenAs(r.Context(), viewer)
@@ -42,9 +42,13 @@ func (p *Pages) shareLink(w http.ResponseWriter, r *http.Request) {
 			p.fail(w, err)
 			return
 		}
-		v.Message = offer(it) + " You will see everything in it, also older versions. Everybody who has it sees your name."
+		v.Message = "You can view it, older versions too."
+		if it.Role == librarydomain.RoleEdit {
+			v.Message = "You can edit it and view older versions."
+		}
+		v.Message += " Everyone with access will see your name."
 		if as != "" {
-			v.Message += " Your name: @" + as + "."
+			v.Message = strings.TrimSuffix(v.Message, "your name.") + "you as @" + as + "."
 		}
 		v.Form = &form{Action: "/l/accept", Token: token, CSRF: p.formToken(w, r), Button: "Accept", As: as, Decline: strings.TrimRight(p.d.AppURL, "/") + "/"}
 	}
@@ -84,28 +88,26 @@ func (p *Pages) acceptShareLink(w http.ResponseWriter, r *http.Request) {
 // cameIn leads to the artifact. It is a page and no redirect: a form may not
 // lead to another host, and the app can be on one.
 func (p *Pages) cameIn(w http.ResponseWriter, it sharing.SharedItem) {
-	p.render(w, http.StatusOK, view{Title: "It is in your library", Message: fmt.Sprintf("%s shares “%s” with you.", sender(it.From), it.Title),
-		Link: &link{Href: strings.TrimRight(p.d.AppURL, "/") + "/a/" + url.PathEscape(it.ID), Text: "Open it", Button: true}})
+	p.render(w, http.StatusOK, view{Title: "Added to your library", Message: fmt.Sprintf("%s shared “%s” with you.", sender(it.From), it.Title),
+		Link: &link{Href: strings.TrimRight(p.d.AppURL, "/") + "/a/" + url.PathEscape(it.ID), Text: "Open", Button: true}})
 }
 
 // noWayIn says why a link lets this person not in.
 func (p *Pages) noWayIn(w http.ResponseWriter, err error) {
 	switch {
 	case kernel.HasReason(err, kernel.ReasonOff):
-		p.render(w, http.StatusForbidden, view{Title: "This link is no longer active", Message: "Ask the person who gave it to you for a new one."})
+		p.render(w, http.StatusForbidden, view{Title: "This link is no longer active", Message: "Ask the sender for a new link."})
 	case kernel.HasReason(err, kernel.ReasonUsed):
-		p.render(w, http.StatusConflict, view{Title: "This link was already used", Message: "It was for one person, and somebody accepted it. " +
-			"Ask the person who gave it to you for a new one."})
+		p.render(w, http.StatusConflict, view{Title: "This link was already used", Message: "It was for one person only. Ask the sender for a new link."})
 	case kernel.HasReason(err, kernel.ReasonOtherAddress):
-		p.render(w, http.StatusForbidden, view{Title: "This was sent to another address", Message: "Sign in with the email address that got the " +
-			"invitation, or ask who sent it for a new link."})
+		p.render(w, http.StatusForbidden, view{Title: "This invitation is for another email", Message: "Sign in with the email it was sent to, " +
+			"or ask the sender for a new link."})
 	case kernel.HasReason(err, kernel.ReasonHandleChanged):
 		p.render(w, http.StatusConflict, view{Title: "Your @name changed", Message: "Open the link again to see how they will see you."})
 	case kernel.HasReason(err, kernel.ReasonTooMany):
-		p.render(w, http.StatusConflict, view{Title: "No more people can join", Message: "As many people as allowed have this already. " +
-			"Ask the person who gave it to you to remove somebody first."})
+		p.render(w, http.StatusConflict, view{Title: "No more people can join", Message: "It's full. The owner has to remove someone before you can join."})
 	case kernel.Is(err, kernel.KindInvalid):
-		p.render(w, http.StatusOK, view{Title: "This is your own link", Message: "It lets other people into your artifact. Give it to them."})
+		p.render(w, http.StatusOK, view{Title: "This is your own link", Message: "Send it to the people you want to share with."})
 	default:
 		p.fail(w, err)
 	}

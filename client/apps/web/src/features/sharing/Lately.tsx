@@ -23,7 +23,7 @@ export function Lately({ people, input }: { people: PeopleList; input: RefObject
   if (!left.length) return null;
   return (
     <div className="share-lately" role="group" aria-label="People you sent to before">
-      <span aria-hidden="true">Lately:</span>
+      <span aria-hidden="true">Recent:</span>
       {left.map((p) => (
         <button
           key={p.id}

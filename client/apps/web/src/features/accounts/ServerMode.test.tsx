@@ -21,6 +21,7 @@ describe("ServerMode", () => {
     expect(f.of("POST", "/api/v1/server/mode")).toHaveLength(0);
     // This server has no email: said before the switch in a line; the settings are on Invites.
     expect(confirm.textContent).toContain("this server can't send any yet");
+    expect(confirm.textContent).not.toContain("People join by email");
     expect(confirm.textContent).not.toContain("CADENZA_SMTP");
     expect(confirm.textContent).toContain("you invite them");
     expect(confirm.textContent).toContain("The server also serves public pages");

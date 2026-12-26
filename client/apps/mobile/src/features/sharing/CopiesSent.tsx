@@ -7,7 +7,7 @@ import { ShareDest } from "./ShareDest";
 
 export function CopiesSent({ data, here, onChanged }: Pick<GiveProps, "data" | "here" | "onChanged">) {
   const copies = personCopies(data.copies);
-  if (!copies.length) return <Note>Nobody has a copy.</Note>;
+  if (!copies.length) return <Note>No copies sent.</Note>;
   return copies.map((c) => {
     const words = personCopy(c, here, data.hosts);
     return (

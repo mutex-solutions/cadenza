@@ -4,6 +4,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // AckInputFromSpec converts the contract's AckInput to the use case's.
@@ -222,6 +223,7 @@ func PostViewToSpec(v library.PostView) spec.PostView {
 		Seq:          v.Seq,
 		Title:        v.Title,
 		Summary:      v.Summary,
+		Lang:         v.Lang,
 		SummaryHTML:  v.SummaryHTML,
 		Attachments:  mapSlice(v.Attachments, AttachmentViewToSpec),
 		CreatedAt:    v.CreatedAt,
@@ -240,6 +242,7 @@ func PostViewFromSpec(v spec.PostView) library.PostView {
 		Seq:          v.Seq,
 		Title:        v.Title,
 		Summary:      v.Summary,
+		Lang:         v.Lang,
 		SummaryHTML:  v.SummaryHTML,
 		Attachments:  mapSlice(v.Attachments, AttachmentViewFromSpec),
 		CreatedAt:    v.CreatedAt,
@@ -290,6 +293,7 @@ func ReplyOutputToSpec(v library.ReplyOutput) spec.ReplyOutput {
 // ReplyViewToSpec converts the use case's ReplyView to the contract's.
 func ReplyViewToSpec(v library.ReplyView) spec.ReplyView {
 	return spec.ReplyView{
+		Mentions:     replyMentions(v),
 		Response:     ResponseToSpec(v.Response),
 		AgentReply:   v.AgentReply,
 		AgentReplyAt: v.AgentReplyAt,
@@ -361,6 +365,7 @@ func RetentionToSpec(v library.RetentionSetting) spec.Retention {
 // ShowInputFromSpec converts the contract's ShowInput to the use case's.
 func ShowInputFromSpec(v spec.ShowInput) library.ShowInput {
 	return library.ShowInput{
+		Lang:        v.Lang,
 		ThreadID:    v.ThreadID,
 		NewThread:   v.NewThread,
 		Title:       v.Title,
@@ -378,8 +383,12 @@ func ShowInputFromSpec(v spec.ShowInput) library.ShowInput {
 func DoneOutputToSpec(v library.DoneOutput) spec.DoneOutput { return spec.DoneOutput(v) }
 
 // ShowOutputToSpec converts the use case's ShowOutput to the contract's.
-func ShowOutputToSpec(v library.ShowOutput) spec.ShowOutput {
-	return spec.ShowOutput(v)
+func ShowOutputToSpec(v library.ShowOutput, mentions []sharing.MentionResult) spec.ShowOutput {
+	return spec.ShowOutput{ThreadID: v.ThreadID, PostID: v.PostID, URL: v.URL, Version: v.Version,
+		QuestionID: v.QuestionID, QuestionIDs: v.QuestionIDs, QuestionStatus: v.QuestionStatus, Warnings: v.Warnings,
+		Mentions: mapSlice(mentions, func(m sharing.MentionResult) spec.MentionResult {
+			return spec.MentionResult{Handle: m.Handle, State: m.State}
+		})}
 }
 
 // SpotFromSpec converts the contract's Spot to the use case's.

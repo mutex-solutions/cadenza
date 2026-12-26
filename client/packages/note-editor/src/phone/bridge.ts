@@ -36,6 +36,7 @@ export type ToPage =
   | { type: "readOnly"; on: boolean }
   | { type: "vim"; on: boolean }
   /** Where to draw the open note's attached pictures from, by the file's own name; before the first "open", that note's. */
+  | { type: "mentions"; names: Record<string, string>; pattern: string }
   | { type: "pictures"; urls: Record<string, string> }
   | { type: "select"; from: number; to?: number }
   | { type: "insert"; text: string }
@@ -50,6 +51,7 @@ export type ToHost =
   | { type: "text"; count: number; text: string }
   /** The text changed: `count` goes up by one each time, and `length` is that of the text afterwards. */
   | { type: "change"; count: number; changes: TextChange[]; length: number; fromVersion: boolean; composing: boolean }
+  | { type: "mention"; handle: string }
   | { type: "selection"; selection: NoteSelection }
   | { type: "applied"; id: number; applied: boolean }
   | { type: "vimMode"; mode: VimMode }
@@ -107,6 +109,7 @@ const MESSAGES: Record<ToPage["type"], Record<string, Check>> = {
   fonts: { fonts: Array.isArray },
   readOnly: { on: isSwitch },
   vim: { on: isSwitch },
+  mentions: { names: isUrls, pattern: isText },
   pictures: { urls: isUrls },
   select: { from: isNumber, to: maybe(isNumber) },
   insert: { text: isText },

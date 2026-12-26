@@ -33,7 +33,7 @@ export function QuestionBar({ questions, onList }: { questions: Questions; onLis
       </div>
     ) : null;
   }
-  const where = [bar.position, bar.left].filter(Boolean).join(" · ");
+  const where = bar.counts ? bar.position : [bar.position, bar.left].filter(Boolean).join(" · ");
   const queue = bar.waiting > 0 && (
     <>
       <span className="cz-qbar-queue">
@@ -60,6 +60,7 @@ export function QuestionBar({ questions, onList }: { questions: Questions; onLis
         </button>
         <button type="button" className="cz-qbar-where" onClick={onList}>
           {where || questionWords.questions}
+          {bar.counts && bar.left && <small>{bar.left}</small>}
         </button>
         <button type="button" className="cz-qbar-step" aria-label={questionWords.next} disabled={!bar.open} onClick={() => step(1)}>
           ›

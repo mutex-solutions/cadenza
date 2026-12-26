@@ -154,7 +154,7 @@ guideCase("v6-send", "An agent asks to send yours", ["artifact", "canvas", "peop
   await expect(card).toContainText("To mai@acme.dev, as from you. They get a read-only copy.");
   await expect(card).toContainText("Mai needs the logo rules for the new page.");
   await card.getByRole("button", { name: "Don't allow" }).click();
-  await expect(app.toast("Not sent. Claude Code is told no")).toBeVisible();
+  await expect(app.toast("Not sent.")).toBeVisible();
   await expect(card).toBeHidden();
   await app.undo();
   await expect(card.getByRole("button", { name: "Allow sending" })).toBeVisible();

@@ -40,6 +40,7 @@ type Manifest struct {
 
 // Artifact is the one artifact in the file, at one version.
 type Artifact struct {
+	Lang    string `json:"lang,omitempty"`
 	ID      string `json:"id"` // on the sender's server; informational
 	Title   string `json:"title"`
 	Kind    string `json:"kind"`

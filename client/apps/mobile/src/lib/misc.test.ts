@@ -23,6 +23,27 @@ describe("FileUrlCache", () => {
     expect(await c.get("x")).not.toBe(a);
     expect(fetchUrl).toHaveBeenCalledTimes(2);
   });
+  it("drops expired links when a different file is opened", async () => {
+    let now = 0;
+    const c = new FileUrlCache(
+      async (url) => ({ url, expires: now + 120_000 }),
+      () => now,
+    );
+    await Promise.all([c.get("a"), c.get("b"), c.get("c")]);
+    now = 120_000;
+    await c.get("d");
+    expect(c["urls"].size).toBe(1);
+  });
+  it("evicts the oldest signed link after 128 files even if all are still fresh", async () => {
+    const fetchUrl = vi.fn(async (url: string) => ({ url, expires: 120_000 }));
+    const c = new FileUrlCache(fetchUrl, () => 0);
+    for (let i = 0; i <= 128; i++) await c.get(String(i));
+    fetchUrl.mockClear();
+    await c.get("1");
+    await c.get("0");
+    expect(fetchUrl).toHaveBeenCalledTimes(1);
+    expect(fetchUrl).toHaveBeenCalledWith("0", undefined, undefined);
+  });
   it("keeps a link for each name a file downloads as", async () => {
     const fetchUrl = vi.fn(async (sha: string, name?: string) => ({
       url: `https://s3/${sha}?name=${name}`,

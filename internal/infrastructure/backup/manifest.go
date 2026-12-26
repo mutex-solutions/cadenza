@@ -27,6 +27,8 @@ const (
 // Manifest describes a backup. It is the archive's last entry, so it can
 // list a checksum for every entry before it.
 type Manifest struct {
+	SecretsWrapped bool      `json:"secrets_wrapped"`
+	KeyFingerprint string    `json:"key_fingerprint,omitempty"`
 	Format         int       `json:"format"`
 	CadenzaVersion string    `json:"cadenza_version"`
 	CreatedAt      time.Time `json:"created_at"`

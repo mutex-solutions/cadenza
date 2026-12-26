@@ -1,8 +1,9 @@
 // The whole app around its screens: the library is a stand-in, the screen under test is the real one.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { BackHandler, StyleSheet, type ViewStyle } from "react-native";
+import { AppState, BackHandler, StyleSheet, type ViewStyle } from "react-native";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
+import { renderTrace } from "../test/renderTrace";
 import App from "../../App";
 import { fakeClient, fakeSync } from "../test/artifact";
 import { unsent } from "../lib/unsent";
@@ -91,6 +92,20 @@ function over(button: Shown): unknown[] {
   }
   return found;
 }
+
+it("opens the shell once and stays quiet when it returns to the foreground", async () => {
+  jest.mocked(AppState.addEventListener).mockClear();
+  const trace = renderTrace("App", () => mockSources.conns.home.client.call.mock.calls.map(([name]) => name));
+  await render(trace.wrap(<App />));
+  expect(screen.getByTestId("home")).toBeTruthy();
+  trace.step("cold shell", 2);
+  for (const state of ["background", "active"]) {
+    const changes = jest.mocked(AppState.addEventListener).mock.calls.filter(([kind]) => kind === "change");
+    expect(changes.length).toBeGreaterThan(0);
+    await act(async () => changes.forEach(([, f]) => (f as (s: string) => void)(state)));
+    trace.step(state, 0);
+  }
+});
 
 it("has nothing lying over the canvas's Heading button, and can be swiped back", async () => {
   await render(<App />);

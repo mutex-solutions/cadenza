@@ -12,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/safedial"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // SiteverifyURL is Cloudflare's token check.
@@ -81,6 +82,8 @@ type answer struct {
 // Cloudflare can't be reached the request is refused (fail closed) with an
 // error that says to try again.
 func (v *Verifier) Check(ctx context.Context, token, remoteIP, action string) error {
+	ctx, end := tracework.Start(ctx, "server.turnstile")
+	defer end()
 	if v.SiteKey() == "" {
 		return nil
 	}

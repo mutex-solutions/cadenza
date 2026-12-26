@@ -32,7 +32,7 @@ function shown(d: Delivery): { title?: string; body?: string } {
   return d.title && d.body ? { title: d.title, body: d.body } : {};
 }
 
-/** FCM HTTP v1, high priority so Android shows it in the background. 404 (UNREGISTERED) or 400 is "gone". */
+/** FCM HTTP v1, high priority so Android shows it in the background. A malformed message does not invalidate the token. */
 export function fcm(accountJSON: string, doFetch: Fetch, now: () => number, base = "https://fcm.googleapis.com"): Send {
   const account = JSON.parse(accountJSON) as ServiceAccount;
   let key: Promise<Signer> | undefined;
@@ -74,7 +74,15 @@ export function fcm(accountJSON: string, doFetch: Fetch, now: () => number, base
       }),
     });
     if (res.ok) return "sent";
-    return res.status === 404 || res.status === 400 ? "gone" : "failed";
+    if (res.status === 404) return "gone";
+    if (res.status !== 400) return "failed";
+    const reply = (await res.json().catch(() => null)) as {
+      error?: { status?: string; details?: { errorCode?: string }[] };
+    } | null;
+    const error = reply?.error;
+    return error?.status === "UNREGISTERED" || (Array.isArray(error?.details) && error.details.some((d) => d?.errorCode === "UNREGISTERED"))
+      ? "gone"
+      : "failed";
   };
 }
 

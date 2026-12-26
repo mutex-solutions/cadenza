@@ -35,15 +35,25 @@ func TestReceiveWithAHostKey(t *testing.T) {
 	if len(up.Existing) != 1 {
 		t.Fatalf("the file is already stored for the key's owner: %+v", up)
 	}
-	pub, err := f.Sharing.Receive(ctx, k, incoming(sharingdomain.AudiencePublic, "", f.file))
+	copyIn := incoming(sharingdomain.AudiencePublic, "", f.file)
+	copyIn.Content.Post.Lang = "vi"
+	pub, err := f.Sharing.Receive(ctx, k, copyIn)
 	must(t, err)
 	c, err := f.Sharing.PublicCopy(ctx, slugOf(pub.Link))
 	must(t, err)
+	if c.Content.Post.Lang != "vi" {
+		t.Error("copy lost language")
+	}
 	if c.Content.Post.SummaryHTML != "<p>**hi**</p>" || c.Owner != f.ana || pub.State != sharingdomain.CopyPublic {
 		t.Fatalf("public copy %+v", c.Content.Post)
 	}
 	in := incoming(sharingdomain.AudiencePublic, "", f.file)
 	in.Content.Version = 2
+	in.Content.Post.Lang = "vi_VN"
+	if _, err := f.Sharing.ReceiveUpdate(ctx, k, pub.ID, in); err == nil {
+		t.Error("accepted invalid language")
+	}
+	in.Content.Post.Lang = "en-GB"
 	if _, err := f.Sharing.ReceiveUpdate(ctx, k, pub.ID, in); err != nil {
 		t.Fatal(err)
 	}

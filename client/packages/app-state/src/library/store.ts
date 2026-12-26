@@ -76,6 +76,16 @@ function asApiError(e: unknown): ApiError {
   return e instanceof ApiError ? e : new ApiError("network", e instanceof Error ? e.message : String(e), 0);
 }
 
+/** Keep unchanged rows on refresh. Access and unread changes can leave updated_at untouched. */
+function reuseRows(previous: LibraryItem[], incoming: LibraryItem[]): LibraryItem[] {
+  if (!previous.length || !incoming.length || previous === incoming) return incoming;
+  const byId = new Map(previous.map((i) => [i.id, i]));
+  return incoming.map((item) => {
+    const old = byId.get(item.id);
+    return old && JSON.stringify(old) === JSON.stringify(item) ? old : item;
+  });
+}
+
 const EMPTY = {
   view: EMPTY_VIEW,
   items: [],
@@ -162,7 +172,10 @@ export class LibraryStore {
     this.sortSince = undefined;
     // The rows stay until the answer comes, but where the last search found its words is not true of this one.
     const view = typing ? forgetFound(this.state.view) : this.state.view;
-    this.show({ ...view, next: undefined, starred: [], needing: [], waiting: [] }, { filters, loading: true });
+    const withoutText = (f: LibraryFilters) => JSON.stringify(toQuery({ ...f, q: "" }));
+    const textOnly = typing && withoutText(filters) === withoutText(this.state.filters);
+    const shown = textOnly ? view : { ...view, starred: [], needing: [], waiting: [] };
+    this.show({ ...shown, next: undefined }, { filters, loading: true });
     if (typing) this.schedule();
     else void this.reload();
   }
@@ -187,7 +200,7 @@ export class LibraryStore {
     if (!had) this.sortSince ??= this.now();
     const settled = new Set(this.gone);
     const keep = this.keeping();
-    this.set({ loading: true });
+    if (!this.state.loading) this.set({ loading: true });
     try {
       const query = this.query();
       const fresh = await fetchPages(this.client, { query, by: this.state.groupBy, pageSize: this.pageSize, had });
@@ -204,6 +217,7 @@ export class LibraryStore {
         return this.schedule();
       }
       if (had) keepBrought(fresh, had, v);
+      fresh.pages = reuseRows(v.items, fresh.pages);
       fresh.starred = first?.starred ?? v.starred;
       fresh.needing = first?.needing ?? v.needing;
       this.resort = false;
@@ -229,7 +243,10 @@ export class LibraryStore {
       if (!first) {
         const { starred, needing } = await below;
         if (seq !== this.seq) return;
-        this.show({ ...addStarred(this.state.view, starred), needing });
+        const current = this.state.view;
+        if (starred.length || needing.length || current.starred.length || current.needing.length) {
+          this.show({ ...addStarred(current, starred), needing });
+        }
       }
       keep?.(this.state.view);
       void this.fill();
@@ -262,7 +279,7 @@ export class LibraryStore {
       fetchStarred(this.client, toQuery(filters), fresh, view.starred),
       isFiltered(filters) ? [] : fetchNeeding(this.client, fresh, view.needing),
     ]);
-    return { starred, needing };
+    return { starred: reuseRows(view.starred, starred), needing: reuseRows(view.needing, needing) };
   }
 
   /** Makes the order new and shows the rows that waited; returns the newest of those. */

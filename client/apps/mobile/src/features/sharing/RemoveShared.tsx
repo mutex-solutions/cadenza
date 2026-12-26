@@ -1,4 +1,4 @@
-/** Remove a person, and with them the address they came by: in one step, for when the wrong one took a link. */
+/** Remove a person, and reset the link they used: in one step, for when the wrong one took a link. */
 import { useState } from "react";
 import { StyleSheet } from "react-native";
 import { linkToRenew, personKey, removePersonWords, setSharePerson, sharedPersonLine, sharedName } from "@cadenza/app-state";
@@ -62,7 +62,7 @@ export function RemoveShared(props: {
           />
         ) : null}
       </CellGroup>
-      <Text style={[styles.line, { color: colors.text2 }]}>{`${it.line} ${it.note}`.trim()}</Text>
+      {it.line ? <Text style={[styles.line, { color: colors.text2 }]}>{`${it.line} ${it.note}`.trim()}</Text> : null}
       {act.error ? (
         <Note tone="error" testID="person-error">
           {act.error}

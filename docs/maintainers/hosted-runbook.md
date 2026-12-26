@@ -279,8 +279,7 @@ the one before it without a restore: name exactly that release in the infrastruc
 let Argo CD sync. Nothing opens again then. With new files there, the older release refuses the database, so follow the steps below.
 
 **Share (schema 0070).** Going back to v0.3.9 loses the new shares and everything written since the backup.
-Tell owners to check what agents already did on approvals. If restoring a backup that already has Share,
-use v0.3.10 or later for all three `open-links` commands. Before step 7, keep Hosted isolated and compare
+Tell owners to check what agents already did on approvals. Before step 7, keep Hosted isolated and compare
 **Who can see it**, invitations and links with the owners against the later state. Restore removals, blocks and
 role changes and check automatic updates as in [Server commands](../reference/server-commands.md#go-back-to-an-earlier-version).
 Do not reopen if access is uncertain.
@@ -289,7 +288,8 @@ Do not reopen if access is uncertain.
 
 The same steps as for [everybody](../reference/server-commands.md#go-back-to-an-earlier-version), and the ones the
 upgrade rehearsal runs. `<new>` is the release that runs now, `<old>` the one to go back to. No server runs from step 1
-to step 7, so nobody can open anything early.
+to step 7, so nobody can open anything early. Use the same image (v0.3.11 or later) for all three `open-links`
+commands. If the list cannot check sign-ins or machines, save a fresh list from the later database before proceeding.
 
 1. Post on the status page. Stop Argo CD from syncing the application and scale the API to 0
    (`kubectl -n <ns> scale deploy/<api> --replicas=0`). `kubectl -n <ns> get pods` must show no API pod.
@@ -311,7 +311,9 @@ to step 7, so nobody can open anything early.
    it cannot check Share, keep Hosted isolated and compare **Who can see it**, invitations and links with owners by hand.
    `missing_shares` lists access the restore lost. It is not granted again. If an invitation is pending again,
    the person must accept again. A backup before schema 0070 loses all shares on originals.
-6. `open-links close /out/open-links.json` with `<new>`, then `check` again: `links`, `accounts` and `shares` must be empty.
+6. Run `open-links close /out/open-links.json` with `<new>`. If `access` lists `owner_password`, set a fresh one
+   with `cadenza-server owner reset-password`. Run `check` again: `links`, `accounts`, `shares` and `access` must be empty.
+   There must be no warning about an earlier list.
    `people_removed` counts memberships and invitations closed. People who left can accept an open link again.
    Owner removals and explicit **Can view** limits still apply. Pass notices to owners. Check roles, blocks and automatic updates.
    Decide about `older`, the links that show another text: when in doubt close them too (`close --older`).
@@ -321,8 +323,7 @@ to step 7, so nobody can open anything early.
    - Takedowns: `close` removes the page, so it answers as removed and not with `451`, and its owner can't send a
      counter-notice. Reports that came in after the backup are gone from the list; they are in `after.tar.gz`. Tell their
      senders and the owners.
-   - Signed-out devices, removed computers, share-host keys, permissions and blocks are back as well. Tell people to
-     look at **Settings → Clients**.
+   - Check agent permissions and blocks by hand. Ask people to review **Settings → Clients**.
    - Withdrawn invites work again and people have their earlier roles, admins too. Compare **Admin → Invites** and **Admin → Users** with
      the admin log in `after.tar.gz`.
 9. Keep `after.tar.gz` only as long as you need it: it holds what people deleted.
@@ -331,7 +332,7 @@ If the later version's database can't be read, there is no list. Keep the servic
 every link is then the only safe start.
 
 Schema 0069 (public pages with an end and a switch, invites for one address, people told about a page) can't be read by
-an older release. `open-links` also closes the pages that were switched off, had ended or got a new address since the
+an older release. `open-links` also closes the pages that were switched off, expired or had their links reset since the
 backup. A restore doesn't reach other servers that hold pages for accounts here. Before the restore, run
 `host-copies <time of the backup>` with the running release and follow
 [Other servers and a restore](../reference/server-commands.md#other-servers-and-a-restore). Servers that use Hosted as their share host lose what they

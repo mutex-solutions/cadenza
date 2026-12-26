@@ -1,5 +1,6 @@
 // The app's end of the talk with the note editor's page (the WebView). It keeps a copy of the page's text from the
 // page's small change messages, so the app never has to ask for the whole text while somebody types.
+import { mentionPattern } from "@cadenza/app-state";
 import {
   TextCopy,
   type PageAction,
@@ -13,7 +14,7 @@ import {
 /** Largest message the app takes from the page, in characters: a whole note of 100,000 characters fits, escaped. */
 const MAX_MESSAGE = 700_000;
 
-const HOST_KINDS = ["ready", "text", "change", "selection", "applied", "vimMode", "vimCommand", "hardwareKeyboard"];
+const HOST_KINDS = ["mention", "ready", "text", "change", "selection", "applied", "vimMode", "vimCommand", "hardwareKeyboard"];
 
 /** A message from the page, or null for anything else. */
 function readToHost(raw: string): ToHost | null {
@@ -39,6 +40,7 @@ export interface EditorOpen {
 export interface EditorEvents {
   /** The text in the page changed. `typed` is false for a change the app asked for (another version). */
   onText?: (text: string, how: { typed: boolean; composing: boolean }) => void;
+  onMention?: (handle: string) => void;
   onSelection?: (selection: NoteSelection) => void;
   onVimCommand?: (command: "save" | "leave") => void;
   onHardwareKeyboard?: () => void;
@@ -81,6 +83,11 @@ export class EditorLink {
 
   fonts(fonts: PageFont[]): void {
     this.keep({ type: "fonts", fonts });
+  }
+
+  mentions(names?: Record<string, string>): void {
+    if (!names && !this.setup.some((s) => s.type === "mentions")) return;
+    this.keep({ type: "mentions", names: names ?? {}, pattern: mentionPattern });
   }
 
   pictures(urls: Record<string, string>): void {
@@ -146,6 +153,8 @@ export class EditorLink {
       case "text":
       case "change":
         return this.took(m);
+      case "mention":
+        return this.events.onMention?.(m.handle);
       case "selection":
         return this.events.onSelection?.(m.selection);
       case "applied": {

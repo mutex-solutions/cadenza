@@ -30,7 +30,11 @@ export function arrived(client: Client, e: ChangeEvent, { toaster, recent, sourc
   if (!hear) {
     const pathOf = (artifact: string) => `${id ? `/sources/${encodeURIComponent(id)}` : ""}${artifactPath(artifact)}`;
     const show = (a: Arrival) => {
-      const { artifact } = a;
+      const { artifact, mention } = a;
+      if (artifact && mention) {
+        const to = `${pathOf(artifact)}?person=${encodeURIComponent(mention.id)}`;
+        return toaster.news(a.text, () => go(to), mention.action);
+      }
       if (artifact) return toaster.news(a.text, () => go(pathOf(artifact)));
       const opened = a.link ? linkOpened(a.link, a.title) : null;
       const open = () => {
@@ -46,7 +50,7 @@ export function arrived(client: Client, e: ChangeEvent, { toaster, recent, sourc
     const skip = (a: Arrival) => innerWidth <= 640 || innerHeight <= 480 || onScreen(a);
     const [came, joined] = [
       arrivals(client, (a) => (onScreen(a) ? undefined : show(a)), source),
-      comingIn(client, (a) => skip(a) || show(a), source),
+      comingIn(client, (a) => (!a.mention && skip(a)) || show(a), source),
     ];
     hear = (event) => (event.kind === "sharing.changed" ? joined(event) : came(event));
     heard.set(client, hear);

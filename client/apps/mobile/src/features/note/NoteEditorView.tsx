@@ -1,6 +1,6 @@
 import { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from "react-native";
-import { WebView } from "react-native-webview";
+import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { PageAction } from "@cadenza/note-editor/phone";
 import { showKeyboard } from "../../../modules/cadenza-keyboard";
 import { EditorLink, toPageScript, type EditorEvents } from "../../lib/notes/editorLink";
@@ -34,6 +34,7 @@ interface Props extends EditorEvents {
   readOnly: boolean;
   vim: boolean;
   /** Where the page draws attached pictures from, by their name in the text. */
+  names?: Record<string, string>;
   pictures: Record<string, string>;
 }
 
@@ -56,6 +57,7 @@ export function NoteEditorView(props: Props) {
     () =>
       new EditorLink((m) => web.current?.injectJavaScript(toPageScript(m)), {
         onText: (text, how) => events.current.onText?.(text, how),
+        onMention: (h) => events.current.onMention?.(h),
         onSelection: (s) => events.current.onSelection?.(s),
         onVimCommand: (c) => events.current.onVimCommand?.(c),
         onHardwareKeyboard: () => events.current.onHardwareKeyboard?.(),
@@ -93,6 +95,7 @@ export function NoteEditorView(props: Props) {
   }, [link]);
   useEffect(() => link.readOnly(props.readOnly), [link, props.readOnly]);
   useEffect(() => link.vim(props.vim), [link, props.vim]);
+  useEffect(() => link.mentions(props.names), [link, props.names]);
   useEffect(() => link.pictures(props.pictures), [link, props.pictures]);
   useEffect(() => {
     link.look({ mode: scheme, style: look.style, scheme: look.scheme, font: look.font, scale });
@@ -116,6 +119,16 @@ export function NoteEditorView(props: Props) {
     [link],
   );
 
+  // Android subscribes again when any one of these changes. The link already forwards to the latest handlers.
+  const bridge = useMemo(
+    () => ({
+      originWhitelist: ["about:*"],
+      onMessage: (e: WebViewMessageEvent) => link.receive(e.nativeEvent.data),
+      onShouldStartLoadWithRequest: (req: { url: string }) => req.url === "about:blank",
+    }),
+    [link],
+  );
+
   return (
     <View testID="note-editor" style={[styles.fill, { backgroundColor: colors.bg }]}>
       {!shown ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
@@ -124,10 +137,7 @@ export function NoteEditorView(props: Props) {
           ref={web}
           style={[styles.fill, { backgroundColor: colors.bg, opacity: shown ? 1 : 0 }]}
           source={{ html: page, baseUrl: "about:blank" }}
-          originWhitelist={["about:*"]}
-          onMessage={(e) => link.receive(e.nativeEvent.data)}
-          // The page is all there is: it never goes anywhere.
-          onShouldStartLoadWithRequest={(req) => req.url === "about:blank"}
+          {...bridge}
           // The system threw the page away to free memory: load it again, the app's copy of the text goes back in.
           onContentProcessDidTerminate={() => web.current?.reload()}
           onRenderProcessGone={() => web.current?.reload()}

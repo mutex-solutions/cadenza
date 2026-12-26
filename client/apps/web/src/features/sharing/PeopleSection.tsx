@@ -6,6 +6,7 @@ import { S } from "@cadenza/strings";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { OwnName } from "../names/OwnName.tsx";
+import { MentionSetting } from "./MentionSetting.tsx";
 import { PersonDialog } from "./PersonDialog.tsx";
 
 const SENDERS: [value: string, label: string][] = [
@@ -108,6 +109,7 @@ export function PeopleSection() {
           </select>
         </li>
       </ul>
+      <MentionSetting />
       <h2 className="set-lbl">Always accept</h2>
       <ul className="set-cells">
         {people.contacts.map((p) => (

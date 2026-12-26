@@ -7,7 +7,7 @@ let run: Record<Act, ReturnType<typeof vi.fn<() => void>>>;
 
 /** A row that has room for so many buttons, with these actions in it. */
 function show(room: number, acts: Act[]): void {
-  Object.defineProperty(bar.el, "clientWidth", { configurable: true, value: room * 56 + 16 });
+  Object.defineProperty(bar.el, "clientWidth", { configurable: true, value: room * 56 });
   for (const act of ALL) bar.set(act, { name: `Do ${act}`, shown: acts.includes(act) });
   bar.fit();
 }
@@ -28,7 +28,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it("shows signs with a name for a screen reader and the same words as a hint", () => {
   show(6, ["download", "send", "comment"]);
-  expect(inRow()).toEqual(["Do download", "Do send", "Do comment"]);
+  expect(inRow()).toEqual(["Do download", "Do send", "Do comment", "More"]);
   const hint = button("Do send").querySelector("span")!;
   expect([hint.textContent, hint.getAttribute("aria-hidden")]).toEqual(["Do send", "true"]);
   button("Do send").click();
@@ -44,9 +44,9 @@ it("hides the hint of a button that was pressed until the pointer has left it", 
   expect(pressed()).toBe(false);
 });
 
-it("has a menu only for Background while the rest fits", () => {
+it("keeps More for picture details even without Background", () => {
   show(6, ["download", "copy", "comment"]);
-  expect([inRow(), inMenu()]).toEqual([["Do download", "Do copy", "Do comment"], []]);
+  expect([inRow(), inMenu()]).toEqual([["Do download", "Do copy", "Do comment", "More"], []]);
   show(6, ["download", "copy", "comment", "background"]);
   expect([inRow(), inMenu()]).toEqual([["Do download", "Do copy", "Do comment", "More"], ["Do background"]]);
 });
@@ -60,8 +60,8 @@ it("puts what doesn't fit into the menu, and takes it back when there is room", 
     ["Do comment", "More"],
     ["Do download", "Do send"],
   ]);
-  show(3, ["download", "send", "comment"]);
-  expect([inRow(), inMenu()]).toEqual([["Do download", "Do send", "Do comment"], []]);
+  show(4, ["download", "send", "comment"]);
+  expect([inRow(), inMenu()]).toEqual([["Do download", "Do send", "Do comment", "More"], []]);
 });
 
 it("keeps the focus when the button that has it goes into the menu", () => {

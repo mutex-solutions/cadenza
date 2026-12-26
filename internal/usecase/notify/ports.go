@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -27,6 +28,10 @@ type Message struct {
 	shared  bool
 	writing bool // a note save has its own cooldown, but still pushes as shared
 }
+
+// ErrDeliveryUnknown means the provider accepted the request but lost the
+// confirmation. Record the error without sending the same summary again.
+var ErrDeliveryUnknown = errors.New("notification delivery is unknown")
 
 // Result of one send.
 type Result struct {
@@ -71,4 +76,10 @@ type Events interface {
 	ListEventsAfter(ctx context.Context, after int64, limit int) ([]eventlogdomain.Event, error)
 	// ListEvents is ListEventsAfter for one account.
 	ListEvents(ctx context.Context, owner kernel.OwnerID, after int64, limit int) ([]eventlogdomain.Event, error)
+}
+
+// Settings stores the event log position between runs.
+type Settings interface {
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
 }

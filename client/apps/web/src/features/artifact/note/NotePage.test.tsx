@@ -210,6 +210,20 @@ describe("a note with versions", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
+  it("keeps the latest public page when an earlier answer arrives last", async () => {
+    const { news, services } = await open({ id: "t_1" });
+    await screen.findByText(/Agents see the title/);
+    let release!: () => void;
+    const old = new Promise<{ copies: SentCopy[] }>((resolve) => (release = () => resolve({ copies: [] })));
+    vi.spyOn(services.client, "call").mockReturnValueOnce(old);
+    news("copy.changed");
+    world.copies = [{ audience: "public", state: "active", sync: "manual" } as SentCopy];
+    news("copy.changed");
+    await screen.findByText("Published");
+    await act(async () => release());
+    expect(screen.queryByText("Published")).toBeTruthy();
+  });
+
   it("says a public link waits ten quiet minutes, and Update now sends at once", async () => {
     const copy = { id: "c_1", artifact_id: "t_1", audience: "public", sync: "auto", state: "active", version: 2, behind: 0 };
     world.copies = [{ ...copy, waits_until: Date.now() + 600_000 } as SentCopy];

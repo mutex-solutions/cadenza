@@ -47,12 +47,12 @@ describe("the Share sheet", () => {
     open();
     expect((await screen.findAllByRole("radio")).map((r) => r.textContent)).toEqual(["Send a copy", "Publish"]);
     expect(screen.getByRole("dialog", { name: "Plan" })).toBeTruthy();
-    expect(screen.getByText(/^A private copy of version 4, as it is now\./)).toBeTruthy();
-    expect(screen.queryByText("Link for yourself")).toBeNull();
+    expect(screen.getByText(/^They get a read-only copy of version 4\./)).toBeTruthy();
+    expect(screen.queryByText("Link for people with access")).toBeNull();
     await publishTab();
-    expect(screen.getByText(/^A public page of version 4\./)).toBeTruthy();
+    expect(screen.getByText(/^Anyone with the link can view version 4 without signing in\./)).toBeTruthy();
     // A private link has no place where things are made public.
-    expect(screen.queryByText("Link for yourself")).toBeNull();
+    expect(screen.queryByText("Link for people with access")).toBeNull();
     expect(shareTabPref.get()).toBe("publish");
   });
 
@@ -73,6 +73,7 @@ describe("the Share sheet", () => {
       },
       { mode: "public" },
     );
+    expect(await screen.findByText("Recent:")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Add @mai" }));
     expect(screen.queryByRole("button", { name: "Add @mai" })).toBeNull();
     click("Send");
@@ -100,16 +101,16 @@ describe("publishing", () => {
       },
     });
     await publishTab();
-    expect(screen.getByText("Never ends")).toBeTruthy();
+    expect(screen.getByText("Never expires")).toBeTruthy();
     click("Change the end and more");
     const change = screen.getByRole("dialog", { name: "Change" });
     await waitFor(() => expect((within(change).getByRole("radio", { name: "7 days" }) as HTMLButtonElement).disabled).toBe(false));
     expect(within(change).queryByRole("button", { name: /Connect/ })).toBeNull();
-    expect(within(change).getByText("It stays open until you switch it off.")).toBeTruthy();
+    expect(within(change).getByText("Open until you turn it off.")).toBeTruthy();
     fireEvent.click(within(change).getByRole("radio", { name: "7 days" }));
     fireEvent.change(within(change).getByRole("textbox", { name: "Name, only you see it" }), { target: { value: "Customer" } });
     fireEvent.click(within(change).getByRole("button", { name: "Done" }));
-    expect(await screen.findByText("Ends in 7 days")).toBeTruthy();
+    expect(await screen.findByText("Expires in 7 days")).toBeTruthy();
     click("Publish and copy link");
     expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
     const body = s.f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body as { ends_at: number };
@@ -138,15 +139,15 @@ describe("publishing", () => {
     await publishTab();
     click("Copy link");
     await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://mutex.test/p/b"));
-    expect(screen.getByRole("button", { name: /^Public pages/ }).textContent?.replaceAll("\u00a0", " ")).toContain("2 active · 2 not");
+    expect(screen.getByRole("button", { name: /^Public pages/ }).textContent?.replaceAll("\u00a0", " ")).toContain("2 active · 2 inactive");
   });
 
-  it("shows the address, selected, when the browser can't copy it", async () => {
+  it("shows the link, selected, when the browser can't copy it", async () => {
     clipboard.mockRejectedValue(new Error("not allowed"));
     open({}, { copies: [sent()] });
     await publishTab();
     click("Copy link");
-    expect(((await screen.findByRole("textbox", { name: "Address" })) as HTMLInputElement).value).toBe("https://mutex.test/p/x");
+    expect(((await screen.findByRole("textbox", { name: "Link" })) as HTMLInputElement).value).toBe("https://mutex.test/p/x");
     clipboard.mockResolvedValue(undefined);
   });
 
@@ -157,7 +158,7 @@ describe("publishing", () => {
       { copies: [page] },
     );
     await publishTab();
-    expect(screen.getByText("Ends in 6 days")).toBeTruthy();
+    expect(screen.getByText("Expires in 6 days")).toBeTruthy();
     click("Change the end and more");
     const change = screen.getByRole("dialog", { name: "Change" });
     // The end it has is none of the four, and stays unless one is chosen.
@@ -178,7 +179,7 @@ describe("publishing", () => {
     });
     await publishTab();
     click("Change the end and more");
-    expect(await screen.findByText("This host can't end or switch off a page. Unpublish works.")).toBeTruthy();
+    expect(await screen.findByText("This server can't expire or turn off a page. You can still unpublish.")).toBeTruthy();
     expect(screen.queryByRole("radio", { name: "7 days" })).toBeNull();
     click("Done");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Change" })).toBeNull());
@@ -195,7 +196,7 @@ describe("publishing", () => {
     await publishTab();
     fireEvent.change(await screen.findByRole("combobox", { name: "Tell people: email or @name" }), { target: { value: "mai@x.com" } });
     click("Publish and send");
-    expect(await screen.findByText("Sent to mai@x.com. No email went out: this server sends none")).toBeTruthy();
+    expect(await screen.findByText("Sent to mai@x.com. No email sent: this server doesn't send email")).toBeTruthy();
     expect(f.of("POST", "/api/v1/copies/sc9/tell")[0]?.body).toEqual({ to: "mai@x.com" });
     expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(1);
   });
@@ -232,9 +233,9 @@ describe("the public pages", () => {
   it("lists the active ones first, one line each, with Copy only on those", async () => {
     await list();
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Customerversion 1\u00a0· ends in 6 daysCopy",
+      "Customerversion 1\u00a0· expires in 6 daysCopy",
       "Partnersversion 1Off",
-      "Salesversion 1Ended",
+      "Salesversion 1Expired",
     ]);
     click("Copy the link of Customer");
     await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://mutex.test/p/x"));
@@ -252,24 +253,27 @@ describe("the public pages", () => {
     const { f, list: l } = await list({ "POST /api/v1/copies/customer": () => ({ body: sent() }) });
     click(/^Customer/);
     expect(screen.getByRole("dialog", { name: "Customer" })).toBeTruthy();
-    const on = await screen.findByRole("switch", { name: "Anybody can open it" });
+    const on = await screen.findByRole("switch", { name: "Anyone with the link" });
     l.copies = pages().map((c) => (c.id === "customer" ? { ...c, off: true } : c));
     fireEvent.click(on);
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/customer")[0]?.body).toEqual({ on: false }));
-    expect(await screen.findByText("Nobody can open it. The address stays.")).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Anybody can open it" }).getAttribute("aria-checked")).toBe("false");
+    expect(await screen.findByText("The same link works again when you turn it on.")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Anyone with the link" }).getAttribute("aria-checked")).toBe("false");
     await waitFor(() => expect((screen.getByRole("switch") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("switch"));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/customer")[1]?.body).toEqual({ on: true }));
   });
 
-  it("asks before a new address, and names the old one", async () => {
+  it("asks before resetting a link, and sends the old one", async () => {
     const { f } = await list({ "POST /api/v1/copies/customer/renew": () => ({ body: sent() }) });
     click(/^Customer/);
-    fireEvent.click(await screen.findByRole("button", { name: /^New address/ }));
-    expect(screen.getByRole("dialog", { name: "Make a new address?" }).textContent).toContain("Customer");
+    fireEvent.click(await screen.findByRole("button", { name: /^Reset link/ }));
+    const ask = within(screen.getByRole("dialog", { name: "Reset this link?" }));
+    expect(ask.getByText("Customer")).toBeTruthy();
+    expect(ask.getByText("The old link stops working for everyone. Send readers the new link.")).toBeTruthy();
+    expect(ask.queryByText(/be removed/)).toBeNull();
     expect(f.of("POST", "/api/v1/copies/customer/renew")).toHaveLength(0);
-    click("Make a new address");
+    fireEvent.click(ask.getByRole("button", { name: "Reset link" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/customer/renew")[0]?.body).toEqual({ link: "https://mutex.test/p/x" }));
   });
 
@@ -291,7 +295,7 @@ describe("the public pages", () => {
   it("gives an ended page a later end, not a switch that opens nothing", async () => {
     await list();
     click(/^Sales/);
-    expect(await screen.findByRole("button", { name: /^New address/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Reset link/ })).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
   });
@@ -299,9 +303,9 @@ describe("the public pages", () => {
   it("has only Unpublish on a host from before pages had a switch", async () => {
     await list({ "GET /api/v1/share-hosts/h1/can": () => can({ set_pages: false }) });
     click(/^Customer/);
-    expect(await screen.findByText("This host can't end or switch off a page. Unpublish works.")).toBeTruthy();
+    expect(await screen.findByText("This server can't expire or turn off a page. You can still unpublish.")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
-    expect(screen.queryByRole("button", { name: /^New address/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Reset link/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Unpublish/ })).toBeTruthy();
   });
 
@@ -319,7 +323,7 @@ it("explains whose words will go public when resuming a paused page", async () =
   click("Change the end and more");
   const change = within(screen.getByRole("dialog", { name: "Change" }));
   fireEvent.click(change.getByRole("switch", { name: "Keep up to date" }));
-  expect(change.queryByText(/what they write appears there/i)).not.toBeNull();
+  expect(change.queryByText(/their edits go there too/i)).not.toBeNull();
 });
 
 it("copies a frozen version with a one-person link and an end on a capable host", async () => {
@@ -332,7 +336,9 @@ it("copies a frozen version with a one-person link and an end on a capable host"
     },
     { features: ["several-links", "give", "share"] },
   );
-  await screen.findByText(/^A private copy/);
+  await screen.findByText(/^They get a read-only copy/);
+  expect(await screen.findByRole("combobox", { name: "Link expires after" })).toBeTruthy();
+  expect(screen.getByText("Stops working once the first person accepts.")).toBeTruthy();
   fireEvent.click(await screen.findByRole("switch", { name: "Only for one person" }));
   click("Copy link");
   await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://mutex.test/s/one"));

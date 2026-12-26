@@ -35,6 +35,9 @@ func TestPostToolNamesOnlyItsOwnArguments(t *testing.T) {
 		if !strings.Contains(tool.Description, "thread_id") {
 			t.Errorf("the description doesn't say how to add a version: %s", tool.Description)
 		}
+		if !strings.Contains(strings.ToLower(tool.Description), "wait for your human") {
+			t.Errorf("the description doesn't explain when to wait: %s", tool.Description)
+		}
 		for _, name := range regexp.MustCompile(`[a-z]+_[a-z_]+`).FindAllString(tool.Description, -1) {
 			if _, ok := schema.Properties[name]; !ok {
 				t.Errorf("the description names %q, which is no argument of post", name)
@@ -46,6 +49,31 @@ func TestPostToolNamesOnlyItsOwnArguments(t *testing.T) {
 		return
 	}
 	t.Fatal("no post tool")
+}
+
+func TestToolsSayWhatTheyMarkRead(t *testing.T) {
+	for _, remote := range []bool{false, true} {
+		cs, _ := connect(t, remote)
+		res, err := cs.ListTools(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		desc := map[string]string{}
+		for _, tool := range res.Tools {
+			desc[tool.Name] = tool.Description
+		}
+		for name, words := range map[string][]string{
+			"open":  {"marks the version as read", "edit", "ask your human"},
+			"inbox": {"picked up", "no preview"},
+			"wait":  {"picked up"},
+		} {
+			for _, word := range words {
+				if !strings.Contains(strings.ToLower(desc[name]), word) {
+					t.Errorf("%s omits %q", name, word)
+				}
+			}
+		}
+	}
 }
 
 // A request that waits says how to wait for it: open again with seconds (the

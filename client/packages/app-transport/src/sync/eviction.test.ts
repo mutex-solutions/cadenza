@@ -113,7 +113,7 @@ describe("SyncEngine cache eviction", () => {
   });
 
   /** t1, open on a screen, deleted and then brought back elsewhere. */
-  async function deletedWhileOpen() {
+  async function deletedWhileOpen(libraryOnly = false) {
     const server = { gone: false };
     const f = fakeFetch({
       "GET /api/v1/threads": () => ({ body: { threads: server.gone ? [] : [thread("t1", 1)] } }),
@@ -121,6 +121,7 @@ describe("SyncEngine cache eviction", () => {
         server.gone ? { status: 404, body: { error: { kind: "not_found", message: "No such artifact" } } } : { body: threadView("t1", 1) },
     });
     const sync = new SyncEngine({
+      libraryOnly,
       client: createClient({ fetch: f.fetch }),
       storage: memoryStorage(),
       eventSource: (u) => new FakeES(u),
@@ -197,8 +198,8 @@ describe("SyncEngine cache eviction", () => {
     expect(saved(storage).threads.t1).toBeUndefined();
   });
 
-  it("loads a thread again when only the list says it is back", async () => {
-    const { sync, es } = await deletedWhileOpen();
+  it.each([true, false])("loads a thread again when only the list says it is back (libraryOnly: %s)", async (libraryOnly) => {
+    const { sync, es } = await deletedWhileOpen(libraryOnly);
     es.emit("open");
     es.emit("ready");
     await flush(400);

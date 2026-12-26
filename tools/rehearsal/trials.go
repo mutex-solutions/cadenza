@@ -47,7 +47,7 @@ func (r *run) upgradeAlone(ctx context.Context, b before) (tables, []int64, erro
 	}
 	ran := newVersions(b.rows, rows)
 	r.report.say("migrations that ran: %v; %d rows in %d tables before", ran, b.rows.count(), len(b.rows))
-	r.report.differences(compareRows(b.rows, rows), from(r.options.release, rowRules))
+	r.report.differences(compareRows(b.rows, rows), from(r.options.release, b.upgradeRows()))
 	r.compareFiles(b, s)
 	return rows, ran, nil
 }

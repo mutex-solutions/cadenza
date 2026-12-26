@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -19,6 +20,14 @@ func (b *backend) countWrite() error {
 		return nil
 	}
 	return b.d.AllowWrite(b.p.SessionID)
+}
+
+// Count the acknowledgement, not the read: empty inboxes and waits stay free.
+func (b *backend) acknowledge(ctx context.Context, in spec.AckInput) error {
+	if err := b.countWrite(); err != nil {
+		return err
+	}
+	return b.d.Library.Acknowledge(ctx, b.actor(), specmap.AckInputFromSpec(in))
 }
 
 // write runs do if the session may write once more this minute.

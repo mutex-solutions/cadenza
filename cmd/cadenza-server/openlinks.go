@@ -22,12 +22,14 @@ These commands close them again before anybody can open them:
 
   save   before the restore: writes open links, accounts and access to shared
          artifacts to <file>, including people who left or were removed.
+         It records which sign-ins and machines to keep, not their secrets.
          Keep it private like a backup. It only reads.
   check  after the restore: lists, as JSON, the "links" and "accounts" that are
          open again although they were closed when <file> was saved: removed,
-         taken down, switched off, ended, or replaced by a new address. The
+         taken down, switched off, expired, or reset. The
          links that show another text than they did then, or don't end when they
          should, are listed as "older". It only reads.
+         "access" counts sign-ins, machines and other credentials to close.
          "shares" lists people, invitations and share links to close or limit.
          "missing_shares" lists access lost with the restore. Nothing adds it
          back. If an invitation is pending again, the person must accept again.
@@ -37,17 +39,19 @@ These commands close them again before anybody can open them:
          It removes people who no longer had access, deletes closed or
          renewed share links, and keeps the lower role and earlier end.
          "people_removed" counts memberships and invitations closed. Pass the
-         notices to the owners. Run check again before restarting.
+         notices to the owners. It also ends the credentials under "access".
+         If "owner_password" appears, set a fresh one with owner reset-password.
+         Run check again: "links", "accounts", "shares" and "access" must be
+         empty, with no warning about an earlier list, before restarting.
 
 Run them with the server's settings and as its system user. They don't change
 the database schema, so the newer version's program works on an older version's
 database. A removed link can't be opened again; its owner shares anew. Delete a
 disabled account under Admin → Users if it was deleted before.
 
-Not covered, so look at them yourself: earlier passwords and removed passkeys
-work again, signed-out devices, removed computers and ended agent sessions are
-back, and so are withdrawn server invites, earlier account roles, permissions
-and blocks.
+Use the same program (v0.3.11 or later) for save, check and close. If the list
+cannot check sign-ins or machines, save a new one from the later database.
+Check server invites, account roles, agent permissions and blocks by hand.
 `
 
 const openLinksUsage = "usage: cadenza-server open-links save|check|close <file> [--older]"
@@ -88,9 +92,12 @@ func runOpenLinks(cfg app.Config, args []string) error {
 }
 
 func closeNote(out backup.Reopened, older bool) string {
-	note := `closed: "links" and "accounts"`
+	note := `closed: "links", "accounts"`
+	if out.Access != nil {
+		note += `, "access"`
+	}
 	if older {
-		note += ` and "older"`
+		note += `, "older"`
 	} else if len(out.Older) > 0 {
 		note += `; the "older" links still open, with the text of the backup: --older removes them`
 	}

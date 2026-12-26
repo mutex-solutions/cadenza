@@ -129,13 +129,12 @@ func (s *Service) SetShareLink(ctx context.Context, owner kernel.OwnerID, id str
 	return s.linkView(ctx, l)
 }
 
-// RenewShareLink gives a link a new address in place of old, the one it has;
-// the old one leads nowhere from then on. A link for one person can be used
-// once more. Asked again with the same old address, nothing changes.
+// RenewShareLink resets a link. The old link stops working. A one-person link
+// can be used again if active. Repeating the call with the same old link changes nothing.
 func (s *Service) RenewShareLink(ctx context.Context, owner kernel.OwnerID, id, old string) (ShareLinkView, error) {
 	l, err := s.changeShareLink(ctx, owner, id, librarydomain.TraceLinkChanged, func(l *sharingdomain.ShareLink) (bool, error) {
 		if s.isDown(shareLinkPath + l.ID) {
-			return false, kernel.Conflict("an admin took this link down after a report, so it gets no new address").WithFix("answer the report, or delete the link")
+			return false, kernel.Conflict("an admin took this link down after a report, so you can't reset it").WithFix("answer the report, or delete the link")
 		}
 		// One that can't be read any more, as after its key was lost, is
 		// replaced whatever the caller names.
@@ -177,7 +176,7 @@ func (s *Service) ShareLinkAddress(ctx context.Context, owner kernel.OwnerID, id
 
 // ownShareLink is a link the owner made. The one in an emailed invitation is
 // none: it goes with the person's row (share_mailed.go), and its token opens
-// the invite as well, so a new address here would not stop the old one.
+// the invite as well, so resetting the link here would not invalidate the invitation.
 func ownShareLink(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*sharingdomain.ShareLink, error) {
 	missing := kernel.NotFound("no such link")
 	if id == "" || len(id) > kernel.MaxIDBytes {
@@ -295,14 +294,14 @@ func (s *Service) addressed(ctx context.Context, l *sharingdomain.ShareLink) (Sh
 	if err != nil {
 		return ShareLinkView{}, err
 	}
-	unreadable := kernel.Conflict("this server can't show the address of this link any more; it still works").WithFix("give the link a new address")
+	unreadable := kernel.Conflict("this server can't show this link any more; it still works").WithFix("reset the link")
 	if s.d.Sealer == nil {
 		return ShareLinkView{}, unreadable
 	}
 	token, err := s.d.Sealer.Open(l.Sealed, l.ID)
 	if err != nil {
 		// The key is another one, as after the settings were put back alone.
-		s.log.Error("the address of a link can't be read", "link", l.ID, "error", err)
+		s.log.ErrorContext(ctx, "the address of a link can't be read", "link", l.ID, "error", err)
 		return ShareLinkView{}, unreadable
 	}
 	v.Address = s.base(ctx) + shareLinkPath + token

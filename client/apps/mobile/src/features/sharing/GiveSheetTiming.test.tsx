@@ -25,7 +25,7 @@ afterEach(() => void jest.useRealTimers());
 
 const CLUB = { ...HOST, id: "h2", name: "Club", url: "https://club.test" };
 const CAN = { set_pages: true, tell: true, match_email: true };
-const DOUBT = /this can be somebody else\. Press to check it\.$/;
+const DOUBT = /this could be someone else\. Press to check\.$/;
 const type = (text: string) => fireEvent.changeText(screen.getByTestId("share-to"), text);
 /** How something is laid out, without its colours. */
 const layout = (testID: string) => {
@@ -74,7 +74,7 @@ describe("a copy goes where it was meant to go", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Add @mai" }));
     await type("thu@example.com,");
     await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
-    expect(screen.getByRole("button", { name: "@mai, On Work this can be somebody else. Press to check it." })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "@mai, On Work this could be someone else. Press to check." })).toBeTruthy();
     expect(screen.getAllByText(DOUBT)).toHaveLength(1);
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -90,7 +90,7 @@ describe("a copy goes where it was meant to go", () => {
     await fireEvent(screen.getByTestId("share-to"), "submitEditing");
     expect(s.calls("copy-send")).toEqual([]);
     await act(async () => answer.resolve({ ...CAN, match_email: false }));
-    expect(screen.getByText(/^Work is an older server: whoever has the link/)).toBeTruthy();
+    expect(screen.getByText(/^Work is an older server: anyone with the invite link/)).toBeTruthy();
     expect(off("share-send")).toBe(false);
   });
 
@@ -117,14 +117,14 @@ describe("a copy goes where it was meant to go", () => {
     await openShare({ mode: "public", over: { "copy-send": () => ({ ...SENT, no_mail: true }) } });
     await type("@mai");
     await press("share-send");
-    await waitFor(() => expect(screen.getByTestId("share-said")).toHaveTextContent(/^Sent to @mai\. No email went out/));
+    await waitFor(() => expect(screen.getByTestId("share-said")).toHaveTextContent(/^Sent to @mai\. No email sent/));
   });
 
   it("says which of the versions it is when it is not the newest", async () => {
     await openShare({ version: 1 });
-    expect(screen.getByText(/^A private copy of version 1 of 3, as it is now/)).toBeTruthy();
+    expect(screen.getByText(/^They get a read-only copy of version 1 of 3\. Later changes/)).toBeTruthy();
     await tab("Publish");
-    expect(screen.getByText(/^A public page of version 1 of 3\./)).toBeTruthy();
+    expect(screen.getByText(/^Anyone with the link can view version 1 of 3 without signing in\./)).toBeTruthy();
   });
 });
 
@@ -232,7 +232,7 @@ describe("telling people", () => {
     await press("page-change");
     await fireEvent.press(screen.getByRole("radio", { name: "Work, cz.work.test" }));
     await press("choices-done");
-    expect(await screen.findByText("On Work this can be somebody else. Press to check it.")).toBeTruthy();
+    expect(await screen.findByText("On Work this could be someone else. Press to check.")).toBeTruthy();
   });
 
   it("says before it publishes when more are in the field than can still be told", async () => {
@@ -244,7 +244,7 @@ describe("telling people", () => {
     await tab("Publish");
     await screen.findByTestId("share-to");
     await type("thu@example.com");
-    expect(screen.getByText(/^No more can go out this hour\./)).toBeTruthy();
+    expect(screen.getByText(/^Hourly limit reached. Try again later\./)).toBeTruthy();
   });
 
   it("keeps the shape of its buttons when the press publishes", async () => {
@@ -283,7 +283,7 @@ describe("a page just made or changed", () => {
     expect(screen.queryByTestId("page-n0")).toBeNull();
   });
 
-  it("shows its new address at once, and nowhere the old one", async () => {
+  it("shows the new link at once, and nowhere the old one", async () => {
     const s = await openShare({ copies: [PAGE] });
     const list = held<void>();
     await tab("Publish");
@@ -360,7 +360,7 @@ describe("a page that ends while Share is open", () => {
 });
 
 describe("what a page's server can do", () => {
-  it("is known before a switch, a new address or an end is offered; Unpublish is always there", async () => {
+  it("is known before a switch, a link reset or an expiry is offered; Unpublish is always there", async () => {
     const answer = held<object>();
     await openShare({ copies: [PAGE], over: { "share-host-can": () => answer.promise } });
     await tab("Publish");
@@ -409,7 +409,7 @@ describe("what a page's server can do", () => {
     await act(async () => answer.resolve(CAN));
     await fireEvent.press(screen.getByRole("tab", { name: "7 days" }));
     await press("choices-done");
-    expect(screen.getByText("Ends in 7 days")).toBeTruthy();
+    expect(screen.getByText("Expires in 7 days")).toBeTruthy();
   });
 });
 

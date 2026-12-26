@@ -220,6 +220,13 @@ func load(ctx context.Context, conn *pgx.Conn, in RestoreInput) error {
 	if err := setTriggers(ctx, tx, in.Tables, "DISABLE"); err != nil {
 		return err
 	}
+	// Migration 71 seeds the clock. Replace that row with the snapshot's
+	// committed order, in the same transaction as the pending mentions.
+	if slices.Contains(in.Tables, "mention_clock") {
+		if _, err := tx.Exec(ctx, "DELETE FROM mention_clock"); err != nil {
+			return fmt.Errorf("clear the initial mention clock: %w", err)
+		}
+	}
 	for _, t := range in.Tables {
 		if err := copyIn(ctx, tx.Conn(), t, filepath.Join(in.Dir, t+".copy")); err != nil {
 			return err

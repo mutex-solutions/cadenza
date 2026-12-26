@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/httpencoding"
 )
 
 type static struct {
@@ -59,7 +61,7 @@ func policyTag(tag, policy string) string {
 // the zero encoding means the plain file.
 func chooseEncoding(acceptEncoding string, e *entry) encoding {
 	for _, enc := range encodings {
-		if e.hasCopy(enc) && accepts(acceptEncoding, enc.name) {
+		if e.hasCopy(enc) && httpencoding.Accepts(acceptEncoding, enc.name) {
 			return enc
 		}
 	}

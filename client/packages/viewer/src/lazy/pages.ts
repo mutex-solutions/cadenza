@@ -110,6 +110,9 @@ class Pages implements PagedView {
     for (const p of this.pages) {
       const title = h(this.doc, "h2", { class: "cz-page-title", text: p.title, attrs: { tabindex: "-1" } });
       const el = h(this.doc, "div", { class: "cz-page", attrs: { "data-page": p.id } }, title);
+      // A host can place questions before the pages module has loaded.
+      const question = this.slots.get(p.parts[0] ?? "")?.previousElementSibling;
+      if (question?.getAttribute("data-for-page") === p.id) el.append(question);
       for (const name of p.parts) {
         const slot = this.slots.get(name);
         if (!slot || placed.has(name)) continue;
@@ -250,9 +253,33 @@ class Pages implements PagedView {
     this.section.style.setProperty("--cz-head", `${this.host.head?.() ?? 0}px`);
   }
 
+  private counts: Record<string, number> = {};
+
+  countQuestions(counts: Record<string, number>): void {
+    this.counts = counts;
+    if (this.contents) this.badges();
+  }
+
+  private badges(): void {
+    for (const link of this.ui.list.querySelectorAll<HTMLElement>(".cz-contents-page")) {
+      const id = link.getAttribute(GO) ?? "";
+      const n = Object.hasOwn(this.counts, id) ? this.counts[id] : 0;
+      link.querySelector(".cz-page-left")?.remove();
+      if (n)
+        link.append(
+          h(this.doc, "span", {
+            class: "cz-page-left",
+            text: String(n),
+            attrs: { lang: "en", "aria-label": `${n} open question${n === 1 ? "" : "s"}` },
+          }),
+        );
+    }
+  }
+
   private list(): void {
     const index = indexPages(this.pages, (name) => this.slots.get(name));
     drawContents(this.ui, findInPages(index, this.ui.query.value), this.page, (p) => this.href(p));
+    this.badges();
   }
 
   /** The line a part sits on after a jump: under the host's bars and, where it sticks, this post's own bar. */

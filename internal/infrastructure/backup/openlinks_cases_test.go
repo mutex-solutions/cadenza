@@ -41,7 +41,7 @@ func TestWhatIsOpenAgain(t *testing.T) {
 		"a second file taken down": {
 			before: []string{takenDown("r", "/p/slug-keep/files/a.png")},
 			since:  []string{takenDown("r2", "/p/slug-keep/files/b.png")}, want: "[keep/p/slug-keep] [] []"},
-		"a report on an address that shows nothing": {since: []string{takenDown("r", "/s/slug-keep")}, want: "[] [] []"},
+		"a report on a link that shows nothing": {since: []string{takenDown("r", "/s/slug-keep")}, want: "[] [] []"},
 		"another text in the same millisecond": {
 			since: []string{`UPDATE copies SET content = '{"title":"without the name"}' WHERE id = 'news'`}, want: "[] [] [news/p/slug-news]"},
 		"another text by a clock that was set back": {
@@ -52,7 +52,7 @@ func TestWhatIsOpenAgain(t *testing.T) {
 			since: []string{withEnds, withSwitch, `UPDATE copies SET ends_at = 5 WHERE id = 'keep'`}, want: "[keep/p/slug-keep] [] []"},
 		"a page that is to end later": {
 			since: []string{withEnds, withSwitch, `UPDATE copies SET ends_at = 50 WHERE id = 'keep'`}, want: "[] [] [keep/p/slug-keep]"},
-		"a page that got a new address": {
+		"a page whose link was reset": {
 			since: []string{`UPDATE copies SET slug = 'slug-moved' WHERE id = 'keep'`}, want: "[keep/p/slug-keep] [] []"},
 		"a page that was off or ended before": {
 			before: []string{withEnds, withSwitch, `UPDATE copies SET off_at = 3 WHERE id = 'keep'`, `UPDATE copies SET ends_at = 3 WHERE id = 'news'`}, want: "[] [] []"},

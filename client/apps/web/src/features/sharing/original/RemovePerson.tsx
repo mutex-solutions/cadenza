@@ -1,6 +1,6 @@
-/** Asks before somebody is out, and offers a new address for the link they came by in the same step. */
+/** Asks before somebody is out, and offers to reset the link they used in the same step. */
 import { useState } from "react";
-import { personKey, removePersonWords, setSharePerson } from "@cadenza/app-state";
+import { personKey, removePersonWords, setSharePerson, sharedName } from "@cadenza/app-state";
 import type { ShareLink, SharedWith } from "@cadenza/app-transport/api";
 import { Confirm, SwitchRow } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -38,7 +38,7 @@ export function RemovePerson({
       }}
       onClose={onClose}
     >
-      <p>{words.line}</p>
+      <p className="share-remove">{words.line || sharedName(person)}</p>
       {words.note && <p>{words.note}</p>}
       {words.renew && (
         <div className="share-dlg share-renew">

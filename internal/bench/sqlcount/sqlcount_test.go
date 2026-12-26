@@ -209,3 +209,32 @@ func TestTraceListsTheStatementsBetweenStartAndEnd(t *testing.T) {
 		t.Fatalf("a statement after the end was traced: %+v", again)
 	}
 }
+
+func TestTraceComparesArgumentsAcrossPreparedAndDirectCalls(t *testing.T) {
+	db := openCounted(t, New(time.Hour))
+	var log []Execution
+	call := &Call{Trace: func(e Execution) { log = append(log, e) }}
+	ctx := WithCall(t.Context(), call)
+	const query = `SELECT ?`
+	stmt, err := db.PrepareContext(ctx, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stmt.Close()
+	var got string
+	if err := db.QueryRowContext(ctx, query, "a").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"b", "a"} {
+		if err := stmt.QueryRowContext(ctx, v).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustExec(t, db, `CREATE TABLE items (v TEXT)`)
+	if _, err := db.ExecContext(ctx, `DELETE FROM items`); err != nil {
+		t.Fatal(err)
+	}
+	if len(log) != 4 || log[0].Repeated || log[1].Repeated || !log[2].Repeated || !log[3].NoRowsAffected {
+		t.Fatalf("trace: %+v", log)
+	}
+}

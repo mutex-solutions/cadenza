@@ -7,8 +7,10 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // Pools routes statements to two connection pools: transactions and writes
@@ -72,10 +74,19 @@ func (p *Pools) LockWrite(ctx context.Context) (unlock func(), err error) {
 	}
 	select {
 	case p.gate <- struct{}{}:
-		return func() { <-p.gate }, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	default:
+		defer tracework.Queued(ctx, time.Now())
+		select {
+		case p.gate <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
+	if err := ctx.Err(); err != nil {
+		<-p.gate
+		return nil, err
+	}
+	return func() { <-p.gate }, nil
 }
 
 // Pause waits for the right to write and keeps new reads from starting, so

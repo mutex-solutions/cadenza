@@ -14,6 +14,7 @@ export function Attachments({
   off,
   attached,
   needsWords,
+  inline,
   said,
   computer,
   onChange,
@@ -23,6 +24,8 @@ export function Attachments({
   off: boolean;
   attached: Attached;
   needsWords: boolean;
+  /** A plain recipient can share the row with the buttons. */
+  inline?: boolean;
   said?: string;
   /** No computer for a queued comment: artifacts can't go with it. */
   computer?: string;
@@ -38,23 +41,26 @@ export function Attachments({
     answers.keep(keepAs, { ...answers.read(keepAs), artifacts: artifactsText(next), failed: undefined });
     onChange();
   };
+  const beside = inline && !list.length;
   const picker = adds && (
-    <span className="cz-attach-artifact">
-      {attachArtifactWords.or}{" "}
-      <button
-        type="button"
-        className="cz-link"
-        aria-label={attachArtifactWords.action}
-        disabled={off || list.length >= MAX_ARTIFACTS}
-        onClick={() => setPicking(true)}
-      >
-        {attachArtifactWords.artifact}
-      </button>
-    </span>
+    <button
+      type="button"
+      className="cz-icon-btn"
+      title={attachArtifactWords.action}
+      aria-label={attachArtifactWords.action}
+      disabled={off || list.length >= MAX_ARTIFACTS}
+      onClick={() => setPicking(true)}
+    >
+      <svg className="icon" width={20} height={20} viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h3" />
+      </svg>
+    </button>
   );
   return (
     <>
-      <AttachRow attached={attached} off={off} needsWords={needsWords} said={said} picker={picker} />
+      <AttachRow attached={attached} off={off} needsWords={needsWords} said={said} picker={picker}>
+        {beside && children}
+      </AttachRow>
       {adds && list.length >= MAX_ARTIFACTS && <p className="cz-hint">{attachArtifactWords.tooMany}</p>}
       {list.length > 0 && (
         <ul className="cz-att-file-list cz-artifacts">
@@ -76,7 +82,7 @@ export function Attachments({
           ))}
         </ul>
       )}
-      {children}
+      {!beside && children}
       {list.length > 0 && (
         <p className="cz-hint" role="status">
           {computer === undefined ? attachArtifactWords.notTogether : attachArtifactWords.reads(list, computer)}

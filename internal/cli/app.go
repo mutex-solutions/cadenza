@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
@@ -44,7 +45,8 @@ type App struct {
 	Version   string
 	Hostname  string
 	// Sleep is used between polls (pairing); tests make it instant.
-	Sleep func(context.Context, time.Duration) error
+	Sleep  func(context.Context, time.Duration) error
+	spread func(time.Duration) time.Duration
 	// OpenURL opens a link in the desktop browser; nil where there is none.
 	OpenURL func(string) error
 	// Self is how `cadenza upgrade` finds releases and replaces this binary.
@@ -63,8 +65,17 @@ func NewApp(version string) *App {
 	home, _ := os.UserHomeDir()
 	host, _ := os.Hostname()
 	return &App{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
-		HTTP: newHTTPClient(), Cwd: cwd, Home: home, Version: version, Hostname: host, Sleep: sleepCtx,
+		HTTP: newHTTPClient(), Cwd: cwd, Home: home, Version: version, Hostname: host, Sleep: sleepCtx, spread: rand.N[time.Duration],
 		OpenURL: desktopOpener(runtime.GOOS, os.Getenv), Self: defaultSelf()}
+}
+
+// restartPause adds up to a fifth, keeping the longest retries under the cap.
+func (a *App) restartPause(pause time.Duration) time.Duration {
+	if a.spread == nil || pause < 5 {
+		return pause
+	}
+	base := min(pause, waitRetryMax*5/6)
+	return base + 1 + a.spread(base/5)
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
@@ -90,7 +101,7 @@ type command struct {
 // runners are the code behind each command in spec.Commands.
 var runners = map[string]func(ctx context.Context, a *App, args []string) error{
 	"login": cmdLogin, "logout": cmdLogout, "post": cmdShow, "ask": cmdAsk, "withdraw": cmdWithdraw, "wait": cmdWait, "inbox": cmdResponses,
-	"reply": cmdReply, "files": cmdFiles, "done": cmdDone, "archive": cmdArchive, "comment": cmdComment, "note-save": cmdNoteSave, "artifacts": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
+	"reply": cmdReply, "files": cmdFiles, "done": cmdDone, "archive": cmdArchive, "people": cmdPeople, "trace": cmdTrace, "comment": cmdComment, "note-save": cmdNoteSave, "artifacts": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
 	"list": cmdList, "open": cmdOpen, "plan-check": cmdPlanCheck, "hosts": cmdHosts, "share": cmdShare,
 	"setup": cmdSetup, "mcp": cmdMCP, "status": cmdStatus, "version": cmdVersion, "upgrade": cmdUpgrade,
 }

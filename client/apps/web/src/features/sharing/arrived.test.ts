@@ -81,7 +81,7 @@ it.each([
   await vi.advanceTimersByTimeAsync(500);
   history.replaceState(null, "", "/");
   if (!told) return void expect(services.toaster.getState()).toBeNull();
-  expect(services.toaster.getState()?.text).toMatch(/^Khoa can now open “/);
+  expect(services.toaster.getState()?.text).toMatch(/^Khoa joined “/);
   services.toaster.getState()?.open?.();
   expect(go).toHaveBeenCalledWith("/a/t1");
 });
@@ -116,4 +116,27 @@ it("opens an artifact somebody opened to you in the app, on the server it is on"
     services.toaster.getState()?.open?.();
     expect(go).toHaveBeenCalledWith(path);
   }
+});
+
+it.each(["invited", "in", "removed"])("tells the owner about a live agent invitation even on a narrow screen (%s)", async (state) => {
+  vi.stubGlobal("innerWidth", 360);
+  const at = Date.now();
+  const person = { id: "o_mai", handle: "mai", name: "Mai", server: "c.test" };
+  const { services } = makeServices({
+    "GET /api/v1/artifacts/t1/sharing": () => ({ body: { role: "owner", people: [{ person, role: "view", state, at }] } }),
+    "GET /api/v1/artifacts/t1/trace": () => ({
+      body: { lines: [{ action: "mention_shared", by_kind: "agent", agent: "codex", subject_id: person.id, at }] },
+    }),
+    "GET /api/v1/threads/t1": () => ({ body: threadView("t1") }),
+  });
+  const go = vi.fn();
+  const event = { seq: 1, kind: "sharing.changed", ref: "mention-shared:o_mai", thread: "t1", at };
+  arrived(services.client, event, { ...services, go });
+  await vi.advanceTimersByTimeAsync(500);
+  const toast = services.toaster.getState();
+  if (state === "removed") return void expect(toast).toBeNull();
+  expect(toast?.text).toBe("Codex shared “Thread t1” with Mai");
+  expect(toast).toMatchObject({ openLabel: state === "in" ? "Remove" : "Revoke" });
+  toast?.open?.();
+  expect(go).toHaveBeenCalledWith("/a/t1?person=o_mai");
 });

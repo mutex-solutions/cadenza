@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// Every storage and backup package that can test against Postgres does so in CI and in `make test-postgres`, and no
-// other: the SQLite store's tests take minutes, and "Go test -race" already runs them on the same change.
+// CI and `make test-postgres` run the packages that open Postgres, but not
+// the slow SQLite store tests already covered by "Go test -race".
 func TestPostgresTestsRunWhatOpensPostgres(t *testing.T) {
 	want := postgresPackages(t)
 	makefile, err := os.ReadFile("../../Makefile")
@@ -19,8 +19,9 @@ func TestPostgresTestsRunWhatOpensPostgres(t *testing.T) {
 	}
 	for name, text := range map[string]string{
 		"ci.yml postgres":        workflowJobs(t, "ci.yml")["postgres"],
-		"Makefile test-postgres": regexp.MustCompile(`(?m)^test-postgres:\n.*$`).FindString(string(makefile)),
+		"Makefile test-postgres": regexp.MustCompile(`(?m)^test-postgres:(?:\n\t.*)+`).FindString(string(makefile)),
 	} {
+		requireAll(t, name, text, "CADENZA_TEST_POSTGRES", "TestSharedReadsBatchTheirQueriesPostgres")
 		var got []string
 		for _, arg := range regexp.MustCompile(` \./(internal/\S+)`).FindAllStringSubmatch(text, -1) {
 			got = append(got, testedPackages(t, arg[1])...)
@@ -60,11 +61,13 @@ func TestBundleSizeRunsForAllTheWebAppIsMadeOf(t *testing.T) {
 	}
 }
 
-// postgresPackages are the packages of internal/infrastructure whose tests read CADENZA_TEST_POSTGRES.
+// postgresPackages are the storage and benchmark packages whose tests read CADENZA_TEST_POSTGRES.
 func postgresPackages(t *testing.T) []string {
 	t.Helper()
 	var out []string
-	for _, dir := range testedPackages(t, "internal/infrastructure/...") {
+	dirs := append(testedPackages(t, "internal/infrastructure/..."), testedPackages(t, "internal/bench/...")...)
+	slices.Sort(dirs)
+	for _, dir := range dirs {
 		files, err := filepath.Glob("../../" + dir + "/*_test.go")
 		if err != nil {
 			t.Fatal(err)

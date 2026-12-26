@@ -1,4 +1,4 @@
-import { Suspense, useState, type MouseEvent } from "react";
+import { memo, Suspense, useState, useSyncExternalStore, type MouseEvent } from "react";
 import {
   accessLabel,
   agentLabel,
@@ -23,7 +23,6 @@ import { useServices } from "../../app/services.tsx";
 import { lazy } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
 import { RowMenu } from "./lazy.tsx";
-import { useRecent } from "./useRecent.ts";
 
 // Only Archived shows it, so it loads there.
 const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"), byItself());
@@ -98,8 +97,23 @@ function Thumb({ item }: { item: RowItem }) {
   );
 }
 
+// A focus move or another page is not a change to every row. The clock matters only when a label changes.
+function sameRow(a: LibraryRowProps, b: LibraryRowProps): boolean {
+  const { item } = a;
+  const sameTime = (at?: number) => at === undefined || shortAgo(at, a.now) === shortAgo(at, b.now);
+  return (
+    item === b.item &&
+    a.agentInHeading === b.agentInHeading &&
+    a.compact === b.compact &&
+    a.current === b.current &&
+    a.tabbable === b.tabbable &&
+    a.done === b.done &&
+    (a.now === b.now || (sameTime(item.updated_at) && sameTime(item.published_by?.at) && sameTime(item.archived_by?.at)))
+  );
+}
+
 /** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail. */
-export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now, done = false }: LibraryRowProps) {
+function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, done = false }: LibraryRowProps) {
   const need = rowNeed(item);
   const access = accessLabel(item);
   const from = peopleLine(item);
@@ -110,7 +124,7 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
   const place = agentInHeading || isOwn(item) || named ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
   const { recent, source } = useServices();
-  const newLabel = rowNewLabel(item, useRecent().entries, source?.id ?? "");
+  const newLabel = useSyncExternalStore(recent.subscribe, () => rowNewLabel(item, recent.getState().entries, source?.id ?? ""));
   const label = [rowLabel(item, agentInHeading, now), done && S.library.done, newLabel].filter(Boolean).join(", ");
   const body = (
     <>
@@ -209,3 +223,5 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
     </li>
   );
 }
+
+export const LibraryRow = memo(ArtifactRow, sameRow);

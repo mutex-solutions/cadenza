@@ -52,5 +52,5 @@ export function useSectionData<T>(key: string, fetch: () => Promise<T>, ...chang
       setBusy(false);
     }
   }
-  return { data, ownError, busy, error, setError, act };
+  return { data, ownError, busy, error, setError, act, reload: load };
 }

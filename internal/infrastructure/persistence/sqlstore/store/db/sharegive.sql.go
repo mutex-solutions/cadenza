@@ -119,7 +119,7 @@ func (q *Queries) GetMailedLink(ctx context.Context, id string) (ShareLink, erro
 
 const getSharePerson = `-- name: GetSharePerson :one
 
-SELECT owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_sealed, ends_at, owner_set, agents_off, created_at, accepted_at FROM share_people WHERE artifact_id = ?1 AND person_id = ?2
+SELECT owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_sealed, ends_at, owner_set, agents_off, created_at, accepted_at, mention_seq FROM share_people WHERE artifact_id = ?1 AND person_id = ?2
 `
 
 type GetSharePersonParams struct {
@@ -147,6 +147,7 @@ func (q *Queries) GetSharePerson(ctx context.Context, arg GetSharePersonParams) 
 		&i.AgentsOff,
 		&i.CreatedAt,
 		&i.AcceptedAt,
+		&i.MentionSeq,
 	)
 	return i, err
 }

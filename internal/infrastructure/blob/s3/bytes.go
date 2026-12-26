@@ -8,12 +8,15 @@ import (
 	"io"
 	"net/http"
 	"sync/atomic"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
+	"github.com/mutex-solutions/cadenza/internal/pkg/transfer"
 )
 
 // ReadBlob opens a stored object's bytes, for packing a .cadenza file.
@@ -33,7 +36,9 @@ func (s *Store) ReadStaged(ctx context.Context, uploadID string) (io.ReadCloser,
 }
 
 func (s *Store) read(ctx context.Context, key string) (io.ReadCloser, error) {
-	out, err := s.api.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})
+	ctx, endSpan := tracework.Start(ctx, "storage.open")
+	defer endSpan()
+	out, err := s.api.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)}, watchTransfer(transfer.Idle))
 	if err != nil {
 		var status interface{ HTTPStatusCode() int }
 		if errors.As(err, &status) && status.HTTPStatusCode() == http.StatusNotFound {
@@ -50,6 +55,8 @@ func (s *Store) read(ctx context.Context, key string) (io.ReadCloser, error) {
 // the store checks the checksum where it can, and the reader fails on a
 // mismatch otherwise.
 func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error {
+	ctx, endSpan := tracework.Start(ctx, "storage.write")
+	defer endSpan()
 	raw, err := hex.DecodeString(sha256)
 	if err != nil || !media.ValidSHA256(sha256) {
 		return kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
@@ -67,7 +74,7 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 	if _, seekable := r.(io.Seeker); !seekable {
 		in.Body = damage
 	}
-	err = s.putBlob(ctx, in)
+	err = s.putBlob(ctx, in, transfer.Idle)
 	if invalid := damage.found.Load(); err != nil && invalid != nil {
 		return invalid
 	}
@@ -90,8 +97,8 @@ func (d *damageReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func (s *Store) putBlob(ctx context.Context, in *s3.PutObjectInput) error {
-	if _, err := s.api.PutObject(ctx, in); err != nil {
+func (s *Store) putBlob(ctx context.Context, in *s3.PutObjectInput, idle time.Duration) error {
+	if _, err := s.api.PutObject(ctx, in, watchTransfer(idle)); err != nil {
 		var invalid *kernel.Error
 		if errors.As(err, &invalid) && invalid.Kind == kernel.KindInvalid {
 			return invalid
@@ -101,4 +108,8 @@ func (s *Store) putBlob(ctx context.Context, in *s3.PutObjectInput) error {
 		return e
 	}
 	return nil
+}
+
+func watchTransfer(idle time.Duration) func(*s3.Options) {
+	return func(o *s3.Options) { o.HTTPClient = transfer.Client{Base: o.HTTPClient, Idle: idle} }
 }

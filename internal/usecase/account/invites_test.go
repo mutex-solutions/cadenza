@@ -107,6 +107,9 @@ func TestInviteNeedsEmailSignIn(t *testing.T) {
 			}
 			_, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
 			wantKind(t, err, kernel.KindConflict, reason)
+			if !strings.Contains(err.Error(), "email invites require email sign-in") {
+				t.Errorf("only email invites need email: %v", err)
+			}
 			if !strings.Contains(err.Error(), "Email code") {
 				t.Errorf("missing fix: %v", err)
 			}
@@ -335,5 +338,27 @@ func TestAnInviteEmailThatFailsIsLogged(t *testing.T) {
 	}
 	if l := logged.String(); !strings.Contains(l, "the mail server refused the sign-in") || strings.Contains(l, "mai@acme.dev") {
 		t.Fatalf("log = %q", l)
+	}
+}
+
+func TestInviteLinksShareEmailLimitAndDefaultQuota(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Mailer: e.Mail, Clock: e.Clock,
+		Config: account.Config{PublicURL: e.BaseURL, InvitesPerDay: 3, DefaultQuota: account.Quota{MaxArtifacts: 7, MaxBytes: 1000}}})
+	must(t, svc.Load(ctx))
+	svc.UseInviteSignIn(e.Signin.CanAcceptInvites)
+	_, err := svc.Invite(ctx, owner, account.InviteInput{Email: "one@example.org"})
+	must(t, err)
+	link, err := svc.NewInviteLink(ctx, owner, e.BaseURL, account.InviteLinkInput{People: 2})
+	must(t, err)
+	_, err = svc.Invite(ctx, owner, account.InviteInput{Email: "second@example.org"})
+	wantKind(t, err, kernel.KindForbidden, "email after three places")
+	member, err := svc.JoinByLink(ctx, e.Store.Access(), strings.TrimPrefix(link.Link, e.BaseURL+"/signin/email#token="), "Bo")
+	must(t, err)
+	usage, err := svc.Usage(ctx, member)
+	must(t, err)
+	if usage.MaxArtifacts != 7 || usage.MaxBytes != 1000 {
+		t.Fatalf("wrong default limits: %+v", usage)
 	}
 }

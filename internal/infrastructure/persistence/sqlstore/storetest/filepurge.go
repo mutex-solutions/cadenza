@@ -152,8 +152,9 @@ func testPurgeAfterConfirm(t *testing.T, s Store) {
 // publicMode is the accounts of a server that takes public copies.
 type publicMode struct{ sharing.Accounts }
 
-func (publicMode) Public() bool                  { return true }
-func (publicMode) Suspended(kernel.OwnerID) bool { return false }
+func (publicMode) Limits(kernel.OwnerID) kernel.AccountLimits { return kernel.DefaultLimits(false) }
+func (publicMode) Public() bool                               { return true }
+func (publicMode) Suspended(kernel.OwnerID) bool              { return false }
 func (publicMode) Get(_ context.Context, id kernel.OwnerID) (*account.Account, error) {
 	return &account.Account{ID: id}, nil
 }
@@ -343,7 +344,7 @@ func testImportIndexesFiles(t *testing.T, s Store) {
 		rows["files"] = append(rows["files"], account.Row{"owner_id": "o_x", "sha256": f.SHA256, "size": f.Size, "type": f.Type, "name": f.Name, "created_at": 1})
 		w.blobs.objs[f.SHA256] = f.Size
 	}
-	must(t, s.Archive().ImportRows(ctx, owner, tablesOf(rows)))
+	must(t, s.Archive().ImportRows(ctx, owner, nil, tablesOf(rows)))
 	for _, f := range []media.FileRef{ref, photo, preview} {
 		ths, err := s.Library().FileThreads(ctx, owner, f.SHA256, "", 10)
 		must(t, err)

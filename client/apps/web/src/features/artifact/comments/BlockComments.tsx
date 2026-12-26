@@ -40,8 +40,8 @@ export default function BlockComments({
 }) {
   const pins = new Map(markersFor(replies).map((m) => [m.id, m.label]));
   const said = commentsOn(replies, post.id, place);
-  const label = place.spot && postParts(post).find((p) => samePart(p.spot, place.spot ?? p.spot))?.label;
-  const name = label ?? placeName(place);
+  const part = place.spot && postParts(post).find((p) => samePart(p.spot, place.spot ?? p.spot));
+  const name = part?.label ?? placeName(place);
   const title = name.charAt(0).toUpperCase() + name.slice(1);
   const list = said.length > 0 && (
     <div className="cz-comments" role="group" aria-label={`Comments on ${name}`} ref={toNewest}>
@@ -64,7 +64,7 @@ export default function BlockComments({
       agent={agent}
       notify={notify}
       onClose={onClose}
-      on={{ place, name, title, above: list, onPoint: isPicture(post, place) ? onPoint : undefined }}
+      on={{ place, name, title, shortTitle: part?.heading, above: list, onPoint: isPicture(post, place) ? onPoint : undefined }}
     />
   );
 }

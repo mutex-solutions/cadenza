@@ -189,7 +189,7 @@ func (s *Service) AcceptShareLink(ctx context.Context, viewer kernel.OwnerID, to
 			return err
 		}
 		// Read again: under the locks nobody comes in beside a removal, a
-		// block, a delete or a new address.
+		// block, a deletion or a link reset.
 		if l, err = s.byShareToken(ctx, r, token); err != nil {
 			return err
 		}

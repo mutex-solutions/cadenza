@@ -2,10 +2,13 @@ import { useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { accessLabel, type AddressPlace, agentLabel, artifactCards, heardHas, keepComment, postPages } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
+import { MentionCard } from "../sharing/MentionCard";
+import { MentionQuestions } from "../sharing/MentionQuestions";
+import { LitContext, useMentions } from "../sharing/useMentions";
 import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
 import { useApp, useSync } from "../../context";
-import type { HostPost } from "../../lib/bridge";
+import { hostPosts } from "../../lib/bridge";
 import type { ReadingPlace } from "../../lib/readingPlace";
 import { notSaved } from "../../lib/kept/files";
 import { useTheme } from "../../theme";
@@ -53,7 +56,7 @@ import { useShownPost, useUnsentMark } from "./useWords";
 function useArtifactPeople(id: string, view: ThreadView | undefined) {
   const [dialog, setDialog] = useState<"people" | "leave" | null>(null);
   const row = useLibraryRow(id);
-  const { member, count, answering, pending, unsure, ask: askWhose } = useMembership(id, row);
+  const { roster, member, count, answering, pending, unsure, ask: askWhose } = useMembership(id, row);
   // Until it is known whose it is, it is read as somebody else's that you can only view.
   const received = !!member || pending;
   const viewsOnly = pending || (!!member && member.role !== "edit");
@@ -73,7 +76,23 @@ function useArtifactPeople(id: string, view: ThreadView | undefined) {
         ? { edits: false }
         : undefined,
   };
-  return { bar, row, member, count, pending, unsure, askWhose, received, viewsOnly, writers, editors, openPeople, dialog, setDialog };
+  return {
+    bar,
+    roster,
+    row,
+    member,
+    count,
+    pending,
+    unsure,
+    askWhose,
+    received,
+    viewsOnly,
+    writers,
+    editors,
+    openPeople,
+    dialog,
+    setDialog,
+  };
 }
 
 function useAnswerable(
@@ -96,24 +115,12 @@ function useAnswerable(
   }, [view, received, viewsOnly, owner, postId]);
 }
 
-function useHostPosts(shown: ThreadView["posts"][number] | undefined): HostPost[] {
-  return useMemo(
-    () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
-    [shown],
-  );
-}
-
 /** The reply sheet, open; at: the comment whose pin was tapped. */
 interface ReplySheet {
   at?: string;
 }
 
-/**
- * One artifact: its header, round tabs, what the agent asks, then the chosen round in the locked-down viewer.
- * One scroll view holds all of it, so only the question bar stays in sight. A web page or picture in full screen hides
- * the rest.
- */
-export function ArtifactScreen(props: {
+interface ArtifactScreenProps {
   id: string;
   sourceName?: string;
   /** The version and page a link names; another link is another object. Or the number of the version to open with. */
@@ -123,7 +130,14 @@ export function ArtifactScreen(props: {
   /** A web page fills the screen, or no longer does. It must keep its identity. */
   onFullScreen?: (on: boolean) => void;
   bar: { onBack: () => void; sidebar?: { shown: boolean; toggle: () => void; needsYou: number } };
-}) {
+}
+
+/**
+ * One artifact: its header, round tabs, what the agent asks, then the chosen round in the locked-down viewer.
+ * One scroll view holds all of it, so only the question bar stays in sight. A web page or picture in full screen hides
+ * the rest.
+ */
+export function ArtifactScreen(props: ArtifactScreenProps) {
   const { colors } = useTheme();
   const { client, sync, serverUrl, sourceId } = useApp();
   const syncState = useSync();
@@ -140,6 +154,7 @@ export function ArtifactScreen(props: {
   const around = full.on && styles.hidden;
   const people = useArtifactPeople(props.id, view);
   const { row, member, count, pending, unsure, askWhose, received, viewsOnly, writers, editors, openPeople, dialog, setDialog } = people;
+  const mentions = useMentions({ client, sync }, view ? props.id : undefined, people, askWhose);
   const req = useArtifactRequests(props.id, view);
   useMarkRead(props.id, view);
   useUnsentMark(props.id, view);
@@ -166,6 +181,7 @@ export function ArtifactScreen(props: {
   const guarded = aroundQuestionScroll(toQuestion, { viewer: pages.viewer, onDrag: back.onDrag, onFull: full.set });
   const qs = useQuestions({
     view: mine,
+    page: pages.current,
     postId: shown?.id,
     agent,
     editors,
@@ -176,7 +192,7 @@ export function ArtifactScreen(props: {
     seek: toQuestion.seek,
     screen: { topAt, pageAt, going: toQuestion.going },
   });
-  const posts = useHostPosts(shown);
+  const posts = useMemo(() => hostPosts(shown), [shown]);
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
   const blocks = useBlockComments(view, shown, comment, setComment, setPicking, viewsOnly);
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
@@ -267,7 +283,7 @@ export function ArtifactScreen(props: {
                 onNewer={showNewer}
                 onRestore={() => archive(false)}
                 member={member}
-                count={count}
+                count={mentions.count}
                 pending={pending}
                 onPeople={openPeople}
                 onChanged={() => void refresh()}
@@ -279,6 +295,7 @@ export function ArtifactScreen(props: {
                 </View>
               ) : null}
               {cards && view && (member || unsure) ? <MemberCards {...cards} whole={view} edits={!viewsOnly} /> : null}
+              <MentionQuestions mentions={mentions} sessionOf={req.sessionOf} />
               {cards && !received ? <RequestCards {...cards} /> : null}
             </View>
             {pending && !unsure ? (
@@ -296,6 +313,7 @@ export function ArtifactScreen(props: {
                 {...out}
                 commenting={!!comment}
                 questions={qs.placed}
+                questionCounts={qs.counts}
                 onQuestion={qs.act}
                 onUnplaced={qs.unplaced}
                 onPlaces={qs.inView.onPlaces}
@@ -356,7 +374,12 @@ export function ArtifactScreen(props: {
   return (
     <FilesOf.Provider value={filesOf}>
       <EditorsContext.Provider value={editors}>
-        <WritersContext.Provider value={writers}>{screen}</WritersContext.Provider>
+        <WritersContext.Provider value={writers}>
+          <LitContext.Provider value={mentions.lit}>
+            {screen}
+            {mentions.person ? <MentionCard key={mentions.person.person?.id} mentions={mentions} /> : null}
+          </LitContext.Provider>
+        </WritersContext.Provider>
       </EditorsContext.Provider>
     </FilesOf.Provider>
   );

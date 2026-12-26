@@ -175,7 +175,7 @@ export function PublishTab(
         </CellGroup>
       ) : (
         <Text testID="publish-hint" style={[styles.line, { color: colors.text2 }]}>
-          {`A public page of ${versionWords(version, latest)}. Anybody with the address reads it, without an account.`}
+          {`Anyone with the link can view ${versionWords(version, latest)} without signing in.`}
         </Text>
       )}
       {tells ? (

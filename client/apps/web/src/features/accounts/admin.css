@@ -28,6 +28,25 @@
 .adm-sheet-actions > .btn {
   padding-block: 0.375rem;
 }
+.adm-link-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.adm-link-fields .fld {
+  flex-basis: 8.5rem;
+}
+.adm-link-fields .fld:first-child {
+  flex-basis: 6rem;
+}
+.adm-link-fields .btn {
+  max-width: 100%;
+  padding-block: 0.5rem;
+}
+.adm-link-ended {
+  color: var(--muted);
+}
 .adm-log-when {
   flex: none;
   color: var(--muted);

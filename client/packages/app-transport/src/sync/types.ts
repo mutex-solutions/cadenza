@@ -20,7 +20,8 @@ export interface SyncState {
   ready: boolean;
   /** True while what's shown came from the saved copy and the server hasn't answered yet. */
   fromCache: boolean;
-  inbox: ThreadSummary[];
+  /** Owned artifacts. An older server or a recent open can also supply the summary. */
+  inbox: (Pick<ThreadSummary, "id"> & Partial<ThreadSummary>)[];
   /** Threads opened recently, by id. */
   threads: Record<string, ThreadView>;
   /** Threads the server confirmed are gone (404), by id, with the error. */
@@ -35,6 +36,8 @@ export interface SyncState {
 export interface SyncOptions {
   client: Client;
   storage: KV;
+  /** The web library replaces the inbox; still check for restored threads after a 404. */
+  libraryOnly?: boolean;
   /** Makes an EventSource; null or missing uses polling only (e.g. React Native). */
   eventSource?: EventSourceFactory | null;
   /** How often to poll events when there's no live stream. Default 5 s. */

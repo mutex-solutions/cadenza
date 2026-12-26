@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/mattn/go-isatty"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func terminal(w io.Writer) bool {
@@ -150,3 +151,15 @@ func requestLine(b, fields *strings.Builder, r slog.Record) {
 	}
 	fmt.Fprintf(b, "%s %s  %s  %s", oneLine(method), oneLine(route), oneLine(status), oneLine(elapsed))
 }
+
+// traceLog reads the span of each message, not the span that built the logger.
+type traceLog struct{ slog.Handler }
+
+func (l traceLog) Handle(ctx context.Context, r slog.Record) error {
+	if id := trace.SpanContextFromContext(ctx).TraceID(); id.IsValid() {
+		r.AddAttrs(slog.String("trace_id", id.String()))
+	}
+	return l.Handler.Handle(ctx, r)
+}
+func (l traceLog) WithAttrs(a []slog.Attr) slog.Handler { return traceLog{l.Handler.WithAttrs(a)} }
+func (l traceLog) WithGroup(name string) slog.Handler   { return traceLog{l.Handler.WithGroup(name)} }

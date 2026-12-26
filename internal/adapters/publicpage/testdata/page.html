@@ -19,10 +19,10 @@
 {{- if .By}}
 <p class="by">{{.By}}</p>
 {{- end}}
-<h1>{{.Copy.Content.Title}}</h1>
+<h1{{with .Copy.Content.Post.Lang}} lang="{{.}}"{{end}}>{{.Copy.Content.Title}}</h1>
 <p class="meta">Version {{.Copy.Content.Version}} · {{.Note}}</p>
 </header>
-{{- if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
+{{- with .Copy.Content.Post.Lang}}<div lang="{{.}}">{{end}}{{if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
 {{- if or .Post .Placed .Live}}
 <div id="cz-view" data-base="{{.Base}}"{{if .Live}} data-copy="{{.Live}}"{{if .After}} data-after="{{.After}}"{{end}}{{end}} hidden></div>
 <script type="application/json" id="cz-post">{{.Post}}</script>
@@ -40,7 +40,7 @@
 {{- end}}
 </section>
 {{- end}}
-</div>
+</div>{{if .Copy.Content.Post.Lang}}</div>{{end}}
 {{- else}}
 <p class="mark">Cadenza</p>
 <h1>{{.Title}}</h1>
@@ -76,7 +76,7 @@
 <footer>
 {{- if .Report}}<a href="{{.Report}}" rel="nofollow">Report this page</a>{{end}}
 {{- if .Leave}} <a href="{{.Leave}}" rel="nofollow">Remove from my library</a>{{end}}
-{{- if .Remove}} <a href="{{.Remove}}" rel="nofollow">Remove this page</a>{{end}}
+{{- if .Remove}} <a href="{{.Remove}}" rel="nofollow">Unpublish</a>{{end}}
 </footer>
 {{- end}}
 </main>

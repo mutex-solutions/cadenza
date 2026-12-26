@@ -104,7 +104,11 @@ func (a *API) give(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 	return respond(w)(specmap.Result(specmap.GivenToSpec)(a.d.Sharing.Give(r.Context(), caller(p), r.PathValue("id"), specmap.GiveInputFromSpec(in))))
 }
 
-// trace serves the trace of one of the caller's own artifacts.
+func (a *API) artifactPeople(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	return respond(w)(specmap.Result(specmap.ArtifactPeopleToSpec)(a.d.Sharing.AgentPeople(r.Context(), actor(p), r.PathValue("id"))))
+}
+
+// Agents receive only the public part of a trace.
 func (a *API) trace(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 	before, err := numberParam(r, "before")
 	if err != nil {
@@ -113,6 +117,9 @@ func (a *API) trace(w http.ResponseWriter, r *http.Request, p *accessdomain.Prin
 	limit, err := numberParam(r, "limit")
 	if err != nil {
 		return err
+	}
+	if p.SessionID != "" {
+		return respond(w)(specmap.Result(specmap.TraceToSpec)(a.d.Sharing.AgentTrace(r.Context(), actor(p), r.PathValue("id"), before, int(min(limit, 1<<20)))))
 	}
 	return respond(w)(specmap.Result(specmap.TraceToSpec)(a.d.Sharing.Trace(r.Context(), caller(p), r.PathValue("id"), before, int(min(limit, 1<<20)))))
 }

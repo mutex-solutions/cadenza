@@ -9,7 +9,7 @@ export function ByHand({ link }: { link: string }) {
   }, [link]);
   return (
     <span className="share-hand">
-      <input ref={field} className="field mono" readOnly value={link} aria-label="Address" />
+      <input ref={field} className="field mono" readOnly value={link} aria-label="Link" />
       <small role="status">The link is selected. {copyKeysHint()}</small>
     </span>
   );

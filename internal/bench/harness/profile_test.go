@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -14,6 +15,8 @@ import (
 // sign-in, nor the last use of a sign-in, a machine or a session, which is
 // written once a minute.
 func TestStatementsPerCallDoNotDependOnTheClock(t *testing.T) {
+	traces := t.TempDir()
+	t.Setenv(TraceEnv, traces)
 	ctx := t.Context()
 	o := smallOptions(t)
 	s, err := open(ctx, o, Engine{Name: "sqlite"}, "clock")
@@ -70,5 +73,8 @@ func TestStatementsPerCallDoNotDependOnTheClock(t *testing.T) {
 		}).Queries; n != alone {
 			t.Errorf("%s: %.1f statements a call when the last use is written, want %.1f", name, n, alone)
 		}
+	}
+	if files, err := os.ReadDir(traces); err != nil || len(files) != 0 {
+		t.Fatalf("tests must leave benchmark traces alone: %v, %v", files, err)
 	}
 }

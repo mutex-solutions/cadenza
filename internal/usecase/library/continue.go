@@ -43,6 +43,9 @@ func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Act
 	if rep.Kind == librarydomain.ReplyAnswer {
 		return kernel.Invalid("reply %s is an answer to your question", in.replyID).WithFix("answer comments and notes only")
 	}
+	if err := agentMentions(ctx, r, rep, a, in); err != nil {
+		return err
+	}
 	if err := r.SetAgentReply(ctx, a.Owner, rep.ID, in.text, in.at); err != nil {
 		return orTakenBack(err, rep.ID)
 	}

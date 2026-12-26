@@ -9,6 +9,13 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
+func (s *Service) limits(owner kernel.OwnerID) kernel.AccountLimits {
+	if s.quota == nil {
+		return kernel.DefaultLimits(false)
+	}
+	return s.quota.Limits(owner)
+}
+
 // checkQuota refuses a new artifact or note over the account's limit. The
 // caller holds the account's lock, so that the count stays true until it adds.
 func (s *Service) checkQuota(ctx context.Context, r Repo, owner kernel.OwnerID) error {
@@ -23,10 +30,7 @@ func (s *Service) checkPlace(ctx context.Context, r Repo, owner kernel.OwnerID) 
 }
 
 func (s *Service) underLimit(ctx context.Context, owner kernel.OwnerID, count func(context.Context, kernel.OwnerID) (int64, error)) error {
-	limit := int64(0)
-	if s.quota != nil {
-		limit = s.quota.ArtifactLimit(owner)
-	}
+	limit := s.limits(owner).MaxArtifacts
 	if limit <= 0 {
 		return nil
 	}
@@ -34,8 +38,8 @@ func (s *Service) underLimit(ctx context.Context, owner kernel.OwnerID, count fu
 	if err != nil || n < limit {
 		return err
 	}
-	return kernel.Forbidden("this account has reached its limit of %d artifacts", limit).
-		WithFix("delete old ones, or ask the server's admins for more")
+	return kernel.Forbidden("artifact limit reached: %s", kernel.ArtifactUsage(n, limit)).
+		WithFix("delete artifacts you no longer need, then try again")
 }
 
 // RoomForArtifact refuses a new artifact over the account's limit before its

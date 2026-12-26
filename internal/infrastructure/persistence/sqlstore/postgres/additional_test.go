@@ -292,6 +292,8 @@ func TestRestoreKeepsEventSequenceHighWater(t *testing.T) {
 	must(t, s.Library().CreateReply(ctx, &library.Reply{ID: "r_1", Owner: owner, ThreadID: th.ID, SessionID: "s_1",
 		Kind: librarydomain.ReplyNote, Seq: 100, CreatedAt: t0}))
 	must(t, s.Library().SetCursor(ctx, "s_1", 100))
+	_, err = s.p.Write.ExecContext(ctx, `UPDATE mention_clock SET seq = 42 WHERE id = 1`)
+	must(t, err)
 	dir := t.TempDir()
 	v, tables, _, err := Snapshot(ctx, url, dir)
 	if err != nil {
@@ -308,6 +310,11 @@ func TestRestoreKeepsEventSequenceHighWater(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer restored.Close()
+	var seq int64
+	must(t, restored.p.Write.QueryRowContext(ctx, `SELECT seq FROM mention_clock WHERE id = 1`).Scan(&seq))
+	if seq != 42 {
+		t.Fatalf("restored mention clock = %d, want 42", seq)
+	}
 	e := &eventlogdomain.Event{Owner: owner, Kind: eventlogdomain.EventPostAdded, ThreadID: th.ID, At: t0}
 	if err := restored.Library().AppendEvent(ctx, e); err != nil {
 		t.Fatal(err)

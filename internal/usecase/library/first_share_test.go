@@ -85,12 +85,12 @@ func TestASecretInAnOldVersionIsNamed(t *testing.T) {
 	f := setup(t)
 	id := f.canvas(t, "Plan", "first").ArtifactID
 	f.publishOn(t, id, "Plan", "the login is password="+madeUpPassword)
-	for i := range 3 {
+	for i := range 33 {
 		f.publishOn(t, id, "Plan", fmt.Sprint("without it ", i))
 	}
 	got := f.firstShare(t, id)
-	if got.Versions != 5 {
-		t.Errorf("%d versions, want 5", got.Versions)
+	if got.Versions != 35 {
+		t.Errorf("%d versions, want 35", got.Versions)
 	}
 	wantCheck(t, got.Check, library.SecretCheck{State: library.CheckFound, Version: 2, Number: 2, Kind: "assignment", Where: library.SecretInText})
 }

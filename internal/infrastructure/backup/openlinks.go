@@ -31,8 +31,10 @@ const openFormat = 1
 // openFile is what SaveOpen writes: ids and checksums, no link and no address,
 // but for the addresses of what is taken down.
 type openFile struct {
-	Format  int       `json:"open_links_format"`
-	SavedAt time.Time `json:"saved_at"`
+	checksum string          // identifies a retry of this exact list
+	Access   map[string]bool `json:"access"`
+	Format   int             `json:"open_links_format"`
+	SavedAt  time.Time       `json:"saved_at"`
 	// Server tells this server and its backups from every other server.
 	Server   string               `json:"server"`
 	Links    map[string]savedLink `json:"links"` // by the copy's id
@@ -72,6 +74,7 @@ func serverOf(open sqlstore.OpenThings) string {
 
 // Reopened is what a restored database has open that was closed when the file was saved.
 type Reopened struct {
+	Access   map[string]int    `json:"access,omitzero"`
 	SavedAt  time.Time         `json:"saved_at"`
 	Links    []ReopenedLink    `json:"links"`
 	Accounts []ReopenedAccount `json:"accounts"`
@@ -118,7 +121,10 @@ func SaveOpen(ctx context.Context, t Target, out string, now time.Time) (links, 
 	if server == "" {
 		return 0, 0, kernel.Conflict("this server has no owner, so no link").WithFix("check the server's CADENZA_DATA_DIR and CADENZA_DATABASE")
 	}
-	saved := openFile{Format: openFormat, SavedAt: now.UTC(), Server: server, Links: make(map[string]savedLink, len(open.Links))}
+	saved := openFile{Access: make(map[string]bool, len(open.Access)), Format: openFormat, SavedAt: now.UTC(), Server: server, Links: make(map[string]savedLink, len(open.Links))}
+	for _, a := range open.Access {
+		saved.Access[a.Stamp] = true
+	}
 	for _, l := range open.Links {
 		s := saveLink(l, now)
 		saved.Links[l.ID] = s
@@ -157,6 +163,8 @@ func readOpenFile(file string) (openFile, error) {
 	if saved.Format != openFormat || saved.Links == nil || saved.Server == "" {
 		return saved, kernel.Invalid("%s was not written by this version's cadenza-server open-links save", file)
 	}
+	sum := sha256.Sum256(b)
+	saved.checksum = hex.EncodeToString(sum[:])
 	return saved, nil
 }
 
@@ -188,6 +196,7 @@ func (f openFile) against(open sqlstore.OpenThings, withOlder bool) (closed sqls
 	}
 	out = f.reopened(closed, older)
 	closed.Shares = f.compareShares(open.Shares, &out)
+	f.compareAccess(open, &closed, &out)
 	if withOlder {
 		closed.Links = append(closed.Links, older...)
 	}
@@ -208,7 +217,7 @@ func (f openFile) linkThen(l sqlstore.OpenLink) (closed, other bool) {
 	}
 	// The restore opened again a page, or a file in it, that was taken down.
 	up := slices.ContainsFunc(was.Down, func(path string) bool { return !slices.Contains(l.Down, path) })
-	// A page that got a new address is open at the one that stopped for good.
+	// A page whose link was reset is open at the old link again.
 	moved := was.At != "" && was.At != is.At
 	return up || was.Shut || moved, (was.Text != is.Text || was.Ends != is.Ends) && l.UpdatedAt <= since
 }
@@ -274,4 +283,28 @@ func CloseAgain(ctx context.Context, t Target, file string, withOlder bool, now 
 		err = postgres.CloseOpen(ctx, db, now, saved.limits(), pick)
 	}
 	return out, err
+}
+
+func (f openFile) compareAccess(open sqlstore.OpenThings, closed *sqlstore.OpenThings, out *Reopened) {
+	if f.Access == nil {
+		out.Warning += " This list cannot check sign-ins or machines. Use a new list from the later database."
+		return
+	}
+	since := f.SavedAt.UnixMilli()
+	out.Access = map[string]int{}
+	for _, a := range open.Access {
+		if a.CreatedAt > since || f.Access[a.Stamp] {
+			continue
+		}
+		if a.Kind == "owner_password" {
+			// Reset changes the password but not the owner's creation date.
+			if open.PasswordClosedFor == f.checksum {
+				continue
+			}
+			closed.PasswordClosedFor = f.checksum
+			out.Warning += " After closing, set a new owner password with cadenza-server owner reset-password."
+		}
+		closed.Access = append(closed.Access, a)
+		out.Access[a.Kind]++
+	}
 }

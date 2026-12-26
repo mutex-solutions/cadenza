@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { linkToken } from "@cadenza/app-state";
 import { AuthPage, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { JoinMember } from "./JoinMember.tsx";
 import { takeReturn } from "./returnPath.ts";
 
 /**
@@ -12,6 +13,7 @@ export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDo
   const { client } = useServices();
   const [error, setError] = useState<unknown>(null);
   const [invite, setInvite] = useState<string | null>(null);
+  const [join, setJoin] = useState("");
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -25,12 +27,17 @@ export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDo
       setError(new Error("This link has no sign-in code. Ask for a new link."));
       return;
     }
+    if (token.startsWith("cz_join_")) {
+      setJoin(token);
+      return;
+    }
     client.call("email-link-finish", { body: { token } }).then(() => {
       const returnTo = takeReturn();
       if (returnTo) go(returnTo);
       else onDone();
     }, setError);
   }, [client, go, onDone]);
+  if (join) return <JoinMember token={join} onDone={onDone} />;
   const newLink = invite ? `${client.baseUrl}/invite/${encodeURIComponent(invite)}` : null;
   return (
     <AuthPage title={error !== null ? "Couldn't sign you in" : "Signing you in…"}>

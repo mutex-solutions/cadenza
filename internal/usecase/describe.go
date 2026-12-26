@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
@@ -38,6 +39,12 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 	case eventlogdomain.EventCopyPublished:
 		return d.published(ctx, e)
 	case eventlogdomain.EventSharingChanged:
+		if m, ok, err := d.sh.MentionNotice(ctx, e.Owner, e.ThreadID, e.RefID); ok {
+			if err != nil {
+				return library.EventInfo{}, err
+			}
+			return d.mention(ctx, e, m)
+		}
 		return d.cameIn(ctx, e)
 	}
 	info, err := d.lib.Describe(ctx, e)
@@ -52,12 +59,30 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 		return info, err
 	}
 	if e.Kind == eventlogdomain.EventSharedChanged {
+		if e.RefID == library.MentionRef {
+			info.Mention = library.MentionRef
+			return info, nil
+		}
 		// It also says that a role changed; only what is new notifies.
 		if _, _, err := d.sh.CameIn(ctx, info.Owner, e.ThreadID, e.Owner, e.At); err != nil {
 			return library.EventInfo{}, err
 		}
 	}
 	info.SharedBy, err = d.sh.NameOf(ctx, info.Owner)
+	return info, err
+}
+
+func (d eventDescriber) mention(ctx context.Context, e eventlogdomain.Event, m sharing.Mention) (library.EventInfo, error) {
+	info, err := d.lib.Describe(ctx, e)
+	if err != nil {
+		return info, err
+	}
+	info.Mention, info.Handle, info.Machine = m.State, m.Handle, ""
+	if m.By.Kind == librarydomain.ActorAgent {
+		info.Agent, err = d.lib.MentionAgent(ctx, m.Owner, m.By.ID)
+	} else {
+		info.Agent, err = d.sh.NameOf(ctx, kernel.OwnerID(m.By.ID))
+	}
 	return info, err
 }
 

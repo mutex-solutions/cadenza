@@ -15,8 +15,8 @@ func TestHelpSaysWhatAgentsHadToGuess(t *testing.T) {
 	for command, wants := range map[string][]string{
 		"wait":  {"a post with questions (p_…)", "answered, dismissed, withdrawn or replaced"},
 		"share": {"Status invited"},
-		"post":  {`"page/block" when the post has pages`},
-		"ask":   {"page/block on pages"},
+		"post":  {`"page/block" when the post has pages`, "Ask at the page or block"},
+		"ask":   {"page/block on pages", "Ask at the page or block"},
 		"hosts": {"only your human can add a place"},
 	} {
 		out, _, _ := h.run(command, "--help")

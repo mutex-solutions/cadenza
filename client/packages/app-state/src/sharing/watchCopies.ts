@@ -1,6 +1,7 @@
 // The data in Share, refreshed when this artifact's copies change.
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { SendsLeft, SentCopy, ShareHost, Version } from "@cadenza/app-transport/api";
+import { askVersion } from "../serverFeatures.ts";
 import { retryDelay } from "../retry.ts";
 
 export interface ShareCopies {
@@ -47,7 +48,7 @@ export function watchShareCopies(
         client.call("share-hosts"),
         client.call("artifact-copies", { params: { id } }),
         // Without an answer yet it is not known to be an older server, whose Share is another one.
-        client.call("version").catch((error: unknown) => {
+        askVersion(client).catch((error: unknown) => {
           if (known) return known;
           throw error;
         }),

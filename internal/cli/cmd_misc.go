@@ -334,7 +334,14 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 	// and not on its next post.
 	if sessionKey != "" {
 		c := &client{a: a, server: cfg.Server, machineKey: mk, sess: sess, sessionKey: sessionKey}
-		err = c.call(ctx, "templates", nil, nil, nil, nil)
+		var usage spec.SessionUsage
+		err = c.call(ctx, "session-usage", nil, nil, nil, &usage)
+		if err == nil {
+			out["usage"] = usage
+		} else if kernel.Is(err, kernel.KindNotFound) {
+			// Older servers have no usage call for an agent.
+			err = c.call(ctx, "templates", nil, nil, nil, nil)
+		}
 	} else {
 		err = a.checkPaired(ctx, cfg.Server, mk)
 	}

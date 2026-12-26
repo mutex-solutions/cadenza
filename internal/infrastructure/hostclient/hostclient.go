@@ -13,6 +13,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
+	"github.com/mutex-solutions/cadenza/internal/pkg/transfer"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -20,7 +22,7 @@ import (
 // timeout bounds one call to a host; file transfers get their own.
 const (
 	timeout     = 30 * time.Second
-	FileTimeout = 5 * time.Minute // the longest a file copy may take
+	FileTimeout = 5 * time.Minute // the longest a file copy may stall
 	maxErrBody  = 64 << 10
 	// maxResponseBody bounds every JSON answer a share host sends.
 	maxResponseBody = 4 << 20
@@ -130,8 +132,10 @@ func (c *Client) Upload(ctx context.Context, conn sharing.Conn, sources []sharin
 
 // copyFile streams one file from its link here to the host's upload.
 func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) error {
-	ctx, cancel := context.WithTimeout(ctx, FileTimeout)
-	defer cancel()
+	ctx, endSpan := tracework.Start(ctx, "server.copy")
+	defer endSpan()
+	ctx, watch := transfer.Watch(ctx, FileTimeout)
+	defer watch.Stop()
 	get, err := http.NewRequestWithContext(ctx, http.MethodGet, from, nil)
 	if err != nil {
 		return kernel.Internal(err, "read a file to copy")
@@ -148,7 +152,7 @@ func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) err
 	if method == "" {
 		method = http.MethodPut
 	}
-	put, err := http.NewRequestWithContext(ctx, method, to.URL, res.Body)
+	put, err := http.NewRequestWithContext(ctx, method, to.URL, watch.Reader(res.Body))
 	if err != nil {
 		return kernel.Internal(err, "upload a file to the host")
 	}
@@ -156,7 +160,9 @@ func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) err
 	for k, v := range to.Headers {
 		put.Header.Set(k, v)
 	}
-	up, err := c.HTTP.Do(put)
+	upload := *c.HTTP
+	upload.Timeout = 0 // The shared idle timer covers both ends of this copy.
+	up, err := upload.Do(put)
 	if err != nil {
 		return kernel.Unavailable("uploading a file to the source failed: %v", err)
 	}
@@ -226,6 +232,8 @@ func (c *Client) SourceHandle(ctx context.Context, conn sharing.Conn) (sharing.S
 // is not taken down. A page hidden while its account is suspended
 // answers 404 as well; it says so only to who names the copy's id.
 func (c *Client) CheckLink(ctx context.Context, link, copyID string) (sharing.LinkState, error) {
+	ctx, endSpan := tracework.Start(ctx, "server.check")
+	defer endSpan()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
@@ -268,6 +276,8 @@ func (c *Client) CheckLink(ctx context.Context, link, copyID string) (sharing.Li
 // call sends one JSON request to the host and decodes the answer. The
 // host's own errors keep their kind and words, so "not found" stays one.
 func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path string, in, out any) error {
+	ctx, endSpan := tracework.Start(ctx, "server.call")
+	defer endSpan()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var body io.Reader

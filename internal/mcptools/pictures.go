@@ -26,7 +26,7 @@ const (
 	picturesTime = 10 * time.Second
 )
 
-const picturesHelp = " Pictures your human sent come with the result, at most 4; other files as links or paths."
+const picturesHelp = " Includes up to four pictures; other files by link or path."
 
 // Ready is called with what a tool is about to return, before its answers are
 // marked as picked up: making their pictures takes time, and an agent that
@@ -34,14 +34,14 @@ const picturesHelp = " Pictures your human sent come with the result, at most 4;
 type Ready func(ctx context.Context, out any)
 
 // addSeen is add for a tool whose result may have files your human sent.
-func addSeen[In any](s *mcp.Server, b Backend, name, description string, fn func(context.Context, In, Ready) (any, error)) {
-	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+func addSeen[In any](s tools, tool *mcp.Tool, fn func(context.Context, Backend, In, Ready) (any, error)) {
+	addTool(s, tool, func(ctx context.Context, b Backend, in In) *mcp.CallToolResult {
 		p := pictures{b: b, made: map[media.FileRef]picture{}}
-		out, err := fn(ctx, in, func(ctx context.Context, out any) { p.follow(ctx, picturesIn(out)) })
+		out, err := fn(ctx, b, in, func(ctx context.Context, out any) { p.follow(ctx, picturesIn(out)) })
 		if err != nil {
-			return Result(nil, err), nil, nil
+			return Result(nil, err)
 		}
-		return p.result(ctx, out), nil, nil
+		return p.result(ctx, out)
 	})
 }
 

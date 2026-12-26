@@ -15,6 +15,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/mcphttp"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -43,7 +44,7 @@ func setupDeps(t *testing.T, change func(*testkit.Env, *mcphttp.Deps)) (*testkit
 	e.Owner(t)
 	mk := e.Machine(t, "cloud-1")
 	sk, _ := e.Session(t, mk, "cloud-session")
-	d := mcphttp.Deps{Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Bus: e.Bus, Version: "test"}
+	d := mcphttp.Deps{Sharing: e.Sharing, Access: e.Access, Library: e.Library, Files: e.Files, Catalog: e.Catalog, Bus: e.Bus, Version: "test"}
 	change(e, &d)
 	srv := httptest.NewServer(mcphttp.New(d))
 	t.Cleanup(srv.Close)
@@ -349,4 +350,28 @@ func pagesExample(t *testing.T, cs *mcp.ClientSession) map[string]any {
 		t.Fatal("the post tool's description has no pages example")
 	}
 	return example
+}
+
+func TestAgentArtifactTools(t *testing.T) {
+	_, srv, key := setupDeps(t, func(e *testkit.Env, _ *mcphttp.Deps) {
+		owner, _ := e.Public(t)
+		e.Handle(t, owner, "ana")
+	})
+	cs := connect(t, srv.URL, key)
+	out, bad := call(t, cs, "post", map[string]any{"title": "Plan", "template": "note", "data": map[string]any{"body": "Hello @mai"}})
+	var post spec.ShowOutput
+	if bad || json.Unmarshal([]byte(out), &post) != nil {
+		t.Fatal(out)
+	}
+	if !strings.Contains(out, "needs_owner") {
+		t.Error(out)
+	}
+	for _, tool := range []string{"people", "trace"} {
+		t.Run(tool, func(t *testing.T) {
+			out, bad := call(t, cs, tool, map[string]any{"artifact": post.ThreadID})
+			if bad || !strings.Contains(out, "ana") {
+				t.Error(out)
+			}
+		})
+	}
 }

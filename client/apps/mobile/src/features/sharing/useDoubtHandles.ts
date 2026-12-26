@@ -12,6 +12,6 @@ export function useDoubtHandles(people: PeopleList, server: { at: string; name: 
     if (at === undefined || busy || before.current === at) return;
     const known = before.current !== undefined;
     before.current = at;
-    if (known) people.doubtHandles(`On ${name} this can be somebody else. Press to check it.`);
+    if (known) people.doubtHandles(`On ${name} this could be someone else. Press to check.`);
   }, [people, busy, at, name]);
 }

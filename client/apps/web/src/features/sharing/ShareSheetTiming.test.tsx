@@ -69,13 +69,13 @@ describe("the end of a page", () => {
     change();
     await choose("7 days");
     click("Done");
-    await screen.findByText("Ends in 7 days");
+    await screen.findByText("Expires in 7 days");
     slow = true;
     change();
     type(within(screen.getByRole("dialog", { name: "Change" })).getByRole("textbox"), "Lan");
     await press("Done");
     expect(screen.getByText(/“Lan”/)).toBeTruthy();
-    expect(screen.getByText("Ends in 7 days")).toBeTruthy();
+    expect(screen.getByText("Expires in 7 days")).toBeTruthy();
     await press("Publish and copy link");
     expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toMatchObject({ name: "Lan", ends_at: expect.any(Number) });
   });
@@ -129,7 +129,7 @@ describe("the end of a page", () => {
       await act(() => vi.advanceTimersByTimeAsync(60_001));
       expect(screen.queryByText("Version 4 is public")).toBeNull();
       expect(shown("Publish and copy link")).toBe(true);
-      expect(button(/^Public pages/).textContent?.replaceAll("\u00a0", " ")).toContain("None active · 1 not");
+      expect(button(/^Public pages/).textContent?.replaceAll("\u00a0", " ")).toContain("None active · 1 inactive");
     } finally {
       vi.useRealTimers();
     }
@@ -233,7 +233,7 @@ describe("telling people", () => {
     change();
     type(screen.getByRole("combobox", { name: "Where it lives" }), "h1");
     await press("Done");
-    expect(button("Change @mai").parentElement?.textContent).toBe("@maiOn Mutex this can be somebody else. Press to check it.");
+    expect(button("Change @mai").parentElement?.textContent).toBe("@maiOn Mutex this could be someone else. Press to check.");
     expect((button("Publish and send") as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -243,7 +243,7 @@ describe("telling people", () => {
       { mode: "public" },
     );
     type(await tell(), "@mai, @bao,");
-    expect(screen.getByText(/^Only 1 can go out this hour/)).toBeTruthy();
+    expect(screen.getByText(/^You can send 1 more this hour/)).toBeTruthy();
   });
 });
 
@@ -331,7 +331,7 @@ describe("sending a copy", () => {
     type(field, "mai@example.com");
     expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => gate.resolve(can({ match_email: false })));
-    expect(screen.getByText(/^Mutex is an older server: whoever has the link/)).toBeTruthy();
+    expect(screen.getByText(/^Mutex is an older server: anyone with the invite link/)).toBeTruthy();
     expect((button("Send") as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -346,20 +346,20 @@ describe("sending a copy", () => {
     open({ "POST /api/v1/artifacts/t_1/send": () => ({ body: { ...sent({ audience: "person" }), no_mail: true } }) }, { mode: "public" });
     type(await send(), "@mai");
     await press("Send");
-    expect(screen.getByText("Sent to @mai. No email went out: this server sends none")).toBeTruthy();
+    expect(screen.getByText("Sent to @mai. No email sent: this server doesn't send email")).toBeTruthy();
   });
 
   it("has each @name looked at again when it goes through another server", async () => {
     open({}, { mode: "public" });
     fireEvent.click(await screen.findByRole("button", { name: "Add @mai" }));
-    type(screen.getByRole("combobox", { name: "Through" }), "h1");
-    expect(button("Change @mai").parentElement?.textContent).toBe("@maiOn Mutex this can be somebody else. Press to check it.");
+    type(screen.getByRole("combobox", { name: "Via" }), "h1");
+    expect(button("Change @mai").parentElement?.textContent).toBe("@maiOn Mutex this could be someone else. Press to check.");
     expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
 describe("late and lost answers", () => {
-  it("shows the new address at once, and nowhere the old one", async () => {
+  it("shows the new link at once, and nowhere the old one", async () => {
     const gate = Promise.withResolvers<{ body: { copies: SentCopy[] } }>();
     let moved = false;
     open({
@@ -369,9 +369,10 @@ describe("late and lost answers", () => {
     await tell();
     click(/^Public pages/);
     click(/^Page on/);
-    fireEvent.click(await screen.findByRole("button", { name: /^New address/ }));
-    await press("Make a new address");
-    expect((screen.getByRole("textbox", { name: "Address" }) as HTMLInputElement).value).toBe("https://mutex.test/p/new");
+    fireEvent.click(await screen.findByRole("button", { name: /^Reset link/ }));
+    const ask = within(screen.getByRole("dialog", { name: "Reset this link?" }));
+    await act(async () => fireEvent.click(ask.getByRole("button", { name: "Reset link" })));
+    expect((screen.getByRole("textbox", { name: "Link" }) as HTMLInputElement).value).toBe("https://mutex.test/p/new");
     click("Back");
     await press(/^Copy the link of/);
     expect(clipboard).toHaveBeenCalledWith("https://mutex.test/p/new");
@@ -396,13 +397,13 @@ describe("late and lost answers", () => {
     shareTabPref.set("copy");
     open({ [HOSTS]: () => new Promise<never>(() => undefined) });
     expect(await screen.findByText("Loading…")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Copy the link for yourself" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy: Link for people with access" })).toBeNull();
   });
 
-  it("has no link for yourself while Publish loads", async () => {
+  it("has no link for people with access while Publish loads", async () => {
     open({ [HOSTS]: () => new Promise<never>(() => undefined) });
     expect(await screen.findByText("Loading…")).toBeTruthy();
-    expect(screen.queryByText("Link for yourself")).toBeNull();
+    expect(screen.queryByText("Link for people with access")).toBeNull();
   });
 
   it("shows why one person may not have a copy once, beside the name, and an unread list right under the tabs", async () => {

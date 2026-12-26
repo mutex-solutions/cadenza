@@ -36,8 +36,8 @@ func testPageReaders(t *testing.T, s Store) {
 		t.Errorf("among the copies: %+v %v", rows, err)
 	}
 	rows, err := st.ListSharedPages(ctx, owner, teller, nil, 10)
-	if err != nil || len(rows) != 1 || !rows[0].Recipient.Page || rows[0].Copy.Slug != "slug-c_page" || rows[0].Copy.Content.Version != 2 ||
-		rows[0].Recipient.State != sharingdomain.ShareRequest || !rows[0].Recipient.CreatedAt.Equal(t0) {
+	if err != nil || len(rows) != 1 || !rows[0].IsPage || rows[0].Slug != "slug-c_page" || rows[0].Version != 2 ||
+		rows[0].State != sharingdomain.ShareRequest || !rows[0].ReceivedAt.Equal(t0) {
 		t.Fatalf("the page: %+v %v", rows, err)
 	}
 	if other, err := st.ListSharedPages(ctx, owner, "o_other", nil, 10); err != nil || len(other) != 0 {
@@ -53,7 +53,7 @@ func testPageReadersSeeItsSwitch(t *testing.T, s Store) {
 	must(t, err)
 	c.Page = sharingdomain.Page{EndsAt: at, OffAt: t0}
 	must(t, st.SetCopyPage(ctx, c))
-	if rows, err := st.ListSharedPages(ctx, owner, "", nil, 10); err != nil || len(rows) != 1 || rows[0].Copy.Page != c.Page {
+	if rows, err := st.ListSharedPages(ctx, owner, "", nil, 10); err != nil || len(rows) != 1 || rows[0].Page != c.Page {
 		t.Errorf("listed: %+v %v", rows, err)
 	}
 }
@@ -166,8 +166,8 @@ func testPagesArePaged(t *testing.T, s Store) {
 		rows, err := s.Sharing().ListSharedPages(ctx, owner, "", after, 2)
 		must(t, err)
 		for i := range rows {
-			got = append(got, rows[i].Copy.ID)
-			after = &sharing.SharedCursor{ReceivedAt: rows[i].Recipient.CreatedAt, ID: rows[i].Copy.ID}
+			got = append(got, rows[i].ID)
+			after = &sharing.SharedCursor{ReceivedAt: rows[i].ReceivedAt, ID: rows[i].ID}
 		}
 	}
 	if want := []string{"c_new", "c_c", "c_a", "c_D", "c_B"}; !slices.Equal(got, want) {

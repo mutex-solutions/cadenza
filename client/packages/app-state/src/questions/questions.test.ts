@@ -163,6 +163,15 @@ describe("the bar", () => {
     });
   });
 
+  it("does not call a skipped question answered", () => {
+    const list = askedOn(
+      view([q("a", { status: "answered" }), q("b", { status: "answered" })], [reply("b", { skipped: true })]),
+      "p1",
+      store({}).read,
+    );
+    expect(barOf(list, "b").left).toBe("No questions left");
+  });
+
   it("stays while something waits, and doesn't count what the agent took back", () => {
     expect(barOf(asked([q("b"), q("w", { status: "withdrawn" })], s), "b")).toMatchObject({ show: true, position: "1 of 1", left: "" });
     expect(barOf([], undefined, 1).show).toBe(true);
@@ -198,13 +207,42 @@ describe("a question about a whole page", () => {
   paged.attachments = [{ index: 0, data }] as unknown as PostView["attachments"];
   const on = (list: QuestionView[]) => askedOn(view(list, [], [paged]), "p1", store().read);
 
-  it("comes after the last part of its page, not after all pages", () => {
-    const list = on([q("b", { at: { attachment: 0, page: "after" } }), q("a", { at: { attachment: 0, page: "plan" } })]);
-    expect(list.map((a) => [a.q.id, a.at?.block])).toEqual([
-      ["a", "rules"],
-      ["b", "checks"],
+  it("comes before the first part, apart from questions on that part", () => {
+    const list = on([
+      q("b", { at: { attachment: 0, page: "after" } }),
+      q("c", { n: 1, at: { attachment: 0, page: "plan", block: "goal" } }),
+      q("a", { at: { attachment: 0, page: "plan" } }),
     ]);
-    expect(spotsOf(list)).toHaveLength(2);
+    expect(list.map((a) => [a.q.id, a.at])).toEqual([
+      ["a", { attachment: 0, block: "goal", page: "plan" }],
+      ["c", { attachment: 0, block: "goal" }],
+      ["b", { attachment: 0, block: "checks", page: "after" }],
+    ]);
+    expect(spotsOf(list)).toHaveLength(3);
+    expect(stepOpen(list, "c", 1)).toBe("b");
+    expect(stepOpen(list, "b", 1)).toBe("a");
+  });
+
+  it("counts skipped and queued but not withdrawn questions here, and only open ones left", () => {
+    const at = { attachment: 0, block: "goal" };
+    const s = store({ b: { choice: "A", queued: "1" } });
+    const list = askedOn(
+      view(
+        [
+          q("a", { at, status: "answered" }),
+          q("b", { at }),
+          q("c", { at, status: "withdrawn" }),
+          q("d", { at: { attachment: 0, page: "after" } }),
+        ],
+        [reply("a", { skipped: true })],
+        [paged],
+      ),
+      "p1",
+      s.read,
+    );
+    expect(barOf(list, "d", 0, "plan")).toMatchObject({ position: "2 questions here · 0 left", left: "1 left overall", waiting: 1 });
+    expect(barOf(list, "a", 0, "after")).toMatchObject({ position: "1 question here · 1 left", left: "" });
+    expect(barOf(list, "d", 0, "empty")).toMatchObject({ position: "None here · 1 left overall", left: "" });
   });
 
   it("goes to the top when that page isn't in the version", () => {

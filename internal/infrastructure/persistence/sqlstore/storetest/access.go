@@ -2,10 +2,12 @@ package storetest
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -197,5 +199,36 @@ func testSessionChanges(t *testing.T, a access.Store) {
 	must(t, err)
 	if gas.RevokedAt == nil || !gas.RevokedAt.Equal(revoked) || !gas.LastUsedAt.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("a revoked session changed: %+v", gas)
+	}
+}
+
+func testMachineGrants(t *testing.T, s Store) {
+	machine, session := seed(t, s)
+	_, other := seed(t, s)
+	direct := newGrant(t, "t_direct", permissiondomain.ScopeMachine, machine)
+	via := newGrant(t, "t_via", permissiondomain.ScopeSession, session)
+	kept := newGrant(t, "t_other", permissiondomain.ScopeSession, other)
+	foreign := newGrant(t, "t_via", permissiondomain.ScopeSession, session)
+	foreign.Owner = "o_2"
+	for _, g := range []*permissiondomain.Grant{direct, via, kept, foreign} {
+		must(t, s.Permission().CreateGrant(ctx, g))
+	}
+	got := map[string]string{}
+	must(t, s.Access().InTx(ctx, func(r access.Repo) error {
+		ended, err := r.EndMachineAccess(ctx, owner, machine, t0)
+		for _, e := range ended {
+			got[e.RefID] = e.ArtifactID
+		}
+		return err
+	}))
+	if !maps.Equal(got, map[string]string{direct.ID: direct.ArtifactID, via.ID: via.ArtifactID}) {
+		t.Errorf("ended grants: %v", got)
+	}
+	for _, g := range []*permissiondomain.Grant{kept, foreign} {
+		left, err := s.Permission().ListGrants(ctx, g.Owner, "")
+		must(t, err)
+		if len(left) != 1 || left[0].ID != g.ID {
+			t.Errorf("remaining grants for %s: %v", g.Owner, left)
+		}
 	}
 }

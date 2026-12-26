@@ -66,6 +66,9 @@ func (r *repo) SaveProfile(ctx context.Context, p sharingdomain.Profile) error {
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("@%s is taken on this server", p.Handle).WithFix("pick another handle")
 	}
+	if err == nil {
+		err = r.q.RecordMentionName(ctx, db.RecordMentionNameParams{OwnerID: string(p.Owner), HandleText: p.Handle})
+	}
 	return wrap(err, "save profile")
 }
 

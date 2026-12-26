@@ -5,7 +5,7 @@ import type { ReadingPlace } from "../../../lib/readingPlace";
 import { unsent } from "../../../lib/unsent";
 import { useWordsStore } from "../useWords";
 
-const samePlace = (a: Place, b: Place) => a.attachment === b.attachment && a.block === b.block;
+const samePlace = (a: Place, b: Place) => a.attachment === b.attachment && a.block === b.block && a.page === b.page;
 
 /**
  * The questions of the version on screen in reading order, what waits to be sent, and the question you are at. That one

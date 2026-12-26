@@ -9,27 +9,29 @@ import { shouldMarkRead } from "../../lib/inbox";
 export function useMarkRead(id: string, view: ThreadView | undefined): void {
   const { sync, sourceId } = useApp();
   const { library } = useShell().sources;
-  const marked = useRef(false);
-  const loaded = view !== undefined;
+  // A refused mark restores unread on the same posts. It is not a new arrival.
+  const marked = useRef<ThreadView["posts"]>(undefined);
+  const posts = view?.posts;
   const unread = view?.thread.unread === true;
   useEffect(() => {
-    const check = () => {
-      const t = sync.getState().threads[id]?.thread;
+    const check = (resumed = false) => {
+      const current = sync.getState().threads[id];
+      if (!current || (!resumed && marked.current === current.posts)) return;
       if (
         shouldMarkRead({
-          loaded: !!t,
-          unread: t?.unread === true,
+          loaded: !!current,
+          unread: current.thread.unread === true,
           active: AppState.currentState === "active",
-          markedThisOpen: marked.current,
+          markedThisOpen: !!marked.current,
         })
       ) {
-        marked.current = true;
+        marked.current = current.posts;
         void sync.markRead(id);
         library.markSeen(sourceId, id);
       }
     };
     check();
-    const sub = AppState.addEventListener("change", (s) => s === "active" && check());
+    const sub = AppState.addEventListener("change", (s) => s === "active" && check(true));
     return () => sub.remove();
-  }, [sync, sourceId, library, id, loaded, unread]);
+  }, [sync, sourceId, library, id, posts, unread]);
 }

@@ -129,8 +129,8 @@ describe("somebody else's artifact", () => {
     await show({ role: "owner", features, row: libItem("t1"), answers: { trace: () => ({ lines: [] }) } });
     await menu();
     await fireEvent.press(screen.getByText("Trace"));
-    expect(await screen.findByText(/Nothing yet/)).toBeTruthy();
-    expect(screen.getByText(/Only you can read it\./)).toBeTruthy();
+    expect(await screen.findByText(/No activity yet/)).toBeTruthy();
+    expect(screen.getByText(/Only you can see this\./)).toBeTruthy();
     expect(screen.queryByText("Loading…")).toBeNull();
   });
 
@@ -187,7 +187,7 @@ describe("somebody else's artifact", () => {
     expect(await screen.findByText(opened)).toBeTruthy();
     earlier = true;
     await fireEvent.press(screen.getByText("Show earlier"));
-    expect(await screen.findByText("Thu accepted")).toBeTruthy();
+    expect(await screen.findByText("Thu joined")).toBeTruthy();
     expect(client.call).toHaveBeenCalledWith("trace", { params: { id: "t1" }, query: { before: 2 } });
     expect(screen.getByText(opened)).toBeTruthy();
     expect(screen.queryByText("Show earlier")).toBeNull();
@@ -428,9 +428,9 @@ describe("somebody else's artifact", () => {
     state.unavailable.t1 = gone;
     await s.tell({ kind: "shared.changed", ref: "t1", at: 2, seq: 2 });
     await s.again();
-    expect(screen.getByRole("header", { name: "This isn't here any more" })).toHaveStyle({ fontSize: 24 });
+    expect(screen.getByRole("header", { name: "No longer available" })).toHaveStyle({ fontSize: 24 });
     expect(screen.getByTestId("artifact-closed")).toHaveStyle({ maxWidth: 560 });
-    expect(screen.getByText(/^It was deleted, or Long no longer shares it with you\./)).toBeTruthy();
+    expect(screen.getByText(/^It was deleted, or Long stopped sharing it with you\./)).toBeTruthy();
     expect(screen.queryByText(/No such artifact/)).toBeNull();
   });
 });

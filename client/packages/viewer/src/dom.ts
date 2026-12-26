@@ -21,6 +21,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+/** A message from the viewer, not part of the author's text. */
+export function viewerNote(doc: Document, text: string, cls = "cz-note"): HTMLParagraphElement {
+  return h(doc, "p", { class: cls, text, attrs: { lang: "en" } });
+}
+
 /** How a move to another place looks: at once for a reader who asks for less motion. */
 export function glide(): ScrollBehavior {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -68,7 +73,10 @@ export function markdown(ctx: Ctx, v: unknown, cls = "cz-md"): HTMLElement {
   const el = h(ctx.doc, "div", { class: cls });
   if (isMarkdown(v)) {
     el.innerHTML = v.html;
-    for (const box of Array.from(el.querySelectorAll("input"))) box.setAttribute("aria-label", box.checked ? "Done" : "To do");
+    for (const box of Array.from(el.querySelectorAll("input"))) {
+      box.lang = "en";
+      box.setAttribute("aria-label", box.checked ? "Done" : "To do");
+    }
     for (const a of Array.from(el.querySelectorAll("a"))) {
       const href: string | null = a.getAttribute("href");
       if (!isWebUrl(href)) {

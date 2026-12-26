@@ -614,6 +614,11 @@ func TestPostgresRestoreKeepsTheCounts(t *testing.T) {
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
+	// Restoring the migration's initial clock instead of the saved one
+	// would put later name changes before already queued mentions.
+	if _, err := eng.raw(t, src).Exec(`UPDATE mention_clock SET seq = 42 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	v, tables, _, err := postgres.Snapshot(ctx, src.Database, dir)
 	if err != nil {
@@ -626,9 +631,11 @@ func TestPostgresRestoreKeepsTheCounts(t *testing.T) {
 	if _, err := postgres.Restore(ctx, dst.Database, postgres.RestoreInput{Dir: dir, Tables: tables, SchemaVersion: v}); err != nil {
 		t.Fatal(err)
 	}
-	want, got := tableRows(t, eng.raw(t, src), "threads"), tableRows(t, eng.raw(t, dst), "threads")
-	if !slices.Equal(want, got) {
-		t.Fatalf("threads differ after restore:\n src %v\n dst %v", want, got)
+	for _, table := range []string{"threads", "mention_clock"} {
+		want, got := tableRows(t, eng.raw(t, src), table), tableRows(t, eng.raw(t, dst), table)
+		if !slices.Equal(want, got) {
+			t.Fatalf("%s differ after restore:\n src %v\n dst %v", table, want, got)
+		}
 	}
 	var posts int
 	if err := eng.raw(t, dst).QueryRow(`SELECT post_count FROM threads`).Scan(&posts); err != nil || posts != 1 {

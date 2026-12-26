@@ -168,10 +168,13 @@ func (q *Queries) CountDrafts(ctx context.Context, ownerID string) (int64, error
 const createDraft = `-- name: CreateDraft :exec
 
 INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version,
-  live, kept_revision, only_owner)
+  live, kept_revision, only_owner, mention_seq)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11,
-  ?12, ?13, ?14, ?15)
+  ?12, ?13, ?14, ?15,
+  COALESCE(NULLIF(CAST(?16 AS BIGINT), 0),
+    (SELECT mc.seq FROM mention_clock mc WHERE mc.id = 1 AND EXISTS
+    (SELECT 1 FROM share_profiles p WHERE p.owner_id = ?2 AND p.handle <> '')), -1))
 `
 
 type CreateDraftParams struct {
@@ -190,6 +193,7 @@ type CreateDraftParams struct {
 	Live         bool
 	KeptRevision int64
 	OnlyOwner    bool
+	MentionSeq   int64
 }
 
 // The owner's uploads and canvases: drafts, and what deleting an artifact
@@ -211,6 +215,7 @@ func (q *Queries) CreateDraft(ctx context.Context, arg CreateDraftParams) error 
 		arg.Live,
 		arg.KeptRevision,
 		arg.OnlyOwner,
+		arg.MentionSeq,
 	)
 	return err
 }
@@ -271,7 +276,7 @@ func (q *Queries) DeleteThread(ctx context.Context, arg DeleteThreadParams) (int
 }
 
 const getArtifactDraft = `-- name: GetArtifactDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version, live, kept_revision, only_owner FROM drafts WHERE owner_id = ?1 AND artifact_id = ?2 AND artifact_id <> ''
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version, live, kept_revision, only_owner, mention_seq FROM drafts WHERE owner_id = ?1 AND artifact_id = ?2 AND artifact_id <> ''
 `
 
 type GetArtifactDraftParams struct {
@@ -298,12 +303,13 @@ func (q *Queries) GetArtifactDraft(ctx context.Context, arg GetArtifactDraftPara
 		&i.Live,
 		&i.KeptRevision,
 		&i.OnlyOwner,
+		&i.MentionSeq,
 	)
 	return i, err
 }
 
 const getDraft = `-- name: GetDraft :one
-SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version, live, kept_revision, only_owner FROM drafts WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version, live, kept_revision, only_owner, mention_seq FROM drafts WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetDraftParams struct {
@@ -330,6 +336,7 @@ func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (Draft, erro
 		&i.Live,
 		&i.KeptRevision,
 		&i.OnlyOwner,
+		&i.MentionSeq,
 	)
 	return i, err
 }
@@ -390,8 +397,8 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 const listDraftsToKeep = `-- name: ListDraftsToKeep :many
 SELECT owner_id, id, updated_at FROM drafts
 WHERE live AND revision <> kept_revision AND updated_at <= ?1
-  AND (updated_at > ?2 OR (updated_at = ?2
-    AND (id > ?3 OR (id = ?3 AND owner_id > ?4))))
+  AND (updated_at, id, owner_id) > (?2,
+    CAST(?3 AS TEXT) || '', CAST(?4 AS TEXT) || '')
 ORDER BY updated_at, id, owner_id
 LIMIT CAST(?5 AS BIGINT)
 `
@@ -410,6 +417,8 @@ type ListDraftsToKeepRow struct {
 	UpdatedAt int64
 }
 
+// The casts tell sqlc the IDs are text. Concatenating the empty string
+// removes the casts' SQLite affinity so the index can seek all three keys.
 // Live drafts of every account with text that is no version yet and no save
 // since the given time, the longest waiting first, after a given one.
 func (q *Queries) ListDraftsToKeep(ctx context.Context, arg ListDraftsToKeepParams) ([]ListDraftsToKeepRow, error) {
@@ -513,8 +522,11 @@ func (q *Queries) RecordDeletedArtifact(ctx context.Context, arg RecordDeletedAr
 const updateDraft = `-- name: UpdateDraft :execrows
 UPDATE drafts SET title = ?1, body = ?2, files = ?3,
   updated_at = ?4, revision = revision + 1, base_version = ?5,
-  live = ?6, only_owner = ?7
-WHERE owner_id = ?8 AND id = ?9
+  live = ?6, only_owner = ?7,
+  mention_seq = CASE WHEN body = ?2 THEN mention_seq ELSE
+    COALESCE((SELECT mc.seq FROM mention_clock mc WHERE mc.id = 1 AND EXISTS
+      (SELECT 1 FROM share_profiles p WHERE p.owner_id = ?8 AND p.handle <> '')), -1) END
+WHERE drafts.owner_id = ?8 AND drafts.id = ?9
 `
 
 type UpdateDraftParams struct {

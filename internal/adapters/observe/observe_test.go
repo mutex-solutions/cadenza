@@ -88,9 +88,9 @@ func TestHandlerMakesAnIDAndQuietsProbes(t *testing.T) {
 
 func TestHistogramIsCumulative(t *testing.T) {
 	m := NewRequests()
-	m.Observe("r", 200, 500*time.Microsecond)
-	m.Observe("r", 200, 20*time.Millisecond)
-	m.Observe("r", 500, time.Minute)
+	m.observe("r", 200, 500*time.Microsecond)
+	m.observe("r", 200, 20*time.Millisecond)
+	m.observe("r", 500, time.Minute)
 	var out bytes.Buffer
 	if _, err := m.WriteTo(&out); err != nil {
 		t.Fatal(err)

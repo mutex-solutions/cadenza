@@ -176,7 +176,7 @@ export function PublishPane({
         </div>
       ) : (
         <p className="dlg-hint">
-          A public page of {version ? `version ${version}` : "the newest version"}. Anybody with the address reads it, without an account.
+          Anyone with the link can view {version ? `version ${version}` : "the newest version"} without signing in.
           {note ? ` ${note}` : ""}
         </p>
       )}

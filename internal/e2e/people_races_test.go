@@ -60,8 +60,8 @@ func TestAPictureWhileSheIsPutOut(t *testing.T) {
 	})
 }
 
-// Lan accepts a link in the moment Long switches it off, deletes it, gives it
-// a new address or deletes the artifact. Whoever was told they are in is in and
+// Lan accepts a link in the moment Long switches it off, deletes it, resets it
+// or deletes the artifact. Whoever was told they are in is in and
 // on Long's list; whoever was refused has nothing.
 func TestAcceptingWhileTheLinkCloses(t *testing.T) {
 	onEachTown(t, func(t *testing.T, w *town) {

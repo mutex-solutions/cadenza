@@ -95,7 +95,7 @@ func (s *Service) AddReplyAs(ctx context.Context, x Reach, in ReplyInput) (Reply
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
 			Kind: in.Kind, Text: in.Text, Verdict: in.Verdict, Spot: in.Spot, Files: in.Files, Extra: in.Extra, Artifacts: attached,
 			SendID: in.SendID, CreatedAt: now, Author: w.by.author()}
-		if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
+		if err := s.saveReply(ctx, r, rec, w, rep, nil); err != nil {
 			return err
 		}
 		out.ReplyID, out.to = rep.ID, to

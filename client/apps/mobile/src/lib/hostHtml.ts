@@ -7,6 +7,7 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { MENTIONS_SCRIPT } from "./hostMentions";
 import { COMMENTS_SCRIPT } from "./hostComments";
 import { COLORS, type HostColors } from "./hostColors";
 import { LOOK_SCRIPT } from "./hostLook";
@@ -127,7 +128,10 @@ const BRIDGE = `
       }
       if (tag === "input") {
         if (child.getAttribute("type") !== "checkbox") child.remove();
-        else child.setAttribute("aria-label", child.hasAttribute("checked") ? "Done" : "To do");
+        else {
+          child.setAttribute("lang", "en");
+          child.setAttribute("aria-label", child.hasAttribute("checked") ? "Done" : "To do");
+        }
       }
     });
   }
@@ -213,8 +217,9 @@ ${SIDEWAYS_SCRIPT}
   }
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
-${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}
+${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
   window.__cz = {
+    mentions: setMentions,
     // at: the place each paged post opens on, by its id. comments: somebody reads a comment on an opened picture.
     render: function (posts, at, comments) {
       shown = true;
@@ -231,6 +236,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}
       posts.forEach(function (post) {
         var sec = document.createElement("section");
         sec.className = "cz-host-post";
+        if (post.lang) sec.lang = post.lang;
         sec.id = "post-" + post.id;
         if (post.summary_html) {
           var s = document.createElement("div");
@@ -272,6 +278,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}
         catch (e) { box.textContent = "This post could not be shown."; }
         countHeadings(post.id);
         placeQuestions(post.id);
+        lightMentions(sec);
       });
     },
     part: function (name, text) {
@@ -403,6 +410,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     ".cz-host-post{margin:0;counter-reset:blk}",
     // The viewer's Markdown rules take their colours from its root, which a summary stands outside of.
     `.cz-host-summary{color:${c.text};margin:22px 0 4px;--_line:${c.line};--_surface:${c.surface};--_muted:${c.muted};--_accent:${c.accent};--_mono:var(--cz-mono)}`,
+    ".cz-mention{font:inherit;color:var(--cz-accent);border:none;background:none;padding:0;text-decoration:underline}.cz-mention.waiting{text-decoration-style:dotted}",
     ".cz-host-summary p{margin:0 0 10px}",
     ".cz-host-summary :is(p,li,h1,h2,h3,h4,h5,h6,th,td){unicode-bidi:plaintext}",
     ".cz-host-summary img{max-width:100%;height:auto;border-radius:10px;display:block}",

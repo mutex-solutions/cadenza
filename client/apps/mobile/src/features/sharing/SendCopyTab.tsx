@@ -51,7 +51,7 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
   return (
     <>
       <Text testID="share-version" style={[styles.line, { color: colors.text2 }]}>
-        {`A private copy of ${versionWords(version, latest)}, as it is now. It does not change when you write on.`}
+        {`They get a read-only copy of ${versionWords(version, latest)}. Later changes aren't sent automatically.`}
       </Text>
       <PeopleToReach
         people={people}
@@ -67,8 +67,8 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
       {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
       <Text style={[styles.small, { color: colors.muted }]}>
         {/* One place is nothing to choose, but whoever sends should know where the copy goes. */}
-        {via.pick && via.options.length === 1 && !via.gone ? `Sent through ${via.name}. ` : ""}
-        New people accept first.
+        {via.pick && via.options.length === 1 && !via.gone ? `Via ${via.name}. ` : ""}
+        {S.shareOriginal.accept}
       </Text>
       {via.options.length > 1 || via.gone ? (
         <Segmented label="Via" options={via.options} value={hostId} onChange={via.setHostId} testID="share-via" />

@@ -10,7 +10,7 @@ import (
 
 // openCallsPerAccount is far more than all of one person's browsers, phones
 // and agents hold open at once.
-const openCallsPerAccount = 200
+const openCallsPerAccount = kernel.OpenStreams
 
 // openCalls counts the calls each account holds open: live streams and waits
 // for a decision, over HTTP and MCP. Each costs the server memory and a
@@ -27,14 +27,20 @@ func (a *API) OpenCallsRefused() int64 { return a.open.refused.Load() }
 
 // HoldOpen counts one call owner holds open, on this API or the MCP
 // endpoint, until leave runs, or refuses it when the account has too many.
-func (a *API) HoldOpen(owner kernel.OwnerID) (leave func(), err error) { return a.open.enter(owner) }
+func (a *API) HoldOpen(owner kernel.OwnerID) (leave func(), err error) {
+	limit := openCallsPerAccount
+	if a.d.Accounts != nil {
+		limit = a.d.Accounts.Limits(owner).Streams
+	}
+	return a.open.enter(owner, limit)
+}
 
 // enter counts one call of owner until the returned function runs, or
 // refuses it.
-func (o *openCalls) enter(owner kernel.OwnerID) (leave func(), err error) {
+func (o *openCalls) enter(owner kernel.OwnerID, limit int) (leave func(), err error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.by[owner] >= openCallsPerAccount {
+	if o.by[owner] >= limit {
 		o.refused.Add(1)
 		e := kernel.RateLimited(10 * time.Second)
 		e.Msg = "too many waits and live pages are open on this account"

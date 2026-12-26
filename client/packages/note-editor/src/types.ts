@@ -32,6 +32,9 @@ export interface NoteEditorOptions {
    * nobody else, so a picture from the open web is never loaded.
    */
   pictureUrl?: (name: string) => string | null;
+  /** Only names on this original, never a directory. */
+  mentions?: () => { names: Record<string, string>; pattern: RegExp } | undefined;
+  onMention?: (handle: string) => void;
   onChange?: (change: NoteChange) => void;
   onSelection?: (selection: NoteSelection) => void;
   onVimMode?: (mode: VimMode) => void;
@@ -77,6 +80,8 @@ export interface NoteEditor {
   vimMode(): VimMode;
   /** Draws the pictures again, after `pictureUrl` would answer differently. */
   refreshPictures(): void;
+  /** Redraw names after the surrounding page received a new roster. */
+  refreshMentions?(): void;
   focus(): void;
   /** True while a keyboard is composing a word. */
   composing(): boolean;

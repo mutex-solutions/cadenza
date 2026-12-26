@@ -209,7 +209,7 @@ func TestAnInviteToAnotherAddressSaysSo(t *testing.T) {
 	c := newInviteClaim(t)
 	_, c.danToken = c.Member(t, "other@acme.dev", account.RoleMember)
 	w := c.post("https://cadenza.test", c.csrf)
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "another address") {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "another email") {
 		t.Errorf("claimed by another account: %d %s", w.Code, w.Body.String())
 	}
 }

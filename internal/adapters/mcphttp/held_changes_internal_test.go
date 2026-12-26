@@ -5,12 +5,14 @@ package mcphttp
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -207,6 +209,114 @@ func TestAWaitOutlastsADeleteUndoneSecondsLater(t *testing.T) {
 	})
 }
 
+// A burst of unrelated changes must not overflow the wait's subscription.
+func TestUnrelatedEventsDontOverflowAWait(t *testing.T) {
+	onBoth(t, func(t *testing.T, w *askedWait, id, _ string) {
+		s := w.watch()
+		s.afterRead = func() {
+			for i := range 70 {
+				_, err := w.Permission.SetLevel(t.Context(), w.owner, permissiondomain.LevelOwnWork+i%2)
+				must(t, err)
+			}
+		}
+		h := w.waitFor(id, time.Second, func() {})
+		if h.err != nil || h.status != spec.QuestionOpen || s.afterRead != nil {
+			t.Fatalf("wait: %+v", h)
+		}
+		if n := w.Bus.Stats().Lagged; n != 0 {
+			t.Errorf("%d waits overflowed on unrelated changes, want 0", n)
+		}
+	})
+}
+
+func (w *askedWait) changes(t *testing.T, n int) {
+	t.Helper()
+	batch := w.Bus.Batch()
+	defer batch.Abort()
+	for range n {
+		_, err := batch.Append(t.Context(), w.Store.Library(), eventlogdomain.Event{Owner: w.owner, Kind: spec.EventQuestionChanged, ThreadID: w.post.ThreadID, RefID: w.post.QuestionIDs[0], At: w.Clock.Now()})
+		must(t, err)
+	}
+	batch.Commit()
+}
+
+func TestAWaitWakesImmediatelyAfterLag(t *testing.T) {
+	onBoth(t, func(t *testing.T, w *askedWait, id, done string) {
+		w.watch().afterRead = func() { w.changes(t, 70) }
+		h := w.wait(id, func() { w.answer(t, library.AnswerInput{Text: "yes"}) })
+		if n := w.Bus.Stats().Lagged; n != 1 || h.err != nil || h.status != done || h.answer != "yes" || h.after != 0 {
+			t.Errorf("lagged %d times, heard %+v; want one lag and an immediate answer", n, h)
+		}
+	})
+}
+
+func (w *askedWait) otherSend(t *testing.T, count int) func() {
+	t.Helper()
+	in := library.ShowInput{NewThread: true, Title: "Another plan", RetryID: "other",
+		Attachments: []library.AttachmentInput{{Template: "note", Data: []byte(`{"body":"other"}`)}}}
+	for i := range count {
+		in.Questions = append(in.Questions, library.PostQuestion{Text: fmt.Sprintf("Keep %d?", i)})
+	}
+	other, err := w.Library.Show(t.Context(), w.b.actor(), in)
+	if err != nil || other.ThreadID == w.post.ThreadID {
+		t.Fatalf("expected a second artifact: %v", err)
+	}
+	send := library.SendAnswersInput{SendID: "send-0001"}
+	for _, q := range other.QuestionIDs {
+		send.Answers = append(send.Answers, library.QueuedAnswer{QuestionID: q, Text: "Yes"})
+	}
+	return func() {
+		_, err := w.Library.SendAnswers(t.Context(), w.owner, other.ThreadID, send)
+		must(t, err)
+	}
+}
+
+func TestOtherThreadsSendAllDoesNotOverflowPostWait(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		first  bool
+		lagged uint64
+	}{
+		{"during the first read", true, 0},
+		{"after the thread is known", false, 0},
+		{"after resubscribing", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newAskedWait(t)
+				store := w.watch()
+				if tc.first {
+					send := w.otherSend(t, 8)
+					store.afterRead = func() {
+						send()
+						w.answer(t, library.AnswerInput{Text: "yes"})
+					}
+				} else if tc.lagged > 0 {
+					store.afterRead = func() { w.changes(t, 70) }
+				}
+				h := w.wait(w.post.PostID, func() {
+					if !tc.first {
+						// Force another read with the thread known and the subscription live.
+						store.afterRead = w.otherSend(t, 70)
+						w.changes(t, 1)
+						synctest.Wait()
+						w.answer(t, library.AnswerInput{Text: "yes"})
+					}
+					if store.afterRead != nil {
+						t.Error("did not send the other answers during the read")
+					}
+				})
+				if h.err != nil || h.status != spec.AnswersClosed || h.answer != "yes" || h.after != 0 {
+					t.Errorf("wait: %+v", h)
+				}
+				if n := w.Bus.Stats().Lagged; n != tc.lagged {
+					t.Errorf("%d post waits overflowed, want %d before the other thread's answers", n, tc.lagged)
+				}
+			})
+		})
+	}
+}
+
 // A wait that missed events reads the state at once, also while the artifact
 // is deleted.
 func TestAWaitThatMissedEventsOutlastsADelete(t *testing.T) {
@@ -214,10 +324,7 @@ func TestAWaitThatMissedEventsOutlastsADelete(t *testing.T) {
 		s := w.watch()
 		s.afterRead = func() {
 			w.remove(t)
-			for i := range 70 {
-				_, err := w.Permission.SetLevel(t.Context(), w.owner, permissiondomain.LevelOwnWork+i%2)
-				must(t, err)
-			}
+			w.changes(t, 70)
 		}
 		h := w.wait(id, func() { time.Sleep(5 * time.Second); w.undo(t) })
 		if h.err != nil || h.status != spec.QuestionOpen || h.after != 20*time.Second {

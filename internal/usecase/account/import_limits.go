@@ -78,7 +78,7 @@ func (s *Service) ImportLimit(ctx context.Context, owner kernel.OwnerID) (int64,
 	if c := s.d.Config.ImportMaxBytes; c > 0 {
 		limit = min(limit, c)
 	}
-	q := s.quota(owner)
+	q := s.Limits(owner)
 	if q.MaxBytes <= 0 {
 		return limit, nil
 	}

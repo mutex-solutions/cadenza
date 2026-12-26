@@ -1,3 +1,4 @@
+import { useLitText } from "../sharing/useLitText";
 import { useContext, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
@@ -39,6 +40,7 @@ const ASKED_LINES = 2;
  */
 export function AnsweredCard(props: { card: Answered; agent: string; posts: PostView[]; onDone: () => void; onAgain?: () => void }) {
   const { colors } = useTheme();
+  const light = useLitText();
   const { client } = useApp();
   const { toast } = useShell();
   const [busy, setBusy] = useState(false);
@@ -110,7 +112,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
           <View style={[styles.ck, { backgroundColor: colors.good }]}>
             <Icon name="check" size={12} color={colors.bg} strokeWidth={2.8} />
           </View>
-          <Text style={[styles.summary, { color: colors.text }]}>{answerSummary(reply, props.posts, who)}</Text>
+          <Text style={[styles.summary, { color: colors.text }]}>{light(answerSummary(reply, props.posts, who), reply)}</Text>
           {canTakeBack ? (
             <LinkButton
               label={reply.skipped ? questionWords.answerAfterAll : anothers ? answerWords.takeBack : questionWords.change}

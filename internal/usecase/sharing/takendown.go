@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/requestgroup"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -55,13 +55,13 @@ func (s *Service) copyAt(ctx context.Context, path string) (*Copy, error) {
 	if len(parts) < 2 {
 		return nil, kernel.NotFound("no such page")
 	}
-	return s.d.Store.GetCopyBySlug(ctx, parts[1])
+	return s.copyBySlug(ctx, parts[1])
 }
 
 // DescribeTakenDown explains a taken-down copy to the account it belongs to.
 func (s *Service) DescribeTakenDown(ctx context.Context, owner kernel.OwnerID, copyID string) (library.EventInfo, error) {
 	c, err := s.d.Store.GetCopy(ctx, copyID)
-	if err == nil && c.Owner != owner {
+	if err == nil && (c.Owner != owner || !s.TakenDown(c)) {
 		err = kernel.NotFound("no such copy")
 	}
 	if err != nil {
@@ -158,7 +158,7 @@ func (s *Service) learnTakenDown(ctx context.Context, c *sharingdomain.Sent, loo
 	now, err := s.d.Store.GetSent(ctx, c.Owner, c.ID)
 	if err != nil {
 		c.TakenDown = down
-		s.log.Error("what a source said of a copy was not kept", "copy", c.ID, "taken_down", down, "error", err)
+		s.log.ErrorContext(ctx, "what a source said of a copy was not kept", "copy", c.ID, "taken_down", down, "error", err)
 		return
 	}
 	if look.overtaken() || now.TakenDown == down {
@@ -173,7 +173,7 @@ func (s *Service) learnTakenDown(ctx context.Context, c *sharingdomain.Sent, loo
 		return rec.add(ctx, c.Owner, sharingdomain.EventCopyChanged, c.ArtifactID, c.ID, s.d.Clock.Now())
 	})
 	if err != nil {
-		s.log.Error("what a source said of a copy was not kept", "copy", c.ID, "taken_down", down, "error", err)
+		s.log.ErrorContext(ctx, "what a source said of a copy was not kept", "copy", c.ID, "taken_down", down, "error", err)
 	}
 }
 
@@ -190,7 +190,7 @@ const (
 func (s *Service) askRestored(ctx context.Context, sent []sharingdomain.Sent) {
 	ctx, cancel := context.WithTimeout(ctx, restoredCheck)
 	defer cancel()
-	var asking sync.WaitGroup
+	asking := requestgroup.Group{Cancel: cancel}
 	free := make(chan struct{}, restoredAtOnce)
 	now := s.d.Clock.Now()
 	for i := range sent {

@@ -32,9 +32,11 @@ func agentActions() []Action {
 		agentAction("ask-decision", "ask", 0.05, func(w *World, a agent, thread string, _ int) Call {
 			return w.ask(a.key, w.askInput(thread))
 		}),
-		agentAction("inbox", "inbox", 4, func(_ *World, a agent, _ string, _ int) Call {
-			return Call{Method: "GET", Path: "/api/v1/responses", Token: a.key}
-		}),
+		{Name: "inbox", Endpoint: "inbox", Rate: 4, Setup: pendingReply, Call: func(w *World, _ int) Call {
+			return Call{Method: "GET", Path: "/api/v1/responses", Token: w.queue[0]}
+		}, Background: func(w *World, i int) Call {
+			return Call{Method: "GET", Path: "/api/v1/responses", Token: w.agentFor(i).key}
+		}},
 		agentAction("responses-ack", "responses-ack", 0.5, func(_ *World, a agent, _ string, _ int) Call {
 			return Call{Method: "POST", Path: "/api/v1/responses/ack", Token: a.key, Body: spec.AckInput{}}
 		}),

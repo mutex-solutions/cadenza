@@ -20,6 +20,10 @@ func originalTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"OriginalRequests":       testOriginalRequests,
 		"OriginalAgent":          testOriginalAgent,
+		"MentionDraft":           testMentionDraft,
+		"MentionCopy":            testMentionCopy,
+		"MentionCleanup":         testMentionCleanup,
+		"Mentions":               testMentions,
 		"OriginalReach":          testOriginalReach,
 		"OriginalOneOwner":       testOriginalOneOwner,
 		"OriginalRowKeys":        testOriginalRowKeys,

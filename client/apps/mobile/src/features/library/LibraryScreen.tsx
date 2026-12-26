@@ -1,3 +1,4 @@
+import { AccountUsage } from "../../ui/AccountUsage";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { LiveText } from "../../ui/spoken";
@@ -200,6 +201,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 recent ? { count: opened.entries.length, showing: showingRecent, onToggle: () => recent.show(!showingRecent) } : undefined
               }
             />
+            <LibraryUsage refresh={pulls} />
             {showingRecent ? (
               <RecentSection
                 entries={opened.entries}
@@ -319,6 +321,22 @@ export function LibraryScreen(props: LibraryScreenProps) {
       </Sheet>
     </View>
   );
+}
+
+function LibraryUsage({ refresh }: { refresh: number }) {
+  const { sources, nav } = useShell();
+  return sources.list?.map((s, _index, list) => {
+    const conn = sources.conns?.[s.id];
+    return conn?.signedIn && conn.client ? (
+      <AccountUsage
+        key={s.id}
+        connection={conn}
+        source={list.length > 1 ? s.name : undefined}
+        refresh={refresh}
+        onSettings={() => nav({ type: "push", screen: { name: "source-settings", source: s.id } })}
+      />
+    ) : null;
+  });
 }
 
 const styles = StyleSheet.create({

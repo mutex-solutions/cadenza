@@ -28,10 +28,11 @@ type openLoop struct {
 	done     atomic.Int64
 	inFlight atomic.Int64
 
-	mu      sync.Mutex
-	times   map[string][]time.Duration
-	errors  int
-	dropped int
+	mu       sync.Mutex
+	times    map[string][]time.Duration
+	errors   int
+	firstErr error
+	dropped  int
 	// gap is the longest the generator itself went without running: a
 	// stall that long is the machine's, not the server's.
 	gap time.Duration
@@ -71,14 +72,12 @@ func (l *openLoop) run(ctx context.Context, rate float64, d time.Duration) (int,
 	defer t.Stop()
 	sent := 0
 	last := time.Duration(0)
-	for {
+	for ctx.Err() == nil {
 		elapsed := time.Since(began)
 		l.gap = max(l.gap, elapsed-last)
 		last = elapsed
-		if elapsed >= d || ctx.Err() != nil {
-			break
-		}
-		for due := dueBy(elapsed, rate); sent < due; sent++ {
+		// Even a late final tick owes the calls due before the step ended.
+		for due := dueBy(min(elapsed, d-time.Nanosecond), rate); sent < due; sent++ {
 			at := began.Add(dueAt(sent, rate))
 			select {
 			case sem <- struct{}{}:
@@ -87,6 +86,9 @@ func (l *openLoop) run(ctx context.Context, rate float64, d time.Duration) (int,
 			default:
 				l.record("", 0, errDropped)
 			}
+		}
+		if elapsed >= d {
+			break
 		}
 		select {
 		case <-ctx.Done():
@@ -98,14 +100,18 @@ func (l *openLoop) run(ctx context.Context, rate float64, d time.Duration) (int,
 	return sent, elapsed
 }
 
-// dueAt is when the k-th request is due, counted from the start: the first
-// one a whole interval in, so no request is due before it can be sent.
+// Request zero is due at the start of the step, then one per interval.
 func dueAt(k int, rate float64) time.Duration {
-	return time.Duration(float64(k+1) / rate * float64(time.Second))
+	return time.Duration(float64(k) / rate * float64(time.Second))
 }
 
-// dueBy is how many requests are due once elapsed has passed.
-func dueBy(elapsed time.Duration, rate float64) int { return int(elapsed.Seconds() * rate) }
+// dueBy counts requests due at or before elapsed.
+func dueBy(elapsed time.Duration, rate float64) int {
+	if elapsed < 0 || rate <= 0 {
+		return 0
+	}
+	return 1 + int(elapsed.Seconds()*rate)
+}
 
 func (l *openLoop) send(ctx context.Context, wg *sync.WaitGroup, sem chan struct{}, k int, due time.Time) {
 	defer wg.Done()
@@ -113,9 +119,14 @@ func (l *openLoop) send(ctx context.Context, wg *sync.WaitGroup, sem chan struct
 	l.inFlight.Add(1)
 	defer l.inFlight.Add(-1)
 	a := l.pick(k)
-	_, err := l.w.c.Do(ctx, a.background(l.w, k), nil)
+	var err error
+	if a.Measure != nil {
+		_, err = a.Measure(ctx, l.w, k)
+	} else {
+		_, err = l.w.c.Do(ctx, a.background(l.w, k), nil)
+	}
 	took := time.Since(due)
-	if err == nil {
+	if err == nil && a.Measure == nil {
 		err = l.w.takeBack(ctx, takeBackAt) // not timed
 	}
 	if ctx.Err() != nil {
@@ -135,6 +146,9 @@ func (l *openLoop) record(name string, took time.Duration, err error) {
 		l.dropped++
 	case err != nil:
 		l.errors++
+		if l.firstErr == nil {
+			l.firstErr = err
+		}
 	default:
 		l.times[name] = append(l.times[name], took)
 	}

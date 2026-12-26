@@ -1,0 +1,91 @@
+// Only people on this original light up. A pending decision is not a share.
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { openArtifact, threadView } from "./setup.tsx";
+
+vi.mock("@cadenza/viewer", async () => ({ ...(await import("./idleViewer.ts")), downloadFile: () => undefined }));
+
+const person = { id: "o_mai", handle: "mai", name: "Mai Tran", server: "example.test" };
+const path = "/api/v1/artifacts/t1";
+const decide = `${path}/mentions/o_mai/decide`;
+const change = `${path}/people/o_mai`;
+function read(state: string, role = "owner", supported = true, handle = "mai") {
+  const view = threadView("t1");
+  view.posts[0]!.summary_html =
+    '<p>Ask <strong>@mai</strong>. @media screen. Not me@mai or @mai/other, @mai@host, @nobody, <a href="/">@mai</a> or <code>@mai</code>.</p>';
+  const question = { person, by_kind: "agent", by_id: "s_3f2abc", excerpt: "Ask @mai.", place: "p_1" };
+  return openArtifact(view, {
+    "GET /api/v1/version": () => ({ body: { features: ["share"] } }),
+    "GET /api/v1/settings/mentions": () => (supported ? { body: { level: "view" } } : { status: 404 }),
+    [`GET ${path}/sharing`]: () => ({
+      body: {
+        role,
+        owner: { handle: "long", name: "Long" },
+        people: state === "ask" ? [] : [{ person: { ...person, handle }, role: "view", state }],
+        links: [],
+        copies: [],
+      },
+    }),
+    [`GET ${path}/mentions`]: () => (supported ? { body: { items: state === "ask" ? [question] : [] } } : { status: 404 }),
+    [`POST ${decide}`]: () => ({ body: {} }),
+    [`POST ${change}`]: () => ({ body: {} }),
+  });
+}
+it.each([true, false])("asks before inviting and sends allow=%s once", async (allow) => {
+  const { f } = read("ask");
+  const card = await screen.findByRole("region", { name: /wants to share this with @mai/ });
+  expect(card.textContent).toContain("Ask @mai.");
+  expect(card.textContent).toContain("Can view");
+  expect(screen.queryByRole("button", { name: "@mai" })).toBeNull();
+  expect(f.of("POST", decide)).toHaveLength(0);
+  fireEvent.click(within(card).getByRole("button", { name: allow ? "Allow" : "Don't allow" }));
+  await waitFor(() => expect(card.isConnected).toBe(false));
+  expect(f.of("POST", decide).map((x) => x.body)).toEqual([{ allow }]);
+});
+it("marks a waiting person only in prose and removes by id", async () => {
+  const { f } = read("invited");
+  const name = await screen.findByRole("button", { name: "@mai" });
+  expect(name.classList.contains("waiting")).toBe(true);
+  fireEvent.click(name);
+  const card = await screen.findByRole("dialog", { name: "Mai Tran" });
+  expect(card.textContent).toContain("Invited");
+  expect(card.textContent).toContain("They can't see the contents yet.");
+  expect(card.textContent).not.toContain("Waiting for");
+  fireEvent.click(within(card).getByRole("button", { name: /^Revoke/ }));
+  fireEvent.click(within(await screen.findByRole("dialog", { name: "Revoke invitation?" })).getByRole("button", { name: "Revoke" }));
+  await waitFor(() => expect(f.of("POST", change)[0]?.body).toEqual({ removed: true }));
+});
+it("lets a reader see an accepted person's role but never manage them or fetch questions", async () => {
+  const { f } = read("in", "view");
+  const name = await screen.findByRole("button", { name: "@mai" });
+  expect(name.classList.contains("waiting")).toBe(false);
+  fireEvent.click(name);
+  const card = await screen.findByRole("dialog");
+  expect(card.textContent).toContain("Can view");
+  expect(within(card).queryByText("Remove")).toBeNull();
+  expect(f.of("GET", `${path}/mentions`)).toHaveLength(0);
+});
+it("leaves names alone on an earlier server with sharing", async () => {
+  const { f } = read("in", "owner", false);
+  await waitFor(() => expect(f.of("GET", `${path}/mentions`)).toHaveLength(1));
+  expect(screen.queryByRole("button", { name: "@mai" })).toBeNull();
+});
+
+it("does not light code words even if a participant has that handle", async () => {
+  const { f } = read("in", "owner", true, "media");
+  await waitFor(() => expect(f.of("GET", `${path}/mentions`)).toHaveLength(1));
+  expect(screen.queryByRole("button", { name: "@media" })).toBeNull();
+});
+
+it("opens the current person's controls from an invitation notice without removing them", async () => {
+  history.replaceState(null, "", "/a/t1?person=o_mai");
+  try {
+    const { f } = read("invited");
+    await screen.findByRole("button", { name: "@mai" });
+    const card = screen.getByRole("dialog", { name: "Mai Tran" });
+    expect(within(card).getByRole("button", { name: /^Revoke/ })).toBeTruthy();
+    expect(f.of("POST", change)).toHaveLength(0);
+  } finally {
+    history.replaceState(null, "", "/");
+  }
+});

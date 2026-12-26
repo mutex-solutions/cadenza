@@ -25,21 +25,31 @@ func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string,
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if version == 0 && row.OwnerMade() {
-		// A link or copy of a canvas that saves itself takes what is written.
-		if row, err = s.keptRow(ctx, owner, id); err != nil {
-			return Snapshot{}, err
-		}
-	}
 	return s.snapshot(ctx, row, version)
 }
 
-// keptRow keeps the owner's text in canvas id and reads the canvas again.
-func (s *Service) keptRow(ctx context.Context, owner kernel.OwnerID, id string) (*ThreadRow, error) {
-	if err := s.KeepNote(ctx, owner, id); err != nil {
+// A reader can keep a canvas between our thread lookup and the draft check.
+// Match the title to the versions we actually read, even when the draft was clean.
+func (s *Service) postsForRead(ctx context.Context, t *Thread) ([]Post, error) {
+	posts, err := s.store.ListPosts(ctx, t.Owner, t.ID)
+	if err != nil || !t.OwnerMade() || len(posts) == 0 {
+		return posts, err
+	}
+	last := &posts[len(posts)-1]
+	if last.Seq == t.Version() {
+		return posts, nil
+	}
+	current, err := s.store.GetThread(ctx, t.Owner, t.ID)
+	if err != nil {
 		return nil, err
 	}
-	return s.store.GetThreadRow(ctx, owner, id)
+	if current.Version() == last.Seq {
+		*t = *current
+	} else {
+		// Another version arrived during the refresh. Use the saved title, not a later one.
+		t.Title = last.Title
+	}
+	return posts, nil
 }
 
 // CheckRead refuses an agent that may not read the artifact now: hidden or
@@ -77,11 +87,6 @@ func (s *Service) AgentSnapshot(ctx context.Context, a Actor, id string) (Snapsh
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if row.OwnerMade() {
-		if row, err = s.keptRow(ctx, a.Owner, id); err != nil {
-			return Snapshot{}, err
-		}
-	}
 	snap, err := s.snapshot(ctx, row, 0)
 	snap.Own = row.owns(a)
 	return snap, err
@@ -97,7 +102,12 @@ func (s *Service) LatestVersion(ctx context.Context, owner kernel.OwnerID, id st
 }
 
 func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Snapshot, error) {
-	all, err := s.store.ListPosts(ctx, row.Owner, row.ID)
+	if version == 0 && row.OwnerMade() {
+		if err := s.KeepNote(ctx, row.Owner, row.ID); err != nil {
+			return Snapshot{}, err
+		}
+	}
+	all, err := s.postsForRead(ctx, &row.Thread)
 	if err != nil {
 		return Snapshot{}, err
 	}

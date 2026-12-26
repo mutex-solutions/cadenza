@@ -29,6 +29,7 @@ const newestFirst = "newest first"
 // equal differences are counted together.
 type difference struct {
 	where, kind string
+	itemID      string // enclosing list item, used for comparisons only, never shown
 	was, is     string
 	row         row // the old database row or the object the value is in, for rules that look at more of it
 	now         row // that object as it is now
@@ -119,7 +120,13 @@ func (d *differences) compareLists(where string, a, b []any) {
 	cut := cutAtATie(was, is)
 	for _, id := range was.ids {
 		if x, ok := is.items[id]; ok {
+			start := len(*d)
 			d.compare(where+"[]", was.items[id], x)
+			for i := start; i < len(*d); i++ {
+				if (*d)[i].itemID == "" {
+					(*d)[i].itemID = id
+				}
+			}
 		} else if !cut {
 			d.add(difference{where: where + "[]", kind: lost, was: show(was.items[id])})
 		}
