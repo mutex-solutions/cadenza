@@ -54,3 +54,24 @@ func TestMessage(t *testing.T) {
 		t.Errorf("Address = %q", Address("Cadenza <c@example.com>"))
 	}
 }
+
+// A message with an HTML part is multipart/alternative: the plain text and
+// the HTML each in their own part. Without HTML it stays plain text.
+func TestMessageWithHTML(t *testing.T) {
+	at := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	msg := string(Message("Cadenza <c@example.com>", account.Mail{To: "mai@acme.dev", Subject: "s",
+		Text: "plain", HTML: "<p>rich</p>"}, at))
+	head, body, ok := strings.Cut(msg, "\r\n\r\n")
+	if !ok {
+		t.Fatalf("no header/body split: %q", msg)
+	}
+	if !strings.Contains(head, `Content-Type: multipart/alternative; boundary="`) {
+		t.Errorf("not multipart:\n%s", head)
+	}
+	if !strings.Contains(body, "Content-Type: text/plain") || !strings.Contains(body, "plain") {
+		t.Errorf("no text part:\n%s", body)
+	}
+	if !strings.Contains(body, "Content-Type: text/html") || !strings.Contains(body, "<p>rich</p>") {
+		t.Errorf("no html part:\n%s", body)
+	}
+}
