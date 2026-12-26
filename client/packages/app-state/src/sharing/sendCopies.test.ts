@@ -1,5 +1,6 @@
 import { ApiError } from "@cadenza/app-transport";
 import { describe, expect, it, vi } from "vitest";
+import { NameLine } from "../names/nameLine.ts";
 import { PeopleList } from "../people/peopleList.ts";
 import { readRecipient } from "./recipient.ts";
 import { limitLine, copiesNotSentLine, sendCopies, sendLabel, copiesSentLine } from "./sendCopies.ts";
@@ -12,12 +13,18 @@ interface Send {
 const lost = () => new ApiError("offline", "The server didn't answer", 0);
 
 /** A server that knows sends by their id, unless features says otherwise; its newest version is `latest`. */
-function setup(people: string, refuse: (to: string) => unknown = () => undefined, version: number | null = 2) {
+function setup(
+  people: string,
+  refuse: (to: string) => unknown = () => undefined,
+  version: number | null = 2,
+  own: () => unknown = () => ({ handle: "" }),
+) {
   const list = new PeopleList(readRecipient);
   list.type(people);
   const calls: Send[] = [];
   const answer = { refuse, latest: 1, features: ["send-once"] as string[] | undefined };
   const call = vi.fn(async (name: string, opts: Send) => {
+    if (name === "people") return own();
     if (name === "version") {
       if (!answer.features) throw lost();
       return { features: answer.features };
@@ -27,9 +34,10 @@ function setup(people: string, refuse: (to: string) => unknown = () => undefined
     if (e) throw e;
     return { version: opts.body.version ?? answer.latest };
   });
-  const send = (hostId = "") => sendCopies({ call } as never, list, { id: "t_1", hostId, version: version ?? undefined });
+  const line = new NameLine({ call } as never);
+  const send = (hostId = "") => sendCopies({ call } as never, list, { id: "t_1", hostId, version: version ?? undefined, line });
   const to = () => calls.splice(0).map((c) => c.body.to);
-  return { list, calls, call, send, to, answer };
+  return { list, calls, call, send, to, answer, line };
 }
 
 it("sends one call for each, also for what is still typed, each under an id of its own", async () => {
@@ -142,7 +150,7 @@ describe("one version for everybody", () => {
     const s = setup("@mai", () => new ApiError("forbidden", "no", 403));
     await s.send();
     s.answer.refuse = () => undefined;
-    await sendCopies({ call: s.call } as never, s.list, { id: "t_1", hostId: "", version: 3 });
+    await sendCopies({ call: s.call } as never, s.list, { id: "t_1", hostId: "", version: 3, line: s.line });
     expect(versions(s.calls)).toEqual([
       ["@mai", 2],
       ["@mai", 2],
@@ -217,7 +225,7 @@ it("sends nothing twice when pressed twice, and nothing when nobody is ready", a
   expect(s.to()).toEqual(["@mai", "@bao"]);
   s.list.type("mai@");
   expect(await s.send()).toBeUndefined();
-  expect(s.list.getState().boxes[0]?.wrong).toMatch(/@handle/);
+  expect(s.list.getState().boxes[0]?.wrong).toMatch(/@name/);
   expect(s.to()).toEqual([]);
 });
 
@@ -260,4 +268,46 @@ it("counts the addresses of the next press, also when several are still typed", 
   for (const b of list.ready()) list.done(b.id);
   expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe("1 invite left today for people without an account.");
   expect(limitLine(list, "", { copies: 5, invites: 2 })).toBe("");
+});
+
+const kept = (name: string) => ({ handle: "", people_field: "known", suggested: name, suggested_from: "email" });
+const refusal = (reason: string, ...free: string[]) => new ApiError("conflict", "x", 409, undefined, undefined, { reason, free });
+
+it("sends the name the line shows with every copy", async () => {
+  const s = setup("@mai, @bao", undefined, 2, () => kept("long.dinh"));
+  await s.line.load();
+  expect(await s.send()).toEqual({ sent: ["@mai", "@bao"], failed: [] });
+  expect(s.calls.map((c) => (c.body as { as?: string }).as)).toEqual(["long.dinh", "long.dinh"]);
+  expect(s.line.getState().name).toBe("");
+});
+
+it.each(["handle_not_free", "handle_changed"])("stops at %s, marks nobody for it, and the next press sends to them all", async (reason) => {
+  const s = setup(
+    "@mai, @bao",
+    () => refusal(reason, "long.47"),
+    2,
+    () => kept("long.dinh"),
+  );
+  await s.line.load();
+  expect(await s.send()).toEqual({ sent: [], failed: ["@mai", "@bao"] });
+  expect(s.to()).toEqual(["@mai"]);
+  expect(s.list.getState().boxes.map((b) => [b.name, b.failed])).toEqual([
+    ["@mai", undefined],
+    ["@bao", undefined],
+  ]);
+  s.answer.refuse = () => undefined;
+  expect((await s.send())?.sent).toEqual(["@mai", "@bao"]);
+});
+
+it("sends to nobody when the name can't be read, or was not on screen yet", async () => {
+  const away = setup("@mai", undefined, 2, () => {
+    throw new ApiError("offline", "no answer", 0);
+  });
+  expect(await away.send()).toEqual({ sent: [], failed: ["@mai"] });
+  expect(away.calls).toEqual([]);
+  expect(away.list.getState().boxes[0]?.failed).toBeTruthy();
+  const early = setup("@mai", undefined, 2, () => kept("long.dinh"));
+  expect(await early.send()).toEqual({ sent: [], failed: ["@mai"] });
+  expect(early.calls).toEqual([]);
+  expect(early.line.getState()).toMatchObject({ name: "long.dinh", look: expect.stringContaining("press again") });
 });

@@ -84,6 +84,19 @@ describe("CopyControls", () => {
     renderWith(<CopyControls copy={copy} words={{ ...words, unconfirmed: true, disconnected: true }} onChanged={changed} />, services);
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Remove link"]);
   });
+  it("shares a person's copy again under the @name shown on the source it goes through", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/share-hosts/h1/handle": () => ({ body: { suggested: "mai", suggested_from: "email", server: "mutex.test" } }),
+      "POST /api/v1/artifacts/t_1/send": () => ({ body: sent() }),
+    });
+    const changed = vi.fn();
+    const copy = sent({ audience: "person", to: "@bao", link: "", state: "unconfirmed" });
+    renderWith(<CopyControls copy={copy} words={{ ...words, unconfirmed: true }} onChanged={changed} />, services);
+    expect((await screen.findByText(/They will see you as/)).textContent).toBe("They will see you as @mai on mutex.test. Change");
+    fireEvent.click(screen.getByRole("button", { name: /^Share again/ }));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1", sync: false, version: 1, as: "mai" });
+  });
   it("cancels turning sync on for a behind copy without calling the server", () => {
     const { services, f } = makeServices({});
     renderWith(<CopyControls copy={sent({ behind: 1 })} words={words} onChanged={() => {}} />, services);

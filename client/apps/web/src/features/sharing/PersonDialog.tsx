@@ -1,6 +1,6 @@
 /** One person: what you sent them and what they sent you, with Always accept and Block. */
 import { useCallback, useEffect, useState } from "react";
-import { copyWhere } from "@cadenza/app-state";
+import { copyWhere, personLabel, wasLine } from "@cadenza/app-state";
 import type { Person, PersonPage } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Dialog, ErrorText, SwitchRow } from "@cadenza/ui-web";
@@ -26,14 +26,12 @@ export function PersonDialog({ person: p, onClose, onChanged }: { person: Person
       setError(e);
     }
   };
-  const name = p.name || p.handle;
+  const name = p.name || p.handle || personLabel(p);
   const first = name.split(" ")[0] ?? name;
   const sent = (page?.sent ?? []).filter((c) => c.state !== "removed");
   return (
     <Dialog title={name} onClose={onClose}>
-      <p className="set-hint mono">
-        @{p.handle} · {p.server}
-      </p>
+      <p className="set-hint mono">{[p.handle && `@${p.handle}`, p.server, wasLine(p)].filter(Boolean).join(" · ")}</p>
       <h3 className="set-lbl">You sent {first}</h3>
       <ul className="set-cells">
         {sent.map((c) => (

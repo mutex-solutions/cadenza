@@ -18,6 +18,15 @@ mkdir -p "$t/repo/scripts/modes" "$t/repo/bin" "$t/repo/client/apps/mobile/e2e" 
 cp "$root/scripts/modes/android.sh" "$root/scripts/modes/lib.sh" "$t/repo/scripts/modes/"
 touch "$t/repo/client/apps/mobile/e2e/add-source.yaml" "$t/repo/client/apps/mobile/e2e/answer-question.yaml" \
   "$t/repo/client/apps/mobile/e2e/share-file.yaml"
+echo '- inputText: PEOPLE_URL' >"$t/repo/client/apps/mobile/e2e/sign-up-name.yaml"
+cat >"$t/repo/scripts/modes/mail-codes.py" <<'EOF2'
+import os, sys
+with open(os.environ["TEST_DIR"] + "/calls", "a") as calls:
+    print("mail", *sys.argv[1:], file=calls)
+EOF2
+
+mkdir "$t/repo/client/apps/mobile/e2e/steps"
+cp "$root/client/apps/mobile/e2e/steps/pictures.py" "$t/repo/client/apps/mobile/e2e/steps/"
 
 mkdir "$t/repo/client/apps/mobile/e2e/steps"
 cp "$root/client/apps/mobile/e2e/steps/pictures.py" "$t/repo/client/apps/mobile/e2e/steps/"
@@ -91,6 +100,8 @@ esac
 EOF2
 script "$t/repo/bin/cadenza-server" <<'EOF2'
 #!/bin/sh
+echo "server $CADENZA_MODE sign-up ${CADENZA_SIGNUP:-}" >>"$TEST_DIR/calls"
+echo 'token: cz_setup_abc'
 read -r _ <"$TEST_DIR/never"
 EOF2
 script "$t/repo/bin/cadenza" <<'EOF2'
@@ -173,6 +184,15 @@ if grep -q /sdcard/ "$t/calls"; then fail "it touched the phone's files"; fi
 flows="add-source share-file"
 run "a flow shares a file" "" "emulator-5554 pixel6a"
 only emulator-5554
+
+# Only a flow that makes accounts starts the Public server and its mail.
+if grep -q '^server public\|^mail ' "$t/calls"; then fail "it started the Public server for no flow"; fi
+flows="add-source sign-up-name"
+run "a flow makes an account" "" "emulator-5554 pixel6a"
+only emulator-5554
+grep -qx 'server public sign-up open' "$t/calls" || fail "it did not start a Public server with open sign-up"
+grep -q 'sign-up-name.yaml .*PEOPLE_URL=http://10.0.2.2:18482 .*PEOPLE_TOKEN=t .*TAG=[a-j]* ' "$t/calls" || fail "the flow was not told the Public server"
+[ ! -e "$t/modes/android-people/server.pid" ] || fail "the Public server was left running"
 
 [ "$fails" = 0 ] || exit 1
 echo 'scripts/modes/android.sh: ok'

@@ -1,8 +1,9 @@
 // Text at 200 % on a phone-size screen: nothing runs past the right edge and no word is cut.
 import type { Page } from "@playwright/test";
 import { openPost, postAsking } from "../src/ask.ts";
-import { canvasText, writeCanvas } from "../src/canvas.ts";
+import { canvasText, makeCanvas, writeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
+import { signUp } from "../src/signup.ts";
 
 const WIDTH = 390;
 const phone = { viewport: { width: WIDTH, height: 844 } };
@@ -56,6 +57,43 @@ async function fits(page: Page) {
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 }
+
+peopleTest("the @name after signing up fits at 200 % text, with every button in reach", async ({ page, cadenza }) => {
+  const shows = async (button: string) => {
+    const at = page.getByRole("button", { name: button, exact: true });
+    await at.scrollIntoViewIfNeeded();
+    await expect(at).toBeInViewport({ ratio: 0.95 });
+  };
+  await signUp(page, cadenza.people!.sink, "nguyen.thi.phuong.thao@acme.dev");
+  await expect(page.getByRole("heading", { level: 1, name: "Your @name" })).toBeVisible();
+  await fits(page);
+  await shows("Continue");
+  await shows("Not now");
+  await page.getByRole("textbox", { name: "@name" }).fill("mai");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("button", { name: /^@mai\./ })).toHaveCount(2);
+  await fits(page);
+  await shows("Continue");
+  await shows("Not now");
+});
+
+peopleTest("the line before a first send fits at 200 % text, also while the @name is changed", async ({ app, page, cadenza }) => {
+  const { client, token } = await cadenza.people!.arrive("nguyen.thi.phuong.thao@acme.dev");
+  const id = await makeCanvas(client, "Quarter plan", "# Quarter plan");
+  await app.become(token);
+  await page.goto(`/a/${id}`);
+  await app.moreMenu("Share");
+  const dialog = app.dialog(/^Share/);
+  await expect(dialog.getByText("They will see you as @nguyen.thi.phuong.thao")).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Change your @name" }).click();
+  await dialog.getByRole("textbox", { name: "They will see you as" }).fill("Thảo");
+  await dialog.getByRole("combobox", { name: "Email or @name" }).fill("@alex");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "@thao" })).toBeVisible();
+  expect.soft(await cut(page)).toEqual([]);
+});
 
 test("the library fits at 200 % text", async ({ app, page }) => {
   await app.gotoLibrary();
@@ -210,17 +248,18 @@ test.describe("on a wide screen", () => {
     await app.moreMenu("Share");
     const dialog = app.dialog(/^Share/);
     // Taller cards than this seed has, as with several places and copies.
-    await expect(dialog.getByLabel("Email or @handle")).toBeVisible();
+    await expect(dialog.getByText("They will see you as")).toBeVisible();
+    await expect(dialog.getByLabel("Email or @name")).toBeVisible();
     await dialog
       .locator(".share-list")
       .first()
       .evaluate((el) => (el.style.paddingBottom = "20rem"));
-    const to = dialog.getByLabel("Email or @handle");
+    const to = dialog.getByLabel("Email or @name");
     const alert = dialog.getByRole("alert");
     /** Leaves the field as the last thing in sight, so what comes under it is not. */
     const fieldLast = () =>
       dialog.locator(".dlg-b").evaluate((body) => {
-        const field = body.querySelector("[aria-label='Email or @handle']")!;
+        const field = body.querySelector("[aria-label='Email or @name']")!;
         body.scrollTop += field.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 4;
       });
     await to.fill("@nobody");

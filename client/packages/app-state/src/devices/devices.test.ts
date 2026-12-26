@@ -141,7 +141,7 @@ describe("waitForApproval", () => {
     expect(always).toHaveBeenCalledTimes(6);
   });
   it("waits out a rate limit as long as the server asks, then gives up after a run of them", async () => {
-    const limit = () => new ApiError("rate_limited", "too many attempts", 429, "try again in 30 s", undefined, 30);
+    const limit = () => new ApiError("rate_limited", "too many attempts", 429, "try again in 30 s", undefined, { retryAfter: 30 });
     const waits: number[] = [];
     const slept = async (ms: number) => {
       waits.push(ms);

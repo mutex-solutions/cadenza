@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { publishDecision, serverHas, undoneLateLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
+import { useNameLines } from "../names/useNameLines.ts";
 import { useSettled } from "./useSettled.ts";
 
 /** `above` counts what is shown over the cards: when one goes, the next request moves up under the pointer. */
@@ -11,6 +12,7 @@ export function usePublishRequests(artifactId?: string, above = 0) {
   const [requests, setRequests] = useState<PublishRequest[]>([]);
   const [error, setError] = useState<unknown>(null);
   const settled = useSettled(JSON.stringify([above, requests.map((r) => [r.id, r.version])]));
+  const lineOf = useNameLines();
   /** The request a refusal is about. */
   const [refused, setRefused] = useState("");
   const asked = useRef(0);
@@ -35,11 +37,15 @@ export function usePublishRequests(artifactId?: string, above = 0) {
    * Answers a request. A no comes back with its undo when the server has one; an allowed copy is out already. An undo
    * so late that the agent may have heard the no says so.
    * A refused answer reads the requests again: the work may have a newer version to decide about.
+   * Sending makes your @name live, so it goes under the one the card shows; undefined when that name has to be looked at first.
    */
-  const answer = async (r: PublishRequest, decision: "allow" | "deny"): Promise<(() => Promise<void>) | undefined> => {
+  const answer = async (r: PublishRequest, decision: "allow" | "deny"): Promise<{ undo?: () => Promise<void> } | undefined> => {
     const pressed = Date.now();
+    const send = (as?: { as?: string }) =>
+      client.call("publish-request-decide", { params: { id: r.id }, body: publishDecision(r, decision, as) });
     try {
-      await client.call("publish-request-decide", { params: { id: r.id }, body: publishDecision(r, decision) });
+      if (decision === "deny" || r.dest === "host") await send();
+      else if (!(await lineOf(r.id).go(send))) return undefined;
     } catch (e) {
       setRefused(r.id);
       void load();
@@ -47,13 +53,14 @@ export function usePublishRequests(artifactId?: string, above = 0) {
     }
     setRequests((all) => all.filter((x) => x.id !== r.id));
     void load();
-    if (decision === "allow" || !(await serverHas(client, "undo-deny"))) return undefined;
-    return async () => {
+    if (decision === "allow" || !(await serverHas(client, "undo-deny"))) return {};
+    const undo = async () => {
       await client.call("publish-request-undo", { params: { id: r.id } });
       const late = undoneLateLine(r, pressed);
       if (late) toaster.show(late);
       void load();
     };
+    return { undo };
   };
-  return { requests, error, load, answer, settled, refused: requests.some((r) => r.id === refused) ? refused : "" };
+  return { requests, error, load, answer, lineOf, settled, refused: requests.some((r) => r.id === refused) ? refused : "" };
 }

@@ -11,7 +11,7 @@ async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
   const dialog = app.dialog(/^Share/);
-  const to = dialog.getByRole("textbox", { name: "Email or @handle" });
+  const to = dialog.getByRole("combobox", { name: "Email or @name" });
   await expect(to).toBeVisible();
   const boxes = dialog.getByRole("list", { name: "People added" }).getByRole("listitem");
   const copies = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem");
@@ -30,7 +30,7 @@ test("a pasted column and a typed handle go out with the keyboard alone; what is
   await to.focus();
   await paste(page, "first@else.example\nMai Tran <mai@acme.dev>\nFIRST@else.example\nnot-an@address\n");
   await expect(boxes).toHaveCount(3);
-  await expect(boxes.nth(2)).toContainText("Not an @handle or email.");
+  await expect(boxes.nth(2)).toContainText("Not an @name or email.");
   await page.keyboard.type("alex,second@else.example");
   await expect(dialog.getByRole("button", { name: "Send to 4" })).toBeEnabled();
   await page.keyboard.press("Enter");

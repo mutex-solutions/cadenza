@@ -12,7 +12,7 @@ const refuse = () => ({ status: 404, body: { error: { kind: "not_found", message
 const refusing = { ["POST " + SEND]: refuse };
 const show = (services: Parameters<typeof renderWith>[1], data = {}, onDone = vi.fn()) =>
   renderWith(<SendSection id="t_1" here={here} data={{ hosts: [], copies: [], ...data }} onDone={onDone} />, services);
-const type = (value: string) => fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value } });
+const type = (value: string) => fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("SendSection", () => {
@@ -21,7 +21,7 @@ describe("SendSection", () => {
     show(services);
     type(value);
     press("Send");
-    expect((await screen.findByRole("listitem")).textContent).toMatch(/@handle/);
+    expect((await screen.findByRole("listitem")).textContent).toMatch(/@name/);
     expect(f.of("POST", SEND)).toHaveLength(0);
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -116,7 +116,7 @@ describe("SendSection", () => {
     renderWith(<SendSection id="t_1" here={here} data={{ hosts: [], copies: [] }} onDone={done} />, services);
     expect(screen.getByRole("heading", { name: "Send a copy" })).toBeTruthy();
     expect(screen.queryByLabelText("Via")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: " @bao " } });
+    fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value: " @bao " } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", send_id: expect.any(String) });
@@ -128,7 +128,7 @@ describe("SendSection", () => {
     const via = screen.getByLabelText("Via") as HTMLSelectElement;
     expect([...via.options].map((o) => o.text)).toEqual(["Home", "Cadenza Hosted"]);
     fireEvent.change(via, { target: { value: "h1" } });
-    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: "@bao" } });
+    fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value: "@bao" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({
@@ -144,7 +144,7 @@ describe("SendSection", () => {
     const hosts = [host({ name: "Team", url: "https://team.test" })];
     renderWith(<SendSection id="t_1" here={{ ...here, mode: "local" }} data={{ hosts, copies: [] }} onDone={() => {}} />, services);
     expect([...(screen.getByLabelText("Via") as HTMLSelectElement).options].map((o) => o.text)).toEqual(["Team"]);
-    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: "@bao" } });
+    fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value: "@bao" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1", send_id: expect.any(String) }),

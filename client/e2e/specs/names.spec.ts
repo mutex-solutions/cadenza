@@ -1,0 +1,317 @@
+// Everybody gets a @name: the screen after signing up on every path, the ways past it, and the line before a first
+// share. Whatever happens on that screen, the person is signed in and reaches the library.
+import type { Page } from "@playwright/test";
+import { makeCanvas } from "../src/canvas.ts";
+import { expect, peopleTest, test, type Cadenza } from "../src/fixtures.ts";
+import { sendCanvas } from "../src/seed-people.ts";
+import { startServer } from "../src/server.ts";
+import { signUp } from "../src/signup.ts";
+import { startSmtpSink } from "../src/smtp-sink.ts";
+
+const title = (page: Page) => page.getByRole("heading", { level: 1, name: "Your @name" });
+const field = (page: Page) => page.getByRole("textbox", { name: "@name", exact: true });
+const go = (page: Page) => page.getByRole("button", { name: "Continue", exact: true });
+const library = (page: Page) => page.getByRole("heading", { level: 1, name: /^Library/ });
+
+/** Who the browser is signed in as and their @name, asked with its own cookies. */
+const me = (page: Page) =>
+  page.evaluate(async () => {
+    const { email } = (await (await fetch("/api/v1/me")).json()) as { email?: string };
+    const p = (await (await fetch("/api/v1/people")).json()) as { handle: string; suggested?: string };
+    return { email, live: p.handle, kept: p.suggested ?? "" };
+  });
+
+const sink = (cadenza: Cadenza) => cadenza.people!.sink;
+
+peopleTest("a new account sees its @name once, and Continue makes it live", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "thu.le@acme.dev");
+  await expect(title(page)).toBeFocused();
+  await expect(field(page)).toHaveValue("thu.le");
+  await expect(page.getByText("Made from your email.")).toBeVisible();
+  expect(await me(page)).toEqual({ email: "thu.le@acme.dev", live: "", kept: "thu.le" });
+  await go(page).click();
+  await expect(library(page)).toBeVisible();
+  expect(await me(page)).toMatchObject({ live: "thu.le" });
+});
+
+peopleTest("Not now leads to the library, and no reload or other browser asks again", async ({ page, cadenza, browser }) => {
+  await signUp(page, sink(cadenza), "an@acme.dev");
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(library(page)).toBeVisible();
+  await page.reload();
+  await expect(library(page)).toBeVisible();
+  await expect(title(page)).toHaveCount(0);
+  expect(await me(page)).toEqual({ email: "an@acme.dev", live: "", kept: "an" });
+
+  const other = await (await browser.newContext({ baseURL: cadenza.server.url })).newPage();
+  await signUp(other, sink(cadenza), "an@acme.dev");
+  await expect(library(other)).toBeVisible();
+  await expect(title(other)).toHaveCount(0);
+  await other.context().close();
+});
+
+peopleTest("a reload in the middle opens the library", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "binh@acme.dev");
+  await expect(title(page)).toBeVisible();
+  await page.reload();
+  await expect(library(page)).toBeVisible();
+  expect(await me(page)).toMatchObject({ email: "binh@acme.dev", live: "" });
+});
+
+peopleTest("Back opens the library, not the code or the page signed out", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "chi@acme.dev");
+  await expect(title(page)).toBeVisible();
+  await page.goBack();
+  await expect(library(page)).toBeVisible();
+  await expect(page.getByLabel("Code")).toHaveCount(0);
+  expect(await me(page)).toMatchObject({ email: "chi@acme.dev", live: "" });
+});
+
+peopleTest("a @name that is not free is said, with two that are; a press on one takes it", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "dung@acme.dev");
+  await field(page).fill("mai");
+  await go(page).click();
+  await expect(page.getByRole("alert")).toHaveText("@mai is not free here.");
+  const free = page.getByRole("button", { name: /^@mai\./ });
+  await expect(free).toHaveCount(2);
+  const name = (await free.first().textContent())!.slice(1);
+  await free.first().click();
+  await expect(field(page)).toHaveValue(name);
+  await go(page).click();
+  await expect(library(page)).toBeVisible();
+  expect(await me(page)).toMatchObject({ live: name });
+});
+
+peopleTest("a name with letters it can't have is explained, and one without them is offered", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "tran@acme.dev");
+  await field(page).fill("Trần Thị Mai");
+  await go(page).click();
+  await expect(page.getByRole("alert")).toContainText("lowercase letters");
+  await page.getByRole("button", { name: "@tran.thi.mai" }).click();
+  await go(page).click();
+  await expect(library(page)).toBeVisible();
+  expect(await me(page)).toMatchObject({ live: "tran.thi.mai" });
+});
+
+peopleTest("without a connection it says so and goes on", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "giang@acme.dev");
+  await expect(title(page)).toBeVisible();
+  await page.route("**/api/v1/people", (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
+  await go(page).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't save. You can go on.");
+  await page.getByRole("button", { name: "Go on" }).click();
+  await expect(library(page)).toBeVisible();
+});
+
+for (const [what, answer] of [
+  ["fails", { status: 500, json: { error: { kind: "internal", message: "something went wrong" } } }],
+  ["answers with something else", { status: 200, contentType: "text/html", body: "<p>A page of the network</p>" }],
+] as const) {
+  peopleTest(`the library opens when the server ${what} at the question`, async ({ page, cadenza }) => {
+    let asked = 0;
+    await page.route("**/api/v1/people", (r) => (asked++, r.fulfill(answer)));
+    await signUp(page, sink(cadenza), "hoa@acme.dev");
+    await expect(library(page)).toBeVisible();
+    await expect(title(page)).toHaveCount(0);
+    expect(asked).toBeGreaterThan(0);
+  });
+}
+
+peopleTest("with a @name chosen in another tab meanwhile, Continue goes on without an error", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "khoa@acme.dev");
+  await expect(title(page)).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto("/settings/people");
+  await other.getByRole("button", { name: "Change your @name" }).click();
+  const dialog = other.getByRole("dialog", { name: "Choose your @name" });
+  await dialog.getByRole("textbox").fill("khoa.vo");
+  await dialog.getByRole("button", { name: "Save name" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(other.getByText(/^@khoa\.vo on /)).toBeVisible();
+
+  await go(page).click();
+  await expect(library(page)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+peopleTest("the screen works with the keyboard alone", async ({ page, cadenza }) => {
+  await signUp(page, sink(cadenza), "linh.vu@acme.dev");
+  await expect(title(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(go(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Not now" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(library(page)).toBeVisible();
+  expect(await me(page)).toMatchObject({ live: "linh.vu" });
+});
+
+peopleTest("somebody an admin invited sees the screen after the emailed link", async ({ page, cadenza }) => {
+  const { owner, people } = cadenza;
+  const { link } = await owner.client.call("invite-create", { body: { email: "minh@acme.dev", role: "member" } });
+  await page.context().clearCookies();
+  const before = people!.sink.mail.length;
+  await page.goto(link);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await page.goto(await people!.sink.linkFor("minh@acme.dev", "#token=", before));
+  await expect(title(page)).toBeFocused();
+  await expect(field(page)).toHaveValue("minh");
+  await go(page).click();
+  await expect(library(page)).toBeVisible();
+  expect(await me(page)).toEqual({ email: "minh@acme.dev", live: "minh", kept: "" });
+});
+
+peopleTest("somebody invited by a share sees their @name on the card, and Accept makes it live", async ({ app, page, cadenza }) => {
+  const { owner, people } = cadenza;
+  const before = people!.sink.mail.length;
+  await owner.client.call("copy-send", { params: { id: app.id("u1") }, body: { to: "nga@acme.dev" } });
+  const link = await people!.sink.linkFor("nga@acme.dev", "/invites/", before);
+  await app.become((await people!.arrive("nga@acme.dev")).token);
+  await page.goto(link);
+  await page.getByRole("button", { name: "Collect it" }).click();
+  const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
+  await expect(card).toContainText("The others there will see you as @nga.");
+  await expect(title(page)).toHaveCount(0);
+  await card.getByRole("button", { name: "Accept this time" }).click();
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => me(page)).toMatchObject({ live: "nga" });
+});
+
+peopleTest("an account without a live @name reads it once before the first send", async ({ app, page, cadenza }) => {
+  const old = await cadenza.people!.arrive("long.dinh@acme.dev");
+  await old.client.call("people-set", { body: { handle_seen: true } });
+  const id = await makeCanvas(old.client, "Quarter plan", "# Quarter plan");
+  await app.become(old.token);
+  await page.goto("/");
+  await expect(library(page)).toBeVisible();
+  await expect(title(page)).toHaveCount(0);
+
+  await page.goto(`/a/${id}`);
+  await app.moreMenu("Share");
+  const dialog = app.dialog(/^Share/);
+  const line = dialog.getByText("They will see you as @long.dinh");
+  await expect(line).toBeVisible();
+  const send = dialog.getByRole("button", { name: "Send", exact: true });
+  // Read before the button that makes it live.
+  expect((await line.boundingBox())!.y).toBeLessThan((await send.boundingBox())!.y);
+  await dialog.getByRole("button", { name: "Change your @name" }).click();
+  await dialog.getByRole("textbox", { name: "They will see you as" }).fill("mai");
+  const to = dialog.getByRole("combobox", { name: "Email or @name" });
+  await to.fill("@alex");
+  await send.click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "@mai is not free here." })).toBeVisible();
+  await expect(dialog.getByRole("list", { name: "People added" })).toContainText("@alex");
+  await expect(to).toHaveValue("");
+  expect(await me(page)).toMatchObject({ live: "" });
+  await dialog.getByRole("textbox", { name: "They will see you as" }).fill("long");
+  await send.click();
+  await expect(dialog.getByRole("list", { name: "Copies people have" })).toContainText("alex");
+  await expect(line).toHaveCount(0);
+  expect(await me(page)).toMatchObject({ live: "long" });
+  await page.reload();
+  await app.moreMenu("Share");
+  await expect(send).toBeVisible();
+  await expect(dialog.getByText("They will see you as")).toHaveCount(0);
+});
+
+peopleTest("the people field offers whom you know while you type, and nobody else", async ({ app, cadenza }) => {
+  await cadenza.people!.join("maika", "Maika Stranger");
+  await app.open("u1");
+  await app.moreMenu("Share");
+  const dialog = app.dialog(/^Share/);
+  const to = dialog.getByRole("combobox", { name: "Email or @name" });
+  await to.fill("ma");
+  const offered = dialog.getByRole("listbox", { name: "People" }).getByRole("option");
+  await expect(offered).toHaveCount(1);
+  await expect(offered).toContainText("Mai Tran");
+  // The list opens at the end of the sheet and comes into sight by itself.
+  await expect(offered).toBeInViewport({ ratio: 0.9 });
+  await expect(to).toBeInViewport({ ratio: 0.9 });
+  await to.press("ArrowDown");
+  await to.press("Enter");
+  await expect(dialog.getByRole("list", { name: "People added" })).toContainText("@mai");
+  await expect(to).toHaveValue("");
+  await expect(offered).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(dialog.getByRole("list", { name: "Copies people have" })).toContainText("@mai");
+  // Whoever isn't offered is still reached by the whole @name.
+  await to.fill("@maika");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(dialog.getByRole("list", { name: "Copies people have" })).toContainText("maika");
+});
+
+peopleTest("an admin takes a @name away, and its owner is told which one is kept now", async ({ app, page, cadenza }) => {
+  const bad = await cadenza.people!.join("bad.word", "Bad Word");
+  await sendCanvas(bad.client, "Hello there");
+  await page.goto("/admin/users");
+  await page
+    .getByRole("list", { name: "Users" })
+    .getByRole("button", { name: /^bad\.word@/ })
+    .click();
+  await page.getByRole("button", { name: "Take @bad.word away" }).click();
+  const ask = app.dialog(/Take @bad\.word away/);
+  await ask.getByRole("button", { name: /^Take/ }).click();
+  await expect(ask).toBeHidden();
+  await app.become(bad.token);
+  await app.settings("people");
+  await expect(page.getByText(/An admin took @bad\.word away\. You are @\S+ now\./)).toBeVisible();
+});
+
+test("the first owner of a server sees the screen as its owner", async ({ browser }) => {
+  const mail = await startSmtpSink();
+  const email = "owner.first@acme.dev";
+  const env = {
+    CADENZA_MODE: "public",
+    CADENZA_OWNER_EMAIL: email,
+    CADENZA_SMTP_URL: mail.url,
+    CADENZA_SMTP_FROM: "Cadenza <cadenza@e2e.test>",
+    CADENZA_WEB_SOURCES: "off",
+  };
+  const server = await startServer(env, "localhost");
+  try {
+    const page = await (await browser.newContext({ baseURL: server.url })).newPage();
+    await signUp(page, mail, email);
+    await expect(title(page)).toBeVisible();
+    await expect(page.getByText("You are the owner of this server. People you invite share with you by this name.")).toBeVisible();
+    await expect(field(page)).toHaveValue("owner.first");
+    await go(page).click();
+    await expect(library(page)).toBeVisible();
+    expect(await me(page)).toMatchObject({ email, live: "owner.first" });
+  } finally {
+    await server.stop();
+    await mail.stop();
+  }
+});
+
+test("a server for one person has no screen and no People in Settings", async ({ app, page }) => {
+  await app.gotoLibrary();
+  await expect(app.row(/Checkout tests/).first()).toBeVisible();
+  await expect(title(page)).toHaveCount(0);
+  await page.goto("/settings");
+  await expect(page.getByRole("link", { name: /^Notifications/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /^People/ })).toHaveCount(0);
+});
+
+// Local sends through another server: the @name is the one there. That server may also be older than @names.
+test("Share on a server for one person says the @name on the server it goes through, and nothing for an older one", async ({
+  app,
+  page,
+  cadenza,
+}) => {
+  const there = new URL(cadenza.seed.host!.server.url).host;
+  await app.open("u1");
+  await app.moreMenu("Share");
+  const dialog = app.dialog(/^Share/);
+  await expect(dialog.getByText(/They will see you as @\S+ on /)).toContainText(`on ${there}.`);
+  await page.route("**/api/v1/share-hosts/*/handle", (r) => r.fulfill({ json: { server: there } }));
+  await page.reload();
+  const read = page.waitForResponse("**/api/v1/share-hosts/*/handle");
+  await app.moreMenu("Share");
+  await read;
+  await expect(dialog.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+  await expect(dialog.getByText("They will see you as")).toHaveCount(0);
+});

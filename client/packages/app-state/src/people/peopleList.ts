@@ -124,6 +124,11 @@ export class PeopleList {
     this.take(splitPeople(this.state.typed));
   }
 
+  /** Somebody offered was pressed: a box for them, in place of what was typed to find them. */
+  choose(name: string): void {
+    this.take([name]);
+  }
+
   private take(entries: string[], typed = ""): void {
     const { boxes, rest, said } = this.fill(entries);
     // A long list isn't read out name by name.
@@ -203,6 +208,12 @@ export class PeopleList {
     this.set({ boxes: this.state.boxes.filter((b) => b.id !== id) });
   }
 
+  /** Nothing was tried for this person after all: the box stays as it was. */
+  untried(id: string): void {
+    const boxes = this.state.boxes.map((b) => (b.id === id ? { id, name: b.name } : b));
+    this.set({ boxes, said: "" });
+  }
+
   /** It didn't: the box stays and says why. With fresh the next try is a new one. */
   failed(id: string, why: string, fresh = false): void {
     this.say(id, why, { id: fresh ? newId() : id });
@@ -230,5 +241,5 @@ export function fullLine(state: PeopleState): string {
   return lines.join(" ");
 }
 
-/** What the empty field says. */
-export const peoplePlaceholder = ({ boxes }: PeopleState): string => (boxes.length ? "Add more" : "Add @handles or emails");
+/** What the empty field says; empty is what a server from before @names calls them. */
+export const peoplePlaceholder = ({ boxes }: PeopleState, empty = "Add @names or emails"): string => (boxes.length ? "Add more" : empty);

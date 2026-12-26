@@ -1667,8 +1667,8 @@ export interface SendInput {
   host_id?: string;
   sync?: boolean;
   version?: number;
-  send_id?: string;
   as?: string;
+  send_id?: string;
 }
 
 export interface SendsLeft {

@@ -4,13 +4,16 @@ import { errorLine } from "@cadenza/app-transport";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { SeenAs } from "../names/SeenAs.tsx";
 import { usePublishRequests } from "./usePublishRequests.ts";
 
 export function PublishRequests() {
   const { toaster } = useServices();
-  const { requests, error: loadError, load, answer, settled, refused } = usePublishRequests();
+  const { requests, error: loadError, load, answer, lineOf, settled, refused } = usePublishRequests();
   const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
-    const undo = await answer(r, decision);
+    const answered = await answer(r, decision);
+    if (!answered) return;
+    const { undo } = answered;
     // The list may be empty by now, so a failed Undo says so in the message, to be tried again.
     const run = undo && (() => void undo().catch((e: unknown) => toaster.show(errorLine(e), run)));
     toaster.show(publishAnswerLine(r, decision), run, run && NO_TOLD_AFTER_MS);
@@ -35,6 +38,7 @@ export function PublishRequests() {
                   <small>{agentReasonNote}</small>
                 </>
               )}
+              {r.dest !== "host" && <SeenAs line={lineOf(r.id)} kind="agent" host={r.host_id} />}
               {refused === r.id && <ErrorText error={decide.error} />}
             </span>
             <span className="pub-acts">

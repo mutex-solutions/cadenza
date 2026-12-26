@@ -11,7 +11,7 @@ it("makes a box of what is typed at a comma, a semicolon and Enter, and tells wh
   const p = list();
   const heard = vi.fn();
   const stop = p.subscribe(heard);
-  expect(peoplePlaceholder(p.getState())).toBe("Add @handles or emails");
+  expect(peoplePlaceholder(p.getState())).toBe("Add @names or emails");
   write(p, "mai,bao; chi");
   expect([names(p), p.getState().typed]).toEqual([["mai", "bao"], "chi"]);
   p.add();
@@ -246,4 +246,12 @@ it("names who a press takes: what fits, without the wrong ones", () => {
   expect(p.next()).toHaveLength(59);
   for (const b of p.ready()) p.done(b.id);
   expect(p.next()).toEqual(["p59", "p60"]);
+});
+
+it("puts somebody who was offered in place of what was typed to find them", () => {
+  const p = new PeopleList((name) => ({ name }));
+  p.type("@bao,");
+  p.type("@mai");
+  p.choose("@mai.tran");
+  expect(p.getState()).toMatchObject({ typed: "", boxes: [{ name: "@bao" }, { name: "@mai.tran" }] });
 });

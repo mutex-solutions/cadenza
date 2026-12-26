@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
+import { screenReaderProblems } from "../../test/a11y";
+import { fakeClient } from "../../test/artifact";
+import { OfferedPeople } from "./OfferedPeople";
+
+const MAI = { id: "o1", handle: "mai.tran", name: "Mai Tran", known: true };
+const PHAM = { id: "o2", handle: "mai.pham", name: "Mai Pham", known: true, was: "maip", was_until: Date.parse("2027-03-02T12:00:00Z") };
+
+async function show(find: (q: string) => unknown, over: Partial<Parameters<typeof OfferedPeople>[0]> = {}) {
+  const client = fakeClient({ "people-find": (o) => find((o as { query: { q: string } }).query.q) });
+  const onPick = jest.fn();
+  const ui = (typed: string | undefined) => <OfferedPeople client={client} typed={typed} onPick={onPick} {...over} />;
+  const view = await render(ui(undefined));
+  const type = async (typed: string | undefined) => {
+    await view.rerender(ui(typed));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(200)));
+  };
+  return { client, onPick, type };
+}
+
+describe("OfferedPeople", () => {
+  beforeEach(() => void jest.useFakeTimers({ now: Date.parse("2026-12-26T12:00:00Z") }));
+  afterEach(() => void jest.useRealTimers());
+
+  it("offers nobody before the field is used, then whom the server says, with the name they had", async () => {
+    const s = await show(() => ({ people: [MAI, PHAM] }), { known: true });
+    expect(s.client.call).not.toHaveBeenCalled();
+    await s.type("");
+    expect(screen.getByRole("button", { name: "Mai Tran, @mai.tran" })).toBeTruthy();
+    expect(screen.getByText("@mai.pham · was @maip until 2 March")).toBeTruthy();
+    expect(screen.getByText(/^Only people you know are offered\./)).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: /^Mai Pham/ }));
+    expect(s.onPick).toHaveBeenCalledWith("@mai.pham");
+  });
+
+  it("doesn't offer who is in the field already", async () => {
+    const s = await show(() => ({ people: [MAI, PHAM] }), { chosen: ["@mai.tran"] });
+    await s.type("mai");
+    expect(screen.queryByRole("button", { name: /^Mai Tran/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Mai Pham/ })).toBeTruthy();
+  });
+
+  it("closes once somebody is chosen or what was typed became a person, also for an answer on its way", async () => {
+    const client = fakeClient({ "people-find": () => ({ people: [MAI, PHAM] }) });
+    const ui = (typed: string, chosen: string[]) => <OfferedPeople client={client} typed={typed} chosen={chosen} onPick={jest.fn()} />;
+    const rest = () => act(async () => void (await jest.advanceTimersByTimeAsync(200)));
+    const view = await render(ui("mai", []));
+    await rest();
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    await view.rerender(ui("", ["mai@x.com"]));
+    expect(screen.queryByTestId("offered-people")).toBeNull();
+    await rest();
+    expect(screen.queryByTestId("offered-people")).toBeNull();
+    await view.rerender(ui("mai", ["mai@x.com"]));
+    await rest();
+    await fireEvent.press(screen.getByRole("button", { name: /^Mai Pham/ }));
+    expect(screen.queryByTestId("offered-people")).toBeNull();
+  });
+
+  it("asks for the name put back into the field", async () => {
+    const finds: string[] = [];
+    const client = fakeClient({ "people-find": (o) => (finds.push((o as { query: { q: string } }).query.q), { people: [MAI, PHAM] }) });
+    const ui = (typed: string, chosen: string[]) => <OfferedPeople client={client} typed={typed} chosen={chosen} onPick={jest.fn()} />;
+    const view = await render(ui("", ["@mai"]));
+    await view.rerender(ui("@mai", []));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(200)));
+    expect(finds).toEqual(["mai"]);
+  });
+
+  it("says where people are when there is more than one server", async () => {
+    const s = await show(() => ({ people: [MAI] }), { server: "Work" });
+    await s.type("ma");
+    expect(screen.getByText("@mai.tran on Work")).toBeTruthy();
+    expect(screen.queryByText(/^Only people you know/)).toBeNull();
+  });
+
+  it("shows no more than fit above the keyboard", async () => {
+    const s = await show(() => ({ people: Array.from({ length: 20 }, (_, i) => ({ id: `o${i}`, handle: `mai.${i}`, name: `Mai ${i}` })) }));
+    await s.type("mai");
+    expect(screen.getAllByRole("button")).toHaveLength(5);
+  });
+
+  it("offers nobody on a server without the list, and doesn't ask it again", async () => {
+    const s = await show(() => {
+      throw new ApiError("not_found", "no such route", 404);
+    });
+    await s.type("ma");
+    await s.type("mai");
+    expect(screen.queryByTestId("offered-people")).toBeNull();
+    expect(s.client.call).toHaveBeenCalledTimes(1);
+  });
+});

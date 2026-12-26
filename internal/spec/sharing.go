@@ -164,10 +164,6 @@ type SendInput struct {
 	HostID  string `json:"host_id,omitempty"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
-	// SendID names this send, made by the app: 8 to 64 letters, digits,
-	// dashes or underscores. The same send again with it sends nothing and
-	// returns the first copy.
-	SendID string `json:"send_id,omitempty"`
 	// As is the handle the app showed the sender ("They will see you as"),
 	// always sent, also when it is live. Without a live handle, the kept one
 	// or a free one they typed goes live with the send. When it isn't theirs
@@ -175,6 +171,10 @@ type SendInput struct {
 	// the one they have now in Error.Free. Left out only by apps from before
 	// it, for which the kept one goes live.
 	As string `json:"as,omitempty"`
+	// SendID names this send, made by the app: 8 to 64 letters, digits,
+	// dashes or underscores. The same send again with it sends nothing and
+	// returns the first copy.
+	SendID string `json:"send_id,omitempty"`
 }
 
 // CopySyncInput turns Keep up to date on or off.

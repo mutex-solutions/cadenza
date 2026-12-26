@@ -63,6 +63,7 @@ function setup(hosts: ShareHost[], copies: SentCopy[] = [], version: object = { 
     "share-host-here": () => ({ ...HOSTED, id: "h9", url: "https://cadenza.test" }),
     "copy-publish": () => ({}),
     "copy-send": () => ({}),
+    people: () => ({}),
     "connection-start": () => PENDING,
     "connection-status": () => {
       state.hosts = [HOSTED];

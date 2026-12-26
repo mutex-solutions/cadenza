@@ -1,10 +1,11 @@
 /** One share request: who sent it and what kind of thing, never the title until you choose Show title. */
 import { useState } from "react";
-import { looksLikeWarning, reasonProblem, sharedLine } from "@cadenza/app-state";
+import { looksLikeWarning, NameLine, personLabel, reasonProblem, sharedLine, usedBeforeLine, wasLine } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { SeenAs } from "../names/SeenAs.tsx";
 import { ReasonField } from "./ReasonField.tsx";
 
 export function RequestRow({
@@ -23,17 +24,26 @@ export function RequestRow({
     const out = await client.call("shared-decide", { params: { id: item.id }, body });
     onAnswered({ ...out, title: out.title ?? title }, decision);
   };
-  const answer = useAction(decide);
+  const [line] = useState(() => new NameLine(client));
+  // An accept makes your @name live, so it goes under the one the card shows.
+  const accept = async (decision: string) => {
+    const went = await line.go((as) => client.call("shared-decide", { params: { id: item.id }, body: { decision, ...as } }));
+    if (went) onAnswered({ ...went.out, title: went.out.title ?? title }, decision);
+  };
+  const answer = useAction((decision: string) => (decision === "decline" ? decide(decision) : accept(decision)));
   const [blocking, setBlocking] = useState(false);
   const [reason, setReason] = useState("");
-  const warning = looksLikeWarning(item.from);
+  const from = item.from;
+  const was = wasLine(from);
+  const warnings = [from.handle ? "" : S.names.noName, looksLikeWarning(from), usedBeforeLine(from)].filter(Boolean);
   return (
     <li className="share-req">
       <div className="share-who">
         <Icon name="people" size={15} />
         {S.sharing.request}
         <span className="mono">
-          @{item.from.handle} on {item.from.server}
+          {from.handle ? S.names.on(from.handle, from.server) : from.server}
+          {was && ` · ${was}`}
         </span>
       </div>
       <p className="share-what">
@@ -44,11 +54,12 @@ export function RequestRow({
           </Button>
         )}
       </p>
-      {warning && (
-        <p className="error" role="note">
-          {warning}
+      {warnings.map((w) => (
+        <p key={w} className="error" role="note">
+          {w}
         </p>
-      )}
+      ))}
+      <SeenAs line={line} kind="accept" />
       <div className="share-acts">
         <Button small disabled={answer.busy} onClick={() => void answer.run("decline")}>
           {S.sharing.decline}
@@ -66,7 +77,7 @@ export function RequestRow({
       <ErrorText error={show.error ?? answer.error} />
       {blocking && (
         <Confirm
-          title={`Block and report @${item.from.handle}?`}
+          title={`Block and report ${from.handle ? `@${from.handle}` : personLabel(from)}?`}
           confirmLabel={S.sharing.block}
           danger
           disabled={!!reasonProblem(reason)}

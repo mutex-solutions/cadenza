@@ -36,7 +36,7 @@ export function copyWhere(c: SentCopy): string {
 
 /** A person as others see them: their name, or @handle on its server. */
 export function personLabel(p: Person): string {
-  return p.name || `@${p.handle}`;
+  return p.name || (p.handle ? `@${p.handle}` : `Someone on ${p.server}`);
 }
 
 /** The warning on someone whose name looks like one of your contacts', or "". */

@@ -41,3 +41,10 @@ test("a new browser connects once the owner approves its code", async ({ page, c
     await cadenza.owner.client.call("trusted-device-remove", { params: { id: out.device_id } });
   }
 });
+
+test("a server for one person asks nobody for a @name", async ({ app, page, cadenza }) => {
+  expect(await cadenza.owner.client.call("people")).not.toHaveProperty("people_field");
+  await app.gotoLibrary();
+  await expect(page.getByText("Checkout redesign").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your @name" })).toHaveCount(0);
+});

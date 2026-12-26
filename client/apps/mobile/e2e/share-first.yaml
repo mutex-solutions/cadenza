@@ -1,0 +1,67 @@
+# The first send makes the sender's @name live: Send a copy says which name they will see, offers the people of the
+# server, and the line is gone the next time. Inputs: PEOPLE_URL, PEOPLE_API, PEOPLE_TOKEN, PEOPLE_OWNER, MAIL_URL, TAG.
+appId: solutions.mutex.cadenza
+env:
+  EMAIL: share.${TAG}@acme.dev
+  NAME: share.${TAG}
+---
+- runFlow: steps/sign-up.yaml
+- scrollUntilVisible:
+    element:
+      id: "name-later"
+    direction: DOWN
+- tapOn:
+    id: "name-later"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 10000
+- runFlow: steps/new-note.yaml
+- extendedWaitUntil:
+    visible:
+      id: "note-toolbar-on-keyboard"
+    timeout: 10000
+- inputText: "Share check"
+- extendedWaitUntil:
+    visible: "Saved"
+    timeout: 20000
+- tapOn:
+    id: "note-back"
+- extendedWaitUntil:
+    visible: "Share check"
+    timeout: 30000
+- longPressOn: "Share check"
+- tapOn:
+    id: "row-share"
+- extendedWaitUntil:
+    visible:
+      id: "share-to"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "share-send"
+    direction: DOWN
+- assertVisible: "They will see you as @${NAME}.*"
+- tapOn:
+    id: "share-to"
+# Not the whole name: with nobody left to find there is no list.
+- inputText: "host"
+- extendedWaitUntil:
+    visible:
+      id: "offer-${PEOPLE_OWNER}"
+    timeout: 15000
+- takeScreenshot: share-first-1-offered
+- tapOn:
+    id: "offer-${PEOPLE_OWNER}"
+- hideKeyboard
+- tapOn:
+    id: "share-send"
+- extendedWaitUntil:
+    notVisible:
+      id: "seen-as"
+    timeout: 20000
+- takeScreenshot: share-first-2-sent
+- runScript:
+    file: steps/find-person.js
+    env:
+      WANT: somebody

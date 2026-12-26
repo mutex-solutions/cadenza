@@ -1,4 +1,5 @@
 import { sourceId, type AddressPlace, type PagePlace } from "@cadenza/app-state";
+import type { PeopleSettings } from "@cadenza/app-transport/api";
 
 /** The app's screens. An artifact is named by its source and id. */
 export type Screen =
@@ -11,8 +12,13 @@ export type Screen =
   | { name: "sources" }
   /** One source's own settings: its clients, sharing, access, notifications and server. */
   | { name: "source-settings"; source: string }
-  /** trusted: chosen in the app (a known source, the hosted one); a link's address is not. */
-  | { name: "add-source"; url?: string; trusted?: boolean }
+  /**
+   * trusted: chosen in the app (a known source, the hosted one); a link's address is not. toOpen: on the way to
+   * something a link names, so signing in asks nothing else.
+   */
+  | { name: "add-source"; url?: string; trusted?: boolean; toOpen?: boolean }
+  /** The @name made for a new account, once after signing in. people: what the source said of it. */
+  | { name: "your-name"; source: string; people: PeopleSettings; owner: boolean }
   | { name: "welcome" }
   /**
    * A canvas on one source: new, a draft of a new one, or a published one. `source` is "phone" for a note that
@@ -24,6 +30,8 @@ export type NavAction =
   | { type: "push"; screen: Screen }
   /** Puts a screen in the place of the one on top: Back goes where it went before. */
   | { type: "replace"; screen: Screen }
+  /** Puts a screen on top, unless the person has gone into something by now: then it is not shown at all. */
+  | { type: "offer"; screen: Screen }
   | { type: "pop" }
   | { type: "reset"; screen: Screen }
   /** A source is no longer on this phone: its screens go. */
@@ -33,11 +41,15 @@ export type NavAction =
 /** Whether a screen shows something of a source. */
 export const isOf = (s: Screen, source: string): boolean => "source" in s && s.source === source;
 
+const RESTING: readonly Screen["name"][] = ["library", "sources", "settings", "source-settings"];
+
 /** A tiny screen stack. The bottom screen is never popped. */
 export function navReducer(stack: Screen[], a: NavAction): Screen[] {
   switch (a.type) {
     case "push":
       return [...stack, a.screen];
+    case "offer":
+      return RESTING.includes(stack[stack.length - 1]?.name ?? "library") ? [...stack, a.screen] : stack;
     case "replace":
       return [...stack.slice(0, -1), a.screen];
     case "pop":

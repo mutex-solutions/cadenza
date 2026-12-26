@@ -1,0 +1,75 @@
+# Settings → People shows the @name kept for a new account, makes another one live, and changes it once: the old one
+# stays the person's, and the next change has to wait. Inputs: PEOPLE_URL, PEOPLE_API, PEOPLE_TOKEN, MAIL_URL, TAG.
+appId: solutions.mutex.cadenza
+env:
+  EMAIL: settings.${TAG}@acme.dev
+---
+- runFlow: steps/sign-up.yaml
+- scrollUntilVisible:
+    element:
+      id: "name-later"
+    direction: DOWN
+- tapOn:
+    id: "name-later"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 10000
+- tapOn:
+    id: "library-more"
+- tapOn:
+    id: "menu-settings"
+- scrollUntilVisible:
+    element:
+      id: "source-.*"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "source-.*"
+- scrollUntilVisible:
+    element:
+      id: "your-name-change"
+    direction: DOWN
+    centerElement: true
+- assertVisible: ".*@settings.${TAG} is kept for you.*"
+- takeScreenshot: settings-name-1-kept
+- tapOn:
+    id: "your-name-change"
+# At the end of the text: with large text the middle of the field is inside the name.
+- tapOn:
+    id: "name-field"
+    point: "96%,50%"
+- eraseText: 40
+- inputText: first.${TAG}
+- hideKeyboard
+- tapOn:
+    id: "change-name-save"
+- extendedWaitUntil:
+    visible: ".*@first.${TAG} on .*"
+    timeout: 15000
+# The first choice was free: a change is still possible, and says what it does.
+- tapOn:
+    id: "your-name-change"
+- assertVisible: "You can change again in 30 days."
+- takeScreenshot: settings-name-2-change
+- tapOn:
+    id: "name-field"
+    point: "96%,50%"
+- eraseText: 40
+- inputText: second.${TAG}
+- hideKeyboard
+- tapOn:
+    id: "change-name-save"
+- extendedWaitUntil:
+    visible: ".*@second.${TAG} on .*"
+    timeout: 15000
+- assertVisible: "You can change your @name again on .*"
+- assertVisible: "Kept for you until .*"
+- assertNotVisible:
+    id: "your-name-change"
+- takeScreenshot: settings-name-3-changed
+- runScript:
+    file: steps/find-person.js
+    env:
+      NAME: first.${TAG}
+      WANT: nobody

@@ -248,6 +248,10 @@
   align-items: baseline;
   gap: 0 0.5rem;
 }
+/* The sentence names the address too. */
+.cz-dest-h .tx {
+  overflow-wrap: anywhere;
+}
 .cz-dest-h .share-name .mono {
   display: inline;
   margin: 0;

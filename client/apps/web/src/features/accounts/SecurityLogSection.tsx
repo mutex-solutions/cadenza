@@ -15,6 +15,7 @@ const ACTIONS: Record<string, string> = {
   quota: "Changed a quota",
   invite: "Invited someone",
   "invite-revoke": "Revoked an invite",
+  "handle-remove": "Took a @name away",
   mode: "Changed the server mode",
   "update-check": "Switched the daily update check",
   "report-open": "Opened a report",

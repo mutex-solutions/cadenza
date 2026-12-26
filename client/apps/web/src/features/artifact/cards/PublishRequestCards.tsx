@@ -2,13 +2,16 @@
 import { NO_TOLD_AFTER_MS, agentLabel, agentReasonNote, publishAnswerLine, publishPages, publishScope } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { SeenAs } from "../../names/SeenAs.tsx";
 import { usePublishRequests } from "../../sharing/usePublishRequests.ts";
 import type { Notify } from "../notify.ts";
 
 export function PublishRequestCards({ artifactId, notify, above }: { artifactId: string; notify: Notify; above?: number }) {
-  const { requests, answer, settled, refused } = usePublishRequests(artifactId, above);
+  const { requests, answer, lineOf, settled, refused } = usePublishRequests(artifactId, above);
   const decide = useAction(async (r: PublishRequest, decision: "allow" | "deny") => {
-    const undo = await answer(r, decision);
+    const answered = await answer(r, decision);
+    if (!answered) return;
+    const { undo } = answered;
     notify.done(publishAnswerLine(r, decision), undo, undo && NO_TOLD_AFTER_MS);
   });
   return (
@@ -40,6 +43,7 @@ export function PublishRequestCards({ artifactId, notify, above }: { artifactId:
                 “{r.reason}”<small>{agentReasonNote}</small>
               </blockquote>
             )}
+            {send && <SeenAs line={lineOf(r.id)} kind="agent" host={r.host_id} />}
             {refused === r.id && <ErrorText error={decide.error} />}
             <div className="cz-send two">
               <Button disabled={decide.busy} onClick={() => void decide.run(r, "deny")} aria-keyshortcuts="n">
