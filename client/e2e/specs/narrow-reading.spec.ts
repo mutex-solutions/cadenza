@@ -1,8 +1,10 @@
 // Reading and answering on a narrow screen with a keyboard.
-import { expect, test } from "../src/fixtures.ts";
+import type { Page } from "@playwright/test";
+import { expect, peopleTest, test } from "../src/fixtures.ts";
 import { makeCanvas, newVersion } from "../src/canvas.ts";
 
 test.use({ viewport: { width: 390, height: 900 } });
+peopleTest.use({ viewport: { width: 390, height: 900 } });
 
 test("a long title fits and ordinary words stay whole", async ({ app, cadenza, page }) => {
   const title = "A".repeat(145);
@@ -265,15 +267,51 @@ test("Settings shows a whole access request: who asks, for what and for which ar
   await expect(line).toHaveCount(0);
 });
 
-test("the bar of the licences keeps their name apart from Back", async ({ app, page }) => {
+test("the bar of the licences shows their name whole, apart from Back, and with large text not at all", async ({ app, page }) => {
   await app.settings("licences");
   await expect(page.getByText("Third-party software and fonts in Cadenza")).toBeVisible();
   await page.evaluate(() => scrollTo(0, 2000));
   await expect(page.locator(".back-bar.solid")).toBeVisible();
+  const title = page.locator(".back-mid");
+  expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   const gap = await page.locator(".back-bar").evaluate((bar) => {
+    // A longer one is cut, but never touches Back.
+    bar.querySelector(".back-mid")!.textContent = "Open-source licences";
     const range = document.createRange();
     range.selectNodeContents(bar.querySelector(".back-mid")!);
     return range.getBoundingClientRect().left - bar.querySelector(".back span")!.getBoundingClientRect().right;
   });
   expect(gap).toBeGreaterThanOrEqual(8);
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+  await expect(title).toBeHidden();
+  await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
 });
+
+/** Opens the licences from their row at the end of Settings; Back shows the row where it was. */
+async function backToTheRow(page: Page, section: string) {
+  await page.goto(`/settings/${section}`);
+  const row = page.getByRole("link", { name: /^Open-source licences/ });
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Server admin/ })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await row.scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollBy(0, 60));
+  const top = async () => Math.round((await row.boundingBox())!.y);
+  const before = await top();
+  await row.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Open-source licences" })).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.evaluate(() => scrollTo(0, 2000));
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("link", { name: /^Server admin/ })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect.poll(top).toBe(before);
+  // Another section starts at its top.
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: /^Appearance/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+}
+
+test("Back from the licences returns to their row", ({ page }) => backToTheRow(page, "server"));
+peopleTest("Back from the licences returns to their row in Account", ({ page }) => backToTheRow(page, "account"));

@@ -314,6 +314,9 @@ p {
     background-color 0.25s,
     box-shadow 0.25s;
 }
+.back-bar:has(.back-mid) {
+  container-type: inline-size;
+}
 .back-bar.solid {
   background: color-mix(in srgb, var(--bg) 84%, transparent);
   backdrop-filter: blur(18px) saturate(1.4);
@@ -353,6 +356,12 @@ p {
 .back-bar.solid .back-mid {
   opacity: 1;
   transform: none;
+}
+/* With large text on a phone only a letter or two would fit: Back alone, and the page has its heading. */
+@container (max-width: 20rem) {
+  .back-mid {
+    display: none;
+  }
 }
 .open-app {
   display: flex;
