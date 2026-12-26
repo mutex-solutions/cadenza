@@ -20,6 +20,13 @@ describe("gallery", () => {
     expect(items[2]?.querySelector("img")).toBeNull();
   });
 
+  it("reads what a picture shows before its caption", () => {
+    const value = [{ file: ref("a.png", "image/png"), alt: "The total above one form", caption: "After" }];
+    const el = gallery(ctx(), { name: "g", block: "gallery", label: "Shots", value });
+    expect(el.querySelector("img")?.getAttribute("alt")).toBe("The total above one form");
+    expect(el.querySelector("figcaption")?.textContent).toBe("After");
+  });
+
   it("has a Tab stop with a name, so the arrows can scroll it", () => {
     vi.stubGlobal("ResizeObserver", undefined); // without it the box counts as one that scrolls
     const el = gallery(ctx(), { name: "g", block: "gallery", label: "Shots", value: [{ caption: "One" }, { caption: "Two" }] });

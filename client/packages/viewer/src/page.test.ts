@@ -82,6 +82,19 @@ describe("bootPage", () => {
     vi.restoreAllMocks();
   });
 
+  it("has its parts right under the title, with no heading level left out", () => {
+    const slots = [
+      { name: "numbers", block: "metrics", label: "Numbers", value: [] },
+      { name: "ways", block: "choices", label: "Ways", value: [{ title: "A" }] },
+    ];
+    page([{ index: 0, template: "t", data: { template: "t", slots } }]);
+    bootPage(document, renderPost);
+    const levels = [...document.querySelectorAll("#cz-view :is(h2,h3,h4)")].map(
+      (el) => `${el.textContent} ${el.getAttribute("aria-level") ?? el.tagName.slice(1)}`,
+    );
+    expect(levels).toEqual(["Numbers 2", "Ways 2", "A 3"]);
+  });
+
   it("resolves files under the page's own path", async () => {
     page([{ index: 0, file: { sha256: "ab/c", name: "a.png", type: "image/png", size: 1 } }]);
     const spy = vi.fn(renderPost);

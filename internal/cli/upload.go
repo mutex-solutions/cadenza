@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // prepared is a local file converted and ready to upload.
@@ -56,6 +58,23 @@ func (c *client) slotRefs(ctx context.Context, paths []string, byPath map[string
 		}
 	}
 	return refs, nil
+}
+
+// knownAlt is a post's data as the server knows it: one from before pictures
+// had descriptions refuses the whole post for them, so they are left out.
+func (c *client) knownAlt(ctx context.Context, def template.Definition, data json.RawMessage, warnings []string) (json.RawMessage, []string, error) {
+	without, had, err := def.WithoutAlt(data)
+	if err != nil || !had {
+		return data, warnings, err
+	}
+	v, err := c.version(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if slices.Contains(v.Features, spec.FeaturePictureAlt) {
+		return data, warnings, nil
+	}
+	return without, append(warnings, `this server is from before pictures had descriptions: "alt" was left out`), nil
 }
 
 // abs resolves an agent-given path against the working directory.

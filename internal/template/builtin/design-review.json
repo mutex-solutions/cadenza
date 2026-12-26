@@ -1,7 +1,7 @@
 {
   "name": "design-review",
   "use_for": "Mockups or visual ideas for feedback.",
-  "guide": "Use this to get feedback on visual ideas before building them.\n\n- **mockups**: the images, each with a caption naming the idea (\"A: cards\", \"B: list\").\n- **reasoning**: what each idea tries to solve and the trade-offs.\n- **questions**: what you want the owner to react to.\n\nTip: show all ideas at the same size and with the same content so they compare fairly.",
+  "guide": "Use this to get feedback on visual ideas before building them.\n\n- **mockups**: the images, each with a caption naming the idea (\"A: cards\", \"B: list\").\n- **reasoning**: what each idea tries to solve and the trade-offs.\n- **questions**: what you want the owner to react to.\n\nTip: show all ideas at the same size and with the same content so they compare fairly.\n\nA picture can say what it shows, for a reader who can't see it: `{\"file\": \"./after.png\", \"alt\": \"The total above one form\"}`. An older CLI refuses `alt`: leave it out there.",
   "slots": [
     {
       "name": "mockups",

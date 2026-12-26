@@ -4,6 +4,7 @@
  */
 import { setLazyLoaders } from "./lazy.ts";
 
+export { glide } from "./dom.ts";
 export { downloadFile } from "./media.ts";
 export { renderPost } from "./core.ts";
 export { prepareMarkdownTables } from "./table-scroll.ts";

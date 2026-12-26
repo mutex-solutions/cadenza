@@ -4,14 +4,20 @@ import { image, isFileRef } from "../media.ts";
 import type { Ctx, ViewSlot } from "../types.ts";
 import { obj, str } from "./values.ts";
 
+/** A side's name for a screen reader, with what its picture shows. */
+function named(side: string, value: unknown): string {
+  const alt = str(obj(value).alt).trim();
+  return alt ? `${side}: ${alt}` : side;
+}
+
 export function compare(ctx: Ctx, slot: ViewSlot): HTMLElement {
   const d = ctx.doc;
   const o = obj(slot.value);
   const before = obj(o.before).file;
   const after = obj(o.after).file;
   const area = h(d, "div", { class: "cz-pick-area cz-compare" });
-  const beforeEl = isFileRef(before) ? image(ctx, before, "Before") : h(d, "div");
-  const afterEl = isFileRef(after) ? image(ctx, after, "After") : h(d, "div");
+  const beforeEl = isFileRef(before) ? image(ctx, before, named("Before", o.before)) : h(d, "div");
+  const afterEl = isFileRef(after) ? image(ctx, after, named("After", o.after)) : h(d, "div");
   // The images sit inside the compare box, which is the pick area as a whole.
   beforeEl.classList.remove("cz-pick-area");
   afterEl.classList.remove("cz-pick-area");
