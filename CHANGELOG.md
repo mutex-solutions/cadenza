@@ -25,6 +25,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: if you added other servers, their list in the library shows much sooner on a slow connection.
 - Web, Phone: Settings → About → Open-source licences shows the licences of the software and fonts in Cadenza. On the phone it opens without a network.
 - Phone: Settings → About → Open-source licences names everything of others that is in the phone app itself: the packages in its code, the Android and iPhone libraries, the fonts and the icons.
+- Phone: the app's code is about 77 KB smaller. Expo's web streams, which the app never read from, are no longer in it.
 - Web: the app's first download is 8 KB smaller.
 - Web: a tab that was still opening while you signed in in another tab no longer signs you out there. It follows the sign-in instead.
 - Web: signing in right after a session ended no longer throws you back to the sign-in page when the browser is slow to drop the last person's saved copy.
