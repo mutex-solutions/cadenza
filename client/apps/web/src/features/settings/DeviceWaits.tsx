@@ -42,9 +42,9 @@ export function DeviceWaits() {
   const [first] = waiting;
   if (!first) return null;
   return (
-    <p className="signin-nudge" role="status">
+    <p className="signin-nudge device-waits" role="status">
       <span>{waiting.length === 1 ? `${first.name} waits` : `${waiting.length} devices wait`} for your approval.</span>
-      <Link to="/settings/clients">Look at it in Settings → Clients</Link>
+      <Link to="/settings/clients">Open Settings → Clients</Link>
     </p>
   );
 }

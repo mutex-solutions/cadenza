@@ -303,13 +303,21 @@ for (const motion of ["no-preference", "reduce"] as const) {
         }
         const s = getComputedStyle(busy, "::after");
         const at = s.transform === "none" ? 0 : new DOMMatrix(s.transform).m41;
-        return { seen: s.opacity === "1" && parseFloat(s.height) > 0, wide: parseFloat(s.width) / el.clientWidth, moved: at > 0 };
+        const [inner, outer] = [busy.getBoundingClientRect(), el.getBoundingClientRect()];
+        return {
+          seen: s.opacity === "1" && parseFloat(s.height) > 0,
+          wide: parseFloat(s.width) / busy.clientWidth,
+          moved: at > 0,
+          // It has the label's colour, so at the edge it looks like a piece missing from the button.
+          inside: inner.left - outer.left > 4 && outer.right - inner.right > 4 && outer.bottom - inner.bottom > 3,
+        };
       });
     expect(await line()).toBeNull();
     await button.click();
     await expect(button).toHaveAttribute("aria-busy", "true");
     const shown = await line();
     expect(shown?.seen).toBe(true);
+    expect(shown?.inside).toBe(true);
     expect(shown?.moved).toBe(motion === "no-preference");
     if (motion === "reduce") expect(shown?.wide).toBeCloseTo(1, 1);
     else expect(shown?.wide).toBeCloseTo(0.4, 1);

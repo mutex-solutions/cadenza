@@ -30,6 +30,7 @@ describe("a device that waits for approval", () => {
     t.now([phone, { ...phone, id: "d2" }]);
     act(() => void window.dispatchEvent(new Event("focus")));
     expect((await screen.findByRole("status")).textContent).toContain("2 devices wait for your approval.");
+    expect(screen.getByRole("link").textContent).toBe("Open Settings → Clients");
     t.now([]);
     act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());

@@ -1,5 +1,6 @@
 // Text at 200 % on a phone-size screen: nothing runs past the right edge and no word is cut.
 import type { Page } from "@playwright/test";
+import { openPost, postAsking } from "../src/ask.ts";
 import { canvasText, writeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
 
@@ -235,4 +236,51 @@ test.describe("on a wide screen", () => {
     await to.press("Enter");
     await expect(alert).toBeInViewport({ ratio: 0.95 });
   });
+});
+
+peopleTest("Invites on a server without email fits at 200 % text", async ({ page }) => {
+  await page.route("**/api/v1/auth/settings", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), mail_ready: false } });
+  });
+  await page.goto("/admin/invites");
+  await expect(page.getByText("CADENZA_SMTP_FROM=")).toBeVisible();
+  await fits(page);
+});
+
+peopleTest("Admin's Server rows keep their labels at 200 % text", async ({ page }) => {
+  await page.goto("/admin/server");
+  const label = page.getByText("Version", { exact: true });
+  await expect(label).toBeVisible();
+  await doubleText(page);
+  const box = await label.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, lines: el.getBoundingClientRect().height / 32 }));
+  expect(box.cut).toBe(false);
+  expect(box.lines).toBeLessThan(2);
+});
+
+test("the question bar keeps its arrows beside the count at 200 % text, and scrolls away", async ({ app, page }) => {
+  const yesNo = (text: string, at: string) => ({ text, choices: ["Yes", "No"], at });
+  const post = await postAsking(app, [yesNo("Ship on Monday?", "what_happened"), yesNo("Keep the old logs?", "fix")]);
+  await openPost(page, post);
+  const bar = page.locator(".cz-qbar");
+  await expect(bar).toBeVisible();
+  // What the buttons do is said once, not under every question.
+  await expect(page.getByRole("button", { name: "Skip" })).toHaveCount(2);
+  await expect.soft(page.getByText(/^Add to queue keeps your answer/)).toHaveCount(1);
+  const bottom = () => bar.evaluate((el) => el.getBoundingClientRect().bottom);
+  const toEnd = () => page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await toEnd();
+  expect(await bottom()).toBeGreaterThan(0);
+  await doubleText(page);
+  const middles = await bar.getByRole("button").evaluateAll((all) =>
+    all.map((el) => {
+      const b = el.getBoundingClientRect();
+      return Math.round(b.top + b.height / 2);
+    }),
+  );
+  expect.soft(middles).toHaveLength(3);
+  expect.soft(new Set(middles).size).toBe(1);
+  expect.soft(await cut(page)).toEqual([]);
+  await toEnd();
+  expect(await bottom()).toBeLessThan(0);
 });

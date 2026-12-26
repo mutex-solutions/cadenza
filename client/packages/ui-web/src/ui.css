@@ -75,21 +75,23 @@
   position: relative;
   cursor: progress;
 }
-/* The line along a button that works. A quick answer comes before it shows. */
+/* The line in a button that works, clear of its edges. A quick answer comes before it shows. */
 .btn-busy {
   position: absolute;
-  inset: 0;
+  inset: auto 0.75rem 0.3125rem;
+  height: 0.125rem;
   overflow: hidden;
-  border-radius: inherit;
+  border-radius: 0.0625rem;
   pointer-events: none;
+}
+.linkbtn .btn-busy {
+  inset: auto 0 0;
 }
 .btn-busy::after {
   content: "";
   position: absolute;
-  bottom: 0;
-  left: 0;
+  inset: 0 auto 0 0;
   width: 40%;
-  height: 0.1875rem;
   background: currentColor;
   opacity: 0;
   animation: btn-busy 0.9s ease-in-out 0.3s infinite alternate;
@@ -635,8 +637,12 @@ a.cell {
   margin: 0;
 }
 .dlg-hint {
+  overflow-wrap: anywhere;
   font: 400 0.875rem/1.25rem var(--ui);
   color: var(--text2);
+}
+.dlg-hint > p + p {
+  margin-top: 0.625rem;
 }
 .dlg-actions {
   display: flex;
@@ -871,6 +877,18 @@ html:has(main.auth):not([data-text-size]) {
 }
 .msg.err {
   color: var(--bad);
+}
+
+/* A command or path in a sentence. */
+.cmd {
+  color: var(--ink);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+/* A name breaks only when it is wider than the line, not at its hyphen. */
+.cmd > span {
+  display: inline-block;
+  max-width: 100%;
 }
 
 /* ---- the toast: hidden until there is something to say ---- */

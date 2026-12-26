@@ -73,6 +73,7 @@ export function AnswerForm({
   labelledBy,
   again = false,
   canQueue = false,
+  explain = false,
   to,
 }: {
   q: QuestionView;
@@ -85,6 +86,8 @@ export function AnswerForm({
   again?: boolean;
   /** The server takes several answers together, and Skip. */
   canQueue?: boolean;
+  /** Says what Add to queue and Skip do, until you have used one. */
+  explain?: boolean;
 }) {
   const { client } = useServices();
   const goes = useGoes(to);
@@ -189,7 +192,7 @@ export function AnswerForm({
       )}
       <LazyAttachRow attached={attached} off={busy} needsWords={!enough} />
       <GoesTo goes={goes} />
-      {canQueue && !again && <QueueHint />}
+      {canQueue && explain && <QueueHint />}
       <div className="cz-send">
         {canQueue && !again ? (
           <button type="button" className="cz-link" disabled={busy || !goes.ready} onClick={() => void skip.run()}>

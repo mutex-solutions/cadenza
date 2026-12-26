@@ -47,11 +47,19 @@
 }
 
 /* The settings email needs, before an invite can go out. */
-p + .adm-email {
-  margin-top: 0.625rem;
+.adm-email {
+  min-width: 0;
+  color: var(--text2);
 }
-.adm-email pre {
+.adm-email .mono {
   margin: 0.625rem 0;
-  white-space: pre-wrap;
+  color: var(--ink);
+  font-family: var(--mono);
+}
+/* One setting each; what doesn't fit goes on, set in, on the next line. */
+.adm-email .mono > span {
+  display: block;
+  padding-left: 1.5rem;
+  text-indent: -1.5rem;
   overflow-wrap: anywhere;
 }

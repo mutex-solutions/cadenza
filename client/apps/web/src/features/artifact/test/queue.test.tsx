@@ -33,7 +33,7 @@ async function openList() {
 }
 
 describe("what Add to queue and Skip do", () => {
-  const line = /keeps your answer here until you press Send all\. Skip tells the agent/;
+  const line = /keeps your answer until Send all\. Skip tells the agent/;
 
   it("is said under the first question, and no more once you used one", async () => {
     answeredBeforePref.set(false);

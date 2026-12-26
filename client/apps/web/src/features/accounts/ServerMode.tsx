@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import type { ServerMode as Mode } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText, Segmented } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { EmailSetup } from "./EmailSetup.tsx";
 
 const NOTES: Record<string, string> = {
   local:
@@ -46,8 +45,10 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
       {mode.locked ? (
         <div className="set-cells">
           <div className="set-cell">
-            <span className="set-tx">{pub ? "Public" : "Local"}</span>
-            <span className="set-value mono">set by CADENZA_MODE</span>
+            <span className="set-tx">
+              {pub ? "Public" : "Local"}
+              <small>Set by CADENZA_MODE on the server.</small>
+            </span>
           </div>
         </div>
       ) : (
@@ -76,7 +77,9 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
               : "Other people can then have accounts here: you invite them, and each signs in."}{" "}
             The server also serves public links. You can switch back while yours is the only account.
           </p>
-          {!mode.email && <EmailSetup />}
+          {!mode.email && (
+            <p>People join by email, and this server can&apos;t send any yet. After the switch, Admin → Invites says what to set.</p>
+          )}
         </Confirm>
       )}
       {confirming === "local" && (

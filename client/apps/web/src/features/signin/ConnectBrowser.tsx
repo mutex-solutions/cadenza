@@ -16,6 +16,7 @@ import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { installPref, trustedDevicePref } from "../../app/prefs.ts";
+import { Command } from "../../app/Command.tsx";
 import { SpokenCode } from "../../app/SpokenCode.tsx";
 import { useServices } from "../../app/services.tsx";
 
@@ -138,9 +139,15 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
         {local && (
           <div className="msg">
             <p>Or on the server&apos;s computer, as the account that runs it:</p>
-            <p className="mono cmd-line">cadenza-server device approve {req.code}</p>
-            <p>With Docker, in the folder with the stack (~/cadenza after install-docker.sh):</p>
-            <p className="mono cmd-line">docker compose exec cadenza /cadenza-server device approve {req.code}</p>
+            <p className="cmd-line">
+              <Command>{`cadenza-server device approve ${req.code}`}</Command>
+            </p>
+            <p>
+              With Docker, in the folder with the stack (<Command>~/cadenza</Command> after <Command>install-docker.sh</Command>):
+            </p>
+            <p className="cmd-line">
+              <Command>{`docker compose exec cadenza /cadenza-server device approve ${req.code}`}</Command>
+            </p>
           </div>
         )}
         <Button
