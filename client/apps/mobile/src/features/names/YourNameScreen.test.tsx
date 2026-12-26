@@ -104,10 +104,11 @@ describe("YourNameScreen", () => {
     expect(s.saved()).toEqual([]);
   });
 
-  it("takes a name typed with its @", async () => {
+  it("takes a name typed with its @, and no longer says where the kept one is from", async () => {
     const s = await show();
     await fireEvent.changeText(field(), "@mai");
     expect(field().props.value).toBe("mai");
+    expect(screen.queryByText(/^Made from your email/)).toBeNull();
     await fireEvent(field(), "submitEditing");
     await waitFor(() => expect(s.saved()).toEqual(["mai"]));
   });
