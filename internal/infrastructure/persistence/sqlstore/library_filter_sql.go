@@ -218,18 +218,47 @@ func (b *sqlBuilder) textMatch(owner string, words ...string) string {
 	if len(whole) > 0 {
 		// SQLite's index has one row per artifact, numbered with
 		// threads.search_key: one lookup answers all these words.
-		conds = append(conds, "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH "+b.arg(allStart(b.d, whole))+")")
+		pieces := make([][]string, len(whole))
+		for i, w := range whole {
+			pieces[i] = []string{w}
+		}
+		conds = append(conds, "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH "+b.arg(allStart(b.d, whole))+
+			b.notWaiting(owner)+b.orWaiting(owner, pieces...)+")")
 	}
 	return "(" + strings.Join(conds, " AND ") + ")"
 }
 
 // docWithAll is, on SQLite, the artifact having all pieces of one word in one
 // place. The index only says that the artifact has them: the words of those it
-// gives are read, about 40 µs for a long text.
+// gives are read, about 40 µs for a long text. So a row that is out of date
+// finds nothing old here.
 func (b *sqlBuilder) docWithAll(owner string, pieces []string) string {
-	return "t.id IN (SELECT x.id FROM threads_search CROSS JOIN search_keys k ON k.key = threads_search.rowid CROSS JOIN threads x ON x.id = k.thread_id" +
-		" WHERE threads_search MATCH " + b.arg(allStart(b.d, pieces)) + " AND x.owner_id = " + b.same(owner) + " AND (" + b.inOneName(pieces) +
-		" OR EXISTS (SELECT 1 FROM search_parts p WHERE p.owner_id = x.owner_id AND p.thread_id = x.id AND " + b.partMatch(pieces) + ")))"
+	return "t.search_key IN (SELECT x.search_key FROM threads_search CROSS JOIN search_keys k ON k.key = threads_search.rowid CROSS JOIN threads x ON x.id = k.thread_id" +
+		" WHERE threads_search MATCH " + b.arg(allStart(b.d, pieces)) + " AND x.owner_id = " + b.same(owner) + " AND " + b.wordsHave(pieces) +
+		b.orWaiting(owner, pieces) + ")"
+}
+
+// notWaiting leaves out the rows of SQLite's index that are out of date
+// (searchwaiting.go).
+func (b *sqlBuilder) notWaiting(owner string) string {
+	return " AND threads_search.rowid NOT IN (" + WaitingKeys + " AND x.owner_id = " + b.same(owner) + ")"
+}
+
+// orWaiting adds the artifacts of those rows whose own words have every one
+// of the query words, given as their pieces.
+func (b *sqlBuilder) orWaiting(owner string, words ...[]string) string {
+	q := " UNION ALL " + WaitingKeys + " AND x.owner_id = " + b.same(owner)
+	for _, pieces := range words {
+		q += " AND " + b.wordsHave(pieces)
+	}
+	return q
+}
+
+// wordsHave is, on SQLite, one place of the artifact x having all pieces of a
+// word: its title, its block names or a place of its content.
+func (b *sqlBuilder) wordsHave(pieces []string) string {
+	return "(" + b.inOneName(pieces) +
+		" OR EXISTS (SELECT 1 FROM search_parts p WHERE p.owner_id = x.owner_id AND p.thread_id = x.id AND " + b.partMatch(pieces) + "))"
 }
 
 // eitherIndex is, on PostgreSQL, the title or a place of the content having

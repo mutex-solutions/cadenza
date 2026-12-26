@@ -40,6 +40,8 @@ type SearchFill struct {
 	read Querier
 	inTx func(context.Context, func(*sql.Tx) error) error
 	wake chan struct{}
+	// soon says that artifacts wait for their row (searchwaiting.go).
+	soon chan struct{}
 	// wakes counts the calls of Wake, from 1; caughtUp is the count at which
 	// there was last nothing to read.
 	wakes, caughtUp atomic.Int64
@@ -60,7 +62,7 @@ type madeThread struct {
 // NewSearchFill reads through read and writes in the transactions inTx makes.
 // One takes artifacts for as long as hold: at least one.
 func NewSearchFill(d Dialect, hold time.Duration, read Querier, inTx func(context.Context, func(*sql.Tx) error) error) *SearchFill {
-	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), failed: map[string]int{},
+	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), soon: make(chan struct{}, 1), failed: map[string]int{},
 		words: threadText.parts}
 	f.wakes.Store(1)
 	return f
@@ -85,25 +87,64 @@ func (f *SearchFill) Behind(ctx context.Context, owner kernel.OwnerID) (bool, er
 	return hasRow(ctx, f.read, bind(f.d, `SELECT 1 FROM threads t WHERE t.owner_id = ? AND`+unread+` LIMIT 1`), string(owner))
 }
 
-// Run reads what there is to read, again after every Wake, until ctx ends.
+// Run reads what there is to read, again after every Wake, and writes the rows
+// that wait after every Soon, until ctx ends.
 func (f *SearchFill) Run(ctx context.Context, log *slog.Logger) {
+	next := func() error { return f.CatchUp(ctx, log) }
 	for ctx.Err() == nil {
 		var retry <-chan time.Time
-		if err := f.CatchUp(ctx, log); err != nil && ctx.Err() == nil {
+		if err := next(); err != nil && ctx.Err() == nil {
 			log.Warn("reading artifacts for search stopped; it goes on shortly", "error", err)
 			retry = time.After(fillRetry)
+		}
+		next = func() error { return f.CatchUp(ctx, log) }
+		soon := f.soon
+		if retry != nil {
+			soon = nil // the retry writes them too
 		}
 		select {
 		case <-ctx.Done():
 		case <-f.wake:
 		case <-retry:
+		case <-soon:
+			next = func() error { return f.gathered(ctx) }
 		}
 	}
 }
 
-// CatchUp reads every artifact that is not read. After each step it rests as
-// long as that took, so other writes have at least half the time.
+// gathered writes the rows of the artifacts that wait, a moment after Soon.
+func (f *SearchFill) gathered(ctx context.Context) error {
+	if err := sleep(ctx, waitingPause); err != nil {
+		return err
+	}
+	select { // what was marked meanwhile is written now
+	case <-f.soon:
+	default:
+	}
+	return f.writeWaiting(ctx)
+}
+
+// rest is the pause between two steps of reading. That may take minutes: new
+// text doesn't wait for its end.
+func (f *SearchFill) rest(ctx context.Context, d time.Duration) error {
+	if err := sleep(ctx, d); err != nil {
+		return err
+	}
+	select {
+	case <-f.soon:
+		return f.gathered(ctx)
+	default:
+		return nil
+	}
+}
+
+// CatchUp writes the rows that wait and reads every artifact that is not read.
+// After each step it rests as long as that took, so other writes have at least
+// half the time.
 func (f *SearchFill) CatchUp(ctx context.Context, log *slog.Logger) error {
+	if err := f.writeWaiting(ctx); err != nil {
+		return err
+	}
 	began, said, done := time.Now(), time.Now(), 0
 	for {
 		wakes := f.wakes.Load()
@@ -140,10 +181,8 @@ func (f *SearchFill) CatchUp(ctx context.Context, log *slog.Logger) error {
 					return err
 				}
 			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(time.Since(start)):
+			if err := f.rest(ctx, time.Since(start)); err != nil {
+				return err
 			}
 		}
 	}
@@ -265,5 +304,8 @@ func (f *SearchFill) one(ctx context.Context, tx *sql.Tx, t unreadThread) error 
 	if !reflect.DeepEqual(text, made.text) {
 		made.parts = f.words(text)
 	}
-	return replaceParts(ctx, tx, f.d, t.owner, t.id, made.parts)
+	if err := replaceParts(ctx, tx, f.d, t.owner, t.id, made.parts); err != nil || f.d != SQLite {
+		return err
+	}
+	return writeDoc(ctx, tx, t.id)
 }

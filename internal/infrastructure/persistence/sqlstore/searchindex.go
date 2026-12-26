@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -44,60 +45,84 @@ func AddSearchParts(ctx context.Context, x Execer, d Dialect, owner kernel.Owner
 	if err := addParts(ctx, x, d, owner, threadID, parts); err != nil {
 		return err
 	}
-	return refreshDoc(ctx, x, d, owner, threadID)
+	return refreshDoc(ctx, x, d, threadID)
 }
 
-// DocsOnce runs a transaction's statements and writes the SQLite word index
-// once for each artifact, however many of its places change: each row holds
-// all the words of its artifact. Call Refresh before the commit.
+// DocsOnce runs a transaction's statements and gathers what search_read has to
+// say at its end, in one statement: the new artifacts, which have nothing left
+// to read, and those whose row of the SQLite word index is out of date
+// (searchwaiting.go). Call Mark before the commit.
 type DocsOnce struct {
 	Execer
-	stale map[threadKey]bool
-}
-
-type threadKey struct {
-	owner kernel.OwnerID
-	id    string
+	d            Dialect
+	fresh, stale map[string]bool // by the artifact's id
 }
 
 // NewDocsOnce is for one transaction, tx.
-func NewDocsOnce(tx Execer) *DocsOnce { return &DocsOnce{tx, map[threadKey]bool{}} }
+func NewDocsOnce(tx Execer, d Dialect) *DocsOnce {
+	return &DocsOnce{Execer: tx, d: d, fresh: map[string]bool{}, stale: map[string]bool{}}
+}
 
-// Refresh writes the rows of the artifacts whose places changed.
-func (o *DocsOnce) Refresh(ctx context.Context) error {
-	for t := range o.stale {
-		if err := refreshDoc(ctx, o.Execer, SQLite, t.owner, t.id); err != nil {
+// Mark stores the marks.
+func (o *DocsOnce) Mark(ctx context.Context) error {
+	marks := make([]string, 0, len(o.fresh)+len(o.stale))
+	for id := range o.fresh {
+		marks = append(marks, id)
+	}
+	for id := range o.stale {
+		marks = append(marks, waitingMark+id)
+	}
+	return mark(ctx, o.Execer, o.d, marks...)
+}
+
+// mark adds rows to search_read.
+func mark(ctx context.Context, x Execer, d Dialect, marks ...string) error {
+	for part := range slices.Chunk(marks, 500) { // a statement takes only so many arguments
+		b := &sqlBuilder{d: d}
+		rows := make([]string, len(part))
+		for i, m := range part {
+			rows[i] = "(" + b.arg(m) + ")"
+		}
+		q := b.finish(`INSERT INTO search_read (thread_id) VALUES ` + strings.Join(rows, ", ") + ` ON CONFLICT DO NOTHING`)
+		if _, err := x.ExecContext(ctx, q, b.args...); err != nil {
 			return err
 		}
 	}
-	clear(o.stale)
 	return nil
 }
 
-// refreshDoc writes the artifact's row of the SQLite word index again, with
-// its title and its places, or leaves that to DocsOnce. PostgreSQL indexes the
-// places themselves.
-func refreshDoc(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) error {
+// NewThread says that the artifact was just created: it has no text yet, so
+// there is nothing to read, and what is added is indexed as it comes.
+func NewThread(ctx context.Context, x Execer, d Dialect, threadID string) error {
+	if once, ok := x.(*DocsOnce); ok {
+		once.fresh[threadID] = true
+		return nil
+	}
+	return mark(ctx, x, d, threadID)
+}
+
+// refreshDoc sees to it that the artifact's row of the SQLite word index is
+// written again. PostgreSQL indexes the places themselves.
+func refreshDoc(ctx context.Context, x Execer, d Dialect, threadID string) error {
 	if d != SQLite {
 		return nil
 	}
 	if once, ok := x.(*DocsOnce); ok {
-		once.stale[threadKey{owner, threadID}] = true
+		once.stale[threadID] = true
 		return nil
 	}
-	if _, err := x.ExecContext(ctx, `DELETE FROM threads_search WHERE rowid = (SELECT search_key FROM threads WHERE owner_id = ? AND id = ?)`,
-		string(owner), threadID); err != nil {
-		return err
-	}
-	_, err := x.ExecContext(ctx, `INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs
-WHERE thread_id = (SELECT id FROM threads WHERE owner_id = ? AND id = ?)`, string(owner), threadID)
-	return err
+	return mark(ctx, x, d, waitingMark+threadID)
 }
 
 func addParts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string, parts []SearchPart) error {
-	q := bind(d, `INSERT INTO search_parts (owner_id, thread_id, kind, ref, page_id, page_title, pos, words) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-	for _, p := range parts {
-		if _, err := x.ExecContext(ctx, q, string(owner), threadID, p.Kind, p.Ref, p.PageID, p.PageTitle, p.Pos, p.Words); err != nil {
+	for some := range slices.Chunk(parts, 50) {
+		b := &sqlBuilder{d: d}
+		rows := make([]string, len(some))
+		for i, p := range some {
+			rows[i] = "(" + b.list([]string{string(owner), threadID, p.Kind, p.Ref, p.PageID, p.PageTitle}) + ", " + b.arg(p.Pos) + ", " + b.arg(p.Words) + ")"
+		}
+		q := b.finish(`INSERT INTO search_parts (owner_id, thread_id, kind, ref, page_id, page_title, pos, words) VALUES ` + strings.Join(rows, ", "))
+		if _, err := x.ExecContext(ctx, q, b.args...); err != nil {
 			return err
 		}
 	}
@@ -112,7 +137,7 @@ func IndexPost(ctx context.Context, x Execer, d Dialect, p *library.Post) error 
 	} else if !read {
 		return IndexThread(ctx, x, d, p.Owner, p.ThreadID)
 	}
-	if !p.Question {
+	if !p.Question && p.Seq > 1 {
 		if _, err := x.ExecContext(ctx, bind(d, `DELETE FROM search_parts WHERE owner_id = ? AND thread_id = ? AND kind = ?`),
 			string(p.Owner), p.ThreadID, librarydomain.FoundText); err != nil {
 			return err
@@ -121,19 +146,22 @@ func IndexPost(ctx context.Context, x Execer, d Dialect, p *library.Post) error 
 	if err := addParts(ctx, x, d, p.Owner, p.ThreadID, PostParts(p)); err != nil {
 		return err
 	}
-	return refreshDoc(ctx, x, d, p.Owner, p.ThreadID)
+	return refreshDoc(ctx, x, d, p.ThreadID)
 }
 
 // IndexAgentReply stores the agent's reply to a reply, in place of an
 // earlier one. A reply that is gone gets nothing.
 func IndexAgentReply(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, replyID, text string) error {
-	rows, err := x.QueryContext(ctx, bind(d, `SELECT thread_id FROM replies WHERE owner_id = ? AND id = ?`), string(owner), replyID)
+	rows, err := x.QueryContext(ctx, bind(d, `SELECT r.thread_id, EXISTS (SELECT 1 FROM search_parts p WHERE p.ref = r.id AND p.kind = ?),
+  EXISTS (SELECT 1 FROM search_read s WHERE s.thread_id = r.thread_id)
+FROM replies r WHERE r.owner_id = ? AND r.id = ?`), librarydomain.FoundReply, string(owner), replyID)
 	if err != nil {
 		return err
 	}
 	var threadID string
+	var earlier, read bool
 	for rows.Next() {
-		if err := rows.Scan(&threadID); err != nil {
+		if err := rows.Scan(&threadID, &earlier, &read); err != nil {
 			rows.Close()
 			return err
 		}
@@ -141,32 +169,43 @@ func IndexAgentReply(ctx context.Context, x Execer, d Dialect, owner kernel.Owne
 	if err := closeRows(rows); err != nil || threadID == "" {
 		return err
 	}
-	if read, err := isIndexed(ctx, x, d, owner, threadID); err != nil {
-		return err
-	} else if !read {
+	if d == Postgres { // both may have changed until the artifact is locked
+		earlier = true
+		if read, err = isIndexed(ctx, x, d, owner, threadID); err != nil {
+			return err
+		}
+	}
+	if !read {
 		return IndexThread(ctx, x, d, owner, threadID)
 	}
-	if _, err := x.ExecContext(ctx, bind(d, `DELETE FROM search_parts WHERE ref = ? AND owner_id = ? AND kind = ?`),
-		replyID, string(owner), librarydomain.FoundReply); err != nil {
-		return err
+	if earlier {
+		if _, err := x.ExecContext(ctx, bind(d, `DELETE FROM search_parts WHERE ref = ? AND owner_id = ? AND kind = ?`),
+			replyID, string(owner), librarydomain.FoundReply); err != nil {
+			return err
+		}
 	}
 	if err := addParts(ctx, x, d, owner, threadID, AgentReplyParts(replyID, text)); err != nil {
 		return err
 	}
-	return refreshDoc(ctx, x, d, owner, threadID)
+	return refreshDoc(ctx, x, d, threadID)
 }
 
 // isIndexed tells whether the artifact's words are in the index. It holds the
 // artifact's row until the transaction ends, so SearchFill can't read the
 // artifact between this answer and the caller's own change.
 func isIndexed(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string) (bool, error) {
-	if _, err := lockThread(ctx, x, d, owner, threadID); err != nil {
-		return false, err
+	if d == Postgres { // SQLite has one writer
+		if _, err := lockThread(ctx, x, d, owner, threadID); err != nil {
+			return false, err
+		}
 	}
 	return marked(ctx, x, d, threadID)
 }
 
 func marked(ctx context.Context, x Execer, d Dialect, threadID string) (bool, error) {
+	if once, ok := x.(*DocsOnce); ok && once.fresh[threadID] {
+		return true, nil
+	}
 	return hasRow(ctx, x, bind(d, `SELECT 1 FROM search_read WHERE thread_id = ?`), threadID)
 }
 
@@ -199,10 +238,14 @@ func IndexThread(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID,
 	if err != nil {
 		return err
 	}
-	return replaceParts(ctx, x, d, owner, threadID, text.parts())
+	if err := replaceParts(ctx, x, d, owner, threadID, text.parts()); err != nil {
+		return err
+	}
+	return refreshDoc(ctx, x, d, threadID)
 }
 
-// replaceParts stores parts as all the rows of an artifact, and marks it as read.
+// replaceParts stores parts as all the rows of an artifact, and marks it as
+// read. Its row of the SQLite word index is the caller's to see to.
 func replaceParts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID, threadID string, parts []SearchPart) error {
 	if _, err := x.ExecContext(ctx, bind(d, `DELETE FROM search_parts WHERE owner_id = ? AND thread_id = ?`), string(owner), threadID); err != nil {
 		return err
@@ -210,10 +253,7 @@ func replaceParts(ctx context.Context, x Execer, d Dialect, owner kernel.OwnerID
 	if err := addParts(ctx, x, d, owner, threadID, parts); err != nil {
 		return err
 	}
-	if _, err := x.ExecContext(ctx, bind(d, `INSERT INTO search_read (thread_id) VALUES (?) ON CONFLICT DO NOTHING`), threadID); err != nil {
-		return err
-	}
-	return refreshDoc(ctx, x, d, owner, threadID)
+	return mark(ctx, x, d, threadID)
 }
 
 // threadText is what an artifact's rows are made of.

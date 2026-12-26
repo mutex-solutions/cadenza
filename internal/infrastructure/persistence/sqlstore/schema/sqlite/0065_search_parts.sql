@@ -22,6 +22,9 @@ CREATE INDEX search_parts_ref ON search_parts (ref);
 -- The artifacts whose words are in search_parts. It starts empty: the server
 -- reads the artifacts that are there already while it runs
 -- (sqlstore/searchfill.go), and one that changes before its turn at once.
+-- 'waiting:' and an artifact's id say that its row of threads_search is out of
+-- date: the server writes it a moment later, and a search until then reads the
+-- words themselves (sqlstore/searchwaiting.go).
 CREATE TABLE search_read (
   thread_id TEXT PRIMARY KEY
 ) WITHOUT ROWID;
@@ -31,8 +34,7 @@ CREATE TABLE search_read (
 -- places. So all words of a search are one lookup. It replaces the index over
 -- titles alone (0033_search_words.sql): the ascii tokenizer splits at the
 -- spaces and never disagrees with Go about a letter. search_docs is what each
--- row holds; whoever changes an artifact's places writes its row again
--- (sqlstore.refreshDoc).
+-- row holds; whoever changes any of it marks the artifact as waiting.
 CREATE VIEW search_docs AS
 SELECT t.search_key AS doc, t.id AS thread_id, t.title_words || ' ' || t.block_words || ' ' || COALESCE((
   SELECT group_concat(p.words, ' ') FROM search_parts p WHERE p.owner_id = t.owner_id AND p.thread_id = t.id), '') AS words
@@ -52,38 +54,34 @@ INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs;
 CREATE TRIGGER threads_search_insert AFTER INSERT ON threads BEGIN
   INSERT INTO search_keys (thread_id) VALUES (NEW.id);
   UPDATE threads SET search_key = last_insert_rowid() WHERE id = NEW.id;
-  INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs WHERE thread_id = NEW.id;
+  INSERT INTO search_read (thread_id) VALUES ('waiting:' || NEW.id) ON CONFLICT DO NOTHING;
 END;
 CREATE TRIGGER threads_search_update AFTER UPDATE OF title_words, block_words ON threads
 WHEN OLD.search_key <> 0 AND (OLD.title_words <> NEW.title_words OR OLD.block_words <> NEW.block_words) BEGIN
-  DELETE FROM threads_search WHERE rowid = OLD.search_key;
-  INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs WHERE thread_id = NEW.id;
+  INSERT INTO search_read (thread_id) VALUES ('waiting:' || NEW.id) ON CONFLICT DO NOTHING;
 END;
 
 -- Deleted content leaves the index with it, whoever deletes it. An artifact
--- takes its row along; a post, question or reply of an artifact that stays
--- has the row written again without its words.
+-- takes its row along; one that loses a post, question or reply and stays
+-- waits for its row to be written again without those words.
 CREATE TRIGGER threads_search_delete AFTER DELETE ON threads BEGIN
   DELETE FROM search_parts WHERE owner_id = OLD.owner_id AND thread_id = OLD.id;
-  DELETE FROM search_read WHERE thread_id = OLD.id;
+  DELETE FROM search_read WHERE thread_id IN (OLD.id, 'waiting:' || OLD.id);
   DELETE FROM threads_search WHERE rowid = OLD.search_key;
   DELETE FROM search_keys WHERE key = OLD.search_key;
 END;
 CREATE TRIGGER search_parts_post_gone AFTER DELETE ON posts
 WHEN EXISTS (SELECT 1 FROM search_parts WHERE ref = OLD.id AND owner_id = OLD.owner_id) BEGIN
   DELETE FROM search_parts WHERE ref = OLD.id AND owner_id = OLD.owner_id;
-  DELETE FROM threads_search WHERE rowid = (SELECT search_key FROM threads WHERE id = OLD.thread_id);
-  INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs WHERE thread_id = OLD.thread_id;
+  INSERT INTO search_read (thread_id) VALUES ('waiting:' || OLD.thread_id) ON CONFLICT DO NOTHING;
 END;
 CREATE TRIGGER search_parts_question_gone AFTER DELETE ON questions
 WHEN EXISTS (SELECT 1 FROM search_parts WHERE ref = OLD.id AND owner_id = OLD.owner_id) BEGIN
   DELETE FROM search_parts WHERE ref = OLD.id AND owner_id = OLD.owner_id;
-  DELETE FROM threads_search WHERE rowid = (SELECT search_key FROM threads WHERE id = OLD.thread_id);
-  INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs WHERE thread_id = OLD.thread_id;
+  INSERT INTO search_read (thread_id) VALUES ('waiting:' || OLD.thread_id) ON CONFLICT DO NOTHING;
 END;
 CREATE TRIGGER search_parts_reply_gone AFTER DELETE ON replies
 WHEN EXISTS (SELECT 1 FROM search_parts WHERE ref = OLD.id AND owner_id = OLD.owner_id) BEGIN
   DELETE FROM search_parts WHERE ref = OLD.id AND owner_id = OLD.owner_id;
-  DELETE FROM threads_search WHERE rowid = (SELECT search_key FROM threads WHERE id = OLD.thread_id);
-  INSERT INTO threads_search (rowid, words) SELECT doc, words FROM search_docs WHERE thread_id = OLD.thread_id;
+  INSERT INTO search_read (thread_id) VALUES ('waiting:' || OLD.thread_id) ON CONFLICT DO NOTHING;
 END;

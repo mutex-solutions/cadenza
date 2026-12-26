@@ -33,6 +33,10 @@ func profile(ctx context.Context, env *Env, w *World, a Action, n int) (*result.
 	if err := serveDirect(ctx, env.Handler, a.Call(w, 0)); err != nil {
 		return nil, fmt.Errorf("%s: %w", a.Name, err)
 	}
+	defer env.keepSearch(ctx)
+	if err := env.restSearch(ctx); err != nil {
+		return nil, err
+	}
 	if dir := os.Getenv(TraceEnv); dir != "" {
 		stop, err := trace(env, dir, a.Name, n)
 		if err != nil {

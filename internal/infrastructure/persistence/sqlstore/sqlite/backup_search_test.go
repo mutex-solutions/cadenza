@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,6 +25,9 @@ func TestRestoreChecksTheSearchIndex(t *testing.T) {
 	}
 	th := library.NewThread(library.Actor{Owner: "o", SessionID: "s", MachineID: "m"}, "Fix checkout", time.Now())
 	if err := st.Library().CreateThread(ctx, th); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SearchFill().CatchUp(ctx, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Close(); err != nil {
@@ -68,6 +72,13 @@ func TestRestoreChecksTheContentIndex(t *testing.T) {
 	}
 	if err := st.Library().CreatePost(ctx, &library.Post{ID: "p_1", Owner: "o", ThreadID: th.ID, Seq: 1, SessionID: "s", RetryID: "r",
 		Summary: "harbour lighthouse", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	// A copy made before the row is written is whole too: the mark says so.
+	if _, _, err := Snapshot(ctx, path, filepath.Join(t.TempDir(), "waiting.sqlite")); err != nil {
+		t.Fatalf("a copy whose index is late: %v", err)
+	}
+	if err := st.SearchFill().CatchUp(ctx, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Close(); err != nil {

@@ -44,10 +44,13 @@ func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineI
 }
 
 func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
-	return wrap(r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
+	if err := r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
 		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Summary: t.Summary,
-		ClientID: t.ClientID, ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title)}), "create thread")
+		ClientID: t.ClientID, ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title)}); err != nil {
+		return wrap(err, "create thread")
+	}
+	return wrap(sqlstore.NewThread(ctx, r.write, dialect, t.ID), "index the thread")
 }
 
 func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
@@ -58,8 +61,16 @@ func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (
 	return toThread(t), nil
 }
 
-// GetThreadForUpdate locks the thread's row, then reads it.
+// GetThreadForUpdate locks the thread's row, then reads it. On SQLite the
+// transaction has the whole database for its writes from its start.
 func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
+	if dialect == sqlstore.SQLite {
+		t, err := r.GetThread(ctx, owner, id)
+		if kernel.Is(err, kernel.KindNotFound) {
+			return nil, kernel.NotFound("artifact %s not found", id)
+		}
+		return t, err
+	}
 	n, err := r.q.LockThread(ctx, db.LockThreadParams{OwnerID: string(owner), ID: id})
 	if err != nil {
 		return nil, wrap(err, "lock thread")
