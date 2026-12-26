@@ -158,7 +158,7 @@ func TestDashHAsValueOrTextIsData(t *testing.T) {
 func TestShareHelpUsesTheWordsOfTheApps(t *testing.T) {
 	for command, wants := range map[string][]string{
 		"share": {"Publish a public page, or send a copy", "publish a public page on this host", "send a copy to this person"},
-		"hosts": {"Where public pages can go"},
+		"hosts": {"Where public pages go"},
 		"wait":  {"a publish or send request (pr_…)"},
 	} {
 		a, stdout, stderr, _ := newHelpApp(t)
