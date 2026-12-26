@@ -35,7 +35,11 @@ it.each(["signed out", "online", "offline"])("removes a source from this phone: 
   const removed = jest.fn();
   const { result } = await renderHook(() => useSources(store, diskOf, { removed }));
   await waitFor(() => expect(result.current.list).toHaveLength(1));
+  const before = result.current;
+  expect(before.isSignedIn(HOME.id)).toBe(state !== "signed out");
   await act(() => result.current.remove(HOME.id));
+  // Also for somebody who still holds what was there before.
+  expect(before.isSignedIn(HOME.id)).toBe(false);
   expect(store.saveSources).toHaveBeenCalledWith([]);
   expect(result.current.list).toEqual([]);
   expect(removed.mock.calls).toEqual([[HOME.id]]);
