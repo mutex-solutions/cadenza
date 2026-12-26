@@ -28,8 +28,6 @@ EOF2
 mkdir "$t/repo/client/apps/mobile/e2e/steps"
 cp "$root/client/apps/mobile/e2e/steps/pictures.py" "$t/repo/client/apps/mobile/e2e/steps/"
 
-mkdir "$t/repo/client/apps/mobile/e2e/steps"
-cp "$root/client/apps/mobile/e2e/steps/pictures.py" "$t/repo/client/apps/mobile/e2e/steps/"
 
 # adb: $TEST_DIR/devices has a line "<serial> <avd>" for each device ("-" for a
 # real phone). What changes a device goes to $TEST_DIR/calls, with its serial.
