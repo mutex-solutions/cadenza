@@ -30,18 +30,22 @@ peopleTest("words that weren't saved never reach the account of who signs in nex
     await fetch("/api/v1/auth/email", { method: "POST", headers: { "content-type": "application/json" }, body });
   });
   const link = await sink.linkFor("binh@acme.dev", "#token=", from);
-  await editor.unroute("**/api/v1/drafts"); // the server is back
   const reloaded = editor.waitForEvent("load");
   await tab.goto(link);
+  // A new account is asked for its @name first. The library after it is what sends words a closed tab left.
+  await expect(tab.getByRole("heading", { level: 1, name: "Your @name" })).toBeVisible({ timeout: 15_000 });
+  expect(await tab.evaluate(() => JSON.stringify(Object.entries(localStorage)))).not.toContain("Ann's private words");
+  // The server is back only now: before, the editor could still save the words for Ann, and none would be left to leak.
+  await editor.unroute("**/api/v1/drafts");
+  await tab.getByRole("button", { name: "Not now" }).click();
   await expect(tab.getByRole("link", { name: "Skip to content" })).toBeAttached({ timeout: 15_000 });
   await reloaded;
   await expect(canvasText(editor)).toBeVisible();
   await expect(canvasText(editor)).not.toContainText("Ann's");
+  // A canvas that saves itself is a version at once: words sent for Binh would be in the library, not in the drafts.
   const kept = await tab.evaluate(async () => {
-    const me = (await (await fetch("/api/v1/me")).json()) as { email?: string };
-    return { email: me.email, drafts: await (await fetch("/api/v1/drafts")).text() };
+    const get = async (path: string) => (await fetch(`/api/v1/${path}`)).json() as Promise<Record<string, unknown>>;
+    return { email: (await get("me")).email, drafts: (await get("drafts")).drafts, items: (await get("library")).items };
   });
-  expect(kept.email).toBe("binh@acme.dev");
-  const { drafts } = JSON.parse(kept.drafts) as { drafts?: unknown[] };
-  expect(drafts ?? [], kept.drafts).toEqual([]);
+  expect(kept).toEqual({ email: "binh@acme.dev", drafts: [], items: [] });
 });
