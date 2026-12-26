@@ -76,14 +76,27 @@ describe("ShareSheet", () => {
   it("asks where the link should live and offers the private link on this source by name", async () => {
     const s = setup([HOSTED]);
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
-    expect(screen.getByRole("header", { name: "Share “Plan”" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Publish" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Share “Plan”" })).toBeTruthy();
+    // The private link is among them.
+    expect(screen.getByRole("header", { name: "Links" })).toBeTruthy();
     expect(screen.getByText("Link on Home")).toBeTruthy();
     expect(screen.getByText("Only you can open it, signed in to Home. No copy is made.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Copy: Link on Home" }));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith(expect.stringContaining("cadenza.test"));
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Link copied"));
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("says that it loads, with the private link and no Publish over it", async () => {
+    const s = setup([HOSTED]);
+    const { client } = s;
+    const answer = client.call.getMockImplementation();
+    client.call.mockImplementation((name, o) => (name === "artifact-copies" ? new Promise(() => undefined) : answer!(name, o)));
+    await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.queryByText("Publish")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Copy: Link for yourself" }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(expect.stringContaining("/a/t1"));
   });
 
   it("names Cadenza Hosted with its address and creates the public link there", async () => {

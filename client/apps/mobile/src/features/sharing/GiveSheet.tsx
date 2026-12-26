@@ -132,23 +132,17 @@ export function GiveSheet(props: GiveSheetProps) {
       {on === "pages" ? <PublicPages {...give} onOpen={openPage} onNew={() => setStep({ at: "new" })} /> : null}
       {on === "new" ? <PublishTab {...publish} onChoose={() => setStep({ at: "choices", from: "new" })} /> : null}
       {on === "choices" ? (
-        <NewPageChoices
-          choices={choices}
-          onChange={setPicked}
-          places={places}
-          connect={connect}
-          onConnected={onConnected}
-          onDone={back}
-          pollMs={pollMs}
-          noSync={!newCopySync(true, version, latest)}
-        />
+        <NewPageChoices choices={choices} onChange={setPicked} places={places} onDone={back} noSync={!newCopySync(true, version, latest)} />
       ) : null}
       {on === "give" ? (
         <>
           <Segmented label="How to give it" options={TABS} value={tab} onChange={setTab} testID="give-tabs" />
           {props.note ? <Note testID="share-note">{props.note}</Note> : null}
           {tab === "copy" ? (
-            <SendCopyTab {...give} people={toSend} via={via} onCopies={() => setStep({ at: "copies" })} />
+            <>
+              <SendCopyTab {...give} people={toSend} via={via} onCopies={() => setStep({ at: "copies" })} />
+              <OwnLink id={id} here={here} query={props.linkQuery} />
+            </>
           ) : (
             <PublishTab
               {...publish}
@@ -158,7 +152,6 @@ export function GiveSheet(props: GiveSheetProps) {
               onPages={() => setStep({ at: "pages" })}
             />
           )}
-          <OwnLink id={id} here={here} query={props.linkQuery} />
         </>
       ) : null}
       {props.error ? (

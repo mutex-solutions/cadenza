@@ -27,6 +27,11 @@ const CLUB = { ...HOST, id: "h2", name: "Club", url: "https://club.test" };
 const CAN = { set_pages: true, tell: true, match_email: true };
 const DOUBT = /this can be somebody else\. Press to check it\.$/;
 const type = (text: string) => fireEvent.changeText(screen.getByTestId("share-to"), text);
+/** How something is laid out, without its colours. */
+const layout = (testID: string) => {
+  const { backgroundColor: _, borderColor: __, ...rest } = StyleSheet.flatten(screen.getByTestId(testID).props.style);
+  return rest;
+};
 const off = (testID: string) => screen.getByTestId(testID).props.accessibilityState.disabled as boolean;
 const bodies = (calls: unknown[]) => calls.map((o) => (o as { body: Record<string, unknown> }).body);
 const lost = () => {
@@ -188,19 +193,15 @@ describe("telling people", () => {
     expect(screen.getByText(/^No more copies can go out this hour\./)).toBeTruthy();
   });
 
-  it("has Send and Copy link equally wide, and the longer words of a page to come one under the other", async () => {
-    await openShare({ copies: [PAGE] });
-    await tab("Publish");
-    const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
-    await screen.findByTestId("page-tell");
-    for (const id of ["page-tell", "page-copy"]) expect(style(id)).toMatchObject({ flexGrow: 1, flexBasis: 0 });
-    expect(style("page-buttons").flexDirection).toBe("row");
-    await screen.unmount();
+  it("keeps the shape of its buttons when the press publishes", async () => {
     await openShare();
     await tab("Publish");
     await screen.findByTestId("page-tell");
-    expect(style("page-buttons").flexDirection).toBeUndefined();
-    expect(style("page-copy").flexGrow).toBeUndefined();
+    const looks = () => ["page-buttons", "page-tell", "page-copy"].map((id) => layout(id));
+    const before = looks();
+    await press("page-copy");
+    expect(await screen.findByText("Version 3 is public")).toBeTruthy();
+    expect(looks()).toEqual(before);
   });
 });
 

@@ -128,7 +128,7 @@ describe("Share, Publish", () => {
     await fireEvent.press(screen.getByRole("tab", { name: "1 day" }));
     await press("page-save");
     await waitFor(() => expect(s.calls("copy-set")).toEqual([{ params: { id: "c1" }, body: { ends_at: expect.any(Number) } }]));
-    expect(await screen.findByText("Ends in 24 hours")).toBeTruthy();
+    expect(await screen.findByText("Ends in 1 day")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Publish" })).toBeTruthy();
     expect(s.calls("copy-publish")).toEqual([]);
   });
@@ -201,12 +201,38 @@ describe("Share, the public pages", () => {
 
   it("says which place a copy goes through, and asks only when there are several", async () => {
     await open();
-    expect(await screen.findByText(/^Sent through Work\. Someone new/)).toBeTruthy();
+    expect(await screen.findByText("Sent through Work. New people accept first.")).toBeTruthy();
     expect(screen.queryByTestId("share-via")).toBeNull();
     await screen.unmount();
     await open({ hosts: [HOST, { ...HOST, id: "h2", name: "Club", url: "https://club.test" }] });
     expect(await screen.findByTestId("share-via")).toBeTruthy();
     expect(screen.queryByText(/^Sent through/)).toBeNull();
+  });
+
+  it("names the place on Publish only when there are several, and offers no connecting among the choices", async () => {
+    await open({ copies: [PAGE] });
+    await tab("Publish");
+    expect(screen.queryByText(/on Work/)).toBeNull();
+    // The private link is not among what makes things public.
+    expect(screen.queryByText("Link for yourself")).toBeNull();
+    await screen.unmount();
+    await open();
+    await tab("Publish");
+    await press("page-change");
+    expect(screen.queryByTestId("page-places")).toBeNull();
+    expect(screen.queryByTestId("share-connect-hosted")).toBeNull();
+    await screen.unmount();
+    await open({ hosts: [HOST, { ...HOST, id: "h2", name: "Club", url: "https://club.test" }], copies: [PAGE] });
+    await tab("Publish");
+    expect(screen.getByText(/^on Work · Keep up to date is/)).toBeTruthy();
+  });
+
+  it("puts the version before the name of the page, and lists each page on one line", async () => {
+    await toPages([{ ...PAGE, name: "Customer" }]);
+    expect(screen.getByText("Customer").props.numberOfLines).toBe(1);
+    await press("sheet-back");
+    expect(screen.getByText("Version 3 is public")).toBeTruthy();
+    expect(screen.getByText(/^“Customer” · Anybody/)).toBeTruthy();
   });
 
   it("makes another page only with New page", async () => {
@@ -235,7 +261,8 @@ describe("Share, the public pages", () => {
     await press("page-c1");
     await press("page-renew");
     expect(s.calls("copy-renew")).toEqual([]);
-    expect(screen.getByRole("header", { name: "New address for “Customer”?" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Make a new address?" })).toBeTruthy();
+    expect(screen.getByText("Customer").props.numberOfLines).toBeUndefined();
     await press("page-yes");
     expect(await screen.findByText("cz.work.test/p/other")).toBeTruthy();
     expect(s.calls("copy-renew")).toEqual([{ params: { id: "c1" }, body: { link: PAGE.link } }]);
@@ -285,7 +312,12 @@ describe("Share, the public pages", () => {
     expect(screen.getByText("Old place is not connected any more.")).toBeTruthy();
     expect(screen.queryByTestId("page-switch")).toBeNull();
     expect(screen.queryByTestId("page-renew")).toBeNull();
-    expect(screen.getByTestId("page-unpublish")).toBeTruthy();
+    // Nothing it can press takes the page down, so nothing says Unpublish.
+    expect(screen.queryByText("Unpublish")).toBeNull();
+    await press("page-unpublish");
+    expect(screen.getByRole("header", { name: "Remove from the list?" })).toBeTruthy();
+    expect(screen.getByText(/this doesn't change the page there/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove from this list" })).toBeTruthy();
   });
 
   it("sends no end to a server that can't end a page, whatever was chosen for another place", async () => {

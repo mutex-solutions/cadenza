@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
+import { useLargeText } from "./useLargeText";
 
 /**
  * A segmented control, read as tabs. "round" sizes it like the reading view's
@@ -19,12 +20,14 @@ export function Segmented<T extends string>(props: {
 }) {
   const { colors } = useTheme();
   const round = props.size === "round";
+  // With large text a word would break in the middle: more than three stand two by two.
+  const pairs = useLargeText() && !round && props.options.length > 3;
   return (
     <View
       testID={props.testID}
       accessibilityRole="tablist"
       accessibilityLabel={props.label}
-      style={[round ? styles.roundTrack : styles.track, { backgroundColor: colors.surface }]}
+      style={[round ? styles.roundTrack : styles.track, pairs && styles.pairs, { backgroundColor: colors.surface }]}
     >
       {props.options.map((o) => {
         const on = o.value === props.value;
@@ -38,7 +41,7 @@ export function Segmented<T extends string>(props: {
             onLayout={
               props.onItemLayout ? (e) => props.onItemLayout?.(o.value, e.nativeEvent.layout.x, e.nativeEvent.layout.width) : undefined
             }
-            style={[round ? styles.roundItem : styles.item, on && [styles.on, { backgroundColor: colors.segment }]]}
+            style={[round ? styles.roundItem : styles.item, pairs && styles.half, on && [styles.on, { backgroundColor: colors.segment }]]}
           >
             <Text
               numberOfLines={round ? 1 : undefined}
@@ -57,7 +60,9 @@ const shadow = { shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 1.5, sha
 
 const styles = StyleSheet.create({
   track: { flexDirection: "row", borderRadius: 11, padding: 3 },
-  item: { flex: 1, minHeight: 34, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  item: { flex: 1, minHeight: 42, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  pairs: { flexWrap: "wrap" },
+  half: { flexBasis: "40%" },
   text: { fontFamily: MONO, fontSize: 14, fontWeight: "600", textAlign: "center" },
   roundTrack: { flexDirection: "row", alignSelf: "flex-start", borderRadius: 10, padding: 3 },
   roundItem: { minHeight: 30, borderRadius: 7, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },

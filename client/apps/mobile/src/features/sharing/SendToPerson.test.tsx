@@ -50,7 +50,7 @@ describe("SendToPerson", () => {
     await renderInApp(s.ui, s);
     const field = StyleSheet.flatten(screen.getByTestId("share-to").props.style);
     expect([field.height, field.minHeight]).toEqual([undefined, 44]);
-    expect(screen.getByTestId("share-to").props.placeholderTextColor).toBe(colorsFor("light", null).colors.mutedOnFill);
+    expect(screen.getByTestId("share-to").props.placeholderTextColor).toBe(colorsFor("light", null).colors.muted);
   });
   it("shows a local error for an invalid recipient without sending", async () => {
     const s = setup([]);

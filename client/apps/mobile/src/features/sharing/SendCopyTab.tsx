@@ -55,7 +55,7 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
       <Text style={[styles.small, { color: colors.muted }]}>
         {/* One place is nothing to choose, but whoever sends should know where the copy goes. */}
         {via.pick && via.options.length === 1 && !via.gone ? `Sent through ${via.name}. ` : ""}
-        Someone new sees who sends it and what kind of thing it is, and accepts it first.
+        New people accept first.
       </Text>
       {via.options.length > 1 || via.gone ? (
         <Segmented label="Via" options={via.options} value={hostId} onChange={via.setHostId} testID="share-via" />

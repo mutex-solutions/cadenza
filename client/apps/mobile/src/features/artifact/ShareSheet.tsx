@@ -27,6 +27,7 @@ import { ConnectDest } from "../sharing/ConnectDest";
 import { CopyActions } from "../sharing/CopyActions";
 import { CreateLink } from "../sharing/CreateLink";
 import { GiveSheet } from "../sharing/GiveSheet";
+import { OwnLink } from "../sharing/OwnLink";
 import { SaidContext, useSaid } from "../sharing/said";
 import { SaidLine } from "../sharing/SaidLine";
 import { SendToPerson } from "../sharing/SendToPerson";
@@ -111,7 +112,18 @@ export function ShareSheet(props: {
       </SaidContext.Provider>
     );
   }
-  // Until the answers arrive only the private link shows: it needs none of them.
+  if (!data && !error) {
+    return (
+      <SaidContext.Provider value={say}>
+        <Sheet visible title={props.title} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
+          <Note>Loading…</Note>
+          {/* It needs none of the answers. */}
+          <OwnLink id={id} here={here} query={props.linkQuery} />
+        </Sheet>
+      </SaidContext.Provider>
+    );
+  }
+  // Without the answers only the private link shows: it needs none of them.
   const rows = data ? shareRows(here, data.hosts, data.copies, lastUsed) : shareRows(here, [], []).slice(0, 1);
   const card = (r: ShareRow) => {
     switch (r.kind) {
@@ -166,7 +178,7 @@ export function ShareSheet(props: {
             {props.note}
           </Text>
         ) : null}
-        <SectionLabel inSheet>Publish</SectionLabel>
+        <SectionLabel inSheet>Links</SectionLabel>
         {rows.map(card)}
         {error ? (
           <Note tone="error" testID="share-load-error">

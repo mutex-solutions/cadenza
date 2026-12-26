@@ -344,9 +344,9 @@ export {
   renewPage,
   setPage,
   unanswered,
-  unpublishAsk,
+  unpublishWords,
 } from "./sharing/publicPages.ts";
-export { choicesLine, endsAfter, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export { choicesLine, endsAfter, holdsLine, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { FINISH_FIRST, finishFirst, shareAgain } from "./sharing/shareAgain.ts";
 export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";

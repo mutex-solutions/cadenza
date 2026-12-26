@@ -31,6 +31,7 @@ export function Lately({ people }: { people: PeopleList }) {
       {offered.map((p) => (
         <Chip
           key={p.id}
+          quiet
           label={p.name || `@${p.handle}`}
           accessibilityLabel={`Add @${p.handle}`}
           disabled={busy}

@@ -6,6 +6,7 @@ import { useReducer, useState } from "react";
 import {
   choicesLine,
   endLine,
+  holdsLine,
   limitLine,
   pagePlace,
   pagesCount,
@@ -135,9 +136,9 @@ export function PublishPane({
   const words = page
     ? {
         line: endLine(page.ends_at),
-        more: `on ${pagePlace(page, here, data.hosts).name} · Keep up to date is ${page.sync === "auto" ? "on" : "off"}`,
+        more: holdsLine({ place: places.length > 1 ? pagePlace(page, here, data.hosts).name : "", sync: page.sync === "auto" }),
       }
-    : choicesLine(wanted, place ?? { hostId: "", name: here.name, address: "" });
+    : choicesLine(wanted, places.length > 1 ? place : undefined);
   const change = (
     <div className="cell-g">
       <Cell line={words.line} more={words.more}>

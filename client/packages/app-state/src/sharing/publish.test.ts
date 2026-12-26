@@ -78,10 +78,12 @@ describe("Publisher", () => {
 describe("the choices of a new page", () => {
   it("says them in a line", () => {
     const place = { hostId: "h1", name: "Acme", address: "acme.test" };
-    expect(choicesLine(choices, place)).toEqual({ line: "Never ends", more: "on Acme · Keep up to date is off" });
+    expect(choicesLine(choices, place)).toEqual({ line: "Never ends", more: "on Acme · Keep up to date is\u00a0off" });
+    // With one place there is nothing to tell apart.
+    expect(choicesLine(choices, undefined).more).toBe("Keep up to date is\u00a0off");
     expect(choicesLine({ ...choices, days: 7, name: "Customer", sync: true }, place)).toEqual({
       line: "Ends in 7 days",
-      more: "“Customer” · on Acme · Keep up to date is on",
+      more: "“Customer” · on Acme · Keep up to date is\u00a0on",
     });
   });
 

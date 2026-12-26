@@ -4,6 +4,7 @@ import { StyleSheet } from "react-native";
 import {
   copyWaitLine,
   endLine,
+  holdsLine,
   endsAfter,
   FINISH_FIRST,
   finishFirst,
@@ -17,7 +18,7 @@ import {
   renewPage,
   setPage,
   shareAgain,
-  unpublishAsk,
+  unpublishWords,
 } from "@cadenza/app-state";
 import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
@@ -59,7 +60,7 @@ export function OnePage(
   const [form, setForm] = useState<PageFormValue>({ name: page.name ?? "", sync: page.sync === "auto" });
   const place = pagePlace(page, here, data.hosts);
   const title = pageTitle(page, place);
-  const named = page.name ? `“${page.name}”` : "this page";
+  const last = unpublishWords(place, here);
   const state = pageState(page);
   const stands = !place.disconnected && (state === "active" || state === "off" || state === "ended");
   const host = useHostCan(stands ? page.host_id : undefined);
@@ -100,20 +101,20 @@ export function OnePage(
   const steps = {
     change: { title: "Change" },
     address: {
-      title: `New address for ${named}?`,
+      title: "Make a new address?",
       message: newAddressAsk,
       action: "Make a new address",
       go: () => run(async () => onPut(await renewPage(client, page)), "New address made"),
     },
     unpublish: {
-      title: `Unpublish ${named}?`,
-      message: unpublishAsk(place, here),
-      action: "Unpublish",
+      title: last.title,
+      message: last.ask,
+      action: last.action,
       go: () =>
         run(async () => {
           await client.call("copy-remove", { params });
           onPut({ ...page, state: "removed" });
-        }, "Unpublished"),
+        }, last.done),
     },
   };
   const error = act.error ? (
@@ -146,11 +147,13 @@ export function OnePage(
     const it = steps[asking];
     return (
       <Sheet {...shell} title={it.title}>
+        {/* Whole, and scrolling with the rest: two pages can begin alike. */}
+        {page.name ? <Text style={[styles.name, { color: colors.text }]}>{page.name}</Text> : null}
         <Text style={[styles.line, { color: colors.text2 }]}>{it.message}</Text>
         {error}
         <Button
           title={it.action}
-          kind={asking === "unpublish" ? "danger" : "primary"}
+          kind={asking === "unpublish" && !last.onlyHere ? "danger" : "primary"}
           busy={act.busy}
           onPress={() => void it.go()}
           testID="page-yes"
@@ -186,7 +189,7 @@ export function OnePage(
         {stands ? (
           <Cell
             title={endLine(page.ends_at)}
-            sub={`Keep up to date is ${page.sync === "auto" ? "on" : "off"}`}
+            sub={holdsLine({ sync: page.sync === "auto" })}
             right={<LinkButton label="Change" disabled={act.busy} onPress={ask("change")} testID="page-change" />}
           />
         ) : null}
@@ -223,9 +226,9 @@ export function OnePage(
           <Cell title="New address" sub="The old one stops." chevron disabled={act.busy} onPress={ask("address")} testID="page-renew" />
         ) : null}
         <Cell
-          title="Unpublish"
-          sub="For good. Your artifact stays."
-          tone="danger"
+          title={last.action}
+          sub={last.line}
+          tone={last.onlyHere ? undefined : "danger"}
           chevron
           disabled={act.busy}
           onPress={ask("unpublish")}
@@ -239,4 +242,5 @@ export function OnePage(
 
 const styles = StyleSheet.create({
   line: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
+  name: { fontFamily: MONO, fontSize: 16, lineHeight: 24, fontWeight: "600" },
 });

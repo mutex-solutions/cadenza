@@ -262,7 +262,7 @@ describe("the public pages", () => {
     const { f } = await list({ "POST /api/v1/copies/customer/renew": () => ({ body: sent() }) });
     click(/^Customer/);
     fireEvent.click(await screen.findByRole("button", { name: /^New address/ }));
-    expect(screen.getByRole("dialog", { name: "New address for “Customer”?" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Make a new address?" }).textContent).toContain("Customer");
     expect(f.of("POST", "/api/v1/copies/customer/renew")).toHaveLength(0);
     click("Make a new address");
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/customer/renew")[0]?.body).toEqual({ link: "https://mutex.test/p/x" }));
@@ -277,7 +277,7 @@ describe("the public pages", () => {
     });
     click(/^Customer/);
     click(/^Unpublish/);
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Unpublish “Customer”?" })).getByRole("button", { name: "Unpublish" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Unpublish this page?" })).getByRole("button", { name: "Unpublish" }));
     expect(await screen.findByRole("dialog", { name: "Public pages" })).toBeTruthy();
     expect(f.of("DELETE", "/api/v1/copies/customer")).toHaveLength(1);
     await waitFor(() => expect(screen.queryByText("Customer")).toBeNull());

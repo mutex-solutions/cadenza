@@ -12,7 +12,7 @@ import {
   publicPages,
   renewPage,
   setPage,
-  unpublishAsk,
+  unpublishWords,
 } from "./publicPages.ts";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
@@ -64,9 +64,9 @@ describe("a public page's state", () => {
     expect(active.map((c) => c.id)).toEqual(["b", "a"]);
     expect(shut.map((c) => c.id)).toEqual(["off"]);
     expect([pagesCount({ active, shut }), pagesCount({ active, shut: [] }), pagesCount({ active: [], shut })]).toEqual([
-      "2 active · 1 not · Unpublish, another page",
-      "2 active · Unpublish, another page",
-      "None active · 1 not · Unpublish, another page",
+      "2 active · 1 not active",
+      "2 active",
+      "None active · 1 not active",
     ]);
   });
 });
@@ -76,10 +76,11 @@ describe("a public page's words", () => {
     const at = (left: number) => endLine(NOW + left, NOW);
     expect(endLine(0, NOW)).toBe("Never ends");
     expect(endLine(undefined, NOW)).toBe("Never ends");
-    expect([at(7 * DAY), at(5.2 * DAY), at(DAY), at(1.5 * HOUR), at(1), at(-1)]).toEqual([
+    expect([at(7 * DAY), at(5.2 * DAY), at(DAY), at(23 * HOUR), at(1.5 * HOUR), at(1), at(-1)]).toEqual([
       "Ends in 7 days",
       "Ends in 6 days",
-      "Ends in 24 hours",
+      "Ends in 1 day",
+      "Ends in 23 hours",
       "Ends in 2 hours",
       "Ends within an hour",
       "Ended 25 Dec 2026",
@@ -90,7 +91,7 @@ describe("a public page's words", () => {
     expect(pageTitle(page({ name: "Customer" }), { name: "Acme" })).toBe("Customer");
     expect(pageTitle(page(), { name: "Acme" })).toBe("Page on Acme");
     expect(pageLine(page({ behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe(
-      "version 3 · made 1 Jan 1970 · 1 version behind · ends in 6 days · by Codex",
+      "version 3 of 4 · made 1 Jan 1970 · ends in 6 days · by Codex",
     );
     expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3 · made 1 Jan 1970");
     // A name tells it from the others by itself.
@@ -98,17 +99,25 @@ describe("a public page's words", () => {
   });
 
   it("says that nobody opens a page that is off or ended", () => {
-    expect(pageStateLine(page(), NOW)).toBe("Anybody with the address reads it.");
+    expect(pageStateLine(page(), NOW)).toBe("Anybody with the address reads\u00a0it.");
     expect(pageStateLine(page({ off: true }), NOW)).toMatch(/^Nobody can open it\./);
     expect(pageStateLine(page({ ended: true }), NOW)).toMatch(/^Nobody can open it\. A later end/);
   });
 
-  it("says where to remove a page whose server is not connected any more, unless it is this one", () => {
+  it("promises no Unpublish for a page whose server is not connected any more, unless it is this one", () => {
     const here = { name: "Home", url: "https://home.test" };
     const gone = { name: "Acme", url: "https://acme.test/p/x", disconnected: true };
-    expect(unpublishAsk(gone, here)).toContain("so the page stays public");
-    expect(unpublishAsk({ ...gone, disconnected: false }, here)).toMatch(/^The address stops working for good\./);
-    expect(unpublishAsk({ ...gone, url: "https://home.test/p/x" }, here)).toMatch(/^The address stops/);
+    const only = unpublishWords(gone, here);
+    expect(only).toMatchObject({ onlyHere: true, action: "Remove from this list", line: "The page on Acme stays as it is." });
+    expect(only.ask).toContain("this doesn't change the page there. To take it down, open its address signed in to Acme");
+    for (const place of [
+      { ...gone, disconnected: false },
+      { ...gone, url: "https://home.test/p/x" },
+    ])
+      expect(unpublishWords(place, here)).toMatchObject({
+        action: "Unpublish",
+        ask: expect.stringMatching(/^The address stops working for good\./),
+      });
   });
 });
 

@@ -21,6 +21,7 @@ export function PublicPages({ here, data, onOpen, onNew }: GiveProps & { onOpen:
       <Cell
         key={c.id}
         title={title}
+        oneLine
         sub={pageLine(c)}
         accessibilityLabel={`${title}, ${pageStateLabels[state]}, ${pageLine(c)}`}
         actions={copies ? [{ label: `Copy: ${title}`, onPress: copy }] : undefined}

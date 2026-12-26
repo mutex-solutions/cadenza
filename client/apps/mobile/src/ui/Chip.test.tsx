@@ -27,6 +27,11 @@ describe("Chip", () => {
     expect(h).toBe(32);
     expect(h + CHIP_SLOP.top + CHIP_SLOP.bottom).toBeGreaterThanOrEqual(44);
   });
+  it("keeps a long name inside its row", async () => {
+    await render(<Chip label="Nguyễn Thị Hoàng Minh Khánh Phương" onPress={() => undefined} accessibilityLabel="Add" />);
+    expect(StyleSheet.flatten(screen.getByRole("button", { name: "Add" }).props.style)).toMatchObject({ maxWidth: "100%" });
+    expect(StyleSheet.flatten(screen.getByText(/^Nguyễn/).props.style)).toMatchObject({ flexShrink: 1 });
+  });
   it("grows with large text", async () => {
     await render(<Chip label="Filter" menu onPress={() => undefined} accessibilityLabel="Filter" />);
     expect(height(screen.getByRole("button", { name: "Filter" }), "height")).toBe(0);

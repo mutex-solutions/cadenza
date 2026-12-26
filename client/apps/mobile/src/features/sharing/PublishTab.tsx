@@ -7,6 +7,7 @@ import {
   choicesLine,
   copyWaitLine,
   endLine,
+  holdsLine,
   limitLine,
   OLD_HOST,
   pagePlace,
@@ -115,12 +116,13 @@ export function PublishTab(
         <Cell title="Public pages" sub={pagesCount(pages)} chevron onPress={onPages} testID="public-pages" />
       </CellGroup>
     ) : null;
+  const several = places.length > 1;
   const words = page
     ? {
         line: endLine(page.ends_at),
-        more: `on ${pagePlace(page, props.here, data.hosts).name} · Keep up to date is ${page.sync === "auto" ? "on" : "off"}`,
+        more: holdsLine({ place: several ? pagePlace(page, props.here, data.hosts).name : "", sync: page.sync === "auto" }),
       }
-    : place && choicesLine(choices, place);
+    : place && choicesLine(choices, several ? place : undefined);
   if (!words) {
     return (
       <>
@@ -140,8 +142,8 @@ export function PublishTab(
       {page ? (
         <CellGroup>
           <Cell
-            title={`${page.name ? `“${page.name}” · version` : "Version"} ${page.version} is public`}
-            sub={`${pageStateLine(page)}${page.behind > 0 ? ` You are at version ${page.version + page.behind}.` : ""}`}
+            title={`Version ${page.version} is public`}
+            sub={`${page.name ? `“${page.name}” · ` : ""}${pageStateLine(page)}${page.behind > 0 ? ` You are at version ${page.version + page.behind}.` : ""}`}
             right={
               page.behind > 0 || waits ? (
                 <Button
@@ -181,13 +183,11 @@ export function PublishTab(
         />
       </CellGroup>
       {can?.setPages === false ? <Note>{OLD_HOST}</Note> : null}
-      <View testID="page-buttons" {...opening} style={page ? styles.two : styles.under}>
+      <View testID="page-buttons" {...opening} style={styles.buttons}>
         {tells ? (
           <Button
             title={page ? sendLabel(people.count()) : "Publish and send"}
             kind="primary"
-            grow={!!page}
-            style={page && styles.half}
             busy={tell.busy}
             disabled={tell.empty || busy}
             onPress={() => void tell.send()}
@@ -197,8 +197,6 @@ export function PublishTab(
         <Button
           title={page ? "Copy link" : "Publish and copy link"}
           kind={tells ? "secondary" : "primary"}
-          grow={!!page}
-          style={page && styles.half}
           busy={act.busy && !tell.busy}
           disabled={tell.busy}
           onPress={() => void act.run(copy)}
@@ -217,9 +215,7 @@ export function PublishTab(
 
 const styles = StyleSheet.create({
   line: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
-  two: { flexDirection: "row", gap: 10 },
   small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
-  // Longer words, one under the other.
-  under: { gap: 10 },
-  half: { flexBasis: 0 },
+  // One under the other, with a page and without: a press that publishes leaves its button where it was.
+  buttons: { gap: 10 },
 });

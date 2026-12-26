@@ -39,7 +39,7 @@ export function ShareDest(props: {
   return (
     <View
       testID={props.testID}
-      style={[styles.dest, { backgroundColor: colors.sheet2, borderColor: props.last ? colors.accent : colors.line }]}
+      style={[styles.dest, { backgroundColor: colors.sheet, borderColor: props.last ? colors.accent : colors.line }]}
     >
       {props.onPress ? (
         <Pressable
@@ -63,7 +63,7 @@ export function ShareDest(props: {
 }
 
 const styles = StyleSheet.create({
-  dest: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
+  dest: { borderWidth: 1, borderRadius: 16, padding: 12, gap: 10 },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   ico: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   tx: { flex: 1, minWidth: 0, gap: 2 },

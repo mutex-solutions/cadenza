@@ -57,13 +57,13 @@ test("a page is published with an end, switched off and on, moved to a new addre
   expect(await visit(page, first)).toBe(200);
 
   await one.getByRole("button", { name: /^New address/ }).click();
-  await app.dialog("New address for “Customer”?").getByRole("button", { name: "Make a new address" }).click();
+  await app.dialog("Make a new address?").getByRole("button", { name: "Make a new address" }).click();
   await expect(one.getByRole("textbox", { name: "Address" })).not.toHaveValue(first);
   const second = await one.getByRole("textbox", { name: "Address" }).inputValue();
   expect([await visit(page, first), await visit(page, second)]).toEqual([404, 200]);
 
   await one.getByRole("button", { name: /^Unpublish/ }).click();
-  await app.dialog("Unpublish “Customer”?").getByRole("button", { name: "Unpublish" }).click();
+  await app.dialog("Unpublish this page?").getByRole("button", { name: "Unpublish" }).click();
   await expect(app.dialog("Public pages")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Customer/ })).toHaveCount(0);
   expect(await visit(page, second)).not.toBe(200);
