@@ -487,6 +487,24 @@ a.cell {
   top: auto;
   bottom: calc(100% + 0.25rem);
 }
+/* In a menu's place while its file can't be had. The menus that wait are at the right edge. */
+.menu-waits {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: min(17rem, calc(100vw - 6rem));
+  padding: 0.5rem 0.75rem;
+  background: var(--sheet);
+  border-radius: 0.75rem;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 0.75rem 2rem rgb(0 0 0 / 0.22);
+  color: var(--ink);
+  font: 400 0.875rem/1.25rem var(--ui);
+  text-align: left;
+}
 .menu .lbl {
   margin: 0;
   padding: 0.5rem 0.5rem 0.25rem;

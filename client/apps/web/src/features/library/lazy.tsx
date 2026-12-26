@@ -5,6 +5,7 @@ import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { useFirstScreen } from "../../app/firstScreen.ts";
 import { lazy } from "../../app/lazy.ts";
+import { byItself } from "../../app/staleChunks.ts";
 
 type Late = typeof import("./late.ts");
 let late: Late | undefined;
@@ -17,13 +18,16 @@ export async function loadLate(): Promise<Late> {
 
 /**
  * A part from there; `meanwhile` holds its place until it has loaded. One that shows only when it is needed loads then;
- * the others wait for the rows.
+ * the others wait for the rows. `opened`: the person opened it, and a message says when it can't come.
  */
 function part<P extends object>(
   pick: (m: Late) => ComponentType<P>,
-  { needed = false, meanwhile }: { needed?: boolean; meanwhile?: (p: P) => ReactNode } = {},
+  { needed = false, opened = false, meanwhile }: { needed?: boolean; opened?: boolean; meanwhile?: (p: P) => ReactNode } = {},
 ): ComponentType<P> {
-  const Loading = lazy(() => loadLate().then((m) => ({ default: pick(m) }))) as unknown as ComponentType<P>;
+  const Loading = lazy(
+    () => loadLate().then((m) => ({ default: pick(m) })),
+    opened ? undefined : byItself(),
+  ) as unknown as ComponentType<P>;
   return function LatePart(props: P) {
     // One or the other for as long as it is on screen: changing it would close an open menu.
     const [Part] = useState(() => (late ? pick(late) : Loading));
@@ -49,10 +53,10 @@ export const GroupByMenu = part((m) => m.GroupByMenu, {
     </button>
   ),
 });
-export const LibraryEmpty = part((m) => m.LibraryEmpty, { needed: true });
+export const LibraryEmpty = part((m) => m.LibraryEmpty, { needed: true, opened: true });
 /** What changes after the rows show; what is there before is no news. */
 export const NeedsYouNews = part((m) => m.NeedsYouNews);
 export const NewPill = part((m) => m.NewPill);
-export const RecentList = part((m) => m.RecentList, { needed: true });
+export const RecentList = part((m) => m.RecentList, { needed: true, opened: true });
 export const ResultWords = part((m) => m.ResultWords, { needed: true });
 export const RowMenu = part((m) => m.RowMenu);

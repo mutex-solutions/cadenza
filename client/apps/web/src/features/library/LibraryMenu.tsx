@@ -1,9 +1,8 @@
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
-import { LateMenu } from "../../app/LateMenu.tsx";
-import { lazy } from "../../app/lazy.ts";
+import { LateMenu, menuFile } from "../../app/LateMenu.tsx";
 
-const Items = lazy(() => import("./LibraryMenuItems.tsx").then((m) => ({ default: m.LibraryMenuItems })));
+const Items = menuFile(() => import("./LibraryMenuItems.tsx").then((m) => ({ default: m.LibraryMenuItems })));
 
 /** The library ⋯ menu: Pair a CLI, Settings, Admin, the sidebar, Theme and Keys. */
 export function LibraryMenu() {

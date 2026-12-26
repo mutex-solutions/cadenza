@@ -11,7 +11,7 @@ import { apiUrl } from "./config.ts";
 import { read, SIGNED_IN } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
-import { untilLoaded } from "./staleChunks.ts";
+import { quietly, untilLoaded } from "./staleChunks.ts";
 import { followSources } from "../features/sources/pictures.ts";
 import { Sources } from "../features/sources/sources.ts";
 import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
@@ -86,7 +86,7 @@ export function createServices(o: ServiceOptions = {}): Services {
   const library = new LibraryStore({ client, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
   const arrived = (from: Client, e: ChangeEvent, id?: string) => {
     if (e.kind !== "copy.shared") return;
-    void import("../features/sharing/arrived.ts").then(
+    void quietly(() => import("../features/sharing/arrived.ts")).then(
       (m) => m.arrived(from, e, { toaster, recent, sources, id, go: (url) => location.assign(url) }),
       () => undefined,
     );

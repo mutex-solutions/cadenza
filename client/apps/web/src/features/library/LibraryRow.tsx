@@ -19,11 +19,12 @@ import { Icon } from "@cadenza/ui-web";
 import { foundPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { lazy } from "../../app/lazy.ts";
+import { byItself } from "../../app/staleChunks.ts";
 import { RowMenu } from "./lazy.tsx";
 import { useRecent } from "./useRecent.ts";
 
 // Only Archived shows it, so it loads there.
-const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"));
+const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"), byItself());
 
 export interface LibraryRowProps {
   item: RowItem;

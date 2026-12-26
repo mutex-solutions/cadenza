@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { lazy, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import { MenuItem, MenuPopup, type MenuParts } from "@cadenza/ui-web";
-import { describe, expect, it } from "vitest";
-import { LateMenu } from "./LateMenu.tsx";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { firstScreenShows, forgetFirstScreen } from "./firstScreen.ts";
+import { LateMenu, menuFile } from "./LateMenu.tsx";
+import { ServerAway } from "./ServerAway.tsx";
 import { press } from "./test/helpers.tsx";
 
 function Items(menu: MenuParts) {
@@ -12,10 +14,10 @@ function Items(menu: MenuParts) {
 /** The menu beside a field; it has loaded when `arrive` was called. */
 function page() {
   let loaded!: (m: { default: ComponentType<MenuParts> }) => void;
-  const Menu = lazy(() => new Promise<{ default: ComponentType<MenuParts> }>((r) => (loaded = r)));
+  const file = menuFile(() => new Promise<{ default: ComponentType<MenuParts> }>((r) => (loaded = r)));
   render(
     <>
-      <LateMenu label="More" menu={Menu} wrapClass="menu-wrap">
+      <LateMenu label="More" menu={file} wrapClass="menu-wrap">
         ⋯
       </LateMenu>
       <input aria-label="Search" />
@@ -66,5 +68,54 @@ describe("a menu pressed before it has loaded", () => {
     expect(expanded(button)).toBe("false");
     await arrive();
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+const PAGE = '<script type="module" src="/assets/index-one.js"></script><script src="/config.js"></script>';
+
+describe("a menu while the server is away", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    forgetFirstScreen();
+  });
+
+  it("is asked for as the rows are drawn, says nothing until it is pressed, then says so there and opens", async () => {
+    vi.useFakeTimers();
+    forgetFirstScreen();
+    const built = new DOMParser().parseFromString(PAGE, "text/html");
+    vi.spyOn(document, "querySelector").mockImplementation((q: string) => built.querySelector(q));
+    let away = true;
+    vi.stubGlobal("fetch", async () => {
+      if (away) throw new TypeError("Failed to fetch");
+      return new Response(PAGE);
+    });
+    const load = vi.fn(async () => {
+      if (away) throw new TypeError("Importing a module script failed.");
+      return { default: Items };
+    });
+    render(
+      <>
+        <LateMenu label="More" menu={menuFile(load)} wrapClass="menu-wrap">
+          ⋯
+        </LateMenu>
+        <ServerAway />
+      </>,
+    );
+    expect(load).not.toHaveBeenCalled();
+    act(() => firstScreenShows());
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(screen.queryByText(/Can't reach the server/)).toBeNull();
+
+    const button = screen.getByRole("button", { name: "More" });
+    press(button);
+    expect(button.parentElement!.textContent).toContain("Can't reach the server. Cadenza keeps trying.");
+    expect(screen.getAllByText(/Can't reach the server/)).toHaveLength(1);
+    away = false;
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByRole("menuitem", { name: "First" })).toBeTruthy();
+    expect(screen.queryByText(/Can't reach the server/)).toBeNull();
   });
 });
