@@ -27,7 +27,7 @@ func newHourly(clock kernel.Clock, limit int) *hourly {
 
 // take counts one try and refuses the one past the limit. Taking first and
 // giving a good one back keeps a burst from passing all at once.
-func (h *hourly) take(owner kernel.OwnerID) error {
+func (h *hourly) take(owner kernel.OwnerID) *kernel.Error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.clock.Now()

@@ -17,9 +17,12 @@ export interface SendResult {
 /** A server that says nothing of what is left (an older one, or another one the copies go through) allows this at most. */
 const USUAL: SendsLeft = { copies: 60, invites: 20 };
 
+/** Too many went to @names nobody has: no @name gets through for now, but an email still does. */
+const endsNames = (e: unknown): boolean => e instanceof ApiError && e.reason === "nobody_too_often";
+
 /** Nobody after this one would get through either: no connection, signed out, asked too often, or the other server is away. */
 function endsAll(e: unknown): boolean {
-  return e instanceof ApiError && (e.offline || e.unauthorized || e.rateLimited || e.kind === "unavailable");
+  return e instanceof ApiError && !endsNames(e) && (e.offline || e.unauthorized || e.rateLimited || e.kind === "unavailable");
 }
 
 /** No answer from the server, or none from the one the copy goes through: it may have gone out. */
@@ -74,6 +77,8 @@ interface What {
 class Sending {
   readonly sent: string[] = [];
   readonly unsure: string[] = [];
+  /** Why no @name gets through any more. */
+  private noNames: unknown;
 
   constructor(
     private readonly client: Pick<Client, "call">,
@@ -85,6 +90,10 @@ class Sending {
   /** False when nobody after this one would get through either. */
   async to(box: PersonBox, as: { as?: string }): Promise<boolean> {
     if (this.movedOn(box)) return true;
+    if (this.noNames && !validEmail(box.name)) {
+      this.people.failed(box.id, errorLine(this.noNames));
+      return true;
+    }
     if (this.batch.lost.has(box.id)) {
       const known = await askServer(this.client, "send-once", true);
       if (known === undefined) {
@@ -106,6 +115,7 @@ class Sending {
         this.people.untried(box.id);
         return false;
       }
+      if (endsNames(e)) this.noNames = e;
       await this.refused(box, e);
       return !endsAll(e);
     }

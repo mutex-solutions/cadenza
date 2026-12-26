@@ -30,6 +30,10 @@ var Kinds = []Kind{KindInvalid, KindNotFound, KindConflict, KindUnauthorized, Ki
 // to: the same send can't work later either.
 const ReasonNobody = "nobody"
 
+// ReasonNobodyTooOften is a rate_limited of sends to handles alone, after too
+// many that nobody has: a send to an email still goes.
+const ReasonNobodyTooOften = "nobody_too_often"
+
 // ReasonNotUploaded is an invalid because a file's bytes aren't there, or no
 // longer show who uploaded them: uploading it again and retrying helps.
 const ReasonNotUploaded = "not_uploaded"

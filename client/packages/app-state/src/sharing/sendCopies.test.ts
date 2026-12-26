@@ -101,6 +101,15 @@ it.each([
   expect(s.to()).toEqual(["@mai"]);
 });
 
+it("goes on with the emails when no more can go to @names for now", async () => {
+  const tooOften = new ApiError("rate_limited", "too many tries", 429, undefined, undefined, { reason: "nobody_too_often" });
+  const s = setup("@mai, mai@example.com, @bao, bao@example.com", (to) => to.startsWith("@") && tooOften);
+  expect(await s.send()).toEqual({ sent: ["mai@example.com", "bao@example.com"], failed: ["@mai", "@bao"] });
+  // The other @name isn't asked for: each try would only be refused.
+  expect(s.to()).toEqual(["@mai", "mai@example.com", "bao@example.com"]);
+  expect(s.list.getState().boxes.map((b) => b.failed)).toEqual(["Too many tries.", "Too many tries."]);
+});
+
 describe("one version for everybody", () => {
   const versions = (calls: Send[]) => calls.map((c) => [c.body.to, c.body.version]);
 
