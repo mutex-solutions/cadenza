@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -191,7 +192,8 @@ func (r *run) closeLinks(ctx context.Context) {
 		rep := r.do(ctx, "", "POST", "/reports", obj{"url": l.url, "reason": "other", "name": "Ann", "email": "ann@rehearsal.test", "details": "Lộ thông tin"})
 		r.do(ctx, r.people[0].token, "POST", "/reports/"+rep.str("id")+"/decide", obj{"action": "disable", "note": "lộ"})
 	}
-	r.report.check(len(r.closed) == 2 && r.showing(ctx, r.closed) == 0, "of two public links from before, one removed and one taken down now, none is open")
+	r.report.check(len(r.closed) == 2 && r.answering(ctx, r.closed[:1], http.StatusNotFound) == 1 &&
+		r.answering(ctx, r.closed[1:], http.StatusUnavailableForLegalReasons) == 1, "of two public links from before, one removed and one taken down now, both say so")
 }
 
 // decideShares answers what waited for a yes: copies from people and an agent's wish to publish.

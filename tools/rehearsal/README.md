@@ -41,8 +41,8 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
    compares the end with an undisturbed upgrade; then has people search, write and delete while it reads.
 8. Kills the server inside each migration and starts it again.
 9. Goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
-   `close`. It says what is missing then, and checks that a link removed and a page taken down after the backup are closed
-   again while the others open.
+   `close`, all before the server starts. A copy that is started without the closing shows what is missing then and which
+   links would be open. It checks that a link removed and a page taken down after the backup answer 404 while the others open.
 
 Which migrations there are is read from the database, so a new one needs no change here, and a change that only adds a
 migration, a table or a field runs with the same command.
