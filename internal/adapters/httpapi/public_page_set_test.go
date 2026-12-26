@@ -2,8 +2,10 @@ package httpapi_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -110,5 +112,39 @@ func TestOnlyAPersonSetsAPage(t *testing.T) {
 	}
 	if code, _ := w.page(t, pub.Link, ""); code != http.StatusOK {
 		t.Errorf("the page answers %d", code)
+	}
+}
+
+// A CLI and an app from before pages had an end make them as they always did:
+// open, without an end. What a newer app sets on such a page holds.
+func TestAPageAnOlderCLIOrAppMakesNeverEnds(t *testing.T) {
+	w := newWorld(t)
+	for who, publish := range map[string]func() (int, jsonObj){
+		"the CLI": func() (int, jsonObj) { return w.share(t, w.agent, w.thread, nil) },
+		"the app": func() (int, jsonObj) {
+			return w.home.raw(t, "POST", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, jsonObj{"host_id": w.hostID, "sync": false})
+		},
+	} {
+		code, out := publish()
+		wantStatus(t, who, code, out, http.StatusOK, http.StatusCreated)
+		link, _ := out["link"].(string)
+		var list spec.SentCopyList
+		w.home.mustCall(t, "GET", "/api/v1/artifacts/"+w.thread+"/copies", w.owner, nil, &list)
+		i := slices.IndexFunc(list.Copies, func(c spec.SentCopy) bool { return c.Link == link })
+		if link == "" || i < 0 {
+			t.Fatalf("%s: %q is not in the list %+v", who, link, list.Copies)
+		}
+		if c := list.Copies[i]; c.State != spec.CopyPublic || c.EndsAt != 0 || c.Off || c.Ended || c.Name != "" {
+			t.Errorf("%s made %+v", who, c)
+		}
+		ends := time.Now().Add(time.Hour).UnixMilli()
+		var set spec.SentCopy
+		w.home.mustCall(t, "POST", "/api/v1/copies/"+list.Copies[i].ID, w.owner, spec.CopySetInput{On: new(false), EndsAt: &ends}, &set)
+		if !set.Off || set.EndsAt != ends || set.Link != link {
+			t.Errorf("%s, then set: %+v", who, set)
+		}
+		if code, _ := w.page(t, link, ""); code != http.StatusForbidden {
+			t.Errorf("%s, switched off, answers %d", who, code)
+		}
 	}
 }

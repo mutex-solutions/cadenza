@@ -62,7 +62,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_IMPORT_MAX_MB` | `0`: 4096 | Both | The largest export an account may import, in megabytes. An import is also held to the account's free storage plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: allow room for two exports of this size, since two imports may run at once. With S3 storage over HTTP, also allow room for two unpacked attachments per server, shared by imports and opening `.cadenza` files. |
 | `CADENZA_SIGNUP` | `invite` | Public | `invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms then when the server has them. The answer to asking for a code is the same whether or not the address has an account. Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. Requires `CADENZA_SMTP_URL`. Local mode ignores it. |
 | `CADENZA_INVITES_PER_DAY` | `0`: 20 | Public | How many account invites each admin may send a day. |
-| `CADENZA_INVITE_DOMAINS` | empty: any domain | Both | Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). Account invites are not limited by it. |
+| `CADENZA_INVITE_DOMAINS` | empty: any domain | Both | Comma-separated email domains that share invites may go to (**Share → Send a copy**, `cadenza share --to-person`). Account invites are not limited by it. |
 
 ## Sign-in and sharing
 

@@ -132,9 +132,11 @@ What protects people on it:
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.
 - **Public pages** (`/p/`) are frozen read-only copies with a strict content policy, `noindex` by default,
-  and **Report this page**. See [Sharing](https://mutex.solutions/docs/cadenza/concepts/sharing/).
+  and **Report this page**. Their owner can end them, switch them off or give them a new address; anybody with the address
+  can read them until then. See [Sharing](https://mutex.solutions/docs/cadenza/use/share-an-artifact/).
 - **Email verification**: an email address identifies an account only after the person opens its verification
-  link; shares, invites and email-link sign-in never route to a pending address.
+  link; shares, invites and email-link sign-in never route to a pending address. An invite to a copy or a page opens only
+  for the account with the address it went to (invites from before v0.3.9: for whoever has the link).
 
 What the operator of a Public server should know:
 

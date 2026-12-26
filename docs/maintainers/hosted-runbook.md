@@ -164,7 +164,8 @@ the mail server took counts as sent, however the connection ended after it.
 
 1. Look in the log. `/healthz` also says when the settings stop every email.
    - Sign-in codes: `sending a sign-in email failed`, with a reason and the mail server's code.
-   - Invites sent when sharing something: `sending an invite email failed`.
+   - Copies sent, invites to them, and people told about a page: `sending an email about something shared failed`. The
+     sender doesn't see it.
    - Reports: `emailing the admins about a report failed`. Counter-notices and takedowns have their own lines, which
      start with `emailing the reporter` and `emailing the account`.
    - Account invites: `sending an invite email failed`. The person who invited also sees it in the app.

@@ -32,7 +32,7 @@ Pass file paths, never contents.
 - `cadenza withdraw p_123`
   Take back your open questions (q_…, or all of post p_…).
 - `cadenza wait q_123 --timeout 30m`
-  Wait for a question's answer, a post's answers (p_…) or a share request (pr_…). Flags: --timeout.
+  Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…). Flags: --timeout.
 - `cadenza inbox`
   New replies and updates. Flags: --no-ack.
 - `cadenza reply r_123 "fixed in round 2"`
@@ -50,9 +50,9 @@ Pass file paths, never contents.
 - `cadenza open t_123 --reason "need the checkout copy rules"`
   Latest version in Markdown; --html adds HTML. Files: .cadenza/artifacts/<id>/. Asks if needed. Flags: --reason --timeout --before --wait --html --edit.
 - `cadenza hosts`
-  Where public copies can go (Sharing); whether agents may publish there.
+  Where public pages can go; whether agents may publish there.
 - `cadenza share t_123 --to <host>`
-  Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2: your human must OK it; `cadenza wait <request_id>`. Flags: --to --to-person --host --reason --sync.
+  Publish a public page, or send a copy: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2: your human must OK it; `cadenza wait <request_id>`. Flags: --to --to-person --host --reason --sync.
 - `cadenza templates [name]`
   List templates or show one with its example.
 - `cadenza add-template ./my-template.json`

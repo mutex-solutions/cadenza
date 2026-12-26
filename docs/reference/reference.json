@@ -158,7 +158,7 @@
     {
       "name": "wait",
       "usage": "wait \u003cquestion-id|post-id|request-id\u003e [--timeout 10m]",
-      "summary": "Wait for a question's answer, a post's answers (p_…) or a share request (pr_…).",
+      "summary": "Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…).",
       "agent": true,
       "flags": [
         {
@@ -314,7 +314,7 @@
     {
       "name": "hosts",
       "usage": "hosts",
-      "summary": "Where public copies can go (Sharing); whether agents may publish there.",
+      "summary": "Where public pages can go; whether agents may publish there.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -322,7 +322,7 @@
     {
       "name": "share",
       "usage": "share \u003cid\u003e --to \u003chost\u003e [--sync] | --to-person \u003cemail|@handle\u003e [--host \u003csource\u003e] [--reason \"…\"]",
-      "summary": "Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason \"For review\"`. Exit 2: your human must OK it; `cadenza wait \u003crequest_id\u003e`.",
+      "summary": "Publish a public page, or send a copy: `cadenza share t_123 --to-person @bao --reason \"For review\"`. Exit 2: your human must OK it; `cadenza wait \u003crequest_id\u003e`.",
       "agent": true,
       "flags": [
         {
@@ -913,7 +913,7 @@
     },
     {
       "name": "share",
-      "description": "Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.",
+      "description": "Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.",
       "remote_only": false,
       "arguments": [
         {
@@ -926,7 +926,7 @@
           "name": "host",
           "type": "string",
           "required": false,
-          "description": "send to the person through this share host"
+          "description": "send the copy through this share host"
         },
         {
           "name": "reason",
@@ -938,19 +938,19 @@
           "name": "sync",
           "type": "boolean",
           "required": false,
-          "description": "keep the copy up to date with new versions"
+          "description": "keep the page or the copy up to date with new versions"
         },
         {
           "name": "to",
           "type": "string",
           "required": false,
-          "description": "publish to this share host (its name from hosts)"
+          "description": "publish a public page on this share host (its name from hosts)"
         },
         {
           "name": "to_person",
           "type": "string",
           "required": false,
-          "description": "send to this person: email or @handle; always waits for your human's OK"
+          "description": "send a copy to this person: email or @handle; always waits for your human's OK"
         }
       ]
     },
@@ -2679,7 +2679,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK.",
+      "summary": "Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK.",
       "input": "AgentShareInput",
       "output": "AgentShareOutput"
     },
@@ -2774,7 +2774,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Publish public links on this server itself (Public mode): adds it as a share host once and returns it.",
+      "summary": "Publish pages on this server itself (Public mode): adds it as a share host once and returns it.",
       "output": "ShareHost"
     },
     {
@@ -2835,7 +2835,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Whether agents may make public links to what they can open, where, and whether you still have to be told.",
+      "summary": "Whether agents may publish what they can open, where, and whether you still have to be told.",
       "output": "AgentPublishing"
     },
     {
@@ -2854,7 +2854,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "The public links agents made that are still there, newest first.",
+      "summary": "The public pages agents made that are still there, newest first.",
       "output": "SentCopyList"
     },
     {
@@ -2864,7 +2864,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "The copies of one artifact you sent: public links and people.",
+      "summary": "What is out of one artifact: its public pages, and the copies you sent to people.",
       "output": "SentCopyList"
     },
     {
@@ -2874,7 +2874,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. Called again it makes another page there, with its own name and end.",
+      "summary": "Publish the chosen version (default latest) as a public page on a share host; Keep up to date needs the latest version. Called again it makes another page there, with its own name and end.",
       "input": "PublishInput",
       "output": "SentCopy"
     },
@@ -2885,7 +2885,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite.",
+      "summary": "Send a copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite.",
       "input": "SendInput",
       "output": "SentCopy"
     },
@@ -2950,7 +2950,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Remove a public copy from its host, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed."
+      "summary": "Unpublish a public page, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed."
     },
     {
       "name": "host-keys",
@@ -3506,7 +3506,7 @@
         "shown_default": "empty: any domain",
         "mode": "Both",
         "group": "Accounts and email",
-        "description": "Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). Account invites are not limited by it."
+        "description": "Comma-separated email domains that share invites may go to (**Share → Send a copy**, `cadenza share --to-person`). Account invites are not limited by it."
       },
       {
         "name": "CADENZA_SSO_ALLOW_HTTP",
