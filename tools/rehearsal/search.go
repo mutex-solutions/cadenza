@@ -110,18 +110,19 @@ func (p progress) read(ctx context.Context) (done, left int, err error) {
 }
 
 // until waits until enough are read; enough gets both numbers.
-func (p progress) until(ctx context.Context, srv *server, enough func(done, left int) bool) (done, left int, err error) {
+func (p progress) until(ctx context.Context, srv *server, enough func(done, left int) bool) error {
 	ctx, cancel := context.WithTimeout(ctx, readLimit)
 	defer cancel()
 	for {
-		if done, left, err = p.read(ctx); err != nil || enough(done, left) {
-			return done, left, err
+		done, left, err := p.read(ctx)
+		if err != nil || enough(done, left) {
+			return err
 		}
 		select {
 		case <-srv.done:
-			return done, left, fmt.Errorf("the server ended by itself (%w): %s", srv.err, srv.tail())
+			return fmt.Errorf("the server ended by itself (%w): %s", srv.err, srv.tail())
 		case <-ctx.Done():
-			return done, left, fmt.Errorf("only %d artifacts were read in time, %d are left: %s", done, left, srv.tail())
+			return fmt.Errorf("only %d artifacts were read in time, %d are left: %s", done, left, srv.tail())
 		case <-time.After(poll):
 		}
 	}
@@ -139,8 +140,7 @@ func (r *run) allRead(ctx context.Context, s site, srv *server) error {
 	if err != nil || !slices.Contains(names, searchRead) {
 		return err
 	}
-	_, _, err = p.until(ctx, srv, func(_, left int) bool { return left == 0 })
-	return err
+	return p.until(ctx, srv, func(_, left int) bool { return left == 0 })
 }
 
 // unread are artifacts whose text is not read yet, the last in line first.

@@ -174,7 +174,7 @@ func (r *run) killAt(ctx context.Context, s site, p progress, want int) (int, er
 		return 0, err
 	}
 	defer srv.kill()
-	if _, _, err := p.until(ctx, srv, func(done, left int) bool { return done >= want || left == 0 }); err != nil {
+	if err := p.until(ctx, srv, func(done, left int) bool { return done >= want || left == 0 }); err != nil {
 		return 0, err
 	}
 	srv.kill()
