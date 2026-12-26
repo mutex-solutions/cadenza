@@ -389,7 +389,7 @@ const SIZES = [
 
 /**
  * The page's styles: the app's colours on the viewer's --cz-* variables, the
- * reading type (sans 17/27, at the reader's Text size and in their font) and
+ * reading type (sans 17/27, at the reader's Text size and in their font; --cz-u sizes the viewer's own) and
  * block labels ("[A] Summary").
  * @internal Exported for its tests.
  */

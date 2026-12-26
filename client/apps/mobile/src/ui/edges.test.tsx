@@ -3,6 +3,7 @@ import { expect, it } from "@jest/globals";
 import { render, screen } from "@testing-library/react-native";
 import { colorsFor } from "../lib/palette";
 import { Checkbox } from "./Checkbox";
+import { AppearanceContext } from "../theme";
 import { SwitchTrack } from "./SwitchTrack";
 
 const { colors } = colorsFor("light", null);
@@ -13,10 +14,19 @@ it("a box to tick has an edge you can see", async () => {
   expect(drawn()).toContain(`"borderColor":"${colors.muted}"`);
 });
 
-it("a switch can be seen on and off, and its knob on both", async () => {
-  await render(<SwitchTrack value={false} />);
-  expect(drawn()).toContain(`"backgroundColor":"${colors.muted}"`);
-  expect(drawn()).toContain(`"backgroundColor":"${colors.accentText}"`);
-  await screen.rerender(<SwitchTrack value />);
-  expect(drawn()).toContain(`"backgroundColor":"${colors.accent}"`);
+it.each(["light", "dark"] as const)("a switch can be seen on and off in %s mode, and its knob on both", async (mode) => {
+  const c = colorsFor(mode, null).colors;
+  for (const [value, track] of [
+    [false, c.muted],
+    [true, c.accent],
+  ] as const) {
+    const { unmount } = await render(
+      <AppearanceContext.Provider value={mode}>
+        <SwitchTrack value={value} />
+      </AppearanceContext.Provider>,
+    );
+    const fills = [...drawn().matchAll(/"backgroundColor":"([^"]*)"/g)].map((m) => m[1]);
+    expect(fills).toEqual([track, c.accentText]);
+    await unmount();
+  }
 });

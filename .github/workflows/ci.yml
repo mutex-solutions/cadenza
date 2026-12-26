@@ -636,6 +636,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the test page and the phone page
         run: pnpm build
+      - name: The phone app has this page
+        run: node ../../apps/mobile/scripts/editor-page.mjs --check
       - name: Playwright's version
         id: pw
         run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"

@@ -2,6 +2,7 @@ import { expect, it, jest } from "@jest/globals";
 import { AccessibilityInfo, StyleSheet } from "react-native";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { PeopleList } from "@cadenza/app-state";
+import { colorsFor } from "../../lib/palette";
 import { renderInApp } from "../../test/artifact";
 import { PeopleField } from "./PeopleField";
 
@@ -83,4 +84,9 @@ it("lets only the box with a reason grow, so the field is as high as its rows", 
   await s.type("mai, b!o,");
   const grows = (name: string) => StyleSheet.flatten(screen.getByLabelText(name).props.style).flexGrow;
   expect([grows("mai"), grows("b!o, No ! please")]).toEqual([undefined, 1]);
+});
+
+it("has an edge you can see", async () => {
+  await show();
+  expect(screen.getByTestId("people")).toHaveStyle({ borderColor: colorsFor("light", null).colors.muted });
 });

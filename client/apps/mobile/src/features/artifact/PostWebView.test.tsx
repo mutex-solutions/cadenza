@@ -108,11 +108,14 @@ describe("PostWebView", () => {
     const large = await render(<PostWebView {...setup()} />);
     await frames();
     expect(webPage()).toContain("font:34px/54px");
+    expect(webPage()).toContain("--cz-u:2px;");
+    expect(webPage()).toContain("h3{font:600 30px/48px");
     await large.unmount();
     const os = jest.replaceProperty(Platform, "OS", "android");
     await render(<PostWebView {...setup()} />);
     await frames();
     expect(webPage()).toContain("font:17px/27px");
+    expect(webPage()).toContain("--cz-u:1px;");
     os.restore();
     size.mockRestore();
   });
