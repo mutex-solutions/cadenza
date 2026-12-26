@@ -8,8 +8,18 @@ const mockNative: { answers: MockAnswer[]; body: Promise<string> } = { answers: 
 /** The phone's side of an answer: it reads the body by itself and sends events only to a stream somebody reads. */
 class MockAnswer {
   listeners = new Map<string, Set<Listener>>();
+  cancels = 0;
+  /** Ends a read that waits, and any later one, when the request is cancelled. */
+  cancel: () => void = () => undefined;
+  cancelled = new Promise<never>((_, reject) => {
+    this.cancel = () => {
+      this.cancels++;
+      reject(new Error("request cancelled"));
+    };
+  });
   constructor() {
     mockNative.answers.push(this);
+    this.cancelled.catch(() => undefined); // nobody may be reading
   }
   get _rawHeaders() {
     return [["content-type", "application/json"]];
@@ -29,11 +39,14 @@ class MockAnswer {
   emit(event: string, ...args: unknown[]) {
     for (const l of [...(this.listeners.get(event) ?? [])]) l(...args);
   }
+  wholeBody() {
+    return Promise.race([mockNative.body, this.cancelled]);
+  }
   text() {
-    return mockNative.body;
+    return this.wholeBody();
   }
   async arrayBuffer() {
-    return new TextEncoder().encode(await mockNative.body).buffer;
+    return new TextEncoder().encode(await this.wholeBody()).buffer;
   }
 }
 
@@ -43,8 +56,11 @@ jest.mock("expo/build/winter/fetch/ExpoFetchModule", () => ({
       return MockAnswer;
     },
     NativeRequest: class {
+      cancel: () => void;
+      constructor(answer: MockAnswer) {
+        this.cancel = () => answer.cancel();
+      }
       start = async () => undefined;
-      cancel = () => undefined;
     },
   },
 }));
@@ -102,13 +118,15 @@ describe.each(Object.entries(STREAMS))("an answer from a server, with %s", (_nam
   });
 
   it("can be stopped before and while it is read, and late events of the phone do no harm", async () => {
+    mockNative.body = new Promise(() => undefined); // the server never finishes
     for (const readFirst of [true, false]) {
       const stop = new AbortController();
       const res = await fetch("https://a.test", { signal: stop.signal });
       const reading = readFirst ? res.text() : undefined;
       stop.abort();
-      await (reading ?? res.text());
       const native = mockNative.answers.at(-1);
+      expect(native?.cancels).toBe(1);
+      await expect(reading ?? res.text()).rejects.toThrow("request cancelled");
       native?.emit("didReceiveResponseData", new Uint8Array(1));
       native?.emit("didFailWithError", "late");
       native?.emit("didComplete");

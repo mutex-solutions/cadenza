@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { LEFT_OUT, leaveOut, STREAMS, STREAM_USE, withoutStreams } from "./leaveOut.js";
+import { isFile, LEFT_OUT, leaveOut, STREAMS, STREAM_USE, withoutComments, withoutStreams } from "./leaveOut.js";
 
 const app = path.join(import.meta.dirname, "..");
 const load = createRequire(path.join(app, "package.json"));
@@ -67,6 +67,11 @@ const codeIn = (dir) =>
     if (e.isDirectory()) return /^(node_modules|__tests__|__mocks__|test|scripts|cli|plugin|android|ios)$/.test(e.name) ? [] : codeIn(full);
     return /\.[cm]?[jt]sx?$/.test(e.name) && !/\.(test|d)\.[cm]?[jt]sx?$/.test(e.name) ? [full] : [];
   });
+/** Whether the app may get this file: Expo's libraries carry their source in src beside the build the app gets. */
+const carried = (file) => !/[\\/]node_modules[\\/]expo[^\\/]*[\\/]src[\\/]/.test(file) && !isFile(file, STREAMS.file);
+/** Each use of streams in a file's code, and what it does with a reader or a stream's controller. */
+const STEP = new RegExp(`${STREAM_USE.source}|\\.(?:read|cancel|releaseLock|enqueue|close)\\(|\\.(?:closed|locked|desiredSize)\\b`, "g");
+const steps = (file, code) => [...withoutComments(file, code).matchAll(STEP)].map(([use]) => use);
 const refused = (file) => {
   try {
     withoutStreams(file, readFileSync(file));
@@ -95,10 +100,7 @@ describe("Expo's web streams, left out of the phone app", () => {
       expect(at, name).toBeDefined();
       return realpathSync(at);
     });
-    // Expo's libraries carry their source in src beside the build the app gets.
-    const files = [path.join(app, "src"), path.join(app, "modules"), ...libraries]
-      .flatMap(codeIn)
-      .filter((f) => !/\/node_modules\/expo[^/]*\/src\//.test(f) && !f.endsWith(`/node_modules/${STREAMS.file}`));
+    const files = [path.join(app, "src"), path.join(app, "modules"), ...libraries].flatMap(codeIn).filter(carried);
     expect(files.length).toBeGreaterThan(1500);
     expect(files.filter(refused)).toEqual([]);
   });
@@ -106,18 +108,30 @@ describe("Expo's web streams, left out of the phone app", () => {
   // A new line here is a new use: see that the small file can do it before you add it.
   it("are used by Expo only in the ways that were looked at", () => {
     const uses = STREAMS.usedBy.map((file) => {
-      const code = readFileSync(installed(file), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "");
-      return [file.split("/").at(-1), [...code.matchAll(STREAM_USE)].map(([use]) => use)];
+      return [file.split("/").at(-1), steps(file, readFileSync(installed(file), "utf8"))];
     });
     expect(Object.fromEntries(uses)).toMatchInlineSnapshot(`
       {
         "FetchResponse.js": [
           ".getReader(",
           "ReadableStream",
+          ".read(",
+          ".close(",
+          ".releaseLock(",
+          ".enqueue(",
+          ".releaseLock(",
+          ".cancel(",
           ".getReader(",
+          ".read(",
+          ".releaseLock(",
+          ".desiredSize",
+          ".close(",
+          ".desiredSize",
+          ".enqueue(",
           "ReadableStream",
           ".tee(",
           ".getReader(",
+          ".locked",
         ],
         "File.js": [
           "ReadableStream",
@@ -126,13 +140,18 @@ describe("Expo's web streams, left out of the phone app", () => {
         ],
         "RequestUtils.js": [
           ".getReader(",
+          ".read(",
           "ReadableStream",
         ],
         "TextDecoderStream.js": [
           "TextDecoderStream",
           "TransformStream",
+          ".enqueue(",
+          ".enqueue(",
           "TextEncoderStream",
           "TransformStream",
+          ".enqueue(",
+          ".enqueue(",
         ],
         "runtime.native.js": [
           "TextDecoderStream",
@@ -146,12 +165,35 @@ describe("Expo's web streams, left out of the phone app", () => {
     `);
   });
 
+  it("show a new step with a reader too, not only a new reader", () => {
+    const [lock, unlock] = ["this.body?.getReader();", "this.body?.getReader().releaseLock();"];
+    expect(steps("a.js", lock)).toEqual([".getReader("]);
+    expect(steps("a.js", unlock)).toEqual([".getReader(", ".releaseLock("]);
+  });
+
+  it.each(["/", "\\"])("are found by the same rules in paths written with %s", (slash) => {
+    const at = (file) => ["C:", "app", "node_modules", ...file.split("/")].join(slash);
+    expect(withoutStreams(at(STREAMS.file), Buffer.from("")).toString()).toContain("leaves out Expo's web streams");
+    const code = Buffer.from("new ReadableStream()");
+    expect(withoutStreams(at("expo/build/winter/fetch/FetchResponse.js"), code)).toBe(code);
+    expect(() => withoutStreams(at("other/index.js"), code)).toThrow(/leaves out Expo's web streams/);
+    expect(["expo/src/winter/fetch/FetchResponse.ts", STREAMS.file, "expo/build/index.js"].map((f) => carried(at(f)))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
   it.each([
     "for await (const part of res.body) add(part);",
     "const again = answer.clone();",
     "const reader = (await got).body.getReader();",
     "new CompressionStream('gzip')",
     "send(file.stream())",
+    "const all = `${res.body}`; // https://a.test",
+    'const Streams = globalThis["ReadableStream"];',
+    // A copy of anything counts: the build can't tell what is copied.
+    "const later = date.clone();",
   ])("stop the build when a file asks for them: %s", (line) => {
     expect(() => withoutStreams(path.join(app, "src/new.ts"), Buffer.from(line))).toThrow(/new\.ts has ".+", but this app leaves out/);
   });
@@ -164,9 +206,51 @@ describe("Expo's web streams, left out of the phone app", () => {
     expect(worker.getCacheKey(transformer, { projectRoot: app })).not.toBe(own.getCacheKey(transformer, { projectRoot: app }));
   });
 
+  it.each(["directImports.js", "leaveOut.js", "empty/streams.js"])("make Metro build everything again when %s changes", (rule) => {
+    const fs = load("node:fs");
+    const [read, id] = [fs.readFileSync, load.resolve("./metro/worker.js")];
+    const { transformer } = load("./metro.config.js");
+    let added = "";
+    fs.readFileSync = (file, ...rest) =>
+      file === path.join(app, "metro", rule) ? Buffer.concat([read(file), Buffer.from(added)]) : read(file, ...rest);
+    const kept = load.cache[id];
+    delete load.cache[id];
+    try {
+      const { getCacheKey } = load(id);
+      const key = () => getCacheKey(transformer, { projectRoot: app });
+      const before = key();
+      expect(key()).toBe(before);
+      added = " ";
+      expect(key()).not.toBe(before);
+    } finally {
+      fs.readFileSync = read;
+      load.cache[id] = kept;
+    }
+  });
+
+  it("are named in the source map as the small file, so an error's lines point at real ones", async () => {
+    const seen = [];
+    const customSerializer = async (...args) => void seen.push(args);
+    const { serializer } = leaveOut({ resolver: {}, serializer: { customSerializer } });
+    const [streams, other] = [installed(STREAMS.file), elsewhere].map((file) => ({
+      path: file,
+      output: [file],
+      getSource: () => readFileSync(file),
+    }));
+    await serializer.customSerializer("index.ts", [other, streams], "graph", "options");
+    const [entry, [first, small], graph, options] = seen[0];
+    expect([entry, first, graph, options]).toEqual(["index.ts", other, "graph", "options"]);
+    const instead = path.join(app, "metro/empty", STREAMS.instead);
+    expect([small.path, small.output]).toEqual([instead, streams.output]);
+    expect(small.getSource().toString()).toBe(readFileSync(instead, "utf8"));
+  });
+
   it("leave whole answers and other files alone", () => {
     const code = Buffer.from("const words = await res.text(); post.body.trim();");
     expect(withoutStreams(path.join(app, "src/new.ts"), code)).toBe(code);
+    for (const said of ["// res.body is not used here", "/* never res.clone() */ const a = 1;", "const b = <p>{/* res.body */}</p>;"]) {
+      expect(withoutStreams(path.join(app, "src/new.tsx"), Buffer.from(said)).toString()).toBe(said);
+    }
     const picture = Buffer.from("res.body");
     expect(withoutStreams(path.join(app, "assets/icon.png"), picture)).toBe(picture);
   });
@@ -182,6 +266,14 @@ describe("Expo's web streams, left out of the phone app", () => {
       expect(() => stream.pipeThrough({})).toThrow(says);
       await expect(stream.cancel()).rejects.toThrow(says);
       await expect(stream.getReader().read()).rejects.toThrow(says);
+      const { body } = { body: new ReadableStream({}) };
+      await expect((async () => await body.getReader().closed)()).rejects.toThrow(says);
+      const pieces = async () => {
+        for await (const part of body) void part;
+      };
+      await expect(pieces()).rejects.toThrow(says);
+      expect(() => body.values()).toThrow(says);
+      expect(() => ReadableStream.from([])).toThrow(says);
       expect(() => new ReadableStream({ type: "bytes" })).toThrow(says);
       expect(() => new WritableStream()).toThrow(says);
       expect(() => new (class extends TransformStream {})()).toThrow(says);

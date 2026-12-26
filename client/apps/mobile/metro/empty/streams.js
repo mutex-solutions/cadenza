@@ -31,7 +31,15 @@
     getReader() {
       if (this._locked) throw new TypeError("This stream is already locked.");
       this._locked = true;
-      return { read: reject("reading a stream"), cancel: reject("cancelling a stream"), releaseLock: refuse("unlocking a stream") };
+      return {
+        // Made only when asked for: Expo never looks, and a refused promise nobody waits for would be an error of its own.
+        get closed() {
+          throw missing("waiting for the end of a stream");
+        },
+        read: reject("reading a stream"),
+        cancel: reject("cancelling a stream"),
+        releaseLock: refuse("unlocking a stream"),
+      };
     }
   }
   Object.assign(ReadableStream.prototype, {
@@ -39,7 +47,10 @@
     tee: refuse("copying an answer"),
     pipeTo: reject("a pipe between streams"),
     pipeThrough: refuse("a pipe between streams"),
+    values: refuse("reading a stream"),
+    [Symbol.asyncIterator]: refuse("reading a stream"),
   });
+  ReadableStream.from = refuse("making a stream");
 
   class WritableStream {
     constructor() {
