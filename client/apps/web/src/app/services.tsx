@@ -7,6 +7,7 @@ import type { Event as ChangeEvent, FileRef } from "@cadenza/app-transport/api";
 import { Toaster } from "@cadenza/ui-web";
 import { fileResolver } from "./files.ts";
 import { apiUrl } from "./config.ts";
+import { read, SIGNED_IN } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
 import { untilLoaded } from "./staleChunks.ts";
@@ -77,6 +78,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     fetch: o.fetch,
     onUnauthorized: () => unauthorized.handler(),
     csrf: () => csrfFromCookies(document.cookie),
+    signIn: () => read(SIGNED_IN),
   });
   const { client, own } = ownWork(direct, (id) => library.changed(id));
   const changeListeners = new Set<(e?: ChangeEvent) => void>();

@@ -91,7 +91,7 @@ export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fet
     /** For one request, asked as it is made: its answer counts only while the sign-in it was made under is there. */
     session: () => {
       const bearer = token();
-      return { fetch: send, still: () => !bearer || isOf(bearer, d.get()) };
+      return { fetch: send, still: () => (bearer ? isOf(bearer, d.get()) : !d.get()) };
     },
   };
 }

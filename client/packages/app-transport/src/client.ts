@@ -57,6 +57,8 @@ export interface ClientOptions {
   onUnauthorized?: () => void;
   /** Cookie mode: returns the CSRF value from the cadenza_csrf cookie, which every change must carry. */
   csrf?: () => string | null | undefined;
+  /** Cookie mode: a mark of the current sign-in, another for each one, for when the CSRF cookie can't be read. */
+  signIn?: () => string | null;
 }
 
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
@@ -216,8 +218,8 @@ interface CallParts {
 /** One request as sent: the body already encoded, with its content type; a file takes as long as it takes. */
 type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string; unlimited?: boolean };
 
-/** same: whether the session is still the one it was asked under. */
-type SentParts = RequestParts & { same: () => boolean; fetch: typeof fetch };
+/** same: whether the session is still the one it was asked under, given whether the server took it for signed in. */
+type SentParts = RequestParts & { same: (accepted: boolean) => boolean; fetch: typeof fetch };
 
 /**
  * The session a browser is signed in with, by its CSRF value, which each change carries; askMe calls "me", whose answer
@@ -276,12 +278,31 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
     turn++;
   };
   /** Tells later whether the session is still the one it is now, or has ended with none after it. */
-  const sameSession = (): (() => boolean) => {
+  const sameSession = (): SentParts["same"] => {
     const at = turn;
     const session = opts.csrf?.();
-    return () => at === turn && (!session || (opts.csrf?.() ?? session) === session);
+    const mark = opts.signIn?.();
+    return (accepted) => {
+      const now = opts.csrf?.();
+      const [was, is] = session || now ? [session, now] : [mark, opts.signIn?.()];
+      // Asked without one: a server that accepts it gives the browser the value it lacked; one it refuses came since.
+      return at === turn && (!is || (was ? is === was : accepted));
+    };
   };
   return { valueFor, forget, heard, changed, sameSession };
+}
+
+/** What a call that worked gave back; undefined when the server had nothing to say. */
+async function readOutput<N extends EndpointName>(name: N, res: globalThis.Response): Promise<Output<N>> {
+  const text = await res.text().catch((err: unknown) => {
+    throw isAbort(err) ? err : noAnswer(name);
+  });
+  if (!text) return undefined as Output<N>;
+  try {
+    return JSON.parse(text) as Output<N>;
+  } catch {
+    throw answeredByAnother(name);
+  }
 }
 
 /** Looked up as it is called: a test may replace it. */
@@ -308,7 +329,11 @@ export function createClient(opts: ClientOptions = {}): Client {
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
     const [session, same] = [opts.session?.(), csrf.sameSession()];
-    const sent = { ...o, fetch: session?.fetch ?? opts.fetch ?? plainFetch, same: () => same() && (session?.still() ?? true) };
+    const sent = {
+      ...o,
+      fetch: session?.fetch ?? opts.fetch ?? plainFetch,
+      same: (accepted: boolean) => same(accepted) && (session?.still() ?? true),
+    };
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     if (o.contentType) headers["Content-Type"] = o.contentType;
     const csrfValue = await csrf.valueFor(name);
@@ -342,23 +367,17 @@ export function createClient(opts: ClientOptions = {}): Client {
     if (!res.ok) {
       const err = await errorFromResponse(res);
       // What an earlier session is told says nothing about the one that is signed in now.
-      if (lostSession(name, err) && o.same()) {
-        csrf.forget();
-        opts.onUnauthorized?.();
+      if (lostSession(name, err)) {
+        err.earlier = !o.same(false);
+        if (!err.earlier) {
+          csrf.forget();
+          opts.onUnauthorized?.();
+        }
       }
       throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
     }
-    const text = await res.text().catch((err: unknown) => {
-      throw isAbort(err) ? err : noAnswer(name);
-    });
-    if (!text) return undefined as Output<N>;
-    let out: Output<N>;
-    try {
-      out = JSON.parse(text) as Output<N>;
-    } catch {
-      throw answeredByAnother(name);
-    }
-    if (name === "me" && o.same()) csrf.heard(out as { csrf?: string; owner_id?: string });
+    const out = await readOutput(name, res);
+    if (name === "me" && out && o.same(true)) csrf.heard(out as { csrf?: string; owner_id?: string });
     return out;
   }
 
