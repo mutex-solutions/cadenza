@@ -219,6 +219,28 @@ for (const colorScheme of ["light", "dark"] as const)
     expect.soft(await axeProblems(page)).toEqual([]);
     await fits(page);
   });
+test.describe(() => {
+  // The service worker would answer in the route's place.
+  test.use({ serviceWorkers: "block" });
+  test("the message that the server is away keeps its words together at 200 % text", async ({ app, page }) => {
+    await app.settings("server");
+    const row = page.getByRole("link", { name: /^Open-source licences/ });
+    await expect(row).toBeVisible();
+    await page.context().setOffline(true);
+    await row.click();
+    const away = page.getByRole("status").filter({ hasText: "Cadenza keeps trying" });
+    await expect(away).toBeVisible();
+    const beside = async () => {
+      const [words, reload] = await Promise.all([away.locator("span").boundingBox(), away.getByRole("button").boundingBox()]);
+      return { words: words!.width, below: reload!.y >= words!.y + words!.height };
+    };
+    expect((await beside()).below).toBe(false);
+    await doubleText(page);
+    const big = await beside();
+    expect(big.below).toBe(true);
+    expect(big.words).toBeGreaterThan(260);
+  });
+});
 for (const section of ["people", "account"])
   peopleTest(`Settings, ${section} fits at 200 % text`, async ({ app, page }) => {
     await app.settings(section);
