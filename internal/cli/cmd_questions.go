@@ -25,7 +25,14 @@ const postPrefix = "p_"
 // questionsKey is where a data file holds the questions of its post.
 const questionsKey = "$questions"
 
-const askFix = `pass --ask '[{"text": "…", "choices": ["A", "B"], "recommend": "A", "reason": "…", "at": "part name"}]' or --ask @questions.json`
+// askExample is a list of questions that works as it stands; askOptional are
+// the fields each question may also have.
+const (
+	askExample  = `[{"text":"Which colour?","choices":["Blue","Green"]}]`
+	askOptional = "recommend (one of the choices), reason, proposal, at, key and group"
+)
+
+const askFix = "pass --ask '" + askExample + "' or --ask @questions.json; each question may also have " + askOptional
 
 // takeQuestions reads the questions sent with a post: --ask (a JSON list,
 // inline, @file or -), or the "$questions" key of --data, which it takes out

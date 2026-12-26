@@ -15,11 +15,11 @@ import (
 func codeEmailText(purpose, server, code, link string, c Client) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Your code to %s Cadenza at %s:\n\n    %s\n\n", purpose, server, code)
-	b.WriteString("Enter it on the screen where you asked for it. It works once, for 10 minutes.\n\n")
+	b.WriteString("Enter the code only on the screen where you asked for it. Never send it to anyone. " +
+		"It works once, for 10 minutes.\n\n")
 	if link != "" {
 		fmt.Fprintf(&b, "Or, on the computer where you asked, open this link in the same browser:\n\n%s\n\n", link)
 	}
-	b.WriteString("Never give this code to anyone. Cadenza will never ask you for it.\n\n")
 	fmt.Fprintf(&b, "This was asked for from %s (%s). If it wasn't you, ignore this email: nothing changes.\n",
 		accessdomain.DeviceName(c.UserAgent), c.IP)
 	return b.String()

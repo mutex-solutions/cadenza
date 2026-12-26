@@ -55,6 +55,16 @@ test("an account invite is accepted from its page", async ({ page, browserName }
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
 
+test("an account invite's page stops all invites to its address, after asking", async ({ page, browserName }) => {
+  const email = `no-thanks-${browserName}@acme.dev`;
+  const made = await owner.client.call("invite-create", { body: { email, role: "member" } });
+  await page.goto(made.link);
+  await page.getByRole("link", { name: "Stop all invites to this address" }).click();
+  await page.getByRole("button", { name: "Stop all invites" }).click();
+  await expect(page.getByRole("heading", { name: "Invites stopped" })).toBeVisible();
+  await expect(owner.client.call("invite-create", { body: { email, role: "member" } })).rejects.toThrow(/asked not to get invites/);
+});
+
 test("a share invite's collect and stop forms post", async ({ page, browserName }) => {
   const email = `new-${browserName}@acme.dev`;
   const draft = await owner.client.call("draft-save", { body: { title: "Plan", body: "# Plan\n\n- [ ] First step" } });

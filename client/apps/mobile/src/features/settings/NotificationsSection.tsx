@@ -16,6 +16,8 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { SwitchCell } from "../../ui/SwitchCell";
 import { useLoadError } from "./settingsErrors";
 
+const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 /** Settings → Notifications for one source: this phone on or off, a test, and the delivery log. */
 export function NotificationsSection(props: { title: string }) {
   const { colors } = useTheme();
@@ -112,17 +114,24 @@ export function NotificationsSection(props: { title: string }) {
             testID="notify-test"
             icon="info"
             title="Send a test"
-            sub="Checks the whole way to this phone."
+            sub="Goes to every device that has notifications on."
             disabled={busy}
             onPress={() =>
-              void run(async () => void (await client.call("notification-test")), "Test sent. It should arrive in a few seconds.")
+              void run(
+                async () => void (await client.call("notification-test")),
+                on
+                  ? "Sent to at least one device. Check this phone for the alert."
+                  : "Sent to your other devices. This phone has notifications off.",
+              )
             }
           />
         )}
         <Cell
           icon="sort"
           title="Delivery log"
-          sub={log.length ? `${log.length} sent · ${devices.length} ${devices.length === 1 ? "device" : "devices"}` : "Nothing sent yet"}
+          sub={
+            log.length ? `${counted(log.length, "entry", "entries")} · ${counted(devices.length, "device", "devices")}` : "Nothing sent yet"
+          }
           chevron
           onPress={() => {
             // Pushes keep arriving while Settings stays open: read the log again each time it opens.

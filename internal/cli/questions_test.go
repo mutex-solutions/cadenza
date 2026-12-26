@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -258,5 +259,32 @@ func TestQuestionsInTheDataFile(t *testing.T) {
 	if _, code := w.run("post", "--title", "Note", "--template", "note", "--data", `{"body":"x","$questions":{"text":"x"}}`); code != spec.ExitError ||
 		!strings.Contains(w.stderr.String(), "$questions is not a list of questions") {
 		t.Fatalf("a bad $questions: %d %s", code, w.stderr.String())
+	}
+}
+
+// askList is a list of questions as a shell line holds it.
+var askList = regexp.MustCompile(`\[\{"text".*?\}\]`)
+
+// The example for --ask works as it stands, copied from the help or from the
+// message after a wrong one.
+func TestPostAskExampleCanBeCopied(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	w.writeFile("a.html", []byte("<p>x"))
+	help, _ := w.run("post", "--help")
+	for from, text := range map[string]string{"--help": help, "the message": askFix} {
+		example := askList.FindString(text)
+		if example == "" {
+			t.Errorf("%s has no example: %s", from, text)
+			continue
+		}
+		if out, code := w.run("post", "--title", "Plan", "a.html", "--ask", example); code != 0 {
+			t.Errorf("the example of %s, %s: exit %d %s%s", from, example, code, out, w.stderr.String())
+		}
+		for _, field := range []string{"recommend", "reason", "proposal", "at", "key", "group"} {
+			if !strings.Contains(text, field) {
+				t.Errorf("%s doesn't name the optional field %q", from, field)
+			}
+		}
 	}
 }

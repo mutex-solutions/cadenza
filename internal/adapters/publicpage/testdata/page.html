@@ -55,6 +55,9 @@
 <button type="submit">{{.Form.Button}}</button>
 </form>
 {{- end}}
+{{- if .Stop}}
+<p class="stop"><a href="{{.Stop}}">Stop all invites to this address</a></p>
+{{- end}}
 {{- end}}
 {{- if or .Report .Leave .Remove}}
 <footer>
