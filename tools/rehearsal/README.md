@@ -18,6 +18,7 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
 | `REHEARSAL_ENGINES` | `postgres sqlite` | which databases |
 | `REHEARSAL_ARTIFACTS` | `5000` | how many artifacts, on top of the mock world |
 | `REHEARSAL_BROWSER` | `on` | `off` leaves out the old web app in open tabs |
+| `REHEARSAL_ONLY_KILLS` | | `1` leaves out everything but filling, the undisturbed upgrade and step 8 |
 | `REHEARSAL_DIR` | a folder under `~/.cache/cadenza-build/rehearsal` | where the two reports go |
 | `CADENZA_WORK` | `~/.cache/cadenza-build` | where downloads, builds and reports are kept |
 | `TMPDIR` | `CADENZA_WORK` | where the data is while it runs; `/dev/shm/…` keeps a busy disk out of it |
@@ -39,7 +40,9 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
 6. Upgrades a second copy that nobody uses and compares every row and file.
 7. Measures the start and the disk it needs. Kills the server five times while it reads the older artifacts for search and
    compares the end with an undisturbed upgrade; then has people search, write and delete while it reads.
-8. Kills the server inside each migration and starts it again.
+8. Kills the server inside each migration, on PostgreSQL also just after each, and at 24 moments spread over the first
+   start, and starts it again. When search has read everything, the database must be exactly that of the undisturbed
+   upgrade: every row, column, index and trigger, and the words in SQLite's search index, with nothing doubled.
 9. Goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
    `close`, all before the server starts. A copy that is started without the closing shows what is missing then and which
    links would be open. It checks that a link removed and a page taken down after the backup answer 404 while the others open.

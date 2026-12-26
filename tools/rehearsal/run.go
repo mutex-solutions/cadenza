@@ -24,6 +24,7 @@ type options struct {
 	dir               string
 	dumps             string // where to keep what a server that did not stop was doing
 	artifacts         int
+	onlyKills         bool
 	pg                *postgres
 }
 

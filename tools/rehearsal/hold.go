@@ -18,6 +18,7 @@ type moment string
 const (
 	firstChange moment = "after its first table change"
 	beforeEnd   moment = "with everything done and nothing kept yet"
+	justAfter   moment = "just after it was kept"
 )
 
 // holdKey is the advisory lock both triggers wait for.
@@ -89,6 +90,17 @@ func takeLock(ctx context.Context, s site) (*lock, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// queued returns once a lock like this one waits.
+func (l *lock) queued(ctx context.Context, like string) error {
+	for {
+		var n int
+		if err := l.db.QueryRowContext(ctx, `SELECT count(*) FROM pg_locks WHERE `+like).Scan(&n); err != nil || n > 0 {
+			return err
+		}
+		time.Sleep(poll)
+	}
 }
 
 func (l *lock) release() {

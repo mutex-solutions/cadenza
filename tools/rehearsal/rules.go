@@ -50,12 +50,6 @@ var rowRules = append([]rule{
 	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 }, volatileRows...)
 
-// interruptedRows are for a migration that was killed: how far reading for
-// search is then differs, and searchtrials.go tries that.
-var interruptedRows = append([]rule{
-	{where: regexp.MustCompile(`^search_(read|parts)$`), kind: lost, why: "read while the server runs"},
-}, volatileRows...)
-
 // searchedRows are for a server the rehearsal has searched on: that is use.
 var searchedRows = append([]rule{
 	{where: regexp.MustCompile(`^signin_devices\.last_used_at$`), kind: changed, why: "a clock"},

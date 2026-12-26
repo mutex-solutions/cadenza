@@ -113,7 +113,7 @@ func readTable(ctx context.Context, db *sql.DB, engine, name string) (table, err
 		for i, c := range t.columns {
 			r[c] = plain(values[i])
 		}
-		t.rows[r.key(key)] = r
+		t.put(r.key(key), r)
 	}
 	return t, rows.Err()
 }
@@ -124,9 +124,19 @@ func (t table) without(number string) table {
 	out := table{columns: slices.DeleteFunc(t.columns, func(c string) bool { return c == number }), rows: map[string]row{}}
 	for _, r := range t.rows {
 		delete(r, number)
-		out.rows[r.key(nil)] = r
+		out.put(r.key(nil), r)
 	}
 	return out
+}
+
+// put adds a row. Equal rows of a table without a key are numbered, so one
+// that is there twice is not taken for one.
+func (t table) put(key string, r row) {
+	name := key
+	for n := 2; t.rows[name] != nil; n++ {
+		name = fmt.Sprintf("%s #%d", key, n)
+	}
+	t.rows[name] = r
 }
 
 // plain makes values of both engines comparable: bytes that are no text show as hex.

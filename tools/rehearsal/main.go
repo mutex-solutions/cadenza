@@ -39,6 +39,7 @@ func rehearse(ctx context.Context, args []string) (bool, error) {
 	fs.StringVar(&o.tab, "tab", "", "client/e2e/src/rehearsal/old-tab.ts; empty: no browser")
 	fs.StringVar(&o.dir, "dir", "", "an empty folder for the data")
 	fs.IntVar(&o.artifacts, "artifacts", 5000, "how many artifacts to make")
+	fs.BoolVar(&o.onlyKills, "only-kills", false, "only kill the upgrade and compare the rows")
 	pgURL := fs.String("postgres", "", "a PostgreSQL server's URL without a database; empty: SQLite")
 	out := fs.String("report", "", "write the report here")
 	name := fs.String("title", "Upgrade rehearsal", "the report's title")
@@ -72,6 +73,9 @@ func rehearsal(ctx context.Context, o options, rep *report) error {
 	if err != nil {
 		return err
 	}
+	if o.onlyKills {
+		return r.onlyKills(ctx, srv)
+	}
 	b, srv, err := r.upgrade(ctx, srv)
 	if err != nil {
 		return err
@@ -94,9 +98,7 @@ func rehearsal(ctx context.Context, o options, rep *report) error {
 	}
 	rep.section("Search reads the older artifacts while the server runs (%s)", engine)
 	r.searchTrials(ctx, b, whole)
-	rep.section("Killed inside each migration and started again (%s)", engine)
-	r.waitForDisk(ctx, false)
-	r.interrupt(ctx, b, whole, ran)
+	r.kills(ctx, b, whole, ran)
 	rep.section("The way back to the old release (%s)", engine)
 	r.wayBack(ctx, b, r.site)
 	return nil

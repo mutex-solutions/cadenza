@@ -152,17 +152,11 @@ func (r *run) killWhileReading(ctx context.Context, b before, whole tables) erro
 	if err := srv.stop(); err != nil {
 		return err
 	}
-	rows, err := s.read(ctx)
-	if err != nil {
-		return err
+	if err := s.sameAs(ctx, whole, searchedRows); err != nil {
+		r.report.problem("after the kills, not as in an undisturbed upgrade: %v", err)
+		return nil
 	}
-	_, open := compareRows(whole, rows).sort(searchedRows)
-	for _, g := range open {
-		r.report.problem("after the kills, not as in an undisturbed upgrade: %s", g)
-	}
-	if len(open) == 0 {
-		r.report.say("ok: the start after the kills took %s, and every row is as in an undisturbed upgrade, %d places with words among them", took.Round(time.Millisecond), len(rows[searchParts].rows))
-	}
+	r.report.say("ok: the start after the kills took %s, and every row is as in an undisturbed upgrade, %d places with words among them", took.Round(time.Millisecond), len(whole[searchParts].rows))
 	return nil
 }
 
