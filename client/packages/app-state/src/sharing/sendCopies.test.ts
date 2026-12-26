@@ -35,10 +35,10 @@ function setup(
     return { version: opts.body.version ?? answer.latest };
   });
   const line = new NameLine({ call } as never);
-  const send = (hostId = "") => {
+  const send = (hostId = "", chosen = "") => {
     // As the dialog does when a source is chosen.
     if (hostId) void line.load(hostId);
-    return sendCopies({ call } as never, list, { id: "t_1", hostId, version: version ?? undefined, line });
+    return sendCopies({ call } as never, list, { id: "t_1", hostId, chosen, version: version ?? undefined, line });
   };
   const to = () => calls.splice(0).map((c) => c.body.to);
   return { list, calls, call, send, to, answer, line };
@@ -212,6 +212,50 @@ describe("on a server that doesn't know a send by its id", () => {
     expect((await s.send("h1"))?.unsure).toEqual(["@mai"]);
     expect(await s.send("h1")).toBeUndefined();
     expect(s.to()).toEqual(["@mai"]);
+  });
+});
+
+describe("when the source they were sent through is gone", () => {
+  const through = (calls: Send[]) => calls.splice(0).map((c) => [c.body.to, c.body.host_id]);
+
+  it("asks no other source for a copy that may have gone out, until the name is added again", async () => {
+    const s = setup("@mai", lost);
+    await s.send("h1");
+    s.answer.refuse = () => undefined;
+    s.calls.length = 0;
+    // Also when the other one is picked by hand: this one may have arrived.
+    expect(await s.send("h2", "h2")).toEqual({ sent: [], failed: ["@mai"], unsure: ["@mai"] });
+    expect(await s.send("h2")).toBeUndefined();
+    expect(s.calls).toEqual([]);
+    expect(s.list.getState().boxes[0]?.failed).toMatch(/^This may have gone out through another source\. Look at the copies first\./);
+    s.list.remove(s.list.getState().boxes[0]!.id);
+    s.list.type("@mai");
+    await s.send("h2");
+    expect(through(s.calls)).toEqual([["@mai", "h2"]]);
+  });
+
+  it("holds who was refused or not reached there too, unless the other source is picked by hand", async () => {
+    const refuse = (to: string) =>
+      to === "@mai" ? new ApiError("not_found", "nobody is @mai", 404) : new ApiError("unauthorized", "no", 401);
+    const s = setup("@mai, @bao, @chi", refuse);
+    await s.send("h1");
+    s.answer.refuse = () => undefined;
+    s.calls.length = 0;
+    s.list.type("@dan");
+    expect(await s.send("h2", "h1")).toEqual({ sent: ["@dan"], failed: ["@mai", "@bao", "@chi"] });
+    expect(through(s.calls)).toEqual([["@dan", "h2"]]);
+    expect(s.list.getState().boxes[2]?.failed).toMatch(/^This was meant for another source\./);
+
+    const again = setup("@mai, @bao, @chi", refuse);
+    await again.send("h1");
+    again.answer.refuse = () => undefined;
+    again.calls.length = 0;
+    await again.send("h2", "h2");
+    expect(through(again.calls)).toEqual([
+      ["@mai", "h2"],
+      ["@bao", "h2"],
+      ["@chi", "h2"],
+    ]);
   });
 });
 

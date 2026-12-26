@@ -31,6 +31,8 @@ interface Batch {
   version: number | undefined;
   /** The boxes whose copy may have gone out. */
   readonly lost: Set<string>;
+  /** The source each name in the field was first sent through: @mai of another one can be somebody else. */
+  readonly meant: Map<string, string>;
 }
 
 const batches = new WeakMap<PeopleList, Batch>();
@@ -39,10 +41,12 @@ const batches = new WeakMap<PeopleList, Batch>();
 function batchOf(people: PeopleList, version: number | undefined): Batch {
   const going = batches.get(people);
   if (going) return going;
-  const batch: Batch = { version, lost: new Set() };
+  const batch: Batch = { version, lost: new Set(), meant: new Map() };
   batches.set(people, batch);
   const stop = people.subscribe(() => {
     const { boxes, typed } = people.getState();
+    // Removed and added again, a name is for the source there is by then.
+    for (const name of batch.meant.keys()) if (!boxes.some((b) => b.name === name)) batch.meant.delete(name);
     if (batches.get(people) === batch && (boxes.length || typed)) return;
     stop();
     if (batches.get(people) === batch) batches.delete(people);
@@ -52,6 +56,19 @@ function batchOf(people: PeopleList, version: number | undefined): Batch {
 
 const ASK_AGAIN = "The server didn't answer. Press Send again: nobody gets it twice.";
 const LOOK_FIRST = "This may have gone out. Look at the copies first. To send it again, remove the name and add it.";
+const LOOK_ELSEWHERE =
+  "This may have gone out through another source. Look at the copies first. To send it through this one, remove the name and add it.";
+const ELSEWHERE = "This was meant for another source. To send it through this one, remove the name and add it.";
+
+/** What to send, and through which source. */
+interface What {
+  id: string;
+  hostId: string;
+  /** The source picked by hand; anything else means hostId is only what is left to choose from. */
+  chosen?: string;
+  /** The @name it goes out under. */
+  line: NameLine;
+}
 
 /** Sends to one person after the other, and keeps how each went. */
 class Sending {
@@ -62,11 +79,12 @@ class Sending {
     private readonly client: Pick<Client, "call">,
     private readonly people: PeopleList,
     private readonly batch: Batch,
-    private readonly what: { id: string; hostId: string; line: NameLine },
+    private readonly what: What,
   ) {}
 
   /** False when nobody after this one would get through either. */
   async to(box: PersonBox, as: { as?: string }): Promise<boolean> {
+    if (this.movedOn(box)) return true;
     if (this.batch.lost.has(box.id)) {
       const known = await askServer(this.client, "send-once", true);
       if (known === undefined) {
@@ -91,6 +109,25 @@ class Sending {
       await this.refused(box, e);
       return !endsAll(e);
     }
+  }
+
+  /** Holds a box that was meant for another source, until the person says it is for this one. */
+  private movedOn(box: PersonBox): boolean {
+    const { lost, meant } = this.batch;
+    const { hostId, chosen } = this.what;
+    const first = meant.get(box.name);
+    if (first !== undefined && first !== hostId) {
+      if (lost.has(box.id)) {
+        this.hold(box, LOOK_ELSEWHERE);
+        return true;
+      }
+      if (chosen !== hostId) {
+        this.people.hold(box.id, ELSEWHERE);
+        return true;
+      }
+    }
+    meant.set(box.name, hostId);
+    return false;
   }
 
   /** The box's id names its send, so a try whose answer was lost and the next one make one copy. */
@@ -119,10 +156,10 @@ class Sending {
   }
 
   /** An older server doesn't know the send by its id: asked again, it would send to somebody whose copy was removed since. */
-  private hold(box: PersonBox): void {
+  private hold(box: PersonBox, why = LOOK_FIRST): void {
     this.batch.lost.delete(box.id);
     this.unsure.push(box.name);
-    this.people.hold(box.id, LOOK_FIRST);
+    this.people.hold(box.id, why);
   }
 }
 
@@ -133,7 +170,7 @@ class Sending {
 export async function sendCopies(
   client: Pick<Client, "call">,
   people: PeopleList,
-  what: { id: string; hostId: string; version?: number; line: NameLine },
+  what: What & { version?: number },
 ): Promise<SendResult | undefined> {
   if (people.getState().busy) return undefined;
   people.add();
@@ -145,6 +182,8 @@ export async function sendCopies(
   // Those that may have a copy go first: only their answer says which version it is.
   const boxes = [...ready.filter((b) => batch.lost.has(b.id)), ...ready.filter((b) => !batch.lost.has(b.id))];
   const sending = new Sending(client, people, batch, what);
+  // Also those this press doesn't get to.
+  for (const { name } of ready) if (!batch.meant.has(name)) batch.meant.set(name, what.hostId);
   people.busy(true);
   try {
     const as = await line.begin(what.hostId).catch((e: unknown) => {

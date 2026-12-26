@@ -63,7 +63,7 @@ export function SendSection({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     offers.close();
-    const done = await sendCopies(client, people, { id, hostId, version, line });
+    const done = await sendCopies(client, people, { id, hostId, chosen, version, line });
     if (!done) return;
     onDone();
     const now = { sent: copiesSentLine(done), failed: copiesNotSentLine(done), typed: people.getState().typed };
