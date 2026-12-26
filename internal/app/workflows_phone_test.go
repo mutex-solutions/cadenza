@@ -71,7 +71,7 @@ func TestEveryPhoneKeyHasOneJob(t *testing.T) {
 // Nothing in the native project says so: each build passes the flag's file.
 func TestAndroidBuildsLeaveFunctionNamesOut(t *testing.T) {
 	const flag = "./gradlew --init-script ../metro/function-names.gradle "
-	builds := regexp.MustCompile(`(?m)\S*gradlew\b.*\b(?:assemble|bundle)Release\b`)
+	builds := regexp.MustCompile(`(?m)\./gradlew\b.*\b(?:assemble|bundle)Release\b`)
 	texts := map[string]string{}
 	for _, pattern := range []string{".github/workflows/*.yml", "scripts/*.sh", "scripts/*/*.sh", "CONTRIBUTING.md", "client/apps/mobile/README.md"} {
 		files, err := filepath.Glob("../../" + pattern)

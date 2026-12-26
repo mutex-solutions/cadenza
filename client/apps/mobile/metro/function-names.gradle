@@ -13,6 +13,7 @@ allprojects { project ->
   }
 }
 
+// Gradle runs this file for the builds of its own plugins too, which have no app: only the outer one must have it.
 gradle.projectsEvaluated {
-  if (!given) throw new GradleException("metro/function-names.gradle: no project here has React Native's Gradle plugin")
+  if (gradle.parent == null && !given) throw new GradleException("metro/function-names.gradle: no project here has React Native's Gradle plugin")
 }
