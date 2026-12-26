@@ -1,3 +1,5 @@
+import type { SentCopy } from "@cadenza/app-transport/api";
+
 /** What the Share dialog is about, as each of its views needs it. */
 export interface Shared {
   id: string;
@@ -12,4 +14,6 @@ export interface Shared {
   note?: string;
   /** Reads the copies again, after one was made or changed. */
   reload: () => void;
+  /** Shows a copy as a change of it answered, before the copies are read again. */
+  put: (copy: SentCopy) => void;
 }

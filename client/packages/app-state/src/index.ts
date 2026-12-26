@@ -330,6 +330,7 @@ export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./shari
 export {
   endLine,
   hostCan,
+  type HostCan,
   newAddressAsk,
   OLD_HOST,
   pageLine,
@@ -342,19 +343,22 @@ export {
   publicPages,
   renewPage,
   setPage,
+  unanswered,
   unpublishAsk,
 } from "./sharing/publicPages.ts";
 export { choicesLine, endsAfter, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
-export { shareAgain } from "./sharing/shareAgain.ts";
+export { FINISH_FIRST, finishFirst, shareAgain } from "./sharing/shareAgain.ts";
 export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";
 export {
   copiesNotSentLine,
   copiesSentCount,
   copiesSentLine,
+  hasEmails,
   latelyGivenTo,
   limitLine,
   sendCopies,
+  openInviteLine,
   sendLabel,
   tellPeople,
   type SendResult,

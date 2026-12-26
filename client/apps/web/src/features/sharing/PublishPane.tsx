@@ -2,12 +2,14 @@
  * Share → Publish. The newest page anybody can open is the one in force: it is what Copy link copies and what Change
  * changes. Without one (or with `fresh`, from New page) the choices are for the page to come.
  */
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import {
   choicesLine,
   endLine,
+  limitLine,
   pagePlace,
   pagesCount,
+  pageState,
   Publisher,
   publicPages,
   publishPlaces,
@@ -31,16 +33,21 @@ import type { Shared } from "./shared.ts";
 import { useHostCan } from "./useHostCan.ts";
 import { useSending } from "./useSending.ts";
 
+const open = (c: SentCopy): boolean => pageState(c) === "active";
+
 export function PublishPane({
   what,
   here,
   data,
+  error: unread,
   fresh = false,
   onPages,
 }: {
   what: Shared;
   here: ShareSource;
   data: ShareCopies;
+  /** Why the list can't be read. */
+  error: unknown;
   /** Another page, whatever there is. */
   fresh?: boolean;
   onPages: () => void;
@@ -52,7 +59,9 @@ export function PublishPane({
   // The page in force. One just made here counts before the list has it: a second press must not make another.
   const [made, setMade] = useState<{ copy: SentCopy; before: ShareCopies }>();
   const reached = pages.active.filter((c) => !pagePlace(c, here, data.hosts).disconnected);
-  const page = made?.before === data ? made.copy : (reached.find((c) => c.id === made?.copy.id) ?? (fresh ? undefined : reached[0]));
+  const justMade = made?.before === data && open(made.copy) ? made.copy : undefined;
+  const page = justMade ?? reached.find((c) => c.id === made?.copy.id) ?? (fresh ? undefined : reached[0]);
+  const [, draw] = useReducer((n: number) => n + 1, 0);
   const [choices, setChoices] = useState<PageChoices>(() => ({
     hostId: (places.find((p) => p.address === shareDestPref.get()) ?? places[0])?.hostId ?? "",
     name: "",
@@ -64,9 +73,16 @@ export function PublishPane({
   const wanted: PageChoices = { ...choices, hostId: place?.hostId ?? "", sync: choices.sync && !older };
   const { can } = useHostCan(page ? page.host_id : place?.hostId);
   const [publisher] = useState(() => new Publisher(client));
-  const [changing, setChanging] = useState(false);
+  // What Change was opened for. Another page can come meanwhile, and must not get what was chosen for this one.
+  const [changing, setChanging] = useState<{ page?: SentCopy }>();
   const [copied, setCopied] = useState<{ link: string; ok: boolean }>();
 
+  /** The page on screen ended since it was drawn: it is drawn again, and the next press is for what is there then. */
+  const over = (): boolean => {
+    if (!page || open(page)) return false;
+    draw();
+    return true;
+  };
   /** The page in force, made now when there is none. */
   const ready = async (): Promise<SentCopy> => {
     if (page) return page;
@@ -80,6 +96,7 @@ export function PublishPane({
     }
   };
   const copy = useAction(async () => {
+    if (over()) return;
     const { link = "" } = await ready();
     setCopied({ link, ok: await copyText(link) });
   });
@@ -87,9 +104,15 @@ export function PublishPane({
     await client.call("copy-update", { params: { id: c.id } });
     reload();
   });
-  const tell = useAction(async (people: PeopleList) => tellPeople(client, people, (await ready()).id));
-  const sending = useSending((people) => tell.run(people), reload);
+  const at = page ? pagePlace(page, here, data.hosts) : place;
+  const tell = useAction(async (people: PeopleList) => (over() ? undefined : tellPeople(client, people, async () => (await ready()).id)));
+  const sending = useSending((people) => tell.run(people), reload, {
+    at: at?.here ? "" : (at?.address ?? ""),
+    name: at?.name ?? here.name,
+  });
 
+  /** Unpublished meanwhile, there is nothing left to change. */
+  const still = (c: SentCopy): boolean => c.id === page?.id || data.copies.some((x) => x.id === c.id && x.state !== "removed");
   const list = !fresh && (pages.active.length > 0 || pages.shut.length > 0) && (
     <div className="cell-g">
       <Cell line="Public pages" more={pagesCount(pages)} onOpen={onPages} />
@@ -103,6 +126,7 @@ export function PublishPane({
             <ConnectRow key={r.hosted ? "hosted" : "another"} row={r} onConnected={reload} />
           ))}
         </ul>
+        <ErrorText error={unread} />
         {list}
       </>
     );
@@ -117,7 +141,7 @@ export function PublishPane({
   const change = (
     <div className="cell-g">
       <Cell line={words.line} more={words.more}>
-        <Button variant="link" aria-label="Change the end and more" onClick={() => setChanging(true)}>
+        <Button variant="link" aria-label="Change the end and more" onClick={() => setChanging({ page })}>
           Change
         </Button>
       </Cell>
@@ -155,7 +179,8 @@ export function PublishPane({
           sending={sending}
           label="Tell people: email or @handle"
           tell
-          lately={here.mode === "public"}
+          lately={here.mode === "public" && !!at?.here}
+          limit={limitLine(sending.people, at?.here ? "" : (at?.address ?? ""), data.left)}
           beside={copyButton}
           disabled={copy.busy}
           verb={page ? undefined : "Publish and send"}
@@ -172,11 +197,11 @@ export function PublishPane({
         {isCopied ? "The link is copied." : ""}
       </span>
       {copied && !copied.ok && copied.link === page?.link && <ByHand link={copied.link} />}
-      <ErrorText error={copy.error ?? update.error ?? tell.error} />
+      <ErrorText error={copy.error ?? update.error ?? tell.error ?? unread} />
       {list}
       {changing &&
-        (page ? (
-          <ChangePage page={page} onChanged={reload} onClose={() => setChanging(false)} />
+        (changing.page ? (
+          still(changing.page) && <ChangePage page={changing.page} onChanged={reload} onClose={() => setChanging(undefined)} />
         ) : (
           <ChangeNewPage
             choices={wanted}
@@ -185,7 +210,7 @@ export function PublishPane({
             older={older}
             onConnected={reload}
             onDone={setChoices}
-            onClose={() => setChanging(false)}
+            onClose={() => setChanging(undefined)}
           />
         ))}
     </>

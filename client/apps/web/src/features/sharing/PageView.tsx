@@ -2,6 +2,7 @@
 import { useState } from "react";
 import {
   endLine,
+  FINISH_FIRST,
   newAddressAsk,
   OLD_HOST,
   pageState,
@@ -26,12 +27,21 @@ export function PageView({
   page,
   place,
   here,
+  waits,
+  error: unread,
+  onMoved,
   onChanged,
   onGone,
 }: {
   page: SentCopy;
   place: ReturnType<typeof pagePlace>;
   here: ShareSource;
+  /** Another page has to be finished first: Try again would finish that one. */
+  waits: boolean;
+  /** Why the list can't be read. */
+  error: unknown;
+  /** It has a new address. */
+  onMoved: (page: SentCopy) => void;
   onChanged: () => void;
   /** It is unpublished: there is nothing left to show. */
   onGone: () => void;
@@ -71,13 +81,14 @@ export function PageView({
               onToggle={() => void act.run(() => setPage(client, page.id, { on: state !== "active" }))}
             />
           )}
-          {state === "unconfirmed" && !place.disconnected && (
+          {state === "unconfirmed" && !place.disconnected && !waits && (
             <Button small busy={act.busy} onClick={() => void act.run(() => shareAgain(client, page))}>
               Try again
             </Button>
           )}
         </Cell>
       </div>
+      {waits && <p className="note">{FINISH_FIRST}</p>}
       {page.link && <LinkRow key={page.link} link={page.link} label="Address" />}
       {open && (
         <div className="cell-g">
@@ -94,7 +105,7 @@ export function PageView({
         {can?.setPages && <Cell line="New address" more="The old one stops." onOpen={() => setAsking("address")} />}
         <Cell danger line="Unpublish" more="For good. Your artifact stays." onOpen={() => setAsking("unpublish")} />
       </div>
-      <ErrorText error={act.error} />
+      <ErrorText error={act.error ?? unread} />
       <ErrorText error={error} onRetry={retry} />
       {asking === "change" && <ChangePage page={page} onChanged={onChanged} onClose={() => setAsking(null)} />}
       {asking === "address" && (
@@ -102,7 +113,7 @@ export function PageView({
           title={`New address for ${name}?`}
           confirmLabel="Make a new address"
           onConfirm={async () => {
-            await renewPage(client, page).finally(onChanged);
+            await renewPage(client, page).then(onMoved).finally(onChanged);
           }}
           onClose={() => setAsking(null)}
         >

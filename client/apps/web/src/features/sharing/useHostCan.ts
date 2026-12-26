@@ -1,11 +1,11 @@
 /** What the server that would hold a page can do with it, asked before any of it is offered. */
 import { useEffect, useState } from "react";
-import { hostCan } from "@cadenza/app-state";
+import { hostCan, type HostCan } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
 interface Answer {
   /** Undefined until it answered, and when it can't be asked. */
-  can?: { setPages: boolean; tell: boolean };
+  can?: HostCan;
   error?: unknown;
 }
 

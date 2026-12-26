@@ -55,6 +55,18 @@ describe("Publisher", () => {
     expect(bodies()[1].ends_at).toBeGreaterThanOrEqual(endsAfter(7, before));
   });
 
+  it("gives a press the page that is being made, also from a Share opened meanwhile", async () => {
+    let answer: (page: object) => void = () => undefined;
+    const client = { call: vi.fn(() => new Promise((resolve) => (answer = resolve))) } as unknown as Pick<Client, "call">;
+    const first = new Publisher(client).publish("t_1", choices, 2);
+    const again = new Publisher(client).publish("t_1", choices, 2);
+    expect(client.call).toHaveBeenCalledOnce();
+    answer({ id: "sc1" });
+    expect(await Promise.all([first, again])).toEqual([{ id: "sc1" }, { id: "sc1" }]);
+    void new Publisher(client).publish("t_1", choices, 2);
+    expect(client.call).toHaveBeenCalledTimes(2);
+  });
+
   it("sets a Public server itself up as a place first", async () => {
     const call = vi.fn((name: string) => Promise.resolve({ id: name === "share-host-here" ? "h_here" : "sc1" }));
     const { p, bodies } = publisher(call);
@@ -74,12 +86,20 @@ describe("the choices of a new page", () => {
   });
 
   it("offers every place a page can live, and the servers to connect", () => {
-    const host = { id: "h1", name: "Acme", url: "https://acme.test", agents_may_publish: false, publishes: true, copies: [], created_at: 0 };
+    const host = {
+      id: "h1",
+      name: "Acme",
+      url: "https://acme.test",
+      agents_may_publish: false,
+      publishes: true,
+      copies: [],
+      created_at: 0,
+    };
     const here = { name: "Home", url: "https://home.test", mode: "public" };
     const { places, connect } = publishPlaces(here, [host, { ...host, id: "h2", publishes: false }] satisfies ShareHost[]);
     expect(places).toEqual([
-      { hostId: "", name: "Home", address: "home.test" },
-      { hostId: "h1", name: "Acme", address: "acme.test" },
+      { hostId: "", name: "Home", address: "home.test", here: true },
+      { hostId: "h1", name: "Acme", address: "acme.test", here: false },
     ]);
     expect(connect.map((r) => r.title)).toEqual(["Connect Cadenza Hosted", "Connect another source"]);
     expect(publishPlaces({ ...here, mode: "local" }, []).places).toEqual([]);

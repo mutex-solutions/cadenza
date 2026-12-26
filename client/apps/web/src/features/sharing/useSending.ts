@@ -3,7 +3,12 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { copiesNotSentLine, copiesSentLine, PeopleList, readRecipient, type SendResult } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
-export function useSending(send: (people: PeopleList) => Promise<SendResult | undefined>, onDone: () => void) {
+export function useSending(
+  send: (people: PeopleList) => Promise<SendResult | undefined>,
+  onDone: () => void,
+  /** The server that knows the @handles: `at` tells one from another. */
+  server: { at: string; name: string },
+) {
   const { toaster } = useServices();
   const [people] = useState(() => new PeopleList(readRecipient));
   const { busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
@@ -13,6 +18,12 @@ export function useSending(send: (people: PeopleList) => Promise<SendResult | un
     open.current = true;
     return () => void (open.current = false);
   }, []);
+  const before = useRef(server.at);
+  useEffect(() => {
+    if (before.current === server.at) return;
+    before.current = server.at;
+    people.doubtHandles(`On ${server.name} this can be somebody else. Press to check it.`);
+  }, [people, server.at, server.name]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const done = await send(people);

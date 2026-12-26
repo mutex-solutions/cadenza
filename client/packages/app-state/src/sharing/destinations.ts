@@ -92,11 +92,16 @@ export function copyPlace(
   c: SentCopy,
   here: ShareSource,
   hosts: readonly ShareHost[],
-): { name: string; url: string; address: string; disconnected: boolean } {
+): { name: string; url: string; address: string; disconnected: boolean; here: boolean } {
   const h = hosts.find((x) => x.id === c.host_id);
   const url = h?.url ?? c.link ?? "";
   const name = hostName(h ?? { name: c.host ?? "", url }, here) || "another source";
-  return { name, url, address: addressOf(url), disconnected: !h || !!h.disconnected };
+  return { name, url, address: addressOf(url), disconnected: !h || !!h.disconnected, here: sameServer(h ?? { url }, here.url) };
+}
+
+/** Whether a place is this server itself; "" is this server, not set up as a place yet. */
+export function isHere(hostId: string, here: ShareSource, hosts: readonly ShareHost[]): boolean {
+  return !hostId || hosts.some((h) => h.id === hostId && sameServer(h, here.url));
 }
 
 const ANYONE = "Anybody with the address can read it, without an account.";

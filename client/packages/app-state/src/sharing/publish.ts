@@ -2,7 +2,7 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { newId } from "../artifact/newId.ts";
-import { newCopySync, shareRows, type ShareRow, type ShareSource } from "./destinations.ts";
+import { isHere, newCopySync, shareRows, type ShareRow, type ShareSource } from "./destinations.ts";
 import { endLine } from "./publicPages.ts";
 
 /** Days until a page ends; 0 is never. */
@@ -37,6 +37,8 @@ export interface PublishPlace {
   hostId: string;
   name: string;
   address: string;
+  /** This server itself: its people are the ones known here. */
+  here?: boolean;
 }
 
 /** Every place a new page can live, also one that has pages already, and the servers that could be connected. */
@@ -46,7 +48,9 @@ export function publishPlaces(
 ): { places: PublishPlace[]; connect: (ShareRow & { kind: "connect" })[] } {
   const rows = shareRows(here, hosts, []);
   return {
-    places: rows.flatMap((r) => (r.kind === "create" ? [{ hostId: r.hostId, name: r.name, address: r.address }] : [])),
+    places: rows.flatMap((r) =>
+      r.kind === "create" ? [{ hostId: r.hostId, name: r.name, address: r.address, here: isHere(r.hostId, here, hosts) }] : [],
+    ),
     connect: rows.filter((r) => r.kind === "connect"),
   };
 }
@@ -57,6 +61,9 @@ export function choicesLine(c: PageChoices, place: PublishPlace, now: number = D
   return { line: endLine(endsAfter(c.days, now), now), more };
 }
 
+/** The pages being made now, by what was asked for: Share closed and opened again meanwhile finds its press here. */
+const making = new WeakMap<Pick<Client, "call">, Map<string, Promise<SentCopy>>>();
+
 /** Makes pages. A press that got no answer and the next one with the same choices ask for the same page. */
 export class Publisher {
   private press: { what: string; id: string } | undefined;
@@ -64,8 +71,18 @@ export class Publisher {
   constructor(private readonly client: Pick<Client, "call">) {}
 
   /** latest: the newest version there is. An older one is never kept up to date. */
-  async publish(artifactId: string, c: PageChoices, version?: number, latest?: number): Promise<SentCopy> {
+  publish(artifactId: string, c: PageChoices, version?: number, latest?: number): Promise<SentCopy> {
     const what = JSON.stringify([artifactId, c.hostId, c.name.trim(), c.days, c.sync, version]);
+    const mine = making.get(this.client) ?? new Map<string, Promise<SentCopy>>();
+    making.set(this.client, mine);
+    const running = mine.get(what);
+    if (running) return running;
+    const made = this.make(what, artifactId, c, version, latest).finally(() => mine.delete(what));
+    mine.set(what, made);
+    return made;
+  }
+
+  private async make(what: string, artifactId: string, c: PageChoices, version?: number, latest?: number): Promise<SentCopy> {
     if (this.press?.what !== what) this.press = { what, id: newId() };
     const { id } = this.press;
     try {

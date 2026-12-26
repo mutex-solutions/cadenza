@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { SentCopy } from "@cadenza/app-transport/api";
-import { shareAgain } from "./shareAgain.ts";
+import { finishFirst, shareAgain } from "./shareAgain.ts";
 
 const lost: SentCopy = {
   id: "sc1",
@@ -39,5 +39,23 @@ describe("sharing a copy again that was not confirmed", () => {
     expect(await asked({ audience: "person", to: "@bao" })).toEqual([
       ["copy-send", { params: { id: "t_1" }, body: { to: "@bao", host_id: "h1", sync: false, version: 2 } }],
     ]);
+  });
+});
+
+describe("two pages alike that were not confirmed", () => {
+  const older = { ...lost, id: "a", created_at: 1 };
+  const newer = { ...lost, id: "b", created_at: 2 };
+  it("finishes the newest first: that is the one the server finds", () => {
+    expect(finishFirst(older, [older, newer])?.id).toBe("b");
+    expect(finishFirst(newer, [older, newer])).toBeUndefined();
+    expect(finishFirst(older, [older, { ...newer, created_at: 1 }])?.id).toBe("b");
+  });
+  it.each<[string, Partial<SentCopy>]>([
+    ["another name", { name: "Customer" }],
+    ["another server", { host_id: "h2" }],
+    ["one that is confirmed", { state: "public" }],
+    ["a copy for a person", { audience: "person" }],
+  ])("doesn't wait for %s", (_, x) => {
+    expect(finishFirst(older, [older, { ...newer, ...x }])).toBeUndefined();
   });
 });

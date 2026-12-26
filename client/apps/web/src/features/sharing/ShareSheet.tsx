@@ -1,6 +1,6 @@
 /** Share: one place to give an artifact away, as a copy sent to people or as a public page, and to see what is out. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { pagePlace, pageTitle, personCopies, type ShareCopies, type ShareSource } from "@cadenza/app-state";
+import { finishFirst, pagePlace, pageTitle, personCopies, type ShareCopies, type ShareSource } from "@cadenza/app-state";
 import { Dialog, ErrorText, Segmented } from "@cadenza/ui-web";
 import { shareTabPref } from "../../app/prefs.ts";
 import { OwnLink } from "./OwnLink.tsx";
@@ -40,20 +40,44 @@ export function ShareSheet({
     if (seen.current !== view) body.current?.focus();
     seen.current = view;
   }, [view]);
+  // A page can end while this is open: drawn again then, so nothing calls it public any more.
+  const [drawn, draw] = useState(0);
+  const nextEnd = Math.min(...data.copies.map((c) => c.ends_at || Infinity).filter((at) => at > Date.now()));
+  useEffect(() => {
+    if (nextEnd === Infinity) return;
+    // A day at most: a timer can't wait for months.
+    const timer = setTimeout(() => draw((n) => n + 1), Math.min(nextEnd - Date.now() + 1, 86_400_000));
+    return () => clearTimeout(timer);
+  }, [nextEnd, drawn]);
   const give = () => setView({ at: "give" });
   const pages = () => setView({ at: "pages" });
-  const shell = (title: string, content: ReactNode, onBack?: () => void) => (
+  // A view with buttons of its own says what went wrong in one place, also when the list can't be read.
+  const shell = (title: string, content: ReactNode, onBack?: () => void, says = false) => (
     <Dialog title={title} onBack={onBack} onClose={onClose}>
       <div ref={body} className="share-view" tabIndex={-1}>
         {content}
-        <ErrorText error={error} />
+        {!says && <ErrorText error={error} />}
       </div>
     </Dialog>
   );
   const page = view.at === "page" ? data.copies.find((c) => c.id === view.id && c.state !== "removed") : undefined;
   if (page) {
     const place = pagePlace(page, here, data.hosts);
-    return shell(pageTitle(page, place), <PageView page={page} place={place} here={here} onChanged={what.reload} onGone={pages} />, pages);
+    return shell(
+      pageTitle(page, place),
+      <PageView
+        page={page}
+        place={place}
+        here={here}
+        waits={!!finishFirst(page, data.copies)}
+        error={error}
+        onMoved={what.put}
+        onChanged={what.reload}
+        onGone={pages}
+      />,
+      pages,
+      true,
+    );
   }
   switch (view.at) {
     case "copies":
@@ -67,7 +91,7 @@ export function ShareSheet({
         give,
       );
     case "new":
-      return shell("New page", <PublishPane fresh what={what} here={here} data={data} onPages={pages} />, pages);
+      return shell("New page", <PublishPane fresh what={what} here={here} data={data} error={error} onPages={pages} />, pages, true);
     // A page that was unpublished elsewhere while it was open leads back to the list.
     case "page":
     case "pages":
@@ -92,10 +116,12 @@ export function ShareSheet({
           {tab === "copy" ? (
             <SendPane what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
           ) : (
-            <PublishPane what={what} here={here} data={data} onPages={pages} />
+            <PublishPane what={what} here={here} data={data} error={error} onPages={pages} />
           )}
           <OwnLink link={what.link} here={here} />
         </>,
+        undefined,
+        tab === "publish",
       );
   }
 }

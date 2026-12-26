@@ -96,4 +96,33 @@ describe("watchShareCopies", () => {
     expect(s.visibleError()).toBeUndefined();
     s.watch.stop();
   });
+
+  it("keeps what the server can do when a later question for it fails", async () => {
+    const loaded = vi.fn();
+    let fails = false;
+    const call = async (name: string) => {
+      if (name !== "version") return name === "share-hosts" ? { hosts: [] } : { copies: [] };
+      if (fails) throw new Error("no answer");
+      return { mode: "public", features: ["several-links", "give"] };
+    };
+    const watch = watchShareCopies({ client: { call } as never, id: "t1", onChange: () => () => undefined }, { loaded, failed: vi.fn() });
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalledOnce());
+    fails = true;
+    await watch.reload();
+    expect(loaded).toHaveBeenCalledTimes(2);
+    expect(loaded).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "public", pages: true, give: true }));
+  });
+
+  it("shows a changed copy at once, also over the answer to a question asked before", async () => {
+    const s = setup();
+    const page = (link: string) => ({ id: "sc1", link }) as SentCopyList["copies"][number];
+    s.waiting[0]?.resolve({ copies: [page("/p/old")] });
+    await vi.waitFor(() => expect(s.loaded).toHaveBeenCalledOnce());
+    const before = s.watch.reload();
+    s.watch.put(page("/p/new"));
+    expect(s.loaded).toHaveBeenLastCalledWith(expect.objectContaining({ copies: [page("/p/new")] }));
+    s.waiting[1]?.resolve({ copies: [page("/p/old")] });
+    await before;
+    expect(s.loaded).toHaveBeenCalledTimes(2);
+  });
 });

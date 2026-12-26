@@ -6,6 +6,7 @@ import {
   copiesNotSentLine,
   copiesSentCount,
   copiesSentLine,
+  hasEmails,
   latelyGivenTo,
   limitLine,
   sendCopies,
@@ -172,7 +173,13 @@ it("tells each person about a page with one call, keeps who failed, and says whe
 
 it("says who has a copy, or how many people", () => {
   expect(copiesSentCount([{ to: "@thu", version: 3 }])).toBe("To @thu · version 3");
-  expect(copiesSentCount([{ to: "@thu", version: 3 }, { to: "@mai", version: 1 }, { to: "@thu", version: 4 }])).toBe("To 2 people");
+  expect(
+    copiesSentCount([
+      { to: "@thu", version: 3 },
+      { to: "@mai", version: 1 },
+      { to: "@thu", version: 4 },
+    ]),
+  ).toBe("To 2 people");
 });
 
 it("offers those you gave something to before once each, never somebody blocked or without a handle", () => {
@@ -180,4 +187,41 @@ it("offers those you gave something to before once each, never somebody blocked 
   const all = { sent_to: [p("mai"), p("bao"), { ...p("x"), handle: "" }], contacts: [p("mai"), p("thu")], blocked: [p("bao")] };
   expect(latelyGivenTo(all).map((x) => x.handle)).toEqual(["mai", "thu"]);
   expect(latelyGivenTo({ contacts: [], blocked: [] })).toEqual([]);
+});
+
+it("says that no email went out when the server that holds the copies sends none", async () => {
+  const { list } = setup("@lan, ");
+  const done = await sendCopies({ call: async () => ({ id: "sc_1", no_mail: true }) } as never, list, { id: "t_1", hostId: "" });
+  expect(copiesSentLine(done!)).toBe("Sent to @lan. No email went out: this server sends none");
+});
+
+it("makes the page only when somebody can be told, and tells those who were in the field at the press", async () => {
+  const { list } = setup("mai@, ");
+  const told: string[] = [];
+  const client = { call: async (_: string, o: Send) => (told.push(`${o.params.id} ${o.body.to}`), {}) } as never;
+  let made: (id: string) => void = () => undefined;
+  const page = vi.fn(() => new Promise<string>((resolve) => (made = resolve)));
+  expect(await tellPeople(client, list, page)).toBeUndefined();
+  expect(page).not.toHaveBeenCalled();
+  list.put("@mai");
+  const done = tellPeople(client, list, page);
+  list.type("@bao, ");
+  list.remove(list.ready()[0]!.id);
+  made("sc9");
+  expect((await done)?.sent).toEqual(["@mai"]);
+  expect(told).toEqual(["sc9 @mai"]);
+});
+
+it("keeps everybody in the field when the page can't be made", async () => {
+  const { list } = setup("@mai, ");
+  const no = new ApiError("invalid", "no", 400);
+  await expect(tellPeople({ call: vi.fn() } as never, list, () => Promise.reject(no))).rejects.toBe(no);
+  expect(list.getState()).toMatchObject({ busy: false, boxes: [{ name: "@mai" }] });
+});
+
+it("knows whether an email address is among those it goes to, also one still typed", () => {
+  const { list } = setup("@mai, lan@, ");
+  expect(hasEmails(list)).toBe(false);
+  list.type("lan@x.com");
+  expect(hasEmails(list)).toBe(true);
 });

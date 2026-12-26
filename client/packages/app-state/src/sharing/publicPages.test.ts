@@ -141,8 +141,8 @@ describe("changing a public page", () => {
 
   it("asks the page's server what it can do, but not this one before it is set up", async () => {
     const call = vi.fn().mockResolvedValue({ set_pages: false, tell: false, match_email: false });
-    expect(await hostCan(caller(call), "")).toEqual({ setPages: true, tell: true });
+    expect(await hostCan(caller(call), "")).toEqual({ setPages: true, tell: true, matchEmail: true });
     expect(call).not.toHaveBeenCalled();
-    expect(await hostCan(caller(call), "h1" satisfies ShareHost["id"])).toEqual({ setPages: false, tell: false });
+    expect(await hostCan(caller(call), "h1" satisfies ShareHost["id"])).toEqual({ setPages: false, tell: false, matchEmail: false });
   });
 });

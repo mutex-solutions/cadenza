@@ -161,6 +161,12 @@ export class PeopleList {
     return this.fill(splitPeople(this.state.typed)).boxes.flatMap((b) => (b.wrong ? [] : b.name));
   }
 
+  /** Marks every @handle: on another server it can be somebody else, so each is looked at again. */
+  doubtHandles(why: string): void {
+    if (this.state.busy || !this.state.boxes.some((b) => b.name.startsWith("@"))) return;
+    this.set({ boxes: this.state.boxes.map((b) => (b.name.startsWith("@") ? { ...b, wrong: why } : b)), said: why });
+  }
+
   count(): number {
     return this.next().length;
   }
