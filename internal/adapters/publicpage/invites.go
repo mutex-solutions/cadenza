@@ -47,11 +47,19 @@ func (p *Pages) claim(w http.ResponseWriter, r *http.Request) {
 		p.render(w, http.StatusUnauthorized, view{Title: "Sign in first", Message: "Sign in to Cadenza on this server, then open the invite link again."})
 		return
 	}
-	if _, err := p.d.Sharing.ClaimInvite(r.Context(), viewer, token); err != nil {
+	_, err = p.d.Sharing.ClaimInvite(r.Context(), viewer, token)
+	switch {
+	case kernel.HasReason(err, kernel.ReasonOtherAddress):
+		p.render(w, http.StatusForbidden, view{Title: "This was sent to another address", Message: "Sign in to the account with the address " +
+			"the email came to, then open the invite link again. A new address there has to be confirmed first. " +
+			"Or ask the sender to send it to the address you use here."})
+		return
+	case err != nil:
 		p.fail(w, err)
 		return
 	}
-	w.Header().Set("Location", "/")
+	// Not the library: a page is listed under Shared with you only.
+	w.Header().Set("Location", "/shared")
 	w.WriteHeader(http.StatusSeeOther)
 }
 
