@@ -317,12 +317,16 @@ peopleTest("a long display name takes one line of the list, and the @name under 
   await app.moreMenu("Share");
   const dialog = app.dialog(/^Share/);
   await dialog.getByRole("combobox", { name: "Email or @name" }).fill("ph");
-  const [long, bare] = await dialog.getByRole("listbox", { name: "People" }).getByRole("option").all();
-  const box = async (l = long!) => (await l.boundingBox())!;
-  expect((await box(long!.getByText(name))).height).toBeLessThan(26);
-  const cut = await long!.locator("small").evaluate((el) => el.scrollWidth > el.clientWidth);
+  const offered = dialog.getByRole("listbox", { name: "People" }).getByRole("option");
+  await expect(offered).toHaveCount(2);
+  const shown = await offered.first().getByText(name).boundingBox();
+  expect(shown!.height).toBeLessThan(26);
+  const cut = await offered
+    .first()
+    .locator("small")
+    .evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(cut).toBe(false);
-  await expect(bare!).toHaveText(/^\S{1,2}@pham\.hong\.nhung$/);
+  await expect(offered.last()).toHaveText(/^\S{1,2}@pham\.hong\.nhung$/);
 });
 
 peopleTest("an admin takes a @name away, and its owner is told which one is kept now", async ({ app, page, cadenza }) => {
