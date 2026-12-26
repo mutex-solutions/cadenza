@@ -45,19 +45,7 @@ func TestDeletingYourAccountDoesNotOvertakeItsExport(t *testing.T) {
 	})
 	h.Public(t)
 	member, token := h.Member(t, "mai@example.com", account.RoleMember)
-	var refs []media.FileRef
-	for _, text := range []string{"<p>one</p>", "<p>two</p>"} {
-		ref := media.FileRef{SHA256: sha(text), Size: int64(len(text)), Type: media.TypeHTML, Name: "page.html"}
-		_, err := h.Files.PrepareUpload(t.Context(), member, []media.FileRef{ref})
-		if err != nil {
-			t.Fatal(err)
-		}
-		h.Blobs.Put(ref.SHA256, []byte(text))
-		refs = append(refs, ref)
-	}
-	if _, err := h.Library.Upload(t.Context(), member, library.UploadArtifactInput{Title: "Plan", Files: refs}); err != nil {
-		t.Fatal(err)
-	}
+	refs := uploadedPlan(t, h, member)
 
 	type download struct {
 		body []byte
@@ -106,4 +94,22 @@ func TestDeletingYourAccountDoesNotOvertakeItsExport(t *testing.T) {
 		return
 	}
 	h.mustCall(t, "POST", "/api/v1/account/delete", token, spec.AccountDeleteInput{Confirm: "mai@example.com"}, nil)
+}
+
+// uploadedPlan is an artifact of member's with two files.
+func uploadedPlan(t *testing.T, h *harness, member kernel.OwnerID) []media.FileRef {
+	t.Helper()
+	var refs []media.FileRef
+	for _, text := range []string{"<p>one</p>", "<p>two</p>"} {
+		ref := media.FileRef{SHA256: sha(text), Size: int64(len(text)), Type: media.TypeHTML, Name: "page.html"}
+		if _, err := h.Files.PrepareUpload(t.Context(), member, []media.FileRef{ref}); err != nil {
+			t.Fatal(err)
+		}
+		h.Blobs.Put(ref.SHA256, []byte(text))
+		refs = append(refs, ref)
+	}
+	if _, err := h.Library.Upload(t.Context(), member, library.UploadArtifactInput{Title: "Plan", Files: refs}); err != nil {
+		t.Fatal(err)
+	}
+	return refs
 }
