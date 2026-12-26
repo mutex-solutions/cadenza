@@ -20,7 +20,7 @@ import (
 )
 
 // v038Schema is the last schema version before public pages had settings.
-const v038Schema = 67
+const v038Schema = 68
 
 // sharingTables hold everything people shared.
 var sharingTables = []string{"share_hosts", "host_keys", "sent_copies", "copies", "copy_heads", "copy_recipients", "share_profiles",
@@ -33,6 +33,8 @@ var sharedNow = time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
 // sends, thu receives, bob gets nothing.
 func sharedBefore() []string {
 	q := []string{
+		`INSERT INTO accounts (id, email, name, role, created_at) VALUES ('ana', 'ana@example.com', '', 'member', 1), ('thu', 'thu@example.com', '', 'member', 1),
+			('bob', 'bob@example.com', '', 'member', 1)`,
 		`INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at) VALUES ('m_1', 'ana', 'laptop', 'mk', 1, 1)`,
 		// The artifact all of it is about, and one Ana made by Save a copy (17).
 		`INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, author, kind) VALUES
