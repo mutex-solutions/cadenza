@@ -185,8 +185,8 @@ describe("questions at the top", () => {
     const s = await openArtifact(asking([ask("a", { choices: undefined, proposal_html: "<p>Sync at night</p>", ask_html: "<p>OK?</p>" })]));
     expect(screen.getByText("OK?")).toBeTruthy();
     expect(screen.getByTestId("ask-proposal")).toHaveTextContent("Sync at night");
-    const borderColor = colorsFor("light", null).colors.muted;
-    for (const ring of screen.getAllByTestId("choice-ring")) expect(ring).toHaveStyle({ borderColor });
+    const { edge: borderColor, muted } = colorsFor("light", null).colors;
+    for (const ring of screen.getAllByTestId("choice-ring")) expect(ring).toHaveStyle({ borderColor: muted });
     await fireEvent.press(screen.getByRole("radio", { name: "2. Change" }));
     expect(screen.getByTestId("ask-note")).toHaveStyle({ borderColor });
     expect(screen.getByTestId("send-answer").props.accessibilityState.disabled).toBe(true);

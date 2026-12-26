@@ -58,6 +58,23 @@ test("the text is as large as the app says, also past three times, as an iPhone'
   }
 });
 
+test("at twice the text size the words of an empty page stand under each other, and a box to tick grows", async ({ page }) => {
+  const { send } = await app(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await send({ type: "look", look: { mode: "light", scale: 2 } });
+  await send({ type: "open", text: "\n", titleLine: true });
+  const [title, body] = [page.locator(".cm-line").first(), page.locator(".cm-line").nth(1)];
+  await expect(body).toHaveClass(/md-empty/);
+  // "Untitled canvas" takes two lines of 70 px here.
+  expect((await title.boundingBox())!.height).toBeGreaterThan(140);
+  // The caret's place is before the words, not after them.
+  const caret = () => page.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().top);
+  await send({ type: "do", action: "focus" });
+  expect(await caret()).toBeLessThan((await title.boundingBox())!.y + 70);
+  await send({ type: "open", text: "List\n- [ ] one", titleLine: true });
+  expect((await page.getByRole("checkbox", { name: "one" }).boundingBox())!.width).toBeGreaterThan(34);
+});
+
 test("the page can reach nothing outside itself", async ({ page }) => {
   await app(page);
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");

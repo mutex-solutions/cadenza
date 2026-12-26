@@ -203,7 +203,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             placeholder="Write in Markdown. Use the bar below for headings, lists and files."
             placeholderTextColor={colors.muted}
             textAlignVertical="top"
-            style={[styles.body, { color: colors.text, backgroundColor: colors.sheet, borderColor: colors.muted }]}
+            style={[styles.body, { color: colors.text, backgroundColor: colors.sheet, borderColor: colors.edge }]}
           />
         ) : (
           <CanvasPreview content={d.content} />

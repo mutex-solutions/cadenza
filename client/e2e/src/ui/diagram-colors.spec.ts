@@ -234,6 +234,7 @@ test("the phone's drawings change with its look, also from one dark theme to ano
     text: "#ECEFF4",
     text2: "#D8DEE9",
     muted: "#A3ADC0",
+    edge: "#A3ADC0",
     mutedOnFill: "#DCE1EB",
     accent: "#88C0D0",
     good: "#A3BE8C",

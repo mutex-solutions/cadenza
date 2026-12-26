@@ -212,7 +212,7 @@ kbd.kh {
   border: 0;
   border-radius: 0.625rem;
   background: var(--sheet);
-  box-shadow: inset 0 0 0 1px var(--muted);
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--ink);
   font: 400 0.9375rem/1.375rem var(--ui);
   outline: none;
@@ -231,9 +231,13 @@ textarea.field {
 }
 .field:focus,
 .select:focus {
+  /* The one ring; the page's own shows only where the system draws its own colours. */
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  border-radius: 0.625rem;
   box-shadow: inset 0 0 0 2px var(--pencil);
 }
-.field[aria-invalid="true"] {
+.field[aria-invalid="true"]:not(:focus) {
   box-shadow: inset 0 0 0 1px var(--bad);
 }
 .select {
@@ -329,7 +333,7 @@ input[type="radio"] {
   padding: 0;
   border: 0;
   border-radius: 1rem;
-  background: var(--muted);
+  background: var(--edge);
   cursor: pointer;
   transition: background-color 0.25s ease;
 }
@@ -727,8 +731,9 @@ html:has(main.auth):not([data-text-size]) {
   --ui: var(--prose);
   min-height: 100dvh;
   display: grid;
-  place-items: center;
-  padding: 1.5rem 1rem;
+  /* Hung from the top, so an error under a field moves nothing above it. */
+  place-items: start center;
+  padding: clamp(1.5rem, 16dvh, 10rem) 1rem 1.5rem;
   background: var(--bg);
   color: var(--ink);
   font: 400 0.9375rem/1.5 var(--ui);

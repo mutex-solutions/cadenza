@@ -83,3 +83,14 @@ test("a share invite's collect and stop forms post", async ({ page, browserName 
   await page.getByRole("button", { name: "Stop all invites" }).click();
   await expect(page.getByRole("heading", { name: "Invites stopped" })).toBeVisible();
 });
+
+test("an error on the sign-in page moves neither the title nor the field", async ({ page }) => {
+  await page.goto(`${server.url}/signin`);
+  const email = page.getByRole("textbox", { name: "Email" });
+  await email.fill("khai@");
+  const places = async () => [(await page.getByRole("heading", { level: 1 }).boundingBox())!.y, (await email.boundingBox())!.y];
+  const before = await places();
+  await page.getByRole("button", { name: "Email me a sign-in code" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await places()).toEqual(before);
+});

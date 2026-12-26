@@ -78,6 +78,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: with very large text a long title no longer fills a narrow screen, and the words on an empty canvas no longer overlap.
 - Web, Phone: a new, empty canvas no longer says "Saved".
 - Web, Phone: tick boxes grow with the size of your text.
+- Web: with text at 200 % no word breaks in Settings and in the choices of a question, a share link shows where it goes, and **Who can read this** stays on the screen.
+- Web, Phone: **1 new · Show** no longer covers the title of the library on a phone.
+- Web: an error on the sign-in page moves nothing above it.
 - Phone: a long web address in a canvas no longer runs off the screen.
 - Phone: the app's code is about 0.4 MB smaller. Nothing looks or works differently.
 - Web: with large text the bar above the questions takes two rows instead of four, and it scrolls away when only a few lines fit on the screen.

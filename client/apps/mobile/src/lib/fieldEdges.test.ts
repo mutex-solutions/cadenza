@@ -14,7 +14,7 @@ describe("fields", () => {
     const faint = fields.filter(([, field]) => /border\w*Color: [^,}]*colors\.(line|lineStrong)\b/.test(field ?? ""));
     expect(
       faint.map(([path]) => path),
-      "use colors.muted",
+      "use colors.edge",
     ).toEqual([]);
   });
 });

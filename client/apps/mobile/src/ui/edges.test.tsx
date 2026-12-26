@@ -17,7 +17,7 @@ it("a box to tick has an edge you can see", async () => {
 it.each(["light", "dark"] as const)("a switch can be seen on and off in %s mode, and its knob on both", async (mode) => {
   const c = colorsFor(mode, null).colors;
   for (const [value, track] of [
-    [false, c.muted],
+    [false, c.edge],
     [true, c.accent],
   ] as const) {
     const { unmount } = await render(

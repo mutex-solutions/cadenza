@@ -42,7 +42,7 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
           accessibilityRole="button"
           accessibilityLabel={card.words.empty ? card.words.label : `${card.words.label}: ${card.words.text}`}
           onPress={() => onAct("write")}
-          style={[styles.box, { borderColor: colors.muted, backgroundColor: colors.sheet }]}
+          style={[styles.box, { borderColor: colors.edge, backgroundColor: colors.sheet }]}
         >
           <Text style={[styles.words, { color: card.words.empty ? colors.mutedOnFill : colors.text }]}>{card.words.text}</Text>
         </Pressable>

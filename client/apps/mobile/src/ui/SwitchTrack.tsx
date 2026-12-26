@@ -15,7 +15,7 @@ export function SwitchTrack(props: { value: boolean; disabled?: boolean }) {
     }).start();
   }, [props.value, x]);
   return (
-    <View style={[styles.track, { backgroundColor: props.value ? colors.accent : colors.muted, opacity: props.disabled ? 0.5 : 1 }]}>
+    <View style={[styles.track, { backgroundColor: props.value ? colors.accent : colors.edge, opacity: props.disabled ? 0.5 : 1 }]}>
       <Animated.View
         style={[
           styles.knob,

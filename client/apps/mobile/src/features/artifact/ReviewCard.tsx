@@ -220,7 +220,7 @@ export function ReviewCard(props: {
           onChangeText={(t) => write({ text: t })}
           selectionColor={colors.accent}
           multiline
-          style={[styles.note, { borderColor: colors.muted, backgroundColor: colors.sheet }]}
+          style={[styles.note, { borderColor: colors.edge, backgroundColor: colors.sheet }]}
         />
       ) : null}
       {changes ? <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} /> : null}

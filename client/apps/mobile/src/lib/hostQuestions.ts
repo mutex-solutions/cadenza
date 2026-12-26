@@ -262,7 +262,7 @@ export const QUESTIONS_CSS = [
   "#posts .cz-q-said{white-space:pre-wrap;overflow-wrap:anywhere}",
   "#posts .cz-q-note{font-size:.82em;line-height:1.5;color:var(--cz-muted);overflow-wrap:anywhere}",
   "#posts .cz-q-error{font-size:.82em;line-height:1.5;color:var(--cz-bad)}",
-  "#posts .cz-q-words{width:100%;min-height:48px;padding:11px 13px;border:1px solid var(--cz-muted);border-radius:12px;background:var(--cz-bg);white-space:pre-wrap;overflow-wrap:anywhere}",
+  "#posts .cz-q-words{width:100%;min-height:48px;padding:11px 13px;border:1px solid var(--cz-edge);border-radius:12px;background:var(--cz-bg);white-space:pre-wrap;overflow-wrap:anywhere}",
   "#posts .cz-q-empty{color:var(--cz-muted)}",
   "#posts .cz-q-row{display:flex;flex-wrap:wrap;gap:10px}",
   "#posts .cz-q-btn{flex:1 1 auto;min-height:44px;padding:8px 16px;border:1px solid var(--cz-line);border-radius:12px;background:var(--cz-bg);text-align:center;font-weight:600;font-size:.88em}",

@@ -41,7 +41,7 @@ export function PeopleField({
   };
   return (
     <View>
-      <View testID="people" style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.muted }]}>
+      <View testID="people" style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.edge }]}>
         {boxes.map((b) => {
           const why = b.wrong ?? b.failed;
           return (
