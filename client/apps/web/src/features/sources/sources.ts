@@ -54,9 +54,14 @@ export class Sources {
     );
   }
 
+  /** Whether this browser has other servers in its list, known before anything has loaded. */
+  listed(): boolean {
+    return this.kept(LIST_KEY).includes('"url"');
+  }
+
   /** Both lists are JSON; an entry in either has an address. */
   private loadIfAny(): void {
-    if ((this.kept(LIST_KEY) + this.kept(OWED_KEY)).includes('"url"')) this.load();
+    if (this.listed() || this.kept(OWED_KEY).includes('"url"')) this.load();
   }
 
   /** Resolves when the servers this browser has can be shown: at once when there are none. */

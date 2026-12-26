@@ -33,6 +33,7 @@ import { untilLoaded } from "./staleChunks.ts";
 import { sendingFiles, useServices, type Services } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
+import { loadSourceParts } from "../features/sources/lazy.tsx";
 
 // Loaded once someone is signed in, so it is at hand when they sign out offline.
 const signedOut = () => import("./signedOut.ts");
@@ -147,6 +148,7 @@ function SignedIn() {
 
   const check = useCallback(async () => {
     setAuth("checking");
+    if (services.sources.listed()) loadSourceParts();
     try {
       const v = await client.call("version");
       setLegal(v.legal);
