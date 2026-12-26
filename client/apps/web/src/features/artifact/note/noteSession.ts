@@ -382,12 +382,12 @@ export class NoteSession {
         this.o.paper.setReadOnly(true);
         if (e.text) await this.takeIn(e.text);
         this.dirty = this.dirty || wasDirty;
+      } else if (e instanceof NoteClosed) {
+        if (this.dirty) this.requireSave(e);
+        else this.failed = e;
       } else if (wasDirty) {
-        if (e instanceof NoteClosed) this.requireSave(e);
-        else {
-          this.failed = e;
-          this.retrySoon();
-        }
+        this.failed = e;
+        this.retrySoon();
       } else if (isGone(e)) this.failed = this.hold.owner ? new NoteClosed(this.hold.owner) : new DeletedElsewhere();
       else this.retrySoon();
       // After a refusal the words are for copying, not for a later retry if access returns.
