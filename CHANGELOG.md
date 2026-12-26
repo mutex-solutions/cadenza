@@ -8,6 +8,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### What you notice
 
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
+- **Pictures and videos open over the artifact.** Tap one to see it large: go through the set, zoom, swipe, and close it with Back. Download, Share and Comment are right under it. It works on the web, on public links and on the phone, there also in a copy kept for offline.
+- **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
+- **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
+- **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
 - Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
 - Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
@@ -33,9 +37,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: an artifact says its version once, in the tabs. An older version says "version 1 of 3" and when it was made. Under the tabs stands only who made it.
 - Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
 - Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
+- Phone: the text of notes follows the phone's own text size, and on an iPhone so do artifacts.
 - Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
 - Web, Phone: in a canvas, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
 - Web, Phone: a CSV or text file shows its name and Download first, then its first rows in a box that scrolls.
+- Web, Phone: moving between attachments no longer slides if you ask your device for less motion. On the web, the link field of a share shows when the keyboard is in it.
 - Web, Phone: a long file name takes the whole width of its card, and a long path over code is shown whole.
 - Web: on a narrow screen, a part of the next version's tab always shows. The chosen tab is in view from the start.
 - Web: a long title in the path ends with "…". The hints in the ⋯ menu are shown whole.
@@ -96,6 +102,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - MCP: the pictures of one account no longer hold up those of the others on the same server.
 - CLI, MCP: `cadenza files <reply id>` gives an agent the files of one of your replies again.
 - A text file an agent posts with `cadenza post notes.md` is searched, as it becomes a note.
+- **Agents can describe a picture.** A picture in a template can have `"alt"`, what it shows, for readers who can't see it. The CLI leaves it out for an older server.
 - API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
 - API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server. A server that knows a send by its id names the feature `send-once`.
 - API: an answer, a comment or a batch of answers that the server refuses costs no storage. Its files counted as stored before, although nothing showed them.
