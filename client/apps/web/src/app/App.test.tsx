@@ -392,6 +392,8 @@ describe("shell", () => {
     await waitFor(() => expect(document.title).toBe("(1) Settings · Cadenza"));
     act(() => navigate("/admin"));
     await waitFor(() => expect(document.title).toBe("(1) Admin · Cadenza"));
+    act(() => navigate("/settings/licences"));
+    await waitFor(() => expect(document.title).toBe("(1) Open-source licences · Cadenza"));
   });
 
   it("opens an artifact at /a/<id> beside the sidebar, and hides and shows the sidebar", async () => {
