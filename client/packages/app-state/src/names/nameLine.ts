@@ -17,6 +17,8 @@ export interface NameLineState extends NameRefusal {
   readonly typed: string;
   /** Why the last press sent nothing, when the line only came or changed with it. */
   readonly look: string;
+  /** A send is on its way: what is typed now would not go with it. */
+  readonly busy: boolean;
   /** Whom the people field offers here: "everybody", "known", or "" when this server has no such list. */
   readonly field: string;
 }
@@ -42,7 +44,7 @@ interface Own {
   field: string;
 }
 
-const NO_LINE: NameLineState = { ...NO_REFUSAL, name: "", server: "", open: false, typed: "", look: "", field: "" };
+const NO_LINE: NameLineState = { ...NO_REFUSAL, name: "", server: "", open: false, typed: "", look: "", busy: false, field: "" };
 const LOOK = "Look at the name others will see, then press again.";
 
 export class NameLine {
@@ -53,8 +55,6 @@ export class NameLine {
   private failed: unknown;
   private host = "";
   private reading: Promise<void> | undefined;
-  /** What went out last, to know the name once it is live. */
-  private as = "";
 
   constructor(private readonly client: Caller) {}
 
@@ -143,29 +143,34 @@ export class NameLine {
     if (this.state.open) {
       const wrong = letterProblem(this.state.typed);
       if (wrong) return void this.set(wrong);
-      this.as = typedName(this.state.typed);
-    } else this.as = this.state.name || (this.own?.live ?? "");
+    }
+    const as = this.state.open ? typedName(this.state.typed) : this.state.name || (this.own?.live ?? "");
     this.set({ ...NO_REFUSAL, look: "" });
     // A live name goes along too: when an admin took it away meanwhile, the server refuses and the next one is shown.
-    return this.as ? { as: this.as } : {};
+    return as ? { as } : {};
   }
 
-  /** Whether a send was refused for the name. Then nothing went out, and the line says why and what is yours now. */
-  async refused(e: unknown): Promise<boolean> {
+  /**
+   * Whether a send through `host` as `as` was refused for the name. Then nothing went out, and the line says why and what
+   * is yours now. A line that shows another source by then has nothing to say about it.
+   */
+  async refused(e: unknown, host: string, as: string): Promise<boolean> {
     if (!(e instanceof ApiError) || (e.reason !== "handle_not_free" && e.reason !== "handle_changed")) return false;
+    if (host !== this.host) return false;
     this.own = undefined;
-    await this.load(this.host);
+    await this.load(host);
+    if (host !== this.host) return false;
     const live = (this.own as Own | undefined)?.live;
     if (!this.own || live)
       this.set({ ...NO_LINE, field: this.state.field, look: live ? `You are @${live} here now. Press again.` : "Press again." });
-    else if (e.reason === "handle_changed") this.set({ ...NO_REFUSAL, open: false, look: `@${this.as} is not yours any more. ${LOOK}` });
-    else this.set({ ...nameRefusal(e, this.as), open: true, typed: this.as });
+    else if (e.reason === "handle_changed") this.set({ ...NO_REFUSAL, open: false, look: `@${as} is not yours any more. ${LOOK}` });
+    else this.set({ ...nameRefusal(e, as), open: true, typed: as });
     return true;
   }
 
-  /** It went out: the name is live, and every line about it on this screen has done its work. */
-  sent(): void {
-    for (const line of new Set([this, ...(shown.get(this.client) ?? [])])) if (line.host === this.host) line.live(this.as);
+  /** It went out through `host`: the name is live there, and every line about it on this screen has done its work. */
+  sent(host: string, as: string): void {
+    for (const line of new Set([this, ...(shown.get(this.client) ?? [])])) if (line.host === host) line.live(as);
   }
 
   private live(name: string): void {
@@ -175,15 +180,20 @@ export class NameLine {
 
   /** Sends under the name the line shows. Undefined: nothing went out, and the line says why. Other errors are thrown. */
   async go<T>(send: (as: { as?: string }) => Promise<T>): Promise<{ out: T } | undefined> {
+    const host = this.host;
     const as = await this.ready();
-    if (!as) return undefined;
+    // Another source was chosen meanwhile: the name is that one's, and the send is for this one.
+    if (!as || host !== this.host) return undefined;
+    this.set({ busy: true });
     try {
       const out = await send(as);
-      this.sent();
+      this.sent(host, as.as ?? "");
       return { out };
     } catch (e) {
-      if (await this.refused(e)) return undefined;
+      if (await this.refused(e, host, as.as ?? "")) return undefined;
       throw e;
+    } finally {
+      this.set({ busy: false });
     }
   }
 }

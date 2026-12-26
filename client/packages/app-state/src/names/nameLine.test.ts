@@ -1,5 +1,5 @@
 import { ApiError } from "@cadenza/app-transport";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NameLine } from "./nameLine.ts";
 import { NAME_RULE } from "./names.ts";
 import { changed, fakeClient, notFree, offline, own } from "../test/nameServer.ts";
@@ -12,7 +12,7 @@ describe("the line before a first share", () => {
     await line.load();
     expect(line.getState()).toMatchObject({ name: "mai.tran", open: false, field: "everybody" });
     expect(await line.ready()).toEqual({ as: "mai.tran" });
-    line.sent();
+    line.sent("", "mai.tran");
     expect(line.getState()).toMatchObject({ name: "", field: "everybody" });
     expect(await line.ready()).toEqual({ as: "mai.tran" });
   });
@@ -85,9 +85,9 @@ describe("the line before a first share", () => {
     line.change();
     line.type("mai");
     await line.ready();
-    expect(await line.refused(notFree("mai.47"))).toBe(true);
+    expect(await line.refused(notFree("mai.47"), "", "mai")).toBe(true);
     expect(line.getState()).toMatchObject({ open: true, typed: "mai", error: "@mai is not free here.", offer: "Free:", names: ["mai.47"] });
-    expect(await line.refused(new ApiError("not_found", "nobody is @thu", 404))).toBe(false);
+    expect(await line.refused(new ApiError("not_found", "nobody is @thu", 404), "", "mai")).toBe(false);
   });
 
   it("shows the next name when an admin took the live one away while the dialog was open", async () => {
@@ -96,7 +96,7 @@ describe("the line before a first share", () => {
     await line.load();
     await line.ready();
     now = own({ suggested: "reader.4821", suggested_from: "nothing", handle_taken: "mai.tran" });
-    expect(await line.refused(changed("reader.4821"))).toBe(true);
+    expect(await line.refused(changed("reader.4821"), "", "mai.tran")).toBe(true);
     expect(line.getState()).toMatchObject({
       name: "reader.4821",
       open: false,
@@ -111,7 +111,7 @@ describe("the line before a first share", () => {
     await line.load();
     await line.ready();
     now = liveOwn;
-    await line.refused(changed("mai.tran"));
+    await line.refused(changed("mai.tran"), "", "mai.tran");
     expect(line.getState()).toMatchObject({ name: "", look: "You are @mai.tran here now. Press again." });
   });
 
@@ -140,6 +140,49 @@ describe("the line before a first share", () => {
     stop.forEach((f) => f());
   });
 
+  it("puts the name of a send on the source it went through, not on the one chosen meanwhile", async () => {
+    const { client } = fakeClient({ people: () => own(), "share-host-handle": () => ({ suggested: "beth", server: "two.test" }) });
+    const line = new NameLine(client);
+    await line.load();
+    let arrive: () => void = () => undefined;
+    const send = vi.fn(() => new Promise<void>((r) => (arrive = r)));
+    const going = line.go(send);
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    await line.load("h2");
+    arrive();
+    expect(await going).toEqual({ out: undefined });
+    expect(line.getState()).toMatchObject({ name: "beth" });
+    expect(await line.ready()).toEqual({ as: "beth" });
+  });
+
+  it("hands on a refusal of a source that is no longer the one shown", async () => {
+    const { client } = fakeClient({ people: () => own(), "share-host-handle": () => ({ suggested: "beth", server: "two.test" }) });
+    const line = new NameLine(client);
+    await line.load();
+    const going = line.go(async () => {
+      await line.load("h2");
+      throw notFree("mai.47");
+    });
+    await expect(going).rejects.toThrow("not free");
+    expect(line.getState()).toMatchObject({ name: "beth", open: false, error: "" });
+  });
+
+  it("sends nothing when another source was chosen while the name was read at the press", async () => {
+    let answer: (p: unknown) => void = () => undefined;
+    const { client } = fakeClient({
+      people: () => new Promise((r) => (answer = r)),
+      "share-host-handle": () => ({ handle: "beth", server: "two.test" }),
+    });
+    const line = new NameLine(client);
+    void line.load();
+    const send = vi.fn();
+    const going = line.go(send);
+    await line.load("h2");
+    answer(own());
+    expect(await going).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("forgets what it knew when a refusal can't be followed by a read: the next press reads first", async () => {
     let answer = (): unknown => own();
     const line = new NameLine(fakeClient({ people: () => answer() }).client);
@@ -148,7 +191,7 @@ describe("the line before a first share", () => {
     answer = () => {
       throw offline();
     };
-    expect(await line.refused(changed("reader.4821"))).toBe(true);
+    expect(await line.refused(changed("reader.4821"), "", "mai.tran")).toBe(true);
     expect(line.getState()).toMatchObject({ name: "", look: "Press again." });
     answer = () => own({ suggested: "reader.4821" });
     expect(await line.ready()).toBeUndefined();

@@ -38,6 +38,11 @@ describe("security log wording", () => {
     expect(securityEntryText(e, "Acme SSO")).toBe(want);
   });
 
+  it("says in words that an admin took the @name away", () => {
+    expect(securityEntryText(entry("handle_removed", { detail: "@bad.word" }))).toBe("An admin took @bad.word away");
+    expect(securityEntryText(entry("handle_removed"))).toBe("An admin took your @name away");
+  });
+
   it.each(["passkey_removed", "settings_changed", "device_ended"])("%s says it was done on the server's command line", (kind) => {
     expect(securityEntryText(entry(kind, { detail: "on the server's command line" }))).toContain("on the server's command line");
   });

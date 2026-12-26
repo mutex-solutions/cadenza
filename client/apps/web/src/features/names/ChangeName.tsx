@@ -29,7 +29,8 @@ export function ChangeName({
     const now = await choice.save();
     if (!now) return;
     onChanged(now);
-    onClose();
+    // Chosen elsewhere meanwhile: the dialog says so, and what changing that one would do.
+    if (choice.getState().done) onClose();
   };
   // While it saves, closing would hide a change that still happens.
   const close = () => {
@@ -46,7 +47,7 @@ export function ChangeName({
         ))}
         {s.unsaved && (
           <p className="name-unsaved" role="alert">
-            <b>{S.names.couldntSave}</b> {s.unsaved}
+            {!s.unsure && <b>{S.names.couldntSave}</b>} {s.unsaved}
           </p>
         )}
         <div className="dlg-actions">

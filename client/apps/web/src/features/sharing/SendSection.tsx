@@ -97,7 +97,7 @@ export function SendSection({
         <p className="share-line">
           <small>They get a read-only copy. Someone new gets a request first.</small>
         </p>
-        {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} />}
+        {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} disabled={busy} />}
         <span className="sr-only" role="status">
           {!busy && result.sent}
         </span>

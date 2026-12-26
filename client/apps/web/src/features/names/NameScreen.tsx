@@ -41,7 +41,7 @@ export function NameScreen({ people, owner, onDone }: { people: PeopleSettings; 
         <NameInput label={S.names.label} state={s} hint={madeFrom(people)} onType={(t) => choice.type(t)} onPick={(n) => choice.pick(n)} />
         {s.unsaved && (
           <p className="name-unsaved" role="alert">
-            <b>{S.names.couldntSave}</b> {s.unsaved}
+            {!s.unsure && <b>{S.names.couldntSave}</b>} {s.unsaved}
           </p>
         )}
         <Button variant="pri" block type="submit" busy={s.busy}>

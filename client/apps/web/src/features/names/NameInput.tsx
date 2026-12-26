@@ -12,7 +12,7 @@ export function NameInput({
   onPick,
 }: {
   label: string;
-  state: Pick<NameChoiceState, "typed" | "error" | "offer" | "names">;
+  state: Pick<NameChoiceState, "typed" | "error" | "offer" | "names" | "busy">;
   hint?: ReactNode;
   /** Takes the focus when it appears. */
   focus?: boolean;
@@ -34,6 +34,8 @@ export function NameInput({
           className="field"
           value={s.typed}
           onChange={(e) => onType(e.target.value)}
+          // Typed while it is being saved, it would be lost.
+          readOnly={s.busy}
           aria-invalid={s.error ? true : undefined}
           aria-describedby={[hint ? `${id}-h` : "", s.error ? `${id}-e` : ""].filter(Boolean).join(" ") || undefined}
           autoCapitalize="none"
@@ -59,6 +61,7 @@ export function NameInput({
               key={n}
               type="button"
               className="btn sm"
+              disabled={s.busy}
               onClick={() => {
                 onPick(n);
                 input.current?.focus();

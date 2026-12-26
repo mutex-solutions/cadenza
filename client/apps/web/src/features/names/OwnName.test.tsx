@@ -28,7 +28,7 @@ it("says a kept name is kept, and the first choice says it is live at once", asy
   fireEvent.change(field("@name"), { target: { value: "mai" } });
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
   expect(await screen.findByText(`@mai on ${location.host}`)).toBeTruthy();
-  expect([posts(), screen.queryByRole("dialog")]).toEqual([[{ handle: "mai" }], null]);
+  expect([posts(), screen.queryByRole("dialog")]).toEqual([[{ handle: "mai", handle_first: true }], null]);
 });
 
 it("says what a change does before it happens; Cancel changes nothing", async () => {
@@ -92,4 +92,24 @@ it("keeps the old field and words for a server before v0.3.8", async () => {
   await show(oldOwn("long"));
   expect(screen.getByLabelText(/^Your handle/)).toBeTruthy();
   expect([change(), screen.queryByText("Your @name")]).toEqual([null, null]);
+});
+
+it("leaves a name chosen in another tab as it is, and says what changing it would do", async () => {
+  const { posts } = await show(own(), { "POST /api/v1/people": () => ({ body: live }) });
+  fireEvent.click(change()!);
+  fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+  const dialog = await screen.findByRole("dialog", { name: "Change your @name" });
+  expect(screen.getByRole("alert").textContent).toBe("You are @long.dinh here now. You chose it in another tab or app.");
+  expect(dialog.textContent).toContain("@long.dinh stays yours for 90 days.");
+  expect(posts()).toEqual([{ handle: "mai.tran", handle_first: true }]);
+});
+
+it("takes no letters while a name is being saved: they would be lost", async () => {
+  const { posts } = await show(live, { "POST /api/v1/people": () => new Promise(() => undefined) });
+  fireEvent.click(change()!);
+  fireEvent.change(field("New @name"), { target: { value: "first" } });
+  expect(field("New @name").readOnly).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Change name" }));
+  await waitFor(() => expect(posts()).toEqual([{ handle: "first" }]));
+  expect(field("New @name").readOnly).toBe(true);
 });
