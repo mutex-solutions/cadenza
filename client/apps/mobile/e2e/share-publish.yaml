@@ -11,7 +11,10 @@ appId: solutions.mutex.cadenza
     file: steps/open-artifact.yaml
     env:
       ARTIFACT: ${THREAD_TITLE}
-- tapOn: "Share"
+- tapOn:
+    id: "artifact-more"
+- tapOn:
+    id: "menu-share"
 - extendedWaitUntil:
     visible:
       id: "give-tabs"

@@ -65,9 +65,9 @@ function ChangeDialog({
         <p className="dlg-hint">{OLD_HOST}</p>
       ) : (
         <div className="fld">
-          <span className="fld-l">Anybody can open it for</span>
+          <span className="fld-l">Ends after</span>
           <Segmented
-            label="Anybody can open it for"
+            label="Ends after"
             options={ENDS}
             value={f.days === undefined ? "" : String(f.days)}
             disabled={!canSet}

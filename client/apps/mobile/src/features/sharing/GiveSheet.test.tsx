@@ -274,6 +274,16 @@ describe("Share, the public pages", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("says which place a copy goes through, and asks only when there are several", async () => {
+    await open();
+    expect(await screen.findByText(/^Sent through Work\. Someone new/)).toBeTruthy();
+    expect(screen.queryByTestId("share-via")).toBeNull();
+    await screen.unmount();
+    await open({ hosts: [HOST, { ...HOST, id: "h2", name: "Club", url: "https://club.test" }] });
+    expect(await screen.findByTestId("share-via")).toBeTruthy();
+    expect(screen.queryByText(/^Sent through/)).toBeNull();
+  });
+
   it("makes another page only with New page", async () => {
     const s = await toPages();
     await press("page-new");

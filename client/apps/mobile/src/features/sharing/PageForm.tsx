@@ -36,9 +36,9 @@ export function PageForm(props: {
         <Note>{OLD_HOST}</Note>
       ) : (
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.muted }]}>Anybody can open it for</Text>
+          <Text style={[styles.label, { color: colors.muted }]}>Ends after</Text>
           <Segmented
-            label="Anybody can open it for"
+            label="Ends after"
             options={PAGE_ENDS.map((e) => ({ value: String(e.days), label: e.label }))}
             value={value.days === undefined ? "" : String(value.days)}
             onChange={(days) => onChange({ ...value, days: Number(days) as PageDays })}

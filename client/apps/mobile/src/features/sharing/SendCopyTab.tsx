@@ -36,9 +36,11 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; onCopies: (
       {!hostId && here.mode === "public" ? <Lately people={people} /> : null}
       {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
       <Text style={[styles.small, { color: colors.muted }]}>
+        {/* One place is nothing to choose, but whoever sends should know where the copy goes. */}
+        {pick && via.length === 1 && via[0] ? `Sent through ${via[0].label}. ` : ""}
         Someone new sees who sends it and what kind of thing it is, and accepts it first.
       </Text>
-      {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
+      {via.length > 1 ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
       <Button
         title={sendLabel(people.count())}
         kind="primary"
