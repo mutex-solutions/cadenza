@@ -24,6 +24,7 @@ var (
 	bundleAndroid = []byte("android hermes bytecode")
 	iconPNG       = []byte("\x89PNG icon")
 	fontTTF       = []byte("ttf font")
+	sourceMap     = []byte(`{"version":3}`)
 )
 
 // writeExport writes a folder like `npx expo export` makes for both
@@ -38,6 +39,9 @@ func writeExport(t *testing.T) string {
 		"assets/aaa":                          iconPNG,
 		"assets/bbb":                          fontTTF,
 		"assets/ccc":                          iconPNG,
+		// Made by --source-maps, and not named in metadata.json.
+		"_expo/static/js/ios/entry-1.hbc.map":     sourceMap,
+		"_expo/static/js/android/entry-2.hbc.map": sourceMap,
 	}
 	for name, body := range files {
 		p := filepath.Join(dir, name)
@@ -133,6 +137,20 @@ func checkAndroidAssets(t *testing.T, store *memStore, m Manifest) {
 	if string(store.objects["assets/"+iconKey]) != string(iconPNG) || store.types["assets/"+iconKey] != "image/png" ||
 		store.types["assets/"+key] != "application/javascript" {
 		t.Fatal("assets are not stored under their sha256 with their content type")
+	}
+}
+
+func TestPublishLeavesSourceMapsOut(t *testing.T) {
+	store := newMemStore()
+	if _, err := newTestPublisher(t, store, time.Now()).Publish(context.Background(), PublishInput{
+		Dist: writeExport(t), Runtime: "0.3.7", Platforms: []string{"ios", "android"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for key, body := range store.objects {
+		if string(body) == string(sourceMap) || strings.Contains(string(body), ".map") {
+			t.Errorf("%s carries a source map: %s", key, body)
+		}
 	}
 }
 

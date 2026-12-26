@@ -62,12 +62,16 @@ By hand, with the bucket variables set, always from the release's tag:
 ```sh
 git switch --detach v0.3.5 && (cd client && pnpm install --frozen-lockfile)
 runtime=$(REF=v0.3.5 sh scripts/check-update-tag.sh runtime .)
-(cd client/apps/mobile && npx expo export --platform all --output-dir /tmp/dist &&
+(cd client/apps/mobile && npx expo export --platform all --source-maps --output-dir /tmp/dist &&
   npx expo config --type public --json > /tmp/app-config.json)
 go run ./cmd/cadenza-updates publish --dist /tmp/dist --runtime "$runtime" --platform all \
   --key ~/.config/cadenza-ota/private-key.pem --cert client/apps/mobile/certs/updates-certificate.pem \
   --app-config /tmp/app-config.json --message "Fix the reply sheet"
 ```
+
+Always export with `--source-maps`: without it Hermes keeps what the map would say inside the code, and the update is about
+1 MB larger than the installed app's. The maps are not published: `cadenza-updates` takes only the files that the export's
+`metadata.json` names, and the workflow deletes them before it uploads the export.
 
 ## Roll back
 

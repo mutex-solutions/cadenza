@@ -101,6 +101,37 @@ func TestAndroidBuildsLeaveFunctionNamesOut(t *testing.T) {
 	requireAll(t, "android.yml", texts["android.yml"], "grep -c -a -F function-name-stripped")
 }
 
+// An update over the air is as small as the installed app's code only with --source-maps: without a map asked for, Hermes
+// keeps what the map would say inside the code, about 1 MB. The maps are deleted before anything leaves the job.
+func TestUpdateExportsAreAsSmallAsTheInstalledApp(t *testing.T) {
+	export := workflowJobs(t, "ota.yml")["export"]
+	exports := regexp.MustCompile(`(?m)^.*npx expo export.*$`)
+	guide, err := os.ReadFile("../../docs/maintainers/ota-updates.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"ota.yml": export, "ota-updates.md": string(guide)} {
+		found := 0
+		for _, line := range exports.FindAllString(text, -1) {
+			if !strings.Contains(line, "--output-dir") {
+				continue // a sentence about it, not the command
+			}
+			found++
+			if !strings.Contains(line, " --source-maps ") {
+				t.Errorf("%s exports without --source-maps: %s", name, strings.TrimSpace(line))
+			}
+		}
+		if found == 0 {
+			t.Errorf("%s has no export this test can read", name)
+		}
+	}
+	remove := strings.Index(export, `find "$RUNNER_TEMP/update/dist" -name '*.map' -delete`)
+	upload := strings.Index(export, "actions/upload-artifact@")
+	if remove < 0 || upload < 0 || remove > upload || remove < strings.Index(export, "npx expo export") {
+		t.Error("ota.yml must delete the source maps after the export and before it uploads the folder")
+	}
+}
+
 // A signed build must not take anything from a cache another job wrote.
 func TestStoreBuildsUseNoCache(t *testing.T) {
 	for _, name := range []string{"android-firebase.yml", "android-play.yml", "ios-testflight.yml"} {
