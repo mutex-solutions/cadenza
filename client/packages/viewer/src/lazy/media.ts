@@ -214,9 +214,10 @@ class MediaWindow implements MediaView {
   private lay(): void {
     const { doc } = this.args;
     const { item } = this;
-    const img = h(doc, "img", { attrs: { alt: item.caption || item.title, draggable: "false" } });
-    this.plate = h(doc, "div", { class: "cz-over-plate" }, img);
     const small = item.el instanceof HTMLImageElement ? item.el : item.el?.querySelector("img");
+    // On the page it may have a description of its own, for who can't see it.
+    const img = h(doc, "img", { attrs: { alt: small?.alt || item.caption || item.title, draggable: "false" } });
+    this.plate = h(doc, "div", { class: "cz-over-plate" }, img);
     if (!small?.naturalWidth || !small.src) {
       this.p.stage.replaceChildren(h(doc, "p", { class: "cz-over-note", text: PICTURES.loading }));
       return;

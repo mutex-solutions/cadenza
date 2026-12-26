@@ -44,6 +44,13 @@ describe("a tap on a picture", () => {
     expect(opts.openLink).not.toHaveBeenCalled();
   });
 
+  it("keeps the description its agent gave it, for who can't see it", async () => {
+    const value = [{ file: file("a.png"), alt: "The total above one form", caption: "After" }];
+    await draw([{ index: 0, data: { template: "t", slots: [{ name: "shots", block: "gallery", label: "Shots", value }] } }]);
+    await open();
+    expect(plate().querySelector("img")?.alt).toBe("The total above one form");
+  });
+
   it("opens with Enter and with Space, and the focus goes in and comes back", async () => {
     await draw([{ index: 0, file: file("a.png") }]);
     const img = document.querySelector<HTMLElement>(".cz-image img")!;
