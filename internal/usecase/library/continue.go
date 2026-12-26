@@ -94,14 +94,20 @@ func stillAsked(ctx context.Context, r Repo, a Actor, t *Thread) (int, string, e
 	if err != nil {
 		return 0, "", err
 	}
-	open, posts := 0, []string{}
+	open, ids := 0, []string{}
 	for _, q := range qs {
 		if q.Status != librarydomain.QuestionOpen || q.SessionID != a.SessionID {
 			continue
 		}
 		open++
-		if !slices.Contains(posts, q.PostID) {
-			posts = append(posts, q.PostID)
+		// Wait and withdraw take the questions of a post by its id, but a
+		// review, and a question that came without a post, only by its own.
+		id := q.PostID
+		if q.Review || id == "" {
+			id = q.ID
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
 		}
 	}
 	if open == 0 {
@@ -111,10 +117,10 @@ func stillAsked(ctx context.Context, r Repo, a Actor, t *Thread) (int, string, e
 	if open > 1 {
 		said = fmt.Sprintf("%d questions still wait for your human", open)
 	}
-	latest := posts[len(posts)-1]
+	latest := ids[len(ids)-1]
 	step := said + ": run `cadenza wait " + latest + "` for the answers, or take them back with `cadenza withdraw " + latest + "`"
-	if len(posts) > 1 {
-		step += "; the same for " + strings.Join(posts[:len(posts)-1], ", ")
+	if len(ids) > 1 {
+		step += "; the same for " + strings.Join(ids[:len(ids)-1], ", ")
 	}
 	return open, step, nil
 }
