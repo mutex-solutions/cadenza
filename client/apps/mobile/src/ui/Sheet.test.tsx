@@ -1,11 +1,20 @@
+import type { ReactNode } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { describe, expect, it, jest } from "@jest/globals";
 import { Text } from "./Text";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Keyboard, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
 import { SafeArea } from "../test/safeArea";
 import { Sheet } from "./Sheet";
 import { screenReaderProblems } from "../test/a11y";
 import { tap, withClock } from "../test/tap";
+
+const BAR = 24;
+const WithBar = (props: { children: ReactNode }) => (
+  <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: BAR } }}>
+    {props.children}
+  </SafeAreaProvider>
+);
 
 describe("Sheet", () => {
   it("shows its title as a header and its children when visible", async () => {
@@ -96,26 +105,36 @@ describe("Sheet", () => {
     });
   });
 
-  it("rides above the keyboard while it's up, so fields and buttons stay in sight (QA F4)", async () => {
+  it.each([
+    ["ios", 336],
+    // Android's height leaves out the bar at the bottom, and the sheet reaches behind it.
+    ["android", 336 + BAR],
+  ] as const)("rides above the keyboard while it's up, so fields and buttons stay in sight (%s, QA F4)", async (os, above) => {
+    const was = Platform.OS;
+    Platform.OS = os;
     const on: Record<string, (e: KeyboardEvent) => void> = {};
     const spy = jest.spyOn(Keyboard, "addListener").mockImplementation(((name: string, f: (e: KeyboardEvent) => void) => {
       on[name] = f;
       return { remove: () => undefined };
     }) as never);
-    await render(
-      <Sheet visible title="Pair a CLI" onClose={() => undefined} testID="pair">
-        <Text>Body</Text>
-      </Sheet>,
-      { wrapper: SafeArea },
-    );
-    const pad = () => StyleSheet.flatten(screen.getByTestId("pair-root").props.style).paddingBottom;
-    expect(pad()).toBe(0);
-    const show = on.keyboardWillShow ?? on.keyboardDidShow;
-    const hide = on.keyboardWillHide ?? on.keyboardDidHide;
-    await act(() => show!({ endCoordinates: { height: 336, screenX: 0, screenY: 508, width: 390 } } as KeyboardEvent));
-    expect(pad()).toBe(336);
-    await act(() => hide!({} as KeyboardEvent));
-    expect(pad()).toBe(0);
-    spy.mockRestore();
+    try {
+      await render(
+        <Sheet visible title="Pair a CLI" onClose={() => undefined} testID="pair">
+          <Text>Body</Text>
+        </Sheet>,
+        { wrapper: WithBar },
+      );
+      const pad = () => StyleSheet.flatten(screen.getByTestId("pair-root").props.style).paddingBottom;
+      expect(pad()).toBe(0);
+      const show = on.keyboardWillShow ?? on.keyboardDidShow;
+      const hide = on.keyboardWillHide ?? on.keyboardDidHide;
+      await act(() => show!({ endCoordinates: { height: 336, screenX: 0, screenY: 508, width: 390 } } as KeyboardEvent));
+      expect(pad()).toBe(above);
+      await act(() => hide!({} as KeyboardEvent));
+      expect(pad()).toBe(0);
+    } finally {
+      spy.mockRestore();
+      Platform.OS = was;
+    }
   });
 });

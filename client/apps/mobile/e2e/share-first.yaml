@@ -27,21 +27,38 @@ env:
     timeout: 20000
 - tapOn:
     id: "note-back"
+# The library, still: the title is also on the page that closes, and a press while it slides away meets nothing.
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 30000
 - extendedWaitUntil:
     visible: "Share check"
     timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: share-first-0-row
 - longPressOn: "Share check"
-- tapOn:
-    id: "row-share"
 - extendedWaitUntil:
     visible:
-      id: "share-to"
-    timeout: 15000
+      id: "row-menu"
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: "row-share"
+    direction: DOWN
+- tapOn:
+    id: "row-share"
+# With large text the field starts below the screen.
 - scrollUntilVisible:
     element:
       id: "share-send"
     direction: DOWN
+    timeout: 60000
 - assertVisible: "They will see you as @${NAME}.*"
+- scrollUntilVisible:
+    element:
+      id: "share-to"
+    direction: UP
 - tapOn:
     id: "share-to"
 # Not the whole name: with nobody left to find there is no list.
@@ -50,10 +67,15 @@ env:
     visible:
       id: "offer-${PEOPLE_OWNER}"
     timeout: 15000
+- waitForAnimationToEnd
 - takeScreenshot: share-first-1-offered
 - tapOn:
     id: "offer-${PEOPLE_OWNER}"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "share-send"
+    direction: DOWN
 - tapOn:
     id: "share-send"
 - extendedWaitUntil:

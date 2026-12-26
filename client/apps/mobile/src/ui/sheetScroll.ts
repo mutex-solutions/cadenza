@@ -15,21 +15,23 @@ export const useSheetScroll = () => useContext(SheetScroll);
 
 export function useSheetScroller() {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const content = useRef<Part>(null);
   const at = useRef<{ offset: number; height: number; part: Part | null }>({ offset: 0, height: 0, part: null }).current;
   const show = useCallback(
     (part: Part | null) => {
       at.part = part;
-      part?.measureInWindow((_x, y, _w, height) =>
-        ref.current?.measureInWindow((_fx, top, _fw, room) => {
-          const by = scrollFor({ y, height }, { y: top, height: room });
-          if (by > 0) ref.current?.scrollTo({ y: at.offset + by, animated: true });
-        }),
-      );
+      if (!part || !content.current) return;
+      // Its place in the content, not in the window: that one is off while the sheet still moves.
+      part.measureLayout(content.current, (_x, y, _w, height) => {
+        const by = scrollFor({ y, height }, { y: at.offset, height: at.height });
+        if (by > 0) ref.current?.scrollTo({ y: at.offset + by, animated: true });
+      });
     },
     [at],
   );
   return {
     show,
+    content,
     scroller: {
       ref,
       scrollEventThrottle: 16,

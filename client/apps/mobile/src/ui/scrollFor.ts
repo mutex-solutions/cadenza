@@ -1,4 +1,4 @@
-/** Where something is on the screen, from top to bottom. */
+/** Where something is in the content, from top to bottom. */
 interface Place {
   y: number;
   height: number;
