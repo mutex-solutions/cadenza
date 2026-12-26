@@ -8,7 +8,6 @@ import {
   renameSource,
   serializeSources,
   signInUrl,
-  sourceId,
   type GroupBy,
   type LibraryFilters,
   type Source,
@@ -18,18 +17,8 @@ import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport"
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { forgetWords } from "../../app/unsentWords.ts";
 import { OwedSignOuts } from "./owedSignOuts.ts";
-import {
-  dropPending,
-  forgetKept,
-  HOME_NAME_KEY,
-  homeIds,
-  keep,
-  LIST_KEY,
-  PENDING_KEY,
-  read,
-  readList,
-  takeList,
-} from "./sourcesKept.ts";
+import { homeIds, readList } from "./sourceList.ts";
+import { dropPending, forgetKept, HOME_NAME_KEY, keep, LIST_KEY, PENDING_KEY, read, takeList } from "./sourcesKept.ts";
 import { CALLBACK_PATH, emptySources, homeNameOf, registryLoaded, type Known } from "./sourcesStart.ts";
 import { reachSource, type Reached } from "./reachSource.ts";
 import { refuseAddress } from "./refuseAddress.ts";

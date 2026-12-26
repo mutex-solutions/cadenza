@@ -2,7 +2,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { AgentPublishing, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { serverHas } from "../serverFeatures.ts";
+import { askServerHas, serverHas } from "../serverFeatures.ts";
 import { addressOf } from "./destinations.ts";
 import { removeCopyAsk } from "./wording.ts";
 
@@ -36,9 +36,9 @@ export function agentsPublished(client: Caller): boolean {
   return last.get(client) ?? false;
 }
 
-/** The links agents made that are still there; none on a server without the list. */
+/** The links agents made that are still there; none on a server without the list. Fails when it can't be asked. */
 export async function agentLinks(client: Caller): Promise<SentCopy[]> {
-  if (!(await serverHas(client, "agent-publishing"))) return [];
+  if (!(await askServerHas(client, "agent-publishing"))) return [];
   return (await client.call("agent-links")).copies;
 }
 

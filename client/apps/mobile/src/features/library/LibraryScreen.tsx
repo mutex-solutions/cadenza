@@ -4,7 +4,7 @@ import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { isFiltering, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
@@ -36,10 +36,11 @@ import { useFolded } from "./useFolded";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useListPlace } from "./useListPlace";
+import { useOpenOn } from "./useOpenOn";
 import { NEAR_END } from "./useLoadOn";
 import { useRowMenu, type RowMenuLinks } from "./useRowMenu";
 import { useRowRenderer } from "./useRowRenderer";
-import { useShareRequests } from "./useShareRequests";
+import { useShareRequests, type ReceivedShare } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
 import { NewPill } from "./NewPill";
@@ -84,7 +85,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const opened = useRecent();
   const [groupBy, setGroupBy] = useGroupByPref(sources.library);
   const [sheet, setSheet] = useState<"filter" | "group" | null>(null);
-  const [menuItem, setMenuItem] = useState<{ source: string; item: LibraryItem } | null>(null);
+  const [menuItem, setMenuItem] = useOpenOn<{ source: string; item: LibraryItem }>((m) => m.source);
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
   // Any other chip, a removed tag or Clear goes back to the library from Recently viewed.
   const changeFilter = useCallback(
@@ -116,8 +117,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
     loadMore: loadNext,
   });
   const boxes = useBoxActions(fold, props);
-  const [managed, setManaged] = useState<Managed | null>(null);
-  const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
+  const [managed, setManaged] = useOpenOn<Managed>((m) => m.source);
+  const [shareOpen, setShareOpen] = useOpenOn<ReceivedShare>((r) => r.sourceId);
 
   const renderRow = useRowRenderer(
     { rows, now: view.now, libs: state.libs, foldable: !isFiltering(state.filter) },

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { canDeleteCopies, DELETE_TEXT } from "@cadenza/app-state";
+import { DELETE_TEXT, whenServerSays } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
@@ -19,13 +19,7 @@ export function DeleteDialog({
   const box = useId();
   const { client } = useServices();
   const [canCopies, setCanCopies] = useState<boolean>();
-  useEffect(() => {
-    let current = true;
-    void canDeleteCopies(client).then((can) => current && setCanCopies(can));
-    return () => {
-      current = false;
-    };
-  }, [client]);
+  useEffect(() => whenServerSays(client, "delete-with-copies", setCanCopies), [client]);
   return (
     <Dialog title={`Delete “${title}”?`} onClose={onClose}>
       <p className="cz-hint">{canCopies === false ? DELETE_TEXT.messageOnly : DELETE_TEXT.message}</p>

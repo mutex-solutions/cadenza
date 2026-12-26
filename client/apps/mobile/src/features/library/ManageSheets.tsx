@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { canDeleteCopies, DELETE_TEXT, deleteArtifact, showDeleted } from "@cadenza/app-state";
+import { DELETE_TEXT, deleteArtifact, showDeleted, whenServerSays } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -37,12 +37,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
   const deleting = t?.action === "delete";
   useEffect(() => {
     setCanCopies(undefined);
-    if (!deleting || !client) return;
-    let current = true;
-    void canDeleteCopies(client).then((can) => current && setCanCopies(can));
-    return () => {
-      current = false;
-    };
+    return deleting && client ? whenServerSays(client, "delete-with-copies", setCanCopies) : undefined;
   }, [deleting, client]);
 
   /** Runs what a sheet does, then says so and closes; `done` brings the library up to date. */

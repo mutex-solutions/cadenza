@@ -3,7 +3,7 @@
  * failure is a message, unless the caller says it.
  */
 import { useEffect, useState } from "react";
-import { canRemoveReceived, removeReceived, showDeleted } from "@cadenza/app-state";
+import { removeReceived, showDeleted, whenServerSays } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
 import { useServices } from "../../app/services.tsx";
 
@@ -15,13 +15,7 @@ export function useRemoveReceived(
 ): ((copy: Copy, failed?: (e: unknown) => void) => Promise<void>) | undefined {
   const { client, library, toaster } = useServices();
   const [can, setCan] = useState(false);
-  useEffect(() => {
-    let live = true;
-    if (received) void canRemoveReceived(client).then((yes) => live && setCan(yes));
-    return () => {
-      live = false;
-    };
-  }, [client, received]);
+  useEffect(() => (received ? whenServerSays(client, "remove-received", setCan) : undefined), [client, received]);
   if (!received || !can) return undefined;
   return async ({ id, title }, failed) => {
     const toast = (text: string, undo?: () => void) => toaster.show(text, undo);

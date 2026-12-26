@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { olderVersion, putBackWords, putVersionBack, serverHas } from "@cadenza/app-state";
+import { olderVersion, putBackWords, putVersionBack, whenServerSays } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -22,13 +22,7 @@ export function PutBack({
   const older = olderVersion(view, postId);
   const [can, setCan] = useState(false);
   const asks = !!older;
-  useEffect(() => {
-    let live = true;
-    if (asks) void serverHas(client, "put-back").then((yes) => live && setCan(yes));
-    return () => {
-      live = false;
-    };
-  }, [client, asks]);
+  useEffect(() => (asks ? whenServerSays(client, "put-back", setCan) : undefined), [client, asks]);
   const put = useAction(async (v: NonNullable<typeof older>) => {
     try {
       const out = await putVersionBack(client, v);

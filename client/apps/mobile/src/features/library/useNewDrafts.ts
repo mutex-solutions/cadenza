@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ofSignedIn } from "@cadenza/app-state";
 import { useLibrary, useShell } from "../../app/shell";
 import type { KeptDraft } from "../../lib/kept/drafts";
 import { onCanvasSaved, onUnsavedChange, unsavedNewCanvases, type UnsavedCanvas } from "../canvas/unsavedCanvases";
@@ -56,7 +57,7 @@ export function useNewDrafts(again: number): NewDraft[] {
   useEffect(() => {
     let live = true;
     // Whoever signs in to a source next starts without the rows of the one before.
-    setListed((had) => Object.fromEntries(signedIn.flatMap(([id]) => (had[id] ? [[id, had[id]]] : []))));
+    setListed((had) => ofSignedIn(had, Object.fromEntries(signedIn)));
     for (const [id, c] of signedIn)
       void c.drafts.kept().then((drafts) => {
         if (live) setListed((had) => (had[id] ? had : { ...had, [id]: drafts }));

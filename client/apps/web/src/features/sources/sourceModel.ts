@@ -3,7 +3,8 @@ import { stillReading, type LibraryFilters, type Source } from "@cadenza/app-sta
 import { type LibraryState, type LibraryStore, type TokenShelf } from "@cadenza/app-state/web";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
-import { LOOPBACK } from "./sourcesKept.ts";
+
+export const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 
 /** How a source is doing, for its band and its row in the sidebar. */
 export type SourceStatus = "signed-out" | "loading" | "ok" | "offline";
