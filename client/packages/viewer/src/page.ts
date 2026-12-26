@@ -52,10 +52,16 @@ function clear(doc: Document): void {
   doc.querySelector("main")?.replaceChildren();
 }
 
-/** A copy's parts come right under its title, one level higher than in the app, where the post has a title of its own. */
-function underTitle(box: HTMLElement): void {
-  for (const el of box.querySelectorAll(".cz-slot > h3")) el.setAttribute("aria-level", "2");
-  for (const el of box.querySelectorAll(".cz-choice > h4")) el.setAttribute("aria-level", "3");
+/**
+ * A copy's parts come right under its title, one level higher than in the app, where the post has a title of its own.
+ * Parts on pages stay: they come under their page's title.
+ */
+function underTitle(box: HTMLElement, attachments: AttachmentView[]): void {
+  box.querySelectorAll(".cz-attachment").forEach((section, i) => {
+    if (pagesOf(attachments[i]?.data).length) return;
+    for (const el of section.querySelectorAll(".cz-slot > h3")) el.setAttribute("aria-level", "2");
+    for (const el of section.querySelectorAll(".cz-choice > h4")) el.setAttribute("aria-level", "3");
+  });
 }
 
 /**
@@ -86,7 +92,7 @@ export function bootPage(doc: Document, renderPost: RenderPost): boolean {
     });
     drawn.set(doc, viewer);
     openText(doc, placed, base, viewer);
-    if (!pages) underTitle(box);
+    underTitle(box, attachments);
   } catch {
     box.replaceChildren();
     return false;

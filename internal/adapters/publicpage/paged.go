@@ -83,7 +83,11 @@ func partHTML(b *strings.Builder, page string, s viewSlot, base string) {
 		b.WriteString("</div></details>")
 	case s.Heading != "":
 		fmt.Fprintf(b, `<h3>%s</h3>`, esc(s.Heading))
-		blockHTML(b, s.Block, s.Value, base)
+		if s.Block == "choices" {
+			choicesHTML(b, s.Value, "h4")
+		} else {
+			blockHTML(b, s.Block, s.Value, base)
+		}
 	default:
 		blockHTML(b, s.Block, s.Value, base)
 	}

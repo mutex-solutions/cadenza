@@ -95,6 +95,26 @@ describe("bootPage", () => {
     expect(levels).toEqual(["Numbers 2", "Ways 2", "A 3"]);
   });
 
+  it("has them so also beside an attachment with pages, whose parts stay under their page", async () => {
+    setLazyLoaders({ chart: () => Promise.reject(), diagram: () => Promise.reject(), pages: async () => ({ openPages }) });
+    const ways = { block: "choices", value: [{ title: "A" }] };
+    const slots = [
+      { name: "ways", label: "Ways", heading: "Ways", ...ways },
+      { name: "more", label: "More", ...ways },
+    ];
+    const pages = [{ id: "plan", title: "Plan", slots: ["ways", "more"] }];
+    page([
+      { index: 0, template: "t", data: { template: "t", slots: [{ name: "n", block: "metrics", label: "Numbers", value: [] }] } },
+      { index: 1, template: "@pages", data: { template: "@pages", slots, pages } },
+    ]);
+    bootPage(document, renderPost);
+    await new Promise((r) => setTimeout(r, 0));
+    const levels = [...document.querySelectorAll("#cz-view :is(h2,h3,h4)")]
+      .map((el) => `${el.textContent} ${el.getAttribute("aria-level") ?? el.tagName.slice(1)}`)
+      .filter((line) => !line.startsWith("Contents"));
+    expect(levels).toEqual(["Numbers 2", "Plan 2", "Ways 3", "A 4", "A 3"]);
+  });
+
   it("resolves files under the page's own path", async () => {
     page([{ index: 0, file: { sha256: "ab/c", name: "a.png", type: "image/png", size: 1 } }]);
     const spy = vi.fn(renderPost);

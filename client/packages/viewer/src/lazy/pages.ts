@@ -83,6 +83,8 @@ class Pages implements PagedView {
     if (!heading) {
       el.prepend(...Array.from(h3.querySelectorAll(".cz-marker")));
       h3.remove();
+      // Its choices come right under the page's title.
+      for (const h4 of el.querySelectorAll(".cz-choice > h4")) h4.setAttribute("aria-level", "3");
       return;
     }
     h3.firstChild?.remove();

@@ -2,6 +2,7 @@ package publicpage
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -37,6 +38,22 @@ func TestPagesDrawOneAfterTheOther(t *testing.T) {
 	}
 	if strings.Index(got, `id="start"`) > strings.Index(got, `id="plan"`) {
 		t.Error("pages are out of order")
+	}
+}
+
+// The names of choices come one level under what they stand in: a part's
+// heading, or the page's title when the part has none or is folded.
+func TestChoicesComeUnderTheirPart(t *testing.T) {
+	ways := `"block":"choices","value":[{"title":"First"}]`
+	raw := `{"slots":[{"name":"a","label":"A","heading":"Which",` + ways + `},{"name":"b","label":"B",` + ways + `}],"pages":[{"id":"plan","title":"Plan","slots":["a","b"]}]}`
+	headings := regexp.MustCompile(`<h\d>[^<]*`)
+	for raw, want := range map[string]string{
+		raw: "<h2>Plan <h3>Which <h4>First <h3>First",
+		`{"slots":[{"name":"a","label":"Ways",` + ways + `}]}`: "<h2>Ways <h3>First",
+	} {
+		if got := strings.Join(headings.FindAllString(string(slotsHTML(json.RawMessage(raw), "/p/s")), -1), " "); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
 	}
 }
 
