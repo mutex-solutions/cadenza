@@ -9,11 +9,14 @@ import (
 
 // DescribeShared is what a copy.shared notification says: who sent
 // the copy and its title. The recipient sees it only once accepted, which
-// is when the event is appended. A copy is not an artifact, so ThreadID is
+// is when the event is appended; a page that is off by now is not described. A copy is not an artifact, so ThreadID is
 // left empty; the notification opens Shared with you.
 func (s *Service) DescribeShared(ctx context.Context, recipient kernel.OwnerID, copyID string) (library.EventInfo, error) {
 	row, err := s.visible(ctx, s.d.Store, recipient, copyID)
 	if err != nil {
+		return library.EventInfo{}, err
+	}
+	if err := s.checkOpens(&row.Copy); err != nil {
 		return library.EventInfo{}, err
 	}
 	from, err := s.d.Store.GetProfile(ctx, row.Copy.Owner)

@@ -41,6 +41,12 @@ func testPageReaders(t *testing.T, s Store) {
 	if other, err := st.ListSharedPages(ctx, owner, "o_other", nil, 10); err != nil || len(other) != 0 {
 		t.Errorf("from somebody else: %+v %v", other, err)
 	}
+	set := rows[0].Copy
+	set.Page = sharingdomain.Page{EndsAt: at, OffAt: t0}
+	must(t, st.SetCopyPage(ctx, &set))
+	if rows, err = st.ListSharedPages(ctx, owner, "", nil, 10); err != nil || len(rows) != 1 || rows[0].Copy.Page != set.Page {
+		t.Errorf("with its end and its switch: %+v %v", rows, err)
+	}
 }
 
 // testPageReaderAnswers: an answer is kept, and a declined page is in no
