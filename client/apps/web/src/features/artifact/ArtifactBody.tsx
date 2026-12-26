@@ -89,10 +89,10 @@ export function RoundTabs({
       else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth;
     };
     show();
-    // The tabs grow when their font arrives.
+    // The tabs grow when their font arrives, and one that grows moves those after it.
     if (typeof ResizeObserver !== "function") return;
     const grown = new ResizeObserver(show);
-    grown.observe(tab);
+    for (const t of strip.children) grown.observe(t);
     return () => grown.disconnect();
   }, [round, posts.length]);
   if (posts.length < 2) return null;

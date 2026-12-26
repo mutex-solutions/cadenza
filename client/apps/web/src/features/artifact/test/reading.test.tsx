@@ -165,7 +165,7 @@ describe("reading an artifact", () => {
       const strip = await screen.findByRole("tablist", { name: "Versions" });
       expect(strip.scrollLeft).toBe(900);
       wide.mockReturnValue(140); // its font arrived
-      watched.get(within(strip).getByRole("tab", { selected: true }))!();
+      watched.get(within(strip).getAllByRole("tab")[0]!)!();
       expect(strip.scrollLeft).toBe(940);
       wide.mockReturnValue(100);
       strip.scrollLeft = 1100;

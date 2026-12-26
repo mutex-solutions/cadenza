@@ -26,7 +26,7 @@ const CSS = `
 .cz-md blockquote{margin:8px 0;padding-left:14px;border-left:3px solid var(--_line);color:var(--_muted)}.cz-md blockquote>:first-child{margin-top:0}.cz-md blockquote>:last-child{margin-bottom:0}
 .cz-md hr{margin:24px 0;border:0;border-top:1px solid var(--_line)}
 .cz-md p img{margin:8px 0}
-.cz-md li:has(>input[type=checkbox],>p>input[type=checkbox]){list-style:none}.cz-md li input[type=checkbox]{width:1em;height:1em;margin:0 .25em 0 -1.25em;vertical-align:-.125em}
+.cz-md li:has(>input[type=checkbox],>p>input[type=checkbox]){list-style:none}.cz-md li input[type=checkbox]{font-size:inherit;width:1em;height:1em;margin:0 .25em 0 -1.25em;vertical-align:-.125em}
 .cz-md-scroll{overflow-x:auto;margin:12px 0}
 .cz-md-scroll table{border-collapse:collapse;overflow-wrap:normal}
 .cz-md th,.cz-md td{min-width:calc(7ch + 24px);padding:6px 12px;border:1px solid var(--_line);vertical-align:top}.cz-md th:not([align]){text-align:start}
@@ -70,7 +70,7 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-table-wrap{overflow-x:auto;border:1px solid var(--_line);border-radius:var(--_r)}
 .cz-table-wrap:focus-visible,.cz-md-scroll:focus-visible,.cz-diagram-canvas:focus-visible{outline:2px solid var(--cz-accent,var(--pencil,var(--_accent)));outline-offset:-2px}
 .cz-table{border-collapse:collapse;width:100%;font:calc(13*var(--_u))/1.5 var(--_mono)}
-.cz-table th,.cz-table td{min-width:calc(7ch + 24px);padding:9px 12px;border-bottom:1px solid var(--_line);text-align:start;vertical-align:top}
+.cz-table th,.cz-table td{padding:9px 12px;border-bottom:1px solid var(--_line);text-align:start;vertical-align:top}
 .cz-table th{background:var(--_surface);font-weight:500;font-size:calc(12*var(--_u));color:var(--_muted)}
 .cz-table tr:last-child td{border-bottom:0}
 .cz-table-file,.cz-text-file{margin-top:8px}.cz-table-file .cz-table-wrap{max-height:480px;overflow:auto}
