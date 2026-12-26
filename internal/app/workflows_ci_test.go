@@ -45,6 +45,21 @@ func TestBrowserShardsAreWeighed(t *testing.T) {
 	}
 }
 
+// The size check runs for whatever ends up in the web app's files. The licences page shows THIRD_PARTY_LICENSES, which
+// a new Go module changes without touching client/.
+func TestBundleSizeRunsForAllTheWebAppIsMadeOf(t *testing.T) {
+	text := readWorkflow(t, "bundle-size.yml")
+	for _, event := range []string{"pull_request", "push"} {
+		block := regexp.MustCompile(`(?m)^  ` + event + `:\n(?:    .*\n)+`).FindString(text)
+		paths := regexp.MustCompile(`(?m)^    paths: \[(.*)\]$`).FindStringSubmatch(block)
+		if paths == nil {
+			t.Errorf("bundle-size.yml %s: no paths in %q", event, block)
+			continue
+		}
+		requireAll(t, "bundle-size.yml "+event, paths[1], `"client/**"`, `"THIRD_PARTY_LICENSES"`)
+	}
+}
+
 // postgresPackages are the packages of internal/infrastructure whose tests read CADENZA_TEST_POSTGRES.
 func postgresPackages(t *testing.T) []string {
 	t.Helper()
