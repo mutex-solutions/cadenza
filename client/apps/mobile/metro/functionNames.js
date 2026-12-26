@@ -1,6 +1,6 @@
 // The names of functions stay out of the app's code. Hermes keeps a second, larger header for almost every function that
 // has a name (36 bytes each, about 430 KB together), and the names themselves. The app never reads them: only the lines
-// of an error's stack do. Where in the code an error happened stays in each line, and the source map gives the names back
+// of an error's stack do. Where in the code an error happened stays in each line, and the source map turns that into file and line
 // (README.md, "Read an error of a released app").
 // `expo export` (updates over the air, and the size measured by hand) has no setting for the compiler's flags, only for
 // the folder it takes the compiler from: ours adds the flag and calls the real one. Gradle takes the flag itself

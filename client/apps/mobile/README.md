@@ -122,7 +122,7 @@ you own.
 
 An error in the phone's log names no function (`function-name-stripped`): the names would take about 0.4 MB of the
 app's code (`metro/functionNames.js`). It still says where in the code it happened (`address at index.android.bundle:1:N`).
-To get files, lines and names, make the source map from the release's own commit, then give it the error:
+To get the files and lines, make the source map from the release's own commit, then give it the error:
 
 ```sh
 git checkout v0.3.8 && pnpm -C client install --frozen-lockfile && cd client/apps/mobile
