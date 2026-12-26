@@ -162,3 +162,11 @@ it("works without a list on a server that has none", async () => {
   await type("t");
   expect([names(), finds().length]).toEqual([[], 1]);
 });
+
+it("forgets whom the arrow keys chose as soon as something else is typed, before the new list is there", async () => {
+  const { field } = await show();
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.change(field, { target: { value: "@alex" } });
+  // Not taken by the list: Enter sends what is typed.
+  expect([fireEvent.keyDown(field, { key: "Enter" }), field.value]).toEqual([true, "@alex"]);
+});

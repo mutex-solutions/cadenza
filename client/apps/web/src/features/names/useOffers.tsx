@@ -78,7 +78,11 @@ export function useOffers({
     } as const,
     onKey,
     /** What is typed now. */
-    ask: (text: string) => on && offers.ask(text),
+    ask: (text: string) => {
+      // Somebody chosen for the old text is not who the new one means.
+      setAt(undefined);
+      if (on) offers.ask(text);
+    },
     close: () => offers.close(),
     list: open && <Offers ref={list} id={id} people={people} at={at} server={server} onlyKnown={onlyKnown} onPick={pick} />,
   };

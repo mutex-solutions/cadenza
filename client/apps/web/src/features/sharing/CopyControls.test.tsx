@@ -138,3 +138,21 @@ describe("CopyControls", () => {
     expect(screen.queryByRole("button", { name: "Remove link" })).toBeNull();
   });
 });
+
+it("can't remove a copy while it is being shared again", async () => {
+  let answer: (r: object) => void = () => undefined;
+  const { services, f } = makeServices({
+    "GET /api/v1/share-hosts/h1/handle": () => ({ body: { handle: "mai", server: "mutex.test" } }),
+    "POST /api/v1/artifacts/t_1/send": () => new Promise((r) => (answer = r)),
+  });
+  const copy = sent({ audience: "person", to: "@bao", state: "unconfirmed" });
+  const changed = vi.fn();
+  renderWith(<CopyControls copy={copy} words={{ ...words, unconfirmed: true }} onChanged={changed} />, services);
+  const remove = () => screen.getByRole("button", { name: "Remove copy" }) as HTMLButtonElement;
+  fireEvent.click(screen.getByRole("button", { name: /^Share again/ }));
+  await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/send")).toHaveLength(1));
+  expect(remove().disabled).toBe(true);
+  answer({ body: copy });
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+  expect(remove().disabled).toBe(false);
+});

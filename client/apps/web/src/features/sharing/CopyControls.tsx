@@ -8,18 +8,13 @@ import { SeenAs } from "../names/SeenAs.tsx";
 
 export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words: CopyWords; onChanged: () => void }) {
   const { client } = useServices();
+  // One at a time, sharing again too: removing a copy that is on its way out would cross with it. False: nothing happened.
   const act = useAction(async (f: () => Promise<unknown>) => {
-    await f();
-    onChanged();
+    if ((await f()) !== false) onChanged();
   });
   const [line] = useState(() => new NameLine(client));
   const toPerson = copy.audience !== "public";
-  const again = useAction(async () => {
-    if (toPerson) {
-      if (!(await line.go((as) => shareAgain(client, copy, as)))) return;
-    } else await shareAgain(client, copy);
-    onChanged();
-  });
+  const again = async () => (toPerson ? !!(await line.go((as) => shareAgain(client, copy, as))) : shareAgain(client, copy));
   // Turning Keep up to date on for a copy that is behind, and removing one, each ask first.
   const [asking, setAsking] = useState<"sync" | "remove" | null>(null);
   const id = copy.id;
@@ -70,9 +65,9 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
           {unsent && (
             <Button
               variant="link"
-              disabled={act.busy || again.busy}
+              disabled={act.busy}
               aria-label={`Share again: the copy ${words.where}`}
-              onClick={() => void again.run()}
+              onClick={() => void act.run(again)}
             >
               Share again
             </Button>
@@ -92,7 +87,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
           </Button>
         </div>
       )}
-      <ErrorText error={act.error ?? again.error} />
+      <ErrorText error={act.error} />
     </>
   );
 }

@@ -1,5 +1,5 @@
 /** The line before a first share, in the three places that make a kept name live. */
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
@@ -8,6 +8,7 @@ import { host, sent, shared } from "../sharing/fixtures.ts";
 import { PublishRequests } from "../sharing/PublishRequests.tsx";
 import { RequestRow } from "../sharing/RequestRow.tsx";
 import { SendSection } from "../sharing/SendSection.tsx";
+import { settle } from "../sharing/useSettled.ts";
 import { own } from "@cadenza/app-state/test/names";
 import { notFree, oldOwn } from "./fixtures.ts";
 
@@ -190,4 +191,53 @@ it("has no line on an agent's request to publish a page: no name goes out with i
   renderWith(<PublishRequests />, services);
   expect(await screen.findByRole("button", { name: "Allow publishing" })).toBeTruthy();
   expect(f.of("GET", "/api/v1/people")).toHaveLength(0);
+});
+
+it("keeps the source while a send is on its way, and the next one goes under the name on its own source", async () => {
+  let answer: (r: object) => void = () => undefined;
+  const { press, bodies, done } = send(
+    {
+      "GET /api/v1/people": () => ({ body: own() }),
+      "GET /api/v1/share-hosts/h1/handle": () => ({ body: { suggested: "beth", server: "mutex.test" } }),
+      [`POST ${SEND}`]: () => new Promise((r) => (answer = r)),
+    },
+    [host()],
+  );
+  await screen.findByText("@mai.tran");
+  press();
+  await waitFor(() => expect(bodies()).toHaveLength(1));
+  const via = screen.getByLabelText("Via") as HTMLSelectElement;
+  expect(via.disabled).toBe(true);
+  answer({ body: sent({ audience: "person" }) });
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  fireEvent.change(via, { target: { value: "h1" } });
+  await screen.findByText("@beth");
+  fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value: "@alex" } });
+  press();
+  await waitFor(() => expect(bodies()).toHaveLength(2));
+  expect(bodies()[1]).toEqual({ to: "@alex", host_id: "h1", as: "beth" });
+});
+
+it("holds Allow back again when the line comes late and moves the button", async () => {
+  vi.useFakeTimers();
+  try {
+    let answer: (r: object) => void = () => undefined;
+    const { services } = makeServices({
+      "GET /api/v1/people": () => new Promise((r) => (answer = r)),
+      "GET /api/v1/publish-requests": () => ({ body: { requests: [ask] } }),
+    });
+    renderWith(<PublishRequests />, services);
+    const allow = () => (screen.getByRole("button", { name: "Allow sending" }) as HTMLButtonElement).disabled;
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await pass(1);
+    await pass(settle.ms);
+    expect(allow()).toBe(false);
+    await act(async () => answer({ body: own() }));
+    await pass(1);
+    expect([line(), allow()]).toEqual(["It goes out as @mai.tran. Change", true]);
+    await pass(settle.ms);
+    expect(allow()).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });

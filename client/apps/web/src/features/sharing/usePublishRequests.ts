@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { publishDecision, serverHas, undoneLateLine } from "@cadenza/app-state";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
-import { useNameLines } from "../names/useNameLines.ts";
+import { useLinesShown, useNameLines } from "../names/useNameLines.ts";
 import { useSettled } from "./useSettled.ts";
 
 /** `above` counts what is shown over the cards: when one goes, the next request moves up under the pointer. */
@@ -11,8 +11,10 @@ export function usePublishRequests(artifactId?: string, above = 0) {
   const { client, sync, toaster } = useServices();
   const [requests, setRequests] = useState<PublishRequest[]>([]);
   const [error, setError] = useState<unknown>(null);
-  const settled = useSettled(JSON.stringify([above, requests.map((r) => [r.id, r.version])]));
   const lineOf = useNameLines();
+  // A line with your @name comes later than its card, and pushes the buttons down.
+  const lines = useLinesShown(requests.filter((r) => r.dest !== "host").map((r) => lineOf(r.id)));
+  const settled = useSettled(JSON.stringify([above, requests.map((r) => [r.id, r.version]), lines]));
   /** The request a refusal is about. */
   const [refused, setRefused] = useState("");
   const asked = useRef(0);
