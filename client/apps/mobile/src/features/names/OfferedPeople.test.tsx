@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
@@ -34,6 +35,22 @@ describe("OfferedPeople", () => {
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByRole("button", { name: /^Mai Pham/ }));
     expect(s.onPick).toHaveBeenCalledWith("@mai.pham");
+  });
+
+  it("keeps a long display name on one line, and shows the @name as the name of somebody without one", async () => {
+    const long = { id: "o3", handle: "le.thi.huong", name: "Lê Thị Hương with a display name that goes on and on" };
+    await (await show(() => ({ people: [long, { id: "o4", handle: "pham.hong.nhung", name: "" }] }))).type("h");
+    const name = screen.getByText(long.name);
+    expect(name).toHaveProp("numberOfLines", 1);
+    const only = screen.getByText("@pham.hong.nhung");
+    expect(only).toHaveStyle(StyleSheet.flatten(name.props.style as object));
+    expect(only.props.numberOfLines).toBeUndefined();
+  });
+
+  it("has its note under the list, not as one more row of it", async () => {
+    await (await show(() => ({ people: [MAI] }), { known: true })).type("m");
+    expect(screen.getByText(/^For anybody else/).parent).toBe(screen.getByTestId("offered-people"));
+    expect(screen.getByRole("button", { name: /^Mai Tran/ }).parent).not.toBe(screen.getByTestId("offered-people"));
   });
 
   it("doesn't offer who is in the field already", async () => {

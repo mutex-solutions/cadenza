@@ -87,7 +87,7 @@ export function SendToPerson(props: {
           <PeopleField
             people={people}
             label={names ? S.names.recipient : "Email or @handle"}
-            empty={names ? undefined : "Add @handles or emails"}
+            empty={names ? undefined : "@handle or email"}
             onSubmit={() => void send()}
             onFocus={() => {
               setTyping(true);

@@ -54,7 +54,7 @@ function onlyFirst(e: MouseEvent): boolean {
   return e.detail <= 1;
 }
 
-const NEED_ICONS = { needs: "needs", key: "key", globe: "globe", users: "people" } as const;
+const NEED_ICONS = { needs: "needs", key: "key", share: "send", users: "people" } as const;
 
 function Thumb({ item }: { item: RowItem }) {
   // A picture's link runs out: then the row shows the file's type instead of a broken image.

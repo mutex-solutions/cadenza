@@ -5,6 +5,7 @@ import { Cell } from "./Cell";
 import { CellGroup } from "./CellGroup";
 import { LinkButton } from "./LinkButton";
 import { screenReaderProblems } from "../test/a11y";
+import { textSize } from "../test/textSize";
 
 describe("Cell and CellGroup", () => {
   it("reads a pressable cell with its line under it, and calls onPress", async () => {
@@ -72,5 +73,19 @@ describe("Cell and CellGroup", () => {
     );
     expect(screen.queryByText("Two")).toBeNull();
     expect(screen.getByText("Three")).toBeTruthy();
+  });
+});
+
+describe("a long line beside a link", () => {
+  const show = async (fontScale: number) => {
+    textSize(fontScale);
+    const link = <LinkButton label="Take it back" onPress={jest.fn()} />;
+    await render(<Cell testID="cell" title="@nguyen.thi.minh.chau.nguyen" sub="Kept for you until 23 March." rightBelow right={link} />);
+    return screen.getByTestId("cell");
+  };
+  it("has the link at its right, and under it with large text, where both have the whole width", async () => {
+    expect(await show(1)).toHaveStyle({ flexDirection: "row" });
+    await screen.unmount();
+    expect(await show(2)).toHaveStyle({ flexDirection: "column" });
   });
 });

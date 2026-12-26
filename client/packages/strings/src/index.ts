@@ -318,7 +318,7 @@ export const S = {
     kept: (name: string) => `@${name} is kept for you. Nobody sees it until you share or accept something.`,
     on: (name: string, server: string) => `@${name} on ${server}`,
     taken: (was: string, name: string) => `An admin took @${was} away. You are @${name} now.`,
-    keptUntil: (day: string) => `Kept for you until ${day}. Nobody else can take it.`,
+    keptUntil: (day: string) => `Kept for you until ${day}.`,
     changeAt: (day: string) => `You can change your @name again on ${day}.`,
     takeBack: "Take it back",
     recipient: "Email or @name",

@@ -42,6 +42,7 @@ export function YourName(props: { people: PeopleSettings; onSaved: (p: PeopleSet
         <Cell
           title={title}
           sub={standing(people, new URL(serverUrl).host)}
+          rightBelow
           right={
             waits ? undefined : (
               <LinkButton
@@ -58,6 +59,7 @@ export function YourName(props: { people: PeopleSettings; onSaved: (p: PeopleSet
             key={old.handle}
             title={`@${old.handle}`}
             sub={T.keptUntil(dayOf(old.until))}
+            rightBelow
             right={
               // Taking it back is a change too, so it waits as one.
               waits ? undefined : (

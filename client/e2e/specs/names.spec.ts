@@ -223,7 +223,7 @@ peopleTest("somebody who signs up from a share's invitation goes past the screen
   await page.goto(link);
   await page.getByRole("button", { name: "Collect it" }).click();
   const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
-  await expect(card).toContainText("The others there will see you as @vananh.");
+  await expect(card).toContainText("The others there will see you as @vananh");
 });
 
 peopleTest("somebody invited by a share sees their @name on the card, and Accept makes it live", async ({ app, page, cadenza }) => {
@@ -235,7 +235,7 @@ peopleTest("somebody invited by a share sees their @name on the card, and Accept
   await page.goto(link);
   await page.getByRole("button", { name: "Collect it" }).click();
   const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
-  await expect(card).toContainText("The others there will see you as @nga.");
+  await expect(card).toContainText("The others there will see you as @nga");
   await expect(title(page)).toHaveCount(0);
   await card.getByRole("button", { name: "Accept this time" }).click();
   await expect(card).toHaveCount(0);
@@ -367,7 +367,7 @@ test("Share on a server for one person says the @name on the server it goes thro
   await app.open("u1");
   await app.moreMenu("Share");
   const dialog = app.dialog(/^Share/);
-  await expect(dialog.getByText(/They will see you as @\S+ on /)).toContainText(`on ${there}.`);
+  await expect(dialog.getByText(/They will see you as @\S+ on /)).toContainText(`on ${there}`);
   await page.route("**/api/v1/share-hosts/*/handle", (r) => r.fulfill({ json: { server: there } }));
   await page.reload();
   const read = page.waitForResponse("**/api/v1/share-hosts/*/handle");

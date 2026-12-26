@@ -34,7 +34,7 @@ const line = () => document.querySelector(".seen-as p")?.textContent ?? null;
 
 it("says before the first send how others will see you, sends that name, and is gone after", async () => {
   const { press, bodies, done } = send({ "GET /api/v1/people": () => ({ body: own() }) });
-  await waitFor(() => expect(line()).toBe("They will see you as @mai.tran on c.test. Change"));
+  await waitFor(() => expect(line()).toBe("They will see you as @mai.tran on c.test Change"));
   press();
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(bodies()).toEqual([{ to: "@thu.le", as: "mai.tran" }]);
@@ -105,7 +105,7 @@ it("on Local, shows the name on the source it goes through and sends it there", 
     [host()],
     "local",
   );
-  await waitFor(() => expect(line()).toBe("They will see you as @long.dinh on mutex.test. Change"));
+  await waitFor(() => expect(line()).toBe("They will see you as @long.dinh on mutex.test Change"));
   press();
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(bodies()).toEqual([{ to: "@thu.le", host_id: "h1", as: "long.dinh" }]);
@@ -130,7 +130,7 @@ it("accepts under the name the card shows; declining makes nothing live", async 
     "POST /api/v1/shared/c1/decide": () => ({ body: shared({ state: "accepted" }) }),
   });
   renderWith(<RequestRow item={shared()} onAnswered={answered} />, services);
-  await waitFor(() => expect(line()).toBe("The others there will see you as @mai.tran. Change"));
+  await waitFor(() => expect(line()).toBe("The others there will see you as @mai.tran Change"));
   const accept = screen.getByRole("button", { name: "Accept this time" });
   // Read before the button that acts on it.
   expect(document.querySelector(".seen-as")!.compareDocumentPosition(accept) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -173,7 +173,7 @@ it.each([
     },
   });
   renderWith(card(), services);
-  await waitFor(() => expect(line()).toBe("It goes out as @long.dinh. Change"));
+  await waitFor(() => expect(line()).toBe("It goes out as @long.dinh Change"));
   const allow = screen.getByRole("button", { name: /^Allow sending/ }) as HTMLButtonElement;
   await waitFor(() => expect(allow.disabled).toBe(false));
   fireEvent.click(allow);
@@ -234,7 +234,7 @@ it("holds Allow back again when the line comes late and moves the button", async
     expect(allow()).toBe(false);
     await act(async () => answer({ body: own() }));
     await pass(1);
-    expect([line(), allow()]).toEqual(["It goes out as @mai.tran. Change", true]);
+    expect([line(), allow()]).toEqual(["It goes out as @mai.tran Change", true]);
     await pass(settle.ms);
     expect(allow()).toBe(false);
   } finally {

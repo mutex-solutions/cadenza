@@ -21,7 +21,7 @@ function show() {
 
 it("makes a box at Enter, and leaves Enter in the empty field to the form", () => {
   const { field, type, names } = show();
-  expect(field.placeholder).toBe("Add @names or emails");
+  expect(field.placeholder).toBe("@name or email");
   type("mai");
   // True: the browser goes on and submits the form.
   expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false);

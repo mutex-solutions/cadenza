@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
+import { useLargeText } from "./useLargeText";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
@@ -15,6 +16,8 @@ export function Cell(props: {
   /** Anything else on the left: a status dot, initials. */
   left?: ReactNode;
   right?: ReactNode;
+  /** With large text, right stands under the words: for a link beside something long, which would leave them no room. */
+  rightBelow?: boolean;
   chevron?: boolean;
   onPress?: () => void;
   tone?: "add" | "danger" | "ink";
@@ -28,6 +31,7 @@ export function Cell(props: {
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const below = useLargeText() && !!props.rightBelow;
   const color = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text;
   const iconColor = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text2;
   const sub = typeof props.sub === "string" ? <Text style={[styles.sub, { color: colors.muted }]}>{props.sub}</Text> : props.sub;
@@ -50,7 +54,7 @@ export function Cell(props: {
     return (
       <View
         testID={props.testID}
-        style={styles.cell}
+        style={[styles.cell, below && styles.below]}
         accessible={!ownStop}
         accessibilityLabel={ownStop ? undefined : props.accessibilityLabel}
       >
@@ -83,6 +87,7 @@ export function Cell(props: {
 
 const styles = StyleSheet.create({
   cell: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, paddingVertical: 10, paddingHorizontal: 16 },
+  below: { flexDirection: "column", alignItems: "stretch", gap: 0 },
   tx: { flex: 1, minWidth: 0 },
   title: { fontFamily: MONO, fontSize: 16, lineHeight: 24 },
   add: { fontWeight: "600" },

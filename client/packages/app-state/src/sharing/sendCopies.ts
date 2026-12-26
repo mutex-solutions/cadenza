@@ -14,6 +14,8 @@ export interface SendResult {
   lost?: string[];
   /** Those of failed whose copy may have gone out, where asking again could send it twice. */
   unsure?: string[];
+  /** It stopped at your own @name, and the line above Send says why. */
+  named?: boolean;
 }
 
 /** A server that says nothing of what is left (an older one, or another one the copies go through) allows this at most. */
@@ -100,6 +102,8 @@ interface What {
 class Sending {
   readonly sent: string[] = [];
   readonly unsure: string[] = [];
+  /** It stopped at your own @name. */
+  named = false;
   /** Why no @name gets through any more. */
   private noNames: unknown;
   private readonly lost: Unanswered;
@@ -139,6 +143,7 @@ class Sending {
       if (await this.what.line.refused(e, this.what.hostId, as.as ?? "")) {
         // About the sender's name, not about this person.
         this.people.untried(box.id);
+        this.named = true;
         return false;
       }
       if (endsNames(e)) this.noNames = e;
@@ -241,8 +246,9 @@ export async function sendCopies(
   try {
     const as = await line.begin(what.hostId).catch((e: unknown) => {
       people.failed(first.id, errorLine(e));
-      return undefined;
+      return null;
     });
+    if (as === undefined) sending.named = true;
     if (as) for (const box of boxes) if (!(await sending.to(box, as))) break;
   } finally {
     lost = sending.unanswered(ready);
@@ -252,8 +258,16 @@ export async function sendCopies(
     if (!people.getState().boxes.length) batches.delete(people);
   }
   const { sent, unsure } = sending;
+  const { error, look } = line.getState();
+  const named = sending.named && !!(error || look);
   const failed = ready.map((b) => b.name).filter((name) => !sent.includes(name));
-  return { sent, failed, ...(lost.length ? { lost } : {}), ...(unsure.length ? { unsure } : {}) };
+  return {
+    sent,
+    failed,
+    ...(lost.length ? { lost } : {}),
+    ...(unsure.length ? { unsure } : {}),
+    ...(named ? { named } : {}),
+  };
 }
 
 const who = (names: string[]): string => (names.length === 1 ? names.join() : `${names.length} people`);
@@ -275,7 +289,8 @@ export function copiesNotSentLine(result: SendResult, closed = false): string {
     if (either.length) lines.push(`It may have reached ${some(either)}. Open Share and look at the copies first.`);
     return lines.join(" ");
   }
-  if (failed.length) lines.push(`Not sent to ${who(failed)}.`);
+  // Said once: about a name that was refused, the line above Send has the reason and what to do.
+  if (failed.length && !result.named) lines.push(`Not sent to ${who(failed)}.`);
   if (lost.length) lines.push(`It may have reached ${who(lost)}. Press Send again: nobody gets it twice.`);
   if (unsure.length) lines.push(`It may have reached ${who(unsure)}: look at the copies first.`);
   return lines.join(" ");

@@ -143,8 +143,9 @@ function Offers(props: {
               {initials(p.name || p.handle)}
             </span>
             <span>
-              {p.name || `@${p.handle}`}
-              <small>{offerLine(p, props.server)}</small>
+              {/* A display name can be any length; the @name says who it is, so that one is never cut. */}
+              {p.name && <span className="offer-name">{p.name}</span>}
+              {p.name ? <small>{offerLine(p, props.server)}</small> : offerLine(p, props.server)}
             </span>
           </li>
         ))}

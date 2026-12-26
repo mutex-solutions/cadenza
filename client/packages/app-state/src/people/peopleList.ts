@@ -242,4 +242,4 @@ export function fullLine(state: PeopleState): string {
 }
 
 /** What the empty field says; empty is what a server from before @names calls them. */
-export const peoplePlaceholder = ({ boxes }: PeopleState, empty = "Add @names or emails"): string => (boxes.length ? "Add more" : empty);
+export const peoplePlaceholder = ({ boxes }: PeopleState, empty = "@name or email"): string => (boxes.length ? "Add more" : empty);

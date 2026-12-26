@@ -351,7 +351,11 @@ it.each(["handle_not_free", "handle_changed"])("stops at %s, marks nobody for it
     () => kept("long.dinh"),
   );
   await s.line.load();
-  expect(await s.send()).toEqual({ sent: [], failed: ["@mai", "@bao"] });
+  const done = await s.send();
+  expect(done).toEqual({ sent: [], failed: ["@mai", "@bao"], named: true });
+  // The line above Send says why; somebody who closed Share meanwhile reads it here.
+  expect(copiesNotSentLine(done!)).toBe("");
+  expect(copiesNotSentLine(done!, true)).toBe("Not sent to @mai, @bao. Open Share to try again.");
   expect(s.to()).toEqual(["@mai"]);
   expect(s.list.getState().boxes.map((b) => [b.name, b.failed])).toEqual([
     ["@mai", undefined],
@@ -369,7 +373,7 @@ it("sends to nobody when the name can't be read, or was not on screen yet", asyn
   expect(away.calls).toEqual([]);
   expect(away.list.getState().boxes[0]?.failed).toBeTruthy();
   const early = setup("@mai", undefined, 2, () => kept("long.dinh"));
-  expect(await early.send()).toEqual({ sent: [], failed: ["@mai"] });
+  expect(await early.send()).toEqual({ sent: [], failed: ["@mai"], named: true });
   expect(early.calls).toEqual([]);
   expect(early.line.getState()).toMatchObject({ name: "long.dinh", look: expect.stringContaining("press again") });
 });
