@@ -112,6 +112,13 @@ describe("/admin", () => {
     ).toBe("/admin/server");
   });
 
+  it("says Only you beside Sign-up on the Server page in Local mode", async () => {
+    screenWidth(true);
+    open("server", { ...meOwner, mode: "local" }, { ...current, mode: "local" });
+    expect(await screen.findByText("Only you")).toBeTruthy();
+    expect(screen.queryByText("Invite only")).toBeNull();
+  });
+
   it("shows admins the locked mode, version and sign-up policy", async () => {
     screenWidth(true);
     open("server", { ...meOwner, role: "admin" });

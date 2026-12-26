@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
+import LibraryPage from "../library/LibraryPage.tsx";
 import { DeviceWaits } from "./DeviceWaits.tsx";
 
 const phone = { id: "d1", name: "Pixel 9", code: "482 193", kind: "phone", requested_at: 0 };
@@ -39,5 +40,15 @@ describe("a device that waits for approval", () => {
     await waitFor(() => expect(t.f.of("GET", "/api/v1/version")).toHaveLength(1));
     act(() => void window.dispatchEvent(new Event("focus")));
     expect(t.asked()).toBe(0);
+  });
+
+  it("shows on the library page itself", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/version": () => ({ body: { mode: "local" } }),
+      "GET /api/v1/trusted-devices/requests": () => ({ body: { requests: [phone] } }),
+    });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByText("Pixel 9 waits for your approval.")).toBeTruthy();
   });
 });

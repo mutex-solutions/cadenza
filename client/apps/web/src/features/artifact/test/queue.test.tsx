@@ -45,6 +45,15 @@ describe("what Add to queue and Skip do", () => {
     expect(screen.queryByText(line)).toBeNull();
     answeredBeforePref.set(false);
   });
+
+  it("is said no more once you skipped one", async () => {
+    answeredBeforePref.set(false);
+    openArtifact(view([ask(1), ask(2)]), { ...version, "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }) });
+    expect(await screen.findByText(line)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(screen.queryByText(line)).toBeNull());
+    answeredBeforePref.set(false);
+  });
 });
 
 describe("the queue", () => {
