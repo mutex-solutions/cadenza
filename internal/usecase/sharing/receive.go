@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -225,28 +226,35 @@ func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.Hos
 	if err := r.UpdateCopy(ctx, held); err != nil {
 		return nil, "", err
 	}
-	if held.Audience == sharingdomain.AudiencePerson {
-		if _, err := s.goLive(ctx, r, k.Owner, as); err != nil {
-			return nil, "", err
-		}
+	if held.Audience == sharingdomain.AudiencePublic {
+		state, err := s.pageAgain(ctx, r, held, sent.Page.EndsAt)
+		return held, state, err
 	}
-	if !held.Page.EndsAt.Equal(sent.Page.EndsAt) {
-		held.Page.EndsAt = sent.Page.EndsAt
-		if err := r.SetCopyPage(ctx, held); err != nil {
-			return nil, "", err
-		}
+	if _, err := s.goLive(ctx, r, k.Owner, as); err != nil {
+		return nil, "", err
 	}
 	if s.TakenDown(held) {
 		return held, sharingdomain.CopyTakenDown, nil
-	}
-	if held.Audience == sharingdomain.AudiencePublic {
-		return held, sharingdomain.CopyPublic, nil
 	}
 	invited, err := r.OpenShareInviteFor(ctx, held.ID, s.d.Clock.Now())
 	if invited {
 		return held, sharingdomain.CopyInvited, err
 	}
 	return held, sharingdomain.CopySent, err
+}
+
+// pageAgain gives a public page asked for again the end it was asked for with.
+func (s *Service) pageAgain(ctx context.Context, r Repo, held *Copy, endsAt time.Time) (state string, err error) {
+	if !held.Page.EndsAt.Equal(endsAt) {
+		held.Page.EndsAt = endsAt
+		if err := r.SetCopyPage(ctx, held); err != nil {
+			return "", err
+		}
+	}
+	if s.TakenDown(held) {
+		return sharingdomain.CopyTakenDown, nil
+	}
+	return sharingdomain.CopyPublic, nil
 }
 
 // ReceiveUpdate replaces a copy k made with a newer version.

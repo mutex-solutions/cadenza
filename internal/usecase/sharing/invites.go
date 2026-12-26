@@ -39,16 +39,9 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 		return SharedList{}, err
 	}
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		inv, err := r.ShareInviteByHash(ctx, kernel.HashSecret(token))
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		inv, err := openInvite(ctx, r, token, a.Email, now)
+		if err != nil {
 			return err
-		}
-		if err != nil || !inv.Open(now) {
-			return kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
-		}
-		if !inv.For(a.Email) {
-			return kernel.Forbidden("this was sent to another address").WithReason(kernel.ReasonOtherAddress).
-				WithFix("sign in to the account with the address the email came to; a new address there has to be confirmed first")
 		}
 		if err := r.LockOwner(ctx, inv.Sender); err != nil {
 			return err
@@ -85,6 +78,22 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 		return SharedList{}, err
 	}
 	return s.Shared(ctx, owner, "")
+}
+
+// openInvite is the invite with this token, still open and for this address.
+func openInvite(ctx context.Context, r Repo, token, email string, now time.Time) (*sharingdomain.Invite, error) {
+	inv, err := r.ShareInviteByHash(ctx, kernel.HashSecret(token))
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return nil, err
+	}
+	if err != nil || !inv.Open(now) {
+		return nil, kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
+	}
+	if !inv.For(email) {
+		return nil, kernel.Forbidden("this was sent to another address").WithReason(kernel.ReasonOtherAddress).
+			WithFix("sign in to the account with the address the email came to; a new address there has to be confirmed first")
+	}
+	return inv, nil
 }
 
 // StopInvites is the "stop all invites to this address" link.

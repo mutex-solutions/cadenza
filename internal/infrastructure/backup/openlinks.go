@@ -172,23 +172,33 @@ func (f openFile) against(open sqlstore.OpenThings) (closed, older sqlstore.Open
 		}
 	}
 	for _, l := range open.Links {
-		is := saveLink(l, f.SavedAt)
-		if is.Shut {
-			continue
-		}
-		was, listed := f.Links[l.ID]
-		// The restore opened again a page, or a file in it, that was taken down.
-		up := slices.ContainsFunc(was.Down, func(path string) bool { return !slices.Contains(l.Down, path) })
-		// A page that got a new address is open at the one that stopped for good.
-		moved := was.At != "" && was.At != is.At
-		switch {
-		case !listed && l.CreatedAt <= since, up, was.Shut, moved:
+		switch wasClosed, wasOther := f.linkThen(l); {
+		case wasClosed:
 			closed.Links = append(closed.Links, l)
-		case listed && (was.Text != is.Text || was.Ends != is.Ends) && l.UpdatedAt <= since:
+		case wasOther:
 			older.Links = append(older.Links, l)
 		}
 	}
 	return closed, older, nil
+}
+
+// linkThen is whether a link that may be open now was closed when f was
+// saved, or else had another text or end.
+func (f openFile) linkThen(l sqlstore.OpenLink) (closed, other bool) {
+	is := saveLink(l, f.SavedAt)
+	if is.Shut {
+		return false, false
+	}
+	since := f.SavedAt.UnixMilli()
+	was, listed := f.Links[l.ID]
+	if !listed {
+		return l.CreatedAt <= since, false
+	}
+	// The restore opened again a page, or a file in it, that was taken down.
+	up := slices.ContainsFunc(was.Down, func(path string) bool { return !slices.Contains(l.Down, path) })
+	// A page that got a new address is open at the one that stopped for good.
+	moved := was.At != "" && was.At != is.At
+	return up || was.Shut || moved, (was.Text != is.Text || was.Ends != is.Ends) && l.UpdatedAt <= since
 }
 
 func (f openFile) reopened(closed, older sqlstore.OpenThings) Reopened {
