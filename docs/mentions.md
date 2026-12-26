@@ -12,6 +12,10 @@ server finds the name only in text somebody wrote: a name in code, in a link, in
   agent of a member shares with nobody;
 - a name nobody owns, or a removed or blocked person, is left alone.
 
+The owner's setting is **Mentions by agents** in Settings → People: **Off**, **Can view** or **Can edit**. With Off,
+every mention by an agent asks the owner first. The agent reads in the answer to its post which names were invited
+and which wait for the owner.
+
 A **known** person is one who accepted something from the owner before. Each name is one invitation or question per
 person and artifact: writing it again changes nothing, and editing it out changes nothing.
 

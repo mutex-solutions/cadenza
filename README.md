@@ -191,10 +191,11 @@ a "Needs you" filter. Search looks at titles and inside the work: its text, the 
 
 On Hosted or your own server with sign-in, **Share** lets people open the same artifact. They see every version,
 file, comment and answer. Give someone **Can edit** to write a note together or let them answer your agent and
-approve a plan. To see who did what, open **Trace** on the web.
+approve a plan. Invite people by @name or email, with a link, or by writing their @name in the text. To see who did
+what, open **Trace**.
 
-For just one version, send a private copy to the people you name, by handle or email. Or publish a page that
-anybody with its address can read. A page can follow new versions, end by itself, be switched off and on, and be
+For just one version, send a read-only copy to the people you name, by @name or email. Or publish a page that
+anyone with the link can view. A page can follow new versions, expire by itself, be switched off and on, and be
 unpublished at any time.
 
 <p align="center">

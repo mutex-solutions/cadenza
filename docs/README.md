@@ -14,5 +14,6 @@ What stays here:
   project keeps.
 - [mentions.md](mentions.md): how an @name in text becomes a mention, and that copies and public pages show names as
   plain text.
-- [maintainers/](maintainers/): release, store and benchmark setup for contributors.
+- [maintainers/](maintainers/): release, store and benchmark setup for contributors, and how to
+  [trace a server request](maintainers/tracing.md).
 - [release-notes/](release-notes/): the notes for each release.
