@@ -200,7 +200,9 @@ class Sending {
 
   /** Whose answer is still missing. One this press didn't get to says so again: its earlier try may have arrived. */
   unanswered(ready: readonly PersonBox[]): string[] {
-    const lost = ready.filter(({ name }) => !this.sent.includes(name) && !this.unsure.includes(name) && this.lost.has(this.what.hostId, name));
+    const lost = ready.filter(
+      ({ name }) => !this.sent.includes(name) && !this.unsure.includes(name) && this.lost.has(this.what.hostId, name),
+    );
     for (const { id } of lost) if (!this.people.getState().boxes.find((b) => b.id === id)?.failed) this.people.failed(id, ASK_AGAIN);
     return lost.map((b) => b.name);
   }

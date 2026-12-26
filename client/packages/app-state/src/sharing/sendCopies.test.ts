@@ -84,7 +84,10 @@ it("asks again under the same id when the answer was lost, and stops there: nobo
   const first = s.calls.splice(0);
   expect(first.map((c) => c.body.to)).toEqual(["@mai", "@bao"]);
   const [bao, chi] = s.list.getState().boxes;
-  expect([bao?.failed, chi?.failed]).toEqual(["The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.", undefined]);
+  expect([bao?.failed, chi?.failed]).toEqual([
+    "The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.",
+    undefined,
+  ]);
   s.answer.refuse = () => undefined;
   await s.send();
   expect(s.calls.map((c) => c.body.to)).toEqual(["@bao", "@chi"]);
@@ -199,7 +202,9 @@ describe("on a server that doesn't know a send by its id", () => {
     s.to();
     // Still away: nothing is sent, and the same words stay.
     expect(await s.send()).toEqual({ sent: [], failed: ["@mai", "@bao"], lost: ["@mai"] });
-    expect(s.list.getState().boxes[0]?.failed).toBe("The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.");
+    expect(s.list.getState().boxes[0]?.failed).toBe(
+      "The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.",
+    );
     expect(s.to()).toEqual([]);
     s.answer.features = [];
     expect(await s.send()).toEqual({ sent: ["@bao"], failed: ["@mai"], unsure: ["@mai"] });
@@ -415,9 +420,7 @@ describe("a lost answer is never called not sent", () => {
   it("says so too when the source it goes through didn't answer", async () => {
     const s = setup("@mai", () => new ApiError("unavailable", "Team did not answer", 503));
     expect(copiesNotSentLine((await s.send("h1"))!)).not.toContain("Not sent");
-    expect(s.list.getState().boxes[0]?.failed).toBe(
-      "Team did not answer. It may have arrived. Press Send again: nobody gets it twice.",
-    );
+    expect(s.list.getState().boxes[0]?.failed).toBe("Team did not answer. It may have arrived. Press Send again: nobody gets it twice.");
   });
 
   it("still says so when the next press stops at your own name", async () => {

@@ -160,9 +160,7 @@ describe("SendToPerson", () => {
     await fireEvent.press(screen.getByTestId("share-send"));
     await unmount();
     lose();
-    await waitFor(() =>
-      expect(s.shell.toast).toHaveBeenCalledWith("It may have reached @mai. Open Share and look at the copies first."),
-    );
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("It may have reached @mai. Open Share and look at the copies first."));
   });
 
   it("sends a trimmed address and has no Via with one destination", async () => {
