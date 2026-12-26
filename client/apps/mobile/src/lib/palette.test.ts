@@ -26,6 +26,14 @@ describe("colorsFor", () => {
   });
 });
 
+describe("the chosen one of a few in the dark", () => {
+  it.each(SCHEMES.map((s) => s.id))("stands out from its track in %s", (scheme) => {
+    const c = lookColors({ ...DEFAULT_LOOK, scheme }, "dark");
+    expect(contrast(c.edge, c.surface)).toBeGreaterThanOrEqual(2);
+    expect(contrast(c.text, c.segment)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe("text contrast (4.5:1 in every scheme, tinted cards included)", () => {
   const pairs: [Exclude<keyof Colors, "agents">, Exclude<keyof Colors, "agents">][] = [
     ["text", "bg"],

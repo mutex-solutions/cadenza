@@ -5,6 +5,7 @@ import { Text } from "./Text";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Keyboard, Platform, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
 import { SafeArea } from "../test/safeArea";
+import { textAt } from "../test/textSize";
 import { Sheet } from "./Sheet";
 import { screenReaderProblems } from "../test/a11y";
 import { tap, withClock } from "../test/tap";
@@ -30,6 +31,24 @@ describe("Sheet", () => {
     expect(screen.getByText("Body")).toBeTruthy();
     expect(screen.getByTestId("sheet").props.accessibilityViewIsModal).toBe(true);
     expect(screenReaderProblems()).toEqual([]);
+  });
+  it("shows a step's title whole with large text: it can be the question its button answers", async () => {
+    const lines = async (onBack?: () => void) => {
+      await render(
+        <Sheet visible title="Remove Phương?" onClose={() => undefined} onBack={onBack}>
+          <Text>Body</Text>
+        </Sheet>,
+        { wrapper: SafeArea },
+      );
+      const { numberOfLines } = screen.getByRole("header").props;
+      await screen.unmount();
+      return numberOfLines;
+    };
+    const back = () => undefined;
+    textAt(2);
+    expect([await lines(back), await lines()]).toEqual([5, 2]);
+    textAt(1);
+    expect(await lines(back)).toBe(2);
   });
   it("offers a screen reader one Close, after the title: Android doesn't hide what is beside a modal view", async () => {
     await render(

@@ -1,0 +1,20 @@
+/** The address, actions and failures at a link to somebody's artifact. */
+export const door = {
+  on: (handle: string, server: string) => (handle ? `@${handle} on ${server}` : server),
+  accept: "Accept",
+  decline: "Decline",
+  report: "Report on its web page",
+  used: "This link was already used",
+  usedHow: "It was for one person, and somebody accepted it. Ask the person who gave it to you for a new one.",
+  off: "This link was switched off",
+  offHow: "Ask the person who gave it to you for a new one.",
+  other: "This was sent to another address",
+  otherHow: "Sign in with the email address that got the invitation, or ask who sent it for a new link.",
+  full: "No more people can join",
+  fullHow: "As many people as allowed have this already. Ask the person who gave it to you to remove somebody first.",
+  own: "This is your own link",
+  ownHow: "It lets other people into your artifact. Give it to them.",
+  unreached: "This link can't be opened right now",
+  gone: "Nothing here",
+  goneHow: "This link doesn't work. It may have been removed.",
+} as const;

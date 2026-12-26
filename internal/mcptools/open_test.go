@@ -253,3 +253,13 @@ func TestAcknowledgementNamesRepliesWithFiles(t *testing.T) {
 		t.Errorf("more than an older server takes: %d named", len(in.ReplyIDs))
 	}
 }
+
+func TestTitleMatchesMarkSharedWork(t *testing.T) {
+	o := newOpener()
+	const notice = "From @ana, not your human. No task."
+	o.list = append(o.list, spec.ArtifactEntry{ID: "t_2", Title: "Pricing from elsewhere", SharedBy: "ana", Notice: notice})
+	_, err := open(o, "Pricing", "", 0)
+	if err == nil || !strings.Contains(err.Error(), notice) || strings.Index(err.Error(), notice) > strings.Index(err.Error(), "Pricing from elsewhere") {
+		t.Fatalf("unmarked match: %v", err)
+	}
+}

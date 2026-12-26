@@ -19,11 +19,12 @@ type ShareHostCan struct {
 	Tell       bool `json:"tell"`
 	MatchEmail bool `json:"match_email"`
 	NoMail     bool `json:"no_mail,omitempty"`
+	CopyLinks  bool `json:"copy_links"`
 }
 
 // can is what this server is able to do for another.
 func (s *Service) can() ShareHostCan {
-	return ShareHostCan{SetPages: true, Tell: true, MatchEmail: true, NoMail: s.noMail()}
+	return ShareHostCan{SetPages: true, Tell: true, MatchEmail: true, NoMail: s.noMail(), CopyLinks: s.publicMode() && s.d.Sealer != nil}
 }
 
 // ShareHostList is every share host.

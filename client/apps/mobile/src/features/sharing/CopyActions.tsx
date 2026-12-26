@@ -1,7 +1,7 @@
 /** What you can do to a copy you sent: keep it up to date, update it when it is behind, take it down; or try one again that was not confirmed. */
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { copyWaitLine, shareAgain, type CopyWords } from "@cadenza/app-state";
+import { copyWaitLine, shareAgain, syncHint, type CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -13,8 +13,6 @@ import { useOpeningTap } from "../../ui/useOpeningTap";
 import { SeenAs } from "../names/SeenAs";
 import { sendAs, useNameLine } from "../names/useNameLine";
 import { useAct } from "./useAct";
-
-const KEEP_HINT = "New versions go to the copy on their own.";
 
 export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words: CopyWords; onChanged: () => void }) {
   const { colors } = useTheme();
@@ -29,6 +27,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   const again = !!words.unconfirmed && !words.disconnected;
   const line = useNameLine(client, copy.host_id, !again || copy.audience === "public");
   const params = { id: copy.id };
+  const hint = syncHint(copy, "New versions go to the copy on their own.");
   const newest = copy.version + copy.behind;
   // A canvas's copy takes new text ten quiet minutes after the last change.
   const waits = copy.sync === "auto" && copyWaitLine(copy).updateNow;
@@ -46,12 +45,12 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
         <Switch
           value={copy.sync === "auto"}
           disabled={act.busy}
-          label={`Keep the copy ${words.where} up to date, ${KEEP_HINT}`}
+          label={`Keep the copy ${words.where} up to date, ${hint}`}
           onChange={(on) => (on && copy.behind > 0 ? setAsking("sync") : sync(on))}
         >
           <View style={styles.tx}>
             <Text style={[styles.name, { color: colors.text }]}>Keep up to date</Text>
-            <Text style={[styles.small, { color: colors.muted }]}>{waits ? "Updates 10 min after the last change." : KEEP_HINT}</Text>
+            <Text style={[styles.small, { color: colors.muted }]}>{waits ? "Updates 10 min after the last change." : hint}</Text>
           </View>
         </Switch>
       )}

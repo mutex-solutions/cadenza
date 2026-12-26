@@ -58,6 +58,9 @@ func (s *Service) grantAttached(ctx context.Context, r Repo, rec *recorder, w he
 			WithFix("send the reply without attached artifacts")
 	}
 	for _, id := range rep.Artifacts {
+		if err := mayAttach(ctx, r, w, id); err != nil {
+			return err
+		}
 		a, err := s.attachable(ctx, r, rep.Owner, id)
 		if err != nil {
 			return err
@@ -111,6 +114,5 @@ func (s *Service) grantForReply(ctx context.Context, r Repo, rec *recorder, a *T
 	if !created {
 		return nil
 	}
-	_, err = rec.add(ctx, ownerEvent(a.Owner, eventlogdomain.EventAccessGranted, a, g.ID, now))
-	return err
+	return rec.addAccess(ctx, ownerEvent(a.Owner, eventlogdomain.EventAccessGranted, a, g.ID, now), rep.by())
 }

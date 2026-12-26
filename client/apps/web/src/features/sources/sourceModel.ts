@@ -1,5 +1,5 @@
 // The registry's model: what a source looks like to the screens, what it needs from the browser, and pure helpers.
-import { stillReading, type LibraryFilters, type Source } from "@cadenza/app-state";
+import { stillReading, type LibraryFilters, type RecentStore, type Source } from "@cadenza/app-state";
 import { type LibraryState, type LibraryStore, type TokenShelf } from "@cadenza/app-state/web";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
@@ -54,6 +54,7 @@ export interface SourceScope {
 
 /** What the registry needs from the browser; tests pass fakes. */
 export interface RegistryDeps {
+  recent?: RecentStore;
   shelf: TokenShelf;
   fetch: typeof fetch;
   /** A verifier belongs to the tab that started sign-in, unlike refresh tokens. */

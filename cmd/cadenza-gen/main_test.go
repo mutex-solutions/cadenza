@@ -24,6 +24,7 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 	ts := TypeScript()
 	for _, want := range []string{
 		"export interface ShowInput {",
+		"export interface SharedNoteInput {\n  base_version: number;\n  body: string;",
 		"export interface ResponseFile extends FileRef {",
 		"thread_id?: string;",
 		"data?: unknown;",

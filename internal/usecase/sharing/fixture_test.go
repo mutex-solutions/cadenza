@@ -27,7 +27,11 @@ type fixture struct {
 func setup(t *testing.T) *fixture {
 	t.Helper()
 	t.Parallel()
-	e := testkit.New(t)
+	return setupOn(t, testkit.New(t))
+}
+
+func setupOn(t *testing.T, e *testkit.Env) *fixture {
+	t.Helper()
 	ana, _ := e.Public(t)
 	e.Handle(t, ana, "ana")
 	f := &fixture{Env: e, ana: ana}

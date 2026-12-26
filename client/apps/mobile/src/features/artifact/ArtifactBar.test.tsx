@@ -37,6 +37,27 @@ describe("ArtifactBar", () => {
     expect(screen.getByText("first-draft.cadenza")).toBeTruthy();
   });
 
+  it("leads from who can see it to the agents that can read it", async () => {
+    const s = setup(aView());
+    const own = { id: "me", handle: "long", name: "Long", server: "" };
+    const client = fakeClient({
+      "artifact-access": () => ({ artifact_id: "t1", rule: "follow", hidden: false, grants: [] }),
+      machines: () => ({ machines: [] }),
+      "share-hosts": () => ({ hosts: [] }),
+      "artifact-copies": () => ({ copies: [] }),
+      version: () => ({ mode: "public", features: ["several-links", "give", "share"] }),
+      people: () => ({ sent_to: [], contacts: [], blocked: [] }),
+      sharing: () => ({ role: "owner", owner: own, people: [{ person: own, role: "view", state: "in" }], copies: [], links: [] }),
+    });
+    await renderInApp(s.ui, { ...s, client });
+    await openMenu();
+    await fireEvent.press(screen.getByTestId("menu-share"));
+    await fireEvent.press(await screen.findByTestId("share-who-row"));
+    await fireEvent.press(screen.getByTestId("who-agents"));
+    expect(screen.queryByTestId("share-sheet")).toBeNull();
+    expect(await screen.findByText("Follow the level")).toBeTruthy();
+  });
+
   it("goes back to the library on a phone", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
@@ -79,7 +100,7 @@ describe("ArtifactBar", () => {
     await openMenu();
     expect(screen.queryByTestId("menu-share")).toBeNull();
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Agent access" })).toBeTruthy();
   });
   it("Archive sets the status, refreshes and offers Restore as undo", async () => {
     const s = setup(aView());
@@ -152,11 +173,11 @@ describe("ArtifactBar", () => {
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith("cadenza open t1");
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Copied"));
   });
-  it("Who can read this opens the access sheet for the artifact", async () => {
+  it("Agent access opens the access sheet for the artifact", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Agent access" }));
     expect(await screen.findByRole("radio", { name: /^Follow the level/ })).toBeTruthy();
     expect(s.client.call).toHaveBeenCalledWith("artifact-access", { params: { id: "t1" } });
   });

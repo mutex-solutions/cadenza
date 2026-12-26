@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
+import { dropUnsentNote, keepUnsentNote, storedNote } from "../../app/keptNotes.ts";
+import { forgetWords } from "../../app/unsentWords.ts";
 import { navigate, usePath } from "../../app/router.tsx";
 import { endSearches } from "../../app/searchAddress.ts";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
@@ -23,6 +25,48 @@ beforeAll(async () => void (await loadLate()));
 beforeEach(() => history.replaceState(null, "", "/"));
 
 describe("full-page library", () => {
+  it("says whose artifact a row is and what you may do with it", async () => {
+    const from = { id: "o_mai", handle: "mai", name: "Mai", server: "c.test" };
+    const theirs = libItem("t1", { title: "Trip", author: "shared", role: "view", from });
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([theirs]) });
+    renderWith(<LibraryPage />, services);
+    const row = await screen.findByRole("link", { name: /^Trip.*From Mai · can view/ });
+    expect(row.getAttribute("href")).toBe("/a/t1");
+    expect(screen.getByText("From Mai · can view")).toBeTruthy();
+  });
+
+  it("says that a copy is one and who sent it, and how many people can open yours", async () => {
+    const from = { id: "o_mai", handle: "mai", name: "Mai Tran" };
+    const copy = libItem("c1", { title: "Trip", author: "shared", from, shared_url: "https://home.example/s/slug-1" });
+    const mine = libItem("t2", { title: "Offer", author: "owner", access: { mode: "only_you", grants: 0 }, shared_with: 3 });
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([copy, mine]) });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByRole("link", { name: /^Trip.*Copy from Mai Tran/ })).toBeTruthy();
+    expect(screen.getByText("Copy from Mai Tran")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Offer.*Shared with 3/ })).toBeTruthy();
+    expect(screen.queryByText("Only you")).toBeNull();
+  });
+
+  it.each([false, true])("lists a closed note but not one that only waits (otherwise empty: %s)", async (empty) => {
+    const entry = (closed: boolean, title: string, id: string) => {
+      const text = { title, body: "mine", files: [] };
+      const state = { artifactId: id, newId: "d", revision: 0, baseVersion: 1, base: text, member: { handle: "long", name: "Long" } };
+      return { scope: "home", note: `a:${id}`, at: 1, kept: { text, state, ...(closed && { closed: true }) } };
+    };
+    keepUnsentNote("one", entry(true, "Trip", "t_1"));
+    keepUnsentNote("two", entry(false, "Waits", "t_2"));
+    onTestFinished(() => forgetWords());
+    const { services } = makeServices(empty ? { ...routes, "GET /api/v1/library": () => libPage([]) } : routes);
+    renderWith(<LibraryPage />, services);
+    const row = await screen.findByRole("link", { name: "Trip, not saved" });
+    expect(row.getAttribute("href")).toBe("/a/t_1/edit");
+    expect(row.textContent).toContain("Not saved · Long no longer lets you edit it");
+    expect(screen.queryByText("Nothing here yet.")).toBeNull();
+    expect(screen.queryByText("Waits")).toBeNull();
+    act(() => dropUnsentNote("home", "one", storedNote("home", "one")));
+    expect(screen.queryByRole("link", { name: "Trip, not saved" })).toBeNull();
+  });
+
   it("lists the artifacts with what needs you", async () => {
     const { services } = makeServices(routes);
     renderWith(<LibraryPage />, services);
@@ -37,12 +81,12 @@ describe("full-page library", () => {
       "GET /api/v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
     });
     renderWith(<LibraryPage />, services);
-    expect(await screen.findByText(/Alex Le wants to share a post/)).toBeTruthy();
+    expect(await screen.findByText(/Alex Le wants to share an artifact/)).toBeTruthy();
     const search = screen.getByRole("searchbox", { name: "Find an artifact" });
     fireEvent.change(search, { target: { value: "missing" } });
-    expect(screen.queryByText(/Alex Le wants to share a post/)).toBeNull();
+    expect(screen.queryByText(/Alex Le wants to share an artifact/)).toBeNull();
     fireEvent.change(search, { target: { value: "" } });
-    expect(await screen.findByText(/Alex Le wants to share a post/)).toBeTruthy();
+    expect(await screen.findByText(/Alex Le wants to share an artifact/)).toBeTruthy();
     expect(screen.getByText("@alex on c.test")).toBeTruthy();
     for (const name of ["Accept this time", "Always accept", "Decline", "Block and report"]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
@@ -56,13 +100,13 @@ describe("full-page library", () => {
       "GET /api/v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
     });
     renderWith(<LibraryPage />, services);
-    await screen.findByText(/Alex Le wants to share a post/);
+    await screen.findByText(/Alex Le wants to share an artifact/);
     act(() => services.library.setFilters((x) => ({ ...x, need: true })));
     const line = await screen.findByRole("button", { name: "Remove Needs you" });
-    const request = screen.getByText(/Alex Le wants to share a post/);
+    const request = screen.getByText(/Alex Le wants to share an artifact/);
     expect(line.compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     act(() => services.library.setFilters((x) => ({ ...x, need: false, also: ["archived"] })));
-    expect(screen.queryByText(/Alex Le wants to share a post/)).toBeNull();
+    expect(screen.queryByText(/Alex Le wants to share an artifact/)).toBeNull();
   });
 
   it("names a computer once on a row that its agents can read", async () => {
@@ -478,7 +522,7 @@ describe("full-page library", () => {
     fireEvent.contextMenu(row);
     expect(await screen.findByRole("menuitem", { name: "Copy id for agents" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Share" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Agent access" })).toBeTruthy();
   });
 
   it("leaves Share out of the menu of a row that only holds a question", async () => {
@@ -488,7 +532,7 @@ describe("full-page library", () => {
     });
     renderWith(<LibraryPage />, services);
     fireEvent.contextMenu(await screen.findByRole("link", { name: /^Retry or quarantine/ }));
-    expect(await screen.findByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Agent access" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Share" })).toBeNull();
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
   });

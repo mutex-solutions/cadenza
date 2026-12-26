@@ -14,8 +14,13 @@ export function shareAnswerLine(it: SharedItem, decision: string): string {
     case "block":
       return `Blocked ${who} and reported them. They can't send to you again`;
     default:
-      return it.title ? `Accepted “${it.title}”` : "Accepted";
+      return "Accepted";
   }
+}
+
+/** Whether an answer can be taken back. For an artifact itself only Decline: you leave it, and Settings → People unblocks. */
+export function canUndoAnswer(it: Pick<SharedItem, "what">, decision: string): boolean {
+  return it.what !== "original" || decision === "decline";
 }
 
 /** Which version an agent's request sends, numbered as the tabs are, and whether the copy keeps up to date. A server before v0.3.5 names none and sends the latest. */

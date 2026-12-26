@@ -14,6 +14,13 @@ describe("SentReply", () => {
     expect(screen.getByText(text)).toBeTruthy();
   });
 
+  it("gives every line a size of its own, which the app's Text size makes larger", async () => {
+    const reply = aReply({ text: "Two bags", agent_reply: "Done", question_text: "What to pack?", files: [photo] as never });
+    await renderInApp(<SentReply reply={reply} colors={{} as never} />);
+    for (const words of ["Two bags", "Agent: Done", "What to pack?", "1 file"])
+      expect(screen.getByText(words)).toHaveStyle({ fontSize: 14 });
+  });
+
   it("opens the page and part a reply is pinned to, on a version with pages", async () => {
     const slots = [{ name: "checks", label: "Plan / How we check", heading: "How we check" }];
     const data = { slots, pages: [{ id: "plan", title: "Plan", slots: ["checks"] }] };

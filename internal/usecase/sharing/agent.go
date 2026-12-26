@@ -114,6 +114,10 @@ func answered(ctx context.Context, r Repo, earlier []sharingdomain.PublishReques
 			continue
 		}
 		if synced := sent.Sync == sharingdomain.SyncAuto; synced != req.Sync {
+			if sent.SyncPaused {
+				return nil, nil, kernel.Conflict("the copy is there, but Keep up to date is stopped for it: other people could edit this since").
+					WithFix("don't ask again; only your human can turn it on, in Share")
+			}
 			now := "off"
 			if synced {
 				now = "on"

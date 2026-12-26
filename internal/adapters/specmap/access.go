@@ -100,7 +100,8 @@ func PasskeyAddedToSpec(v access.PasskeyAdded) spec.PasskeyAdded {
 // PasskeyListToSpec converts the use case's PasskeyList to the contract's.
 func PasskeyListToSpec(v access.PasskeyList) spec.PasskeyList {
 	return spec.PasskeyList{
-		Passkeys: mapSlice(v.Passkeys, PasskeyViewToSpec),
+		OldRecoveryCodes: v.OldRecoveryCodes,
+		Passkeys:         mapSlice(v.Passkeys, PasskeyViewToSpec),
 	}
 }
 

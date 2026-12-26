@@ -32,7 +32,12 @@ export function Reading({
   pictures,
   place,
   onPlace,
+  viewsOnly,
+  received,
 }: {
+  received: boolean;
+  /** You can only view it: nothing here is yours to answer. */
+  viewsOnly: boolean;
   view: ThreadView;
   shown: ReturnType<typeof useShownPost>;
   /** A version tab was pressed. */
@@ -53,12 +58,12 @@ export function Reading({
   const [drawn, setDrawn] = useState<{ postId: string; viewer: PostViewer }>();
   const viewer = drawn && drawn.postId === post?.id ? drawn.viewer : null;
   const questions = useQuestions({ view, postId: post?.id, viewer, agent, notify });
-  const comments = useBlockComments({ view, post, viewer, place, onPlace, access, agent, notify });
+  const comments = useBlockComments({ view, post, viewer, place, onPlace, access, agent, notify, viewsOnly });
   const [listed, setListed] = useState(false);
   const spots = useMemo(() => spotsOf(questions.asked), [questions.asked]);
   const go = (dir: 1 | -1) => (e: KeyboardEvent) => inReadingPane(e.target) && questions.step(dir);
-  useKeys(keys && !listed ? { "question-next": go(1), "question-prev": go(-1) } : {});
-  const spot = { questions, agent, access, posts: view.posts, notify, onList: () => setListed(true) };
+  useKeys(keys && !listed && !viewsOnly ? { "question-next": go(1), "question-prev": go(-1) } : {});
+  const spot = { questions, agent, access, posts: view.posts, notify, onList: () => setListed(true), received, viewsOnly };
   return (
     <>
       <div className="cz-qtop">
@@ -71,7 +76,7 @@ export function Reading({
             </button>
           </p>
         )}
-        <QuestionBar key={post?.id} questions={questions} onList={() => setListed(true)} />
+        {!viewsOnly && <QuestionBar key={post?.id} questions={questions} onList={() => setListed(true)} />}
       </div>
       <RequestCards
         view={view}
@@ -81,6 +86,8 @@ export function Reading({
         agent={agent}
         notify={notify}
         questions={questions}
+        received={received}
+        viewsOnly={viewsOnly}
         top={spots
           .filter((s) => !s.at)
           .map((s) => (

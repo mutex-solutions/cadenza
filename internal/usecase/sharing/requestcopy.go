@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // publishSentID is the first copy's stable id for one request, so a retried
@@ -62,7 +63,7 @@ func (s *Service) takeBackRefused(ctx context.Context, req *sharingdomain.Publis
 	if err != nil || sent == nil || !sent.Unfinished() {
 		return err
 	}
-	if err := s.remove(ctx, sent); err != nil {
+	if err := s.remove(ctx, sent, library.ByPerson(req.Owner)); err != nil {
 		problem, ok := errors.AsType[*kernel.Error](err)
 		if !ok {
 			return err

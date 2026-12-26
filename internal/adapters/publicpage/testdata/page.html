@@ -9,7 +9,7 @@
 <style>{{.Style}}</style>
 </head>
 <body>
-<main>
+<main{{if not .Copy}} class="door"{{end}}>
 {{- if .App}}
 <aside class="app"><span>Have the Cadenza app?</span> <a class="open" href="{{.App.Open}}">Open in Cadenza</a>
 {{- if .App.Get}} <a class="get" href="{{.App.Get}}" rel="noopener">Get the app</a>{{end}}</aside>
@@ -42,20 +42,30 @@
 {{- end}}
 </div>
 {{- else}}
+<p class="mark">Cadenza</p>
 <h1>{{.Title}}</h1>
+{{- if .Meta}}
+<p class="meta">{{.Meta}}</p>
+{{- end}}
 <p>{{.Message}}</p>
 {{- if .Link}}
-<p><a href="{{.Link.Href}}">{{.Link.Text}}</a></p>
+<p><a{{if .Link.Button}} class="go"{{end}} href="{{.Link.Href}}">{{.Link.Text}}</a></p>
 {{- end}}
 {{- if .Form}}
 <form method="post" action="{{.Form.Action}}">
 <input type="hidden" name="token" value="{{.Form.Token}}">
 <input type="hidden" name="csrf" value="{{.Form.CSRF}}">
+{{- if .Form.As}}
+<input type="hidden" name="as" value="{{.Form.As}}">
+{{- end}}
 {{- if .Form.TurnstileKey}}
 <div class="cf-turnstile" data-sitekey="{{.Form.TurnstileKey}}" data-action="{{.Form.TurnstileAction}}" data-appearance="interaction-only" data-size="flexible" data-theme="auto" data-refresh-expired="auto"></div>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 {{- end}}
 <button type="submit">{{.Form.Button}}</button>
+{{- if .Form.Decline}}
+<a class="go no" href="{{.Form.Decline}}">Decline</a>
+{{- end}}
 </form>
 {{- end}}
 {{- if .Stop}}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -115,6 +116,9 @@ func bringBack(ctx context.Context, r Repo, rec *recorder, d *Removed, now time.
 		}
 	}
 	if err := r.RestoreThread(ctx, t, d.BlockNames); err != nil {
+		return err
+	}
+	if err := rec.trace(ctx, t.did(ByPerson(t.Owner), librarydomain.TraceRestored, now)); err != nil {
 		return err
 	}
 	if !d.StarredAt.IsZero() {

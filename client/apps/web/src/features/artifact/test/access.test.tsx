@@ -62,14 +62,14 @@ describe("access requests", () => {
   });
 });
 
-describe("the ⋯ menu and Who can read this", () => {
+describe("the ⋯ menu and Agent access", () => {
   it("counts the agents you allowed in the line and the menu", async () => {
     const grant = { id: "g1", artifact_id: "t1", scope: "machine", subject_id: "m_1", origin: "request", created_at: 1, can_edit: false };
     openArtifact(ownView("canvas"), {}, { access: access({ grants: [grant] }) });
     expect((await screen.findByText(/^Readable by/)).textContent).toBe("Readable by Agents on vm0");
     key(".");
     const menu = screen.getByRole("menu", { name: "More" });
-    expect(menu.textContent).toContain("Agents on vm0");
+    expect(within(menu).getByRole("menuitem", { name: /^Agent access/ }).textContent).toContain("Agents on vm0");
     expect(menu.textContent).not.toContain("Only you");
   });
 
@@ -87,7 +87,7 @@ describe("the ⋯ menu and Who can read this", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.keyDown(screen.getByRole("menu"), { key: "w" });
-    expect(await screen.findByRole("dialog", { name: "Who can read this" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Agent access" })).toBeTruthy();
   });
 
   it("sets the rule, a machine, Hidden, and gives and removes access", async () => {
@@ -107,7 +107,7 @@ describe("the ⋯ menu and Who can read this", () => {
     );
     await screen.findByRole("heading", { level: 1 });
     key("w");
-    const dialog = await screen.findByRole("dialog", { name: "Who can read this" });
+    const dialog = await screen.findByRole("dialog", { name: "Agent access" });
     expect(
       within(dialog)
         .getByRole("radio", { name: /Follow the level: Same computer/ })

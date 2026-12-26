@@ -216,6 +216,6 @@ describe("AccessSheet", () => {
     const s = setup();
     await renderInApp(<AccessSheet id={null} onClose={jest.fn()} />, s);
     expect(s.client.call).not.toHaveBeenCalled();
-    expect(screen.queryByText("Who can read this")).toBeNull();
+    expect(screen.queryByText("Agent access")).toBeNull();
   });
 });

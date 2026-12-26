@@ -17,6 +17,11 @@ describe("stepRow", () => {
     expect(stepRow(rows, "t_2", -1)?.id).toBe("t_1");
   });
 
+  it("stops at somebody else's artifact itself, which opens here", () => {
+    const theirs = { ...row("t_5", "shared"), role: "view", from: { id: "o", handle: "mai", name: "Mai", server: "" } } as LibraryItem;
+    expect(stepRow([row("t_1"), row("c_1", "shared"), theirs], "t_1", 1)?.id).toBe("t_5");
+  });
+
   it("stays put at either end, and when the open artifact is not in the list", () => {
     expect(stepRow(rows, "t_2", 1)).toBeUndefined();
     expect(stepRow(rows, "t_1", -1)).toBeUndefined();

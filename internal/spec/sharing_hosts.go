@@ -45,6 +45,8 @@ type ShareHostCan struct {
 	MatchEmail bool `json:"match_email"`
 	// NoMail: it sends no email at all, so whoever is told has to look there.
 	NoMail bool `json:"no_mail,omitempty"`
+	// CopyLinks: hold a copy by link (copy-link-create).
+	CopyLinks bool `json:"copy_links"`
 }
 
 // ShareHostSettings changes a host's name or switches; unset fields stay.

@@ -1,5 +1,6 @@
 // One press on either app: which words left the device, and which must still be there?
 import { expect, it, vi } from "vitest";
+import { createClient } from "@cadenza/app-transport";
 import type { QuestionView, SendAnswersInput } from "@cadenza/app-transport/api";
 import { threadView } from "@cadenza/app-transport/test/fakes";
 import { wordsKey, type Words } from "../artifact/unsent.ts";
@@ -31,6 +32,90 @@ function device() {
   return { send, view, postId, store, calls, review, question };
 }
 
+it("keeps the owner's queue when an invited person used the same send id", async () => {
+  const { send, view, store, postId, calls, review } = device();
+  const key = wordsKey.changes(review.questionId);
+  store.keep(key, { text: review.text });
+  await expect(sendQueue({ ...send, review })).rejects.toThrow("Lost response");
+  view.replies.push({
+    id: "r_other",
+    thread: view.thread.id,
+    post: postId,
+    kind: "note",
+    send_id: calls[0]!.send_id,
+    author: { id: "o_2", name: "Lea", handle: "lea", server: "" },
+    text: "Nice chart",
+    delivered: false,
+    created_at: 2,
+  });
+  settleSend(view, store);
+  expect(store.read(key).text).toBe(review.text);
+});
+
+it("keeps a member's answer on retry if the owner took it back before the agent read it", async () => {
+  const { send, view, store, calls, question } = device();
+  view.questions.push(question("q_one"));
+  store.keep("q_one", { note: "Wait for parts", queued: "1" });
+  await expect(sendQueue(send)).rejects.toThrow("Lost response");
+  // The question is open again. Retrying with the same id returns the original receipt, not a new answer.
+  const receipt = { send_id: calls[0]!.send_id, replayed: true, open: 1, replies: [{ reply: "r_old", question_id: "q_one" }] };
+  const client = createClient({ fetch: async () => Response.json(receipt) });
+  const result = await sendQueue({ ...send, client }).catch(() => undefined);
+  expect({ sent: result?.sent, words: store.read("q_one").note }).toMatchObject({ words: "Wait for parts" });
+});
+
+it("clears only replies still present on replay and retires the old send id", async () => {
+  const { send, view, store, calls, question, postId } = device();
+  for (const id of ["one", "two"]) {
+    view.questions.push(question(id));
+    store.keep(id, { note: id, queued: "1" });
+  }
+  await expect(sendQueue(send)).rejects.toThrow("Lost response");
+  const send_id = calls[0]!.send_id;
+  view.replies.push({
+    id: "r1",
+    thread: view.thread.id,
+    post: postId,
+    kind: "answer",
+    question: "one",
+    send_id,
+    delivered: false,
+    created_at: 2,
+  });
+  const receipt = {
+    send_id,
+    replayed: true,
+    open: 0,
+    replies: [
+      { reply: "r1", question_id: "one" },
+      { reply: "r2", question_id: "two" },
+    ],
+  };
+  const client = createClient({ fetch: async () => Response.json(receipt) });
+  const refresh = async () => {
+    settleSend(view, store);
+    return view;
+  };
+  await expect(sendQueue({ ...send, client, refresh })).rejects.toThrow("taken back");
+  expect(store.read("one").note).toBeUndefined();
+  expect(store.read("two")).toMatchObject({ note: "two", queued: "1" });
+  await expect(sendQueue(send)).rejects.toThrow("Lost response");
+  expect(calls[1]!.send_id).not.toBe(send_id);
+  expect(calls[1]!.answers?.map((a) => a.question_id)).toEqual(["two"]);
+});
+
+it("retires the comment receipt too when the comment was taken back", async () => {
+  const { send, store, calls, postId } = device();
+  keepComments(store, postId, [{ id: "comment-1", text: "Here" }]);
+  await expect(sendQueue(send)).rejects.toThrow("Lost response");
+  const receipt = { send_id: calls[0]!.send_id, replayed: true, open: 1, replies: [{ reply: "r_old" }] };
+  const client = createClient({ fetch: async () => Response.json(receipt) });
+  await expect(sendQueue({ ...send, client })).rejects.toThrow("taken back");
+  await expect(sendQueue(send)).rejects.toThrow("Lost response");
+  expect(calls[1]!.comments?.[0]?.text).toBe("Here");
+  expect(calls[1]!.comments?.[0]?.send_id).not.toBe("comment-1");
+});
+
 it("never fills a proposal or review among sixty picks on web or phone", async () => {
   const { send, view, postId, store, calls, question } = device();
   for (let i = 1; i <= 60; i++) {
@@ -55,6 +140,16 @@ it("keeps a revised request for changes when an earlier send turns up after a lo
   store.keep(key, { text: review.text });
   await expect(sendQueue({ ...send, review })).rejects.toThrow("Lost response");
   store.keep(key, { text: "Keep the legend and fix its units" });
+  view.replies.push({
+    id: "r_note",
+    thread: view.thread.id,
+    post: postId,
+    kind: "note",
+    send_id: calls[0]!.send_id,
+    text: "See the key below the figure",
+    delivered: false,
+    created_at: 2,
+  });
   view.questions[0]!.status = "answered";
   view.replies.push({
     id: "r_first",
@@ -70,6 +165,29 @@ it("keeps a revised request for changes when an earlier send turns up after a lo
   });
   expect(settleSend(view, store)).toBe(true);
   expect(store.read(key).text).toBe("Keep the legend and fix its units");
+});
+
+it("keeps a request for changes that got an artifact while its send had no answer", async () => {
+  const { send, view, store, review, postId, calls } = device();
+  const key = wordsKey.changes(review.questionId);
+  const artifacts = '[{"id":"t_1","title":"Price list"}]';
+  store.keep(key, { text: review.text });
+  await expect(sendQueue({ ...send, review })).rejects.toThrow("Lost response");
+  store.keep(key, { text: review.text, artifacts });
+  view.replies.push({
+    id: "r_first",
+    thread: view.thread.id,
+    post: postId,
+    kind: "answer",
+    question: review.questionId,
+    send_id: calls[0]!.send_id,
+    text: review.text,
+    verdict: review.verdict,
+    delivered: false,
+    created_at: 2,
+  });
+  expect(settleSend(view, store)).toBe(true);
+  expect(store.read(key).artifacts).toBe(artifacts);
 });
 
 it("does not send a verdict with only the first hundred comments", async () => {

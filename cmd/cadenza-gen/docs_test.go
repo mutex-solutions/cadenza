@@ -44,6 +44,25 @@ func TestDocsNameOnlyWhatTheCodeHas(t *testing.T) {
 	}
 }
 
+// Closing a link and removing a person are different operations, even after a restore.
+func TestDocsDistinguishShareFromCopies(t *testing.T) {
+	for file, terms := range map[string][]string{
+		"internal/kernel/words.md":           {"| **share** |", "same artifact", "| **share link** |", "| **trace** |"},
+		"docs/reference/server-commands.md":  {"`open-links` checks share links", "Who can see it", "Keep up to date", "`people_removed`", "`missing_shares`", "accept again", "who left"},
+		"docs/maintainers/hosted-runbook.md": {"`open-links` checks share links", "Who can see it", "`people_removed`", "`missing_shares`", "accept again", "who left"},
+	} {
+		text, err := os.ReadFile(filepath.Join("..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, term := range terms {
+			if !strings.Contains(string(text), term) {
+				t.Errorf("%s lacks %q", file, term)
+			}
+		}
+	}
+}
+
 func TestDocProblemsCatchesUnknownNames(t *testing.T) {
 	got := docProblems("Run `cadenza post --title T --gone` then `cadenza vanish`, with CADENZA_NOPE=1 and CADENZA_MODE.\n" +
 		"```sh\ncadenza wait q_123 --timeout 5m | jq .\ncadenza post --template plan --data @plan.json\n```\n" +

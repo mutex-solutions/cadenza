@@ -1,6 +1,15 @@
 /** One share request: who sent it and what kind of thing, never the title until you choose Show title. */
 import { useState } from "react";
-import { looksLikeWarning, NameLine, personLabel, reasonProblem, sharedLine, usedBeforeLine, wasLine } from "@cadenza/app-state";
+import {
+  invitationWords,
+  looksLikeWarning,
+  NameLine,
+  personLabel,
+  reasonProblem,
+  sharedLine,
+  usedBeforeLine,
+  wasLine,
+} from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Confirm, ErrorText, Icon, useAction } from "@cadenza/ui-web";
@@ -34,6 +43,7 @@ export function RequestRow({
   const [blocking, setBlocking] = useState(false);
   const [reason, setReason] = useState("");
   const from = item.from;
+  const invited = item.what === "original" ? invitationWords(item) : undefined;
   const was = wasLine(from);
   const warnings = [from.handle ? "" : S.names.noName, looksLikeWarning(from), usedBeforeLine(from)].filter(Boolean);
   return (
@@ -47,13 +57,14 @@ export function RequestRow({
         </span>
       </div>
       <p className="share-what">
-        {sharedLine(item, title)}
-        {title === undefined && (
+        {invited?.title ?? sharedLine(item, title)}
+        {title === undefined && !invited && (
           <Button variant="link" busy={show.busy} onClick={() => void show.run()}>
             {S.sharing.showTitle}
           </Button>
         )}
       </p>
+      {invited && <p className="share-may">{invited.may}</p>}
       {warnings.map((w) => (
         <p key={w} className="error" role="note">
           {w}
@@ -85,8 +96,9 @@ export function RequestRow({
           onConfirm={() => decide("block", reason.trim())}
         >
           <p>
-            Everything they sent you is hidden and they can't send you more. The server's admins get a report with what they sent. Undo
-            lifts the block.
+            {invited
+              ? S.member.blocking
+              : "Everything they sent you is hidden and they can't send you more. The server's admins get a report with what they sent. Undo lifts the block."}
           </p>
           <ReasonField value={reason} onChange={setReason} />
         </Confirm>

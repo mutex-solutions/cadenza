@@ -34,7 +34,9 @@ type view struct {
 	Live string
 	// After is the last change from before the server read that copy: the
 	// script listens from there, so it hears what changes while the page loads.
-	After   int64
+	After int64
+	// Meta is a smaller line under the title of a message: whose name it is.
+	Meta    string
 	Message string
 	Form    *form
 	Link    *link
@@ -55,6 +57,8 @@ type view struct {
 
 type link struct {
 	Href, Text string
+	// Button draws it as the one thing to do on the page.
+	Button bool
 }
 
 // reportLink is the report form (in the web app, at /report on this server
@@ -85,6 +89,10 @@ func personRemoveLink(appURL string, c *sharing.Copy) string {
 type form struct {
 	Action, Token, CSRF, Button   string
 	TurnstileKey, TurnstileAction string
+	// As is the handle the page showed the viewer: accepting goes out under it.
+	As string
+	// Decline leads away without changing anything; empty hides it.
+	Decline string
 }
 
 // part is one attachment: an image, a file link, or a template's slots
@@ -194,13 +202,14 @@ func sender(p sharing.Person) string {
 	return who + " (@" + p.Handle + " on " + p.Server + ")"
 }
 
-// article is "a post", "an upload": the kind of thing, never its title.
+// article names the kind, never the title.
 func article(kind string) string {
-	if kind == "" {
-		return "something"
+	switch kind {
+	case "canvas", "note":
+		return "a note"
+	case "upload":
+		return "an upload"
+	default:
+		return "an artifact"
 	}
-	if strings.ContainsRune("aeiou", rune(kind[0])) {
-		return "an " + kind
-	}
-	return "a " + kind
 }

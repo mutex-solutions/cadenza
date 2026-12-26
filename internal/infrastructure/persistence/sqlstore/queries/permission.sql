@@ -322,7 +322,7 @@ WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND st
 UPDATE questions SET status = 'dismissed', closed_at = sqlc.narg(closed_at)
 WHERE questions.owner_id = sqlc.arg(owner_id) AND questions.status = 'open' AND questions.session_id IN
   (SELECT s.id FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id) AND s.machine_id = sqlc.arg(machine_id))
-RETURNING id, thread_id, session_id;
+RETURNING id, thread_id, session_id, ordinal;
 
 -- name: CloseMachinePublishRequests :many
 -- Expired, not denied: a no would also refuse other agents who ask for the

@@ -21,6 +21,25 @@ describe("SharedRow", () => {
     expect(filter).toHaveBeenCalledWith("o_mai");
   });
 
+  it("opens an artifact itself here, and offers Leave instead of Report and Remove", () => {
+    render(
+      <SharedRow
+        mixed
+        item={shared({ id: "t1", what: "original", role: "edit", state: "accepted", title: "Plan" })}
+        onFilter={vi.fn()}
+        onReport={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Plan" }).getAttribute("href")).toBe("/a/t1");
+    expect(screen.getByText("From Mai · can edit")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "More for Plan" }));
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Only from Mai", "Leave"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Leave" }));
+    expect(location.pathname + location.search).toBe("/a/t1?do=leave");
+    history.replaceState(null, "", "/");
+  });
+
   it("calls a page that was closed so", () => {
     render(<SharedRow item={shared({ state: "accepted", what: "page" })} onFilter={vi.fn()} onReport={vi.fn()} />);
     expect(screen.getByText("Public page closed")).toBeTruthy();

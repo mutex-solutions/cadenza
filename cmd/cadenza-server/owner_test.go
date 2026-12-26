@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 
@@ -27,6 +28,18 @@ func TestOwnerRemovePasskeys(t *testing.T) {
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
+	}
+	var reset strings.Builder
+	if err := runOwner(cfg, []string{"reset-password"}, strings.NewReader("another test password"), &reset); err != nil {
+		t.Fatal(err)
+	}
+	for _, word := range []string{"new recovery codes", "Settings → Account", "email", "owner remove-passkeys"} {
+		if !strings.Contains(reset.String(), word) {
+			t.Errorf("reset guidance missing %s", word)
+		}
+	}
+	if !strings.Contains(reset.String(), "signed out") || !strings.Contains(reset.String(), "cadenza login") {
+		t.Errorf("reset said %q", reset.String())
 	}
 	var out strings.Builder
 	if err := runOwner(cfg, []string{"remove-passkeys"}, strings.NewReader(""), &out); err != nil {
@@ -73,6 +86,23 @@ func TestPasskeysRemovedText(t *testing.T) {
 		for _, u := range c.unsaid {
 			if strings.Contains(got, u) {
 				t.Errorf("%s: %q says %q", name, got, u)
+			}
+		}
+	}
+}
+
+func TestResetWarning(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/reference/server-commands.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for source, text := range map[string]string{"usage": usage, "owner": strings.TrimPrefix(ownerHelp, ownerUsage), "docs": string(doc)} {
+		_, reset, _ := strings.Cut(text, "reset-password")
+		reset, _, _ = strings.Cut(reset, "remove-passkeys")
+		for _, word := range []string{"devices", "agents", "unpairs", "recovery codes", "keeps passkeys"} {
+			if !strings.Contains(reset, word) {
+				t.Errorf("%s: missing %s", source, word)
+				break
 			}
 		}
 	}

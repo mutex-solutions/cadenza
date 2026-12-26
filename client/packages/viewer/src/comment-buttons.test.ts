@@ -194,7 +194,7 @@ describe("where there is no comment button", () => {
   it("is on a part nobody commented on, for someone who only reads", () => {
     const { el, viewer, open } = draw(
       [templateAttachment({ template: "t", slots: ["a", "b"].map((n) => ({ name: n, block: "text", label: n, value: md(n) })) })],
-      { readOnly: true, hint: () => true },
+      { readOnly: () => true, hint: () => true },
     );
     const visible = () => buttons(el).filter((b) => !b.hidden);
     expect(visible()).toEqual([]);
@@ -202,6 +202,32 @@ describe("where there is no comment button", () => {
     expect(visible().map((b) => b.getAttribute("aria-label"))).toEqual(["1 comment on b"]);
     visible()[0]!.click();
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])("shows the phone's design review with readOnly set to %s", (readOnly) => {
+    const review = toView(BUILTINS.find((t) => t.name === "design-review")!);
+    // The phone calls viewer.js from JavaScript with a flag, not the web app's callback.
+    const { el, viewer } = draw([templateAttachment(review)], { readOnly } as unknown as Partial<CommentsHost>);
+    expect(el.querySelector("h3")!.textContent).toBe("Mockups");
+    expect(el.querySelector(".cz-gallery img")).not.toBeNull();
+    const [button] = buttons(el);
+    expect(button!.hidden).toBe(readOnly);
+    viewer.setMarkers([pin("1", { attachment: 0, block: "mockups" })]);
+    expect(button!.hidden).toBe(false);
+    expect(button!.getAttribute("aria-label")).toBe("1 comment on Mockups");
+  });
+
+  it("comes and goes when what you may do changes while you read", () => {
+    let reads = true;
+    const { el, viewer } = draw([slotAttachment("text", md("x"), "a", "A")], { readOnly: () => reads });
+    const [b] = buttons(el);
+    expect(b!.hidden).toBe(true);
+    reads = false;
+    viewer.setMarkers([]);
+    expect(b!.hidden).toBe(false);
+    reads = true;
+    viewer.setMarkers([]);
+    expect(b!.hidden).toBe(true);
   });
 });
 

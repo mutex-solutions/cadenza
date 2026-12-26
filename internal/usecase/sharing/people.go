@@ -3,10 +3,11 @@ package sharing
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
-
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // People is Settings → People.
@@ -156,20 +157,32 @@ func (s *Service) Always(ctx context.Context, owner kernel.OwnerID, id string, o
 	if err := s.known(ctx, id); err != nil {
 		return err
 	}
+	if _, err := s.keep(ctx, owner, ""); err != nil {
+		return err
+	}
 	person, now := kernel.OwnerID(id), s.d.Clock.Now()
-	return s.tx(ctx, func(r Repo, _ *recorder) error {
-		if err := r.LockOwner(ctx, person); err != nil {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := library.LockBoth(ctx, r, owner, person); err != nil {
 			return err
 		}
 		if err := r.AddContact(ctx, owner, person, now); err != nil {
 			return err
 		}
-		return s.eachFrom(ctx, r, owner, person, "", func(o *sharingdomain.Recipient) { o.Delivered = true })
+		if err := s.acceptWaiting(ctx, r, rec, owner, person, now); err != nil {
+			return err
+		}
+		if err := s.eachFrom(ctx, r, owner, person, "", func(o *sharingdomain.Recipient) { o.Delivered = true }); err != nil {
+			return err
+		}
+		// Whoever comes in to an artifact is seen by the others in it.
+		_, err := s.goLive(ctx, r, owner, "")
+		return err
 	})
 }
 
-// Block blocks a person: what they sent you disappears and stops;
-// on false, unblocks them. What a block removed stays removed.
+// Block blocks a person: what they sent you disappears and stops, and every
+// artifact shared between the two of you closes to the other one. On false it
+// unblocks them, and gives nothing back.
 func (s *Service) Block(ctx context.Context, owner kernel.OwnerID, id string, on bool) error {
 	person := kernel.OwnerID(id)
 	if !on {
@@ -179,18 +192,26 @@ func (s *Service) Block(ctx context.Context, owner kernel.OwnerID, id string, on
 		return err
 	}
 	now := s.d.Clock.Now()
-	return s.tx(ctx, func(r Repo, _ *recorder) error {
-		if err := r.LockOwner(ctx, person); err != nil {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := library.LockBoth(ctx, r, owner, person); err != nil {
 			return err
 		}
-		if err := r.AddBlock(ctx, owner, person, now); err != nil {
-			return err
-		}
-		if err := r.RemoveContact(ctx, owner, person); err != nil {
-			return err
-		}
-		return s.eachFrom(ctx, r, owner, person, "", func(o *sharingdomain.Recipient) { o.Hide(now) })
+		return s.block(ctx, r, rec, owner, person, now)
 	})
+}
+
+// block is Block inside a transaction that holds both accounts.
+func (s *Service) block(ctx context.Context, r Repo, rec *recorder, owner, person kernel.OwnerID, now time.Time) error {
+	if err := r.AddBlock(ctx, owner, person, now); err != nil {
+		return err
+	}
+	if err := endSharedBetween(ctx, r, rec, owner, person, now); err != nil {
+		return err
+	}
+	if err := r.RemoveContact(ctx, owner, person); err != nil {
+		return err
+	}
+	return s.eachFrom(ctx, r, owner, person, "", func(o *sharingdomain.Recipient) { o.Hide(now) })
 }
 
 // known checks a person id names an account with a profile here.

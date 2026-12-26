@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // fill commits n new settings with large values, growing the log. Keys
@@ -202,7 +204,7 @@ func TestRestartHoldsNewReadsBack(t *testing.T) {
 
 func seedRows(ctx context.Context, t *testing.T, s *Store, n int) {
 	t.Helper()
-	err := s.inTx(ctx, func(r *repo) error {
+	err := s.Account().InTx(ctx, func(r account.Repo) error {
 		for i := range n {
 			if err := r.SetSetting(ctx, fmt.Sprintf("seed-%d", i), strings.Repeat("x", 3000)); err != nil {
 				return err

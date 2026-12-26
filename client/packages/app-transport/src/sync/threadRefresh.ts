@@ -2,7 +2,7 @@
 import type { ThreadView } from "../api.gen.ts";
 import { ApiError, type Client } from "../client.ts";
 import type { RefreshQueue, RefreshResult } from "./refreshQueue.ts";
-import type { SyncState } from "./types.ts";
+import type { SyncOptions, SyncState } from "./types.ts";
 
 interface ThreadLoad {
   result: RefreshResult;
@@ -17,7 +17,7 @@ interface ThreadRequest {
   session: number;
 }
 
-interface ThreadRefreshHost {
+interface ThreadRefreshHost extends Pick<SyncOptions, "onGone"> {
   readonly client: Client;
   readonly queue: RefreshQueue;
   readonly maxCachedThreads: number;
@@ -118,6 +118,10 @@ export class ThreadRefresh {
         this.evict(id, err instanceof ApiError ? err : new ApiError("not_found", "Not found", 404));
         return { result: "ok", error: err };
       }
+      if (err instanceof ApiError && err.reason === "needs_update") {
+        this.refuse(id, err);
+        return { result: "ok", error: err };
+      }
       this.h.fail(err);
       return { result: isStopError(err) ? "stop" : "retry", error: err };
     }
@@ -146,12 +150,26 @@ export class ThreadRefresh {
     return order;
   }
 
+  /**
+   * The server has the thread but gives it only to a newer app: the copy from before would show others' words as the
+   * owner's, so it goes and the screen says why. Its row in the lists stays.
+   */
+  private refuse(id: string, err: ApiError): void {
+    this.h.queue.resolve(`thread:${id}`);
+    const { [id]: _, ...threads } = this.h.getState().threads;
+    this.h.setOrder(this.h.getOrder().filter((x) => x !== id));
+    this.h.set({ threads, unavailable: { ...this.h.getState().unavailable, [id]: err } });
+    this.h.settle();
+    this.h.flushPersist();
+  }
+
   /** Drops a thread the server confirmed is gone from the cache, list, saved copy and screen state. */
   private evict(id: string, err: ApiError): void {
     this.h.invalidateThread(id);
     this.h.queue.resolve(`thread:${id}`);
     const state = this.h.getState();
     const order = this.h.getOrder();
+    this.h.onGone?.(id, state.threads[id]);
     const known = !!state.threads[id] || state.inbox.some((t) => t.id === id) || order.includes(id);
     const unavailable = { ...state.unavailable, [id]: err };
     if (!known) {

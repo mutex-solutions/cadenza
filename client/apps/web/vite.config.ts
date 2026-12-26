@@ -18,8 +18,9 @@ export default defineConfig({
   plugins: [preloadFont(), ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [])],
   css: { postcss: { plugins: [woff2Only()] } },
   server: {
-    // client/, and the one file beside it that the licences page shows.
-    fs: { allow: ["../..", "../../../THIRD_PARTY_LICENSES"] },
+    // client/, the one file beside it that the licences page shows, and in tests the words the server records
+    // (trace.test.tsx reads them from its Go file).
+    fs: { allow: ["../..", "../../../THIRD_PARTY_LICENSES", ...(process.env.VITEST ? ["../../../internal/domain/librarydomain"] : [])] },
     proxy: {
       "/api/v1": { target: api, ws: false },
       "/blob": { target: api },

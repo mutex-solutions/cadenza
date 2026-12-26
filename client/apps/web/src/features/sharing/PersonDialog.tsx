@@ -45,7 +45,7 @@ export function PersonDialog({ person: p, onClose, onChanged }: { person: Person
               aria-label={`Take back ${c.title}`}
               onClick={() => void act(() => client.call("copy-remove", { params: { id: c.id } }), S.people.copyTakenBack)}
             >
-              Remove
+              Take back
             </Button>
           </li>
         ))}
@@ -57,7 +57,7 @@ export function PersonDialog({ person: p, onClose, onChanged }: { person: Person
                 void act(() => client.call("person-take-back", { params: { id: p.id } }), `Took back ${sent.length} from ${first}`)
               }
             >
-              Remove from all {sent.length}
+              Take back all {sent.length}
             </Button>
           </li>
         )}

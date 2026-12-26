@@ -170,7 +170,7 @@ describe("your own artifacts", () => {
 describe("routes and menus", () => {
   it.each([
     ["share", /^Share/],
-    ["access", "Who can read this"],
+    ["access", "Agent access"],
     ["rename", "Rename"],
     ["delete", "Delete “Copy rules”?"],
   ] as const)("opens the %s dialog from the row menu's ?do= address", async (action, dialogName) => {
@@ -196,7 +196,7 @@ describe("routes and menus", () => {
       .map((m) => m.textContent ?? "");
     expect(within(screen.getByRole("menu")).getByText("Nothing to share yet")).toBeTruthy();
     expect(labels.some((l) => l.startsWith("Share"))).toBe(false);
-    expect(labels.some((l) => l.startsWith("Who can read this"))).toBe(true);
+    expect(labels.some((l) => l.startsWith("Agent access"))).toBe(true);
     key("S");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -226,11 +226,11 @@ describe("routes and menus", () => {
     };
     const hints = (s: Parameters<typeof artifactMenu>[0]) => artifactMenu(s, acts).map((i) => i.hint);
     expect(hints({ own: false, heard: true, id: "t" })).toEqual(["c", "S", "y", "w", "s", "x", "i"]);
-    expect(hints({ own: true, kind: "upload", id: "t" })).toEqual(["S", "y", "w", "s", "x", "i", "r", "u", "d"]);
-    expect(hints({ own: true, kind: "canvas", id: "t" })).toEqual(["e", "S", "y", "w", "s", "x", "i", "r", "u", "d"]);
-    const unpub = artifactMenu({ own: true, kind: "canvas", unpublished: true, id: "t" }, acts).find((i) => i.hint === "u");
+    expect(hints({ own: true, id: "t" })).toEqual(["S", "y", "w", "s", "x", "i", "r", "u", "d"]);
+    expect(hints({ own: true, writable: true, id: "t" })).toEqual(["e", "S", "y", "w", "s", "x", "i", "r", "u", "d"]);
+    const unpub = artifactMenu({ own: true, writable: true, unpublished: true, id: "t" }, acts).find((i) => i.hint === "u");
     expect(unpub?.label).toBe("Publish again");
-    artifactMenu({ own: true, kind: "canvas", id: "t" }, acts)
+    artifactMenu({ own: true, writable: true, id: "t" }, acts)
       .find((i) => i.hint === "d")
       ?.onSelect();
     expect(acts.open).toHaveBeenCalledWith("delete");

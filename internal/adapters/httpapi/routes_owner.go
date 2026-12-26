@@ -118,10 +118,6 @@ func (a *API) ownerRoutes() map[string]handler {
 			a.clearSession(w)
 			return done(w, a.d.Signin.Signout(r.Context(), token))
 		},
-		"thread-view": a.threadView,
-		"thread-read": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.MarkRead(r.Context(), p.Owner, r.PathValue("id")))
-		},
 		"sessions": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Access.Sessions(r.Context(), p.Owner)
 			if err != nil {
@@ -143,30 +139,8 @@ func (a *API) ownerRoutes() map[string]handler {
 			}
 			return done(w, a.d.Library.SetThreadStatus(r.Context(), p.Owner, r.PathValue("id"), specmap.ThreadStatusInputFromSpec(in)))
 		},
-		"answer": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var in spec.AnswerInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			out, err := a.d.Library.Answer(r.Context(), p.Owner, r.PathValue("id"), specmap.AnswerInputFromSpec(in))
-			if err != nil {
-				return err
-			}
-			return ok(w, specmap.ReplyOutputToSpec(out))
-		},
 		"dismiss": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Library.Dismiss(r.Context(), p.Owner, r.PathValue("id")))
-		},
-		"add-reply": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var in spec.ReplyInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			out, err := a.d.Library.AddReply(r.Context(), p.Owner, specmap.ReplyInputFromSpec(in))
-			if err != nil {
-				return err
-			}
-			return writeJSON(w, http.StatusCreated, specmap.ReplyOutputToSpec(out))
 		},
 		"events":        a.events,
 		"events-stream": a.stream,

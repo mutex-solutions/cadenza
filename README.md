@@ -187,10 +187,15 @@ a "Needs you" filter. Search looks at titles and inside the work: its text, the 
   </picture>
 </p>
 
-### Send a copy or publish a page
+### Share an artifact, send a copy or publish a page
 
-Send a private copy to the people you name, by handle or email. Or publish a page that anybody with its address can
-read. A page can follow new versions, end by itself, be switched off and on, and be unpublished at any time.
+On Hosted or your own server with sign-in, **Share** lets people open the same artifact. They see every version,
+file, comment and answer. Give someone **Can edit** to write a note together or let them answer your agent and
+approve a plan. To see who did what, open **Trace** on the web.
+
+For just one version, send a private copy to the people you name, by handle or email. Or publish a page that
+anybody with its address can read. A page can follow new versions, end by itself, be switched off and on, and be
+unpublished at any time.
 
 <p align="center">
   <picture>

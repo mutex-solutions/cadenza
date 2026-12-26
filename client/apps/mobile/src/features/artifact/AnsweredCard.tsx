@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import {
@@ -8,12 +8,14 @@ import {
   type AnsweredCard as Answered,
   answerWords,
   correctionArrived,
+  isAnothers,
   notPickedUp,
   askedText,
   questionWords,
   wordsKey,
 } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { htmlToText } from "../../lib/text";
@@ -25,15 +27,15 @@ import { RichText } from "../../ui/RichText";
 import { LiveText } from "../../ui/spoken";
 import { ReviewCard } from "./ReviewCard";
 import { useWords } from "./useWords";
+import { WritersContext } from "./writers";
 
 /** How much of the question shows until Show all. */
 const ASKED_LINES = 2;
 
 /**
- * An answer you sent, kept on the version it was given on: what was asked, what you said, when, and whether the agent
- * has it. Once it does, Answer again sends a correction: of a question in a sheet (onAgain), of a review below the card,
- * where one half written is open again. When the
- * session that asked has ended, it says so instead.
+ * An answer, kept on the version it was given on: what was asked, who said what, when, and whether the agent has it.
+ * Once it does, Answer again sends a correction: of a question in a sheet (onAgain), of a review below the card, where
+ * one half written is open again. When the session that asked has ended, it says so instead.
  */
 export function AnsweredCard(props: { card: Answered; agent: string; posts: PostView[]; onDone: () => void; onAgain?: () => void }) {
   const { colors } = useTheme();
@@ -42,16 +44,19 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { question, reply, canTakeBack, canAnswerAgain } = props.card;
+  const who = useContext(WritersContext).who(reply);
+  const anothers = isAnothers(who);
   const [words] = useWords(wordsKey.again(question.id));
   const [opened, setOpened] = useState(
     () =>
       !words.sending &&
       Object.values(words).some(Boolean) &&
-      !correctionArrived(
-        words,
-        reply,
-        props.posts.find((p) => p.id === reply.post),
-      ),
+      (anothers ||
+        !correctionArrived(
+          words,
+          reply,
+          props.posts.find((p) => p.id === reply.post),
+        )),
   );
   // Laid out in full first: only then is it known how many lines there are.
   const [lines, setLines] = useState(0);
@@ -82,7 +87,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
     <>
       <View
         testID="answered-card"
-        accessibilityLabel="Your answer"
+        accessibilityLabel={anothers ? S.member.answered : "Your answer"}
         style={[styles.card, { backgroundColor: colors.sheet2, borderLeftColor: colors.good }]}
       >
         {asked ? (
@@ -101,15 +106,15 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
         {question.proposal_html ? (
           <RichText testID="answered-proposal" style={[styles.asked, { color: colors.text2 }]} html={question.proposal_html} />
         ) : null}
-        <View style={styles.row}>
+        <View testID="answered-row" style={styles.row}>
           <View style={[styles.ck, { backgroundColor: colors.good }]}>
             <Icon name="check" size={12} color={colors.bg} strokeWidth={2.8} />
           </View>
-          <Text style={[styles.summary, { color: colors.text }]}>{answerSummary(reply, props.posts)}</Text>
+          <Text style={[styles.summary, { color: colors.text }]}>{answerSummary(reply, props.posts, who)}</Text>
           {canTakeBack ? (
             <LinkButton
-              label={reply.skipped ? questionWords.answerAfterAll : questionWords.change}
-              accessibilityLabel={reply.skipped ? questionWords.answerAfterAll : "Change your answer"}
+              label={reply.skipped ? questionWords.answerAfterAll : anothers ? answerWords.takeBack : questionWords.change}
+              accessibilityLabel={reply.skipped ? questionWords.answerAfterAll : anothers ? answerWords.takeBack : "Change your answer"}
               disabled={busy}
               onPress={() => void takeBack()}
             />
@@ -136,6 +141,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
           latestPostId={reply.post}
           posts={props.posts}
           again
+          another={anothers}
           onDone={props.onDone}
         />
       ) : null}
@@ -155,8 +161,9 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   asked: { fontFamily: MONO, fontSize: 13, lineHeight: 18 },
-  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  // With large text the action goes under the words.
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10 },
   ck: { width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  summary: { flex: 1, fontFamily: MONO, fontSize: 15, lineHeight: 21 },
+  summary: { flex: 1, minWidth: "65%", fontFamily: MONO, fontSize: 15, lineHeight: 21 },
   small: { fontFamily: MONO, fontSize: 12.5 },
 });

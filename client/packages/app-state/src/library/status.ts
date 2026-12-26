@@ -1,6 +1,7 @@
 // What a library row says it needs, and how a screen reader reads the row.
 import type { AccessRequest, LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, statusLabel, timeAgo } from "../format.ts";
+import { isOriginal } from "../sharing/theirRow.ts";
 import { rowLine } from "./rowkind.ts";
 import { agentAtWork } from "./wording.ts";
 
@@ -30,8 +31,10 @@ function sentence(agent: string | null, verb: string): string {
 /** The row's need ("Asks a question", "Codex wants to read") or its plain status. */
 export function rowStatus(item: LibraryItem, opts: RowStatusOptions): RowStatus {
   const agent = opts.showAgent ? agentLabel(item.agent) : null;
-  if (item.open_questions > 0) return { text: sentence(agent, "asks a question"), needsYou: true, tone: "ask" };
-  if (item.status === "ready" && item.needs_you) return { text: sentence(agent, "wants your OK"), needsYou: true, tone: "ask" };
+  // Who can only view somebody else's artifact answers nothing in it.
+  const yours = !isOriginal(item) || item.role === "edit";
+  if (yours && item.open_questions > 0) return { text: sentence(agent, "asks a question"), needsYou: true, tone: "ask" };
+  if (yours && item.status === "ready" && item.needs_you) return { text: sentence(agent, "wants your OK"), needsYou: true, tone: "ask" };
   const req = opts.accessRequests?.find((r) => r.artifact_id === item.id && r.status === "open");
   if (req) {
     const who = opts.agentOfSession?.(req.session_id);

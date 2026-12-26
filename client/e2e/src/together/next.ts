@@ -22,6 +22,21 @@ export function scenario(part: Upcoming, title: string, body: Parameters<typeof 
   else test.fixme(title, { annotation: { type: "waits for", description: part } }, body);
 }
 
+/** The rows of the plan of Share that are built beside these tests, by number: their cases wait. Move one to `rowsHere` when it is joined. */
+const rows = {
+  "2.12": "people who can edit write in a note",
+  "2.18": "the web app shows who answered, and answers for people who can edit",
+  "2.23": "the phone app shows who answered, and answers for people who can edit",
+} as const;
+export type Row = keyof typeof rows;
+const rowsHere: readonly Row[] = ["2.12", "2.18", "2.23"];
+
+/** Whether a row is here, or is tried on another build with CADENZA_E2E_JOINED=2.18,… */
+export const rowJoined = (row: Row): boolean => rowsHere.includes(row) || (process.env.CADENZA_E2E_JOINED ?? "").split(",").includes(row);
+
+/** What a case that needs a row says about it, for test.fixme. */
+export const waitsForRow = (row: Row) => ({ annotation: { type: "waits for", description: `row ${row}: ${rows[row]}` } });
+
 /** Calls the API as the owner on paths the typed client doesn't know yet; never throws on a refusal. */
 export async function asOwner(
   server: RunningServer,

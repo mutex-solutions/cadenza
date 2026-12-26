@@ -2,7 +2,8 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import { lazy } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
-import { appRequest, heardFeatures } from "@cadenza/app-state/web";
+import { heardFeatures } from "@cadenza/app-state";
+import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Client, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
@@ -126,16 +127,75 @@ function useUnsavedCanvases(signedIn: boolean, services: Services): void {
   }, [signedIn, services]);
 }
 
+/** The server describes itself at startup or, when it was away then, on reconnect. */
+function useServer() {
+  const { client, sources } = useServices();
+  const [version, setVersion] = useState<Output<"version">>();
+  const hear = useCallback(
+    async (current: () => boolean = () => true) => {
+      const v = await client.call("version");
+      if (!current()) return v;
+      heardFeatures(client, v.features);
+      setVersion(v);
+      await sources.ready();
+      if (current()) sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);
+      return v;
+    },
+    [client, sources],
+  );
+  return { hear, version };
+}
+
+function useReconnect(
+  enabled: boolean,
+  turn: { current: number },
+  hear: ReturnType<typeof useServer>["hear"],
+  check: () => Promise<void>,
+  setUnheard: (value: boolean) => void,
+) {
+  const services = useServices();
+  // The server is back: the app learns behind the screens what it could not ask as it opened.
+  useEffect(() => {
+    if (!enabled) return;
+    const mine = turn.current;
+    let live = true;
+    let checking = false;
+    const stop = services.onChange(async () => {
+      const mark = read(SIGNED_IN);
+      if (!mark || checking) return;
+      const current = () => live && mine === turn.current && mark === read(SIGNED_IN);
+      checking = true;
+      try {
+        await hear(current);
+        if (!current()) return;
+        const me = await services.client.call("me");
+        if (!current()) return;
+        // Reconnecting checks the existing sign-in. Only a full check may start another one.
+        if (me.owner_id !== read(ACCOUNT_KEY)) return void check();
+        services.sources.setAccount(me.owner_id);
+        setUnheard(false);
+      } catch {
+        // The next change tries again.
+      } finally {
+        checking = false;
+      }
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [check, enabled, hear, services, setUnheard, turn]);
+}
+
 /** Everything behind sign-in: first run, log in, then the app. */
 function SignedIn() {
   const services = useServices();
   const { client, sync } = services;
   const [auth, setAuth] = useState<Auth>("checking");
   const [error, setError] = useState<unknown>(null);
-  const [legal, setLegal] = useState<Output<"version">["legal"]>();
-  const [setupByEmail, setSetupByEmail] = useState(false);
-  const [setupTokenNeeded, setSetupTokenNeeded] = useState(false);
-  const [local, setLocal] = useState(false);
+  const { hear, version } = useServer();
+  /** The app opened while the server was away: what it says of itself is still to be heard. */
+  const [unheard, setUnheard] = useState(false);
   const [nameScreen, setNameScreen] = useState<ReactElement>();
 
   /** Counts sign-ins and sign-outs: what one was still waiting for is not shown after the next. */
@@ -145,6 +205,7 @@ function SignedIn() {
   const resetSession = useCallback(async () => {
     const mine = ++turn.current;
     write(SIGNED_IN, null);
+    setUnheard(false);
     endSearches();
     signedOut().then(
       (m) => m.dropTraces(),
@@ -177,7 +238,10 @@ function SignedIn() {
   const failed = useCallback(
     async (e: unknown) => {
       if (e instanceof ApiError && e.unauthorized) return await resetSession();
-      if (e instanceof ApiError && e.offline && read(SIGNED_IN)) return setAuth("in"); // offline: show the saved copy
+      if (e instanceof ApiError && e.offline && read(SIGNED_IN)) {
+        setUnheard(true);
+        return setAuth("in"); // offline: show the saved copy
+      }
       setError(e);
       setAuth("error");
     },
@@ -186,16 +250,10 @@ function SignedIn() {
 
   const check = useCallback(async () => {
     setAuth("checking");
+    setUnheard(false);
     if (services.sources.listed()) loadSourceParts();
     try {
-      const v = await client.call("version");
-      heardFeatures(client, v.features);
-      setLegal(v.legal);
-      setSetupByEmail(v.setup_by_email ?? false);
-      setSetupTokenNeeded(v.setup_token_needed ?? false);
-      setLocal(v.mode === "local");
-      await services.sources.ready();
-      services.sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);
+      const v = await hear();
       if (v.setup_needed) return setAuth("setup");
       if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, csrfFromCookies(document.cookie))))
         return await resetSession();
@@ -209,7 +267,7 @@ function SignedIn() {
     } catch (e) {
       await failed(e);
     }
-  }, [client, enter, failed, open, resetSession, services]);
+  }, [client, enter, failed, hear, open, resetSession, services]);
 
   useEffect(() => {
     services.unauthorized.handler = () => {
@@ -217,6 +275,8 @@ function SignedIn() {
     };
     void check();
   }, [check, resetSession, services]);
+
+  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard);
 
   useEffect(() => {
     const elsewhere = (e: StorageEvent) =>
@@ -319,10 +379,16 @@ function SignedIn() {
     case "setup":
       return (
         <Lazy>
-          {setupByEmail ? (
-            <OwnerSetup legal={legal} onDone={signedIn} />
+          {version?.setup_by_email ? (
+            <OwnerSetup legal={version?.legal} onDone={signedIn} />
           ) : (
-            <Login setup tokenNeeded={setupTokenNeeded} local={local} legal={legal} onDone={signedIn} />
+            <Login
+              setup
+              tokenNeeded={version?.setup_token_needed ?? false}
+              local={version?.mode === "local"}
+              legal={version?.legal}
+              onDone={signedIn}
+            />
           )}
         </Lazy>
       );

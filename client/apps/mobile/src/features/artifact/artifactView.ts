@@ -9,11 +9,16 @@ import {
   versionTabs,
   type RowItem,
 } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { PostView, QuestionView, ReplyView, ThreadSummary } from "@cadenza/app-transport/api";
 import type { HostMarker } from "../../lib/bridge";
 
-/** Where an artifact is: source, machine, agent, and the repo with the session's short id when known. */
-export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem): string[] {
+/**
+ * Where an artifact is: source, machine, agent, and the repo with the session's short id when known. received: it is
+ * somebody else's, and their machine says nothing to you.
+ */
+export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem, received = false): string[] {
+  if (received) return [sourceName, S.member.crumb].filter((x): x is string => !!x);
   // Your own uploads and canvases sit under Yours, as in the library.
   if (isOwnArtifact(t)) return [sourceName, "Yours"].filter((x): x is string => !!x);
   const repo = row?.repo ? `${repoName(row.repo)}${row.session_id ? ` ${row.session_id.replace(/^s_/, "").slice(0, 4)}` : ""}` : "";

@@ -1,7 +1,8 @@
 import { expect, it } from "@jest/globals";
 import { act, screen, waitFor } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
 import { Text } from "../../ui/Text";
-import { fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
+import { fakeClient, fakeShell, fakeSync, inApp, renderInApp } from "../../test/artifact";
 import { PublishCards } from "./PublishCards";
 import { useArtifactRequests } from "./useArtifactRequests";
 
@@ -84,4 +85,22 @@ it("shows no error of an earlier load once a newer one is in", async () => {
   await act(async () => fail(new Error("late")));
   expect(screen.getByText(FIVE)).toBeTruthy();
   expect(screen.getByTestId("error")).toHaveTextContent("");
+});
+
+it("reads them again once the source is back, and takes its error away", async () => {
+  let down = true;
+  const client = fakeClient({
+    "access-requests": () => (down ? Promise.reject(new ApiError("offline", "Can't reach the server", 0)) : { requests: [] }),
+    sessions: () => ({ sessions: [] }),
+    "publish-requests": () => ({ requests: [] }),
+  });
+  const sync = fakeSync();
+  function Failure() {
+    return <Text testID="failure">{useArtifactRequests("t1", null).error || "none"}</Text>;
+  }
+  await renderInApp(<Failure />, { client, sync, shell: fakeShell() });
+  await waitFor(() => expect(screen.getByTestId("failure")).not.toHaveTextContent("none"));
+  down = false;
+  await act(async () => sync.onChange.mock.calls.forEach(([hear]) => hear(undefined as never)));
+  expect(screen.getByTestId("failure")).toHaveTextContent("none");
 });

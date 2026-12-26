@@ -50,6 +50,13 @@ type newFile struct {
 // were checked against. A file that is refused is a RefusedFile, and store is
 // not called.
 func (s *Service) ConfirmWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, store func(RecordFiles) error) error {
+	return s.confirmWith(ctx, owner, "", refs, func(_ []newFile, record RecordFiles) error { return store(record) })
+}
+
+// confirmWith is ConfirmWith whose store also learns which files are new. With
+// also, store records the files for that account too, so what they are checked
+// against is held for both.
+func (s *Service) confirmWith(ctx context.Context, owner, also kernel.OwnerID, refs []media.FileRef, store func([]newFile, RecordFiles) error) error {
 	for i := range refs {
 		if err := checkRefs(refs[i : i+1]); err != nil {
 			return &RefusedFile{i, err}
@@ -59,17 +66,21 @@ func (s *Service) ConfirmWith(ctx context.Context, owner kernel.OwnerID, refs []
 	if err != nil {
 		return err
 	}
+	accounts := []string{string(owner)}
+	if also != "" {
+		unknown, accounts = hashesOf(refs), append(accounts, string(also))
+	}
 	if len(unknown) > 0 {
 		defer s.dropper.locks.lockAll(unknown)()
 		if s.quota != nil {
-			defer s.quotaLocks.lock(string(owner))()
+			defer s.quotaLocks.lockAll(accounts)()
 		}
 	}
 	added, err := s.checkNew(ctx, owner, refs, unknown)
 	if err != nil {
 		return err
 	}
-	err = store(func(ctx context.Context, r Recorder) error {
+	err = store(added, func(ctx context.Context, r Recorder) error {
 		for _, f := range added {
 			if err := r.SaveFile(ctx, s.newRecord(owner, f.ref, f.grant.Size)); err != nil {
 				return err
@@ -90,6 +101,14 @@ func (s *Service) ConfirmWith(ctx context.Context, owner kernel.OwnerID, refs []
 		}
 	}
 	return nil
+}
+
+func hashesOf(refs []media.FileRef) []string {
+	out := make([]string, len(refs))
+	for i, ref := range refs {
+		out[i] = ref.SHA256
+	}
+	return out
 }
 
 // unrecorded are the hashes of the files the owner has no record of.

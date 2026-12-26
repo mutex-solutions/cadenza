@@ -21,7 +21,7 @@ import (
 // correctable returns the answer to q that in corrects, or nil when in is a
 // first answer. It is called with t and its machine locked (hold), so
 // meanwhile no other answer can arrive and nobody can end the session.
-func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerInput, now time.Time) (*Reply, error) {
+func correctable(ctx context.Context, r Repo, w held, q *Question, in AnswerInput, now time.Time) (*Reply, error) {
 	if !in.Again {
 		return nil, nil
 	}
@@ -30,6 +30,9 @@ func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerI
 	}
 	prev, err := r.AnswerFor(ctx, q.Owner, q.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := mayChange(w.by, prev); err != nil {
 		return nil, err
 	}
 	if prev.DeliveredAt == nil {
@@ -43,7 +46,7 @@ func correctable(ctx context.Context, r Repo, t *Thread, q *Question, in AnswerI
 		return nil, kernel.Conflict("the agent session that got your answer has ended, so it can't get a new one").
 			WithFix("add a comment instead, and choose the agent that gets it")
 	}
-	still, err := writes(ctx, r, t, now, prev.SessionID)
+	still, err := writes(ctx, r, w.t, now, prev.SessionID)
 	if err != nil {
 		return nil, err
 	}

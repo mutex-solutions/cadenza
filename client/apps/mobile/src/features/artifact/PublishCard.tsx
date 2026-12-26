@@ -120,7 +120,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
       <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>
         {person
           ? "They get a read-only copy."
-          : "Anyone with the link could read it. A public copy can't be taken back from people who already saw it."}
+          : "Anyone with the address could read it. A public page can't be taken back from people who already saw it."}
       </Text>
       <SeenAs line={line} where="agent" busy={busy} />
       {error ? <LiveText style={[reqStyle.small, { color: colors.danger }]}>{error}</LiveText> : null}

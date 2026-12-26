@@ -96,6 +96,7 @@ type uploadResponse struct {
 	TellsPeople  bool `json:"tells_people"`
 	MatchesEmail bool `json:"matches_email"`
 	NoMail       bool `json:"no_mail"`
+	CopyLinks    bool `json:"copy_links"`
 }
 
 // Upload sends the files the host doesn't have yet, reading each from its
@@ -188,7 +189,7 @@ func (c *Client) Can(ctx context.Context, conn sharing.Conn) (sharing.ShareHostC
 	if kernel.Is(err, kernel.KindInvalid) {
 		return sharing.ShareHostCan{}, nil
 	}
-	return sharing.ShareHostCan{SetPages: out.SetsPages, Tell: out.TellsPeople, MatchEmail: out.MatchesEmail, NoMail: out.NoMail}, err
+	return sharing.ShareHostCan{SetPages: out.SetsPages, Tell: out.TellsPeople, MatchEmail: out.MatchesEmail, NoMail: out.NoMail, CopyLinks: out.CopyLinks}, err
 }
 
 // SetPage ends a public copy on the host, switches it or gives it a new address.

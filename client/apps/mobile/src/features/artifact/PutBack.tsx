@@ -17,6 +17,8 @@ export function PutBack(props: {
   onDone: (postId: string) => void;
   /** Something may have changed meanwhile. */
   onRefused: () => void;
+  /** Somebody else's artifact you can only view: it says that this is an earlier version, and offers nothing. */
+  received?: boolean;
 }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -25,7 +27,7 @@ export function PutBack(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const older = olderVersion(props.view, props.postId);
-  const asks = !!older;
+  const asks = !!older && !props.received;
   useEffect(() => (asks ? whenServerSays(client, "put-back", setCan) : undefined), [client, asks]);
   useEffect(() => setError(""), [props.postId]);
 
@@ -48,7 +50,7 @@ export function PutBack(props: {
   return (
     <View testID="older-version" style={styles.box}>
       <Text style={[styles.text, { color: colors.muted }]}>{putBackWords.older}</Text>
-      {can ? <LinkButton testID="put-back" label={putBackWords.action} disabled={busy} onPress={() => void put(older)} /> : null}
+      {can && asks ? <LinkButton testID="put-back" label={putBackWords.action} disabled={busy} onPress={() => void put(older)} /> : null}
       {error ? <Note tone="error">{error}</Note> : null}
     </View>
   );

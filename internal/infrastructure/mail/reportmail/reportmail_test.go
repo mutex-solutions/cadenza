@@ -136,26 +136,58 @@ func TestOneFailureDoesNotStopTheRest(t *testing.T) {
 	}
 }
 
-// The account whose link went down gets what was taken down, the report's
-// number and where to send a counter-notice, and none of the reporter's words.
+// The account whose link went down gets what was taken down, the reason, the
+// date, the report's number and where to send a counter-notice, and none of
+// the reporter's words, in the plain text and the HTML alike.
 func TestTakenDownEmailsTheAccount(t *testing.T) {
 	m := &fakeMailer{enabled: true}
 	n := New(m, fakeAdmins{}, "https://api.acme.dev", "https://app.acme.dev")
-	if err := n.TakenDown(context.Background(), report, "o_mate"); err != nil {
+	r := report
+	r.CreatedAt = time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	if err := n.TakenDown(context.Background(), r, "o_mate"); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.sent) != 1 || m.sent[0].To != "mate@acme.dev" || m.sent[0].Subject != "Your link on Cadenza was taken down" {
 		t.Fatalf("sent = %+v", m.sent)
 	}
-	for _, want := range []string{"Taken down: https://api.acme.dev/p/abc%20def", "Reason: Phishing", "Report: rp_1",
-		"https://app.acme.dev/report/counter?id=rp_1"} {
-		if !strings.Contains(m.sent[0].Text, want) {
-			t.Errorf("text lacks %q:\n%s", want, m.sent[0].Text)
+	got := m.sent[0]
+	for _, want := range []string{"Taken down: https://api.acme.dev/p/abc%20def", "Reason: Phishing",
+		"Date: 26 Dec 2026", "Report: rp_1", "https://app.acme.dev/report/counter?id=rp_1"} {
+		if !strings.Contains(got.Text, want) {
+			t.Errorf("text lacks %q:\n%s", want, got.Text)
+		}
+		if !strings.Contains(got.HTML, want) {
+			t.Errorf("html lacks %q:\n%s", want, got.HTML)
 		}
 	}
 	for _, never := range []string{"Mallory", "evil.test", "click here"} {
-		if strings.Contains(m.sent[0].Subject+m.sent[0].Text, never) {
+		if strings.Contains(got.Subject+got.Text+got.HTML, never) {
 			t.Errorf("the email carries the reporter's words %q", never)
+		}
+	}
+}
+
+// A reporter who typed their own address into the description still doesn't
+// reach the takedown email: it carries the reason and the date, never a name,
+// an email or a network address.
+func TestTakenDownEmailCarriesNoReporterAddress(t *testing.T) {
+	m := &fakeMailer{enabled: true}
+	n := New(m, fakeAdmins{}, "https://acme.dev", "https://app.acme.dev")
+	r := report
+	r.CreatedAt = time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	r.Details = "write to m@evil.test or see https://evil.test/trace"
+	if err := n.TakenDown(context.Background(), r, "o_mate"); err != nil {
+		t.Fatal(err)
+	}
+	got := m.sent[0]
+	for _, never := range []string{"Mallory", "m@evil.test", "evil.test"} {
+		if strings.Contains(got.Subject+got.Text+got.HTML, never) {
+			t.Errorf("the email carries the reporter's %q:\n%s", never, got.Subject+got.Text+got.HTML)
+		}
+	}
+	for _, want := range []string{"Reason: Phishing", "Date: 26 Dec 2026"} {
+		if !strings.Contains(got.Text, want) {
+			t.Errorf("text lacks %q:\n%s", want, got.Text)
 		}
 	}
 }

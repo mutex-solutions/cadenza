@@ -1,4 +1,5 @@
 // Where a pasted link leads: asked of the source it is on, when that is one of yours, and otherwise of this server.
+import { doorUrl, parseAppLink } from "@cadenza/app-state";
 import { NOT_A_LINK, linkOutcome, parseLink } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 import { artifactPath } from "../../app/router.tsx";
@@ -13,7 +14,11 @@ export type LinkResult =
 
 export async function resolveLink({ client: home, sources }: Pick<Services, "client" | "sources">, raw: string): Promise<LinkResult> {
   const link = parseLink(raw);
-  if (!link) return { message: NOT_A_LINK };
+  if (!link) {
+    // Go straight to acceptance. A door token belongs neither in resolve nor in Recently viewed.
+    const target = parseAppLink(raw.includes("://") ? raw : `https://${raw.trim()}`);
+    return target?.kind === "door" ? { href: doorUrl(target) } : { message: NOT_A_LINK };
+  }
   // A source's id is its host.
   const source = sources.getState().sources.find((v) => v.source.id === link.host)?.source;
   const base = source ? `/sources/${encodeURIComponent(source.id)}` : "";

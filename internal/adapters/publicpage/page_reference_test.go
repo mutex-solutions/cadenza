@@ -40,7 +40,7 @@ func referencePage(t testing.TB, v view) string {
 		"Title": v.Title, "Copy": v.Copy, "By": v.By, "Note": v.Note,
 		"Style":   template.CSS(style), //nolint:gosec // a constant
 		"Summary": trusted(v.Summary), "Post": v.Post, "Placed": v.Placed, "Base": v.Base, "Live": v.Live, "After": v.After,
-		"Message": v.Message, "Form": v.Form, "Link": v.Link, "Stop": v.Stop, "Report": v.Report, "Leave": v.Leave, "Remove": v.Remove,
+		"Message": v.Message, "Meta": v.Meta, "Form": v.Form, "Link": v.Link, "Stop": v.Stop, "Report": v.Report, "Leave": v.Leave, "Remove": v.Remove,
 	}
 	parts := make([]refPart, 0, len(v.Parts))
 	for _, p := range v.Parts {
@@ -74,6 +74,7 @@ func views(s string) map[string]view {
 	file := []library.AttachmentView{{File: &media.FileRef{Name: s, SHA256: s, Type: s}},
 		{Template: s, Data: json.RawMessage(`{"slots":[]}`)}}
 	plain := &form{Action: s, Token: s, CSRF: s, Button: s}
+	named := &form{Action: s, CSRF: s, Button: s, As: s}
 	check := &form{Action: "/i/" + s, Token: s, CSRF: s, Button: s, TurnstileKey: s + "k", TurnstileAction: s}
 	cp := func(version int) *sharing.Copy {
 		return &sharing.Copy{Content: sharing.CopyContent{Title: s, Version: version}}
@@ -87,7 +88,10 @@ func views(s string) map[string]view {
 		"form":              {Title: s, Message: s, Form: plain, Remove: s},
 		"form with check":   {Title: s, Message: s, Form: check, Link: &link{}, Report: s, Remove: s},
 		"form with a stop":  {Title: s, Message: s, Form: plain, Stop: s},
+		"form with a name":  {Title: s, Form: named},
 		"form on a phone":   {Title: s, Form: plain, App: &appBar{Open: s, Get: s}},
+		"door, signed out":  {Title: s, Meta: s, Message: s, Link: &link{Href: s, Text: s, Button: true}},
+		"door":              {Title: s, Meta: s, Message: s, Form: &form{Action: s, Token: s, CSRF: s, Button: s, As: s, Decline: s}},
 		"copy, bare":        {Copy: cp(0), Title: s},
 		"copy": {Copy: cp(3), Title: s, By: s, Note: s, Base: s, Summary: markup("<p>" + s + "</p>"),
 			Post: file, Parts: parts, Report: s, Leave: s, Remove: s},

@@ -85,8 +85,12 @@ func (r *meanwhileRepo) GetReply(ctx context.Context, o kernel.OwnerID, id strin
 }
 
 func libraryOver(store library.Store) *library.Service {
+	return libraryAt(store, kernel.NewFakeClock(t0))
+}
+
+func libraryAt(store library.Store, clock kernel.Clock) *library.Service {
 	return library.NewService(library.Deps{Store: store, Files: storedFiles{}, Renderer: plainText{},
-		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
+		Clock: clock, Publisher: eventlog.NewBus(0)})
 }
 
 // agentWork is an agent's artifact with one version, a review of it when

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -80,17 +81,34 @@ func (s *Service) SyncDue(ctx context.Context) (int, error) {
 // syncCopy updates a due copy to the version its original had in st, and
 // reports whether it did. A canvas may be written in since st was read: the
 // copy takes the version that was quiet, never the text now. An Update that
-// came first stays.
+// came first stays. Whether it may still go out is asked after its content is
+// read and under the artifact's row, where pauseSync stops it: so what others
+// write once they can edit never goes out, though the host is asked later.
 func (s *Service) syncCopy(ctx context.Context, listed sharingdomain.Sent, st library.NoteState) (bool, error) {
-	sent, err := s.sent(ctx, listed.Owner, listed.ID)
-	if err != nil || sent.Removed() || !sent.Due(st.Latest) {
-		return false, err
-	}
 	version := 0
 	if st.Canvas {
 		version = st.Latest
 	}
-	return true, s.update(ctx, sent, version)
+	snap, err := s.d.Artifacts.Snapshot(ctx, listed.Owner, listed.ArtifactID, version)
+	if err != nil {
+		return false, err
+	}
+	var sent *sharingdomain.Sent
+	down := false // an admin closed it: its copies stay as they are
+	err = s.tx(ctx, func(r Repo, _ *recorder) error {
+		if err := r.HoldArtifact(ctx, listed.Owner, listed.ArtifactID); err != nil {
+			return err
+		}
+		if down, err = r.ArtifactDown(ctx, listed.Owner, listed.ArtifactID); err != nil {
+			return err
+		}
+		sent, err = r.GetSent(ctx, listed.Owner, listed.ID)
+		return err
+	})
+	if err != nil || down || !sent.Due(st.Latest) {
+		return false, err
+	}
+	return true, s.updateTo(ctx, sent, snap, librarydomain.ByServer())
 }
 
 // RunSync runs SyncDue every SyncEvery until ctx ends.

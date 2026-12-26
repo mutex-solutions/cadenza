@@ -68,7 +68,9 @@ func TestOpenSignupMakesTheAccountAfterTheCode(t *testing.T) {
 	if n := e.accounts(t); n != 1 {
 		t.Fatalf("a wrong code made an account (%d)", n)
 	}
+	beforeMail := len(e.SigninMail.Sent())
 	g, err := e.sg.EmailCodeSignin(ctx, browser(), s.Attempt, mailCode(t, e.SigninMail))
+	wantNoDeviceNotice(t, e.SigninMail, beforeMail)
 	if err != nil || !g.NeedsPasskey || g.NewOwner {
 		t.Fatalf("first sign-in: %+v, %v", g, err)
 	}
@@ -100,6 +102,7 @@ func TestOpenSignupByLink(t *testing.T) {
 func TestOpenSignupAnswersAlikeForEveryAddress(t *testing.T) {
 	e := newSignupEnv(t, true)
 	e.Member(t, "mai@acme.dev", account.RoleMember)
+	before := len(e.SigninMail.Sent()) // Member already signed in.
 	known, err := e.sg.EmailLink(ctx, browser(), "mai@acme.dev", "")
 	must(t, err)
 	b := browser()
@@ -109,7 +112,7 @@ func TestOpenSignupAnswersAlikeForEveryAddress(t *testing.T) {
 	if known.Attempt == "" || unknown.Attempt == "" || known.Expires != unknown.Expires || known.ResendIn != unknown.ResendIn {
 		t.Fatalf("answers differ: %+v / %+v", known, unknown)
 	}
-	sent := e.SigninMail.Sent()
+	sent := e.SigninMail.Sent()[before:]
 	if len(sent) != 2 || sent[0].Subject != sent[1].Subject {
 		t.Fatalf("sent %+v", sent)
 	}

@@ -84,6 +84,11 @@ func (s fixedSeq) AppendEvent(_ context.Context, e *eventlogdomain.Event) error 
 	return nil
 }
 
+func (s fixedSeq) AppendEventForAll(ctx context.Context, e, _ eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	err := s.AppendEvent(ctx, &e)
+	return []eventlogdomain.Event{e}, err
+}
+
 // A subscriber whose buffer overflows on the bus catches up from the event
 // log instead of dropping the events forever.
 func TestNotificationsCatchUpFromTheLogAfterBusLag(t *testing.T) {

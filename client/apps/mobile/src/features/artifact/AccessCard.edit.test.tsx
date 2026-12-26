@@ -41,7 +41,7 @@ describe("AccessCard for editing", () => {
     expect(screen.getByText("“I need the spec to write tests”")).toBeTruthy();
     expect(screen.getByText(/It can add versions and read your earlier answers here\./)).toBeTruthy();
     // It may already read it: the line about reading requests would be wrong.
-    expect(screen.queryByText(/can't see the name or contents/)).toBeNull();
+    expect(screen.queryByText(/can't see the (name or )?contents/)).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
   });
   it.each([

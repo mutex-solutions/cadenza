@@ -6,6 +6,8 @@ import { useOpeningClick } from "./useOpeningClick.ts";
 
 export interface DialogProps {
   title: string;
+  /** Full name when part of it scrolls with the body instead of staying in the heading. */
+  label?: string;
   onClose: () => void;
   children: ReactNode;
   /** Goes back to the view before this one, with a button in front of the title. */
@@ -18,7 +20,7 @@ export interface DialogProps {
  * A dialog for anything you fill in or confirm; below 40rem it is a sheet from the bottom. Tab stays inside and
  * focus goes back where it was on close.
  */
-export function Dialog({ title, onClose, onBack, children, className }: DialogProps) {
+export function Dialog({ title, label, onClose, onBack, children, className }: DialogProps) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -79,7 +81,8 @@ export function Dialog({ title, onClose, onBack, children, className }: DialogPr
         ref={box}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={id}
+        aria-label={label}
+        aria-labelledby={label ? undefined : id}
         tabIndex={-1}
         className={`dlg${className ? ` ${className}` : ""}`}
         onKeyDown={onKey}

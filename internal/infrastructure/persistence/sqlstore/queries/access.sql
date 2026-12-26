@@ -17,6 +17,9 @@ SELECT * FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
 -- name: DeleteWebSession :exec
 DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
 
+-- name: DeleteOwnerWebSessions :exec
+DELETE FROM web_sessions WHERE owner_id = sqlc.arg(owner_id);
+
 -- name: CreateMachine :exec
 INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(key_hash), sqlc.arg(created_at), sqlc.arg(last_seen_at), sqlc.narg(removed_at));

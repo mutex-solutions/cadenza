@@ -113,10 +113,10 @@ test("only keyboard Undo brings the title into view", async ({ app, page }) => {
   }
 });
 
-test("Who can read this keeps ordinary words together", async ({ app, page }) => {
+test("Agent access keeps ordinary words together", async ({ app, page }) => {
   await app.open("u1");
-  await app.moreMenu("Who can read this");
-  const label = app.dialog("Who can read this").getByText(/^Hidden from agents' list/);
+  await app.moreMenu("Agent access");
+  const label = app.dialog("Agent access").getByText(/^Hidden from agents' list/);
   await expect(label).toBeVisible();
   for (const px of [28, 32]) {
     await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}px`), px);

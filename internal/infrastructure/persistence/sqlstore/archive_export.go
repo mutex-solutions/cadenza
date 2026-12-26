@@ -40,6 +40,9 @@ func exportTable(ctx context.Context, q Querier, d Dialect, t ArchiveTable, owne
 		return err
 	}
 	cols := t.kept(all)
+	if t.carriesCredit() {
+		cols = append(cols, Column{Name: otherAuthor, Bool: true})
+	}
 	query := exportQuery(t, cols, d)
 	rows, err := q.QueryContext(ctx, query, string(owner))
 	if err != nil {
@@ -50,6 +53,9 @@ func exportTable(ctx context.Context, q Querier, d Dialect, t ArchiveTable, owne
 		r, err := scanRow(rows, cols)
 		if err != nil {
 			return kernel.Internal(err, "export %s", t.Name)
+		}
+		if t.carriesCredit() && r[otherAuthor] == false {
+			delete(r, otherAuthor)
 		}
 		if t.Place != "" {
 			r["key_hash"] = ""
@@ -68,6 +74,9 @@ func exportQuery(t ArchiveTable, cols []Column, d Dialect) string {
 	names := make([]string, len(cols))
 	for i, c := range cols {
 		names[i] = "x." + c.Name
+		if t.carriesCredit() && c.Name == otherAuthor {
+			names[i] = "x.author_id <> ''"
+		}
 	}
 	colsSQL := strings.Join(names, ", ")
 	switch {
@@ -102,8 +111,12 @@ func exportQuery(t ArchiveTable, cols []Column, d Dialect) string {
 			" JOIN threads t ON t.id = p.thread_id AND t.owner_id = p.owner_id WHERE p.owner_id = " +
 			placeholder(d, 1) + " ORDER BY x.post_id, x.idx"
 	case hasColumn(cols, "thread_id"):
+		own := ""
+		if t.OwnOnly {
+			own = " AND x.author_id = ''"
+		}
 		return "SELECT " + colsSQL + " FROM " + t.Name + " x JOIN threads t ON t.id = x.thread_id AND t.owner_id = x.owner_id" +
-			" WHERE x.owner_id = " + placeholder(d, 1)
+			" WHERE x.owner_id = " + placeholder(d, 1) + own
 	case hasColumn(cols, "artifact_id"):
 		// A draft can be unattached (artifact_id ''); every other artifact_id
 		// must name a thread this owner still has.

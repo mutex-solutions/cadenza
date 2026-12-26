@@ -74,7 +74,19 @@ var rowRules = append([]rule{
 	{by: "v0.3.8", where: regexp.MustCompile(`^threads\.(title|block)_words$`), kind: changed, when: newWords,
 		why: "search finds emoji, and Chinese, Japanese and Thai words anywhere in a title (migration 66)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
+	{by: "v0.3.10", where: regexp.MustCompile(`^settings$`), kind: gained, when: func(d difference) bool { return d.now["key"] == addressKey }, why: madeAddressKey},
 }, volatileRows...)
+
+// killedRows are for two upgrades of the same data, each with a first start of its own.
+var killedRows = append([]rule{
+	{by: "v0.3.10", where: regexp.MustCompile(`^settings\.value$`), kind: changed, when: func(d difference) bool { return d.row["key"] == addressKey }, why: madeAddressKey},
+}, volatileRows...)
+
+// The setting with the key that hides addresses, and why it is new.
+const (
+	addressKey     = "address_key"
+	madeAddressKey = "the first start makes a random key that hides the addresses links and invitations were sent to"
+)
 
 // searchedRows are for a server the rehearsal has searched on: that is use.
 var searchedRows = append([]rule{

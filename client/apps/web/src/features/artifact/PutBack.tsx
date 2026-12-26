@@ -8,11 +8,14 @@ import { useServices } from "../../app/services.tsx";
 export function PutBack({
   view,
   postId,
+  readOnly = false,
   onDone,
   onRefused,
 }: {
   view: ThreadView;
   postId?: string;
+  /** Yours only to read: it says that this is an earlier version, and offers nothing. */
+  readOnly?: boolean;
   /** What to tell the person, and the new version's post. */
   onDone: (text: string, postId: string) => void;
   /** Something may have changed meanwhile. */
@@ -21,7 +24,7 @@ export function PutBack({
   const { client } = useServices();
   const older = olderVersion(view, postId);
   const [can, setCan] = useState(false);
-  const asks = !!older;
+  const asks = !!older && !readOnly;
   useEffect(() => (asks ? whenServerSays(client, "put-back", setCan) : undefined), [client, asks]);
   const put = useAction(async (v: NonNullable<typeof older>) => {
     try {
@@ -38,7 +41,7 @@ export function PutBack({
   return (
     <div className="cz-older">
       <span>{putBackWords.older}</span>
-      {can && (
+      {can && !readOnly && (
         <button type="button" className="cz-link" disabled={put.busy} onClick={() => void put.run(older)}>
           {putBackWords.action}
         </button>

@@ -14,6 +14,8 @@ const req = (artifact: string, status = "open"): AccessRequest => ({
   expires_at: 0,
 });
 
+const LONG = { id: "o_long", handle: "long", name: "Long" };
+
 describe("rowStatus", () => {
   it.each<[string, Parameters<typeof libItem>[1], boolean, AccessRequest[] | undefined, RowStatus]>([
     ["question, named", { open_questions: 1 }, true, undefined, { text: "Claude Code asks a question", needsYou: true, tone: "ask" }],
@@ -27,6 +29,20 @@ describe("rowStatus", () => {
     ],
     ["approval, short", { status: "ready", needs_you: true }, false, undefined, { text: "Wants your OK", needsYou: true, tone: "ask" }],
     ["ready, not asked", { status: "ready" }, true, undefined, { text: "Ready to review", needsYou: false, tone: "plain" }],
+    [
+      "question to who can edit somebody else's",
+      { author: "shared", role: "edit", from: LONG, open_questions: 1 },
+      true,
+      undefined,
+      { text: "Claude Code asks a question", needsYou: true, tone: "ask" },
+    ],
+    [
+      "question where you can only view",
+      { author: "shared", role: "view", from: LONG, open_questions: 1 },
+      true,
+      undefined,
+      { text: "", needsYou: false, tone: "plain" },
+    ],
     ["access request", {}, false, [req("a1")], { text: "Codex wants to read", needsYou: true, tone: "read" }],
     ["decided request: open rows say nothing", {}, false, [req("a1", "allowed")], { text: "", needsYou: false, tone: "plain" }],
     ["other artifact's request", {}, false, [req("a2")], { text: "", needsYou: false, tone: "plain" }],

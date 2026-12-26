@@ -1,6 +1,6 @@
 // What each source's server says it is.
 import { useEffect, useState } from "react";
-import { HOSTED_URL, sourceId, type Source, type SourcesLibraryStore } from "@cadenza/app-state";
+import { askVersion, HOSTED_URL, sourceId, type Source, type SourcesLibraryStore } from "@cadenza/app-state";
 import { versionOlder } from "../lib/versionOlder";
 import { runningVersion } from "../native/appVersion";
 import type { SourceConn } from "./connections";
@@ -37,8 +37,7 @@ export function useSourceModes(list: Source[] | undefined, conns: Record<string,
         if (!c || asking.has(id)) continue;
         due.delete(id);
         asking.add(id);
-        void c.client
-          .call("version")
+        void askVersion(c.client)
           .then(
             (v) => {
               waiting.delete(id);

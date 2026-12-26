@@ -193,6 +193,11 @@ func TestAgentsShareAgainWhenTheirPageIsGone(t *testing.T) {
 			if remote.count() != c.links || len(listed.Copies) != 1 {
 				t.Fatalf("%d links made, %d listed", remote.count(), len(listed.Copies))
 			}
+			for _, did := range f.words(t, svc, f.artifact) {
+				if !strings.HasPrefix(did, "agent ") {
+					t.Errorf("the owner did nothing, and the trace says %q", did)
+				}
+			}
 		})
 	}
 }

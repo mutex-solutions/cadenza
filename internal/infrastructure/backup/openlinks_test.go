@@ -20,6 +20,11 @@ const olderSchema = 43
 
 func change(t *testing.T, eng engine, tg backup.Target, statements ...string) {
 	t.Helper()
+	changeAt(t, eng, tg, olderSchema, statements...)
+}
+
+func changeAt(t *testing.T, eng engine, tg backup.Target, version int64, statements ...string) {
+	t.Helper()
 	name, dsn := "pgx", tg.Database
 	if eng.name == "sqlite" {
 		name, dsn = "sqlite", "file:"+strings.TrimPrefix(tg.Database, "sqlite:")+"?_pragma=synchronous(OFF)" // a busy disk made the migrations take minutes
@@ -29,7 +34,7 @@ func change(t *testing.T, eng engine, tg backup.Target, statements ...string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := sqlstore.MigrateTo(ctx, db, eng.name, olderSchema); err != nil {
+	if err := sqlstore.MigrateTo(ctx, db, eng.name, version); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range statements {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -72,16 +73,17 @@ func TestEveryEndpointHasAFittingGuard(t *testing.T) {
 // guardProblem says why an endpoint's guard doesn't fit who may call it,
 // or "" when it fits. listed says whether PublicEndpoints names it.
 func guardProblem(e Endpoint, listed bool) string {
-	agentGuards := map[Guard]bool{GuardArtifact: true, GuardListed: true, GuardFile: true, GuardOwnSession: true,
-		GuardCatalog: true, GuardUpload: true, GuardSources: true}
+	if problem := roleProblem(e); problem != "" {
+		return problem
+	}
 	switch e.Auth {
 	case AuthNone:
 		if e.Guard != GuardPublic || !listed {
 			return fmt.Sprintf("it needs no credentials: it must be guard %q and listed in PublicEndpoints", GuardPublic)
 		}
 	case AuthOwner:
-		if e.Guard != GuardOwnerOnly && e.Guard != GuardAdmin {
-			return fmt.Sprintf("it is a person's: guard %q or %q, got %q", GuardOwnerOnly, GuardAdmin, e.Guard)
+		if e.Guard != GuardOwnerOnly && e.Guard != GuardAdmin && e.Guard != GuardShared {
+			return fmt.Sprintf("it is a person's: guard %q, %q or %q, got %q", GuardOwnerOnly, GuardAdmin, GuardShared, e.Guard)
 		}
 	case AuthHostKey:
 		if e.Guard != GuardHostKey {
@@ -92,9 +94,50 @@ func guardProblem(e Endpoint, listed bool) string {
 			return fmt.Sprintf("it takes a machine key: guard %q, got %q", GuardMachineKey, e.Guard)
 		}
 	case AuthSession, AuthAny:
-		if !agentGuards[e.Guard] {
+		if !agentGuard(e) {
 			return fmt.Sprintf("an agent can call it, so it needs an agent guard, got %q", e.Guard)
 		}
+	}
+	return ""
+}
+
+func agentGuard(e Endpoint) bool {
+	agentGuards := map[Guard]bool{GuardArtifact: true, GuardListed: true, GuardFile: true, GuardOwnSession: true,
+		GuardCatalog: true, GuardUpload: true, GuardSources: true}
+	if e.Guard != GuardShared {
+		return agentGuards[e.Guard]
+	}
+	switch e.Name {
+	case "shared-comment", "shared-note-save":
+		return e.Auth == AuthSession && e.Role == RoleEdit
+	case "member-file":
+		return e.Auth == AuthAny
+	}
+	return false
+}
+
+// ownMarks are the calls that change only the caller's own marks or place on an
+// artifact, so whoever may view it may make them.
+var ownMarks = []string{"star", "unstar", "thread-read", "member-agents-set", "shared-leave", "shared-artifact-report"}
+
+// partInBody are the calls open to invited people that name a version of the
+// artifact in what they send, not in the path.
+var partInBody = []string{"add-reply"}
+
+// roleProblem says why a call open to invited people doesn't name the least
+// role it needs, or names too little for a change.
+func roleProblem(e Endpoint) string {
+	switch {
+	case e.Guard != GuardShared && e.Role != "":
+		return fmt.Sprintf("a role is for guard %q", GuardShared)
+	case e.Guard != GuardShared:
+		return ""
+	case e.Role != RoleView && e.Role != RoleEdit:
+		return fmt.Sprintf("it is open to invited people: name the least role it needs, %q or %q, got %q", RoleView, RoleEdit, e.Role)
+	case !strings.HasPrefix(e.Path, "/api/v1/") || !strings.Contains(e.Path, "{id}") && !slices.Contains(partInBody, e.Name):
+		return "its {id} is the artifact the server asks about"
+	case e.Method != "GET" && e.Role == RoleView && !slices.Contains(ownMarks, e.Name):
+		return "it changes something, and somebody who may only view could call it"
 	}
 	return ""
 }

@@ -146,7 +146,11 @@ func TestWellKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := aasa.Applinks.Details[0]
-	if d.AppIDs[0] != "TEAM.solutions.mutex.cadenza" || len(d.Components) != 3 || d.Components[0]["/"] != "/a/*" || d.Components[2]["/"] != "/s/*" {
+	var paths []string
+	for _, c := range d.Components {
+		paths = append(paths, c["/"])
+	}
+	if d.AppIDs[0] != "TEAM.solutions.mutex.cadenza" || !slices.Equal(paths, []string{"/a/*", "/p/*", "/s/*", "/l/*"}) {
 		t.Fatalf("aasa = %s", a.AppleAppSiteAssociation())
 	}
 }

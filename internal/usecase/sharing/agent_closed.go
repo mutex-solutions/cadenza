@@ -71,7 +71,7 @@ func (s *Service) askPage(ctx context.Context, c *sharingdomain.Sent) LinkState 
 	}
 	look := s.looks.start(c.ID)
 	defer look.end()
-	if s.linkHere(c.Link) {
+	if s.linkHere(c.Link) && c.Audience != sharingdomain.AudienceLink { // whose link says nothing of a takedown
 		s.learnTakenDown(ctx, c, look, false)
 	}
 	asking, cancel := context.WithTimeout(ctx, pageCheck)

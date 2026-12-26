@@ -113,7 +113,7 @@ async function signInByCode(url: string, sink: SmtpSink, email: string): Promise
   });
   if (!signedIn.ok) throw new Error(`email-code for ${email}: ${signedIn.status} ${await signedIn.text()}`);
   const { token } = (await signedIn.json()) as { token: string };
-  return { client: createClient({ baseUrl: url, token: () => token }), token };
+  return { client: createClient({ baseUrl: url, token: () => token, showsAuthors: "always" }), token };
 }
 
 /** Writes a canvas and sends it to you by handle. */

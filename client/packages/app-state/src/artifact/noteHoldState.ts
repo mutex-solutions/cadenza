@@ -1,5 +1,6 @@
 // What an editor's hold on a note gives, and what it asks to have stored on the device to go on from later.
 import type { DraftText } from "./draftTexts.ts";
+import type { NoteOwner } from "./memberNote.ts";
 import type { NoteStrip } from "./noteWords.ts";
 
 /** What to store beside text kept on the device, to go on from it later. */
@@ -17,6 +18,8 @@ export interface NoteHoldState {
   unansweredFirst?: DraftText;
   ahead?: Ahead;
   onlyYou?: boolean;
+  /** Whose note it is, when it is somebody else's: then its text goes as a version, never as a draft. */
+  member?: NoteOwner;
 }
 
 /**

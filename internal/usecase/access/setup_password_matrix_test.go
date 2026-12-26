@@ -26,8 +26,11 @@ func emailOwnerEnv(t *testing.T) *signinEnv {
 	must(t, e.Access.SetupOwner(ctx, ownerAddr))
 	g, _, err := sg.SetupSession(ctx, browser())
 	must(t, err)
-	se.owner = se.auth(t, g.Token)
 	must(t, e.Access.ResetPassword(ctx, "correct horse battery"))
+	// The reset ended the setup session. Sign in again as the email owner.
+	token, err := e.SignIn(g.Device.Account)
+	must(t, err)
+	se.owner = se.auth(t, token)
 	return se
 }
 

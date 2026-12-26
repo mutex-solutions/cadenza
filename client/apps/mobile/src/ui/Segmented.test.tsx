@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { Segmented } from "./Segmented";
 import { screenReaderProblems } from "../test/a11y";
+import { colorsFor } from "../lib/palette";
+import { AppearanceContext } from "../theme";
 import { textAt } from "../test/textSize";
 
 const OPTIONS = [
@@ -42,6 +44,38 @@ describe("Segmented", () => {
     await render(<Segmented label="End" options={four} value="Never" onChange={() => undefined} testID="end" />);
     expect(style().flexBasis).toBe("40%");
     expect(StyleSheet.flatten(screen.getByTestId("end").props.style).flexWrap).toBe("wrap");
+  });
+  it("stands three two by two with large text only when a word is too long for a third", async () => {
+    const basis = async (labels: string[]) => {
+      await render(<Segmented label="How" options={labels.map((l) => ({ value: l, label: l }))} value="" onChange={() => undefined} />);
+      const found = StyleSheet.flatten(screen.getByRole("tab", { name: labels[2] }).props.style).flexBasis;
+      await screen.unmount();
+      return found;
+    };
+    const share = ["Share", "Send a copy", "Publish"];
+    textAt(1);
+    expect(await basis(share)).toBeUndefined();
+    textAt(2);
+    expect(await basis(share)).toBe("40%");
+    expect(await basis(["Auto", "Light", "Dark"])).toBeUndefined();
+  });
+  it("rings the chosen one in the dark, where its fill is close to the track, and moves no label", async () => {
+    const borders = async (mode: "light" | "dark") => {
+      await render(
+        <AppearanceContext.Provider value={mode}>
+          <Segmented label="Appearance" options={OPTIONS} value="dark" onChange={() => undefined} />
+        </AppearanceContext.Provider>,
+      );
+      const found = ["Dark", "Auto"].map((name) => {
+        const { borderWidth, borderColor } = StyleSheet.flatten(screen.getByRole("tab", { name }).props.style);
+        return [borderWidth, borderColor];
+      });
+      await screen.unmount();
+      return found;
+    };
+    const none = [1, "transparent"];
+    expect(await borders("light")).toEqual([none, none]);
+    expect(await borders("dark")).toEqual([[1, colorsFor("dark", null).colors.edge], none]);
   });
   it("calls onChange with the tab's value", async () => {
     const onChange = jest.fn();

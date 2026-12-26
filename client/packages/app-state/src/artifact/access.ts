@@ -31,7 +31,7 @@ export function sessionName(names: Names, id: string): string {
 }
 
 /**
- * The line under "Who can read this" in menus: "Same computer (your default)", "Only you", "Agents on vm0".
+ * The line under "Agent access" in menus: "Same computer (your default)", "Only you", "Agents on vm0".
  * Your own upload or canvas that follows the level reads as its library row does: agents read your own work
  * without asking only at Everything. Permissions you gave count too: "Agents on vm0 + 1 more".
  */

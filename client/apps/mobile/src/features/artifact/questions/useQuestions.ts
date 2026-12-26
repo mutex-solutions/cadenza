@@ -24,6 +24,7 @@ import type { HostQuestion } from "../../../lib/hostQuestions";
 import type { ReadingPlace } from "../../../lib/readingPlace";
 import { foldedCard, inPlace, questionCard } from "../../../lib/questionCard";
 import type { useEditors } from "../Recipient";
+import type { Writers } from "../writers";
 import { ALL, useAnswering, type QuestionSheet } from "./useAnswering";
 import { useAsked } from "./useAsked";
 import { useInView } from "./useInView";
@@ -127,6 +128,7 @@ export function useQuestions(o: {
   agent: string;
   /** Who can edit the artifact. */
   editors: ReturnType<typeof useEditors>;
+  writers: Writers;
   /** Where you were on this screen. */
   place: ReadingPlace;
   setSheet: Dispatch<SetStateAction<QuestionSheet | null>>;
@@ -157,6 +159,7 @@ export function useQuestions(o: {
   const card = (a: Asked): HostQuestion =>
     questionCard(a, store.read, {
       agent: agentOf(a),
+      ...o.writers,
       goes: goesOf(a),
       position: many.length > 1 && many.includes(a) ? `${many.indexOf(a) + 1} of ${many.length}` : "",
       posts: view?.posts ?? [],

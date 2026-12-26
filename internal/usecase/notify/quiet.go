@@ -52,17 +52,7 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 	if err != nil || set.QuietAt(s.clock.Now()) {
 		return err
 	}
-	// Finish a previous delivered claim before looking for new held rows:
-	// its summary already went out, so it is finalized rather than sent
-	// again. A claim still summarizing was interrupted before sending: put
-	// it back to held.
-	if _, err := s.repo.FinishHeld(ctx, owner); err != nil {
-		return err
-	}
-	if err := s.repo.UnclaimHeld(ctx, owner); err != nil {
-		return err
-	}
-	n, err := s.repo.CountHeld(ctx, owner)
+	n, err := s.stillHeld(ctx, owner)
 	if err != nil || n == 0 {
 		return err
 	}
@@ -70,7 +60,16 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 	if err != nil || claimed == 0 {
 		return err
 	}
-	out, err := s.sendAll(ctx, owner, summaryMessage(claimed))
+	// Only the claimed rows can enter this summary. Check them together
+	// after the claim, including any that arrived since CountHeld.
+	dropped, err := s.repo.DropClosedClaimed(ctx, owner)
+	if err != nil {
+		return errors.Join(err, s.repo.UnclaimHeld(ctx, owner))
+	}
+	if dropped == claimed {
+		return nil
+	}
+	out, err := s.sendAll(ctx, owner, summaryMessage(claimed-dropped))
 	if out.delivered == 0 && (out.attempted > 0 || err != nil) {
 		// Nothing reached a device: put the batch back for the next tick.
 		return errors.Join(err, s.repo.UnclaimHeld(ctx, owner))
@@ -85,6 +84,22 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 		return errors.Join(err, ferr)
 	}
 	return err
+}
+
+// stillHeld settles what an earlier summary left behind and counts the rows
+// waiting to be claimed.
+func (s *Service) stillHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	// Finish a previous delivered claim before looking for new held rows:
+	// its summary already went out, so it is finalized rather than sent
+	// again. A claim still summarizing was interrupted before sending: put
+	// it back to held.
+	if _, err := s.repo.FinishHeld(ctx, owner); err != nil {
+		return 0, err
+	}
+	if err := s.repo.UnclaimHeld(ctx, owner); err != nil {
+		return 0, err
+	}
+	return s.repo.CountHeld(ctx, owner)
 }
 
 func (s *Service) beginSummary(owner kernel.OwnerID) bool {

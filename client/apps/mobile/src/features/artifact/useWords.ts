@@ -7,6 +7,7 @@ import {
   UnsentMarks,
   unsentWords,
   writingOn,
+  type Membership,
   type Unsent,
   type Words,
   type WordsStore,
@@ -45,11 +46,14 @@ export function useWords(key: string): [Words, (words: Words) => void, (sent: Wo
 
 /**
  * What was written for a version (any version without one) and can't be sent any more. An open review's card keeps its
- * own words in view.
+ * own words in view. owner is given on somebody else's artifact.
  */
-export function useUnsent(view: ThreadView | undefined, postId?: string): Unsent[] {
+export function useUnsent(view: ThreadView | undefined, postId?: string, owner?: Membership["owner"], viewsOnly = false): Unsent[] {
   const store = useWordsStore();
-  const read = useCallback(() => (view ? unsentWords(view, store.read, postId) : undefined), [view, store, postId]);
+  const read = useCallback(
+    () => (view ? unsentWords(view, store.read, postId, owner, viewsOnly) : undefined),
+    [view, store, postId, owner, viewsOnly],
+  );
   const snapshot = useSyncExternalStore(unsent.subscribe, () => {
     const kept = read();
     return view && kept ? `${kept.unsent.map((u) => u.key).join()}:${kept.arrived.join()}:${arrivedSpots(view, store.read).join()}` : "";
@@ -58,7 +62,7 @@ export function useUnsent(view: ThreadView | undefined, postId?: string): Unsent
     for (const key of read()?.arrived ?? []) store.keep(key, {});
     if (view) settleSpots(view, store);
   }, [read, snapshot, view, store]);
-  return read()?.unsent.filter((u) => u.question.status !== "open") ?? [];
+  return read()?.unsent.filter((u) => viewsOnly || u.question.status !== "open") ?? [];
 }
 
 /** Whether a version still has questions to answer. A review is closed by the next version, so it holds nobody. */
@@ -72,7 +76,7 @@ function asksOn(view: ThreadView | undefined, postId: string | undefined): boole
  * comments that wait stays until the person asks for the new one. newer is the version that is waiting. One that was only in the copy
  * saved on this phone doesn't hold: what the server has by now shows first. place is where you were on this screen.
  */
-export function useShownPost(view: ThreadView | undefined, sheetOpen: boolean, place: ReadingPlace) {
+export function useShownPost(view: ThreadView | undefined, sheetOpen: boolean, place: ReadingPlace, owner?: Membership["owner"]) {
   const { sourceId } = useApp();
   const [picked, pick] = useState(place.picked);
   const [following, setFollowing] = useState(place.following);
@@ -86,7 +90,7 @@ export function useShownPost(view: ThreadView | undefined, sheetOpen: boolean, p
   const latest = posts[posts.length - 1];
   const words = useSyncExternalStore(
     unsent.subscribe,
-    () => !!view && !!following && writingOn(view, following, (key) => unsent.read(sourceId, key)),
+    () => !!view && !!following && writingOn(view, following, (key) => unsent.read(sourceId, key), owner),
   );
   const comments = useSyncExternalStore(
     unsent.subscribe,

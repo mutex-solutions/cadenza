@@ -120,6 +120,25 @@ it("are no answer by themselves, stay when an answer is taken out, and are count
   expect(commentWords({ id: "c", text: "Here", files: [ref("a.png")] })).toBe("Here · 1 file");
 });
 
+it("keeps a comment on a part when another writer used its send id", () => {
+  const { view, store } = device([]);
+  const spot = { attachment: 0 };
+  keepSpotDraft(store, "p_1", spot, "Here");
+  const { send_id } = spotOnce(store, "p_1", spot, { text: "Here" });
+  view.replies.push({
+    id: "r",
+    thread: "t",
+    post: "p_1",
+    kind: "comment",
+    send_id,
+    delivered: false,
+    created_at: 1,
+    author: { id: "o_2", name: "Lea", handle: "lea", server: "" },
+  });
+  settleSpots(view, store);
+  expect(spotDraft(store.read, "p_1", spot)).toBe("Here");
+});
+
 it("of a comment on a part outlive its words, go once they arrived, and stay when added after the try", () => {
   const { view, store } = device([]);
   const spot = { attachment: 0 };

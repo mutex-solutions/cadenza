@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 func openFile(t *testing.T) (*Store, string) {
@@ -34,7 +35,7 @@ func TestConcurrentTransactionsAllCommit(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := range each {
-				err := s.inTx(ctx, func(r *repo) error {
+				err := s.Account().InTx(ctx, func(r account.Repo) error {
 					return r.SetSetting(ctx, fmt.Sprintf("k%d-%d", w, i), "v")
 				})
 				if err == nil {
@@ -65,7 +66,7 @@ func TestReadsDoNotWaitForTheWriter(t *testing.T) {
 	inTx, release := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- s.inTx(ctx, func(r *repo) error {
+		done <- s.Account().InTx(ctx, func(r account.Repo) error {
 			if err := r.SetSetting(ctx, "k", "during"); err != nil {
 				return err
 			}

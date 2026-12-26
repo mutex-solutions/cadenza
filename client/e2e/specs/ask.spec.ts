@@ -18,7 +18,14 @@ guideCase("ask-q", "Answer a question", ["artifact"], async ({ app, page, cadenz
   expect(got.status).toBe("answered");
   await expect(card).toContainText(/Codex has it/);
   await card.getByRole("button", { name: "Answer again" }).click();
-  await expect(card.getByRole("radio", { name: /River/ })).toBeVisible();
+  const choice = card.getByRole("radio", { name: /River/ });
+  await expect(choice).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.addStyleTag({ content: ":root { font-size: 200% !important; }" });
+  const edge = await card.evaluate((el) => el.getBoundingClientRect().right);
+  for (const control of [choice, card.getByRole("button", { name: /^Send/ })]) {
+    expect.soft(await control.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(edge);
+  }
 });
 
 guideCase("ask-ok", "Approve and undo", ["artifact", "library"], async ({ app, page }) => {

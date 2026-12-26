@@ -1,7 +1,9 @@
 import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import { attachArtifactWords } from "./attachArtifacts.ts";
+import { mayChange } from "./authors.ts";
 import { describeSpot } from "./spots.ts";
 
-/** An answer you sent: the agent may not have picked it up yet, so it can be taken back. */
+/** An answer that was sent, by you or by somebody else in the artifact, and what you may still do with it. */
 export interface AnsweredCard {
   question: QuestionView;
   reply: ReplyView;
@@ -17,14 +19,17 @@ export interface ArtifactCards {
   reviews: QuestionView[];
   /** Open questions; the ones the agent is blocked on first. */
   questions: QuestionView[];
-  /** Your answers on the latest round, or still waiting to be picked up. */
+  /** Answers on the latest round, or still waiting to be picked up. */
   answered: AnsweredCard[];
   /** Open questions on other versions than the one shown: a thin line points to them, never a card. */
   elsewhere: QuestionView[];
 }
 
-/** Which cards an artifact shows: an open review, open questions, then your recent answers. */
-export function artifactCards(view: ThreadView, postId?: string): ArtifactCards {
+/**
+ * Which cards an artifact shows: an open review, open questions, then the recent answers. owner is given on somebody
+ * else's artifact, where only your own answers are yours to change.
+ */
+export function artifactCards(view: ThreadView, postId?: string, owner?: Parameters<typeof mayChange>[1]): ArtifactCards {
   const latestPost = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   const shown = postId ?? latestPost;
   // A question belongs to one version; one about no version belongs to the latest.
@@ -35,10 +40,10 @@ export function artifactCards(view: ThreadView, postId?: string): ArtifactCards 
     .filter((q) => !q.review && here(q))
     .sort((a, b) => Number(b.waiting) - Number(a.waiting) || a.created_at - b.created_at);
   const elsewhere = open.filter((q) => !here(q));
-  return { reviews, questions, answered: answeredCards(view, shown), elsewhere };
+  return { reviews, questions, answered: answeredCards(view, shown, owner), elsewhere };
 }
 
-function answeredCards(view: ThreadView, shown?: string): AnsweredCard[] {
+function answeredCards(view: ThreadView, shown: string | undefined, owner: Parameters<typeof mayChange>[1]): AnsweredCard[] {
   const latestPost = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   const version = shown ?? latestPost;
   const byQuestion = new Map<string, ReplyView>();
@@ -50,23 +55,35 @@ function answeredCards(view: ThreadView, shown?: string): AnsweredCard[] {
     // An answer shows only on the version it was given on.
     if ((q.post_id || latestPost) !== version) continue;
     const current = !q.review || (reply.post || q.post_id || latestPost) === latestPost;
-    cards.push({ question: q, reply, canTakeBack: !reply.delivered, canAnswerAgain: reply.delivered && current });
+    const mine = mayChange(reply, owner);
+    cards.push({
+      question: q,
+      reply,
+      canTakeBack: mine && !reply.delivered,
+      canAnswerAgain: mine && reply.delivered && current,
+    });
   }
   return cards.sort((a, b) => b.reply.created_at - a.reply.created_at);
 }
 
-/** What an answered card says you sent: "You approved", "You asked for changes on Summary · “note” · with photo.webp". */
-export function answerSummary(reply: ReplyView, posts: PostView[] = []): string {
-  if (reply.skipped) return "You skipped this";
-  if (reply.verdict === "approve") return "You approved";
+/**
+ * What an answered card says: "You approved", "Mai asked for changes on Summary · “note” · with photo.webp". who gave
+ * the answer (writersOf).
+ */
+export function answerSummary(reply: ReplyView, posts: PostView[] = [], who = "You"): string {
+  if (!who) return answerSummary(reply, posts).replace(/^You (.)/, (_, first: string) => first.toUpperCase());
+  if (reply.skipped) return `${who} skipped this`;
+  const count = reply.artifacts?.length;
+  const attached = count ? ` · ${attachArtifactWords.count(count)}` : "";
+  if (reply.verdict === "approve") return `${who} approved${attached}`;
   const names = (reply.files ?? []).map((f) => f.name).join(", ");
   const said = [reply.text, reply.note].filter(Boolean).map((t) => ` · “${t}”`);
-  const note = said.join("") + (names ? ` · with ${names}` : "");
-  if (reply.decision === "change") return `You changed it${note}`;
-  if (reply.decision) return `${reply.decision === "approve" ? "You approved" : "You rejected this"}${note}`;
+  const note = said.join("") + (names ? ` · with ${names}` : "") + attached;
+  if (reply.decision === "change") return `${who} changed it${note}`;
+  if (reply.decision) return `${who} ${reply.decision === "approve" ? "approved" : "rejected this"}${note}`;
   if (reply.verdict === "request_changes") {
     const post = posts.find((p) => p.id === reply.post);
-    return `You asked for changes${reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""}${note}`;
+    return `${who} asked for changes${reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""}${note}`;
   }
-  return reply.choice ? `You answered ${reply.choice}${note}` : `You answered${note || " with files"}`;
+  return reply.choice ? `${who} answered ${reply.choice}${note}` : `${who} answered${note || " with files"}`;
 }

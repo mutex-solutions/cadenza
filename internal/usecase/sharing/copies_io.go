@@ -31,6 +31,9 @@ type SentCopy struct {
 	EndsAt int64  `json:"ends_at,omitempty"`
 	Ended  bool   `json:"ended,omitempty"`
 	Off    bool   `json:"off,omitempty"`
+	// SyncPaused says that other people could edit the original since, so Keep
+	// up to date is off until the owner turns it on again; Sync is "manual" then.
+	SyncPaused bool `json:"sync_paused,omitempty"`
 	// NoMail says, in the answer to a send, that its server sends no email.
 	NoMail bool `json:"no_mail,omitempty"`
 }
@@ -129,6 +132,8 @@ type IncomingCopy struct {
 	Origin   CopyOrigin  `json:"origin"`
 	// EndsAt is a public copy's end, only for a host that sets pages.
 	EndsAt int64 `json:"ends_at,omitempty"`
+	// OnePerson: a copy by link that only the first who accepts it gets.
+	OnePerson bool `json:"one_person,omitempty"`
 	// As is SendInput.As, for the account of the host key.
 	As string `json:"as,omitempty"`
 }

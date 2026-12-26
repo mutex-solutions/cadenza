@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
-import { forgetSource } from "@cadenza/app-state";
+import { forgetSource, newestOnly } from "@cadenza/app-state";
 import { Home } from "./src/app/Home";
 import { ScreenBoundary } from "./src/app/ScreenBoundary";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
@@ -28,6 +28,7 @@ import { LicencesScreen } from "./src/features/settings/LicencesScreen";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { YourNameScreen } from "./src/features/names/YourNameScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
+import { DoorScreen } from "./src/features/links/DoorScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { somethingWaits } from "./src/features/sources/waitingHere";
@@ -86,12 +87,16 @@ function Checked() {
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
+  // Incoming links, pasted links and sign-in returns compete for the same screen.
+  const [beginLink] = useState(newestOnly);
+  useLayoutEffect(() => () => void beginLink(), [beginLink, stack]);
   // Made after the install check, which may wipe the store it reads.
   const [recent] = useState(() => phoneRecent(secureStore));
   const { toast, show: showToast, news } = useToast();
   const onScreen = useRef(stack);
   onScreen.current = stack;
   const [heard] = useState(() => ({
+    recent,
     removed: (id: string, elsewhere?: string) => {
       forgetSource(recent, id);
       void forgetPlace(id);
@@ -121,6 +126,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
     () => ({
       sources,
       store: sourceStore,
+      beginLink,
       nav,
       appearance: props.appearance,
       setAppearance: props.setAppearance,
@@ -132,7 +138,19 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       settingsSync,
       recent,
     }),
-    [sources, props.appearance, props.setAppearance, props.look, props.setLook, showToast, news, updateHidden, settingsSync, recent],
+    [
+      sources,
+      beginLink,
+      props.appearance,
+      props.setAppearance,
+      props.look,
+      props.setLook,
+      showToast,
+      news,
+      updateHidden,
+      settingsSync,
+      recent,
+    ],
   );
 
   useEffect(() => {
@@ -277,6 +295,12 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
       return swipeBack(
         <SourceScope sourceId={top.source}>
           <SharedCopyScreen key={`${top.source}/${top.slug}`} slug={top.slug} place={top.place} onBack={() => nav({ type: "pop" })} />
+        </SourceScope>,
+      );
+    case "share-door":
+      return swipeBack(
+        <SourceScope sourceId={top.source}>
+          <DoorScreen key={top.token} origin={top.origin} token={top.token} onBack={() => nav({ type: "pop" })} />
         </SourceScope>,
       );
     case "canvas":

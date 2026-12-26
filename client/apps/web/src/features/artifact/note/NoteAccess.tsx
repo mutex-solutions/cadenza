@@ -1,16 +1,20 @@
 // The line under a note's title that always says who can read it, the dialog behind it, and what is said once about
 // agents reading along.
 import { useCallback, useEffect, useState } from "react";
-import { accessLine, copyWaitLine, noteWords, pageState } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, noteWords, pageState, watchCount } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
+import { ShareDialog } from "../../sharing/index.ts";
+import { artifactPath } from "../paths.ts";
 import { useArtifactAccess } from "../useArtifactAccess.ts";
 import { WhoCanReadDialog } from "../WhoCanReadDialog.tsx";
 import { everythingSeenPref, notesStartPref } from "../../../app/notePrefs.ts";
 import type { NoteSession } from "./noteSession.ts";
 
 interface Props {
+  title: string;
   /** None before the note's first version. */
   artifactId?: string;
   version: number;
@@ -75,11 +79,14 @@ function New({ session, onDelete }: Props) {
 const OPEN = new Set(["active", "unconfirmed"]);
 
 /** A note with a version: its access, and its public page when it has one. */
-function Kept({ artifactId, version }: Props & { artifactId: string }) {
-  const { client, onChange } = useServices();
+function Kept({ artifactId, version, title }: Props & { artifactId: string }) {
+  const { client, onChange, source } = useServices();
   const access = useArtifactAccess(artifactId);
   const [copies, setCopies] = useState<SentCopy[]>([]);
   const [open, setOpen] = useState(false);
+  const [showPeople, setShowPeople] = useState(false);
+  const [people, setPeople] = useState(1);
+  useEffect(() => watchCount({ client, id: artifactId, onChange }, setPeople), [client, artifactId, onChange]);
   const load = useCallback(() => {
     client.call("artifact-copies", { params: { id: artifactId } }).then(
       (out) => setCopies(out.copies.filter((c) => c.audience === "public" && c.state !== "removed" && OPEN.has(pageState(c)))),
@@ -99,14 +106,32 @@ function Kept({ artifactId, version }: Props & { artifactId: string }) {
     load();
   });
   const link = copies.find((c) => c.sync === "auto") ?? copies[0];
+  const readers = access.access && accessLine(access.access, { publicLink: !!link });
   const wait = link?.sync === "auto" ? copyWaitLine(link) : undefined;
   return (
     <>
       <button type="button" className="cz-note-access" disabled={!access.access} onClick={() => setOpen(true)}>
         <Icon name={link ? "globe" : "lock"} size={16} />
-        <span>{access.access ? accessLine(access.access, { publicLink: !!link }) : "…"}</span>
+        <span>{people > 1 && readers === S.library.onlyYou ? `${S.member.agents} ${readers}` : (readers ?? "…")}</span>
         <Icon name="chev" size={16} />
       </button>
+      {people > 1 && (
+        <button type="button" className="cz-note-access" onClick={() => setShowPeople(true)}>
+          <Icon name="people" size={16} />
+          <span>{S.member.count(people)}</span>
+          <Icon name="chev" size={16} />
+        </button>
+      )}
+      {showPeople && (
+        <ShareDialog
+          id={artifactId}
+          title={title}
+          kind="canvas"
+          showPeople
+          link={(source?.url ?? location.origin) + artifactPath(artifactId)}
+          onClose={() => setShowPeople(false)}
+        />
+      )}
       {wait && link && (
         <p className="cz-hint cz-note-link">
           {wait.text}

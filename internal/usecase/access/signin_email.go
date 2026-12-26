@@ -192,7 +192,7 @@ func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (G
 	if row == nil && kernel.Is(err, kernel.KindUnauthorized) {
 		_, err = s.takeEmailLink(ctx, c, CodeInvite, token, finish)
 	}
-	return s.finishBrowser(c, g, err)
+	return s.finishBrowser(ctx, c, g, err)
 }
 
 // EmailCodeSignin signs in with the code from the email, in the browser
@@ -200,7 +200,7 @@ func (s *Signin) EmailLinkFinish(ctx context.Context, c Client, token string) (G
 func (s *Signin) EmailCodeSignin(ctx context.Context, c Client, attempt, code string) (Grant, error) {
 	var g Grant
 	_, err := s.checkEmailCode(ctx, c, codeTry{purpose: CodeSignin, attempt: attempt, code: code}, s.emailBrowser(ctx, c, &g))
-	return s.finishBrowser(c, g, err)
+	return s.finishBrowser(ctx, c, g, err)
 }
 
 func (s *Signin) emailBrowser(ctx context.Context, c Client, g *Grant) emailFinish {

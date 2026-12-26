@@ -2,12 +2,14 @@
 // when two wrote at once.
 import type { ArtifactAccess, MadeBy } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
+import { isAnothers } from "./authors.ts";
 import { agentOn } from "./editing.ts";
 
 export const noteStatusWords = {
   saved: "Saved",
   saving: "Saving…",
   onPhone: "Saved on this phone",
+  inBrowser: "Saved in this browser",
   failed: "Not saved — retry",
 } as const;
 
@@ -30,18 +32,22 @@ export interface NoteStrip {
   version?: number;
 }
 
-/** by is who made the other text: an agent, or the same person somewhere else. version holds it; 0 when none does. */
-export function mergeStrip(by: MadeBy | undefined, version: number): NoteStrip {
+/**
+ * by is who made the other text: an agent, another person in the note (who, from writersOf), or the same person
+ * somewhere else. version holds it; 0 when none does.
+ */
+export function mergeStrip(by: MadeBy | undefined, version: number, who = "You"): NoteStrip {
   const where = version ? { action: `Show version ${version}`, version } : {};
-  if (by?.kind !== "agent") return { text: "Also changed on another device.", ...where };
-  const who = by.agent ? agentOn(by) : "An agent";
-  return { text: `${who} changed lines you were writing. Yours stayed.`, ...where };
+  if (by?.kind !== "agent" && !isAnothers(who)) return { text: "Also changed on another device.", ...where };
+  const writer = by?.kind !== "agent" ? who : by.agent ? agentOn(by) : "An agent";
+  return { text: `${writer} changed lines you were writing. Yours stayed.`, ...where };
 }
 
-/** "v7 · you", "v8 · Codex on vm-03". */
-export function versionLine(version: number, by?: MadeBy): string {
-  const who = by?.kind === "agent" ? (by.agent ? agentOn(by) : "an agent") : "you";
-  return `v${version} · ${who}`;
+/** "v7 · you", "v8 · Codex on vm-03", "v9 · Mai". who names the people (writersOf). */
+export function versionLine(version: number, by?: MadeBy, who = "You"): string {
+  const person = isAnothers(who) ? who : "you";
+  const writer = by?.kind === "agent" ? (by.agent ? agentOn(by) : "an agent") : person;
+  return `v${version} · ${writer}`;
 }
 
 /** The strip over a note whose earlier draft agents have not seen. */

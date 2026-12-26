@@ -31,7 +31,7 @@ func (s *Service) publicMode() bool { return s.d.Accounts != nil && s.d.Accounts
 func (s *Service) requirePublic() error {
 	if !s.publicMode() {
 		return kernel.Conflict("this server is in Local mode, so its links are private").
-			WithFix("connect a Public source, such as Cadenza Hosted, to make public links")
+			WithFix("connect a Public source, such as Cadenza Hosted, to make public pages")
 	}
 	return nil
 }
@@ -102,6 +102,22 @@ func (h here) TellPage(ctx context.Context, c Conn, id string, in PageTellInput)
 		return PageTold{}, err
 	}
 	return h.s.ReceiveTell(ctx, k, id, in)
+}
+
+func (h here) Readers(ctx context.Context, c Conn, id, after string) (CopyReaders, error) {
+	k, err := h.s.AuthenticateHostKey(ctx, c.Key)
+	if err != nil {
+		return CopyReaders{}, err
+	}
+	return h.s.ReceiveReaders(ctx, k, id, after)
+}
+
+func (h here) TakeOut(ctx context.Context, c Conn, id, person string) error {
+	k, err := h.s.AuthenticateHostKey(ctx, c.Key)
+	if err != nil {
+		return err
+	}
+	return h.s.ReceiveTakeOut(ctx, k, id, person)
 }
 
 func (h here) Remove(ctx context.Context, c Conn, id string) error {

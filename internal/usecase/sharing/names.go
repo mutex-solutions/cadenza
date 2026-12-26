@@ -174,11 +174,35 @@ func (s *Service) IncomingHandle(ctx context.Context, k *sharingdomain.HostKey) 
 // their contacts, and which handles the people they know had before. Of those
 // in away, who blocked them, they know the handle from then and no newer one.
 type viewer struct {
+	profiles map[kernel.OwnerID]sharingdomain.Profile
 	server   string
 	now      time.Time
 	contacts []sharingdomain.Profile
 	old      []sharingdomain.OldHandle
 	away     map[kernel.OwnerID]string
+}
+
+// load reads the profiles for a list together. Render only the people the
+// viewer may see, and keep the result local to this request.
+func (v *viewer) load(ctx context.Context, r Repo, ids []kernel.OwnerID) error {
+	profiles, err := r.Profiles(ctx, ids)
+	if err != nil {
+		return err
+	}
+	v.profiles = profiles
+	return nil
+}
+
+func (v *viewer) lookup(ctx context.Context, r Repo, id kernel.OwnerID) (Person, error) {
+	p, ok := v.profiles[id]
+	if !ok {
+		var err error
+		p, err = r.GetProfile(ctx, id)
+		if err != nil {
+			return Person{}, err
+		}
+	}
+	return v.person(p), nil
 }
 
 func (s *Service) viewer(ctx context.Context, owner kernel.OwnerID) (*viewer, error) {

@@ -17,7 +17,7 @@ function awayFromSpot(): "top" | "bottom" {
 }
 
 /** Whether a picture is open, and the dialog for a comment on it, which opens on top. */
-export function usePictures() {
+export function usePictures(viewsOnly: boolean) {
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState<{ postId: string; spot: Spot; edge: "top" | "bottom" }>();
   /** Ends the comment that is written; without one there is nothing to end. */
@@ -42,6 +42,9 @@ export function usePictures() {
     [],
   );
   useEffect(() => () => end.current?.(), []);
+  useEffect(() => {
+    if (viewsOnly && asked) end.current?.();
+  }, [viewsOnly, asked]);
   const quiet = useMemo<Pictures>(() => ({ onOpen: setOpen }), []);
   const busy = open || !!asked;
   const [wanted, setWanted] = useState(0);
@@ -57,7 +60,7 @@ export function usePictures() {
     host: (someoneReads: boolean): Pictures => (someoneReads ? heard : quiet),
     dialog: (props: Omit<ComponentProps<typeof CommentDialog>, "post" | "spot" | "edge" | "onClose">) => {
       const post = props.posts.find((p) => p.id === asked?.postId);
-      if (!asked || !post) return null;
+      if (viewsOnly || !asked || !post) return null;
       return <CommentDialog {...props} post={post} spot={asked.spot} edge={asked.edge} onClose={() => end.current?.()} />;
     },
   };

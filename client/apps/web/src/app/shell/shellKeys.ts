@@ -2,7 +2,7 @@
  * What the app's own keys do, after every screen had its turn: go to (g then a letter), back (u, backspace, esc),
  * open (o, enter), scroll (j k, ctrl D U, gg G), search, the command bar, the `?` list, undo and the sidebar.
  */
-import { foundVersion } from "@cadenza/app-state";
+import { foundVersion, isOriginal } from "@cadenza/app-state";
 import { isAdmin } from "@cadenza/app-state/web";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -52,7 +52,7 @@ function scroller(top: () => number) {
 }
 
 /**
- * The row g n or g p moves to from the open artifact: the nearest one this way that opens here. A row shared with
+ * The row g n or g p moves to from the open artifact: the nearest one this way that opens here. A copy sent to
  * you opens at the source that holds it, so the keys pass over it.
  * @internal Exported for its tests.
  */
@@ -60,7 +60,8 @@ export function stepRow(rows: readonly LibraryItem[], currentId: string | undefi
   const at = rows.findIndex((r) => r.id === currentId);
   if (at < 0) return undefined;
   for (let i = at + d; i >= 0 && i < rows.length; i += d) {
-    if (rows[i]?.author !== "shared") return rows[i];
+    const row = rows[i];
+    if (row && (row.author !== "shared" || isOriginal(row))) return row;
   }
   return undefined;
 }

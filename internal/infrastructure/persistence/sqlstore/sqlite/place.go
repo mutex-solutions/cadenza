@@ -10,7 +10,7 @@ import (
 // when it was made there. A copy differs in at least one of them, unless it
 // was written over the open file itself. "memory" is a database without one.
 func (s *Store) Place(ctx context.Context) (string, error) {
-	path, err := s.filePath(ctx)
+	path, err := filePath(ctx, s.p)
 	if err != nil {
 		return "", err
 	}

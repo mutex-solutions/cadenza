@@ -26,6 +26,9 @@ type UploadResponse struct {
 	// NoMail is true from a server that sends no email; only incoming-upload
 	// sets it.
 	NoMail bool `json:"no_mail,omitempty"`
+	// CopyLinks is true from a server that holds copies by link; only
+	// incoming-upload sets it.
+	CopyLinks bool `json:"copy_links,omitempty"`
 }
 
 // Upload is one signed PUT, straight to object storage.

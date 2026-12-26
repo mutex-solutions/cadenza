@@ -6,10 +6,11 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Decide answers a share request. Always accept makes the sender a
-// contact and accepts their other requests; Block and report blocks them,
+// contact and accepts their other requests, artifacts too; Block and report blocks them,
 // drops them as a contact, hides everything they sent and tells the admins.
 // Undo lifts a block but never makes the sender a contact again.
 func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision string) (SharedItem, error) {
@@ -28,6 +29,15 @@ type Answer struct {
 
 // Answer is Decide with all that a person can say.
 func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, in Answer) (SharedItem, error) {
+	if had, err := personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
+		return SharedItem{}, err
+	} else if had.Person != "" {
+		return s.decideOriginal(ctx, had, in)
+	}
+	return s.answerCopy(ctx, owner, id, in)
+}
+
+func (s *Service) answerCopy(ctx context.Context, owner kernel.OwnerID, id string, in Answer) (SharedItem, error) {
 	decision, reason := in.Decision, in.Reason
 	accepts := decision == sharingdomain.ShareAcceptOnce || decision == sharingdomain.ShareAcceptAlways
 	var err error
@@ -44,7 +54,7 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, i
 	var row *Shared
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		var err error
-		if err = lockSender(ctx, r, id); err != nil {
+		if err = lockWithSender(ctx, r, owner, id); err != nil {
 			return err
 		}
 		if row, err = s.visible(ctx, r, owner, id); err != nil {
@@ -56,7 +66,7 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, i
 		if err := r.UpdateRecipient(ctx, &row.Recipient); err != nil {
 			return err
 		}
-		if err := s.follow(ctx, r, row, decision, now); err != nil {
+		if err := s.follow(ctx, r, rec, row, decision, now); err != nil {
 			return err
 		}
 		if err := rec.add(ctx, owner, sharingdomain.EventShareDecided, "", id, now); err != nil || !accepts {
@@ -79,23 +89,44 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, i
 // lockSender takes the lock of whoever sent copy id, as each of their sends
 // does.
 func lockSender(ctx context.Context, r Repo, id string) error {
-	c, err := r.GetCopy(ctx, id)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return missingShare()
-	}
+	sender, err := senderOf(ctx, r, id)
 	if err != nil {
 		return err
 	}
-	return r.LockOwner(ctx, c.Owner)
+	return r.LockOwner(ctx, sender)
+}
+
+// lockWithSender is lockSender for an answer that can also accept artifacts
+// (acceptWaiting), which takes the lock of the person too.
+func lockWithSender(ctx context.Context, r Repo, person kernel.OwnerID, id string) error {
+	sender, err := senderOf(ctx, r, id)
+	if err != nil {
+		return err
+	}
+	return library.LockBoth(ctx, r, person, sender)
+}
+
+func senderOf(ctx context.Context, r Repo, id string) (kernel.OwnerID, error) {
+	c, err := r.GetCopy(ctx, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return "", missingShare()
+	}
+	if err != nil {
+		return "", err
+	}
+	return c.Owner, nil
 }
 
 // follow applies an answer to what else it covers: the person's other copies
 // of the same original, or everything from the sender.
-func (s *Service) follow(ctx context.Context, r Repo, row *Shared, decision string, now time.Time) error {
+func (s *Service) follow(ctx context.Context, r Repo, rec *recorder, row *Shared, decision string, now time.Time) error {
 	owner, sender := row.Recipient.Person, row.Copy.Owner
 	switch decision {
 	case sharingdomain.ShareAcceptAlways:
 		if err := r.AddContact(ctx, owner, sender, now); err != nil {
+			return err
+		}
+		if err := s.acceptWaiting(ctx, r, rec, owner, sender, now); err != nil {
 			return err
 		}
 		return s.eachFrom(ctx, r, owner, sender, "", func(o *sharingdomain.Recipient) { o.AcceptRequest(now) })
@@ -166,6 +197,11 @@ func (s *Service) RemoveShared(ctx context.Context, owner kernel.OwnerID, id str
 // Undo takes back the last answer to a share: a block is lifted and
 // what it hid comes back; always accept stops; a removed copy is back.
 func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (SharedItem, error) {
+	if had, err := personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
+		return SharedItem{}, err
+	} else if had.Person != "" {
+		return s.undoDecline(ctx, had)
+	}
 	now := s.d.Clock.Now()
 	var row *Shared
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {

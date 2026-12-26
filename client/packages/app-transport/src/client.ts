@@ -59,6 +59,12 @@ export interface ClientOptions {
   csrf?: () => string | null | undefined;
   /** Cookie mode: a mark of the current sign-in, another for each one, for when the CSRF cookie can't be read. */
   signIn?: () => string | null;
+  /**
+   * The app shows who wrote what, so an artifact others wrote in opens. "always" says so with each call that asks for it;
+   * "asked" only once the server refused one for it. That is for a browser with a server on another origin: one from
+   * before 0.3.10 doesn't allow the header, and the browser would then make no request at all.
+   */
+  showsAuthors?: "always" | "asked";
 }
 
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
@@ -99,6 +105,9 @@ function noAnswer(name: EndpointName): ApiError {
 const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
 
 const CSRF_HEADER = "X-Cadenza-CSRF";
+const SHOWS_HEADER = "Cadenza-App-Shows";
+/** The calls a server refuses an app that doesn't show authors (needs_update). */
+const NEEDS_AUTHORS: ReadonlySet<string> = new Set(["thread-view", "note-save"]);
 
 /** Reads the CSRF value from a document.cookie string; either cookie name works. */
 export function csrfFromCookies(cookies: string): string | undefined {
@@ -308,6 +317,28 @@ async function readOutput<N extends EndpointName>(name: N, res: globalThis.Respo
 /** Looked up as it is called: a test may replace it. */
 const plainFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
 
+/** The first response from another origin can ask the app to name its author support. */
+function authorCalls(opts: ClientOptions, request: <N extends EndpointName>(name: N, parts: RequestParts) => Promise<Output<N>>) {
+  let saysAuthors = opts.showsAuthors === "always";
+
+  async function call<N extends EndpointName>(name: N, ...args: CallArgs<N>): Promise<Output<N>> {
+    const o = (args[0] ?? {}) as CallParts;
+    const json = endpoints[name].method !== "GET" && o.body !== undefined;
+    const send = () =>
+      request(name, { ...o, body: json ? JSON.stringify(o.body) : undefined, contentType: json ? "application/json" : undefined });
+    const said = saysAuthors;
+    try {
+      return await send();
+    } catch (e) {
+      if (said || opts.showsAuthors !== "asked" || !(e instanceof ApiError) || e.reason !== "needs_update") throw e;
+      saysAuthors = true;
+      return send();
+    }
+  }
+
+  return { call, shows: (name: EndpointName) => saysAuthors && NEEDS_AUTHORS.has(name) };
+}
+
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
 
@@ -321,11 +352,7 @@ export function createClient(opts: ClientOptions = {}): Client {
 
   const csrf = csrfKeeper(opts, baseUrl, () => call("me"));
 
-  async function call<N extends EndpointName>(name: N, ...args: CallArgs<N>): Promise<Output<N>> {
-    const o = (args[0] ?? {}) as CallParts;
-    const json = endpoints[name].method !== "GET" && o.body !== undefined;
-    return request(name, { ...o, body: json ? JSON.stringify(o.body) : undefined, contentType: json ? "application/json" : undefined });
-  }
+  const { call, shows } = authorCalls(opts, request);
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
     const [session, same] = [opts.session?.(), csrf.sameSession()];
@@ -336,6 +363,7 @@ export function createClient(opts: ClientOptions = {}): Client {
     };
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     if (o.contentType) headers["Content-Type"] = o.contentType;
+    if (shows(name)) headers[SHOWS_HEADER] = "authors";
     const csrfValue = await csrf.valueFor(name);
     if (csrfValue) headers[CSRF_HEADER] = csrfValue;
     if (o.unlimited) return exchange(name, sent, headers);

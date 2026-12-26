@@ -15,7 +15,7 @@ interface Message {
   open?: () => void;
   /** Something that happened by itself, not an answer to what you did. */
   news?: boolean;
-  /** How long it stays, when that is not the usual time. */
+  /** How long it stays, or zero until dismissed. */
   ms?: number;
 }
 
@@ -39,9 +39,11 @@ function messages(show: (t: ToastState | null) => void) {
     now = m;
     if (!m) return show(null);
     const state = { text: m.text, undo: m.undo && (() => undo(m)), open: m.open && (() => open(m)) };
-    show(state);
+    const close = () => now === m && next();
+    show(m.ms === 0 ? { ...state, close } : state);
     // Said, not a live region: TalkBack stays silent about a live view that has just been added.
     AccessibilityInfo.announceForAccessibilityWithOptions(m.text, { queue: true });
+    if (m.ms === 0) return;
     timer = setTimeout(next, m.ms ?? TOAST_MS);
     if (m.undo) void stayForReader(m, state);
   };

@@ -57,7 +57,7 @@ with its port: the cookie that lets pictures from added servers load is named af
 
 | Variable | Required | What it does |
 |---|---|---|
-| `CADENZA_API_URL` | yes | The API's origin (`https://…`, no path). Written into `/config.js` for the app, added to the page's security policy, and where `/p/`, `/s/`, `/invites/` and `/invite/` on the web host are redirected (those pages, and their takedowns, live on the API host). The container refuses to start without a valid origin. |
+| `CADENZA_API_URL` | yes | The API's origin (`https://…`, no path). Written into `/config.js` for the app, added to the page's security policy, and where `/p/`, `/s/`, `/l/`, `/invites/` and `/invite/` on the web host are redirected (those pages, and their takedowns, live on the API host). The container refuses to start without a valid origin. |
 | `CADENZA_FILES_URL` | with R2 | Origins the app loads files from (the R2 endpoint), comma-separated; `https://*.<host>` covers virtual-host style buckets. Added to the security policy's `img-src`, `media-src` and `connect-src`. |
 | `CADENZA_ANDROID_APP_ID`, `CADENZA_ANDROID_CERT_SHA256`, `CADENZA_APPLE_APP_ID` | for the phone apps | The same values as the API's: the web host serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, so links on `cadenza.mutex.solutions` open the apps. |
 | `CADENZA_TURNSTILE_SITE_KEY` | with Turnstile | The API's Turnstile site key: allows Turnstile's script and frame (`https://challenges.cloudflare.com`) in the page's security policy. Leave it unset when the API doesn't use Turnstile. |
@@ -168,7 +168,7 @@ are shown for reference and are not enforced as account quotas.
 | Invites per account per day | 20 (`CADENZA_INVITES_PER_DAY=20`) | 20 |
 | Reports and counter-notices per address | 5 a minute | 5 a minute (built in) |
 | Sign-in and setup attempts per address | 10 a minute | 10 a minute (built in) |
-| Sign-ups from the phone app | 30 an hour, 5 per address | same (built in) |
+| Sign-ups from the phone app | 100 an hour, 5 per address | same (built in) |
 | Live streams and waits open at once per account | 200 | 200 (built in) |
 | Share copies to people per account | 60 an hour, 20 invites a day | same (built in) |
 

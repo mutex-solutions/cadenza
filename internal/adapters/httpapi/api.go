@@ -131,6 +131,11 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.machineRoutes())
 	maps.Copy(hs, a.notifyRoutes())
 	maps.Copy(hs, a.libraryHandlers())
+	a.addShared(hs)
+	hs["trace"] = a.trace
+	hs["first-share"] = a.firstShare
+	hs["share-give"] = a.give
+	hs["share-person-set"] = a.setSharePerson
 	maps.Copy(hs, a.signinHandlers())
 	maps.Copy(hs, a.signinAccountHandlers())
 	maps.Copy(hs, a.accountHandlers())
@@ -145,6 +150,8 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.linkHandlers())
 	maps.Copy(hs, a.sharingHandlers())
 	maps.Copy(hs, a.pageHandlers())
+	maps.Copy(hs, a.copyLinkHandlers())
+	maps.Copy(hs, a.shareLinkHandlers())
 	maps.Copy(hs, a.agentLinkHandlers())
 	maps.Copy(hs, a.connectionHandlers())
 	maps.Copy(hs, a.syncHandlers())
@@ -225,7 +232,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		}
 		p, err := a.authenticate(r, e.Auth)
 		if err == nil {
-			err = checkPersonGuard(e.Guard, p)
+			err = checkEndpointGuard(e, p)
 		}
 		if err == nil {
 			err = a.agentLimit(r, p)
@@ -290,12 +297,15 @@ func (a *API) accountLimit(e spec.Endpoint, p *accessdomain.Principal) error {
 }
 
 // accountPerMinute limits endpoints that make work outside the account for
-// each call: a test notification posts to an address the account chose, and
-// a report lands on the admins' list. Finding people reads who is here.
+// each call: a test notification posts to an address the account chose, a
+// report lands on the admins' list, finding people reads who is here, and
+// first-share reads every version.
 var accountPerMinute = map[string]int{
-	"notification-test": 5,
-	"shared-report":     reportsPerMinute,
-	"people-find":       findsPerMinute,
+	"first-share":            20,
+	"notification-test":      5,
+	"shared-report":          reportsPerMinute,
+	"shared-artifact-report": reportsPerMinute,
+	"people-find":            findsPerMinute,
 }
 
 // findsPerMinute is enough for somebody typing a name.
@@ -376,6 +386,10 @@ func bearer(r *http.Request) string {
 // decode reads a JSON body into v. Text with a NUL character is refused:
 // no store can hold it.
 func decode(r *http.Request, v any) error {
+	return decodeBody(r, v, false)
+}
+
+func decodeBody(r *http.Request, v any, strict bool) error {
 	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBody))
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {
@@ -387,7 +401,11 @@ func decode(r *http.Request, v any) error {
 	if kernel.JSONHasNUL(raw) {
 		return errNUL()
 	}
-	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(v); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(v); err != nil {
 		if errors.Is(err, io.EOF) {
 			return kernel.Invalid("the request body is empty")
 		}

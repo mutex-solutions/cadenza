@@ -1,5 +1,16 @@
-import { wordsListed, describeSpot, notPickedUp, spotOnPart, timeAgo, type CommentPlace } from "@cadenza/app-state";
+import { useContext } from "react";
+import {
+  attachArtifactWords,
+  isAnothers,
+  wordsListed,
+  describeSpot,
+  notPickedUp,
+  spotOnPart,
+  timeAgo,
+  type CommentPlace,
+} from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
+import { WritersContext } from "../writers.ts";
 import { SentFiles } from "./SentFiles.tsx";
 
 const KIND: Record<string, string> = {
@@ -13,7 +24,7 @@ function verdictText(v?: string): string {
   return v === "approve" ? "Approved" : v === "request_changes" ? "Requested changes" : "Verdict";
 }
 
-/** A reply the owner sent, the agent's answer to it, and whether the agent has picked it up. */
+/** A reply, by name when somebody else sent it, the agent's answer to it, and whether the agent has picked it up. */
 export function ReplyItem({
   reply: r,
   post,
@@ -32,6 +43,9 @@ export function ReplyItem({
    */
   listed?: CommentPlace;
 }) {
+  const by = useContext(WritersContext).who(r);
+  const author = by && isAnothers(by) ? by : undefined;
+  const kind = r.verdict ? verdictText(r.verdict) : !listed && (KIND[r.kind] ?? r.kind);
   const labels = (r.extra as { labels?: unknown } | undefined)?.labels;
   return (
     <div className="reply" id={listed ? undefined : `reply-${r.id}`}>
@@ -41,7 +55,13 @@ export function ReplyItem({
             {marker}
           </span>
         )}
-        {(!listed || r.verdict) && <span className="reply-kind">{r.verdict ? verdictText(r.verdict) : (KIND[r.kind] ?? r.kind)}</span>}
+        {(author || kind) && (
+          <span>
+            {author && <b className="reply-by">{author}</b>}
+            {author && kind && " · "}
+            {kind && <span className={author ? "muted" : "reply-kind"}>{kind}</span>}
+          </span>
+        )}
         {listed && r.spot && spotOnPart(r.spot) && <span className="muted small">on {spotOnPart(r.spot)}</span>}
         {!listed &&
           r.spot &&
@@ -61,6 +81,7 @@ export function ReplyItem({
       {r.text && <div style={{ whiteSpace: "pre-wrap" }}>{listed ? wordsListed(r, listed) : r.text}</div>}
       {Array.isArray(labels) && labels.length > 0 && <div className="muted small">Labels: {labels.map(String).join(", ")}</div>}
       <SentFiles files={r.files} />
+      {!!r.artifacts?.length && <div className="muted small">{attachArtifactWords.count(r.artifacts.length)}</div>}
       {r.agent_reply && (
         <div className="agent-reply">
           <span className="small">Agent replied{r.agent_reply_at ? ` · ${timeAgo(r.agent_reply_at)}` : ""}:</span>

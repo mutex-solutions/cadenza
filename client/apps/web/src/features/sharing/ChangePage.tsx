@@ -11,6 +11,7 @@ import {
   type PageChoices,
   type PageDays,
   type PublishPlace,
+  syncHint,
 } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, Segmented, Select, SwitchRow, TextField, useAction } from "@cadenza/ui-web";
@@ -124,9 +125,12 @@ export function ChangePage({ page, onChanged, onClose }: { page: SentCopy; onCha
       canSet={can?.setPages}
       error={<ErrorText error={error} onRetry={retry} />}
       syncHint={(on) =>
-        on && !start.sync && page.behind > 0
-          ? `Updates the page to version ${page.version + page.behind} now, then with every new version.`
-          : "New versions go to the page on their own."
+        syncHint(
+          page,
+          on && !start.sync && page.behind > 0
+            ? `Updates the page to version ${page.version + page.behind} now, then with every new version.`
+            : "New versions go to the page on their own.",
+        )
       }
       onDone={async ({ days, sync, name }) => {
         const was = has.current;

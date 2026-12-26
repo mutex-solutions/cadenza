@@ -66,7 +66,7 @@ func (s *Service) remove(ctx context.Context, actor kernel.OwnerID, a *Account, 
 	if s.d.Archive == nil {
 		return kernel.Unavailable("deleting accounts is not available on this server")
 	}
-	del := Deletion{Owner: id, Email: a.Email, Role: a.Role, Actor: actor,
+	del := Deletion{Bus: s.d.Bus, Owner: id, Email: a.Email, Role: a.Role, Actor: actor,
 		Log: Action{ID: kernel.NewID("al"), At: s.d.Clock.Now(), Actor: actor, Action: action, Target: string(id)}}
 	if actor != id {
 		del.ActorRoles = []string{RoleOwner}

@@ -430,3 +430,11 @@ describe("Share, the public pages", () => {
     expect(screen.getByTestId("page-unpublish")).toBeTruthy();
   });
 });
+
+it("explains whose words will go public when resuming a paused page", async () => {
+  await open({ copies: [{ ...PAGE, sync_paused: true }] });
+  await tab("Publish");
+  await press("page-change");
+  await press("page-sync");
+  expect(screen.queryAllByText(/what they write appears there/i)).toHaveLength(1);
+});

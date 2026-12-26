@@ -28,6 +28,7 @@ describe("security log wording", () => {
     [entry("signin_failed"), "Failed sign-in"],
     [entry("signin_failed", { method: "password" }), "Failed sign-in with a password"],
     [entry("token_reuse"), "Sign-in used twice: the device was signed out"],
+    [entry("password_reset"), "Owner password reset. All devices and agents signed out."],
     [entry("device_ended", { detail: "everywhere else" }), "Signed out everywhere else"],
     [entry("passkey_added", { detail: "Laptop" }), "Passkey added: Laptop"],
     [entry("settings_changed"), "Sign-in settings changed"],

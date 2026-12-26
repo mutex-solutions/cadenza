@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import {
   answerBody,
+  artifactsBody,
   answerWords,
   askServer,
   canSend,
@@ -281,7 +282,8 @@ export function useAnswering(at: At, o: Answering) {
     else if (what === "again") {
       if (reply?.skipped) bringBack(store, id);
       o.setSheet({ name: "answer", id, again: true });
-    } else if (what === "send") void answer(a, (now) => ({ ...answerBody(q, now), ...(again ? { again: true } : {}), ...to }), key, sent);
+    } else if (what === "send")
+      void answer(a, (now) => ({ ...answerBody(q, now), ...artifactsBody(now), ...(again ? { again: true } : {}), ...to }), key, sent);
     else if (what === "skip")
       void answer(
         a,

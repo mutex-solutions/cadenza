@@ -231,7 +231,7 @@ people_server() {
     CADENZA_DATA_DIR="$people/data" CADENZA_DATABASE="sqlite:$people/data/cadenza.db" CADENZA_SIGNUP=open CADENZA_PEOPLE_FIELD=everybody \
     CADENZA_SMTP_URL="smtp://127.0.0.1:$smtp_port" CADENZA_SMTP_FROM=cadenza@localhost \
     start_server "$people" "$people_port"
-  owner_setup "$people" "" "$(setup_token <"$people/server.log")"
+  (owner_setup "$people" "" "$(setup_token <"$people/server.log")")
   PEOPLE_OWNER="host.$tag"
   api "$people" POST /api/v1/people "{\"handle\":\"$PEOPLE_OWNER\",\"name\":\"Hanh Host\"}" >/dev/null
 }

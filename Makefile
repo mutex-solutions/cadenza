@@ -73,11 +73,11 @@ size-baseline:
 fmt:
 	gofmt -w .
 
-# Regenerate everything generated: sqlc output, the Postgres repository, the
+# Regenerate everything generated: sqlc output, Postgres's SQL, the
 # server's wiring, the TypeScript API types, and the agent guide and skill.
 gen:
 	cd internal/infrastructure/persistence/sqlstore && $(SQLC) generate
-	sh scripts/gen-postgres-repo.sh
+	go run ./internal/infrastructure/persistence/sqlstore/pgstatements internal/infrastructure/persistence/sqlstore
 	$(WIRE) gen ./internal/app
 	go run ./cmd/cadenza-gen
 

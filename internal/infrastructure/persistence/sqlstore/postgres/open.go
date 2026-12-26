@@ -8,8 +8,23 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
-	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres/db"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store"
 )
+
+// Store is an open Postgres database.
+type Store struct {
+	*store.Store
+	p *sqlstore.Pools
+	// writerLost is the active claim's loss channel.
+	writerLost  <-chan error
+	writerFence *openWriterFence
+}
+
+func newStore(p *sqlstore.Pools) *Store {
+	fence := newOpenWriterFence()
+	return &Store{p: p, writerFence: fence,
+		Store: store.New(p, store.Engine{Dialect: dialect, FillHold: fillHold, Statement: statement, Fence: fence})}
+}
 
 // Open connects to Postgres at url, takes the writer lock and applies the
 // schema. A second server on the same database is refused before any
@@ -33,14 +48,12 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 	}
 	pools := sqlstore.SharedPool(sdb)
 	pools.Address = address(url)
-	fence := newOpenWriterFence()
-	s := &Store{p: pools, q: db.New(pools), writerFence: fence}
-	s.fill = s.newSearchFill()
+	s := newStore(pools)
 	conn, err := s.takeWriterConn(ctx)
 	if err != nil {
 		return nil, errors.Join(err, pools.Close())
 	}
-	fence.hold(conn)
+	s.writerFence.hold(conn)
 	if err := sqlstore.Migrate(ctx, sdb, "postgres"); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}

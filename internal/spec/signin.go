@@ -78,6 +78,7 @@ type PasskeyAdded struct {
 
 // PasskeyView is a passkey as listed.
 type PasskeyView struct {
+	Legacy     bool   `json:"legacy,omitempty"` // registered before user verification was required
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	CreatedAt  int64  `json:"created_at"`
@@ -87,7 +88,8 @@ type PasskeyView struct {
 
 // PasskeyList is every passkey of the signed-in account.
 type PasskeyList struct {
-	Passkeys []PasskeyView `json:"passkeys"`
+	OldRecoveryCodes bool          `json:"old_recovery_codes,omitempty"`
+	Passkeys         []PasskeyView `json:"passkeys"`
 }
 
 // RecoveryCodes are shown once; each works once.
@@ -177,6 +179,7 @@ const (
 	LogSigninFailed    = "signin_failed"
 	LogSignout         = "signout"
 	LogDeviceEnded     = "device_ended"
+	LogPasswordReset   = "password_reset"
 	LogPasskeyAdded    = "passkey_added"
 	LogPasskeyRemoved  = "passkey_removed"
 	LogRecoveryNew     = "recovery_codes_new"

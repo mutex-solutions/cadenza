@@ -33,7 +33,8 @@ var ErrNoCredential = errors.New("softauthn: no credential for this relying part
 type Authenticator struct {
 	// Synced makes new passkeys backup eligible and backed up, like a
 	// passkey in a password manager that syncs.
-	Synced bool
+	Synced       bool
+	PresenceOnly bool // The authenticator cannot verify its user.
 
 	mu    sync.Mutex
 	creds []*credential
@@ -101,7 +102,7 @@ func (a *Authenticator) Create(options []byte, origin string, opts ...Option) ([
 	}
 	a.creds = append(a.creds, c)
 	clientData := clientDataJSON("webauthn.create", ans.challenge, origin)
-	attObj := attestationNone(c.authData(flagAT, c.attestedData()))
+	attObj := attestationNone(c.authDataAt(c.counter, flagAT, c.attestedData(), a.PresenceOnly))
 	return json.Marshal(publicKeyCredential{
 		ID: b64(c.id), RawID: b64(c.id), Type: "public-key", Attachment: "platform", Extensions: struct{}{},
 		Response: response{ClientDataJSON: b64(clientData), AttestationObject: b64(attObj), Transports: []string{"internal"}},
@@ -133,7 +134,7 @@ func (a *Authenticator) Get(options []byte, origin string, opts ...Option) ([]by
 	} else {
 		c.counter = counter
 	}
-	authData := c.authDataAt(counter, 0, nil)
+	authData := c.authDataAt(counter, 0, nil, a.PresenceOnly)
 	clientData := clientDataJSON("webauthn.get", ans.challenge, origin)
 	digest := sha256.Sum256(append(append([]byte{}, authData...), sha(clientData)...))
 	sig, err := ecdsa.SignASN1(rand.Reader, c.key, digest[:])
@@ -214,14 +215,13 @@ func (c *credential) attestedData() []byte {
 	return append(out, coseES256(point)...)
 }
 
-func (c *credential) authData(extra byte, attested []byte) []byte {
-	return c.authDataAt(c.counter, extra, attested)
-}
-
 // authDataAt is the authenticator data: the relying party's hash, the flags,
 // the counter and any attested credential data.
-func (c *credential) authDataAt(counter uint32, extra byte, attested []byte) []byte {
+func (c *credential) authDataAt(counter uint32, extra byte, attested []byte, presenceOnly bool) []byte {
 	flags := byte(flagUP|flagUV) | extra
+	if presenceOnly {
+		flags &^= flagUV
+	}
 	if c.synced {
 		flags |= flagBE | flagBS
 	}

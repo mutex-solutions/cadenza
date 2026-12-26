@@ -1,7 +1,18 @@
-import { expect, it, jest } from "@jest/globals";
-import { appVersion, runningVersion } from "./appVersion";
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { appDetails, runningVersion } from "./appVersion";
 
-const mockApp: { native: string | null; bundle: string | undefined } = { native: null, bundle: undefined };
+const mockApp: { native: string | null; bundle: string | undefined; commit?: string } = { native: null, bundle: undefined };
+const mockUpdates: { updateId?: string; isEmbeddedLaunch?: boolean } = {};
+jest.mock("expo", () => ({
+  requireOptionalNativeModule: () => ({
+    get updateId() {
+      return mockUpdates.updateId;
+    },
+    get isEmbeddedLaunch() {
+      return mockUpdates.isEmbeddedLaunch;
+    },
+  }),
+}));
 jest.mock("expo-application", () => ({
   get nativeApplicationVersion() {
     return mockApp.native;
@@ -12,7 +23,7 @@ jest.mock("expo-constants", () => ({
   __esModule: true,
   default: {
     get expoConfig() {
-      return mockApp.bundle ? { version: mockApp.bundle } : null;
+      return mockApp.bundle ? { version: mockApp.bundle, extra: { commit: mockApp.commit } } : null;
     },
   },
 }));
@@ -27,5 +38,28 @@ it.each([
 ])("tells the version of %s", (_name, native, bundle, running, shown) => {
   Object.assign(mockApp, { native, bundle });
   expect(runningVersion()).toBe(running);
-  expect(appVersion()).toBe(shown);
+  expect(appDetails().split("\n")[0]).toBe(shown);
+});
+
+describe("the details for a bug report", () => {
+  const commit = "da5be9ef00112233445566778899aabbccddeeff";
+  const updateId = "0F3C9A1E-1111-4222-8333-444455556666";
+  beforeEach(() => {
+    Object.assign(mockApp, { native: "0.3.7", bundle: "0.3.8", commit });
+  });
+
+  it("name the commit and the update that came over the air, as ota.yml writes its id", () => {
+    Object.assign(mockUpdates, { updateId, isEmbeddedLaunch: false });
+    expect(appDetails()).toBe("0.3.8, on 0.3.7 (1000032)\nCommit da5be9ef00\nUpdate 0f3c9a1e-1111-4222-8333-444455556666");
+  });
+  it("say that the installed build runs, although it has an id, too", () => {
+    Object.assign(mockApp, { bundle: "0.3.7" });
+    Object.assign(mockUpdates, { updateId, isEmbeddedLaunch: true });
+    expect(appDetails()).toBe("0.3.7 (1000032)\nCommit da5be9ef00\nUpdate none, as installed");
+  });
+  it("leave out a commit nobody wrote down", () => {
+    Object.assign(mockApp, { commit: undefined });
+    Object.assign(mockUpdates, { updateId: undefined, isEmbeddedLaunch: undefined });
+    expect(appDetails()).toBe("0.3.8, on 0.3.7 (1000032)\nUpdate none, as installed");
+  });
 });

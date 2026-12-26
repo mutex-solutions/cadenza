@@ -138,7 +138,7 @@ func assemble(p parts) *Server {
 	})
 	svc.Signin.OnAppSignupsAddressFull(func() { warnAppSignupsAddress(log) })
 	svc.Accounts.OnDisable(usecase.OnDisable(svc.Signin, svc.Access, svc.Sharing))
-	svc.Accounts.OnCopyRemoved(svc.Sharing.TellReadersOfCopy)
+	svc.Accounts.OnCopyRemoved(svc.Sharing.TellRemoved)
 	svc.Accounts.OnHandleImported(svc.Sharing.KeepImported)
 	svc.Signin.OnSSOJoin(svc.Sharing.KeepCompanyName)
 	svc.Accounts.OnReport(svc.Legal.AccountReported)

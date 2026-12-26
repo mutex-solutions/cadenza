@@ -32,6 +32,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -45,6 +46,7 @@ var ctx = context.Background()
 // stores is what both engines' stores provide that the drill uses.
 type stores interface {
 	Access() access.Store
+	Account() account.Store
 	Library() library.Store
 	Permission() permission.Store
 	Files() files.Repo
@@ -258,8 +260,12 @@ func seedAccess(t *testing.T, st stores, acc *access.Service, m *accessdomain.Pr
 		t.Fatal(err)
 	}
 	v := permissiondomain.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: other.SessionID}
-	canvas := permissiondomain.Artifact{ID: thread + "-canvas", Owner: a.Owner, Author: permissiondomain.AuthorOwner}
-	out, err := perms.Request(ctx, v, canvas, "to check", false)
+	// This machine can read the seeded thread already, but not edit it.
+	target, err := st.Library().GetThread(ctx, a.Owner, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := perms.Request(ctx, v, target.Artifact(), "to check", true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -89,6 +89,16 @@ describe("app.config version", () => {
   });
 });
 
+describe("app.config commit", () => {
+  it("names the commit without losing what extra has, and says nothing when there is none", () => {
+    expect(appConfig.withCommit({ extra: { a: 1 } }, "abc").extra).toEqual({ a: 1, commit: "abc" });
+    expect(appConfig.withCommit({ version: "0.1.0" }, undefined)).toEqual({ version: "0.1.0" });
+  });
+  it("is in every config made in a checkout, also the one an update carries", () => {
+    expect(appConfig({ config: { version: "0.1.0" } }).extra?.commit).toMatch(/^[0-9a-f]{40}$/);
+  });
+});
+
 describe("app.config links", () => {
   it("opens cadenza.mutex.solutions links in the app by default (verified App Links, Universal Links, passkeys)", () => {
     const c = appConfig.withLinks({ android: { package: "solutions.mutex.cadenza" } }, {});

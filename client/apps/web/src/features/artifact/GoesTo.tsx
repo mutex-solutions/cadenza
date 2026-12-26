@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { agentLabel, correctionRecipient, editWords, recipient, type AgentRef, type Recipient } from "@cadenza/app-state";
+import {
+  agentLabel,
+  attachArtifactWords,
+  correctionRecipient,
+  editWords,
+  recipient,
+  type AgentRef,
+  type Recipient,
+} from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { AccessData } from "./useArtifactAccess.ts";
 
@@ -58,6 +66,12 @@ export async function orAskAgain<T>(send: () => Promise<T>, reload: () => void):
 /** Who it went to, for the message after sending. */
 export function sentTo({ to, session }: Goes, agent: string): string {
   return to?.choices.find((c) => c.session_id === session)?.label ?? agent;
+}
+
+/** The warning follows the chosen recipient, not the agent that could no longer take the answer. */
+export function computerOf({ to, session }: Goes, agent: string): string {
+  if (to?.blocked) return to.choices.find((c) => c.session_id === session)?.machine || attachArtifactWords.computer();
+  return to?.machine || attachArtifactWords.computer(agent);
 }
 
 /** "Goes to Codex on vm-03", or that it is gone and who gets it instead. */

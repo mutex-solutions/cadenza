@@ -1,6 +1,7 @@
 import { SettingsSyncSection } from "./SettingsSyncSection";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { TEXT_SIZES, type TextSize } from "@cadenza/tokens";
 import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
@@ -8,10 +9,11 @@ import { useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import type { Screen } from "../../lib/nav";
 import { openPrivacyPolicy } from "../../lib/privacy";
-import { appVersion } from "../../native/appVersion";
+import { appDetails } from "../../native/appVersion";
 import { APPEARANCES, MONO, useTheme, type Appearance } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
+import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
@@ -143,7 +145,14 @@ export function SettingsScreen({ at = 0 }: { at?: number }) {
         <SectionLabel>About</SectionLabel>
         <CellGroup>
           <Cell title="Cadenza" sub="A place to read what your agents make, and answer when they ask." />
-          <Cell title="Version" sub={appVersion()} testID="app-version" />
+          <Cell
+            title="Version"
+            sub={appDetails()}
+            testID="app-version"
+            accessibilityLabel={`Copy version: ${appDetails()}`}
+            right={<Icon name="copy" size={18} color={colors.muted} />}
+            onPress={() => void Clipboard.setStringAsync(`Cadenza ${appDetails()}`).then(() => toast(S.toast.copied))}
+          />
           <Cell title="Made by" sub="Mutex Solutions" />
           <Cell title="Licence" sub="Open source, Apache 2.0" />
           <Cell

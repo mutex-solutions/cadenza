@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { S } from "@cadenza/strings";
 import { shortAgo, type DraftText } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -18,7 +19,7 @@ const words = {
   versions: "Earlier texts",
   versionsHint: "Kept on this phone when you leave the canvas or stop for five minutes. The newest 20 stay.",
   putBack: "Put this text back",
-  access: "Who can read this",
+  access: S.menu.whoCanRead,
   find: "Find",
   vim: "Vim keys",
   open: "Versions and sharing",
@@ -31,6 +32,7 @@ export function NoteMenuSheet(props: {
   onFind: () => void;
   onMove?: () => void;
   onVersions?: () => void;
+  agentAccess?: string;
   onAccess?: () => void;
   onOpen?: () => void;
   onDelete?: () => void;
@@ -42,12 +44,14 @@ export function NoteMenuSheet(props: {
     f();
   };
   return (
-    <Sheet visible={props.visible} title="Canvas" onClose={props.onClose} testID="note-menu">
+    <Sheet visible={props.visible} title="Note" onClose={props.onClose} testID="note-menu">
       <CellGroup>
         <SheetItem icon="search" label={words.find} onPress={run(props.onFind)} testID="note-find" />
         {props.onMove ? <SheetItem icon="upload" label={words.move} onPress={run(props.onMove)} testID="note-move" /> : null}
         {props.onVersions ? <SheetItem icon="clock" label={words.versions} onPress={run(props.onVersions)} testID="note-versions" /> : null}
-        {props.onAccess ? <SheetItem icon="lock" label={words.access} onPress={run(props.onAccess)} testID="note-access" /> : null}
+        {props.onAccess ? (
+          <SheetItem icon="lock" label={words.access} hint={props.agentAccess} onPress={run(props.onAccess)} testID="note-access" />
+        ) : null}
         {props.onOpen ? <SheetItem icon="share" label={words.open} onPress={run(props.onOpen)} testID="note-open" /> : null}
         {props.onDelete ? <SheetItem icon="close" label="Delete" onPress={run(props.onDelete)} testID="note-delete" /> : null}
         {props.vim ? (

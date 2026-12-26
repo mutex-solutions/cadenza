@@ -121,6 +121,26 @@ func (l listening) TellPage(ctx context.Context, c Conn, id string, in PageTellI
 	return out, err
 }
 
+func (l listening) Readers(ctx context.Context, c Conn, id, after string) (CopyReaders, error) {
+	r, ok := l.Remote.(LinkRemote)
+	if !ok {
+		return CopyReaders{}, kernel.Unavailable("the source can't say who accepted a copy")
+	}
+	out, err := r.Readers(ctx, c, id, after)
+	l.heard.hear(c.Key, err)
+	return out, err
+}
+
+func (l listening) TakeOut(ctx context.Context, c Conn, id, person string) error {
+	r, ok := l.Remote.(LinkRemote)
+	if !ok {
+		return kernel.Unavailable("the source can't take a copy from one person")
+	}
+	err := r.TakeOut(ctx, c, id, person)
+	l.heard.hear(c.Key, err)
+	return err
+}
+
 func (l listening) Remove(ctx context.Context, c Conn, id string) error {
 	err := l.Remote.Remove(ctx, c, id)
 	l.heard.hear(c.Key, err)

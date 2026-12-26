@@ -10,6 +10,7 @@ async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   const id = await makeCanvas(owner.client, title, `# ${title}`);
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
+  await app.share.getByRole("radio", { name: "Send a copy" }).click();
   const dialog = app.share;
   const to = dialog.getByRole("combobox", { name: "Email or @name" });
   await expect(to).toBeVisible();

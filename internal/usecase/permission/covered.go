@@ -24,13 +24,6 @@ func (s *Service) answerCovered(ctx context.Context, owner kernel.OwnerID, artif
 		if artifactID != "" && req.ArtifactID != artifactID {
 			continue
 		}
-		ok, err := s.covered(ctx, req)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
 		if err := s.close(ctx, req); err != nil && !kernel.Is(err, kernel.KindConflict) {
 			return err
 		}
@@ -38,16 +31,19 @@ func (s *Service) answerCovered(ctx context.Context, owner kernel.OwnerID, artif
 	return nil
 }
 
-// covered reports whether the session that made req may do what it asks for.
-func (s *Service) covered(ctx context.Context, req *Request) (bool, error) {
-	a, err := s.artifacts.Artifact(ctx, req.Owner, req.ArtifactID)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return false, nil
+// A member's read request is the only way another person's artifact can
+// be the target. Owner settings and direct grants use the owner lookup.
+func (req *Request) lockTarget(ctx context.Context, r Repo) (permissiondomain.Artifact, error) {
+	a, err := r.LockRequestArtifact(ctx, req.Owner, req.ArtifactID)
+	if kernel.Is(err, kernel.KindNotFound) || a.Shared && req.WantsEdit {
+		return permissiondomain.Artifact{}, NotFound(req.ArtifactID)
 	}
-	if err != nil {
-		return false, err
-	}
-	p, err := s.Policy(ctx, permissiondomain.Viewer{Owner: req.Owner, MachineID: req.MachineID, SessionID: req.SessionID}, a.ID)
+	return a, err
+}
+
+func (req *Request) covered(ctx context.Context, r Repo, a permissiondomain.Artifact) (bool, error) {
+	v := permissiondomain.Viewer{Owner: req.Owner, MachineID: req.MachineID, SessionID: req.SessionID}
+	p, err := policyFrom(ctx, r, v, a.ID)
 	if err != nil {
 		return false, err
 	}
@@ -57,14 +53,26 @@ func (s *Service) covered(ctx context.Context, req *Request) (bool, error) {
 	return p.Decide(a) == permissiondomain.Read, nil
 }
 
-// close stores that req was allowed, which wakes the agent that waits on it.
+// Check coverage while holding the same locks as a new request. A concurrent
+// departure either expires the request first or follows this decision.
 func (s *Service) close(ctx context.Context, req *Request) error {
-	now := s.clock.Now()
-	req.Status, req.DecidedAt = permissiondomain.RequestAllowed, &now
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.LockRequests(ctx, req.Owner, req.MachineID); err != nil {
 			return err
 		}
+		a, err := req.lockTarget(ctx, r)
+		if kernel.Is(err, kernel.KindNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		covered, err := req.covered(ctx, r, a)
+		if err != nil || !covered {
+			return err
+		}
+		now := s.clock.Now()
+		req.Status, req.DecidedAt = permissiondomain.RequestAllowed, &now
 		if err := r.UpdateRequest(ctx, req); err != nil {
 			return err
 		}

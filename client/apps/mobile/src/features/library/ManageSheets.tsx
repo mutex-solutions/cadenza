@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DELETE_TEXT, deleteArtifact, showDeleted, whenServerSays } from "@cadenza/app-state";
+import { DELETE_TEXT, deleteArtifact, deleteMessage, isOriginal, sharedOut, showDeleted, whenServerSays } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -9,14 +9,15 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { LeaveSheet } from "../shared/LeaveSheet";
 import { ReportSheet } from "../shared/ReportSheet";
 import { SheetItem } from "../../ui/SheetItem";
 
-/** What a row's Rename, Delete or Report is about: the item and its source. */
+/** What a row's Rename, Delete, Report or Leave is about: the item and its source. */
 export interface Managed {
   source: string;
   item: LibraryItem;
-  action: "rename" | "delete" | "report";
+  action: "rename" | "delete" | "report" | "leave";
 }
 
 /** The Rename and Report sheets and the Delete prompt from a row's menu; the library reloads after each. */
@@ -27,6 +28,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
   const [title, setTitle] = useState("");
   const [withCopies, setWithCopies] = useState(false);
   const [canCopies, setCanCopies] = useState<boolean>();
+  const [shares, setShares] = useState<{ people: number; links: number }>({ people: 0, links: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -39,6 +41,15 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
     setCanCopies(undefined);
     return deleting && client ? whenServerSays(client, "delete-with-copies", setCanCopies) : undefined;
   }, [deleting, client]);
+  // What Delete warns about beyond copies: people and share links, where the server can share the artifact itself.
+  useEffect(() => {
+    setShares({ people: 0, links: 0 });
+    let live = true;
+    if (deleting && client && t) void sharedOut(client, t.item.id).then((out) => live && setShares(out));
+    return () => {
+      live = false;
+    };
+  }, [deleting, client, t]);
 
   /** Runs what a sheet does, then says so and closes; `done` brings the library up to date. */
   async function run<T>(f: () => Promise<T>, done: (out: T) => void) {
@@ -102,10 +113,17 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
         />
       </Sheet>
       <ReportSheet client={client} copy={t?.action === "report" ? { id: t.item.id, title: t.item.title } : null} onClose={props.onClose} />
+      <LeaveSheet
+        source={t?.source ?? ""}
+        artifact={
+          t?.action === "leave" && isOriginal(t.item) ? { id: t.item.id, title: t.item.title, role: t.item.role, owner: t.item.from } : null
+        }
+        onClose={props.onClose}
+      />
       <ConfirmSheet
         visible={deleting}
         title={`Delete “${t?.item.title || "Untitled"}”?`}
-        message={canCopies === false ? DELETE_TEXT.messageOnly : DELETE_TEXT.message}
+        message={deleteMessage(canCopies, shares.people, shares.links)}
         confirmLabel="Delete"
         cancelLabel="Keep it"
         danger

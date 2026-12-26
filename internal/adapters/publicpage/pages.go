@@ -23,14 +23,17 @@ import (
 // variables the viewer reads, so a copy reads as it does in the app; the
 // rest styles the script-free drawing the viewer replaces.
 const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c0c0e;--text2:#45454b;--muted:#6a6a72;` +
-	`--line:#dcdcdf;--surface:#f2f2f3;--link:#4c30db;--good:#1b6e3f;--bad:#b3261e;--warn:#8a5700;--a1:#b4530b;--a3:#2563eb;` +
+	`--line:#dcdcdf;--surface:#f2f2f3;--link:#4c30db;--pencil:#5b3df5;--good:#1b6e3f;--bad:#b3261e;--warn:#8a5700;--a1:#b4530b;--a3:#2563eb;` +
 	`--mono:ui-monospace,SFMono-Regular,Consolas,monospace}` +
 	`@media (prefers-color-scheme:dark){:root{--bg:#09090b;--sheet:#111114;--ink:#e9e9ee;--text2:#a6a6b0;--muted:#8a8a95;` +
-	`--line:#2e2e33;--surface:#1a1a1e;--link:#b6a8ff;--good:#59c48b;--bad:#f2766e;--warn:#e3a84e;--a1:#f0a35e;--a3:#7da7ff}}` +
+	`--line:#2e2e33;--surface:#1a1a1e;--link:#b6a8ff;--pencil:#a594ff;--good:#59c48b;--bad:#f2766e;--warn:#e3a84e;--a1:#f0a35e;--a3:#7da7ff}}` +
 	`body{margin:0;overflow-wrap:break-word;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);` +
 	`--cz-bg:var(--sheet);--cz-page:var(--bg);--cz-surface:var(--surface);--cz-line:var(--line);--cz-text:var(--ink);--cz-muted:var(--muted);` +
 	`--cz-accent:var(--link);--cz-good:var(--good);--cz-bad:var(--bad);--cz-warn:var(--warn);--cz-a1:var(--a1);--cz-a2:var(--good);--cz-a3:var(--a3);--cz-mono:var(--mono)}` +
 	`main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}h1{font-size:1.6rem;line-height:1.25;margin:.25rem 0}` +
+	`.door{max-width:23.75rem}.mark{display:flex;align-items:center;gap:.5rem;margin:0 0 1.25rem;font-weight:600}` +
+	`.mark::before{content:"";width:.75rem;height:.75rem;border-radius:.1875rem;background:var(--pencil)}` +
+	`a:focus-visible,button:focus-visible{outline:2px solid var(--pencil);outline-offset:2px}` +
 	`h2{font-size:1rem;margin:1.5rem 0 .25rem}h3{font-size:.95rem;margin:0 0 .6rem}h4{margin:.5rem 0 .25rem}.slot>h2{font-size:.95rem;margin:0 0 .6rem}.choice>h3{font-size:1rem;margin:.5rem 0 .25rem}` +
 	`.by,.meta{color:var(--muted);font-size:.875rem;margin:0}header{margin-bottom:1.25rem}` +
 	`.summary{color:var(--text2);margin:0 0 1.5rem}` +
@@ -52,6 +55,9 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`form{display:grid;gap:.625rem;max-width:23.75rem;margin-top:1.25rem}` +
 	`form>div{width:100%}button{min-height:2.875rem;border:0;border-radius:.625rem;padding:0 1.125rem;` +
 	`font:600 .9375rem system-ui,sans-serif;background:var(--ink);color:var(--bg);cursor:pointer}` +
+	`.go{box-sizing:border-box;display:grid;place-items:center;min-height:2.875rem;max-width:23.75rem;border:1px solid var(--ink);border-radius:.625rem;` +
+	`padding:.5rem 1.125rem;font:600 .9375rem system-ui,sans-serif;text-align:center;text-decoration:none;background:var(--ink);color:var(--bg)}` +
+	`.go.no{border-color:var(--line);background:var(--sheet);color:var(--ink)}` +
 	`.stop{margin:1.25rem 0 0;font-size:.875rem}.stop a{display:inline-block;color:var(--muted);padding:.75rem 0}` +
 	`footer{display:flex;flex-wrap:wrap;gap:0 1.5rem;margin-top:3rem;font-size:.875rem}footer a{color:var(--muted);padding:.75rem 0}` +
 	`.app{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .875rem;margin:0 0 1.5rem;padding:.625rem .875rem;` +
@@ -119,11 +125,11 @@ type Pages struct {
 	views   *rateLimit
 }
 
-// viewsPerMinute is how many /p/ and /s/ pages and files one address may
+// viewsPerMinute is how many /p/, /s/ and /l/ pages and files one address may
 // open a minute: a page with a full gallery is about 30, a scraper far more.
 const viewsPerMinute = 300
 
-// New returns the pages' handler. Mount it at /p/, /s/, /invites/ and /invite/.
+// New returns the pages' handler. Mount it at /p/, /s/, /l/, /invites/ and /invite/.
 func New(d Deps) *Pages {
 	sum := sha256.Sum256([]byte(style))
 	base := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src 'self' " +
@@ -140,6 +146,9 @@ func New(d Deps) *Pages {
 	p.mux.HandleFunc("POST /p/{slug}/remove", p.remove)
 	p.mux.HandleFunc("GET /s/{slug}", p.person)
 	p.mux.HandleFunc("GET /s/{slug}/files/{sha}", p.personFile)
+	p.mux.HandleFunc("POST /s/{slug}/accept", p.accept)
+	p.mux.HandleFunc("GET /l/{token}", p.shareLink)
+	p.mux.HandleFunc("POST /l/accept", p.acceptShareLink)
 	p.mux.HandleFunc("GET /invites/stop", p.stopForm)
 	p.mux.HandleFunc("POST /invites/stop", p.stop)
 	p.mux.HandleFunc("POST /invites/claim", p.claim)
@@ -157,7 +166,7 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The forms here must post with their Origin: no-referrer makes browsers
 	// send "Origin: null". same-origin still sends nothing to other sites.
 	h.Set("Referrer-Policy", referrerPolicy)
-	if strings.HasPrefix(r.URL.Path, "/p/") || strings.HasPrefix(r.URL.Path, "/s/") {
+	if strings.HasPrefix(r.URL.Path, "/p/") || strings.HasPrefix(r.URL.Path, "/s/") || strings.HasPrefix(r.URL.Path, "/l/") {
 		h.Set("Vary", "User-Agent") // phones get Open in Cadenza
 		if wait := p.views.wait(p.clientIP(r), p.now()); wait > 0 {
 			p.tooMany(w, wait, "Try again in %d s.")

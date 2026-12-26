@@ -118,7 +118,7 @@ export const WORDS = {
   share: { help: art("Share"), command: "Share" },
   "copy-link": { help: art("Copy link"), command: "Copy link" },
   "copy-id": { help: art("Copy id for agents"), command: "Copy id for agents" },
-  "who-can-read": { help: art("Who can read this"), command: "Who can read this" },
+  "who-can-read": { help: art("Agent access"), command: "Agent access" },
   width: { help: art("Width: normal, medium or full"), command: "Change the width" },
   edit: { help: art("Edit your canvas"), command: "Edit" },
   export: { help: art("Export"), command: "Export" },

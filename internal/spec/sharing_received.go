@@ -6,6 +6,10 @@ package spec
 const (
 	SharedCopyItem = "copy" // a copy sent to you
 	SharedPageItem = "page" // a public page somebody told you about
+	// SharedOriginalItem is somebody else's artifact itself, by its own id:
+	// shared-decide and shared-undo answer the invitation, thread-view opens it
+	// once you are in, and shared-leave ends that. No other shared-* call takes it.
+	SharedOriginalItem = "original"
 )
 
 // SharedItem is a copy sent to you. A request shows only who sent it and
@@ -13,11 +17,14 @@ const (
 type SharedItem struct {
 	ID string `json:"id"`
 	// What is SharedCopyItem or SharedPageItem; a server before v0.3.9 leaves
-	// it out and has only copies. Every shared-* call takes either's id.
+	// it out and has only copies. Every shared-* call takes either's id. With
+	// SharedQuery.What it can be SharedOriginalItem too.
 	What  string `json:"what,omitempty"`
 	From  Person `json:"from"`
 	State string `json:"state"`
 	Kind  string `json:"kind"`
+	// Role is edit or view, for SharedOriginalItem only.
+	Role string `json:"role,omitempty"`
 	// Title is empty on a request until you ask for it (Show title). A page
 	// that is off or has ended has no title, version or link.
 	Title     string `json:"title,omitempty"`
@@ -33,6 +40,10 @@ type SharedQuery struct {
 	// Pages also asks for public pages you were told about; without it only
 	// copies are listed, as before v0.3.9.
 	Pages bool `json:"pages,omitempty"`
+	// What is a comma-separated list of the rows you want: copy, page and
+	// original. Words a server doesn't know are passed over. It goes before
+	// Pages; a server before v0.3.10 reads only Pages.
+	What string `json:"what,omitempty"`
 }
 
 // SharedList is Shared with you and the share requests.

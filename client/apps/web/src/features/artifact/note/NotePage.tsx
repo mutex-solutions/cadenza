@@ -1,20 +1,26 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { noteStatusWords, noteWords, oldDraftLine } from "@cadenza/app-state";
+import { NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
-import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
+import { ErrorText, Icon, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { navigate, PathBase, renameHere } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
 import { artifactPath, editPath, NEW_CANVAS_PATH } from "../paths.ts";
 import "../artifact.css";
 import "./note.css";
+import { RefusedActions } from "./RefusedActions.tsx";
 import { NoteAccess } from "./NoteAccess.tsx";
 import { notesVimPref } from "../../../app/notePrefs.ts";
 import { NoteVersions } from "./NoteVersions.tsx";
 import { useNote } from "./useNote.ts";
 
-const STATUS = { saved: noteStatusWords.saved, saving: noteStatusWords.saving, failed: noteStatusWords.failed } as const;
+const STATUS = {
+  saved: noteStatusWords.saved,
+  saving: noteStatusWords.saving,
+  kept: noteStatusWords.inBrowser,
+  failed: noteStatusWords.failed,
+} as const;
 
 /**
  * A note: one page to write on. It saves itself and the server keeps its versions, so there is nothing to publish;
@@ -32,9 +38,20 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   };
   const note = useNote(id, draftId, leave);
   saving.current = note.session;
-  const { view, session, editor } = note;
+  // A writing link still opens the artifact for a viewer. A draft that lost access stays here to copy.
+  useEffect(() => {
+    if (id && note.phase === "load-error" && note.error instanceof NoteClosed && note.error.viewOnly) {
+      toaster.show(note.error.message);
+      navigate(base + artifactPath(id), { replace: true });
+    }
+  }, [base, id, note.error, note.phase, toaster]);
+  const { view, session, editor, owner } = note;
+  const closed = view?.error instanceof NoteClosed ? view.error : undefined;
+  // Closed to you altogether, the reason below says all there is.
+  const whose = owner && ((!closed && !view?.needsSave) || closed?.viewOnly) && topLine({ owner, role: closed ? "view" : "edit" });
   const artifactId = view ? view.artifactId : id;
-  leaveTo.current = artifactId ? base + artifactPath(artifactId) : "/";
+  const back = artifactId && (!closed || closed.viewOnly);
+  leaveTo.current = back ? base + artifactPath(artifactId) : "/";
   // The address follows a new note, so a reload opens it and not an empty page. So does the text of a note that was
   // deleted elsewhere: it goes on as a new one.
   const address = artifactId
@@ -43,7 +60,9 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   useEffect(() => {
     if (address && address !== location.pathname) renameHere(address);
   }, [address]);
-  const [versions, setVersions] = useState<number | "list">();
+  const [opened, setVersions] = useState<number | "list">();
+  const blocked = closed || view?.needsSave;
+  const versions = blocked ? undefined : opened;
   const [oldShown, setOldShown] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const vim = notesVimPref.use();
@@ -59,6 +78,11 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
     toaster.show("Deleted");
     navigate("/");
   });
+  const throwAway = () => {
+    const undo = session?.throwAway();
+    toaster.show(S.member.wordsDeleted, undo);
+    navigate(closed?.viewOnly ? leaveTo.current : "/");
+  };
   // Checklist becomes Tick, and Tick Untick, under the pointer: the second click of a double click presses neither.
   useOpeningClick(note.task === "open");
   useOpeningClick(note.task === "done");
@@ -67,8 +91,9 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   // Nothing was written yet, so nothing is saved.
   const blank = view?.status === "saved" && !artifactId && !view.draftId;
   // A server that is away is tried again by itself. What it refused, say a title that is too long, needs the person.
-  const refused = !!view?.error && !(view.error instanceof ApiError && view.error.offline);
-  const tools = ready && !waits && !versions;
+  const waiting = owner && view?.error instanceof ApiError && view.error.reason === "writing";
+  const refused = !waiting && !!view?.error && !(view.error instanceof ApiError && view.error.offline);
+  const tools = ready && !waits && !versions && !blocked;
 
   // Pictures pasted or dropped onto the page go in at the caret.
   const dropped = (list: FileList | undefined, stop: () => void) => {
@@ -82,28 +107,28 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
     <div className="cz-editor">
       <header className="cz-art-nav">
         <button type="button" className="cz-link" onClick={leave}>
-          ‹ {artifactId ? "Back" : "Library"}
+          ‹ {back ? "Back" : "Library"}
         </button>
         <span className="cz-mid" />
-        {ready && view && artifactId && view.version > 0 && (
-          <NoteVersions.Line artifactId={artifactId} version={view.version} onOpen={() => setVersions("list")} />
+        {ready && !blocked && view && artifactId && view.version > 0 && (
+          <NoteVersions.Line artifactId={artifactId} owner={owner} version={view.version} onOpen={() => setVersions("list")} />
         )}
         {ready &&
           view &&
           !blank &&
-          (view.status === "failed" ? (
+          (view.status === "failed" && !blocked && !waiting ? (
             <button type="button" className="cz-link cz-note-status" onClick={() => void session?.flush().catch(() => undefined)}>
               {STATUS.failed}
             </button>
           ) : (
-            <span className="cz-note-status" role="status">
-              {STATUS[view.status]}
+            <span className="cz-note-status" role="status" data-space={owner && !blocked ? STATUS.kept : undefined}>
+              <span>{blocked ? S.member.notSaved : waiting ? STATUS.kept : STATUS[view.status]}</span>
             </span>
           ))}
       </header>
       <div className="cz-col">
-        {/* The title is the text's first line, which the editor doesn't make a heading. */}
-        {ready && <h1 className="sr-only">{note.title.trim() || S.library.untitledCanvas}</h1>}
+        {/* The title is the text's first line, which the editor doesn't make a heading. Somebody else's isn't yours to change. */}
+        {ready && <h1 className={owner ? undefined : "sr-only"}>{note.title.trim() || S.library.untitledCanvas}</h1>}
         {note.phase === "loading" && <p className="cz-hint">Loading…</p>}
         {note.phase === "load-error" && (
           <p className="cz-hint" role="alert">
@@ -114,15 +139,26 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           </p>
         )}
         <ErrorText error={note.phase === "load-error" ? note.error : null} />
-        {ready && view && !view.deleted && (
+        {ready && whose && (
+          <p className="cz-note-access">
+            <Icon name="people" size={16} />
+            <span>
+              <b>{whose.whose}</b>
+              {"\u00a0· "}
+              {whose.may}
+            </span>
+          </p>
+        )}
+        {ready && view && !owner && !view.deleted && (
           <NoteAccess
+            title={note.title.trim() || S.library.untitledCanvas}
             artifactId={artifactId}
             version={view.version}
             session={session}
             onDelete={!artifactId ? () => void remove.run() : undefined}
           />
         )}
-        {ready && !versions && view?.strip && (
+        {ready && !blocked && !versions && view?.strip && (
           <p className="cz-note-strip" role="status">
             {view.strip.text}{" "}
             {view.strip.action && (
@@ -166,6 +202,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
         {versions && artifactId && (
           <NoteVersions
             artifactId={artifactId}
+            owner={owner}
             show={versions}
             onClose={() => setVersions(undefined)}
             before={async () => session?.saved()}
@@ -204,7 +241,20 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             />
           </div>
         )}
+        {waiting && (
+          <p className="cz-hint" role="status">
+            {noteWaiting(owner)}
+          </p>
+        )}
         <ErrorText error={refused ? view.error : null} />
+        {closed?.viewOnly && <p className="cz-hint">{S.member.wordsToCopy}</p>}
+        {view?.needsSave && (
+          <RefusedActions
+            text={() => editor?.text() ?? ""}
+            discard={throwAway}
+            save={() => void session?.saveRefused().catch(() => undefined)}
+          />
+        )}
         <ErrorText error={pictures.error ?? remove.error} />
         <div
           ref={note.host}

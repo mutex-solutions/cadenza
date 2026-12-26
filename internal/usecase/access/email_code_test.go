@@ -50,7 +50,9 @@ func TestEmailCodeSignsIn(t *testing.T) {
 		t.Fatalf("email = %q", mail.Text)
 	}
 	link := linkToken(t, e.SigninMail)
+	beforeMail := len(e.SigninMail.Sent())
 	g, err := e.sg.EmailCodeSignin(ctx, browser(), attempt, code[:3]+" "+code[3:])
+	wantNoDeviceNotice(t, e.SigninMail, beforeMail)
 	if err != nil || g.Device.Method != access.MethodEmail || g.Device.Account != e.owner.Owner {
 		t.Fatalf("code sign-in: %+v %v", g, err)
 	}
@@ -191,8 +193,10 @@ func TestEmailCodeSignsInAnApp(t *testing.T) {
 	wantKind(t, err, kernel.KindUnauthorized)
 	s, err = e.sg.EmailLink(ctx, app, codeAddr, appKey)
 	must(t, err)
+	beforeMail := len(e.SigninMail.Sent())
 	out, err := e.sg.AppToken(ctx, app, access.AppTokenInput{Grant: access.GrantEmailCode, Attempt: s.Attempt,
 		Code: mailCode(t, e.SigninMail), DeviceName: "Pixel", AppKey: appKey})
+	wantNoDeviceNotice(t, e.SigninMail, beforeMail)
 	if err != nil || out.AccessToken == "" || out.RefreshToken == "" {
 		t.Fatalf("app token: %+v %v", out, err)
 	}

@@ -20,6 +20,11 @@ func (r *numberingRepo) AppendEvent(_ context.Context, e *eventlogdomain.Event) 
 	return nil
 }
 
+func (r *numberingRepo) AppendEventForAll(ctx context.Context, e, _ eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	err := r.AppendEvent(ctx, &e)
+	return []eventlogdomain.Event{e}, err
+}
+
 // passStore runs fn directly, as a transaction that always commits.
 type passStore struct {
 	Repo

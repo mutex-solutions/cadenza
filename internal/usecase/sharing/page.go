@@ -9,6 +9,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // A public page has a name, an end and a switch, and can get a new address.
@@ -68,6 +69,7 @@ func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SentCopy{}, err
 	}
+	name := sent.Name
 	set, err := change(sent)
 	if err != nil {
 		return SentCopy{}, err
@@ -85,6 +87,11 @@ func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id strin
 		if err := r.SetSentPage(ctx, sent); err != nil {
 			return err
 		}
+		if set != nil || sent.Name != name {
+			if err := traceSent(ctx, r, sent, sentAct{changedOf(sent), library.ByPerson(owner)}, sent.UpdatedAt); err != nil {
+				return err
+			}
+		}
 		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.UpdatedAt)
 	})
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -96,14 +103,14 @@ func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id strin
 	return s.sentWire(ctx, sent, "")
 }
 
-// page is a public page of the owner's that its host confirmed.
+// page is a public page or a copy by link of the owner's that its host confirmed.
 func (s *Service) page(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error) {
 	sent, err := s.sent(ctx, owner, id)
 	switch {
 	case err != nil:
 		return nil, err
-	case sent.Audience != sharingdomain.AudiencePublic:
-		return nil, kernel.Invalid("this copy was sent to a person: only a public page can be set").WithFix("take the copy back instead")
+	case sent.Audience == sharingdomain.AudiencePerson:
+		return nil, kernel.Invalid("this copy was sent to a person: only a public page or a copy by link can be set").WithFix("take the copy back instead")
 	case sent.Removed():
 		return nil, errCopyRemoved()
 	case sent.Unfinished():
@@ -159,7 +166,8 @@ func (s *Service) hostCan(ctx context.Context, h *sharingdomain.Host) (ShareHost
 	return r.Can(ctx, conn)
 }
 
-// ReceiveSet sets a public copy k made: its end, its switch or its address.
+// ReceiveSet sets a public copy or a copy by link that k made: its end, its
+// switch or its address.
 func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id string, in IncomingCopySet) (IncomingCopyOutput, error) {
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingCopyOutput{}, err
@@ -174,20 +182,18 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 		if c, err = s.keyCopy(ctx, r, k, id); err != nil {
 			return err
 		}
-		if c.Audience != sharingdomain.AudiencePublic {
-			return kernel.Invalid("only a public copy can be set")
+		if c.Audience == sharingdomain.AudiencePerson {
+			return kernel.Invalid("only a public copy or a copy by link can be set")
 		}
 		slug, page := c.Slug, c.Page
 		if err := c.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now()); err != nil {
 			return err
 		}
-		if in.Renew != "" && slugIn(in.Renew) == c.Slug {
-			if err := s.checkMoves(c); err != nil {
-				return err
-			}
-			c.Slug = newSlug()
+		if err := s.renewAddress(ctx, r, c, in.Renew); err != nil {
+			return err
 		}
-		changed = c.Slug != slug || c.Page != page
+		// Who accepted a copy by link keeps it whatever becomes of the link.
+		changed = c.Audience == sharingdomain.AudiencePublic && (c.Slug != slug || c.Page != page)
 		return r.SetCopyPage(ctx, c)
 	})
 	if err != nil {
@@ -199,11 +205,23 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 			s.log.Warn("telling the readers of a page that it changed", "copy", c.ID, "error", err)
 		}
 	}
+	return s.setTo(ctx, c)
+}
+
+// setTo is what c is set to now, for the server that made it.
+func (s *Service) setTo(ctx context.Context, c *Copy) (IncomingCopyOutput, error) {
 	state := sharingdomain.CopyPublic
+	if c.Audience == sharingdomain.AudienceLink {
+		state = sharingdomain.CopySent
+	}
 	if s.TakenDown(c) {
 		state = sharingdomain.CopyTakenDown
 	}
-	out := IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state, EndsAt: endMillis(c.Page)}
+	link, err := s.address(ctx, c)
+	if err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	out := IncomingCopyOutput{ID: c.ID, Link: link, State: state, EndsAt: endMillis(c.Page)}
 	if !c.Page.OffAt.IsZero() {
 		out.OffAt = c.Page.OffAt.UnixMilli()
 	}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   artifactCards,
   askedOn,
@@ -27,6 +27,7 @@ import { attachingOf } from "../attach/useAttached.ts";
 import { aloneInBrowser, subscribeAnswers, useAnswers } from "../cards/answers.ts";
 import { keepHere, readHere } from "../here.ts";
 import type { Notify } from "../notify.ts";
+import { WritersContext } from "../writers.ts";
 import { useCanQueue } from "./useCanQueue.ts";
 import { useInView } from "./useInView.ts";
 
@@ -151,6 +152,7 @@ export function useQuestions({
   notify: Notify;
 }): Questions {
   const answers = useAnswers();
+  const { judge } = useContext(WritersContext);
   const [picked, setPicked] = useState(() => readHere().question);
   const queue = useQueued(view, postId);
   const asked = useMemo(
@@ -192,7 +194,7 @@ export function useQuestions({
   const bar = barOf(asked, named, comments.length);
   return {
     asked,
-    answers: artifactCards(view, postId).answered,
+    answers: artifactCards(view, postId, judge).answered,
     comments,
     current,
     canQueue,

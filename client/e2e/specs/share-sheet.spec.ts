@@ -5,15 +5,6 @@ import { expect, peopleTest as test, type Cadenza } from "../src/fixtures.ts";
 import type { App } from "../src/app.ts";
 import { axeProblems } from "../src/ui/axe.ts";
 
-/** The new form, also while the server has it but does not name it yet. */
-async function named(page: Page, features = ["several-links"]) {
-  await page.route("**/api/v1/version", async (route) => {
-    const response = await route.fetch();
-    const version = (await response.json()) as { features?: string[] };
-    await route.fulfill({ response, json: { ...version, features: [...(version.features ?? []), ...features] } });
-  });
-}
-
 async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const id = await makeCanvas(owner.client, title, `# ${title}`);
@@ -28,7 +19,6 @@ const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText(
 const visit = async (page: Page, link: string) => (await page.request.get(link, { headers: { cookie: "" } })).status();
 
 test("a page is published with an end, switched off and on, moved to a new address and unpublished", async ({ app, page, cadenza }) => {
-  await named(page);
   await share(app, page, cadenza, "Offer for Lan");
   const sheet = app.dialog("Offer for Lan");
   await sheet.getByRole("radio", { name: "Publish" }).click();
@@ -75,7 +65,6 @@ for (const colorScheme of ["light", "dark"] as const)
     page,
     cadenza,
   }) => {
-    await named(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     const title = `Fits ${colorScheme}`;
@@ -116,7 +105,7 @@ for (const features of [["several-links"], ["several-links", "give"]])
     page,
     cadenza,
   }) => {
-    await named(page, features);
+    await app.serverWithout("share", ...(features.includes("give") ? [] : ["give"]));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await share(
@@ -159,7 +148,6 @@ test("at phone width the two buttons of Publish keep their place after the first
   page,
   cadenza,
 }) => {
-  await named(page, ["several-links", "give"]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await share(app, page, cadenza, "Offer for Mai");
@@ -216,7 +204,6 @@ test("each page in the list takes one line for its name, and with large text the
   page,
   cadenza,
 }) => {
-  await named(page, ["several-links", "give"]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { client } = cadenza.owner;
@@ -227,6 +214,7 @@ test("each page in the list takes one line for its name, and with large text the
   await client.call("copy-send", { params: { id }, body: { to: "late@else.example" } });
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
+  await app.share.getByRole("radio", { name: "Send a copy" }).click();
   await app
     .dialog("Prices")
     .getByRole("button", { name: /^Copies sent/ })

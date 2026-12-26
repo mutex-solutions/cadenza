@@ -21,7 +21,7 @@ guideCase(
     await app.moreMenu("Shared with you");
     await expect(page.getByRole("heading", { level: 1, name: "Shared with you" })).toBeVisible();
     const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
-    await expect(row).toContainText("From Mai Tran");
+    await expect(row).toContainText("Copy from Mai Tran");
     await row.getByRole("link").click();
     await expect(page.locator("header").getByRole("heading", { name: "Onboarding flow v2" })).toBeVisible();
     await expect(page.getByText(/Shared with you · read-only/).first()).toBeVisible();
@@ -192,6 +192,7 @@ guideCase(
   async ({ app }) => {
     await app.open("u1");
     await app.moreMenu("Share");
+    await app.share.getByRole("radio", { name: "Send a copy" }).click();
     const dialog = app.share;
     const to = dialog.getByRole("combobox", { name: "Email or @name" });
     const copies = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem");

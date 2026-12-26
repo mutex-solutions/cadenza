@@ -101,14 +101,14 @@ func CopyContentFromSpec(v spec.CopyContent) sharing.CopyContent {
 // IncomingCopyFromSpec converts the contract's IncomingCopy to the use case's.
 func IncomingCopyFromSpec(v spec.IncomingCopy) sharing.IncomingCopy {
 	return sharing.IncomingCopy{ID: v.ID, Audience: v.Audience, To: v.To, Content: CopyContentFromSpec(v.Content),
-		Origin: sharing.CopyOrigin{Source: v.Origin.Source, ArtifactID: v.Origin.ArtifactID, Version: v.Origin.Version, At: v.Origin.At}, EndsAt: v.EndsAt, As: v.As}
+		Origin: sharing.CopyOrigin{Source: v.Origin.Source, ArtifactID: v.Origin.ArtifactID, Version: v.Origin.Version, At: v.Origin.At}, EndsAt: v.EndsAt, As: v.As, OnePerson: v.OnePerson}
 }
 
 // IncomingUploadToSpec converts the use case's IncomingUploadOutput to the contract's.
 func IncomingUploadToSpec(v sharing.IncomingUploadOutput) spec.UploadResponse {
 	out := UploadResponseToSpec(v.UploadResponse)
 	out.KeepsIDs, out.SetsPages, out.TellsPeople, out.MatchesEmail = v.KeepsIDs, v.Can.SetPages, v.Can.Tell, v.Can.MatchEmail
-	out.NoMail = v.Can.NoMail
+	out.NoMail, out.CopyLinks = v.Can.NoMail, v.Can.CopyLinks
 	return out
 }
 
@@ -124,7 +124,7 @@ func PersonToSpec(v sharing.Person) spec.Person {
 
 // SharedItemToSpec converts the use case's SharedItem to the contract's.
 func SharedItemToSpec(v sharing.SharedItem) spec.SharedItem {
-	return spec.SharedItem{What: v.What, ID: v.ID, From: PersonToSpec(v.From), State: v.State, Kind: v.Kind, Title: v.Title, Version: v.Version,
+	return spec.SharedItem{What: v.What, ID: v.ID, From: PersonToSpec(v.From), State: v.State, Kind: v.Kind, Role: v.Role, Title: v.Title, Version: v.Version,
 		Link: v.Link, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 

@@ -42,6 +42,16 @@ func testLevelsAndSettings(t *testing.T, s Store) {
 	if l, _ := r.GetLevel(ctx, owner); l != permissiondomain.LevelEverything {
 		t.Fatalf("level = %d", l)
 	}
+	for who, want := range map[kernel.OwnerID]int{owner: permissiondomain.LevelEverything, "o_2": int(permissiondomain.DefaultLevel)} {
+		ids := []string{"t_1", "t_2"}
+		facts, err := s.Library().LibraryRowFacts(ctx, who, ids, t0)
+		must(t, err)
+		for _, id := range ids {
+			if got := facts[id].Level; got != want {
+				t.Errorf("%s row %s: level %d, want %d", who, id, got, want)
+			}
+		}
+	}
 	if set, err := r.GetArtifactSetting(ctx, owner, "t_1"); err != nil || !set.IsDefault() || set.ArtifactID != "t_1" {
 		t.Fatalf("unset setting = %+v, %v", set, err)
 	}

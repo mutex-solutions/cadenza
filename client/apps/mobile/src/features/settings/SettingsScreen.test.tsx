@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import * as Clipboard from "expo-clipboard";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
 import { PRIVACY_URL } from "../../lib/privacy";
@@ -42,6 +43,7 @@ jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionS
 jest.mock("./PeopleSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PeopleSection"));
 jest.mock("./PublicCopiesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PublicCopiesSection"));
 
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock("expo-application", () => ({ nativeApplicationVersion: "0.3.1", nativeBuildVersion: "1000032" }));
 
 const HOME = aSource("http://cz.local", "Home");
@@ -79,6 +81,16 @@ describe("SettingsScreen", () => {
     await fireEvent.press(screen.getByTestId("privacy-policy"));
     expect(open).toHaveBeenCalledWith(PRIVACY_URL);
     open.mockRestore();
+  });
+
+  it("copies the version, the commit and the update for a bug report", async () => {
+    const { shell, Wrapper } = shellOf([HOME]);
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByRole("button", { name: /^Copy version/ }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
+      expect.stringMatching(/^Cadenza .*0\.3\.1 \(1000032\)\n(Commit \w+\n)?Update none, as installed$/),
+    );
+    expect(shell.toast).toHaveBeenCalledWith("Copied");
   });
 
   it("opens the open-source licences from About", async () => {

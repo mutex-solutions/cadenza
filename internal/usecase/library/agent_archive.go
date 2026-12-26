@@ -117,8 +117,10 @@ func (s *Service) Archive(ctx context.Context, a Actor, id string) error {
 			if err := r.SaveAgentArchive(ctx, a.Owner, t.ID, by); err != nil {
 				return err
 			}
-			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadStatus, t.ID, t.ID, now))
-			return err
+			if _, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadStatus, t.ID, t.ID, now)); err != nil {
+				return err
+			}
+			return rec.trace(ctx, t.did(byAgent(a), librarydomain.TraceArchived, now))
 		})
 	})
 }

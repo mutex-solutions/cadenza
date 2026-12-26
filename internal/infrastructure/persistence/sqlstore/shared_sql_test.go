@@ -42,9 +42,9 @@ func TestSharedPageHasOnlyItsOwnRows(t *testing.T) {
 			defer rows.Close()
 			var out []string
 			for rows.Next() {
-				var id, slug, title, kind string
+				var id, slug, title, kind, owner, handle, name string
 				var version, created, updated, total int64
-				if err := rows.Scan(&id, &slug, &title, &kind, &version, &created, &updated, &total); err != nil {
+				if err := rows.Scan(&id, &slug, &title, &kind, &version, &created, &updated, &owner, &handle, &name, &total); err != nil {
 					t.Fatal(err)
 				}
 				out = append(out, title)

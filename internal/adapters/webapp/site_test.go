@@ -109,7 +109,7 @@ func TestSiteSendsSecurityHeaders(t *testing.T) {
 
 func TestSiteSendsServerPagesToTheAPI(t *testing.T) {
 	h := site(SiteConfig{APIURL: "https://api.example.com"}, handler(fstest.MapFS{"index.html": {Data: []byte("app")}}))
-	for _, p := range []string{"/p/team-retro", "/s/onboarding?x=1", "/invites/abc", "/invite/abc"} {
+	for _, p := range []string{"/p/team-retro", "/s/onboarding?x=1", "/invites/abc", "/invite/abc", "/l/abc"} {
 		r := get(h, "GET", p)
 		if r.Code != 302 || r.Header().Get("Location") != "https://api.example.com"+p {
 			t.Errorf("%s: %d %q", p, r.Code, r.Header().Get("Location"))

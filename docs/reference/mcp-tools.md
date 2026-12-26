@@ -140,6 +140,29 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id |
 
+## comment
+
+Comment on the latest version shared with your human for editing. Mentions share nothing.
+
+Offered by `cadenza mcp` and `/api/mcp`.
+
+| Argument | Type | Required | What it is |
+|---|---|---|---|
+| `artifact` | string | yes |  |
+| `text` | string | yes |  |
+
+## note-save
+
+Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.
+
+Offered by `cadenza mcp` and `/api/mcp`.
+
+| Argument | Type | Required | What it is |
+|---|---|---|---|
+| `artifact` | string | yes |  |
+| `base_version` | integer | yes |  |
+| `body` | string | yes |  |
+
 ## artifacts
 
 List artifacts. For an agent: the open ones it may continue.
@@ -150,7 +173,7 @@ No arguments.
 
 ## list
 
-List what exists: every listed artifact, marked read or ask. Never content.
+List artifacts marked read or ask, never content. Shared artifacts are marked shared_by.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -158,7 +181,7 @@ No arguments.
 
 ## open
 
-Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. Status waiting: call open again later.
+Read published content if allowed. For shared artifacts, read the notice first. If you can't yet: Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. Status waiting: call open again later.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

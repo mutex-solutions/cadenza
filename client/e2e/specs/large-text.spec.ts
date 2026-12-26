@@ -191,6 +191,19 @@ test("Share fits at 200 % text", async ({ app, page }) => {
   expect.soft(await cut(page)).toEqual([]);
 });
 
+test("the trace fits at 200 % text", async ({ app, page }) => {
+  await app.open("u1");
+  await app.moreMenu(/^Trace/);
+  await expect(
+    app
+      .dialog(/^Trace of/)
+      .getByRole("listitem")
+      .first(),
+  ).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
 for (const section of [
   "appearance",
   "keyboard",
@@ -347,10 +360,10 @@ const brokenWords = (el: Locator) =>
     return broken;
   });
 
-test("Who can read this fits at 200 % text, and names the whole machine", async ({ app, page }) => {
+test("Agent access fits at 200 % text, and names the whole machine", async ({ app, page }) => {
   await app.open("u1");
-  await app.moreMenu("Who can read");
-  const dialog = app.dialog("Who can read this");
+  await app.moreMenu("Agent access");
+  const dialog = app.dialog("Agent access");
   await dialog.getByRole("radio", { name: /Agents on one CLI/ }).click();
   const machine = dialog.getByLabel("Machine");
   await expect(machine).toBeVisible();
@@ -381,6 +394,32 @@ test("a link shows where it goes at 200 % text, also once it is copied", async (
   await row.getByRole("button").click();
   await expect(row.getByRole("button")).toHaveText("Copied");
   expect(await width()).toBe(before);
+});
+
+test("on a phone the answer stays beside its check and Change goes below both, even with a tablet sidebar", async ({ app, page }) => {
+  await openPost(
+    page,
+    await postAsking(app, [{ key: "q", text: "How should checkout work?", choices: ["Guest checkout", "Account only"] }]),
+  );
+  await page.getByRole("radio", { name: /Guest checkout/ }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const card = app.card(/You answered/);
+  const change = card.getByRole("button", { name: "Change", exact: true });
+  await expect(change).toBeVisible();
+  for (const large of [false, true]) {
+    if (large) await doubleText(page);
+    const answer = (await card.locator(".cz-answered-text").boundingBox())!;
+    const check = (await card.locator(".cz-ans-ck").boundingBox())!;
+    const action = (await change.boundingBox())!;
+    expect.soft(check.y).toBeGreaterThanOrEqual(answer.y);
+    expect.soft(action.y).toBeGreaterThanOrEqual(answer.y + answer.height);
+    expect.soft(action.x + action.width).toBeLessThanOrEqual(WIDTH);
+  }
+  // A sidebar measured in rem must still leave room for the answer when text doubles.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator(".sidebar")).toBeVisible();
+  expect(await brokenWords(card.locator(".cz-answered-text"))).toEqual([]);
+  expect(await page.locator(".side-h").evaluate((bar) => bar.scrollWidth - bar.clientWidth)).toBeLessThanOrEqual(1);
 });
 
 test("no word is broken in Notifications and in the choices of a question at 200 % text", async ({ app, page }) => {

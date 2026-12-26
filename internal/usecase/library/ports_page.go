@@ -27,20 +27,22 @@ type Pages interface {
 	// session in ids, in one read, in the order of the ids. Of the filter only
 	// Archived and Now apply. A session with none is left out.
 	LibrarySessionCounts(ctx context.Context, owner kernel.OwnerID, ids []string, f Filter) ([]SessionCount, error)
-	// LibraryFound reads the places inside the owner's artifacts ids that
+	// LibraryFound reads the places inside owned and invited rows that
 	// hold a word starting with at least one of words, in each artifact's
 	// reading order; a long place comes as several parts. Artifacts with none
 	// are missing from the map.
-	LibraryFound(ctx context.Context, owner kernel.OwnerID, ids, words []string) (map[string][]FoundPart, error)
+	LibraryFound(ctx context.Context, owner kernel.OwnerID, ids, words []string, originals ...OriginalKey) (map[string][]FoundPart, error)
 	// SearchBehind tells whether the owner has artifacts whose text is not
 	// read for search yet (after an upgrade or an import).
 	SearchBehind(ctx context.Context, owner kernel.OwnerID) (bool, error)
 	// LibraryPlaces lists the owner's machines, agents and repos.
 	LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (librarydomain.Places, error)
-	// LibraryRowFacts reads what the rows say about each of the owner's
-	// artifacts ids, one statement per fact for the whole page. Artifacts
-	// with nothing to say are missing from the map.
-	LibraryRowFacts(ctx context.Context, owner kernel.OwnerID, ids []string, now time.Time) (map[string]RowFacts, error)
+	// SharedAgents are the agents that made the artifacts other people opened
+	// to person, each once.
+	SharedAgents(ctx context.Context, person kernel.OwnerID) ([]string, error)
+	// LibraryRowFacts reads one page in one statement. For invited rows,
+	// read only attachments and open questions, never the owner's settings.
+	LibraryRowFacts(ctx context.Context, owner kernel.OwnerID, ids []string, now time.Time, originals ...OriginalKey) (map[string]RowFacts, error)
 }
 
 // Grantee is who a grant is for: an agent session (Agent is its agent id)
@@ -81,6 +83,8 @@ type RowFacts struct {
 	ArchivedAt time.Time
 	// AskedBy is the agent whose review waits, else whose question does.
 	AskedBy string
+	// SharedWith is how many people it is opened to that can open it now.
+	SharedWith int
 }
 
 // Stars are the owner's marks on artifacts.

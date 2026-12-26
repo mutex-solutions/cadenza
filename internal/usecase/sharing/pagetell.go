@@ -19,6 +19,9 @@ func (s *Service) TellPage(ctx context.Context, owner kernel.OwnerID, id string,
 	if err != nil {
 		return PageTold{}, err
 	}
+	if sent.Audience != sharingdomain.AudiencePublic {
+		return PageTold{}, kernel.Invalid("this is a copy by link: people are told about public pages").WithFix("give them the link")
+	}
 	if in.To, err = whom(in.To); err != nil {
 		return PageTold{}, err
 	}

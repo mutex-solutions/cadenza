@@ -188,6 +188,7 @@ if grep -q '^server public\|^mail ' "$t/calls"; then fail "it started the Public
 flows="add-source sign-up-name"
 run "a flow makes an account" "" "emulator-5554 pixel6a"
 only emulator-5554
+grep -q 'add-source.yaml .* -e PASSWORD=p ' "$t/calls" || fail "the Public server changed the Local flow's password"
 grep -qx 'server public sign-up open' "$t/calls" || fail "it did not start a Public server with open sign-up"
 grep -q 'sign-up-name.yaml .*PEOPLE_URL=http://10.0.2.2:18482 .*PEOPLE_TOKEN=t .*TAG=[a-j]* ' "$t/calls" || fail "the flow was not told the Public server"
 [ ! -e "$t/modes/android-people/server.pid" ] || fail "the Public server was left running"

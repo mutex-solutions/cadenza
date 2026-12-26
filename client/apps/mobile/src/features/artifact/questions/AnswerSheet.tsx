@@ -1,6 +1,6 @@
-import { useId, useMemo } from "react";
+import { useContext, useId, useMemo } from "react";
 import { StyleSheet } from "react-native";
-import { answerWords, askedText, canSend, questionWords, wordsKey } from "@cadenza/app-state";
+import { answerWords, askedText, attachArtifactWords, canSend, questionWords, wordsKey } from "@cadenza/app-state";
 import { choicesOf, wordsLabel } from "../../../lib/questionCard";
 import { MONO, SANS, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
@@ -10,9 +10,12 @@ import { RichText } from "../../../ui/RichText";
 import { Sheet } from "../../../ui/Sheet";
 import { Text } from "../../../ui/Text";
 import { RecipientLine } from "../Recipient";
+import { ArtifactReminder } from "../attach/ArtifactReminder";
+import { ArtifactsRow } from "../attach/ArtifactsRow";
 import { AttachRow } from "../attach/AttachRow";
 import { wordsPlace } from "../attach/attaching";
 import { useAttached } from "../attach/useAttached";
+import { WritersContext } from "../writers";
 import { useWords } from "../useWords";
 import { Choices } from "./Choices";
 import type { QuestionSheet } from "./useAnswering";
@@ -35,6 +38,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
     useMemo(() => wordsPlace(store, key), [store, key]),
     questions.clearError,
   );
+  const { who } = useContext(WritersContext);
   const asked = questions.asked.find((a) => a.q.id === id);
   // A question answered or taken back meanwhile takes no more words here; its Not sent card has them.
   const takes = again ? asked?.state === "answered" || asked?.state === "skipped" : asked?.state === "open";
@@ -44,6 +48,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
   const goes = questions.goesOf(asked, again);
   const agent = questions.agentOf(asked);
   const ready = !ended && canSend(q, words);
+  const offersSend = ready || (again && !ended);
   const busy = questions.busy === id;
   const label = wordsLabel(q, words);
   return (
@@ -54,9 +59,11 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
       onClose={props.onClose}
       testID="answer-sheet"
       footer={
-        ready || (again && !ended) ? (
+        offersSend ? (
           <>
-            {questions.canQueue && !again ? (
+            {words.artifacts ? (
+              <ArtifactReminder artifacts={words.artifacts} />
+            ) : questions.canQueue && !again ? (
               <Button
                 testID="answer-queue"
                 title={questionWords.addToQueue}
@@ -88,7 +95,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
       {again ? (
         <>
           <Text style={[styles.hint, { color: colors.text2 }]}>
-            {ended ? answerWords.sessionEnded(agent) : answerWords.correctionHint(agent)}
+            {ended ? answerWords.sessionEnded(agent) : answerWords.correctionHint(agent, who(asked.reply) !== "You")}
           </Text>
           {ended ? null : <Choices choices={choicesOf(q, words)} onChoose={(i) => questions.act(id, "choose", i, true)} />}
         </>
@@ -121,6 +128,20 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
         />
       ) : null}
       {ended ? null : <AttachRow attached={attached} off={busy} needsWords={!ready} said={questions.errors[id]} />}
+      {ended ? null : (
+        <ArtifactsRow
+          words={words}
+          reminderInFooter={offersSend}
+          off={busy}
+          onChange={(artifacts) => {
+            questions.clearError();
+            keep({ ...words, artifacts, sending: undefined, failed: undefined });
+          }}
+        />
+      )}
+      {words.artifacts && questions.canQueue && !again ? (
+        <Text style={[styles.hint, { color: colors.text2 }]}>{attachArtifactWords.notQueued}</Text>
+      ) : null}
       {ended ? null : <RecipientLine who={goes.who} sessionId={goes.sessionId} pick={(to) => keep({ ...words, to })} />}
       {questions.errors[id] ? <Note tone="error">{questions.errors[id]}</Note> : null}
     </Sheet>

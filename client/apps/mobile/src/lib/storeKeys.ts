@@ -6,8 +6,12 @@
 
 /** Fixed keys, one each. */
 export const STORE_KEYS = {
+  /** Accounts already reminded to replace short recovery codes. */
+  recoverySeen: "cadenza.recovery-seen",
   /** The sources (servers) this phone knows. */
   sources: "cadenza.sources",
+  /** Existing tokens have been written with device-only protection. */
+  tokensLocal: "cadenza.tokens-local",
   /** A v0.1 phone's one server, token and push device; read once to move them into the sources. */
   legacyServer: "cadenza.server",
   legacyToken: "cadenza.token",
@@ -80,7 +84,11 @@ export const unsavedCanvasKey = (sourceId: string) => `cadenza.unsaved-canvas.${
 export const WORDS_KEYS: readonly ((sourceId: string) => string)[] = [unsentKey, unsavedCanvasKey];
 
 /** Whether a key must not move to another phone with a backup. */
-export const staysHere = (key: string): boolean => WORDS_KEYS.some((k) => key.startsWith(k("")));
+export const staysHere = (key: string): boolean =>
+  key.startsWith(tokenKey("")) ||
+  key === STORE_KEYS.signOutsOwed ||
+  key === STORE_KEYS.tokensLocal ||
+  WORDS_KEYS.some((k) => key.startsWith(k("")));
 /** "1" once one source said that its canvases save themselves (the server feature "notes"). */
 export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${keyPart(sourceId)}`;
 

@@ -1,15 +1,17 @@
 /** What people sent you and which of it waits for an answer. The library asks before its rows show, so this file brings no wording along (bundle budget). */
 import type { Client } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
-import { askServerHas } from "../serverFeatures.ts";
+import { askServerHas, heardHas } from "../serverFeatures.ts";
 
 /**
- * What people sent you, also the public pages they told you about. Pages only from a server that has all of it: there
- * each row can be reported and removed as a copy can. Fails when the server can't say, or its pages would seem gone.
+ * What people sent you, also the public pages they told you about and the artifacts they opened to you. Each only from
+ * a server that has all of it: there a page can be reported and removed as a copy can, and an artifact be left. Fails
+ * when the server can't say, or they would seem gone.
  */
 export async function receivedItems(client: Pick<Client, "call">, from = ""): Promise<SharedItem[]> {
   const pages = await askServerHas(client, "give");
-  return (await client.call("shared", { query: { ...(from ? { from } : {}), ...(pages ? { pages } : {}) } })).items;
+  const what = heardHas(client, "share") && "copy,page,original";
+  return (await client.call("shared", { query: { ...(from && { from }), ...(pages && { pages }), ...(what && { what }) } })).items;
 }
 
 /** The copies sent to you that wait for an answer, newest first. */

@@ -59,13 +59,7 @@ func (s *Store) claimWriter(ctx context.Context, every time.Duration, wake <-cha
 	if err := s.checkEventSequence(ctx); err != nil {
 		return nil, err
 	}
-	if s.writerFence == nil {
-		s.writerFence = &writerFence{}
-	}
-	var conn heldConn
-	if f, ok := s.writerFence.(*openWriterFence); ok {
-		conn = f.takeOpen()
-	}
+	conn := s.writerFence.takeOpen()
 	if conn == nil {
 		conn, err = s.takeWriterConn(ctx)
 		if err != nil {

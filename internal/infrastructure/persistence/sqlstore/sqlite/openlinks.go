@@ -13,7 +13,7 @@ import (
 
 // ReadOpen reads which links and accounts are open in the database file at
 // path, of any schema version. It takes no writer claim and changes nothing.
-func ReadOpen(ctx context.Context, path string) (sqlstore.OpenThings, error) {
+func ReadOpen(ctx context.Context, path string, limits []sqlstore.OpenShare) (sqlstore.OpenThings, error) {
 	if _, err := os.Stat(path); err != nil {
 		return sqlstore.OpenThings{}, fmt.Errorf("open the database: %w", err)
 	}
@@ -22,13 +22,13 @@ func ReadOpen(ctx context.Context, path string) (sqlstore.OpenThings, error) {
 		return sqlstore.OpenThings{}, fmt.Errorf("open the database: %w", err)
 	}
 	defer db.Close()
-	return sqlstore.ReadOpen(ctx, db, dialect)
+	return sqlstore.ReadOpen(ctx, db, dialect, limits)
 }
 
 // CloseOpen closes what pick chooses (sqlstore.CloseOpen) in the database file
 // at path, without migrating it. It fails with OtherWriterError while a server
 // uses the file.
-func CloseOpen(ctx context.Context, path string, at time.Time, pick func(sqlstore.OpenThings) (sqlstore.OpenThings, error)) (err error) {
+func CloseOpen(ctx context.Context, path string, at time.Time, limits []sqlstore.OpenShare, pick func(sqlstore.OpenThings) (sqlstore.OpenThings, error)) (err error) {
 	if _, err := os.Stat(path); err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
@@ -42,5 +42,5 @@ func CloseOpen(ctx context.Context, path string, at time.Time, pick func(sqlstor
 		return fmt.Errorf("open the database: %w", err)
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
-	return sqlstore.CloseOpen(ctx, db, dialect, at, pick)
+	return sqlstore.CloseOpen(ctx, db, dialect, at, limits, pick)
 }

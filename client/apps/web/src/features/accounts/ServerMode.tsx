@@ -16,7 +16,7 @@ const MODES = [
 
 /** With CADENZA_SIGNUP=open nobody needs an invite. */
 const OPEN_NOTE =
-  "Accounts for several people. Anyone who proves an email address can make one, because the server has CADENZA_SIGNUP=open. Serves public links and what you send to people.";
+  "Accounts for several people. Anyone who proves an email address can make one, because the server has CADENZA_SIGNUP=open. Serves public pages and what you send to people.";
 
 /** The mode decides who can reach and join the server, so ask before switching. CADENZA_MODE locks the choice. */
 export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) {
@@ -75,7 +75,7 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
             {mode.open_signup
               ? "Anyone who can open this server and proves an email address can then make an account here, without an invite, because the server has CADENZA_SIGNUP=open. To let in only people you invite, take that setting out and restart the server first."
               : "Other people can then have accounts here: you invite them, and each signs in."}{" "}
-            The server also serves public links. You can switch back while yours is the only account.
+            The server also serves public pages. You can switch back while yours is the only account.
           </p>
           {!mode.email && (
             <p>People join by email, and this server can&apos;t send any yet. After the switch, Admin → Invites says what to set.</p>

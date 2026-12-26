@@ -2,6 +2,12 @@
 import type { Person, PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 
+import { personLabel } from "./theirRow.ts";
+
+export { personLabel };
+
+export const kindWord = (kind?: string): string => (kind === "canvas" ? "note" : kind === "upload" ? "upload" : "artifact");
+
 const COPY_STATES: Record<string, string> = {
   public: "Public",
   sent: "Sent",
@@ -34,11 +40,6 @@ export function copyWhere(c: SentCopy): string {
   return c.state === "unconfirmed" ? `${where} · not confirmed` : where;
 }
 
-/** A person as others see them: their name, or @handle on its server. */
-export function personLabel(p: Person): string {
-  return p.name || (p.handle ? `@${p.handle}` : `Someone on ${p.server}`);
-}
-
 /** The warning on someone whose name looks like one of your contacts', or "". */
 export function looksLikeWarning(p: Person): string {
   return p.looks_like ? `Looks like @${p.looks_like}, who you know. Check before accepting.` : "";
@@ -66,7 +67,8 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
   const who = personLabel(it.from);
   if (it.what === "page") return shownTitle ? `${who} sent you the public page “${shownTitle}”` : `${who} sent you a public page`;
   if (it.what === "copy") return shownTitle ? `${who} sent you a copy of “${shownTitle}”` : `${who} sent you a copy`;
-  return shownTitle ? `${who} wants to share “${shownTitle}”` : `${who} wants to share ${/^[aeiou]/.test(it.kind) ? "an" : "a"} ${it.kind}`;
+  const kind = kindWord(it.kind);
+  return shownTitle ? `${who} wants to share “${shownTitle}”` : `${who} wants to share ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}`;
 }
 
 /** What the owner is asked about an agent's publish or send request, naming the artifact. */

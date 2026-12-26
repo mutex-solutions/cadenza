@@ -36,6 +36,11 @@ func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Acto
 	if err := r.CreateQuestion(ctx, q); err != nil {
 		return nil, err
 	}
+	asked := t.did(byAgent(a), librarydomain.TraceAsked, in.at).About(librarydomain.SubjectQuestion, q.ID)
+	asked.QuestionNo = q.Ordinal
+	if err := rec.trace(ctx, asked); err != nil {
+		return nil, err
+	}
 	if in.quiet {
 		return q, nil
 	}

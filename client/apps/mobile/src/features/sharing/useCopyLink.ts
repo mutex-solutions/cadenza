@@ -1,11 +1,23 @@
+import { useContext } from "react";
 import * as Clipboard from "expo-clipboard";
-import { useSay } from "./said";
+import { SaidContext, useSay } from "./said";
 
-/** Puts a link on the clipboard and says so. */
-export function useCopyLink(): (link: string, said?: string) => Promise<void> {
+/** Reserve the clipboard at the press, before asking the server for the address. */
+export function useBeginCopy() {
+  const sheet = useContext(SaidContext);
   const say = useSay();
-  return async (link, said = "Link copied") => {
-    await Clipboard.setStringAsync(link);
-    say(said);
+  return () => {
+    const current = sheet?.beginCopy();
+    return async (link: string, said = "Link copied") => {
+      if (current && !current()) return;
+      await Clipboard.setStringAsync(link);
+      if (!current || current()) say(said);
+    };
   };
+}
+
+/** For addresses already at hand. */
+export function useCopyLink() {
+  const begin = useBeginCopy();
+  return (link: string, said?: string) => begin()(link, said);
 }
