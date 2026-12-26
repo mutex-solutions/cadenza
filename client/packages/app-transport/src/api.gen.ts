@@ -1712,6 +1712,7 @@ export interface ServerMode {
   locked: boolean;
   public_url: string;
   email: boolean;
+  open_signup?: boolean;
 }
 
 export interface ServerModeInput {

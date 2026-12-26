@@ -23,6 +23,9 @@ type Config struct {
 	// PublicAddress names the public URL or listen address setting when the
 	// server is reachable publicly, or "" when both are private.
 	PublicAddress string
+	// OpenSignup is CADENZA_SIGNUP=open: in Public mode an emailed code
+	// is enough for an account.
+	OpenSignup bool
 	// DefaultQuota applies to accounts without their own.
 	DefaultQuota Quota
 	// InvitesPerDay limits each inviter; 0 means DefaultInvitesPerDay.

@@ -21,6 +21,7 @@ describe("ServerMode", () => {
     expect(f.of("POST", "/api/v1/server/mode")).toHaveLength(0);
     // This server has no email: what invites need is said before the switch.
     expect(confirm.textContent).toContain("CADENZA_SMTP_URL=");
+    expect(confirm.textContent).toContain("you invite them");
     fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Public" }));
     expect(await screen.findByText(/You invite them, and each signs in/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/server/mode")[0]?.body).toEqual({ mode: "public" });
@@ -38,6 +39,23 @@ describe("ServerMode", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("radio", { name: "Local" }).getAttribute("aria-checked")).toBe("true");
     expect(f.of("POST", "/api/v1/server/mode")).toHaveLength(0);
+  });
+
+  it("says before the switch, and after it, that open sign-up lets anyone make an account", async () => {
+    const open = (m: string) => ({ ...mode(m), email: true, open_signup: true });
+    const { services, f } = makeServices({
+      "GET /api/v1/server/mode": () => ({ body: open("local") }),
+      "POST /api/v1/server/mode": () => ({ body: open("public") }),
+    });
+    renderWith(<ServerMode />, services);
+    fireEvent.click(await screen.findByRole("radio", { name: "Public" }));
+    const confirm = screen.getByRole("dialog", { name: "Switch to Public mode?" });
+    expect(confirm.textContent).toMatch(/Anyone who can open this server .* without an invite, because the server has CADENZA_SIGNUP=open/);
+    expect(confirm.textContent).not.toContain("you invite them, and each signs in");
+    expect(f.of("POST", "/api/v1/server/mode")).toHaveLength(0);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Public" }));
+    expect(await screen.findByText(/Anyone who proves an email address can make one/)).toBeTruthy();
+    expect(screen.queryByText(/You invite them/)).toBeNull();
   });
 
   it("has no switch when CADENZA_MODE sets it", async () => {

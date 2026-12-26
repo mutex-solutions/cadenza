@@ -15,6 +15,10 @@ const MODES = [
   { value: "public", label: "Public" },
 ] as const;
 
+/** With CADENZA_SIGNUP=open nobody needs an invite. */
+const OPEN_NOTE =
+  "Accounts for several people. Anyone who proves an email address can make one, because the server has CADENZA_SIGNUP=open. Serves public links and what you send to people.";
+
 /** The mode decides who can reach and join the server, so ask before switching. CADENZA_MODE locks the choice. */
 export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) {
   const { client } = useServices();
@@ -49,7 +53,7 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
       ) : (
         <Segmented label="Server mode" options={MODES} value={mode.mode} onChange={(next) => next !== mode.mode && setConfirming(next)} />
       )}
-      <p className="set-note">{NOTES[mode.mode]}</p>
+      <p className="set-note">{pub && mode.open_signup ? OPEN_NOTE : NOTES[mode.mode]}</p>
       {pub && mode.public_url && (
         <div className="set-cells set-after-note">
           <div className="set-cell">
@@ -67,8 +71,10 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
           onConfirm={() => change("public")}
         >
           <p>
-            Other people can then have accounts here: you invite them, and each signs in. The server also serves public links. You can
-            switch back while yours is the only account.
+            {mode.open_signup
+              ? "Anyone who can open this server and proves an email address can then make an account here, without an invite, because the server has CADENZA_SIGNUP=open. To let in only people you invite, take that setting out and restart the server first."
+              : "Other people can then have accounts here: you invite them, and each signs in."}{" "}
+            The server also serves public links. You can switch back while yours is the only account.
           </p>
           {!mode.email && <EmailSetup />}
         </Confirm>
