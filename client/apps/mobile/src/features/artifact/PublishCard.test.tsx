@@ -56,6 +56,19 @@ describe("PublishCard", () => {
     expect(screen.queryByText(/own words/)).toBeNull();
   });
 
+  it("gives each answer the room its words need, on a row of its own when both don't fit", async () => {
+    await renderInApp(<PublishCard req={{ ...REQ, dest: "person", host: undefined, to: "@mai" }} onDone={jest.fn()} />, {
+      client: fakeClient({}),
+      shell: fakeShell(),
+    });
+    await allowable();
+    const [deny, allowed] = [screen.getByTestId("publish-deny"), screen.getByTestId("publish-allow")];
+    // Both straight in the wrapping row, at least as wide as their words: in a box with "flex: 1" they were cut.
+    expect(allowed.parent).toBe(deny.parent);
+    expect(deny.parent).toHaveStyle({ flexWrap: "wrap" });
+    for (const button of [deny, allowed]) expect(button).toHaveStyle({ flexGrow: 1 });
+  });
+
   it("shows the agent's reason as plain text, marked unchecked", async () => {
     await renderInApp(<PublishCard req={{ ...REQ, reason: "<b>finance</b> asked" }} onDone={jest.fn()} />, {
       client: fakeClient({}),
@@ -253,6 +266,17 @@ describe("PublishCard", () => {
       });
     });
 
+    it("can't be allowed right after the line came and moved the buttons", async () => {
+      let answer: (v: unknown) => void = () => undefined;
+      const client = fakeClient({ people: () => new Promise((r) => (answer = r)) });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await allowable();
+      settle.ms = 60_000;
+      await act(async () => answer(people()));
+      expect(screen.getByText("It goes out as @long.dinh.")).toBeTruthy();
+      expect(screen.getByTestId("publish-allow")).toBeDisabled();
+    });
+
     it("asks the source a send goes through", async () => {
       const client = fakeClient({ "share-host-handle": () => ({ suggested: "long", server: "work.test" }) });
       await renderInApp(<PublishCard req={{ ...SEND, host_id: "h1", host: "work.test" }} onDone={jest.fn()} />, { client });
@@ -306,6 +330,24 @@ describe("PublishCard", () => {
       client.call.mockClear();
       await renderInApp(<PublishCard req={REQ} onDone={jest.fn()} />, { client, shell: fakeShell() });
       expect(client.call).not.toHaveBeenCalled();
+    });
+
+    it("can't be allowed again right after the line says that your live name is another one", async () => {
+      let live = "first";
+      const client = fakeClient({
+        people: () => ({ people_field: "known", handle: live }),
+        "publish-request-decide": () => {
+          live = "second";
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_changed", free: [live] });
+        },
+      });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await allowable();
+      settle.ms = 60_000;
+      await fireEvent.press(screen.getByTestId("publish-allow"));
+      expect(await screen.findByText("You are @second here now. Press again.")).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId("publish-deny")).toBeEnabled());
+      expect(screen.getByTestId("publish-allow")).toBeDisabled();
     });
   });
 });

@@ -3,7 +3,7 @@ import { answerWords, lastTry, sameWords, sendWords, TakenBackError, written, ty
 import { errorLine } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { LazyAttachRow } from "./attach/LazyAttachRow.tsx";
+import { AttachRow } from "./attach/AttachRow.tsx";
 import { useAttached } from "./attach/useAttached.ts";
 import { useAnswers } from "./cards/answers.ts";
 import { Dialog } from "./ui/Dialog.tsx";
@@ -138,7 +138,7 @@ export function WriteDialog({
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ok) void send.run();
           }}
         />
-        <LazyAttachRow attached={attached} off={send.busy} needsWords={!enough} said={send.error ? errorLine(send.error) : undefined} />
+        <AttachRow attached={attached} off={send.busy} needsWords={!enough} said={send.error ? errorLine(send.error) : undefined} />
         {typeof hint === "string" ? <p className="cz-hint">{hint}</p> : hint}
         {warning && (
           <p className="cz-hint" role="status">

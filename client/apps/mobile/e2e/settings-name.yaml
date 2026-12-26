@@ -40,7 +40,7 @@ env:
 # At the end of the text: with large text the middle of the field is inside the name.
 - tapOn:
     id: "name-field"
-    point: "96%,50%"
+    point: "96%,85%"
 - eraseText: 40
 - inputText: first.${TAG}
 - hideKeyboard
@@ -56,7 +56,7 @@ env:
 - takeScreenshot: settings-name-2-change
 - tapOn:
     id: "name-field"
-    point: "96%,50%"
+    point: "96%,85%"
 - eraseText: 40
 - inputText: second.${TAG}
 - hideKeyboard

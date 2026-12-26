@@ -30,6 +30,8 @@ export interface Sources extends SourceAbout {
   /** The list as it is now, also before the next render. */
   listNow(): Source[];
   conns: Record<string, SourceConn>;
+  /** Whether the person is signed in to it now, also before the next render. */
+  isSignedIn(id: string): boolean;
   library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
@@ -83,6 +85,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
     list,
     listNow: () => listNow.current,
     conns,
+    isSignedIn: (id) => !!find(id) && !!tokens.current[id],
     ...about,
     library,
     async add(url, token) {

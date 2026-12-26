@@ -289,6 +289,7 @@ describe("signing out", () => {
     const unsubscribe = vi.fn(async () => true);
     const reg = { getNotifications: async () => [{ close }], pushManager: { getSubscription: async () => ({ unsubscribe }) } };
     vi.stubGlobal("navigator", Object.create(navigator, { serviceWorker: { value: { getRegistration: async () => reg } } }));
+    vi.stubGlobal("Notification", { permission: "granted" });
     settings();
     start();
     await waitFor(() => expect(document.title).toContain("Settings"));
@@ -297,6 +298,24 @@ describe("signing out", () => {
     await waitFor(() => expect(unsubscribe).toHaveBeenCalled());
     expect(close).toHaveBeenCalled();
     expect(document.title).toBe("Sign in · Cadenza");
+  });
+
+  // WebKit on Linux stops the whole page when it is asked for a subscription.
+  it("asks for no subscription where notifications were never allowed", async () => {
+    const pushManager = vi.fn();
+    const getNotifications = vi.fn(async () => []);
+    const reg = {
+      getNotifications,
+      get pushManager() {
+        return pushManager();
+      },
+    };
+    vi.stubGlobal("navigator", Object.create(navigator, { serviceWorker: { value: { getRegistration: async () => reg } } }));
+    vi.stubGlobal("Notification", { permission: "default" });
+    const { dropTraces } = await import("./signedOut.ts");
+    await dropTraces();
+    expect(getNotifications).toHaveBeenCalled();
+    expect(pushManager).not.toHaveBeenCalled();
   });
 
   it.each([
