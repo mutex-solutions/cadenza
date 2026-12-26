@@ -104,11 +104,13 @@ type Settings interface {
 // original.
 type Place func(ctx context.Context) (string, error)
 
-// Mail is one email.
+// Mail is one email. HTML, when set, is the rich version of Text; the mailer
+// sends both parts, and sends Text alone when HTML is empty.
 type Mail struct {
 	To      string
 	Subject string
 	Text    string
+	HTML    string
 }
 
 // Mailer sends email. Enabled is false when the server has no way to send;

@@ -21,8 +21,10 @@ func Address(from string) string {
 	return strings.TrimSpace(from)
 }
 
-// Message is m as a plain-text email, ready for SMTP DATA. Line breaks are
-// taken out of header values, so nothing in them can add a header.
+// Message is m as an email ready for SMTP DATA. With an HTML part it is
+// multipart/alternative, the text first; without one it stays a plain-text
+// email. Line breaks are taken out of header values, so nothing in them can
+// add a header.
 func Message(from string, m account.Mail, now time.Time) []byte {
 	var b bytes.Buffer
 	header := func(k, v string) {
@@ -32,16 +34,39 @@ func Message(from string, m account.Mail, now time.Time) []byte {
 	header("To", m.To)
 	header("Subject", mime.QEncoding.Encode("utf-8", oneLine(m.Subject)))
 	header("Date", now.UTC().Format(time.RFC1123Z))
-	header("Message-ID", "<"+messageID()+"@"+domainOf(Address(from))+">")
+	id := messageID()
+	header("Message-ID", "<"+id+"@"+domainOf(Address(from))+">")
 	header("MIME-Version", "1.0")
-	header("Content-Type", "text/plain; charset=utf-8")
-	header("Content-Transfer-Encoding", "quoted-printable")
+	if m.HTML == "" {
+		header("Content-Type", "text/plain; charset=utf-8")
+		header("Content-Transfer-Encoding", "quoted-printable")
+		b.WriteString("\r\n")
+		writePart(&b, m.Text)
+		return b.Bytes()
+	}
+	boundary := "cadenza-" + id
+	header("Content-Type", `multipart/alternative; boundary="`+boundary+`"`)
 	b.WriteString("\r\n")
-	w := quotedprintable.NewWriter(&b)
-	// Writing into a bytes.Buffer can't fail.
-	_, _ = w.Write([]byte(strings.ReplaceAll(m.Text, "\n", "\r\n")))
-	_ = w.Close()
+	part := func(contentType, body string) {
+		b.WriteString("--" + boundary + "\r\n")
+		b.WriteString("Content-Type: " + contentType + "\r\n")
+		b.WriteString("Content-Transfer-Encoding: quoted-printable\r\n")
+		b.WriteString("\r\n")
+		writePart(&b, body)
+		b.WriteString("\r\n")
+	}
+	part("text/plain; charset=utf-8", m.Text)
+	part("text/html; charset=utf-8", m.HTML)
+	b.WriteString("--" + boundary + "--\r\n")
 	return b.Bytes()
+}
+
+// writePart writes s as one quoted-printable body part with CRLF line ends.
+func writePart(b *bytes.Buffer, s string) {
+	w := quotedprintable.NewWriter(b)
+	// Writing into a bytes.Buffer can't fail.
+	_, _ = w.Write([]byte(strings.ReplaceAll(s, "\n", "\r\n")))
+	_ = w.Close()
 }
 
 func oneLine(s string) string {
