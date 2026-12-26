@@ -5,6 +5,7 @@ package storetest
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -52,4 +53,44 @@ func testArchiveSharing(t *testing.T, s Store) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("received references: got %v, want %v", got, want)
 	}
+}
+
+// An export names people as the lists do: somebody who blocked the owner and
+// got another handle since has the one from then, or none once it is forgotten.
+func testArchiveSharingMovedAway(t *testing.T, s Store) {
+	st := s.Sharing()
+	for who, blocks := range map[kernel.OwnerID]bool{"moved": true, "stayed": true, "friend": false} {
+		p := handled(who, string(who)+".now")
+		if who != "stayed" {
+			p.ChangedAt = at.Add(time.Hour)
+			must(t, st.AddOldHandle(ctx, sharingdomain.NewOldHandle(who, string(who)+".old", sharingdomain.HandleChanged, p.ChangedAt)))
+		}
+		must(t, st.SaveProfile(ctx, p))
+		if blocks {
+			must(t, st.AddBlock(ctx, who, owner, at))
+		}
+		must(t, st.AddContact(ctx, owner, who, at))
+		must(t, st.AddBlock(ctx, owner, who, at))
+	}
+	check := func(when, moved string) {
+		t.Helper()
+		got := map[string]any{}
+		must(t, s.Archive().Export(ctx, owner, func(string, account.Row) error { return nil }, func(r account.Row) error {
+			if kind, _ := r["kind"].(string); kind == "contact" || kind == "block" {
+				person, _ := r["person_id"].(string)
+				got[kind+" "+person] = r["handle"]
+			}
+			return nil
+		}))
+		want := map[string]any{}
+		for _, kind := range []string{"contact ", "block "} {
+			want[kind+"moved"], want[kind+"stayed"], want[kind+"friend"] = moved, "stayed.now", "friend.now"
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %v, want %v", when, got, want)
+		}
+	}
+	check("after the change", "moved.old")
+	must(t, st.PurgeOldHandles(ctx, at.Add(3*sharingdomain.UsedBeforeFor)))
+	check("once the old handle is forgotten", "")
 }
