@@ -11,12 +11,14 @@ import (
 	"runtime/pprof"
 
 	"github.com/mutex-solutions/cadenza/internal/bench/result"
+	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 )
 
 // profile measures what one call of an action costs the server alone: SQL
 // statements, bytes and objects allocated, CPU time. Calls go straight to the
 // handler, one at a time with nothing else running, so the numbers are the
-// server's own (no client, no network).
+// server's own (no client, no network). Statements are those of the calls: an
+// open event stream checks its sign-in every few seconds meanwhile.
 func profile(ctx context.Context, env *Env, w *World, a Action, n int) (*result.Cost, error) {
 	if a.Call == nil || (a.Rotates && !w.addrs.available(ctx)) {
 		return nil, nil // timed across clients, or its setup needs several loopback addresses
@@ -46,18 +48,18 @@ func profile(ctx context.Context, env *Env, w *World, a Action, n int) (*result.
 	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	q0, cpu0 := env.Counter.Statements(), processCPU()
+	var calls sqlcount.Call
+	counted, cpu0 := sqlcount.WithCall(ctx, &calls), processCPU()
 	for i := 1; i <= n; i++ {
-		if err := serveDirect(ctx, env.Handler, a.Call(w, i)); err != nil {
+		if err := serveDirect(counted, env.Handler, a.Call(w, i)); err != nil {
 			return nil, fmt.Errorf("%s: %w", a.Name, err)
 		}
 	}
 	cpu := processCPU() - cpu0
-	q := env.Counter.Statements() - q0
 	runtime.ReadMemStats(&after)
 	f := float64(n)
 	return &result.Cost{
-		Queries:    float64(q) / f,
+		Queries:    float64(calls.Statements()) / f,
 		AllocBytes: float64(after.TotalAlloc-before.TotalAlloc) / f,
 		Allocs:     float64(after.Mallocs-before.Mallocs) / f,
 		CPUMicros:  float64(cpu.Microseconds()) / f,

@@ -1,6 +1,7 @@
 package sqlcount
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"sync"
@@ -82,6 +83,42 @@ func New(slowOver time.Duration) *Counter {
 	return &Counter{slowOver: slowOver, slow: map[string]*SlowQuery{}}
 }
 
+// Call counts the statements of one call: those run with its context, and not
+// what the server does on its own meanwhile.
+type Call struct{ statements atomic.Int64 }
+
+type callKey struct{}
+
+// WithCall returns a context whose statements call counts.
+func WithCall(ctx context.Context, call *Call) context.Context {
+	return context.WithValue(ctx, callKey{}, call)
+}
+
+func callOf(ctx context.Context) *Call {
+	call, _ := ctx.Value(callKey{}).(*Call)
+	return call
+}
+
+// Statements is how many the call has run.
+func (c *Call) Statements() int64 { return c.statements.Load() }
+
+// lastUse are the statements that write when a sign-in, a machine or an agent
+// session was last used. The server runs one at most once a minute, so whether
+// a call has it depends on the clock, and no Call counts it.
+var lastUse = map[string]bool{"SigninTouchDevice": true, "TouchMachine": true, "TouchAgentSession": true}
+
+// count counts a statement of the call, which may be nil.
+func (c *Call) count(query string) {
+	if c == nil {
+		return
+	}
+	// sqlc begins each statement with "-- name: Name :kind".
+	if words := strings.Fields(query); len(words) > 2 && words[1] == "name:" && lastUse[words[2]] {
+		return
+	}
+	c.statements.Add(1)
+}
+
 // Statements is the number of statements executed so far (Exec and Query,
 // prepared or not).
 func (c *Counter) Statements() int64 { return c.statements.Load() }
@@ -117,8 +154,9 @@ func (c *Counter) ResetSlow() {
 	c.mu.Unlock()
 }
 
-func (c *Counter) observe(query string, took time.Duration) {
+func (c *Counter) observe(call *Call, query string, took time.Duration) {
 	c.statements.Add(1)
+	call.count(query)
 	if c.tracing.Load() {
 		c.traced(query, took)
 	}
