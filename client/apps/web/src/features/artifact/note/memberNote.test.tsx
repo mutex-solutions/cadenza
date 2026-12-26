@@ -18,7 +18,7 @@ async function open(role = "edit", ...versions: string[]) {
   const now = { role };
   const server = noteServer(({ method, path }) => {
     const refused = { status: 404, body: { error: { kind: "not_found", message: "not found" } } };
-    if (now.role === "out" && path.startsWith("/api/v1/artifacts/t_1/")) return refused;
+    if (now.role === "out" && (path.startsWith("/api/v1/artifacts/t_1/") || path === "/api/v1/threads/t_1")) return refused;
     if (now.role === "view" && method === "POST" && path.endsWith("/note")) return refused;
     if (path === "/api/v1/version") return { body: { features: ["notes", "share", "put-back"] } };
     if (path === "/api/v1/artifacts/t_1/sharing") return { body: { role: now.role, owner: long, people: [], links: [], copies: [] } };
@@ -27,6 +27,12 @@ async function open(role = "edit", ...versions: string[]) {
   server.note("t_1", ...versions);
   for (const v of server.notes.get("t_1")!.versions) v.by = { kind: "owner" };
   const { services } = makeServices({}, { fetch: server.fetch });
+  const listeners = new Set<() => void>();
+  services.onChange = (f) => {
+    listeners.add(f);
+    return () => listeners.delete(f);
+  };
+  const news = () => act(async () => listeners.forEach((f) => f()));
   const before = made.length;
   const view = renderWith(<NotePage id="t_1" />, services);
   const editor = async () => {
@@ -35,7 +41,7 @@ async function open(role = "edit", ...versions: string[]) {
     await waitFor(() => expect(it.box.closest("[hidden]")).toBeNull());
     return it;
   };
-  return { server, view, editor, now, services };
+  return { server, view, editor, now, services, news };
 }
 const type = (e: FakeEditor, text: string) => act(() => e.type(text));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -199,6 +205,20 @@ it("requires Save after leaving and reopening a refused note", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await wait(0);
   expect(server.versions("t_1")).toEqual(["one", "mine"]);
+});
+
+it("stops editing a fully saved note as soon as the owner removes you", async () => {
+  const { editor, now, news } = await open("edit", "one");
+  const e = await editor();
+  now.role = "out";
+  await news();
+  await wait(0);
+  expect(e.box.readOnly).toBe(true);
+  expect(screen.getByRole("alert").textContent).toContain("Long no longer shares this with you");
+  expect(screen.queryByText(/you can edit/)).toBeNull();
+  expect(screen.queryByRole("toolbar")).toBeNull();
+  expect(screen.queryByText("Not saved")).toBeNull();
+  expect(hasUnsentNotes()).toBe(false);
 });
 
 it("throws away the words of a note that is closed to you, with Undo", async () => {
