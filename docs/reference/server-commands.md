@@ -16,6 +16,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server backup <file>` | Writes a backup of the database (and files on disk) and reads it back to check it; safe while the server runs. |
 | `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's, or moved to `blobs/damaged-before-restore` when the backup does not have it. |
 | `cadenza-server open-links save \| check \| close <file>` | Closes again the links and accounts a restore opened; see [Go back to an earlier version](#go-back-to-an-earlier-version). |
+| `cadenza-server host-copies <backup or time>` | Before a restore: lists what was shared, changed or removed on other servers since that backup, as JSON; see [Other servers and a restore](#other-servers-and-a-restore). It only reads; safe while the server runs. |
 | `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
 | `cadenza-server owner remove-passkeys` | Removes the owner's passkeys when they are lost, and says how the owner signs in now; stop the server first. |
 | `cadenza-server device list \| approve <code> \| deny <code>` | Local mode: lists, approves or denies phones and browsers asking to connect. |
@@ -145,8 +146,8 @@ itself with [`cadenza upgrade`](cli.md#upgrade).
 ## Go back to an earlier version
 
 An earlier version doesn't start on a database that a later one updated, so going back means restoring the backup you
-made before the update. Everything since then is undone, **also what people closed**: links they removed, pages an
-admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
+made before the update. Everything since then is undone, **also what people closed**: links they removed,
+switched off, let end or gave a new address, pages an admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
 command for that, `open-links`, came with v0.3.8; the older version's program doesn't need to know it.
 
 Keep the server stopped, or unreachable, from step 1 to step 7. The names below are examples.
@@ -154,7 +155,8 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
 1. **Stop the server** and keep the later version's program under another name:
    `cp "$(command -v cadenza-server)" ./cadenza-server-new`. With Docker, note the later version's image tag instead.
 2. **Save which links are open now**, with the later version: `./cadenza-server-new open-links save open-links.json`.
-   The file holds ids and checksums, no links and no text.
+   The file holds ids and checksums, no links and no text. If people here publish or send through other servers, also
+   follow [Other servers and a restore](#other-servers-and-a-restore) now.
 3. **Install the earlier version.** After `install-server.sh` that is `cadenza-server upgrade --version 0.3.7`. It
    also starts the service, which can't run yet and says so. Stop the service again.
 4. **Restore the backup** with the earlier version: `cadenza-server restore before-update.tar.gz --force`. The later
@@ -162,7 +164,8 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
    `cadenza_before_restore`. A number follows the name when an earlier restore left one there. With files in S3, also bring back the files that were deleted since the backup, from the bucket's
    versions.
 5. **See what is open again**, with the later version: `./cadenza-server-new open-links check open-links.json`. It lists
-   `links`, `accounts`, and as `older` the links that show another text than they did.
+   `links`, `accounts`, and as `older` the links that show another text than they did, or whose end was set since: an
+   earlier version than v0.3.9 knows no end, so they stay open for good.
 6. **Close them**, with the later version: `./cadenza-server-new open-links close open-links.json`. It removes the
    `links` and disables the `accounts`. Links under `older` stay open; `--older` removes them too, for example when somebody
    took something private out of a page. Run `check` again: `links` and `accounts` must be empty. You can also decide about
@@ -198,4 +201,22 @@ What to do by hand afterwards:
   they don't know.
 - **Withdrawn invites work again**, and people have the role they had, so somebody who is no longer an admin is one again. Look
   through **Admin → Invites** and **Admin → Users**.
-- **Copies on other servers** stay as they are there.
+- **Copies and pages on other servers** stay as they are there; see the next section.
+
+## Other servers and a restore
+
+A restore changes this server only. Copies and public pages on other servers stay as they are there, and afterwards
+nothing here knows about the newer ones. So, before the restore:
+
+1. Run `cadenza-server host-copies <the backup's file>` with the version that runs now. Without the file, give the time
+   of the backup, such as `2026-12-26T08:00:00Z`. Keep the list. It names people's accounts, email addresses and links, so
+   store it like a backup.
+2. Go through the lines with `"change": "made"`: those pages stay open on the other server, and after the restore their
+   owner can't unpublish them from here. Have the owner unpublish what must not stay open **now**, while the server still
+   knows it.
+
+After the restore:
+
+3. Go through the lines with `"change": "removed"`: this server lists them again although they are gone. Their owners
+   unpublish them once more. For `"change": "changed"` the other server keeps the newer text, address, end and switch,
+   while an older version of Cadenza shows neither the end nor the switch.

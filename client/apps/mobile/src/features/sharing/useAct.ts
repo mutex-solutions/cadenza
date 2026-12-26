@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { errorText } from "../../context";
 
-export function useAct(onDone: () => void) {
+/** onFailed: for an action that can have changed something all the same. */
+export function useAct(onDone: () => void, onFailed?: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function run(f: () => Promise<unknown>): Promise<boolean> {
@@ -14,6 +15,7 @@ export function useAct(onDone: () => void) {
       return true;
     } catch (e) {
       setError(errorText(e));
+      onFailed?.();
       return false;
     } finally {
       setBusy(false);

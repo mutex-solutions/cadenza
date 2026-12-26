@@ -20,7 +20,7 @@ for (const width of [390, 1440])
   test(`a dialog and a menu stay open after a double click, and a click beside them closes them: ${width}`, async ({ app, page }) => {
     await page.setViewportSize({ width, height: 844 });
     await app.open("a1");
-    const share = app.dialog(/^Share/);
+    const share = app.share;
     const menu = page.getByRole("menu", { name: "More" });
     await doubleClick(page, app.more, menu);
     await expect(menu).toBeVisible();
@@ -53,29 +53,23 @@ for (const width of [390, 1440])
     await expect.poll(checked).not.toEqual(picked);
   });
 
-test("a double click on Remove link asks, and only a new click removes it", async ({ app, page, cadenza }) => {
-  // In this window the answer comes where the button was.
-  await page.setViewportSize({ width: 600, height: 1280 });
+test("a double click on Unpublish asks, and only a new click removes it", async ({ app, page, cadenza }) => {
   const { client } = cadenza.owner;
   const id = await makeCanvas(client, "Public copy rules", "# Public copy rules");
   await client.call("copy-publish", { params: { id }, body: { host_id: cadenza.seed.host!.id } });
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
+  await app.share.getByRole("radio", { name: "Publish" }).click();
+  await app.share.getByRole("button", { name: /^Public pages/ }).click();
+  await app.share.getByRole("button", { name: /^Page on / }).click();
   const removed: string[] = [];
   page.on("request", (r) => r.method() === "DELETE" && removed.push(new URL(r.url()).pathname));
-  const dialog = app.dialog(/^Share/);
-  const button = dialog.getByRole("button", { name: "Remove link" });
-  const { width, height } = (await button.boundingBox())!;
-  await button.click({ position: { x: width * 0.3, y: height * 0.88 } });
-  const answer = dialog.getByRole("group", { name: "Remove link" }).getByRole("button", { name: "Remove link" });
-  await expect(answer).toBeVisible();
-  const under = () => answer.evaluate((el) => el.matches(":hover"));
-  expect(await under(), "the answer is under the pointer").toBe(true);
-  await page.mouse.down({ clickCount: 2 });
-  await page.mouse.up({ clickCount: 2 });
+  const answer = app.dialog("Unpublish this page?").getByRole("button", { name: "Unpublish" });
+  await doubleClick(page, app.share.getByRole("button", { name: /^Unpublish/ }), answer);
+  // The question stays, and the second click did not answer it.
   await expect(answer).toBeEnabled();
   expect(removed).toEqual([]);
   await answer.click();
-  await expect(dialog.getByRole("button", { name: "Create link on Mutex share" })).toBeVisible();
+  await expect(app.share.getByRole("button", { name: "New page" })).toBeVisible();
   expect(removed).toHaveLength(1);
 });

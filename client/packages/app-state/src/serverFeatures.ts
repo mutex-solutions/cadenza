@@ -13,7 +13,9 @@ type Feature =
   | "remove-received"
   | "send-once"
   /** Files with answers and comments that are sent together. */
-  | "queued-files";
+  | "queued-files"
+  | "several-links"
+  | "give";
 
 const known = new WeakMap<object, readonly string[]>();
 

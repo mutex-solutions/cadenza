@@ -22,9 +22,6 @@ describe("strings", () => {
 
   it("fill in their parts", () => {
     expect(S.app.notFound("/x")).toBe("There's no page at /x.");
-    expect(S.announce.count(0)).toBe("Nothing matches");
-    expect(S.announce.count(1)).toBe("1 artifact");
-    expect(S.announce.count(3)).toBe("3 artifacts");
     expect(S.sources.removeQuestion("Home")).toBe("Remove Home from this phone?");
     expect(S.sources.removeNote("Home")).toBe("Nothing on Home changes.");
     expect(S.sources.removeNote("Home", "cz.local")).toBe("Home is cz.local. Nothing on it changes.");

@@ -12,6 +12,7 @@ import { join, setSyncChoice, syncClient, syncThrough, turnOn, useSyncChoice } f
 import { rememberAlso } from "../sources/also.ts";
 import { useSources } from "../sources/useSources.ts";
 import type { Say } from "./Notice.tsx";
+import "../sources/registry.ts";
 
 const WHAT: { category: SyncCategory; label: string; hint: string }[] = [
   { category: "appearance", label: "Appearance", hint: "Theme, style, colours, font and text size." },
@@ -72,10 +73,10 @@ export function SettingsSyncSection({ say }: { say: Say }) {
     if (choice.on) void turn.run(true);
   };
   const hosted = () => {
-    const r = sources.add(HOSTED_URL);
+    const r = sources.full.add(HOSTED_URL);
     if (!r.ok) return setError(r.error);
     rememberAlso(r.source.id, { sync: true, publish: false });
-    void sources.signIn(r.source.id);
+    void sources.full.signIn(r.source.id);
   };
   return (
     <section className="set-section" aria-labelledby="set-sync">

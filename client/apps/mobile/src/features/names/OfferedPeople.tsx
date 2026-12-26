@@ -2,7 +2,7 @@
  * Under a people field: whom the server offers for what is typed. It knows the text and who is pressed, nothing of the
  * field, so one that takes several people uses it the same way.
  */
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { offerLine, PeopleOffers } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
@@ -24,6 +24,8 @@ export function OfferedPeople(props: {
   /** Whether only people you know are offered here, which the list then says. */
   known?: boolean;
   onPick: (address: string) => void;
+  /** Shown while nobody is offered. */
+  otherwise?: ReactNode;
 }) {
   const { colors } = useTheme();
   const { client, typed } = props;
@@ -41,7 +43,7 @@ export function OfferedPeople(props: {
   }, [offers, typed]);
   useEffect(() => () => offers.close(), [offers]);
   const others = people.filter((p) => !props.chosen?.includes(`@${p.handle}`));
-  if (!others.length) return null;
+  if (!others.length) return props.otherwise ?? null;
   return (
     <View testID="offered-people" style={[styles.list, { borderColor: colors.line, backgroundColor: colors.sheet }]}>
       {others.slice(0, MOST).map((p, i) => {

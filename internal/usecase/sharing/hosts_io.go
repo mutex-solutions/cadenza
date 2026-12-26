@@ -13,6 +13,19 @@ type ShareHost struct {
 	CreatedAt        int64      `json:"created_at"`
 }
 
+// ShareHostCan is what a share host is able to do.
+type ShareHostCan struct {
+	SetPages   bool `json:"set_pages"`
+	Tell       bool `json:"tell"`
+	MatchEmail bool `json:"match_email"`
+	NoMail     bool `json:"no_mail,omitempty"`
+}
+
+// can is what this server is able to do for another.
+func (s *Service) can() ShareHostCan {
+	return ShareHostCan{SetPages: true, Tell: true, MatchEmail: true, NoMail: s.noMail()}
+}
+
 // ShareHostList is every share host.
 type ShareHostList struct {
 	Hosts []ShareHost `json:"hosts"`

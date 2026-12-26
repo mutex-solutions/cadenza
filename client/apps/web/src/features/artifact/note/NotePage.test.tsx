@@ -210,11 +210,11 @@ describe("a note with versions", () => {
     const copy = { id: "c_1", artifact_id: "t_1", audience: "public", sync: "auto", state: "active", version: 2, behind: 0 };
     world.copies = [{ ...copy, waits_until: Date.now() + 600_000 } as SentCopy];
     await open({ id: "t_1" });
-    expect(await screen.findByText("Public link")).toBeTruthy();
-    expect(await screen.findByText(/Public link · updates 10 min after the last change/)).toBeTruthy();
+    expect(await screen.findByText("Published")).toBeTruthy();
+    expect(await screen.findByText(/Published · updates 10 min after the last change/)).toBeTruthy();
     world.copies = [copy as SentCopy];
     fireEvent.click(screen.getByRole("button", { name: "Update now" }));
-    expect(await screen.findByText("Public link · up to date")).toBeTruthy();
+    expect(await screen.findByText("Published · up to date")).toBeTruthy();
     expect(world.updated).toEqual(["c_1"]);
     expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
   });
@@ -552,9 +552,9 @@ describe("the page over time", () => {
     server.note("t_1", "one", "two");
     world.copies = [{ id: "c_1", artifact_id: "t_1", audience: "public", sync: "auto", state: "sent", version: 1, behind: 1 } as SentCopy];
     await open({ id: "t_1" });
-    expect(await screen.findByText(/Public link · .*not up to date yet/)).toBeTruthy();
+    expect(await screen.findByText(/Published · .*not up to date yet/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Update now" })).toBeTruthy();
-    expect(screen.queryByText("Public link · up to date")).toBeNull();
+    expect(screen.queryByText("Published · up to date")).toBeNull();
   });
 
   it("puts no version back over one that appeared after the preview, and says so", async () => {
@@ -655,7 +655,20 @@ describe("the page over time", () => {
     await open({ id: "t_1" });
     await screen.findByText(/Agents see the title/);
     await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(screen.queryByText(/Public link/)).toBeNull();
+    expect(screen.queryByText(/Published/)).toBeNull();
+  });
+
+  it.each([
+    ["switched off", { off: true }],
+    ["past its end", { ends_at: 1, ended: true }],
+  ])("doesn't say Published of a public page that is %s", async (_, state) => {
+    server.note("t_1", "one", "two");
+    const page = { id: "c_1", artifact_id: "t_1", audience: "public", sync: "auto", state: "active", version: 2, behind: 0 };
+    world.copies = [{ ...page, ...state } as SentCopy];
+    await open({ id: "t_1" });
+    await screen.findByText(/Agents see the title/);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.queryByText(/Published/)).toBeNull();
   });
 
   it("offers Try again when the versions can't be read", async () => {

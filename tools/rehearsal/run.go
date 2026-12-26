@@ -57,7 +57,9 @@ type run struct {
 	marks    []mark // words that are only inside one artifact
 	blocking blocking
 	lost     []lostAnswer
-	closed   []publicLink  // removed or taken down after the upgrade
+	closed   []publicLink // removed, taken down or switched off after the upgrade
+	team     *team
+	invited  invite        // from before, not claimed yet
 	paired   byte          // computers so far
 	busy     time.Duration // how long SQLite is held inside a migration
 }

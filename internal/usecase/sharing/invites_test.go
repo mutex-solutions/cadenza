@@ -117,8 +117,8 @@ func TestStopInvites(t *testing.T) {
 	if stopped, err := f.Accounts.InvitesStopped(ctx, "stop@acme.dev"); err != nil || !stopped {
 		t.Fatalf("stopped %v %v", stopped, err)
 	}
-	before := len(f.Mail.Sent)
-	if s := f.sendOf(t, f.publish(t, ""), "stop@acme.dev"); s.State != sharingdomain.CopySent || len(f.Mail.Sent) != before {
+	before := f.mails()
+	if s := f.sendOf(t, f.publish(t, ""), "stop@acme.dev"); s.State != sharingdomain.CopySent || f.mails() != before {
 		t.Fatalf("a stopped address got another invite: %+v", s)
 	}
 	_, err := f.Sharing.ClaimInvite(ctx, f.bao, token)
@@ -134,4 +134,43 @@ func TestInviteRules(t *testing.T) {
 	}
 	_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "late@acme.dev"})
 	wantKind(t, err, kernel.KindForbidden, "one invite over the daily limit")
+}
+
+// A forwarded invite opens nothing for another account, nor for one that has
+// not confirmed the address, and stays open for the right one. Invites from
+// before v0.3.9 are for whoever has the link.
+func TestAnInviteIsForItsAddressOnly(t *testing.T) {
+	f := setup(t)
+	f.send(t, "new@acme.dev")
+	token := tokenIn(t, f.Mail.Last().Text)
+	_, err := f.Sharing.ClaimInvite(ctx, f.chi, token)
+	if !kernel.Is(err, kernel.KindForbidden) || !kernel.HasReason(err, kernel.ReasonOtherAddress) || len(f.shared(t, f.chi)) != 0 {
+		t.Fatalf("another account: %v", err)
+	}
+	must(t, f.Signin.SetEmail(ctx, f.chi, "new@acme.dev"))
+	if a, err := f.Accounts.Get(ctx, f.chi); err != nil || a.PendingEmail != "new@acme.dev" {
+		t.Fatalf("the address waits to be confirmed: %+v %v", a, err)
+	}
+	if _, err = f.Sharing.ClaimInvite(ctx, f.chi, token); !kernel.HasReason(err, kernel.ReasonOtherAddress) {
+		t.Fatalf("an account that has not confirmed the address: %v", err)
+	}
+	dan, _ := f.Member(t, "new@acme.dev", account.RoleMember)
+	_, err = f.Sharing.ClaimInvite(ctx, dan, token)
+	must(t, err)
+	if got := f.shared(t, dan); len(got) != 1 {
+		t.Fatalf("the right account: %+v", got)
+	}
+
+	c, err := f.Sharing.Send(ctx, f.ana, f.publish(t, ""), sharing.SendInput{To: "old@acme.dev"})
+	must(t, err)
+	sent, err := f.Store.Sharing().GetSent(ctx, f.ana, c.ID)
+	must(t, err)
+	inv, secret := sharingdomain.NewInvite(f.ana, "old@acme.dev", sent.CopyID, f.Clock.Now())
+	inv.EmailOnly = false
+	must(t, f.Store.Sharing().CreateShareInvite(ctx, inv))
+	_, err = f.Sharing.ClaimInvite(ctx, f.chi, secret)
+	must(t, err)
+	if got := f.shared(t, f.chi); len(got) != 1 {
+		t.Errorf("an invite from before: %+v", got)
+	}
 }

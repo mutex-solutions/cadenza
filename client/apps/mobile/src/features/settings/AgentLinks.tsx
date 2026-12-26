@@ -1,4 +1,4 @@
-/** Settings → Sharing: every public link an agent made, who made it and where, each with Remove link. */
+/** Settings → Sharing: every public page an agent published, who made it and where, each with Unpublish. */
 import { useCallback, useEffect, useState } from "react";
 import { agentLinkLine, agentLinks, agentPublishWords as words, removeAgentLinkAsk } from "@cadenza/app-state";
 import type { Machine, SentCopy, ShareHost } from "@cadenza/app-transport/api";
@@ -48,12 +48,7 @@ export function AgentLinks({ hosts, onChanged }: { hosts?: ShareHost[]; onChange
               title={c.title}
               sub={[agentLinkLine(c, machines), c.link].filter(Boolean).join("\n")}
               right={
-                <LinkButton
-                  label={words.linkRemove}
-                  danger
-                  accessibilityLabel={`Remove the link to ${c.title}`}
-                  onPress={() => setAsking(c)}
-                />
+                <LinkButton label={words.linkRemove} danger accessibilityLabel={`Unpublish ${c.title}`} onPress={() => setAsking(c)} />
               }
             />
           ))}

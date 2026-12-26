@@ -64,7 +64,7 @@ describe("coming back from a source's sign-in", () => {
         "GET /api/v1/connections/cs_1": () => ({ body: { id: "cs_1", status: "connected" } }),
       },
     );
-    await waitFor(() => expect(said).toContain("Public links can now be published on Work"));
+    await waitFor(() => expect(said).toContain("You can now publish on Work"));
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: WORK });
     const approve = f.of("POST", `${WORK}/api/v1/connections/approve`)[0];
     expect(approve?.body).toEqual({ code: "ABCD-1234" });
@@ -78,7 +78,7 @@ describe("coming back from a source's sign-in", () => {
       { sync: true, publish: true },
       { "POST /api/v1/connections": () => ({ status: 409, body: { error: { kind: "conflict", message: "no" } } }) },
     );
-    await waitFor(() => expect(said).toContain("Couldn't set up public links on Work. Connect it under Settings → Sharing."));
+    await waitFor(() => expect(said).toContain("Couldn't set up publishing on Work. Connect it under Settings → Sharing."));
     await waitFor(() => expect(location.pathname).toBe("/settings/sync"));
     expect(choice()).toMatchObject({ on: true, through: WORK });
   });

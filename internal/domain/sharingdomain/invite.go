@@ -22,17 +22,26 @@ type Invite struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	ClaimedAt *time.Time
+	// EmailOnly invites are for the account with this confirmed address.
+	// Those from before v0.3.9 are for whoever has the link.
+	EmailOnly bool
 }
 
 // NewInvite makes an invite to email for copyID and returns its secret.
 func NewInvite(sender kernel.OwnerID, email, copyID string, now time.Time) (*Invite, string) {
 	token := kernel.NewSecret(PrefixInvite)
 	return &Invite{ID: kernel.NewID("in"), Sender: sender, Email: email, CopyID: copyID, TokenHash: kernel.HashSecret(token),
-		CreatedAt: now, ExpiresAt: now.Add(InviteTTL)}, token
+		CreatedAt: now, ExpiresAt: now.Add(InviteTTL), EmailOnly: true}, token
 }
 
 // Open reports whether the invite can still be collected.
 func (i *Invite) Open(now time.Time) bool { return i.ClaimedAt == nil && now.Before(i.ExpiresAt) }
+
+// For reports whether the account with this confirmed address ("" for none)
+// may collect the invite.
+func (i *Invite) For(confirmed string) bool {
+	return !i.EmailOnly || confirmed != "" && strings.EqualFold(confirmed, i.Email)
+}
 
 // InviteRules are the server's limits on invites.
 type InviteRules struct {

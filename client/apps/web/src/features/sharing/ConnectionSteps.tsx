@@ -50,7 +50,7 @@ export function ConnectionSteps({
       {conn.status === "connected" && (
         <div className="set-connect-body">
           <p>
-            Connected. Public links from {here} can now go to {there}.
+            Connected. {here} can now publish on {there}.
           </p>
           <Button onClick={onReset}>Done</Button>
         </div>

@@ -5,7 +5,7 @@ import type { SentCopy } from "@cadenza/app-transport/api";
 const CLOSED = new Set(["removed", "taken_down"]);
 
 /**
- * One line for public links and one for copies you sent, when any updates by itself.
+ * One line for public pages and one for copies you sent, when any updates by itself.
  * @internal Exported for its tests.
  */
 export function followingLines(copies: readonly Pick<SentCopy, "audience" | "sync" | "state">[]): string[] {
@@ -13,8 +13,8 @@ export function followingLines(copies: readonly Pick<SentCopy, "audience" | "syn
   const links = live.filter((c) => c.audience === "public").length;
   const sent = live.length - links;
   return [
-    links === 1 && "This has a public link that updates by itself.",
-    links > 1 && `This has ${links} public links that update by themselves.`,
+    links === 1 && "This has a public page that updates by itself.",
+    links > 1 && `This has ${links} public pages that update by themselves.`,
     sent === 1 && "A copy you sent updates by itself.",
     sent > 1 && `${sent} copies you sent update by themselves.`,
   ].filter((l): l is string => !!l);

@@ -4,10 +4,13 @@ import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
+import { useLargeText } from "./useLargeText";
 
 /** One cell in a group: a title, a muted line under it, and a control or value on the right; pressable with onPress. */
 export function Cell(props: {
   title: string;
+  /** Cuts a long title with "…": in a list of one line each. */
+  oneLine?: boolean;
   sub?: ReactNode;
   /** The sub line in mono, e.g. an address. */
   subMono?: boolean;
@@ -28,29 +31,44 @@ export function Cell(props: {
   testID?: string;
 }) {
   const { colors } = useTheme();
+  // With large text the words get the whole line, and what stands beside them goes under them where both do not fit.
+  const large = useLargeText();
   const color = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text;
   const iconColor = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text2;
   const sub = typeof props.sub === "string" ? <Text style={[styles.sub, { color: colors.muted }]}>{props.sub}</Text> : props.sub;
   // A screen reader reads a group as one block unless each row's text is a stop of its own, before the row's button.
   const ownStop = !props.onPress && props.role !== "text";
+  const check = props.checked && props.role !== "switch";
+  const end =
+    props.right || check || props.chevron ? (
+      <>
+        {props.right}
+        {check ? <Icon name="check" size={20} color={colors.accent} strokeWidth={2.2} /> : null}
+        {props.chevron ? <Icon name="chev" size={18} color={colors.lineStrong} /> : null}
+      </>
+    ) : null;
   const body = (
     <>
       {props.icon ? <Icon name={props.icon} size={20} color={iconColor} /> : null}
       {props.left}
-      <View style={styles.tx} accessible={ownStop || undefined} accessibilityLabel={ownStop ? props.accessibilityLabel : undefined}>
-        <Text style={[styles.title, { color }, props.tone === "add" && styles.add]}>{props.title}</Text>
+      <View
+        style={[styles.tx, large && styles.txLarge]}
+        accessible={ownStop || undefined}
+        accessibilityLabel={ownStop ? props.accessibilityLabel : undefined}
+      >
+        <Text numberOfLines={props.oneLine ? 1 : undefined} style={[styles.title, { color }, props.tone === "add" && styles.add]}>
+          {props.title}
+        </Text>
         {sub}
       </View>
-      {props.right}
-      {props.checked && props.role !== "switch" ? <Icon name="check" size={20} color={colors.accent} strokeWidth={2.2} /> : null}
-      {props.chevron ? <Icon name="chev" size={18} color={colors.lineStrong} /> : null}
+      {large && end ? <View style={styles.end}>{end}</View> : end}
     </>
   );
   if (!props.onPress) {
     return (
       <View
         testID={props.testID}
-        style={styles.cell}
+        style={[styles.cell, large && styles.wrap]}
         accessible={!ownStop}
         accessibilityLabel={ownStop ? undefined : props.accessibilityLabel}
       >
@@ -72,6 +90,7 @@ export function Cell(props: {
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.cell,
+        large && styles.wrap,
         // A switch dims by itself: its words stay readable while a change is saved.
         { backgroundColor: pressed ? colors.sheet2 : "transparent", opacity: disabled && role !== "switch" ? 0.5 : 1 },
       ]}
@@ -83,7 +102,10 @@ export function Cell(props: {
 
 const styles = StyleSheet.create({
   cell: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, paddingVertical: 10, paddingHorizontal: 16 },
+  wrap: { flexWrap: "wrap" },
   tx: { flex: 1, minWidth: 0 },
+  txLarge: { flexBasis: 220 },
+  end: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 12, marginLeft: "auto" },
   title: { fontFamily: MONO, fontSize: 16, lineHeight: 24 },
   add: { fontWeight: "600" },
   sub: { fontFamily: MONO, fontSize: 13, lineHeight: 18, marginTop: 1 },

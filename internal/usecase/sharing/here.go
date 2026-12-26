@@ -86,6 +86,24 @@ func (h here) Update(ctx context.Context, c Conn, id string, in IncomingCopy) (I
 	return h.s.ReceiveUpdate(ctx, k, id, in)
 }
 
+func (h here) Can(context.Context, Conn) (ShareHostCan, error) { return h.s.can(), nil }
+
+func (h here) SetPage(ctx context.Context, c Conn, id string, in IncomingCopySet) (IncomingCopyOutput, error) {
+	k, err := h.s.AuthenticateHostKey(ctx, c.Key)
+	if err != nil {
+		return IncomingCopyOutput{}, err
+	}
+	return h.s.ReceiveSet(ctx, k, id, in)
+}
+
+func (h here) TellPage(ctx context.Context, c Conn, id string, in PageTellInput) (PageTold, error) {
+	k, err := h.s.AuthenticateHostKey(ctx, c.Key)
+	if err != nil {
+		return PageTold{}, err
+	}
+	return h.s.ReceiveTell(ctx, k, id, in)
+}
+
 func (h here) Remove(ctx context.Context, c Conn, id string) error {
 	k, err := h.s.AuthenticateHostKey(ctx, c.Key)
 	if err != nil {

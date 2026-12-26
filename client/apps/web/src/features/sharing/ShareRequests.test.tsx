@@ -33,6 +33,32 @@ describe("ShareRequests", () => {
     expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
   });
 
+  it("shows a public page somebody new tells you about, where the server has them, and answers it", async () => {
+    const page = shared({ id: "pg1", what: "page", kind: "canvas" });
+    let waiting = [page];
+    const { services, f } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features: ["give"] } }),
+      // The server lists pages only to an app that asks for them.
+      "GET /api/v1/shared": ({ url }) => ({ body: { items: url.includes("pages=true") ? waiting : [] } }),
+      "POST /api/v1/shared/pg1/decide": () => ((waiting = []), { body: { ...page, state: "accepted", title: "Price list" } }),
+    });
+    renderWith(<ShareRequests />, services);
+    expect(await screen.findByText(/Mai wants to share a canvas/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Accept this time" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/shared/pg1/decide")[0]?.body).toMatchObject({ decision: "once" }));
+    await waitFor(() => expect(screen.queryByText(/wants to share/)).toBeNull());
+  });
+
+  it("asks an older server for no pages", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features: [] } }),
+      "GET /api/v1/shared": () => ({ body: { items: [shared()] } }),
+    });
+    renderWith(<ShareRequests />, services);
+    expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
+    expect(f.of("GET", "/api/v1/shared")[0]?.url).not.toContain("pages");
+  });
+
   it("shows nothing when no request waits", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/shared": () => ({ body: { items: [shared({ state: "accepted", title: "Plan", version: 1 })] } }),

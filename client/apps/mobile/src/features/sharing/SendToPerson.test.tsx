@@ -252,7 +252,9 @@ describe("SendToPerson", () => {
       const client = fakeClient({ people: () => KEPT, "copy-send": () => ({}) });
       await renderInApp(s.ui, { ...s, client });
       expect(await screen.findByText("They will see you as @long.dinh.")).toBeTruthy();
-      expect(screen.getByLabelText("Email or @name").props.placeholder).toBe("Add @names or emails");
+      expect(screen.getByLabelText("Email or @name")).toBeTruthy();
+      // Above the field: the tests draw at 200 %, where a placeholder is cut.
+      expect(screen.getByText("Add @names or emails", { includeHiddenElements: true })).toBeTruthy();
       await fireEvent.changeText(screen.getByTestId("share-to"), "@thu.le");
       await press("Send");
       await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Sent to @thu.le"));

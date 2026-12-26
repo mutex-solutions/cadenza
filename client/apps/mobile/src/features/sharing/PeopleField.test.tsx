@@ -4,6 +4,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { PeopleList } from "@cadenza/app-state";
 import { colorsFor } from "../../lib/palette";
 import { renderInApp } from "../../test/artifact";
+import { textAt } from "../../test/textSize";
 import { PeopleField } from "./PeopleField";
 
 /** Knows nothing of emails or copies: a person is anything without "!". */
@@ -19,6 +20,7 @@ async function show() {
 }
 
 it("makes a box at Return, and in the empty field Return is the form's", async () => {
+  textAt(1);
   const s = await show();
   await s.type("mai");
   await s.enter();
@@ -89,4 +91,13 @@ it("lets only the box with a reason grow, so the field is as high as its rows", 
 it("has an edge you can see", async () => {
   await show();
   expect(screen.getByTestId("people")).toHaveStyle({ borderColor: colorsFor("light", null).colors.edge });
+});
+
+it("says what goes in it above the field with large text, where a placeholder is cut", async () => {
+  textAt(2);
+  const s = await show();
+  expect(screen.getByText("Add @names or emails", { includeHiddenElements: true })).toBeTruthy();
+  expect(s.field().props.placeholder).toBeUndefined();
+  await s.type("mai,");
+  expect(screen.getByText("Add @names or emails", { includeHiddenElements: true })).toBeTruthy();
 });

@@ -33,6 +33,7 @@ import { untilLoaded } from "./staleChunks.ts";
 import { sendingFiles, useServices, type Services } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
+import { loadSourceParts } from "../features/sources/lazy.tsx";
 
 // Loaded once someone is signed in, so it is at hand when they sign out offline.
 const signedOut = () => import("./signedOut.ts");
@@ -48,8 +49,6 @@ const nameScreenFor = (client: Client, role: string | undefined, onDone: () => v
     import("../features/names/afterSignUp.tsx").then((m) => m.afterSignUp(client, role, onDone)),
     new Promise<undefined>((r) => setTimeout(r, NAME_WAIT_MS)),
   ]).catch(() => undefined);
-
-const remember = (on: boolean) => write(SIGNED_IN, on ? "1" : null);
 
 export function App() {
   const path = usePath();
@@ -76,16 +75,24 @@ export function App() {
   return <SignedIn />;
 }
 
+/** Who is signed in now, asked again when the answer is about before they signed in, e.g. in another tab. */
+const whoIsIn = (client: Client): Promise<Output<"me">> =>
+  client.call("me").catch((e: unknown) => {
+    if (e instanceof ApiError && e.earlier) return whoIsIn(client);
+    throw e;
+  });
+
 /**
  * Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. Gives their role when they
- * signed in just now, not when they, rather than somebody else, were signed in here before.
+ * signed in just now, not when they, rather than somebody else, were signed in here before. A page that only opened
+ * keeps the mark of its sign-in; a new sign-in gets its own.
  */
-async function enterAs(services: Services): Promise<{ role?: string } | undefined> {
+async function enterAs(services: Services, opened?: boolean): Promise<{ role?: string } | undefined> {
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
-  const me = await services.client.call("me");
+  const me = await whoIsIn(services.client);
   await enterAccount(services, me.owner_id);
-  remember(true);
+  write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
 }
 
@@ -105,8 +112,8 @@ function SignedIn() {
   const turn = useRef(0);
 
   const resetSession = useCallback(async () => {
-    turn.current++;
-    remember(false);
+    const mine = ++turn.current;
+    write(SIGNED_IN, null);
     endSearches();
     signedOut().then(
       (m) => m.dropTraces(),
@@ -118,10 +125,11 @@ function SignedIn() {
     services.sources.resetSession();
     services.library.stop();
     await sync.clear();
-    setAuth("login");
+    // Emptying can take long enough for somebody to sign in.
+    if (mine === turn.current) setAuth("login");
   }, [services, sync]);
 
-  const enter = useCallback(() => enterAs(services), [services]);
+  const enter = useCallback((opened?: boolean) => enterAs(services, opened), [services]);
 
   const open = useCallback(
     async (now?: { role?: string }) => {
@@ -147,19 +155,21 @@ function SignedIn() {
 
   const check = useCallback(async () => {
     setAuth("checking");
+    if (services.sources.listed()) loadSourceParts();
     try {
       const v = await client.call("version");
       setLegal(v.legal);
       setSetupByEmail(v.setup_by_email ?? false);
       setSetupTokenNeeded(v.setup_token_needed ?? false);
       setLocal(v.mode === "local");
+      await services.sources.ready();
       services.sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);
       if (v.setup_needed) return setAuth("setup");
       if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, csrfFromCookies(document.cookie))))
         return await resetSession();
       // An emailed link signs its own person in, whoever is signed in here; opening the app would drop it.
       if (location.pathname === "/signin/email" && location.hash.includes("token=")) return setAuth("login");
-      const now = await enter();
+      const now = await enter(true);
       // An app opened this sign-in in a browser that is signed in already:
       // ask first, since any link can carry an app's challenge.
       if (location.pathname.startsWith("/signin") && appRequest(location.search)) return setAuth("app");

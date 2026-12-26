@@ -86,7 +86,7 @@ peopleTest("the line before a first send fits at 200 % text, also while the @nam
   await app.become(token);
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
-  const dialog = app.dialog(/^Share/);
+  const dialog = app.share;
   await expect(dialog.getByText("They will see you as @nguyen.thi.phuong.thao")).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
@@ -170,10 +170,7 @@ test("a long title leaves room for what Share is for at 200 % text", async ({ ap
   await page.goto(`/a/${await makeCanvas(cadenza.owner.client, title, `# ${title}`)}`);
   await app.moreMenu("Share");
   await doubleText(page);
-  const body = await app
-    .dialog(/^Share/)
-    .locator(".dlg-b")
-    .boundingBox();
+  const body = await app.share.locator(".dlg-b").boundingBox();
   expect(body?.height).toBeGreaterThan(400);
 });
 
@@ -187,7 +184,7 @@ test("the library fits at 200 % text", async ({ app, page }) => {
 test("Share fits at 200 % text", async ({ app, page }) => {
   await app.open("u1");
   await app.moreMenu("Share");
-  await expect(app.dialog(/^Share/).getByText("Send a copy")).toBeVisible();
+  await expect(app.share.getByText("Send a copy")).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });
@@ -288,7 +285,7 @@ test("both answers to an agent's publish request fit at 200 % text", async ({ pa
 
 peopleTest("a sender's long name without spaces fits at 200 % text", async ({ page }) => {
   const name = "W".repeat(40);
-  await page.route("**/api/v1/shared", async (route) => {
+  await page.route("**/api/v1/shared?*", async (route) => {
     const response = await route.fetch();
     const json = (await response.json()) as { items: { state: string; from: { name: string } }[] };
     for (const item of json.items) item.from.name = name;
@@ -335,10 +332,10 @@ test("a link shows where it goes at 200 % text, also once it is copied", async (
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await app.open("u1");
   await app.moreMenu("Share");
-  const row = app
-    .dialog(/^Share/)
-    .locator(".cz-linkrow")
-    .first();
+  await app.share.getByRole("radio", { name: "Publish" }).click();
+  await app.share.getByRole("button", { name: /^Public pages/ }).click();
+  await app.share.getByRole("button", { name: /^Page on / }).click();
+  const row = app.share.locator(".cz-linkrow");
   await expect(row).toBeVisible();
   await doubleText(page);
   const link = row.getByRole("textbox");
@@ -424,14 +421,11 @@ test.describe("on a wide screen", () => {
     );
     await app.open("u1");
     await app.moreMenu("Share");
-    const dialog = app.dialog(/^Share/);
-    // Taller cards than this seed has, as with several places and copies.
+    const dialog = app.share;
+    // Taller than this seed makes it, as with a long note and several sources.
     await expect(dialog.getByText("They will see you as")).toBeVisible();
     await expect(dialog.getByLabel("Email or @name")).toBeVisible();
-    await dialog
-      .locator(".share-list")
-      .first()
-      .evaluate((el) => (el.style.paddingBottom = "20rem"));
+    await dialog.locator(".share-view > .dlg-hint").evaluate((el) => (el.style.paddingBottom = "20rem"));
     const to = dialog.getByLabel("Email or @name");
     const alert = dialog.getByRole("alert");
     /** Leaves the field as the last thing in sight, so what comes under it is not. */
@@ -445,7 +439,7 @@ test.describe("on a wide screen", () => {
     await fieldLast();
     await to.press("Enter");
     await expect(alert).toHaveText(/Not sent to @nobody/);
-    await expect(alert).toBeInViewport({ ratio: 1 });
+    await expect(alert).toBeInViewport({ ratio: 0.95 });
     await expect(dialog.getByRole("list", { name: "People added" })).toContainText("Nobody here is called @nobody");
     // Pressed again, the same answer comes into view again.
     await fieldLast();

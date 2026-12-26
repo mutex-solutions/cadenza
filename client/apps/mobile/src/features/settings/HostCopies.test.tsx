@@ -45,15 +45,15 @@ describe("HostCopies", () => {
     );
     await fireEvent.press(screen.getByRole("button", { name: "Copies on Mutex" }));
     expect(screen.getByText("https://mutex.test/p/x")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Remove the copy of Plan" }));
-    expect(screen.getByText(/Remove the copy of “Plan” from Mutex\? The link stops working\./)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Unpublish: Plan" }));
+    expect(screen.getByText(/Unpublish “Plan” from Mutex\? The address stops working\./)).toBeTruthy();
     expect(call).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("host-copy-remove"));
     await waitFor(() => expect(call).toHaveBeenCalledWith("copy-remove", { params: { id: "sc1" } }));
     await waitFor(() => expect(changed).toHaveBeenCalled());
   });
 
-  it("asks before it removes a copy also after a double tap on Remove", () =>
+  it("asks before it removes a copy also after a double tap on Unpublish", () =>
     withClock(async (later) => {
       const { client, call } = fakeClient({ "copy-remove": undefined });
       const { Wrapper } = shellOf([]);
@@ -66,7 +66,7 @@ describe("HostCopies", () => {
       );
       await tap(screen.getByRole("button", { name: "Copies on Mutex" }));
       later(1000);
-      await tap(screen.getByRole("button", { name: "Remove the copy of Plan" }));
+      await tap(screen.getByRole("button", { name: "Unpublish: Plan" }));
       later(200);
       await tap(screen.getByTestId("host-copy-remove"));
       expect(call).not.toHaveBeenCalled();
@@ -87,6 +87,6 @@ describe("HostCopies", () => {
       </Wrapper>,
     );
     await fireEvent.press(screen.getByRole("button", { name: "Copies on Mutex" }));
-    expect(screen.getByText("Public link on Mutex · not confirmed")).toBeTruthy();
+    expect(screen.getByText("Published on Mutex · not confirmed")).toBeTruthy();
   });
 });

@@ -19,14 +19,14 @@ func TestSendAgainUnderTheSameIDReturnsTheFirstCopy(t *testing.T) {
 		in := sharing.SendInput{To: to, SendID: "s_0123456789"}
 		first, err := f.Sharing.Send(ctx, f.ana, f.artifact, in)
 		must(t, err)
-		mails := len(f.Mail.Sent)
+		mails := f.mails()
 		in.To = " " + strings.ToUpper(to) + " "
 		again, err := f.Sharing.Send(ctx, f.ana, f.artifact, in)
 		must(t, err)
 		if again != first {
 			t.Fatalf("%s sent again: %+v, want the first %+v", to, again, first)
 		}
-		if n := len(f.Mail.Sent); n != mails {
+		if n := f.mails(); n != mails {
 			t.Fatalf("%s: %d emails after sending again, want %d", to, n, mails)
 		}
 	}
@@ -186,5 +186,31 @@ func TestAStoppedAddressReadsTheSameWithNoInvitesLeft(t *testing.T) {
 	f.sendOf(t, other, "@bao")
 	if s := f.sendOf(t, other, "stop@else.example"); s.State != sharingdomain.CopySent {
 		t.Errorf("reads %q, want what somebody who declined reads", s.State)
+	}
+}
+
+// A send whose first answer got lost says again that no email went out, also
+// when another server holds the copy.
+func TestASendAskedAgainStillSaysThatNoEmailWentOut(t *testing.T) {
+	f, home, w, h := twoServers(t)
+	send := func() sharing.SentCopy {
+		t.Helper()
+		c, err := home.Send(ctx, f.ana, f.artifact, sharing.SendInput{HostID: h.ID, To: "@bao", SendID: "send-0001"})
+		must(t, err)
+		f.Sharing.FinishMail()
+		return c
+	}
+	for range 2 {
+		if c := send(); c.NoMail {
+			t.Errorf("the host sends email: %+v", c)
+		}
+	}
+	f.Mail.Off = true
+	if c := send(); !c.NoMail {
+		t.Errorf("the host sends none: %+v", c)
+	}
+	w.away = true
+	if c := send(); c.NoMail || c.State == "" {
+		t.Errorf("a host that is away: %+v", c)
 	}
 }

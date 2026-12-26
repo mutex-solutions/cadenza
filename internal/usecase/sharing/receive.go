@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -20,6 +20,7 @@ import (
 type IncomingUploadOutput struct {
 	files.UploadResponse
 	KeepsIDs bool
+	Can      ShareHostCan
 }
 
 // IncomingUpload signs uploads for a copy's files, to the key owner's
@@ -28,7 +29,7 @@ func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, 
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingUploadOutput{}, err
 	}
-	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true}
+	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true, Can: s.can()}
 	if len(refs) == 0 {
 		return out, nil
 	}
@@ -61,20 +62,13 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 			return IncomingCopyOutput{}, err
 		}
 	}
-	now := s.d.Clock.Now()
-	c, err := NewCopy(k.Owner, in.Audience, s.safe(in.Content), in.Origin, now)
+	c, err := s.copyFrom(k, in)
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	c.KeyID, c.Origin.ByHandle = k.ID, in.byHandle()
-	if in.ID != "" {
-		if !kernel.HasPrefix(in.ID, "sc") {
-			return IncomingCopyOutput{}, kernel.Invalid("the copy's id is not one a server makes")
-		}
-		c.ID = heldID(k, in.ID)
-	}
+	c.Origin.ByHandle = in.byHandle()
 	var state string
-	var mail *account.Mail
+	var sent delivered
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if in.ID != "" {
 			held, again, err := s.receiveAgain(ctx, r, k, c, in.As)
@@ -87,14 +81,16 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 			}
 		}
 		var err error
-		state, mail, err = s.receiveNew(ctx, r, rec, c, to, in.As)
+		state, sent, err = s.receiveNew(ctx, r, rec, c, to, in.As)
 		return err
 	})
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	s.sendMail(ctx, mail)
-	return s.receivedAs(ctx, c, state)
+	s.mailTo(ctx, sent)
+	out, err := s.receivedAs(ctx, c, state)
+	out.NoMail = c.Audience == sharingdomain.AudiencePerson && s.noMail()
+	return out, err
 }
 
 // receiver is who a copy k sends is for. One asked for again is for whoever
@@ -152,25 +148,53 @@ func (s *Service) handleOnce(ctx context.Context, r Repo, c *Copy, to target) er
 		WithFix("they may have had another @name when you sent it: update their copy in the list, or remove it and send again")
 }
 
+// copyFrom is what k sent as a copy of its owner's.
+func (s *Service) copyFrom(k *sharingdomain.HostKey, in IncomingCopy) (*Copy, error) {
+	now := s.d.Clock.Now()
+	c, err := NewCopy(k.Owner, in.Audience, s.safe(in.Content), in.Origin, now)
+	if err != nil {
+		return nil, err
+	}
+	c.KeyID = k.ID
+	if c.Audience == sharingdomain.AudiencePublic {
+		if err := c.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, now); err != nil {
+			return nil, err
+		}
+	}
+	return c, keepID(c, k, in.ID)
+}
+
+// keepID gives c the id that stands for its sender's own, if it sent one.
+func keepID(c *Copy, k *sharingdomain.HostKey, id string) error {
+	if id == "" {
+		return nil
+	}
+	if !kernel.HasPrefix(id, "sc") {
+		return kernel.Invalid("the copy's id is not one a server makes")
+	}
+	c.ID = heldID(k, id)
+	return nil
+}
+
 // receiveNew stores a copy that is new here, and delivers one for a person.
-func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (state string, mail *account.Mail, err error) {
+func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (state string, d delivered, err error) {
 	if c.Audience == sharingdomain.AudiencePublic {
 		if err := keepFiles(ctx, r, c); err != nil {
-			return "", nil, err
+			return "", d, err
 		}
-		return sharingdomain.CopyPublic, nil, r.CreateCopy(ctx, c)
+		return sharingdomain.CopyPublic, d, r.CreateCopy(ctx, c)
 	}
 	if err := r.LockOwner(ctx, c.Owner); err != nil {
-		return "", nil, err
+		return "", d, err
 	}
 	if err := s.handleOnce(ctx, r, c, to); err != nil {
-		return "", nil, err
+		return "", d, err
 	}
-	d, err := s.deliver(ctx, r, rec, c, to, as)
-	if d.mail != nil {
-		return sharingdomain.CopyInvited, d.mail, err
+	d, err = s.deliver(ctx, r, rec, c, to, as)
+	if d.invite != nil {
+		return sharingdomain.CopyInvited, d, err
 	}
-	return sharingdomain.CopySent, nil, err
+	return sharingdomain.CopySent, d, err
 }
 
 // receiveAgain answers a copy asked for a second time under one id with the
@@ -202,22 +226,35 @@ func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.Hos
 	if err := r.UpdateCopy(ctx, held); err != nil {
 		return nil, "", err
 	}
-	if held.Audience == sharingdomain.AudiencePerson {
-		if _, err := s.goLive(ctx, r, k.Owner, as); err != nil {
-			return nil, "", err
-		}
+	if held.Audience == sharingdomain.AudiencePublic {
+		state, err := s.pageAgain(ctx, r, held, sent.Page.EndsAt)
+		return held, state, err
+	}
+	if _, err := s.goLive(ctx, r, k.Owner, as); err != nil {
+		return nil, "", err
 	}
 	if s.TakenDown(held) {
 		return held, sharingdomain.CopyTakenDown, nil
-	}
-	if held.Audience == sharingdomain.AudiencePublic {
-		return held, sharingdomain.CopyPublic, nil
 	}
 	invited, err := r.OpenShareInviteFor(ctx, held.ID, s.d.Clock.Now())
 	if invited {
 		return held, sharingdomain.CopyInvited, err
 	}
 	return held, sharingdomain.CopySent, err
+}
+
+// pageAgain gives a public page asked for again the end it was asked for with.
+func (s *Service) pageAgain(ctx context.Context, r Repo, held *Copy, endsAt time.Time) (state string, err error) {
+	if !held.Page.EndsAt.Equal(endsAt) {
+		held.Page.EndsAt = endsAt
+		if err := r.SetCopyPage(ctx, held); err != nil {
+			return "", err
+		}
+	}
+	if s.TakenDown(held) {
+		return sharingdomain.CopyTakenDown, nil
+	}
+	return sharingdomain.CopyPublic, nil
 }
 
 // ReceiveUpdate replaces a copy k made with a newer version.

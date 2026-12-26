@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { HOSTED_LINK_HOST, HOSTED_URL, isHostedAddress, sourceId } from "./address.ts";
 import {
-  HOSTED_LINK_HOST,
-  HOSTED_URL,
   addSource,
   defaultName,
-  isHostedAddress,
   orderSources,
   parseSources,
   removeSource,
@@ -12,7 +10,6 @@ import {
   serializeSources,
   sourceForUrl,
   sourceHint,
-  sourceId,
   type Source,
 } from "./sources.ts";
 

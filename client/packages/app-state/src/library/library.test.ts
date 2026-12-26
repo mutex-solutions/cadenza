@@ -4,19 +4,8 @@ import { libraryItem as item } from "@cadenza/app-transport/test/fakes";
 import { NO_FILTERS, isFiltered, menuFilterCount, toQuery, toggleAlso } from "./filters.ts";
 import { buildSections, rowOrder } from "./sections.ts";
 import { rowNeed } from "./rowkind.ts";
-import {
-  agentInitials,
-  emptyText,
-  filterTags,
-  removeTag,
-  resultCount,
-  rowLabel,
-  rowWhat,
-  shortAgo,
-  signedOutOf,
-  spokenAgo,
-  tabTitle,
-} from "./wording.ts";
+import { emptyText, filterTags, removeTag, resultCount } from "./filterWords.ts";
+import { agentInitials, rowLabel, rowWhat, shortAgo, signedOutOf, spokenAgo, tabTitle } from "./wording.ts";
 
 const counts = (extra: Partial<LibraryCounts> = {}): LibraryCounts => ({
   total: 12,

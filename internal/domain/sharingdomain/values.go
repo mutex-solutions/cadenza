@@ -30,6 +30,12 @@ const (
 	CopyTakenDown = "taken_down"
 )
 
+// What a row of Shared with you is.
+const (
+	ItemCopy = "copy" // a copy sent to the person
+	ItemPage = "page" // a public page the person was told about
+)
+
 // Where a copy stands for its recipient.
 const (
 	ShareRequest  = "request"  // from someone not accepted yet: no content, no title

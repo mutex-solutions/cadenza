@@ -138,3 +138,25 @@ func TestTableCellsStayOnOneRow(t *testing.T) {
 		t.Errorf("yamlScalar = %q", got)
 	}
 }
+
+// What people and agents read about sharing has the words of the apps:
+// publish a public page, send a copy.
+func TestSharingHasTheWordsOfTheApps(t *testing.T) {
+	pages := referencePages()
+	pages["the guide"] = Guide()
+	for name, text := range pages {
+		for _, old := range []string{"public link", "public cop", "frozen cop", "**Send to a person**"} {
+			if i := strings.Index(strings.ToLower(text), strings.ToLower(old)); i >= 0 {
+				t.Errorf("%s still says %q: …%s…", name, old, text[max(0, i-60):min(len(text), i+60)])
+			}
+		}
+	}
+	for page, want := range map[string]string{
+		"docs/reference/agent-guide.md": "Publish a public page, or send a copy",
+		"docs/reference/mcp-tools.md":   "Publish a public page on a share host, or send a copy to a person.",
+	} {
+		if !strings.Contains(pages[page], want) {
+			t.Errorf("%s lacks %q", page, want)
+		}
+	}
+}

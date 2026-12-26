@@ -213,6 +213,10 @@ export class App {
   dialog(name?: string | RegExp): Locator {
     return name ? this.page.getByRole("dialog", { name }) : this.page.getByRole("dialog");
   }
+  /** Share, in any of its views: its title is the artifact's, then the view's. */
+  get share(): Locator {
+    return this.page.getByRole("dialog").and(this.page.locator(".share-sheet"));
+  }
   toast(text: string | RegExp): Locator {
     return this.page.getByRole("status").filter({ hasText: text });
   }

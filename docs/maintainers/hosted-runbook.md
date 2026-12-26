@@ -164,7 +164,8 @@ the mail server took counts as sent, however the connection ended after it.
 
 1. Look in the log. `/healthz` also says when the settings stop every email.
    - Sign-in codes: `sending a sign-in email failed`, with a reason and the mail server's code.
-   - Invites sent when sharing something: `sending an invite email failed`.
+   - Copies sent, invites to them, and people told about a page: `sending an email about something shared failed`. The
+     sender doesn't see it.
    - Reports: `emailing the admins about a report failed`. Counter-notices and takedowns have their own lines, which
      start with `emailing the reporter` and `emailing the account`.
    - Account invites: `sending an invite email failed`. The person who invited also sees it in the app.
@@ -310,6 +311,13 @@ to step 7, so nobody can open anything early.
 
 If the later version's database can't be read, there is no list. Keep the service closed and ask the owner: closing
 every link is then the only safe start.
+
+Schema 0069 (public pages with an end and a switch, invites for one address, people told about a page) can't be read by
+an older release. `open-links` also closes the pages that were switched off, had ended or got a new address since the
+backup. A restore doesn't reach other servers that hold pages for accounts here. Before the restore, run
+`host-copies <time of the backup>` with the running release and follow
+[Other servers and a restore](../reference/server-commands.md#other-servers-and-a-restore). Servers that use Hosted as their share host lose what they
+published here after the backup; their lists still show it.
 
 ## Restore drill (monthly)
 

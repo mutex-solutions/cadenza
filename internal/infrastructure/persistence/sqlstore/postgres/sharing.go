@@ -131,7 +131,12 @@ func toSent(s db.SentCopy) sharingdomain.Sent {
 	return sharingdomain.Sent{ID: s.ID, Owner: kernel.OwnerID(s.OwnerID), ArtifactID: s.ArtifactID, Title: s.Title, Audience: s.Audience,
 		HostID: s.HostID, RemoteID: s.RemoteID, CopyID: s.CopyID, Link: s.Link, To: s.ToPerson, Recipient: kernel.OwnerID(s.RecipientID),
 		Version: int(s.Version), Sync: s.Sync, SyncSet: s.SyncSet != 0, SentBy: s.SentBy, MachineID: s.MachineID, CreatedAt: tm(s.CreatedAt), UpdatedAt: tm(s.UpdatedAt),
-		RemovedAt: nullTime(s.RemovedAt), TakenDown: s.TakenDown != 0}
+		RemovedAt: nullTime(s.RemovedAt), TakenDown: s.TakenDown != 0,
+		Name: s.Name, Page: toPage(s.EndsAt, s.OffAt)}
+}
+
+func toPage(endsAt, offAt int64) sharingdomain.Page {
+	return sharingdomain.Page{EndsAt: openedAt(endsAt), OffAt: openedAt(offAt)}
 }
 
 func toSents(rows []db.SentCopy) []sharingdomain.Sent {
@@ -147,7 +152,7 @@ func (r *repo) CreateSent(ctx context.Context, s *sharingdomain.Sent) error {
 		Audience: s.Audience, HostID: s.HostID, RemoteID: s.RemoteID, CopyID: s.CopyID, Link: s.Link, ToPerson: s.To,
 		RecipientID: string(s.Recipient), Version: int64(s.Version), Sync: s.Sync,
 		SyncSet: flag(s.SyncSet), SentBy: s.SentBy, MachineID: s.MachineID, CreatedAt: ms(s.CreatedAt),
-		UpdatedAt: ms(s.UpdatedAt), RemovedAt: nullMS(s.RemovedAt)}), "record sent copy")
+		UpdatedAt: ms(s.UpdatedAt), RemovedAt: nullMS(s.RemovedAt), Name: s.Name, EndsAt: openedMS(s.Page.EndsAt)}), "record sent copy")
 }
 
 func (r *repo) GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error) {
@@ -184,7 +189,13 @@ func (r *repo) UpdateSent(ctx context.Context, s *sharingdomain.Sent) error {
 
 func (r *repo) FinishSent(ctx context.Context, s *sharingdomain.Sent) error {
 	n, err := r.q.FinishSent(ctx, db.FinishSentParams{RemoteID: s.RemoteID, Link: s.Link, Title: s.Title, Version: int64(s.Version),
-		ToPerson: s.To, Sync: s.Sync, SentBy: s.SentBy, TakenDown: flag(s.TakenDown), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
+		ToPerson: s.To, Sync: s.Sync, SentBy: s.SentBy, TakenDown: flag(s.TakenDown), EndsAt: openedMS(s.Page.EndsAt), UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
+	return updated(n, err, "copy", s.ID)
+}
+
+func (r *repo) SetSentPage(ctx context.Context, s *sharingdomain.Sent) error {
+	n, err := r.q.SetSentPage(ctx, db.SetSentPageParams{Name: s.Name, EndsAt: openedMS(s.Page.EndsAt), OffAt: openedMS(s.Page.OffAt), Link: s.Link,
+		UpdatedAt: ms(s.UpdatedAt), OwnerID: string(s.Owner), ID: s.ID})
 	return updated(n, err, "copy", s.ID)
 }
 
@@ -270,7 +281,7 @@ func (r *repo) CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID,
 
 func fromCopy(x db.Copy) (sharing.Copy, error) {
 	c := sharing.Copy{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), Slug: x.Slug, Audience: x.Audience, KeyID: x.KeyID,
-		CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), RemovedAt: nullTime(x.RemovedAt)}
+		CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), RemovedAt: nullTime(x.RemovedAt), Page: toPage(x.EndsAt, x.OffAt)}
 	var err error
 	if c.Content, err = fromJSON[sharing.CopyContent](x.Content); err != nil {
 		return c, kernel.Internal(err, "read copy %s", x.ID)
@@ -284,7 +295,7 @@ func fromCopy(x db.Copy) (sharing.Copy, error) {
 func (r *repo) CreateCopy(ctx context.Context, c *sharing.Copy) error {
 	return wrap(r.q.CreateCopy(ctx, db.CreateCopyParams{ID: c.ID, OwnerID: string(c.Owner), Slug: c.Slug, Audience: c.Audience,
 		Content: toJSON(c.Content), Origin: toJSON(c.Origin), KeyID: c.KeyID, CreatedAt: ms(c.CreatedAt),
-		UpdatedAt: ms(c.UpdatedAt), RemovedAt: nullMS(c.RemovedAt)}), "store copy")
+		UpdatedAt: ms(c.UpdatedAt), RemovedAt: nullMS(c.RemovedAt), EndsAt: openedMS(c.Page.EndsAt)}), "store copy")
 }
 
 func (r *repo) GetCopy(ctx context.Context, id string) (*sharing.Copy, error) {
@@ -307,6 +318,11 @@ func (r *repo) GetCopyBySlug(ctx context.Context, slug string) (*sharing.Copy, e
 
 func (r *repo) UpdateCopy(ctx context.Context, c *sharing.Copy) error {
 	n, err := r.q.UpdateCopy(ctx, db.UpdateCopyParams{Content: toJSON(c.Content), Origin: toJSON(c.Origin), UpdatedAt: ms(c.UpdatedAt), ID: c.ID})
+	return updated(n, err, "copy", c.ID)
+}
+
+func (r *repo) SetCopyPage(ctx context.Context, c *sharing.Copy) error {
+	n, err := r.q.SetCopyPage(ctx, db.SetCopyPageParams{EndsAt: openedMS(c.Page.EndsAt), OffAt: openedMS(c.Page.OffAt), Slug: c.Slug, ID: c.ID})
 	return updated(n, err, "copy", c.ID)
 }
 
@@ -352,7 +368,8 @@ func (r *repo) ListRecipients(ctx context.Context, copyID string) ([]sharingdoma
 	if err != nil {
 		return nil, wrap(err, "list recipients")
 	}
-	return fromRecipients(rows), nil
+	told, err := r.q.ListPageReaders(ctx, copyID)
+	return append(fromRecipients(rows), fromPageReaders(told)...), wrap(err, "list who was told about a page")
 }
 
 func (r *repo) ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Recipient, error) {
@@ -360,7 +377,8 @@ func (r *repo) ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharing
 	if err != nil {
 		return nil, wrap(err, "list who an account's copies reached")
 	}
-	return fromRecipients(rows), nil
+	told, err := r.q.ListReadersOf(ctx, string(owner))
+	return append(fromRecipients(rows), fromPageReaders(told)...), wrap(err, "list who an account told about pages")
 }
 
 func fromRecipients(rows []db.CopyRecipient) []sharingdomain.Recipient {
@@ -372,6 +390,9 @@ func fromRecipients(rows []db.CopyRecipient) []sharingdomain.Recipient {
 }
 
 func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient) error {
+	if rc.Page {
+		return r.updatePageReader(ctx, rc)
+	}
 	return wrap(r.q.UpdateRecipient(ctx, db.UpdateRecipientParams{State: rc.State, PrevState: rc.Prev, OpenedAt: openedMS(rc.OpenedAt),
 		Delivered: flag(rc.Delivered), UpdatedAt: ms(rc.UpdatedAt), CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update recipient")
 }
@@ -390,12 +411,23 @@ func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) 
 		out = append(out, sharing.Received{KeyID: x.KeyID, Origin: o, Recipient: fromRecipient(db.CopyRecipient{CopyID: x.CopyID, PersonID: x.PersonID,
 			State: x.State, PrevState: x.PrevState, OpenedAt: x.OpenedAt, Delivered: x.Delivered, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt})})
 	}
-	return out, nil
+	pages, err := r.pagesFrom(ctx, person, sender)
+	return append(out, pages...), err
 }
 
 // ListShared reads on the read pool, outside any transaction.
 func (a sharingStore) ListShared(ctx context.Context, person, from kernel.OwnerID, after *sharing.SharedCursor, limit int) ([]sharing.Shared, error) {
 	query, args := sqlstore.SharedInboxSQL(dialect, string(person), string(from), after, limit)
+	return a.listShared(ctx, person, false, query, args)
+}
+
+// ListSharedPages reads on the read pool, outside any transaction.
+func (a sharingStore) ListSharedPages(ctx context.Context, person, from kernel.OwnerID, after *sharing.SharedCursor, limit int) ([]sharing.Shared, error) {
+	query, args := sqlstore.SharedPagesSQL(dialect, string(person), string(from), after, limit)
+	return a.listShared(ctx, person, true, query, args)
+}
+
+func (a sharingStore) listShared(ctx context.Context, person kernel.OwnerID, pages bool, query string, args []any) ([]sharing.Shared, error) {
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "list shared with you")
@@ -414,7 +446,9 @@ func (a sharingStore) ListShared(ctx context.Context, person, from kernel.OwnerI
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, sharing.Shared{Copy: held, Recipient: fromRecipient(rc)})
+		recipient := fromRecipient(rc)
+		recipient.Page = pages
+		out = append(out, sharing.Shared{Copy: held, Recipient: recipient})
 	}
 	return out, wrap(rows.Err(), "list shared with you")
 }

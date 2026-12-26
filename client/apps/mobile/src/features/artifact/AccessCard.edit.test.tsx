@@ -70,7 +70,7 @@ describe("AccessCard for editing", () => {
     expect(screen.getByRole("button", { name: "Allow editing" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Don't allow" })).toBeEnabled();
     await act(async () => known(undefined));
-    expect(await screen.findByText("This has a public link that updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("This has a public page that updates by itself.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Allow editing" })).toBeEnabled();
   });
   it("notices a copy that starts to update by itself while the card is open", async () => {
@@ -80,7 +80,7 @@ describe("AccessCard for editing", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Allow editing" })).toBeEnabled());
     copies.push(copy({ audience: "public" }));
     await act(async () => s.sync.onChange.mock.calls.forEach(([f]) => f({ seq: 1, at: 1, kind: "copy.changed", thread: "t1" })));
-    expect(await screen.findByText("This has a public link that updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("This has a public page that updates by itself.")).toBeTruthy();
   });
   it("Undo after Allow editing takes it back", async () => {
     const s = setup();
@@ -102,7 +102,7 @@ describe("AccessCard for editing", () => {
     });
   });
   it.each([
-    ["This has a public link that updates by itself.", { audience: "public" }],
+    ["This has a public page that updates by itself.", { audience: "public" }],
     ["A copy you sent updates by itself.", { audience: "person", to: "@mai" }],
   ])("warns: %s", async (line, over) => {
     const s = setup({ copies: [copy(over)] });

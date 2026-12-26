@@ -2,7 +2,7 @@
  * Brings a part of a sheet into sight: a field at the end of it, with the list that opens under it, would lie behind the
  * keyboard. A part too tall for the sheet starts at its top.
  */
-import { createContext, useCallback, useContext, useRef, type ComponentRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, type ComponentRef } from "react";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView, View } from "react-native";
 import { scrollFor } from "./scrollFor";
 
@@ -13,10 +13,15 @@ export const SheetScroll = createContext<(part: Part | null) => void>(() => unde
 /** Call it with the part when it gets the focus and when it grows. It stays in sight when the keyboard comes after that. */
 export const useSheetScroll = () => useContext(SheetScroll);
 
-export function useSheetScroller() {
+/** screen names what scrolls: another one starts at its top. */
+export function useSheetScroller(screen?: string) {
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const content = useRef<Part>(null);
   const at = useRef<{ offset: number; height: number; part: Part | null }>({ offset: 0, height: 0, part: null }).current;
+  useEffect(() => {
+    at.offset = 0;
+    at.part = null;
+  }, [at, screen]);
   const show = useCallback(
     (part: Part | null) => {
       at.part = part;

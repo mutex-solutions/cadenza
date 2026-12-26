@@ -3,7 +3,7 @@ import { lazy } from "../../app/lazy.ts";
 import { S } from "@cadenza/strings";
 import { Logo } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
-import { useEnterList } from "../../app/rowKeys.ts";
+import { useEnterList } from "../../app/enterList.ts";
 import { useServices } from "../../app/services.tsx";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
