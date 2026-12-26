@@ -75,6 +75,9 @@ export function fileIds(words: WithFiles): string {
     .join();
 }
 
+/** What makes a sent file the one it is: its bytes and its name. */
+export const fileSaid = (f: Pick<FileRef, "sha256" | "name">): string => `${f.sha256} ${f.name}`;
+
 /** Whether a reply has the files of these words. Words without any say nothing about it: older apps didn't keep them. */
 export function hasFilesOf(words: WithFiles, reply: Pick<ReplyView, "files">): boolean {
   const files = keptFiles(words.files);
@@ -82,7 +85,7 @@ export function hasFilesOf(words: WithFiles, reply: Pick<ReplyView, "files">): b
   const refs = refsOf(words);
   // One that never came up was never sent.
   if (refs.length < files.length) return false;
-  const said = (of: readonly FileRef[]) => JSON.stringify(of.map((f) => `${f.sha256} ${f.name}`).sort());
+  const said = (of: readonly FileRef[]) => JSON.stringify(of.map(fileSaid).sort());
   return said(refs) === said(reply.files ?? []);
 }
 

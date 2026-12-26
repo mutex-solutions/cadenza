@@ -220,3 +220,26 @@ it("of a comment follow the agent picked for it by now, also when the comment it
   await send();
   expect(sent.map((s) => s.comments?.[0]?.session_id)).toEqual(["s_a", "s_b"]);
 });
+
+it.each([
+  ["the same bytes under another name", "b.pdf"],
+  ["the same file once more", "a.pdf"],
+])("added after a try that got lost stay when that one shows up: %s", (_, name) => {
+  const { view, store } = device([]);
+  const spot = { attachment: 0 };
+  const on = onSpots(store);
+  const key = wordsKey.spot("p_1", spot);
+  const first = ref("a.pdf");
+  const kept = (id: string, r: FileRef) => ({ id, name: r.name, size: r.size, type: r.type, ref: r });
+  keepSpotDraft(store, "p_1", spot, "Here");
+  on.keep(key, { ...on.read(key), files: filesText([kept("1", first)]) });
+  const { send_id } = spotOnce(store, "p_1", spot, { text: "Here", files: [first] });
+  const more = kept("2", { ...first, name });
+  on.keep(key, { ...on.read(key), files: filesText([kept("1", first), more]) });
+  view.replies.push({ id: "r", thread: "t", post: "p_1", kind: "comment", send_id, delivered: false, created_at: 1 });
+  settleSpots(view, store);
+  expect(spotDraft((k) => store.read(k), "p_1", spot)).toBe("Here");
+  // The answer to the try, come after all, takes only what went with it.
+  endSpotTry(store, "p_1", spot, send_id, "Here");
+  expect(on.read(key).files).toBe(filesText([more]));
+});
