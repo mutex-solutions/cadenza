@@ -203,6 +203,21 @@ test("changes with an artifact wait until it is removed, when a comment goes wit
   await expect(page.getByText(/You asked for changes/).first()).toBeVisible();
 });
 
+test("removing a person locks their open editor even with no changes waiting", async ({ people: { long, mai, give } }) => {
+  const id = await makeCanvas(long.client, "Trip", "Two bags");
+  await give(id);
+  const { page } = mai;
+  await page.goto(`/a/${id}/edit`);
+  await expect(canvasText(page)).toBeEditable();
+  const { people } = await long.client.call("sharing", { params: { id } });
+  const person = people.find((p) => p.person?.handle === "mai")!.person!.id;
+  await long.client.call("share-person-set", { params: { id, person }, body: { removed: true } });
+  await expect(page.getByRole("alert")).toContainText("Long no longer shares this with you");
+  await expect(page.getByText(/you can edit/)).toHaveCount(0);
+  await expect(page.getByRole("toolbar")).toHaveCount(0);
+  await expect(canvasText(page)).not.toBeEditable();
+});
+
 test("somebody lowered to Can view while writing is told that, and finds the words again", async ({ people: { long, mai, give } }) => {
   const id = await makeCanvas(long.client, "Trip", "Two bags");
   await give(id);

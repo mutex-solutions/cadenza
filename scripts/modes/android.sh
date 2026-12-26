@@ -225,6 +225,10 @@ people_server() {
   (umask 077 && touch "$people/credentials.env")
   printf 'http://127.0.0.1:%s' "$people_port" >"$people/api_url"
   say "Start a third server (Public mode, open sign-up) on port $people_port, its mail on $smtp_port"
+  if [ -n "$mail_pid" ]; then
+    kill "$mail_pid" 2>/dev/null || true
+    wait "$mail_pid" 2>/dev/null || true
+  fi
   python3 -I "$root/scripts/modes/mail-codes.py" "$smtp_port" "$mail_port" &
   mail_pid=$!
   CADENZA_MODE=public CADENZA_ADDR="0.0.0.0:$people_port" CADENZA_PUBLIC_URL="http://10.0.2.2:$people_port" \
@@ -336,19 +340,17 @@ case " ${picked[*]} " in *' share-file '*) shared_file ;; esac
 # Letters only, new for each run: part of the emails and @names the flows make.
 tag=$(printf '%s' "$run" | tr 0-9 a-j)
 people_token=""
-for name in "${picked[@]}"; do
-  if needs_people "$name"; then
-    people_server
-    people_token=$(get_cred "$people" OWNER_TOKEN)
-    break
-  fi
-done
 case " ${picked[*]} " in *' share-publish '*) connect_share_host ;; esac
 
 wait_pid=""
 passed=()
 failed=()
 for name in "${picked[@]}"; do
+  # Each sign-up flow gets its own accounts and its own sign-up limits.
+  if needs_people "$name"; then
+    people_server
+    people_token=$(get_cred "$people" OWNER_TOKEN)
+  fi
   say "Flow $name"
   ok=1
   # Started with its flow: the flows before it take longer than the wait's limit.
