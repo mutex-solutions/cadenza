@@ -264,7 +264,7 @@ describe("files with an answer", () => {
     await screen.findByText("4 B · ready");
     await fireEvent.press(screen.getByTestId("answer-queue"));
     await waitFor(() => expect(unsent.read("src1", "a")).toMatchObject({ choice: "Red", queued: "1" }));
-    expect(screen.getByText("1 file")).toBeTruthy();
+    expect(screen.getByText("Red · 1 file")).toBeTruthy();
     // They are up: the phone keeps no copy for the queue.
     expect(heldFiles.drop).toHaveBeenCalledTimes(1);
     await screen.unmount();
