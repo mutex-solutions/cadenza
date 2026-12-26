@@ -13,7 +13,7 @@ it("goes from a pin to its comment at once for a reader who asks for less motion
   const { services } = makeServices({});
   const { container } = renderWith(
     <>
-      <PostCard post={post as unknown as PostView} replies={[reply as ReplyView]} onViewer={() => {}} />
+      <PostCard post={post as unknown as PostView} replies={[reply as ReplyView]} onViewer={() => {}} pictures={{ onOpen: () => {} }} />
       <div id="reply-r1" />
     </>,
     services,

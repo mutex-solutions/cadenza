@@ -13,7 +13,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
 - **Comment on any part.** Web, Phone: each block, file, web page, picture and heading of a text has a comment button at the end of its title line. It opens the comments on that part and a field for a new one, and says how many there are. A comment on a heading tells the agent which heading it is about, and one you began stays with its part until you send it.
 - **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
-- **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
+- **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud, also when the same happens again. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
 - Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
 - Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
@@ -43,14 +43,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: when somebody else signs in on the same browser or phone, nothing the person before wrote or was just sending reaches the new account, even if both happen at the same moment.
 - Web: a late "not signed in" answer meant for the person before no longer signs out the next one.
 - Web: on a server without HTTPS, a browser whose storage is full now warns before you close a canvas that isn't saved yet.
-- Phone: when you move a canvas again as "Only you" and an earlier try already left a version on the source, the app says that it is still there for whoever could read it.
+- Phone: when you move a canvas again with other readers and an earlier try left a version on the source, the app says that it is still there. If it can't tell for sure, it moves the canvas and asks you to look there.
 - Web: words left in a tab you closed while the server was away are sent by another open tab as soon as the connection is back.
 - Phone: a word you take back just after a save whose answer got lost is taken back on the source too.
 - Phone: a canvas moved to another source after a first try leaves no copy on the phone for the first one.
 - Web, Phone: an artifact says its version once, in the tabs. An older version says "version 1 of 3" and when it was made. Under the tabs stands only who made it.
 - Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
 - Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
-- Phone: the text of notes follows the phone's own text size, and on an iPhone so do artifacts.
+- Phone: the text of notes follows the phone's own text size, and on an iPhone so do artifacts, with their headings, tables and code.
 - Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
 - Web, Phone: in a canvas, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
 - Diagrams are drawn in the colours of your theme (Nord, Solarized and the others) on the web and the phone, and their words can be read in every theme. Shared pages use their own light or dark colours. A diagram that sets its own colours keeps them.
