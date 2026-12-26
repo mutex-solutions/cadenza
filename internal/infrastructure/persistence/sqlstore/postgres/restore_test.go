@@ -32,7 +32,7 @@ func TestForcedRestoreKeepsNumberedSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if err := emptyDatabase(ctx, conn, true); err != nil {
+	if _, err := emptyDatabase(ctx, conn, true); err != nil {
 		t.Fatal(err)
 	}
 	// Restore the schema to simulate a second forced restore later.
@@ -46,7 +46,7 @@ func TestForcedRestoreKeepsNumberedSchemas(t *testing.T) {
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := emptyDatabase(ctx, conn, true); err != nil {
+	if _, err := emptyDatabase(ctx, conn, true); err != nil {
 		t.Fatal(err)
 	}
 	for schema, want := range map[string]string{BeforeRestoreSchema: "first", BeforeRestoreSchema + "_1": "second"} {

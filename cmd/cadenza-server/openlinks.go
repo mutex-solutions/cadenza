@@ -24,16 +24,19 @@ made. These commands close them again before anybody can open them:
          <file>. It only reads.
   check  after the restore: lists, as JSON, the "links" and "accounts" that are
          open again although they were closed when <file> was saved, and the
-         links that show an "older" text than they did then. It only reads.
+         links that show another text than they did then ("older"). It only
+         reads.
   close  after the restore, with the server stopped: removes those links and
          disables those accounts. With --older it also removes the links that
-         show an older text.
+         show another text. What was made or changed after the file was saved
+         stays.
 
 Run them with the server's settings and as its system user. They don't update
 the database, so the newer version's program works on an older version's
 database. A removed link can't be opened again; its owner shares anew. Delete a
 disabled account under Admin → Users if it was deleted before. Signed-out
-devices, removed computers, permissions and blocks are not covered.
+devices, removed computers, withdrawn invites, earlier roles, permissions and
+blocks are not covered.
 `
 
 const openLinksUsage = "usage: cadenza-server open-links save|check|close <file> [--older]"

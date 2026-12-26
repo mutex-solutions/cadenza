@@ -124,7 +124,7 @@ func upgraded(t *testing.T, seed func(*testing.T, *sql.DB, string), check func(*
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Restore(ctx, cp, restored, v, false, nil); err != nil {
+	if _, err := Restore(ctx, cp, restored, v, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{path, restored} {

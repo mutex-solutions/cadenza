@@ -617,7 +617,7 @@ func TestPostgresRestoreKeepsTheCounts(t *testing.T) {
 	slices.SortStableFunc(tables, func(a, b string) int {
 		return boolInt(b == "threads") - boolInt(a == "threads")
 	})
-	if err := postgres.Restore(ctx, dst.Database, postgres.RestoreInput{Dir: dir, Tables: tables, SchemaVersion: v}); err != nil {
+	if _, err := postgres.Restore(ctx, dst.Database, postgres.RestoreInput{Dir: dir, Tables: tables, SchemaVersion: v}); err != nil {
 		t.Fatal(err)
 	}
 	want, got := tableRows(t, eng.raw(t, src), "threads"), tableRows(t, eng.raw(t, dst), "threads")

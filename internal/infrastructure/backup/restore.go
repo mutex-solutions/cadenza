@@ -68,10 +68,13 @@ func restore(ctx context.Context, t Target, file string, force bool, beforeFiles
 	}
 	engine, db := t.engine()
 	if engine == "sqlite" {
-		err = sqlite.Restore(ctx, filepath.Join(work, filepath.FromSlash(sqliteFile)), db, m.SchemaVersion, force, files)
+		out.KeptAside, err = sqlite.Restore(ctx, filepath.Join(work, filepath.FromSlash(sqliteFile)), db, m.SchemaVersion, force, files)
 	} else {
-		err = postgres.Restore(ctx, db, postgres.RestoreInput{Dir: filepath.Join(work, filepath.FromSlash(databaseDir)),
+		out.KeptAside, err = postgres.Restore(ctx, db, postgres.RestoreInput{Dir: filepath.Join(work, filepath.FromSlash(databaseDir)),
 			Tables: m.Tables, SchemaVersion: m.SchemaVersion, Force: force, Files: files})
+	}
+	if out.KeptAside != "" {
+		out.KeptAside = map[string]string{"sqlite": "sqlite:", "postgres": "search_path="}[engine] + out.KeptAside
 	}
 	return out, err
 }

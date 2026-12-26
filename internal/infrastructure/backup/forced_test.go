@@ -266,7 +266,7 @@ func TestPostgresTablesOfOthersAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := postgres.RestoreInput{Dir: t.TempDir(), Tables: append(tables, "operator_notes"), SchemaVersion: latest, Force: true}
-	if err := postgres.Restore(ctx, dst.Database, in); err == nil || !strings.Contains(err.Error(), "operator_notes") {
+	if _, err := postgres.Restore(ctx, dst.Database, in); err == nil || !strings.Contains(err.Error(), "operator_notes") {
 		t.Errorf("want the table named: %v", err)
 	}
 	keptNothing(t, eng, dst)
