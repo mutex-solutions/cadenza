@@ -5,6 +5,7 @@ import { canvasText, makeCanvas, writeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 import { signUp } from "../src/signup.ts";
+import { axeProblems } from "../src/ui/axe.ts";
 
 const WIDTH = 390;
 const phone = { viewport: { width: WIDTH, height: 844 } };
@@ -55,6 +56,7 @@ const cut = (page: Page) =>
 async function fits(page: Page) {
   await expect(page.getByRole("heading", { level: 1 }).last()).toBeVisible();
   await expect(page.getByText("Loading…")).toHaveCount(0);
+  await expect(page.getByText(/^There's no page at /)).toHaveCount(0);
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 }
@@ -204,10 +206,20 @@ for (const section of [
   "pictures",
   "notifications",
   "server",
-  "licences",
 ])
   test(`Settings, ${section} fits at 200 % text`, async ({ app, page }) => {
     await app.settings(section);
+    await fits(page);
+  });
+for (const colorScheme of ["light", "dark"] as const)
+  test(`the licences open from About, read well with a screen reader and fit at 200 % text, ${colorScheme}`, async ({ app, page }) => {
+    await page.emulateMedia({ colorScheme });
+    await app.settings("server");
+    await page.getByRole("link", { name: /^Open-source licences/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Open-source licences" })).toBeVisible();
+    await expect(page.getByText("Permission is hereby granted, free of charge")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-mode", colorScheme);
+    expect.soft(await axeProblems(page)).toEqual([]);
     await fits(page);
   });
 for (const section of ["people", "account"])

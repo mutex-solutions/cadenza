@@ -48,6 +48,7 @@ jest.mock("../features/sources/SignInScreen", () => ({ SignInScreen: () => null 
 jest.mock("../native/disk", () => ({ sourceDisk: () => undefined }));
 jest.mock("react-native-webview", () => ({ WebView: () => null }));
 jest.mock("../features/note/notes", () => jest.requireActual<typeof import("../test/noteMocks")>("../test/noteMocks").notesModule);
+jest.mock("../native/licences", () => ({ licencesText: async () => "npm react@19.3.1" }));
 jest.mock("../native/editorPage", () => ({ editorPage: async () => "" }));
 jest.mock("../native/fontFiles", () => ({ fontFiles: async () => [] }));
 jest.mock("./useSources", () => ({
@@ -101,6 +102,15 @@ it("leads back to the library from the Settings a notification opened", async ()
   await act(async () => mockIncoming.handlers?.onNotification({ settings: true }));
   expect(screen.queryByTestId("home")).toBeNull();
   await act(async () => mockShell.nav?.({ type: "pop" }));
+  expect(screen.getByTestId("home")).toBeTruthy();
+});
+
+it("opens the open-source licences, and Back leaves them", async () => {
+  await render(<App />);
+  await act(async () => mockShell.nav?.({ type: "push", screen: { name: "licences" } }));
+  expect(screen.getByRole("header", { name: "Open-source licences" })).toBeTruthy();
+  expect(await screen.findByText("npm react@19.3.1")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
   expect(screen.getByTestId("home")).toBeTruthy();
 });
 
