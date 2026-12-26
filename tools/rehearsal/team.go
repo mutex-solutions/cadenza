@@ -59,8 +59,9 @@ func (r *run) openTeam(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	t.lan.token = app.do(ctx, "", "POST", "/auth/app/token", obj{"grant": "email_code", "attempt": sent.str("attempt"), "code": code,
-		"app_key": appKey("lan"), "device_name": "Pixel 9"}).str("access_token")
+	out := app.do(ctx, "", "POST", "/auth/app/token", obj{"grant": "email_code", "attempt": sent.str("attempt"), "code": code,
+		"app_key": appKey("lan"), "device_name": "Pixel 9"})
+	t.lan.token, t.lan.refresh = out.str("access_token"), out.str("refresh_token")
 	t.do(ctx, t.lan.token, "POST", "/people", obj{"name": "Lan", "handle": "lan"})
 
 	key := t.do(ctx, t.owner.token, "POST", "/host-keys", obj{"label": "nhà"}).str("key")
@@ -152,14 +153,18 @@ func (r *run) useUpgradedTeam(ctx context.Context, end int64) {
 	status, _ = t.get(ctx, old)
 	r.report.check(status == http.StatusNotFound && page.url != old && r.opens(ctx, *page), "it is on again, at a new address only (%d at the old one)", status)
 
+	app := *t.client
+	app.app = true // its token lasts 15 minutes, and the rehearsal may take longer
+	t.lan.token = app.do(ctx, "", "POST", "/auth/app/token", obj{"grant": "refresh_token", "refresh_token": t.lan.refresh}).str("access_token")
 	before := len(t.do(ctx, t.lan.token, "GET", "/shared", nil).list("items"))
+	r.report.check(before == 1, "lan still has what was sent from the first server (%d rows)", before)
 	r.do(ctx, owner.token, "POST", at+"/tell", obj{"to": "@lan"})
-	for _, app := range []struct {
+	for _, asks := range []struct {
 		path string
 		want int
 	}{{"/shared", before}, {"/shared?pages=true", before + 1}} {
-		got := len(t.do(ctx, t.lan.token, "GET", app.path, nil).list("items"))
-		r.report.check(got == app.want, "after lan was told about the page, %s has %d rows, and %d before", app.path, got, before)
+		got := len(t.do(ctx, t.lan.token, "GET", asks.path, nil).list("items"))
+		r.report.check(got == asks.want, "after lan was told about the page, %s has %d rows, and %d before", asks.path, got, before)
 	}
 	text := teamText + " mới"
 	id := r.write(ctx, owner, "", text, joined(text, "Đăng sau nâng cấp."))
