@@ -98,6 +98,12 @@ async function enterAs(services: Services, opened?: boolean): Promise<{ role?: s
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
 }
 
+/** Sign-in, or what an emailed link opened: for as long as it shows, as the link takes itself out of the address. */
+function AtSignIn({ onDone }: { onDone: () => void }) {
+  const [link] = useState(() => location.pathname === "/signin/email");
+  return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} />;
+}
+
 /** Everything behind sign-in: first run, log in, then the app. */
 function SignedIn() {
   const services = useServices();
@@ -331,7 +337,11 @@ function SignedIn() {
     case "name":
       return <Lazy>{nameScreen}</Lazy>;
     case "login":
-      return <Lazy>{location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />}</Lazy>;
+      return (
+        <Lazy>
+          <AtSignIn onDone={signedIn} />
+        </Lazy>
+      );
     case "error":
       return (
         <AuthPage title="Can't open Cadenza">
