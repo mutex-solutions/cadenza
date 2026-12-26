@@ -2,12 +2,19 @@ package backup_test
 
 import (
 	"bytes"
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // onlyFile is the one file stored in target's folder.
@@ -54,6 +61,10 @@ func TestForcedRestoreRepairsADamagedFile(t *testing.T) {
 				"gone":            func() error { return os.Remove(stored) },
 				"can't be opened": func() error { return os.Chmod(stored, 0) },
 			} {
+				// Each case starts from the good file, whatever the one before left.
+				if err := errors.Join(os.RemoveAll(stored), os.WriteFile(stored, want, 0o600)); err != nil { //nolint:gosec // a test file in a temp folder
+					t.Fatal(err)
+				}
 				if err := damage(); err != nil {
 					t.Fatal(err)
 				}
@@ -130,4 +141,133 @@ func TestRestoreDrillWithFilesInS3(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A folder of the storage that is a link leads out of it: the restore refuses
+// before it changes anything, and the file behind the link stays as it was.
+func TestForcedRestoreRefusesALinkedFolder(t *testing.T) {
+	for _, eng := range engines() {
+		for _, linked := range []string{"sha256", "one folder of it"} {
+			t.Run(eng.name+"/"+linked, func(t *testing.T) {
+				target := seeded(t, eng)
+				out := filepath.Join(t.TempDir(), "b.tar.gz")
+				if _, err := backup.Create(ctx, target, out, "0.9.0"); err != nil {
+					t.Fatal(err)
+				}
+				stored := onlyFile(t, target)
+				folder := filepath.Dir(stored)
+				if linked == "sha256" {
+					folder = filepath.Dir(folder)
+				}
+				outside := filepath.Join(t.TempDir(), "outside")
+				if err := errors.Join(os.WriteFile(stored, []byte("unrelated"), 0o600), os.Rename(folder, outside), os.Symlink(outside, folder)); err != nil {
+					t.Fatal(err)
+				}
+				before := dump(t, eng.raw(t, target), eng.name)
+				if _, err := backup.Restore(ctx, target, out, true); !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "is a link") {
+					t.Errorf("want the link refused: %v", err)
+				}
+				if got, err := os.ReadFile(stored); err != nil || string(got) != "unrelated" {
+					t.Errorf("the file outside holds %q: %v", got, err)
+				}
+				if !maps.EqualFunc(before, dump(t, eng.raw(t, target), eng.name), slices.Equal) {
+					t.Error("the database changed")
+				}
+				keptNothing(t, eng, target)
+			})
+		}
+	}
+}
+
+// keptNothing fails when a restore moved target's database aside.
+func keptNothing(t *testing.T, eng engine, target backup.Target) {
+	t.Helper()
+	if eng.name == "sqlite" {
+		if _, err := os.Stat(strings.TrimPrefix(target.Database, "sqlite:") + sqlite.BeforeRestoreSuffix); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the database was replaced: %v", err)
+		}
+		return
+	}
+	var n int
+	if err := eng.raw(t, target).QueryRow(`SELECT COUNT(*) FROM pg_namespace WHERE nspname LIKE 'cadenza_before_restore%'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("the tables were moved aside: %d %v", n, err)
+	}
+}
+
+// No server gets the database before its files are in place too.
+func TestRestoreKeepsServersOutUntilTheFilesAreInPlace(t *testing.T) {
+	for _, eng := range engines() {
+		t.Run(eng.name, func(t *testing.T) {
+			src, dst := seeded(t, eng), eng.fresh(t)
+			out := filepath.Join(t.TempDir(), "b.tar.gz")
+			if _, err := backup.Create(ctx, src, out, "0.9.0"); err != nil {
+				t.Fatal(err)
+			}
+			start := func() error {
+				if eng.name == "sqlite" {
+					st, err := sqlite.Open(ctx, strings.TrimPrefix(dst.Database, "sqlite:"))
+					if err != nil {
+						return err
+					}
+					return st.Close()
+				}
+				st, err := postgres.Open(ctx, dst.Database)
+				if err != nil {
+					return err
+				}
+				return st.Close()
+			}
+			looked := false
+			_, err := backup.RestoreStoppingBeforeFiles(ctx, dst, out, false, func() {
+				looked = true
+				if _, err := os.Stat(filepath.Join(dst.BlobDir, "sha256")); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("the files are there already: %v", err)
+				}
+				if err := start(); !errors.Is(err, sqlstore.ErrOtherWriter) {
+					t.Errorf("a server started before the files were in place: %v", err)
+				}
+			})
+			if err != nil || !looked {
+				t.Fatalf("looked %v: %v", looked, err)
+			}
+			if err := start(); err != nil {
+				t.Fatalf("after the restore: %v", err)
+			}
+		})
+	}
+}
+
+// A table that isn't Cadenza's makes a Postgres backup no restore accepts, so
+// none is made; one an older version made is refused before anything moves.
+func TestPostgresTablesOfOthersAreRefused(t *testing.T) {
+	admin := os.Getenv("CADENZA_TEST_POSTGRES")
+	if admin == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	eng := postgresEngine(admin)
+	src := seeded(t, eng)
+	if _, err := eng.raw(t, src).Exec(`CREATE TABLE operator_notes (note text)`); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "b.tar.gz")
+	if _, err := backup.Create(ctx, src, out, "0.9.0"); err == nil || !strings.Contains(err.Error(), "operator_notes") {
+		t.Errorf("a backup no restore accepts must not succeed: %v", err)
+	}
+	if left, _ := filepath.Glob(out + "*"); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	dst := seeded(t, eng)
+	latest, err := sqlstore.LatestVersion("postgres")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := sqlstore.TablesAt("postgres", latest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := postgres.RestoreInput{Dir: t.TempDir(), Tables: append(tables, "operator_notes"), SchemaVersion: latest, Force: true}
+	if err := postgres.Restore(ctx, dst.Database, in); err == nil || !strings.Contains(err.Error(), "operator_notes") {
+		t.Errorf("want the table named: %v", err)
+	}
+	keptNothing(t, eng, dst)
 }

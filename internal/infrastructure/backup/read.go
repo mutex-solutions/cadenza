@@ -3,6 +3,7 @@ package backup
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -29,8 +30,8 @@ var defaultLimits = limits{manifest: 64 << 20, perEntry: 512}
 
 // verify reads the archive in file the way a restore does, without writing
 // anything, so that a backup is only called one when it can be restored.
-func verify(file string, lim limits) error {
-	m, err := readArchive(file, lim, func(name string, r io.Reader) (Entry, error) {
+func verify(ctx context.Context, file string, lim limits) error {
+	m, err := readArchive(ctx, file, lim, func(name string, r io.Reader) (Entry, error) {
 		return hashEntry(io.Discard, name, r)
 	})
 	if err != nil {
@@ -41,21 +42,21 @@ func verify(file string, lim limits) error {
 
 // extract unpacks the archive into work, checking every entry against the
 // manifest, and returns the manifest.
-func extract(file, work string, lim limits) (Manifest, error) {
-	return readArchive(file, lim, func(name string, r io.Reader) (Entry, error) {
+func extract(ctx context.Context, file, work string, lim limits) (Manifest, error) {
+	return readArchive(ctx, file, lim, func(name string, r io.Reader) (Entry, error) {
 		return unpack(r, work, name)
 	})
 }
 
 // readArchive hands every file in the archive to each and checks what each
 // returns against the manifest, which it returns.
-func readArchive(file string, lim limits, each func(name string, r io.Reader) (Entry, error)) (Manifest, error) {
+func readArchive(ctx context.Context, file string, lim limits, each func(name string, r io.Reader) (Entry, error)) (Manifest, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return Manifest{}, err
 	}
 	defer f.Close()
-	gz, err := gzip.NewReader(f)
+	gz, err := gzip.NewReader(stoppable{ctx, f})
 	if err != nil {
 		return Manifest{}, fmt.Errorf("%s is not a Cadenza backup: %w", file, err)
 	}
@@ -93,10 +94,28 @@ func readArchive(file string, lim limits, each func(name string, r io.Reader) (E
 			return Manifest{}, fmt.Errorf("the backup has an unexpected entry %q", h.Name)
 		}
 	}
+	// The tar ends before the compressed stream does: its end holds the
+	// checksum of everything read, the manifest included.
+	if _, err := io.Copy(io.Discard, gz); err != nil { //nolint:gosec // discarded as it is read, nothing is kept
+		return Manifest{}, fmt.Errorf("the end of the backup is damaged or cut off: %w", err)
+	}
 	if !sawManifest {
 		return Manifest{}, fmt.Errorf("%s has no manifest: it is not a complete Cadenza backup", file)
 	}
 	return m, m.check(got)
+}
+
+// stoppable reads from r until ctx ends.
+type stoppable struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (s stoppable) Read(p []byte) (int, error) {
+	if err := s.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return s.r.Read(p)
 }
 
 func unpack(r io.Reader, work, name string) (Entry, error) {

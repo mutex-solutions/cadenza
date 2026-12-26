@@ -14,7 +14,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server` or `cadenza-server serve` | Runs the server (the default). |
 | `cadenza-server address [--wait N]` | Prints the running server's addresses, the setup token while it has no owner, and the QR code for your phone. |
 | `cadenza-server backup <file>` | Writes a backup of the database (and files on disk) and reads it back to check it; safe while the server runs. |
-| `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's. |
+| `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's, or moved to `blobs/damaged-before-restore` when the backup does not have it. |
 | `cadenza-server open-links save \| check \| close <file>` | Closes again the links and accounts a restore opened; see [Go back to an earlier version](#go-back-to-an-earlier-version). |
 | `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
 | `cadenza-server owner remove-passkeys` | Removes the owner's passkeys when they are lost, and says how the owner signs in now; stop the server first. |

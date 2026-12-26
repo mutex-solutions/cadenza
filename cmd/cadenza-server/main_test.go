@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 )
@@ -140,5 +141,23 @@ func TestInstallMethod(t *testing.T) {
 		if got := installMethod(c.exe, c.container); got != c.want {
 			t.Errorf("%+v: %q", c, got)
 		}
+	}
+}
+
+// A command told to stop learns it from its context, so it can clean up.
+func TestACommandToldToStopEndsItsContext(t *testing.T) {
+	ctx, stop := untilStopped()
+	defer stop()
+	self, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := self.Signal(os.Interrupt); err != nil {
+		t.Skipf("this system can't send itself an interrupt: %v", err)
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("still running after the interrupt")
 	}
 }

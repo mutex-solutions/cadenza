@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -52,10 +53,10 @@ func TestBackupSucceedsOnlyWhenItsManifestCanBeRead(t *testing.T) {
 	// The time in the manifest drops trailing zeros, so its size can differ
 	// by a few bytes from one backup to the next: test around this archive.
 	size := manifestSize(t, first)
-	if err := verify(first, limits{manifest: size}); err != nil {
+	if err := verify(ctx, first, limits{manifest: size}); err != nil {
 		t.Fatalf("exactly at the limit: %v", err)
 	}
-	if err := verify(first, limits{manifest: size - 1}); err == nil {
+	if err := verify(ctx, first, limits{manifest: size - 1}); err == nil {
 		t.Fatal("one byte over the limit must fail")
 	}
 	out := filepath.Join(dir, "second.tar.gz")
@@ -99,10 +100,10 @@ func TestManifestRoomGrowsWithTheFiles(t *testing.T) {
 	out := writeTestArchive(t, files)
 	size := manifestSize(t, out)
 	fixed := limits{manifest: 4 << 10} // what a bound that doesn't grow does
-	if _, err := extract(out, t.TempDir(), fixed); err == nil {
+	if _, err := extract(context.Background(), out, t.TempDir(), fixed); err == nil {
 		t.Fatalf("a manifest of %d bytes fits in %d", size, fixed.manifest)
 	}
-	m, err := extract(out, t.TempDir(), limits{manifest: 4 << 10, perEntry: defaultLimits.perEntry})
+	m, err := extract(context.Background(), out, t.TempDir(), limits{manifest: 4 << 10, perEntry: defaultLimits.perEntry})
 	if err != nil || m.Files != n {
 		t.Fatalf("%d files: %v", m.Files, err)
 	}
@@ -136,8 +137,66 @@ func TestRestoreRefusesAManifestLargerThanItsFilesNeed(t *testing.T) {
 	if err := os.WriteFile(p, buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := extract(p, t.TempDir(), defaultLimits); err == nil || !strings.Contains(err.Error(), "more than the") {
+	if _, err := extract(context.Background(), p, t.TempDir(), defaultLimits); err == nil || !strings.Contains(err.Error(), "more than the") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// An archive cut off in its last bytes, after everything in it was read, is
+// not whole: neither the backup nor the restore takes it.
+func TestAnArchiveWithoutItsEndIsRefused(t *testing.T) {
+	out := writeTestArchive(t, map[string]string{helloSum[:2] + "/" + helloSum[2:]: "hello"})
+	whole, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cut := range []int{1, 8} {
+		if err := os.WriteFile(out, whole[:len(whole)-cut], 0o600); err != nil { //nolint:gosec // a test file in a temp folder
+			t.Fatal(err)
+		}
+		if err := verify(context.Background(), out, defaultLimits); err == nil {
+			t.Errorf("without its last %d bytes: read back as whole", cut)
+		}
+		if _, err := extract(context.Background(), out, t.TempDir(), defaultLimits); err == nil {
+			t.Errorf("without its last %d bytes: restored", cut)
+		}
+	}
+}
+
+// A backup that is stopped, while it copies or while it reads back, leaves no
+// file and no work folder, and its name can be used again.
+func TestAStoppedBackupLeavesNothing(t *testing.T) {
+	target, _, _, _, _ := blobTarget(t)
+	out := filepath.Join(t.TempDir(), "b.tar.gz")
+	ctx, stop := context.WithCancel(context.Background())
+	if _, err := create(ctx, target, out, "0.9.0", defaultLimits, stop); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a stopped backup must fail: %v", err)
+	}
+	left, _ := filepath.Glob(out + "*")
+	work, _ := filepath.Glob(filepath.Join(target.WorkDir, ".cadenza-backup-*"))
+	if len(left)+len(work) != 0 {
+		t.Fatalf("left behind: %v %v", left, work)
+	}
+	if _, err := Create(context.Background(), target, out, "0.9.0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := verify(ctx, out, defaultLimits); !errors.Is(err, context.Canceled) {
+		t.Fatalf("reading back must stop too: %v", err)
+	}
+}
+
+// What a killed backup left is named, with what to do about it.
+func TestALeftoverOfAKilledBackupIsExplained(t *testing.T) {
+	target, _, _, _, _ := blobTarget(t)
+	out := filepath.Join(t.TempDir(), "b.tar.gz")
+	if err := os.WriteFile(out+".partial", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(context.Background(), target, out, "0.9.0"); err == nil || !strings.Contains(err.Error(), "delete that file") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := os.Stat(out + ".partial"); err != nil {
+		t.Fatalf("another backup may be writing it: %v", err)
 	}
 }
 
