@@ -1,7 +1,7 @@
 // Half-written answers and comments, one per question or version, kept in this browser until sent, for the source they
 // were written in. They come back when the tab or the browser was closed. Nothing here sends them.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { keepWhileSending, sameWords, unsentWords, type Unsent, type Words } from "@cadenza/app-state";
+import { arrivedSpots, keepWhileSending, onSpots, sameWords, settleSpots, unsentWords, type Unsent, type Words } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 import { dropOldAnswer, oldAnswer, words } from "../../../app/unsentStore.ts";
@@ -96,10 +96,12 @@ export function useAnswers(): Answers {
   return useMemo(() => {
     const mark = markOf(source);
     const answers: Answers = {
-      read: (key) => read(source, key),
-      keep: (key, answer) => {
-        if (markOf(source) === mark) keep(source, key, answer);
-      },
+      ...onSpots({
+        read: (key) => read(source, key),
+        keep: (key, answer) => {
+          if (markOf(source) === mark) keep(source, key, answer);
+        },
+      }),
       whileSending: (key, sent) =>
         keepWhileSending(
           () => answers.read(key),
@@ -127,10 +129,11 @@ export function useUnsent(view: ThreadView, postId?: string): Unsent[] {
   const find = useCallback(() => unsentWords(view, answers.read, postId), [view, answers, postId]);
   const snapshot = useSyncExternalStore(subscribeAnswers, () => {
     const { unsent, arrived } = find();
-    return `${unsent.map((u) => u.key).join()}:${arrived.join()}`;
+    return `${unsent.map((u) => u.key).join()}:${arrived.join()}:${arrivedSpots(view, answers.read).join()}`;
   });
   useEffect(() => {
     for (const key of find().arrived) answers.keep(key, {});
-  }, [find, answers, snapshot]);
+    settleSpots(view, answers);
+  }, [find, view, answers, snapshot]);
   return find().unsent;
 }

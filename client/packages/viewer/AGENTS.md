@@ -18,6 +18,11 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
   theme as `--cz-*` variables. Nothing of the page is changed: a page that
   uses the variables matches the theme, any other is shown as made.
 - `src/spots.ts`: pinned-comment spots.
+- `src/opener.ts`: which pictures and videos open as a set, and the page's
+  part a comment on one belongs to; `src/back.ts` closes with the browser's
+  Back. The window itself is `src/lazy/media*.ts` (`media-stage.ts` has the
+  fingers, wheel and zoom), loaded once a picture comes near the screen. The
+  host's side is `ViewerOptions.media`; without it a picture opens its link.
 - `src/lazy.ts`, `src/lazy/`: charts (Vega-Lite) and diagrams (Mermaid),
   loaded only when scrolled into view; pages (`pages*.ts`: Contents, Find,
   links, folds, Back), loaded only when a post has a page map and the host
@@ -29,7 +34,7 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
 
 ```sh
 pnpm --filter @cadenza/viewer test
-pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ pages, chart, diagram, inpage); fails if the core file grows past its cap
+pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ pages, chart, diagram, inpage, media); fails if the core file grows past its cap
 ```
 
 ## Traps
@@ -38,8 +43,8 @@ pnpm --filter @cadenza/viewer build   # dist/viewer.js (+ pages, chart, diagram,
   ignores unused exports of `core.ts`; removing one breaks the phone.
 - A `vh` size works on the web only: the phone's WebView is as tall as its
   content. Give the phone its own size in `apps/mobile/src/lib/hostHtml.ts`,
-  which also relies on the names `cz-webpage`, `cz-fullscreen` and
-  `cz-fullscreen-btn`, and sets `--cz-tall` (the height of a page that is
+  which also relies on the names `cz-webpage`, `cz-fullscreen`,
+  `cz-fullscreen-btn` and `cz-over`, and sets `--cz-tall` (the height of a page that is
   sized by its frame).
 - After any change to the script in `sandbox.ts`, its hash in
   `internal/adapters/webapp/headers.go` and `client/e2e/src/split.ts` must

@@ -8,6 +8,8 @@
 
 import { safeJson } from "./bridge";
 import { LOOK_SCRIPT } from "./hostLook";
+import { PICTURES_SCRIPT } from "./hostPictures";
+import { SIDEWAYS_SCRIPT } from "./hostSideways";
 import { QUESTIONS_CSS, QUESTIONS_SCRIPT } from "./hostQuestions";
 
 /** The app's colours the page draws with, so it matches the screen around it. */
@@ -178,7 +180,7 @@ const BRIDGE = `
     });
   }
 ${LOOK_SCRIPT}
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); } });
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); }, media: function () { return part("media"); } });
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -213,6 +215,8 @@ ${LOOK_SCRIPT}
     openLink: function (url) { send({ type: "open", url: String(url) }); },
     onMarkerClick: function (id) { send({ type: "marker", id: String(id) }); }
   };
+${PICTURES_SCRIPT}
+${SIDEWAYS_SCRIPT}
   function clear() {
     for (var k in viewers) { try { viewers[k].destroy(); } catch (e) {} }
     summaryTables.forEach(function (cleanup) { cleanup(); });
@@ -225,8 +229,8 @@ ${LOOK_SCRIPT}
   var shown = false;
 ${QUESTIONS_SCRIPT}
   window.__cz = {
-    // at: the place each paged post opens on, by its id.
-    render: function (posts, at) {
+    // at: the place each paged post opens on, by its id. comments: somebody reads a comment on an opened picture.
+    render: function (posts, at, comments) {
       shown = true;
       unfollow();
       clear();
@@ -247,6 +251,7 @@ ${QUESTIONS_SCRIPT}
           s.className = "cz-host-summary cz-md";
           s.innerHTML = safeHtml(post.summary_html);
           // A kept viewer from an older server may not have this method yet.
+          var pictures = [];
           var cleanup = V.prepareMarkdownTables && V.prepareMarkdownTables(s, post.title);
           if (cleanup) summaryTables.push(cleanup);
           // A canvas image of one of its attached files comes as cadenza-file:<sha256>: fetch its link.
@@ -258,6 +263,7 @@ ${QUESTIONS_SCRIPT}
               img.setAttribute("width", file.file.width);
               img.setAttribute("height", file.file.height);
             }
+            opensIn(pictures, post.id, img, file);
             // Once it is there its own size counts; without a link it keeps no place.
             var drop = function () {
               img.removeAttribute("width");
@@ -274,6 +280,7 @@ ${QUESTIONS_SCRIPT}
         var o = {};
         for (var k in opts) o[k] = opts[k];
         o.pages = pagesOf(post.id, (at || {})[post.id]);
+        o.media = openedOn(post.id, comments);
         try { viewers[post.id] = V.renderPost(box, post.attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
         placeQuestions(post.id);
@@ -323,20 +330,15 @@ ${QUESTIONS_SCRIPT}
     },
     questions: questions,
     where: whereQuestion,
-    // Asked by the phone while a finger is coming down (modules/cadenza-sideways): is there anything under it that goes sideways?
-    // x and y are on the glass; zoomed in, the glass shows only a part of the page, larger.
-    sideways: function (x, y) {
-      var seen = window.visualViewport;
-      if (seen) { x = seen.offsetLeft + x / seen.scale; y = seen.offsetTop + y / seen.scale; }
-      for (var el = document.elementFromPoint(x, y); el && el !== root; el = el.parentElement) {
-        // What a web page or a player does with a finger can't be seen from here.
-        if (/^(iframe|video)$/i.test(el.tagName) || el.type === "range") return true;
-        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
-      }
-      return false;
-    },
+    sideways: sideways,
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
+    // The comment asked for from an opened picture is written, or was left.
+    commented: function () {
+      if (commented) commented();
+      commented = null;
+    },
     leaveFullScreen: function () {
+      if (closePicture) { closePicture(); return; }
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");
       if (b) b.click();
     }
@@ -345,6 +347,7 @@ ${QUESTIONS_SCRIPT}
   var FULL = ".cz-webpage.cz-fullscreen";
   var fullBox = null;
   function setFull(box) {
+    if (box === fullBox) return;
     var was = fullBox;
     fullBox = box;
     root.classList.toggle("cz-host-full", !!box);
@@ -363,7 +366,7 @@ ${QUESTIONS_SCRIPT}
     if (box && !fullBox) setFull(box);
   });
   new MutationObserver(function () {
-    if (fullBox && !root.querySelector(FULL)) setFull(null);
+    if (fullBox && !root.querySelector(FULL + "," + PICTURE)) setFull(null);
   }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   // The app shows the page inside its own scroll view: tell it how tall the page is, now and whenever it changes.
   var lastH = 0;

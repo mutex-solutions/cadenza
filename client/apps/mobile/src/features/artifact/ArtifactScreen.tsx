@@ -16,7 +16,7 @@ import { LiveText } from "../../ui/spoken";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { ArtifactHead } from "./ArtifactHead";
-import { markersOf, roundTabs } from "./artifactView";
+import { hasReader, markersOf, roundTabs } from "./artifactView";
 import { PagesBar } from "./PagesBar";
 import { PickingBar } from "./PickingBar";
 import { AnswerSheet } from "./questions/AnswerSheet";
@@ -31,6 +31,7 @@ import { StateNote } from "./StateNote";
 import { UnreachedHead } from "./UnreachedHead";
 import { useArchive } from "./useArchive";
 import { useArtifactRequests } from "./useArtifactRequests";
+import { useFilesOut } from "./useFilesOut";
 import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
@@ -56,7 +57,8 @@ function shownError(failure: unknown, has: boolean): string {
 
 /**
  * One artifact: its header, round tabs, what the agent asks, then the chosen round in the locked-down viewer.
- * One scroll view holds all of it, so only the question bar stays in sight. A web page in full screen hides the rest.
+ * One scroll view holds all of it, so only the question bar stays in sight. A web page or picture in full screen hides
+ * the rest.
  */
 export function ArtifactScreen(props: {
   id: string;
@@ -117,8 +119,8 @@ export function ArtifactScreen(props: {
 
   const all = useMemo(() => view?.posts ?? [], [view?.posts]);
   const latest = all[all.length - 1];
-  // A new round arriving moves the tabs to it unless another round was picked, or something is being written here.
-  const { shown, pick: setRound, newer, showNewer } = useShownPost(view, !!panel || !!picking || !!comment || !!sheet, place);
+  // A new round moves the tabs to it unless another was picked, something is written here, or a picture or page fills the screen.
+  const { shown, pick: setRound, newer, showNewer } = useShownPost(view, full.on || !!panel || !!picking || !!comment || !!sheet, place);
   // Where the questions at the top and the page start, to scroll to a question.
   const topAt = useRef(0);
   const pageAt = useRef(0);
@@ -146,6 +148,7 @@ export function ArtifactScreen(props: {
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const archive = useArchive(props.id, () => void refresh());
   const kept = useKeptFiles(shown?.attachments);
+  const out = useFilesOut(shown?.attachments, kept.resolveFile, kept.copyKept);
   useOpenAt(props.at === linked ? undefined : props.at, all, setRound, pages.goTo);
   const missing = notSaved(kept.notKept);
 
@@ -256,6 +259,9 @@ export function ArtifactScreen(props: {
               part={kept.part}
               openKept={(sha256) => void kept.openKept(sha256)}
               readKept={kept.readKept}
+              {...out}
+              comments={!view.origin && hasReader(t, shown)}
+              commenting={!!comment}
               questions={qs.placed}
               onQuestion={qs.act}
               onUnplaced={qs.unplaced}

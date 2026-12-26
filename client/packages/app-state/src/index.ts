@@ -122,6 +122,7 @@ export {
   endSpotTry,
   keepComment,
   keepSpotDraft,
+  onSpots,
   openProposals,
   queueAnswer,
   queueApprovals,

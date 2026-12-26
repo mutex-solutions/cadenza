@@ -40,6 +40,7 @@ import { useUnsentMark } from "./useArchiveMarks.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import { useKeepFocus } from "./useKeepFocus.ts";
+import { usePictures } from "./usePictures.tsx";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import { useShownPost } from "./useShownPost.ts";
 import { useRetryWhenBack } from "./useRetryWhenBack.ts";
@@ -129,7 +130,8 @@ export default function ArtifactPage({ id }: { id: string }) {
   const show = useCallback((text: string, undo?: (keyboard?: boolean) => void, ms?: number) => toaster.show(text, undo, ms), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   useUnsentMark(id, view);
-  const shown = useShownPost(view, dialog !== null, saved);
+  const pictures = usePictures();
+  const shown = useShownPost(view, dialog !== null || pictures.busy, saved);
   const { round, pick } = shown;
   const setRound = useVersionInAddress(view, round, pick);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -145,13 +147,13 @@ export default function ArtifactPage({ id }: { id: string }) {
   useKeepFocus(column, heading, loaded);
 
   const reloadAccess = access.reload;
+  const { redraw } = pictures;
   // Try again or back online: draw the body anew too, so its files are asked for again.
-  const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
     refresh();
     void reloadAccess();
-    setAttempt((n) => n + 1);
-  }, [refresh, reloadAccess]);
+    redraw();
+  }, [refresh, reloadAccess, redraw]);
   useRetryWhenBack(!!(error || access.error), retry);
   const notify: Notify = useMemo(() => {
     const changed = () => {
@@ -360,7 +362,8 @@ export default function ArtifactPage({ id }: { id: string }) {
           agent={agent}
           notify={notify}
           keys={!dialog}
-          attempt={attempt}
+          attempt={pictures.attempt}
+          pictures={pictures.host(!view.origin && (!own || madeByAgent(view.posts[round])))}
         />
       </div>
       <ArtifactDialogs
@@ -374,6 +377,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         agent={agent}
         notify={notify}
       />
+      {pictures.dialog({ posts: view.posts, access, agent, notify })}
     </div>
   );
 }

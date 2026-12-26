@@ -89,8 +89,38 @@ func TestCopyViewPlacesInlineFiles(t *testing.T) {
 	if strings.Contains(got, foreign.SHA256) || strings.Contains(got, `src="cadenza-file:`) {
 		t.Errorf("summary names a file that is not the copy's: %s", got)
 	}
+	// The viewer opens the text's pictures and videos; a document stays a link.
+	if len(v.Placed) != 2 || v.Placed[0].File != &red || v.Placed[1].File != &clip {
+		t.Errorf("placed: %+v", v.Placed)
+	}
 	if len(v.Parts) != 1 || v.Parts[0].Name != "below.png" || len(v.Post) != 1 || v.Post[0].File != &below {
 		t.Errorf("below the summary: %+v %+v", v.Parts, v.Post)
+	}
+}
+
+// A copy that is only a text with a picture or a video still has what the
+// viewer needs to open it, and draws it once.
+func TestCopyPageGivesTheViewerTheTextsOwnFiles(t *testing.T) {
+	for _, f := range []media.FileRef{
+		{SHA256: strings.Repeat("a", 64), Name: "red.png", Type: media.TypePNG},
+		{SHA256: strings.Repeat("b", 64), Name: "demo.mp4", Type: media.TypeMP4},
+	} {
+		c := &sharing.Copy{Content: sharing.CopyContent{Title: "T"}}
+		html := library.RenderWithFiles(markdown.New(), "![It]("+f.Name+")", []media.FileRef{f})
+		page := pageHTML(copyView(c, sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{{File: &f}}}}, "/p/s", ""))
+		for _, want := range []string{`<div id="cz-view" data-base="/p/s"`, `<script type="application/json" id="cz-placed">[{"index":0,"file":{"sha256":"` + f.SHA256} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s: page lacks %s in %s", f.Name, want, page)
+			}
+		}
+		if n := strings.Count(page, `src="/p/s/files/`); n != 1 {
+			t.Errorf("%s: drawn %d times", f.Name, n)
+		}
+	}
+	// Without one there is nothing for the viewer.
+	page := pageHTML(copyView(&sharing.Copy{}, sharing.CopyContent{Post: library.PostView{SummaryHTML: "<p>hi</p>"}}, "/p/s", ""))
+	if strings.Contains(page, "cz-placed") || strings.Contains(page, "cz-view") {
+		t.Errorf("a page of text alone: %s", page)
 	}
 }
 

@@ -630,6 +630,9 @@ importers:
       '@cadenza/app-transport':
         specifier: workspace:*
         version: link:../app-transport
+      '@cadenza/strings':
+        specifier: workspace:*
+        version: link:../strings
       d3-dsv:
         specifier: 3.0.1
         version: 3.0.1

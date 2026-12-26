@@ -13,6 +13,7 @@ import { QuestionSpot } from "./questions/QuestionSpot.tsx";
 import { useQuestions } from "./questions/useQuestions.ts";
 import { RequestCards } from "./RequestCards.tsx";
 import type { AccessData } from "./useArtifactAccess.ts";
+import type { Pictures } from "./usePictures.tsx";
 import type { useShownPost } from "./useShownPost.ts";
 
 const QuestionsDialog = lazy(() => import("./questions/QuestionsDialog.tsx"));
@@ -27,6 +28,7 @@ export function Reading({
   notify,
   keys,
   attempt,
+  pictures,
 }: {
   view: ThreadView;
   shown: ReturnType<typeof useShownPost>;
@@ -38,6 +40,7 @@ export function Reading({
   /** Off while a dialog of the page is open. */
   keys: boolean;
   attempt: number;
+  pictures: Pictures;
 }) {
   const { round, pick, newer, showNewer } = shown;
   const post = view.posts[round];
@@ -85,6 +88,7 @@ export function Reading({
         onRound={onRound}
         keys={keys && !listed}
         attempt={attempt}
+        pictures={pictures}
         onViewer={(postId, v) => setDrawn(v ? { postId, viewer: v } : undefined)}
       />
       {viewer &&

@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": [
+    "./src/back.ts",
     "./src/index.ts",
     "./src/iife.ts",
     "./src/page-iife.ts",
@@ -23,6 +24,7 @@
   "dependencies": {
     "@cadenza/app-state": "workspace:*",
     "@cadenza/app-transport": "workspace:*",
+    "@cadenza/strings": "workspace:*",
     "d3-dsv": "3.0.1",
     "mermaid": "12.2.0",
     "vega": "6.4.0",

@@ -74,10 +74,10 @@ module.exports = {
     },
     {
       name: "viewer-imports-package",
-      comment: "@cadenza/viewer builds on @cadenza/app-transport, @cadenza/app-state and @cadenza/tokens only.",
+      comment: "@cadenza/viewer builds on @cadenza/app-transport, @cadenza/app-state, @cadenza/tokens and @cadenza/strings only.",
       severity: "error",
       from: { path: "^packages/viewer/" },
-      to: { path: "^packages/", pathNot: "^packages/(viewer|app-transport|app-state|tokens)/" },
+      to: { path: "^packages/", pathNot: "^packages/(viewer|app-transport|app-state|tokens|strings)/" },
     },
     {
       name: "leaf-imports-package",

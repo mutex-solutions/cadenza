@@ -23,10 +23,7 @@ const SHA = /^[0-9a-f]{64}$/;
 const TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 const nameOf = (sha256: string) => `f-${sha256}`;
 
-/**
- * A file's own name made safe as a file name on the phone: no folders, no hidden file, its ending kept.
- * @internal Exported for its tests.
- */
+/** A file's own name made safe as a file name on the phone: no folders, no hidden file, its ending kept. */
 export function safeName(name: string | undefined): string {
   const chars = Array.from(name ?? "", (c) => (c < " " || c === "\u007f" || "/\\:".includes(c) ? "_" : c));
   return (

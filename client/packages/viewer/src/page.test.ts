@@ -5,6 +5,7 @@ import { bootPage, ownSizes, rememberPage, watchPage } from "./page.ts";
 import { setLazyLoaders } from "./lazy.ts";
 import { openPages } from "./lazy/pages.ts";
 import { pagedView } from "./test/fixtures.ts";
+import { file, installPictures } from "./test/pictures.ts";
 import { flush, installIO, options } from "./test/setup.ts";
 
 function page(post: unknown): void {
@@ -57,6 +58,28 @@ describe("bootPage", () => {
     expect(box.hidden).toBe(false);
     expect(box.querySelector(".cz-metrics")?.textContent).toContain("1,234 users");
     expect(document.getElementById("cz-fallback")).toBeNull();
+  });
+
+  it("opens a picture over the page, which Back closes, and offers no comment nobody would get", async () => {
+    installPictures();
+    page([{ index: 0, file: file("a.png") }]);
+    bootPage(document, renderPost);
+    await flush();
+    const push = vi.spyOn(history, "pushState");
+    document.querySelector<HTMLElement>('[aria-label="Open picture: a.png"]')!.click();
+    await flush();
+    const dialog = document.querySelector("[role=dialog]")!;
+    expect(dialog.getAttribute("aria-label")).toContain("a.png");
+    expect(push).toHaveBeenCalledTimes(1);
+    const names = [...dialog.querySelectorAll("button")]
+      .filter((b) => !b.closest("[hidden]"))
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names).toContain("Download picture");
+    expect(names).not.toContain("Comment");
+    history.back();
+    await flush();
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it("resolves files under the page's own path", async () => {

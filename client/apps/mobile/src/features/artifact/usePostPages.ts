@@ -3,7 +3,7 @@ import { BackHandler } from "react-native";
 import { placeSearch, type PageEntry, type PagePlace } from "@cadenza/app-state";
 import { jsCall, type BridgeMessage } from "../../lib/bridge";
 import type { ReadingPlace } from "../../lib/readingPlace";
-import type { GoTo } from "./PostWebView";
+import type { GoTo } from "./useDrawnPosts";
 import { usePagesScroll, type Under } from "./usePagesScroll";
 
 /** The version on screen: its pages, if it has any, and whether it is the latest. */

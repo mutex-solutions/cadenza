@@ -308,3 +308,5 @@ export const S = {
     count: (n: number) => (n ? `${n} ${n === 1 ? "artifact" : "artifacts"}` : "Nothing matches"),
   },
 } as const;
+
+export { PICTURES } from "./pictures.ts";

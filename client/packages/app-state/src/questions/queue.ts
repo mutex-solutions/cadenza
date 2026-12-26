@@ -1,7 +1,7 @@
 // The answers and comments that wait until you press Send all. They are the words an app keeps for a question anyway,
 // marked as queued, so they live, survive and go exactly like a half-written answer.
 import type { PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
-import { describeSpot, postParts } from "../artifact/spots.ts";
+import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
 import { newId } from "../artifact/newId.ts";
 import { tryOf, wordsKey, written, type Words } from "../artifact/unsent.ts";
 import { decisionNames } from "../artifact/wording.ts";
@@ -204,18 +204,29 @@ export function dropComment(store: WordsStore, postId: string, id: string): void
   );
 }
 
-const partOf = (spot: Spot) => `${spot.attachment}:${spot.block ?? ""}`;
-
 /** A comment begun on a part, with the id and content of its last try. */
-type SpotDraft = QueuedComment & Pick<Words, "send_id" | "body">;
+type SpotDraft = QueuedComment & Pick<Words, "send_id" | "body" | "failed">;
 
 const spotDrafts = (read: (key: string) => Words, postId: string): SpotDraft[] => parseComments(read(wordsKey.spots(postId)).list);
 
 const keepSpots = (store: WordsStore, postId: string, list: readonly SpotDraft[]) =>
   store.keep(wordsKey.spots(postId), { list: list.length ? JSON.stringify(list) : undefined });
 
-const draftOn = (read: (key: string) => Words, postId: string, spot: Spot): SpotDraft | undefined =>
-  spotDrafts(read, postId).find((c) => c.id === partOf(spot));
+/** The name a part had up to v0.3.7, which didn't tell the pictures of a block apart. */
+const oldPart = (part: string) => part.slice(0, part.lastIndexOf(":"));
+
+function draftAt(read: (key: string) => Words, postId: string, part: string): SpotDraft | undefined {
+  const list = spotDrafts(read, postId);
+  return list.find((c) => c.id === part) ?? list.find((c) => c.id === oldPart(part));
+}
+
+const draftOn = (read: (key: string) => Words, postId: string, spot: Spot) => draftAt(read, postId, spotPart(spot));
+
+/** Keeps one, in the place of the one there was. Without words it goes. */
+function putDraft(store: WordsStore, postId: string, draft: SpotDraft): void {
+  const others = spotDrafts((key) => store.read(key), postId).filter((c) => c.id !== draft.id && c.id !== oldPart(draft.id));
+  keepSpots(store, postId, draft.text.trim() ? [...others, draft] : others);
+}
 
 /** The words begun for a comment on this part of a version. */
 export function spotDraft(read: (key: string) => Words, postId: string, spot: Spot): string {
@@ -226,8 +237,29 @@ export function spotDraft(read: (key: string) => Words, postId: string, spot: Sp
 export function keepSpotDraft(store: WordsStore, postId: string, spot: Spot, text: string, tried?: Words): void {
   const read = (key: string) => store.read(key);
   const { send_id, body } = tried ?? draftOn(read, postId, spot) ?? {};
-  const others = spotDrafts(read, postId).filter((c) => c.id !== partOf(spot));
-  keepSpots(store, postId, text.trim() ? [...others, { id: partOf(spot), text, send_id, body }] : others);
+  putDraft(store, postId, { id: spotPart(spot), text, send_id, body });
+}
+
+/**
+ * The same store, with a key of its own for the words begun on each part (wordsKey.spot). They stay in the version's one
+ * list, where everything that counts, clears or holds on to unsent words finds them.
+ */
+export function onSpots(store: WordsStore): WordsStore {
+  const split = (key: string) => /^(.+)\.spots\/(.+)$/.exec(key)?.slice(1) as [postId: string, part: string] | undefined;
+  return {
+    read: (key) => {
+      const at = split(key);
+      if (!at) return store.read(key);
+      const { text, send_id, body, failed } = draftAt((k) => store.read(k), ...at) ?? {};
+      return { ...(text ? { text } : {}), ...(send_id ? { send_id, body } : {}), ...(failed ? { failed } : {}) };
+    },
+    keep: (key, words) => {
+      const at = split(key);
+      if (!at) return store.keep(key, words);
+      const { text, send_id, body, sending, failed } = words;
+      putDraft(store, at[0], { id: at[1], text: text ?? "", send_id, body, failed: sending ? "1" : failed });
+    },
+  };
 }
 
 /** The comment on a part as it is sent: with an id that is kept, so pressing Send again after a lost answer sends it once. */

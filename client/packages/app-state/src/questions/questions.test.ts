@@ -15,6 +15,7 @@ import {
   endSpotTry,
   keepComment,
   keepSpotDraft,
+  onSpots,
   openProposals,
   queueAnswer,
   queueApprovals,
@@ -354,6 +355,44 @@ describe("the queue", () => {
     keepSpotDraft(s, "p1", spot, "");
     keepSpotDraft(s, "p1", spot, "Longer");
     expect(id("Longer")).not.toBe(last);
+  });
+
+  it("keeps the words begun on each picture of a gallery or comparison apart", () => {
+    const s = store();
+    const on = (quote: string, more = {}) => ({ attachment: 0, block: "shots", quote, ...more });
+    keepSpotDraft(s, "p1", on("Image 1: Before", { x: 0.1, y: 0.2 }), "Too dark");
+    keepSpotDraft(s, "p1", on("Image 2"), "Too wide");
+    keepSpotDraft(s, "p1", on("After"), "Better");
+    const read = (spot: Spot) => spotDraft(s.read, "p1", spot);
+    // Another point of the same picture is the same comment, moved.
+    expect(read(on("Image 1: Before", { x: 0.9, y: 0.9 }))).toBe("Too dark");
+    expect([read(on("Image 2: new caption")), read(on("After")), read(on("Before"))]).toEqual(["Too wide", "Better", ""]);
+    expect(read({ attachment: 0, block: "shots" })).toBe("");
+  });
+
+  it("still finds the words an earlier version of the app kept for a part, and keeps them once", () => {
+    const s = store();
+    s.keep("p1.spots", { list: JSON.stringify([{ id: "0:shots", text: "Half a thought" }]) });
+    const spot = { attachment: 0, block: "shots", quote: "Image 2" };
+    expect(spotDraft(s.read, "p1", spot)).toBe("Half a thought");
+    keepSpotDraft(s, "p1", spot, "A whole thought");
+    expect(spotDraft(s.read, "p1", { ...spot, quote: "Image 1" })).toBe("");
+    keepSpotDraft(s, "p1", spot, "");
+    expect(s.read("p1.spots")).toEqual({});
+  });
+
+  it("gives the words begun on a part a key of their own, with their last try", () => {
+    const s = store();
+    const words = onSpots(s);
+    const key = wordsKey.spot("p1", { attachment: 1 });
+    words.keep(key, { text: "Too dark", send_id: "s_1", body: "{}", sending: "1" });
+    // On its way, nobody knows whether it arrives.
+    expect(words.read(key)).toEqual({ text: "Too dark", send_id: "s_1", body: "{}", failed: "1" });
+    expect(spotDraft(s.read, "p1", { attachment: 1 })).toBe("Too dark");
+    words.keep("p1.comment", { text: "About all of it" });
+    expect([s.read("p1.comment").text, words.read("p1.comment").text]).toEqual(["About all of it", "About all of it"]);
+    words.keep(key, {});
+    expect([words.read(key), s.read("p1.spots")]).toEqual([{}, {}]);
   });
 
   it("drops the words begun on a part once the server has them, and nothing else", () => {

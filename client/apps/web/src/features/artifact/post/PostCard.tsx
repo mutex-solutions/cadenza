@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 import { pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
-import { loadThrough, pagesInAddress, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
+import { backCloses, loadThrough, pagesInAddress, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
 import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 import { barBottom, watchBars } from "./pagesHost.ts";
+import type { Pictures } from "../usePictures.tsx";
 import { ReplyItem } from "./ReplyItem.tsx";
 
 loadThrough(untilLoaded);
@@ -26,6 +27,7 @@ export function PostCard({
   latest = true,
   onViewer,
   threadTitle,
+  pictures,
 }: {
   post: PostView;
   /** Whether it is the newest version, the one an address without a version is about. */
@@ -34,6 +36,8 @@ export function PostCard({
   threadTitle?: string;
   replies: ReplyView[];
   onViewer: (postId: string, v: PostViewer | null) => void;
+  /** Hears of an opened picture, and writes the comments on one. */
+  pictures: Pictures;
 }) {
   const { resolveFile } = useServices();
   const box = useRef<HTMLDivElement>(null);
@@ -45,6 +49,10 @@ export function PostCard({
   useEffect(() => {
     isLatest.current = latest;
   }, [latest]);
+  const host = useRef(pictures);
+  useEffect(() => {
+    host.current = pictures;
+  }, [pictures]);
   const markers = markersFor(replies);
   const markerKey = markers.map((m) => m.id).join(",");
 
@@ -67,6 +75,11 @@ export function PostCard({
       pageFrame: "/page-frame.html",
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }),
       ...(pages ? { pages: pages.host } : {}),
+      media: {
+        back: (close) => backCloses(close),
+        onOpen: (on) => host.current.onOpen(on),
+        ...(pictures.comment ? { comment: async (spot) => host.current.comment?.(post.id, spot) } : {}),
+      },
     });
     viewer.current = v;
     onViewer(post.id, v);
@@ -82,7 +95,15 @@ export function PostCard({
   useEffect(() => {
     const el = summary.current;
     const files = post.attachments.flatMap((a) => (a.file ? [a.file] : []));
-    if (el && inline.size) void placeInlineFiles(el, files, resolveFile);
+    const attachmentOf = (sha: string) => post.attachments.find((a) => a.file?.sha256 === sha)?.index;
+    if (el && inline.size)
+      void placeInlineFiles(el, files, resolveFile, (all, at, without) =>
+        viewer.current?.openFiles(
+          all.map((p) => ({ ...p, attachment: attachmentOf(p.file.sha256) })),
+          at,
+          without,
+        ),
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per post: the html and files don't change
   }, [post.id]);
 
