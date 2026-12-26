@@ -138,8 +138,8 @@ heavy features, prefer the platform to libraries, and import icons one by one.
 `scripts/phone-speed.py` measures the Android app on an emulator: cold start, a library of 1,000 rows, a long artifact,
 late frames while scrolling, and memory while artifacts are opened one after another. It starts an emulator and a server of
 its own and touches no other phone or database. Build a release APK of both versions
-(`npx expo prebuild --platform android --no-install`, then `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`)
-and run them on the same computer at the same time, so both meet the same load:
+(`npx expo prebuild --platform android --no-install`, then
+`./gradlew --init-script ../metro/function-names.gradle assembleRelease -PreactNativeArchitectures=x86_64`) and run them on the same computer at the same time, so both meet the same load:
 
 ```sh
 scripts/phone-speed.py run --label main --apk main.apk --server main/cadenza-server --cli main/cadenza --out main.json &

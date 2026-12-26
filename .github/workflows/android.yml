@@ -113,7 +113,7 @@ jobs:
 
       - name: Build (arm64, the Pixel 6a's architecture)
         working-directory: client/apps/mobile/android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
+        run: ./gradlew --init-script ../metro/function-names.gradle assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
 
       - name: Check the size budgets (client/size-budgets.json)
         run: |
@@ -121,7 +121,7 @@ jobs:
           bundle=$(unzip -p "$apk" assets/index.android.bundle | wc -c)
           # Functions keep no names in the app's code (client/apps/mobile/metro/functionNames.js): they would take 0.4 MB.
           if ! unzip -p "$apk" assets/index.android.bundle | grep -c -a -F function-name-stripped > /dev/null; then
-            echo "::error::The app's code has its functions' names again: Gradle didn't pass the compiler's flag."
+            echo "::error::The app's code has its functions' names again: the build didn't get --init-script ../metro/function-names.gradle."
             exit 1
           fi
           status=0

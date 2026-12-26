@@ -2,7 +2,7 @@
   "expo": {
     "name": "Cadenza",
     "slug": "cadenza",
-    "version": "0.3.7",
+    "version": "0.3.8",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -408,8 +408,7 @@
       "./plugins/cleartext.js",
       "./plugins/large-screens.js",
       "./plugins/incoming-intents.js",
-      "./plugins/release-signing.js",
-      "./plugins/function-names.js"
+      "./plugins/release-signing.js"
     ],
     "extra": {
       "eas": {

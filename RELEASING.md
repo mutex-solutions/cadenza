@@ -300,6 +300,59 @@ The workflow takes only a published stable release. There is no test channel: ev
 build with that `runtimeVersion`, or the reviewer gets it too. Native changes need a store build: a release that has some sets a `runtimeVersion` of its own. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
 (`/cadenza-updates`) ships in the server image.
 
+### The first update over the air: v0.3.8
+
+v0.3.8 has the native side of v0.3.7 (`expo.runtimeVersion` 0.3.7). Phones with the app of v0.3.7 get it over the air. Phones
+with an older app get nothing: they install the new app from the store, or the APK.
+
+**Before.** Start only when all of this is true:
+
+1. **No store is reviewing a build with runtime 0.3.7**, on the App Store or on Google Play. v0.3.7 itself went to App Review
+   with it, so wait until it is approved and released, or withdrawn. Look in App Store Connect and the Play Console.
+2. `go run ./cmd/cadenza-check patch` on the commit of the tag says that phones with the build of v0.3.7 can take it.
+3. The release v0.3.8 is published, and its Android build passed the size check, which also fails when the build forgot
+   `--init-script ../metro/function-names.gradle`.
+4. The test builds of v0.3.8 work on a real iPhone and a real Android phone: sign in, read an artifact, answer a question, attach a file,
+   write a canvas, search.
+5. One iPhone and one Android phone are ready with the app of **v0.3.7**, signed in, with a canvas on them. **Settings → About** says
+   `0.3.7`. A test build of v0.3.8 can't show whether the update works: it has the new code already.
+6. The update service has nothing for this runtime yet. Both platforms answer `204`:
+
+   ```sh
+   for p in ios android; do
+     curl -s -o /dev/null -w "$p %{http_code}\n" -H 'accept: multipart/mixed' -H 'expo-protocol-version: 1' \
+       -H "expo-platform: $p" -H 'expo-runtime-version: 0.3.7' https://updates.mutex.solutions/manifest
+   done
+   ```
+
+**Send it**, Android first, and iPhone when Android is good:
+
+```sh
+gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=android -f message="v0.3.8"
+gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=ios -f message="v0.3.8"
+```
+
+**After each one:**
+
+1. The run is green and its summary says `published android update <id> for runtime 0.3.7`. Keep the id: later updates can go
+   back to it.
+2. The command above answers `200` for that platform.
+3. On the phone with v0.3.7: open the app and leave it open for a minute, close it fully, open it again. **Settings → About** says
+   `0.3.8, on 0.3.7 (…)`. You are still signed in, the canvas is there, and the list of step 4 works.
+4. A phone with an older app, if you have one, stays as it is.
+5. Look at the reports of crashes in App Store Connect and the Play Console that day and the next.
+
+**Take it back** when the app doesn't start, signs people out or loses what they wrote. There is no earlier update, so the only way
+back is the code in the installed app:
+
+```sh
+gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=all -f rollback=embedded
+```
+
+Phones load that at their next start and run v0.3.7 again from the one after; **About** says `0.3.7`. Test builds and APKs of v0.3.8 stay on
+v0.3.8. A phone whose app can't start may not get it: reinstalling the app helps, but deletes what was only on
+that phone. Then fix the bug and send v0.3.9 the same way.
+
 ## Homebrew tap
 
 The workflow pushes the formula with a write deploy key on `mutex-solutions/homebrew-tap`, stored as the secret

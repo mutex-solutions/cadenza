@@ -110,6 +110,7 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 
    It has no test channel: every phone with this native side gets it, so first try the tag's test builds (TestFlight,
    Play's internal track). **Not while a store reviews a build with this `runtimeVersion`**, or the reviewer gets it too. A phone downloads it at one start and runs it from the next.
+   v0.3.8 is the first one that goes this way: follow "The first update over the air" in `RELEASING.md` step by step.
 8. Copy the patch's changelog section to `main` with a pull request.
 
 ## Start a new minor

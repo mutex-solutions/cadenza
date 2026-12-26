@@ -145,7 +145,7 @@ Every release has `cadenza-android-arm64.apk` attached (native libraries are unp
 also runs on x86_64 emulators with arm64 translation):
 `adb install -r cadenza-android-arm64.apk`. To build it yourself (debug-signed for sideloading):
 `CADENZA_UPDATES=off CADENZA_ALLOW_DEBUG_SIGNING=1 npx expo prebuild --platform android`, then
-`cd android && CADENZA_ALLOW_DEBUG_SIGNING=1 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`.
+`cd android` and `CADENZA_ALLOW_DEBUG_SIGNING=1 ./gradlew --init-script ../metro/function-names.gradle assembleRelease -PreactNativeArchitectures=arm64-v8a`.
 
 ## iOS
 
@@ -170,7 +170,7 @@ over-the-air updates and gets no push notifications. Set the variable for `expo 
 ```sh
 export CADENZA_APP_VARIANT=dev CADENZA_ALLOW_DEBUG_SIGNING=1
 npx expo prebuild --platform android --clean
-cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+cd android && ./gradlew --init-script ../metro/function-names.gradle assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
 
 For an iPhone, run `.github/workflows/ios-dev.yml` by hand (**Actions → iOS development app**). It keeps an unsigned

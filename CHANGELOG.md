@@ -83,6 +83,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: an error on the sign-in page moves nothing above it.
 - Phone: a long web address in a canvas no longer runs off the screen.
 - Phone: the app's code is about 0.4 MB smaller. Nothing looks or works differently.
+- Phone: with the app of v0.3.7 this version comes by itself. The app loads it in the background and runs it from the next start; **Settings → About** then says `0.3.8, on 0.3.7`. With an older app, install the new one from the store, TestFlight or the release's APK.
 - Web: with large text the bar above the questions takes two rows instead of four, and it scrolls away when only a few lines fit on the screen.
 - Web, Phone: a review asks "Approve version 2?" and no longer repeats the artifact's title right under it.
 - Web: a question looks the same at the top and at its part of the document, and an answered one keeps its check mark, your answer and **Change** on one line.

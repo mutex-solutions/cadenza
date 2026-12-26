@@ -3,8 +3,8 @@
 // of an error's stack do. Where in the code an error happened stays in each line, and the source map turns that into file and line
 // (README.md, "Read an error of a released app").
 // `expo export` (updates over the air, and the size measured by hand) has no setting for the compiler's flags, only for
-// the folder it takes the compiler from: ours adds the flag and calls the real one. Gradle takes the flag itself
-// (plugins/function-names.js). Xcode's script takes neither, so an iPhone build keeps the names and is larger.
+// the folder it takes the compiler from: ours adds the flag and calls the real one. Gradle gets the flag from
+// function-names.gradle. Xcode's script takes neither, so an iPhone build keeps the names and is larger.
 const path = require("node:path");
 
 const FLAG = "-fstrip-function-names";
