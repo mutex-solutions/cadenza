@@ -206,6 +206,16 @@ describe("where there is no comment button", () => {
 });
 
 describe("the hint", () => {
+  it("says how many comments there are, not which number the part has", () => {
+    const { el, viewer } = draw([slotAttachment("text", md("x"), "a", "A")], { hint: () => true });
+    viewer.setMarkers([pin("1", { attachment: 0, block: "a" })]);
+    expect(buttons(el)[0]!.textContent).toBe("1 comment");
+    viewer.setMarkers([pin("1", { attachment: 0, block: "a" }), pin("2", { attachment: 0, block: "a" })]);
+    expect(buttons(el)[0]!.textContent).toBe("2 comments");
+    buttons(el)[0]!.click();
+    expect(buttons(el)[0]!.textContent).toBe("2");
+  });
+
   const two: View = { template: "t", slots: ["a", "b"].map((n) => ({ name: n, block: "text", label: n, value: md(n) })) };
   it("spells Comment on the first button, until any of them is pressed", () => {
     const { el } = draw([templateAttachment(two)], { hint: () => true });
@@ -215,10 +225,10 @@ describe("the hint", () => {
     expect(el.querySelector(".cz-comment-say")).toBeNull();
   });
 
-  it("stands beside the number when the first part has comments already", () => {
+  it("says the number too when the first part has comments already", () => {
     const { el, viewer } = draw([templateAttachment(two)], { hint: () => true });
     viewer.setMarkers([pin("1", { attachment: 0, block: "a" })]);
-    expect(buttons(el).map((b) => b.textContent)).toEqual(["Comment 1", ""]);
+    expect(buttons(el).map((b) => b.textContent)).toEqual(["1 comment", ""]);
     buttons(el)[1]!.click();
     expect(buttons(el).map((b) => b.textContent)).toEqual(["1", ""]);
   });

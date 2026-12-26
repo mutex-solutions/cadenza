@@ -36,6 +36,30 @@ test("company SSO: bob signs in through Keycloak", async ({ browser, cadenza }) 
   }
 });
 
+test("company SSO: somebody new sees the @name made from the company account", async ({ browser, cadenza }) => {
+  const [ctx, page] = await freshPage(browser);
+  const { client } = cadenza.owner;
+  try {
+    await page.goto(cadenza.stack!.web);
+    await page.getByRole("button", { name: "Continue with Acme SSO" }).click();
+    await page.locator("#username").fill("alice");
+    await page.locator("#password").fill(cadenza.stack!.creds["KEYCLOAK_ALICE_PASSWORD"]!);
+    await page.locator("#kc-login").click();
+    await expect(page.getByRole("heading", { level: 1, name: "Your @name" })).toBeVisible();
+    await expect(page.getByText("Made from your company account.")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "@name" })).toHaveValue(/^alice/);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: /^Library/ })).toBeVisible();
+    await expect.poll(() => whoAmI(page, cadenza.server.url)).toBe("alice@acme.dev");
+  } finally {
+    await ctx.close();
+    // The stack is kept between runs, and she is new in each.
+    const { accounts } = await client.call("accounts");
+    const alice = accounts.find((a) => a.email === "alice@acme.dev");
+    if (alice) await client.call("account-remove", { params: { id: alice.id }, body: { confirm: alice.email } });
+  }
+});
+
 test("email link: the owner signs in with the link Mailpit caught", async ({ browser, cadenza }) => {
   const [ctx, page] = await freshPage(browser);
   try {

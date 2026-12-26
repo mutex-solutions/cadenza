@@ -83,4 +83,25 @@ describe("PeopleSection", () => {
     expect(await screen.findByText("Mai Tran")).toBeTruthy();
     expect(screen.queryByText(/^You sent to/)).toBeNull();
   });
+
+  it("saves a new @name and shows it, and says what people you know were called", async () => {
+    const day = Date.now() + 86_400_000;
+    const s = await show({ ...PEOPLE, people_field: "known", contacts: [{ ...MAI, was: "maip", was_until: day }] });
+    expect(await screen.findByText("@me on cz.local")).toBeTruthy();
+    expect(screen.getByText(/^Always accept · @mai · was @maip until /)).toBeTruthy();
+    s.call.mockImplementationOnce(async () => ({ ...PEOPLE, people_field: "known", handle: "long" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change your @name" }));
+    await fireEvent.changeText(screen.getByLabelText("New @name"), "long");
+    await fireEvent.press(screen.getByRole("button", { name: "Change name" }));
+    expect(await screen.findByText("@long on cz.local")).toBeTruthy();
+    expect(s.shell.toast).toHaveBeenCalledWith("You are @long now");
+  });
+
+  it("takes an old @name back", async () => {
+    const old_handles = [{ handle: "long.dinh", until: Date.now() + 86_400_000 }];
+    const s = await show({ ...PEOPLE, people_field: "known", old_handles });
+    await fireEvent.press(await screen.findByRole("button", { name: "Take it back: @long.dinh" }));
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("You are @long.dinh again"));
+    expect(s.call).toHaveBeenCalledWith("people-set", { body: { handle: "long.dinh" } });
+  });
 });

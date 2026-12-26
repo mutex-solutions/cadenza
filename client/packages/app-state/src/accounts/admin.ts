@@ -37,12 +37,12 @@ export function isDisabled(u: Pick<AdminUser, "suspended" | "status">): boolean 
   return u.status === "disabled" || u.status === "suspended" || u.suspended;
 }
 
-/** Users whose name, email or role holds every word of the query, in the order given. */
-export function filterUsers<T extends Pick<AdminUser, "name" | "email" | "role">>(users: readonly T[], query: string): T[] {
+/** Users whose name, @name, email or role holds every word of the query, in the order given. */
+export function filterUsers<T extends Pick<AdminUser, "name" | "email" | "role" | "handle">>(users: readonly T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [...users];
   return users.filter((u) => {
-    const hay = `${u.name} ${u.email} ${u.role}`.toLowerCase();
+    const hay = `${u.name} ${u.handle ? `@${u.handle}` : ""} ${u.email} ${u.role}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }

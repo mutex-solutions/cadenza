@@ -173,7 +173,8 @@ test("an error with a long address leaves Send on the screen", async ({ app, cad
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
   const dialog = app.dialog(/^Share/);
-  await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("@bao");
+  await expect(dialog.getByText("They will see you as")).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Email or @name" }).fill("@bao");
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("Not sent to @bao");
   await expect(dialog.getByRole("list", { name: "People added" })).toContainText(/can't reach the source/i);

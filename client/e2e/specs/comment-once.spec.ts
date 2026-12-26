@@ -22,7 +22,7 @@ async function browser(look = { width: 1440, dark: false }): Promise<Profile> {
 }
 const dialog = (p: Page) => p.getByRole("dialog");
 const box = (p: Page) => dialog(p).getByRole("textbox");
-const add = (p: Page) => p.getByRole("button", { name: "Add comment" });
+const add = (p: Page) => p.getByRole("button", { name: "Send" });
 const artifact = async (b: Profile, thread: string) => {
   const page = await b.tab(`/a/${thread}`);
   await page.getByRole("region", { name: /asks$/ }).waitFor();

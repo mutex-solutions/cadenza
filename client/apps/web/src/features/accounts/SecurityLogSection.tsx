@@ -15,6 +15,7 @@ const ACTIONS: Record<string, string> = {
   quota: "Changed a quota",
   invite: "Invited someone",
   "invite-revoke": "Revoked an invite",
+  "handle-remove": "Took a @name away",
   mode: "Changed the server mode",
   "update-check": "Switched the daily update check",
   "report-open": "Opened a report",
@@ -60,7 +61,7 @@ export function SecurityLogSection() {
             {items.map((it, n) => (
               <li key={`${it.at}-${n}`} className="set-cell">
                 <span className="set-tx">
-                  <span className="set-ink">{actionText(it.action)}</span>
+                  <span className="set-wrap">{actionText(it.action)}</span>
                   <small>
                     {it.actor}
                     {it.target ? ` → ${it.target}` : ""}

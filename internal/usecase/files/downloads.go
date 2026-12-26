@@ -1,0 +1,66 @@
+package files
+
+import (
+	"cmp"
+	"context"
+	"io"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+)
+
+// DownloadURL signs a link to a file the owner has, which downloads as name:
+// what the post, reply or copy being read calls it. The owner's record keeps
+// one name for the bytes, the first; it is used when name is empty, so a
+// caller who may not see it always gives one.
+func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (FileURL, error) {
+	if !media.ValidSHA256(sha256) {
+		return FileURL{}, kernel.Invalid("bad sha256")
+	}
+	rec, err := s.repo.GetFile(ctx, owner, sha256)
+	if err != nil {
+		return FileURL{}, err
+	}
+	u, err := s.blobs.PresignGet(ctx, rec.SHA256, rec.Type, cmp.Or(name, rec.Name), DownloadTTL)
+	if err != nil {
+		return FileURL{}, kernel.Unavailable("file storage is not reachable")
+	}
+	return u, nil
+}
+
+// Read returns the bytes of a file the owner has, refusing one over limit.
+func (s *Service) Read(ctx context.Context, owner kernel.OwnerID, sha256 string, limit int64) ([]byte, error) {
+	if !media.ValidSHA256(sha256) {
+		return nil, kernel.Invalid("bad sha256")
+	}
+	rec, err := s.repo.GetFile(ctx, owner, sha256)
+	if err != nil {
+		return nil, err
+	}
+	if rec.Size > limit {
+		return nil, kernel.Invalid("file %q %s", rec.Name, media.OverLimit(rec.Size, limit, media.KindOf(rec.Type)))
+	}
+	rc, err := s.blobs.ReadBlob(ctx, rec.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	raw, err := io.ReadAll(io.LimitReader(rc, limit))
+	if err != nil {
+		return nil, kernel.Unavailable("file storage is not reachable")
+	}
+	return raw, nil
+}
+
+// RowURL signs a link to a file from its stored reference, with no read of
+// the owner's record: a library page signs one per row.
+func (s *Service) RowURL(ctx context.Context, ref media.FileRef) (FileURL, error) {
+	if !media.ValidSHA256(ref.SHA256) {
+		return FileURL{}, kernel.Invalid("bad sha256")
+	}
+	u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL)
+	if err != nil {
+		return FileURL{}, kernel.Unavailable("file storage is not reachable")
+	}
+	return u, nil
+}

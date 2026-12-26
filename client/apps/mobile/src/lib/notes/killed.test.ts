@@ -520,3 +520,22 @@ it("a word taken back after a save without an answer is taken back on the source
   expect(server.text("t_1")).toBe("base one");
   expect(await n.store.get("n1")).toMatchObject({ unsent: false });
 });
+
+it("a note left by another sign-in is not sent when a later launch can't read who is signed in", async () => {
+  const server = noteServer();
+  const client = createClient({ fetch: server.fetch });
+  const text = T("private offline line");
+  const state = new NoteHold(client, { onlyYou: true }).snapshot(text);
+  const disk = memoryDisk();
+  await new NoteStore(disk, async () => "one").put({ key: "n1", text, unsent: true, updatedAt: 1, state });
+  expect(await new NoteStore(disk, async () => "two").list()).toEqual([]);
+  let busy = true;
+  const again = new NoteStore(disk, async () => {
+    if (!busy) return "two";
+    busy = false;
+    throw new Error("busy");
+  });
+  const link = (r: NoteRecord) => NoteHold.from(client, r.state as NoteHoldState);
+  expect(await sendWaiting(again, { open: () => false, link, away: () => false })).toBe(0);
+  expect([...server.drafts.values()].map((d) => d.body)).toEqual([]);
+});

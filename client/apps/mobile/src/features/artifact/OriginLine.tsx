@@ -34,7 +34,7 @@ function CopyLine({ origin, source, id }: { origin: FileOrigin; source: string; 
         ? { title: "Open original", run: () => nav({ type: "open", source: from.id, id }) }
         : {
             title: `Sign in to ${name} to open the original`,
-            run: () => nav({ type: "push", screen: { name: "add-source", url: from.url, trusted: true } }),
+            run: () => nav({ type: "push", screen: { name: "add-source", url: from.url, trusted: true, toOpen: true } }),
           };
   return (
     <View>

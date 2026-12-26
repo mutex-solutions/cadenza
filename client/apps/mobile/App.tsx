@@ -14,7 +14,8 @@ import { useInstallCheck } from "./src/app/useInstallCheck";
 import { useLinkOpener } from "./src/app/useLinkOpener";
 import { phoneRecent } from "./src/app/recent";
 import { useArrivals } from "./src/app/useArrivals";
-import { publishers, useAlso } from "./src/app/useAlso";
+import { useAddSource } from "./src/app/useAddSource";
+import { publishers } from "./src/app/useAlso";
 import { useKeptWords } from "./src/app/useKeptWords";
 import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
 import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
@@ -24,6 +25,7 @@ import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { useNoteOutbox } from "./src/features/note/useNoteOutbox";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
+import { YourNameScreen } from "./src/features/names/YourNameScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
@@ -223,19 +225,11 @@ function Screens(props: ScreensProps) {
 
 /** The screen on top of the stack, or the Welcome before the first source. */
 function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | null; setUpload: (upload: PendingUpload | null) => void }) {
-  const { sources, nav, toast } = useShell();
+  const { sources, nav } = useShell();
   const { top, upload, setUpload } = props;
   const list = sources.list ?? [];
-  const alsoUse = useAlso();
   const canPublish = publishers(sources).map((c) => c.source.name);
-  const addSource = async (url: string, token: Parameters<typeof sources.add>[1], also: Parameters<typeof alsoUse>[1]) => {
-    const s = await sources.add(url, token);
-    toast(`Signed in to ${s.name}`);
-    alsoUse(s, also);
-    if (top.name === "add-source" || top.name === "welcome") nav({ type: "pop" });
-    // From the first-run Welcome (maybe shown over Settings after the last source was removed): the library.
-    else nav({ type: "reset", screen: { name: "library" } });
-  };
+  const addSource = useAddSource(top);
   // First run: the Welcome, until a source is added or the person chooses Do it later.
   // A link that opened the app pushes its own screen over it.
   if (list.length === 0 && !props.later && top.name !== "add-source" && top.name !== "welcome") {
@@ -269,6 +263,12 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
           onDone={addSource}
           onCancel={() => nav({ type: "pop" })}
         />,
+      );
+    case "your-name":
+      return swipeBack(
+        <SourceScope sourceId={top.source}>
+          <YourNameScreen people={top.people} owner={top.owner} onDone={() => nav({ type: "pop" })} />
+        </SourceScope>,
       );
     case "shared-copy":
       return swipeBack(

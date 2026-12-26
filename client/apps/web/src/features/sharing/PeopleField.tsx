@@ -5,16 +5,20 @@
 import { useLayoutEffect, useRef, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { fullLine, peoplePlaceholder, type PeopleList, type PersonBox } from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
+import type { useOffers } from "../names/useOffers.tsx";
 
 export function PeopleField({
   people,
   label,
   input,
+  offers,
 }: {
   people: PeopleList;
   /** What the field takes, for a screen reader. */
   label: string;
   input: RefObject<HTMLInputElement | null>;
+  /** Whom the server offers for what is typed. */
+  offers?: Pick<ReturnType<typeof useOffers>, "input" | "onKey" | "ask" | "close">;
 }) {
   const state = useSyncExternalStore(people.subscribe, people.getState);
   // A long list pushes the input down the dialog: it stays in view.
@@ -25,22 +29,28 @@ export function PeopleField({
     shown.current = n;
   }, [n, input]);
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing || offers?.onKey(e)) return;
     // In the empty field Enter is the form's, but not one still held down from adding somebody.
     if (e.key === "Enter" && (state.typed || e.repeat)) {
       e.preventDefault();
-      if (!e.repeat) people.add();
+      if (e.repeat) return;
+      people.add();
+      offers?.close();
     }
     // Not while the key is held down: clearing a word would take the boxes too.
     if (e.key === "Backspace" && !state.typed && !e.repeat) people.removeLast();
   };
   const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
     const { selectionStart, selectionEnd } = e.currentTarget;
-    if (people.paste(e.clipboardData.getData("text"), selectionStart ?? 0, selectionEnd ?? 0)) e.preventDefault();
+    if (!people.paste(e.clipboardData.getData("text"), selectionStart ?? 0, selectionEnd ?? 0)) return;
+    e.preventDefault();
+    offers?.close();
   };
   const back = (change: () => void) => () => {
     change();
     input.current?.focus();
+    // The focus asked for the text from before the change.
+    offers?.ask(people.getState().typed);
   };
   const full = fullLine(state);
   return (
@@ -60,9 +70,13 @@ export function PeopleField({
           </ul>
         )}
         <input
+          {...offers?.input}
           ref={input}
           value={state.typed}
-          onChange={(e) => people.type(e.target.value)}
+          onChange={(e) => {
+            people.type(e.target.value);
+            offers?.ask(people.getState().typed);
+          }}
           onKeyDown={onKey}
           onPaste={onPaste}
           placeholder={peoplePlaceholder(state)}

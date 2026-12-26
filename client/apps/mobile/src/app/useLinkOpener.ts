@@ -31,7 +31,7 @@ export function useLinkOpener() {
           return true;
         case "sign-in":
           setMessage(`Sign in to ${r.host} to open this`);
-          nav({ type: "push", screen: { name: "add-source", url: r.origin } });
+          nav({ type: "push", screen: { name: "add-source", url: r.origin, toOpen: true } });
           return true;
         case "shared":
           setMessage("");

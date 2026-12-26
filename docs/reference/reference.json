@@ -2552,7 +2552,7 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Set one account's limits; 0 uses the server's default.",
+      "summary": "Set one account's limits. Both 0 use the server's defaults; a single 0 is no limit for that one.",
       "input": "AccountQuotaInput"
     },
     {

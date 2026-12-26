@@ -93,11 +93,11 @@ button.set-cell {
   color: var(--ink);
 }
 /* What stands beside the text goes under it when there is no room for both: the text is never squeezed or cut. */
-.set-cell:has(> .set-tx + :is(.set-link, .btn, .seg, .sw, .set-value)) {
+.set-cell:has(> .set-tx + :is(.set-link, .btn, .linkbtn, .seg, .sw, .set-value)) {
   flex-wrap: wrap;
   row-gap: 0.375rem;
 }
-:where(.set-cell) > .set-tx:where(:has(+ :is(.set-link, .btn, .seg))) {
+:where(.set-cell) > .set-tx:where(:has(+ :is(.set-link, .btn, .linkbtn, .seg))) {
   flex-basis: 9rem;
 }
 :where(.set-cell) > .set-tx:where(:has(+ .sw)) {

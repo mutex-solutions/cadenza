@@ -10,6 +10,8 @@ import { Note } from "../../ui/Note";
 import { Switch } from "../../ui/Switch";
 import { Text } from "../../ui/Text";
 import { useOpeningTap } from "../../ui/useOpeningTap";
+import { SeenAs } from "../names/SeenAs";
+import { sendAs, useNameLine } from "../names/useNameLine";
 import { useAct } from "./useAct";
 
 const KEEP_HINT = "New versions go to the copy on their own.";
@@ -23,6 +25,9 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   const opening = useOpeningTap(asking);
   // Only a confirmed copy on a connected source takes changes.
   const changes = !words.disconnected && !words.unconfirmed;
+  // Sharing a person's copy again goes out under your @name, as the first time did.
+  const again = !!words.unconfirmed && !words.disconnected;
+  const line = useNameLine(client, copy.host_id, !again || copy.audience === "public");
   const params = { id: copy.id };
   const newest = copy.version + copy.behind;
   // A canvas's copy takes new text ten quiet minutes after the last change.
@@ -50,6 +55,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
           </View>
         </Switch>
       )}
+      {again ? <SeenAs line={line} where="send" busy={act.busy} /> : null}
       {asking ? (
         <View {...opening}>
           <Text style={[styles.small, { color: colors.text2 }]}>
@@ -66,12 +72,12 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
         </View>
       ) : (
         <View {...opening} style={styles.acts}>
-          {words.unconfirmed && !words.disconnected ? (
+          {again ? (
             <LinkButton
               label="Share again"
               disabled={act.busy}
               accessibilityLabel={`Share again: the copy ${words.where}`}
-              onPress={() => void act.run(() => shareAgain(client, copy))}
+              onPress={() => void act.run(() => sendAs(line, (as) => shareAgain(client, copy, as)))}
             />
           ) : null}
           {(waits || copy.behind > 0) && changes ? (

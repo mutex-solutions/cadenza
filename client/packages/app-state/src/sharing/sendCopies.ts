@@ -1,6 +1,7 @@
 /** Share → Send a copy, for one or many: one call each, and what didn't go out stays in the field with its reason. */
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import type { SendsLeft } from "@cadenza/app-transport/api";
+import type { NameLine } from "../names/nameLine.ts";
 import type { PeopleList, PersonBox } from "../people/peopleList.ts";
 import { askServer } from "../serverFeatures.ts";
 import { validEmail } from "./recipient.ts";
@@ -61,11 +62,11 @@ class Sending {
     private readonly client: Pick<Client, "call">,
     private readonly people: PeopleList,
     private readonly batch: Batch,
-    private readonly what: { id: string; hostId: string },
+    private readonly what: { id: string; hostId: string; line: NameLine },
   ) {}
 
   /** False when nobody after this one would get through either. */
-  async to(box: PersonBox): Promise<boolean> {
+  async to(box: PersonBox, as: { as?: string }): Promise<boolean> {
     if (this.batch.lost.has(box.id)) {
       const known = await askServer(this.client, "send-once", true);
       if (known === undefined) {
@@ -78,23 +79,30 @@ class Sending {
       }
     }
     try {
-      await this.send(box);
+      await this.send(box, as);
       return true;
     } catch (e) {
+      if (await this.what.line.refused(e, this.what.hostId, as.as ?? "")) {
+        // About the sender's name, not about this person.
+        this.batch.lost.delete(box.id);
+        this.people.untried(box.id);
+        return false;
+      }
       await this.refused(box, e);
       return !endsAll(e);
     }
   }
 
   /** The box's id names its send, so a try whose answer was lost and the next one make one copy. */
-  private async send({ id, name }: PersonBox): Promise<void> {
+  private async send({ id, name }: PersonBox, as: { as?: string }): Promise<void> {
     const { batch, what } = this;
     const copy = await this.client.call("copy-send", {
       params: { id: what.id },
-      body: { to: name, host_id: what.hostId || undefined, version: batch.version, send_id: id },
+      body: { to: name, host_id: what.hostId || undefined, version: batch.version, send_id: id, ...as },
     });
     batch.version ||= copy.version;
     batch.lost.delete(id);
+    if (!this.sent.length) what.line.sent(what.hostId, as.as ?? "");
     this.sent.push(name);
     this.people.done(id);
   }
@@ -118,24 +126,34 @@ class Sending {
   }
 }
 
-/** Sends a copy to everybody in the field. Undefined when there is nobody, or it is sending already. */
+/**
+ * Sends a copy to everybody in the field, under the @name the line shows. A name that is refused stops it: who was not
+ * reached stays in the field, and the line says why. Undefined when there is nobody, or it is sending already.
+ */
 export async function sendCopies(
   client: Pick<Client, "call">,
   people: PeopleList,
-  what: { id: string; hostId: string; version?: number },
+  what: { id: string; hostId: string; version?: number; line: NameLine },
 ): Promise<SendResult | undefined> {
   if (people.getState().busy) return undefined;
   people.add();
   const ready = people.ready();
-  if (!ready.length) return undefined;
+  const [first] = ready;
+  if (!first) return undefined;
+  const { line } = what;
   const batch = batchOf(people, what.version);
   // Those that may have a copy go first: only their answer says which version it is.
   const boxes = [...ready.filter((b) => batch.lost.has(b.id)), ...ready.filter((b) => !batch.lost.has(b.id))];
   const sending = new Sending(client, people, batch, what);
   people.busy(true);
   try {
-    for (const box of boxes) if (!(await sending.to(box))) break;
+    const as = await line.begin(what.hostId).catch((e: unknown) => {
+      people.failed(first.id, errorLine(e));
+      return undefined;
+    });
+    if (as) for (const box of boxes) if (!(await sending.to(box, as))) break;
   } finally {
+    line.end();
     people.busy(false);
     // Everybody has it: who is typed by now gets a Send of their own.
     if (!people.getState().boxes.length) batches.delete(people);

@@ -54,4 +54,6 @@ type UncheckedStore interface {
 // Quota refuses new files over an account's storage limit (package account).
 type Quota interface {
 	AllowBytes(ctx context.Context, owner kernel.OwnerID, add int64) error
+	// StorageLimit is the most bytes the account may store; 0 for no limit.
+	StorageLimit(owner kernel.OwnerID) int64
 }

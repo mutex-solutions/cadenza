@@ -30,6 +30,23 @@ describe("RequestRow", () => {
     expect(screen.getByRole("note").textContent).toContain("@mai.tran");
   });
 
+  it("warns of somebody with a name a person you know had, says a former name, and never shows a bare @", () => {
+    const { services } = makeServices({});
+    const until = Date.now() + 40 * 86_400_000;
+    const show = (from: object) => renderWith(<RequestRow item={shared({ from: { ...mai, ...from } })} onAnswered={() => {}} />, services);
+    const first = show({ used_before: "Long Dinh", used_before_until: until });
+    expect(screen.getByRole("note").textContent).toMatch(/^Long Dinh used this name until \w+( \d+)?\. This is somebody else\.$/);
+    first.unmount();
+    const second = show({ was: "maip", was_until: until });
+    expect(screen.getByText(/^@mai on c\.test · was @maip until/)).toBeTruthy();
+    second.unmount();
+    show({ handle: "", name: "" });
+    expect(screen.getByText(/^Someone on c\.test wants to share/)).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toMatch(/^No @name\./);
+    fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
+    expect(screen.getByRole("dialog", { name: "Block and report Someone on c.test?" })).toBeTruthy();
+  });
+
   it("asks before Block and report, and sends the reason", async () => {
     const { services, f } = makeServices({
       "POST /api/v1/shared/c1/decide": () => ({ body: shared({ state: "blocked" }) }),

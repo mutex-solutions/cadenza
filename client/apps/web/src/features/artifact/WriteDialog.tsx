@@ -104,7 +104,7 @@ export function WriteDialog({
   };
   return (
     <Dialog title={title} edge={edge} onClose={onClose}>
-      <form onSubmit={submit} {...attached.takes(send.busy)}>
+      <form className="cz-write" onSubmit={submit} {...attached.takes(send.busy)}>
         {about}
         {parts.length > 0 && (
           <div className="cz-parts" role="group" aria-label={answerWords.whichPart}>

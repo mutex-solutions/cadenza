@@ -152,12 +152,15 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
   const e = body?.error;
   const wait = e?.retry_after || retryAfterHeader(res.headers.get("Retry-After"));
   if (e && typeof e.message === "string") {
-    return new ApiError(e.kind || "error", e.message, res.status, e.fix || undefined, e.artifact_id || undefined, wait);
+    return new ApiError(e.kind || "error", e.message, res.status, e.fix || undefined, e.artifact_id || undefined, {
+      ...e,
+      retryAfter: wait,
+    });
   }
   if (res.status === 429) {
     // A proxy in front of the server (Cloudflare) limits too, with its own body.
     const secs = wait ?? 60;
-    return new ApiError("rate_limited", "too many attempts", 429, `try again in ${secs} s`, undefined, secs);
+    return new ApiError("rate_limited", "too many attempts", 429, `try again in ${secs} s`, undefined, { retryAfter: secs });
   }
   const version = res.headers.get("Cadenza-Server-Version");
   if (res.status === 404 && version) {

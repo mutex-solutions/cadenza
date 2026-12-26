@@ -10,7 +10,20 @@ import { Icon } from "../../ui/Icon";
 import { Note } from "../../ui/Note";
 import { Text, TextInput } from "../../ui/Text";
 
-export function PeopleField({ people, label, onSubmit }: { people: PeopleList; label: string; onSubmit: () => void }) {
+export function PeopleField({
+  people,
+  label,
+  empty,
+  onSubmit,
+  onFocus,
+}: {
+  people: PeopleList;
+  label: string;
+  /** What the empty field says, when it isn't the usual. */
+  empty?: string;
+  onSubmit: () => void;
+  onFocus?: () => void;
+}) {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const state = useSyncExternalStore(people.subscribe, people.getState);
@@ -70,13 +83,14 @@ export function PeopleField({ people, label, onSubmit }: { people: PeopleList; l
           value={typed}
           onChangeText={(text) => people.type(text, selected.current)}
           onSelectionChange={(e) => (selected.current = [e.nativeEvent.selection, ...selected.current].slice(0, 2))}
+          onFocus={onFocus}
           onKeyPress={(e) => e.nativeEvent.key === "Backspace" && people.removeLast()}
           onSubmitEditing={() => (typed ? people.add() : onSubmit())}
           submitBehavior="submit"
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
-          placeholder={peoplePlaceholder(state)}
+          placeholder={peoplePlaceholder(state, empty)}
           placeholderTextColor={colors.mutedOnFill}
           style={[styles.input, { color: colors.text }]}
           testID="share-to"

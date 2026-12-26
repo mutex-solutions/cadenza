@@ -150,6 +150,10 @@ func (s *Service) quota(id kernel.OwnerID) Quota {
 // (library.Quota).
 func (s *Service) ArtifactLimit(id kernel.OwnerID) int64 { return s.quota(id).MaxArtifacts }
 
+// StorageLimit is the most bytes the account may store; 0 for no limit
+// (files.Quota).
+func (s *Service) StorageLimit(id kernel.OwnerID) int64 { return s.quota(id).MaxBytes }
+
 // Usage is what an account stores against its limits.
 func (s *Service) Usage(ctx context.Context, id kernel.OwnerID) (Usage, error) {
 	u, err := s.d.Store.Usage(ctx, id)

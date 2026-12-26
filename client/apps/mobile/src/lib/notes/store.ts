@@ -59,6 +59,8 @@ function readRecord(text: string | undefined): NoteRecord | undefined {
   }
 }
 
+const CANT_READ = "The phone can't read this note right now. Try again in a moment.";
+
 /** One page's right to a note's file. It ends when the note is opened again, or when the place is emptied. */
 export type Claim = { readonly key: string };
 
@@ -77,6 +79,8 @@ export class NoteStore {
   private clearing: Promise<void> = Promise.resolve();
   /** Some file is there and could not be read. */
   private unread = false;
+  /** Notes whose file names a sign-in while nobody can say which one there is now: not used and not written over. */
+  private withheld = new Set<string>();
 
   /** signIn: the id of the sign-in the place has now; nothing when that isn't known, or nobody signs in there. */
   constructor(
@@ -84,19 +88,27 @@ export class NoteStore {
     private readonly signIn?: () => Promise<string | null | undefined>,
   ) {}
 
-  private load(): Promise<Map<string, NoteRecord>> {
+  private async load(): Promise<Map<string, NoteRecord>> {
+    const at = this.cleared;
     this.all ??= (async () => {
       const out = new Map<string, NoteRecord>();
       await this.readInto(out);
       return out;
     })();
-    return this.all;
+    const all = await this.all;
+    if (!this.withheld.size || at !== this.cleared) return all;
+    // The sign-in's id could not be read: it is tried again each time the notes are asked for.
+    const had = all.size;
+    await this.readInto(all);
+    if (all.size !== had) this.changed();
+    return all;
   }
 
   /** Reads the files `out` doesn't have. */
   private async readInto(out: Map<string, NoteRecord>): Promise<void> {
     const at = this.cleared;
     let unread = false;
+    const withheld = new Set<string>();
     const names = await this.disk.list().catch(() => ((unread = true), []));
     const signIn = this.signIn && (await this.signIn().catch(() => undefined));
     for (const { name } of names) {
@@ -108,10 +120,13 @@ export class NoteStore {
       if (out.has(key) || this.writes.has(key)) continue;
       // Another person's, or from before a sign-out: never shown or sent. Signing out deletes it, reading nothing.
       if (r?.by && signIn && r.by !== signIn) continue;
-      if (r && r.key === key) out.set(key, r);
+      if (r?.by && !signIn) withheld.add(key);
+      else if (r && r.key === key) out.set(key, r);
       else unread = true;
     }
-    if (at === this.cleared) this.unread = unread;
+    if (at !== this.cleared) return;
+    this.unread = unread || withheld.size > 0;
+    this.withheld = withheld;
   }
 
   /** Whether every note of the place is known; files that could not be read before are tried again. */
@@ -151,6 +166,7 @@ export class NoteStore {
   /** What compares a file first calls this and `drop` with nothing waited for between: another write could come there. */
   private async keep(all: Map<string, NoteRecord>, record: NoteRecord): Promise<void> {
     if (!NAME.test(record.key)) throw new Error("Not a note's name");
+    if (this.withheld.has(record.key)) throw new Error(CANT_READ);
     const at = this.cleared;
     all.set(record.key, record);
     this.changed();
@@ -231,6 +247,7 @@ export class NoteStore {
   }
 
   private async drop(all: Map<string, NoteRecord>, key: string): Promise<void> {
+    if (this.withheld.has(key)) throw new Error(CANT_READ);
     if (all.delete(key)) this.changed();
     await this.toDisk(key, () => this.disk.remove(fileOf(key)));
   }
@@ -242,6 +259,7 @@ export class NoteStore {
     this.failed.clear();
     this.all = Promise.resolve(new Map());
     this.unread = false;
+    this.withheld = new Set();
     this.changed();
     // A write on its way would put its file back after the folder was emptied.
     const before = [this.clearing, ...[...this.writes.values()].map((w) => w.catch(() => undefined))];

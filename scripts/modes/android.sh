@@ -2,7 +2,8 @@
 # The Android app against the Local stack (scripts/modes/local.sh up first):
 # boots the Pixel 6a emulator, installs the APK, has seeded machines post,
 # ask and ask to read through the real CLI, starts a second empty server for
-# "add a source", then runs the Maestro flows in client/apps/mobile/e2e and
+# "add a source" and, when a flow makes accounts, a Public one with emailed
+# codes, then runs the Maestro flows in client/apps/mobile/e2e and
 # prints PASS or FAIL for each.
 #
 #   scripts/modes/android.sh [app.apk] [flow ...]
@@ -36,6 +37,9 @@ adb="$sdk/platform-tools/adb"
 state="$modes_dir/local"
 port="${CADENZA_MODES_LOCAL_PORT:-18480}"
 second_port="${CADENZA_MODES_SECOND_PORT:-$((port + 1))}"
+people_port="${CADENZA_MODES_PEOPLE_PORT:-$((port + 2))}"
+smtp_port=$((people_port + 1))
+mail_port=$((people_port + 2))
 flows_dir="$root/client/apps/mobile/e2e"
 out_dir="$modes_dir/android"
 maestro_version=2.12.0
@@ -136,9 +140,13 @@ shared_file() {
   files_app=$("$adb" shell pm list packages documentsui | tr -d '\r' | sed -n 's/^package:\(com\.\(google\.\)\{0,1\}android\.documentsui\)$/\1/p')
 }
 
-# clean_up: what a run leaves behind goes: the second server, the Fold's screen and the shared file.
+# clean_up: what a run leaves behind goes: the second server, the people server with its mail, the Fold's screen and the shared file.
 clean_up() {
   stop_server "$second"
+  if [ -n "$people" ]; then
+    stop_server "$people"
+    [ -z "$mail_pid" ] || kill "$mail_pid" 2>/dev/null || true
+  fi
   fold_off >/dev/null 2>&1 || true
   [ -z "$SHARED_FILE" ] || "$adb" shell "rm -f /sdcard/Download/$SHARED_FILE" || true
 }
@@ -202,6 +210,33 @@ second_source() {
   owner_setup "$second"
 }
 
+# people_server: a Public server where anybody makes an account with an emailed
+# code, for the flows about a new account's @name; its owner is @$PEOPLE_OWNER.
+people=""
+mail_pid=""
+PEOPLE_OWNER=""
+people_server() {
+  people="$modes_dir/android-people"
+  stop_server "$people"
+  rm -rf "$people"
+  mkdir -p "$people"
+  (umask 077 && touch "$people/credentials.env")
+  printf 'http://127.0.0.1:%s' "$people_port" >"$people/api_url"
+  say "Start a third server (Public mode, open sign-up) on port $people_port, its mail on $smtp_port"
+  python3 -I "$root/scripts/modes/mail-codes.py" "$smtp_port" "$mail_port" &
+  mail_pid=$!
+  CADENZA_MODE=public CADENZA_ADDR="0.0.0.0:$people_port" CADENZA_PUBLIC_URL="http://10.0.2.2:$people_port" \
+    CADENZA_DATA_DIR="$people/data" CADENZA_DATABASE="sqlite:$people/data/cadenza.db" CADENZA_SIGNUP=open CADENZA_PEOPLE_FIELD=everybody \
+    CADENZA_SMTP_URL="smtp://127.0.0.1:$smtp_port" CADENZA_SMTP_FROM=cadenza@localhost \
+    start_server "$people" "$people_port"
+  owner_setup "$people" "" "$(setup_token <"$people/server.log")"
+  PEOPLE_OWNER="host.$tag"
+  api "$people" POST /api/v1/people "{\"handle\":\"$PEOPLE_OWNER\",\"name\":\"Hanh Host\"}" >/dev/null
+}
+
+# needs_people <flow>: the flow makes accounts on the people server.
+needs_people() { grep -q 'PEOPLE_URL' "$flows_dir/$1.yaml"; }
+
 # all_flows: every flow file, without those tagged known-issue.
 all_flows() {
   for f in "$flows_dir"/*.yaml; do
@@ -237,11 +272,13 @@ run_flow() {
     -e REVIEW_TITLE="$REVIEW_TITLE" -e CHANGES_TITLE="$CHANGES_TITLE" \
     -e ACCESS_TITLE="$ACCESS_TITLE" -e MUTE_TITLE="$MUTE_TITLE" -e ACCESS_REASON="$ACCESS_REASON" \
     -e PICTURES_TITLE="$PICTURES_TITLE" \
+    -e PEOPLE_URL="http://10.0.2.2:$people_port" -e PEOPLE_API="http://127.0.0.1:$people_port" \
+    -e PEOPLE_TOKEN="$people_token" -e PEOPLE_OWNER="$PEOPLE_OWNER" -e MAIL_URL="http://127.0.0.1:$mail_port" -e TAG="$tag" \
     -e FILES_APP="$files_app" -e SHARED_FILE="$SHARED_FILE" \
     >"$dir/maestro.raw" 2>&1 || status=$?
   case "$name" in fold-*) fold_off ;; esac
   # Maestro echoes typed text; secrets are masked in what is kept.
-  sed -e "s|$password|********|g" -e "s|$token|********|g" "$dir/maestro.raw" >"$dir/maestro.log"
+  sed -e "s|$password|********|g" -e "s|$token|********|g" ${people_token:+-e "s|$people_token|********|g"} "$dir/maestro.raw" >"$dir/maestro.log"
   rm -f "$dir/maestro.raw"
   return $status
 }
@@ -282,6 +319,16 @@ signin_link="http://10.0.2.2:$port/signin?app_challenge=$challenge&app_redirect=
 if [ ${#picked[@]} -eq 0 ]; then mapfile -t picked < <(all_flows); fi
 for name in "${picked[@]}"; do [ -f "$flows_dir/$name.yaml" ] || die "no flow $name in $flows_dir"; done
 case " ${picked[*]} " in *' share-file '*) shared_file ;; esac
+# Letters only, new for each run: part of the emails and @names the flows make.
+tag=$(printf '%s' "$run" | tr 0-9 a-j)
+people_token=""
+for name in "${picked[@]}"; do
+  if needs_people "$name"; then
+    people_server
+    people_token=$(get_cred "$people" OWNER_TOKEN)
+    break
+  fi
+done
 
 wait_pid=""
 passed=()

@@ -41,7 +41,14 @@ export function publishPages(r: PublishRequest): string {
   return pagesLine(r.pages ?? 0);
 }
 
-/** The answer to an agent's request. An allow names the version shown: the server sends that one, or refuses if there is a newer one. */
-export function publishDecision(r: PublishRequest, decision: "allow" | "deny"): { decision: string; version?: number } {
-  return decision === "allow" && r.version ? { decision, version: r.version } : { decision };
+/**
+ * The answer to an agent's request. An allow names the version shown: the server sends that one, or refuses if there is a
+ * newer one. `as` is the @name the card showed, for a send to a person.
+ */
+export function publishDecision(
+  r: PublishRequest,
+  decision: "allow" | "deny",
+  as: { as?: string } = {},
+): { decision: string; version?: number; as?: string } {
+  return decision === "allow" ? { decision, ...(r.version ? { version: r.version } : {}), ...as } : { decision };
 }

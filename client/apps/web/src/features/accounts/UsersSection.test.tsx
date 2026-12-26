@@ -138,6 +138,57 @@ describe("Admin → Users", () => {
     await waitFor(() => expect(screen.queryByText("Alex Le")).toBeNull());
   });
 
+  it("shows @names, finds people by them, and takes one away only after asking", async () => {
+    let body: object = {
+      accounts: [account("o_1", "Long", "owner", { handle: "long" }), account("o_3", "Alex Le", "member", { handle: "bad.word" })],
+    };
+    let refuse = true;
+    const { services, f } = makeServices({
+      "GET /api/v1/accounts": () => ({ body }),
+      "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+      "POST /api/v1/accounts/o_3/handle/remove": () => {
+        if (refuse)
+          return {
+            status: 409,
+            body: { error: { kind: "conflict", message: "this person isn't @bad.word any more", fix: "look at the list again" } },
+          };
+        body = { accounts: [account("o_3", "Alex Le", "member")] };
+        return { body: {} };
+      },
+    });
+    renderWith(<UsersSection me={meOwner} />, services);
+    fireEvent.change(await screen.findByLabelText("Search"), { target: { value: "@bad" } });
+    expect(await screen.findByText("@bad.word · o_3@acme.dev")).toBeTruthy();
+    expect(screen.queryByText(/@long/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, member" }));
+    fireEvent.click(screen.getByRole("button", { name: "Take @bad.word away" }));
+    const dialog = screen.getByRole("dialog", { name: "Take @bad.word away?" });
+    expect(dialog.textContent).toContain("Alex gets another @name, is told, and can choose a new one.");
+    const calls = () => f.of("POST", "/api/v1/accounts/o_3/handle/remove").map((c) => c.body);
+    expect(calls()).toEqual([]);
+    const take = () => fireEvent.click(within(dialog).getByRole("button", { name: "Take it away" }));
+    take();
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/^This person isn't @bad\.word any more\./);
+    refuse = false;
+    take();
+    expect(await screen.findByText("@bad.word is taken away from Alex Le")).toBeTruthy();
+    expect(calls()).toEqual([{ handle: "bad.word" }, { handle: "bad.word" }]);
+  });
+
+  it("can't take the owner's @name, nor any on a server before v0.3.8", async () => {
+    const accounts = [account("o_1", "Long", "owner", { handle: "long" }), account("o_3", "Alex Le", "member")];
+    const { services } = makeServices({
+      "GET /api/v1/accounts": () => ({ body: { accounts } }),
+      "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+    });
+    renderWith(<UsersSection me={{ ...meOwner, owner_id: "o_2", role: "admin" }} />, services);
+    for (const name of ["Long, o_1@acme.dev, owner", "Alex Le, o_3@acme.dev, member"]) {
+      fireEvent.click(await screen.findByRole("button", { name }));
+      expect(screen.queryByRole("button", { name: /^Take @/ })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+  });
+
   it("gives an admin no actions on another admin or the owner", async () => {
     setup({ ...meOwner, owner_id: "o_2", role: "admin" });
     fireEvent.click(await screen.findByRole("button", { name: "Long, o_1@acme.dev, owner" }));

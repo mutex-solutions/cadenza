@@ -382,7 +382,7 @@ func (s *Service) findPerson(ctx context.Context, sender kernel.OwnerID, to stri
 			s.nobody.giveBack(sender)
 		}
 		if kernel.Is(err, kernel.KindNotFound) {
-			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the handle, or send to their email").WithReason(kernel.ReasonNobody)
+			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the @name, or send to their email").WithReason(kernel.ReasonNobody)
 		}
 		return target{person: p}, err
 	}

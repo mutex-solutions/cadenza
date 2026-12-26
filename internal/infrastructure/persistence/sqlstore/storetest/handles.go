@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -262,12 +263,15 @@ func testHeldAfterDeletion(t *testing.T, s Store) {
 // so that as many handles as calls are made at once.
 type joining struct {
 	publicMode
-	all *sync.WaitGroup
+	all   *sync.WaitGroup
+	looks *atomic.Int32
 }
 
 func (j joining) Get(_ context.Context, id kernel.OwnerID) (*account.Account, error) {
-	j.all.Done()
-	j.all.Wait()
+	if j.looks.Add(1) <= raceCalls { // later looks come once all are here
+		j.all.Done()
+		j.all.Wait()
+	}
 	return &account.Account{ID: id, Email: "mai.tran@example.com"}, nil
 }
 
@@ -290,7 +294,7 @@ func testHandleMadeOnceRace(t *testing.T, s Store) {
 		}
 		all := &sync.WaitGroup{}
 		all.Add(raceCalls)
-		svc := handleService(s, joining{all: all})
+		svc := handleService(s, joining{all: all, looks: &atomic.Int32{}})
 		got, errs := make([]string, raceCalls), make([]error, raceCalls)
 		parallel(func(i int) {
 			p, err := svc.People(ctx, ids[i])

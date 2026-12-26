@@ -193,7 +193,7 @@ guideCase(
     await app.open("u1");
     await app.moreMenu("Share");
     const dialog = app.dialog(/^Share/);
-    const to = dialog.getByRole("textbox", { name: "Email or @handle" });
+    const to = dialog.getByRole("combobox", { name: "Email or @name" });
     const copies = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem");
     await to.fill("@alex");
     await dialog.getByRole("button", { name: "Send", exact: true }).click();

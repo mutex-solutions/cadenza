@@ -34,9 +34,9 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 	}
 	in.RetryID = retryID
 	out, err := s.askNew(ctx, a, in)
-	if kernel.Is(err, kernel.KindConflict) {
+	if kernel.Is(err, kernel.KindConflict) || kernel.Is(err, kernel.KindForbidden) {
 		// A concurrent retry with the same retry id won: it took the unique
-		// index or closed the question this one replaces. Return its question
+		// index or the account's last place, or closed the question this one replaces. Return its question
 		// as a normal replay.
 		if existing, gerr := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
 			return s.askedBefore(ctx, existing)

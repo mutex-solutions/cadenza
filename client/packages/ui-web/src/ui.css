@@ -74,6 +74,9 @@
 .linkbtn[aria-busy="true"] {
   position: relative;
   cursor: progress;
+  opacity: 0.6;
+  /* Only once it takes a moment, so a quick answer doesn't blink. */
+  transition: opacity 0.2s ease 0.2s;
 }
 /* The line in a button that works, clear of its edges. A quick answer comes before it shows. */
 .btn-busy {
@@ -395,6 +398,7 @@ input[type="radio"] {
 .cell .tx {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 0.0625rem;
@@ -640,6 +644,7 @@ a.cell {
   overflow-wrap: anywhere;
   font: 400 0.875rem/1.25rem var(--ui);
   color: var(--text2);
+  overflow-wrap: anywhere;
 }
 .dlg-hint > p + p {
   margin-top: 0.625rem;

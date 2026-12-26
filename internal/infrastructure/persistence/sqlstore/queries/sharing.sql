@@ -335,6 +335,9 @@ SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND cre
 -- name: OpenShareInviteFor :one
 SELECT COUNT(*) FROM share_invites WHERE copy_id = sqlc.arg(copy_id) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
 
+-- name: OpenShareInviteTo :one
+SELECT COUNT(*) FROM share_invites WHERE email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
+
 -- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = sqlc.arg(now) WHERE email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
 

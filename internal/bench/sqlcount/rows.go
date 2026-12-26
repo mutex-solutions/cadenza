@@ -17,6 +17,7 @@ var anyType = reflect.TypeFor[any]()
 type countingRows struct {
 	driver.Rows
 	c      *Counter
+	call   *Call
 	query  string
 	start  time.Time
 	closed bool
@@ -25,7 +26,7 @@ type countingRows struct {
 func (r *countingRows) Close() error {
 	if !r.closed {
 		r.closed = true
-		r.c.observe(r.query, time.Since(r.start))
+		r.c.observe(r.call, r.query, time.Since(r.start))
 	}
 	return r.Rows.Close()
 }

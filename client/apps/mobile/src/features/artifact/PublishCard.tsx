@@ -19,6 +19,8 @@ import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
+import { SeenAs } from "../names/SeenAs";
+import { sendAs, useNameLine, useNameLineState } from "../names/useNameLine";
 import { CardButton } from "./CardButton";
 import { req as reqStyle } from "./requestCard";
 import { useSettled } from "./useSettled";
@@ -44,17 +46,25 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { req, session } = props;
-  const settled = useSettled(JSON.stringify([req.id, req.version, props.above]));
   const agent = session ? agentLabel(session.agent) : agentLabel(req.agent) || "An agent";
   const machine = session?.machine ?? req.machine_id;
   const person = req.dest === "person" || (!!req.to && !req.host);
+  const line = useNameLine(client, req.host_id, !person);
+  const name = useNameLineState(line);
+  // The line moves the buttons when it comes or says something else, too.
+  const settled = useSettled(
+    JSON.stringify([req.id, req.version, props.above, name?.name, name?.open, name?.look, name?.error, name?.names]),
+  );
 
   async function decide(decision: "allow" | "deny") {
     setBusy(true);
     setError("");
     const pressed = Date.now();
     try {
-      await client.call("publish-request-decide", { params: { id: req.id }, body: publishDecision(req, decision) });
+      const answer = (as: { as?: string }) =>
+        client.call("publish-request-decide", { params: { id: req.id }, body: publishDecision(req, decision, as) });
+      if (decision === "deny") await answer({});
+      else if (!(await sendAs(line, answer))) return;
       // Only a no has Undo: an allowed copy is out already. An older server can't take a no back.
       const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen(pressed) : undefined;
       toast(
@@ -112,6 +122,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
           ? "They get a read-only copy."
           : "Anyone with the link could read it. A public copy can't be taken back from people who already saw it."}
       </Text>
+      <SeenAs line={line} where="agent" busy={busy} />
       {error ? <LiveText style={[reqStyle.small, { color: colors.danger }]}>{error}</LiveText> : null}
       <View style={reqStyle.actions}>
         <CardButton testID="publish-deny" label="Don't allow" onPress={() => void decide("deny")} disabled={busy} />

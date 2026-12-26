@@ -52,6 +52,11 @@ ORDER BY updated_at DESC, id DESC;
 -- Drafts with no canvas behind them: spec.MaxDrafts bounds these.
 SELECT CAST(COUNT(*) AS BIGINT) FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = '';
 
+-- name: CountArtifactsAndDrafts :one
+-- The artifacts and the drafts that will become one, counted at one moment.
+SELECT CAST((SELECT COUNT(*) FROM threads t WHERE t.owner_id = sqlc.arg(owner_id))
+  + (SELECT COUNT(*) FROM drafts d WHERE d.owner_id = sqlc.arg(owner_id) AND d.artifact_id = '') AS BIGINT) AS n;
+
 -- name: RecordDeletedArtifact :exec
 INSERT INTO deleted_artifacts (owner_id, artifact_id, kind, deleted_at, snapshot)
 VALUES (sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(kind), sqlc.arg(deleted_at), sqlc.arg(snapshot));

@@ -133,7 +133,7 @@ func TestAWrongHandleTellsNothing(t *testing.T) {
 		want := "nobody is @" + h + " on cadenza.test"
 		_, err := f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@" + h})
 		e, _ := errors.AsType[*kernel.Error](err)
-		if e == nil || e.Kind != kernel.KindNotFound || e.Reason != kernel.ReasonNobody || e.Msg != want || e.Fix != "check the handle, or send to their email" || e.Free != nil {
+		if e == nil || e.Kind != kernel.KindNotFound || e.Reason != kernel.ReasonNobody || e.Msg != want || e.Fix != "check the @name, or send to their email" || e.Free != nil {
 			t.Errorf("a send to %s: %+v", h, err)
 		}
 		_, err = home.Send(ctx, me, art, sharing.SendInput{To: "@" + h, HostID: host.ID})

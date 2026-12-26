@@ -69,7 +69,7 @@ export function UsersSection({ me }: { me: Me }) {
         <TextField
           label="Search"
           type="search"
-          placeholder="Name, email or role"
+          placeholder="Name, @name or email"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"
@@ -102,7 +102,9 @@ export function UsersSection({ me }: { me: Me }) {
                   </span>
                   <span className="set-tx">
                     <span className="set-ink">{you ? `${name} (you)` : name}</span>
-                    {u.name && u.email && <small>{u.email}</small>}
+                    {(u.handle || (u.name && u.email)) && (
+                      <small>{[u.handle && `@${u.handle}`, u.name && u.email].filter(Boolean).join(" · ")}</small>
+                    )}
                     <small>
                       {isDisabled(u) && (
                         <>

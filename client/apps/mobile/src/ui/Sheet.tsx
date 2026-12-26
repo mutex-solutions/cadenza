@@ -4,8 +4,9 @@ import { Text } from "./Text";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
+import { SheetScroll, useSheetScroller } from "./sheetScroll";
 import { useSheetOpen } from "./sheetsOpen";
-import { useKeyboardHeight } from "./useKeyboardHeight";
+import { useKeyboardTop } from "./useKeyboardHeight";
 import { useOpeningTap } from "./useOpeningTap";
 
 /**
@@ -33,7 +34,8 @@ export function Sheet(props: {
   // so a tall sheet stops below the status bar.
   const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
   // A Modal doesn't resize for the keyboard: ride above it so fields and buttons stay in sight.
-  const keyboard = useKeyboardHeight();
+  const keyboard = useKeyboardTop();
+  const { show, scroller, content } = useSheetScroller();
   useSheetOpen(props.visible);
   const opening = useOpeningTap(props.visible && (props.step ?? true));
   return (
@@ -77,12 +79,10 @@ export function Sheet(props: {
               <Icon name="close" size={22} color={colors.text} />
             </Pressable>
           </View>
-          <ScrollView
-            testID={props.testID ? `${props.testID}-scroll` : undefined}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.body}
-          >
-            {props.children}
+          <ScrollView {...scroller} testID={props.testID ? `${props.testID}-scroll` : undefined} keyboardShouldPersistTaps="handled">
+            <View ref={content} collapsable={false} style={styles.body}>
+              <SheetScroll.Provider value={show}>{props.children}</SheetScroll.Provider>
+            </View>
           </ScrollView>
           {props.footer ? <View style={styles.footer}>{props.footer}</View> : null}
         </View>

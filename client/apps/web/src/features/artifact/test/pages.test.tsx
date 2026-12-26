@@ -164,7 +164,7 @@ describe("a version with pages", () => {
     expect(within(dialog).queryByRole("button", { name: "Page Review" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Build order, page Plan" }));
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Tests first" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/replies")[0]?.body).toEqual({
         post_id: "p_1",
@@ -185,7 +185,7 @@ describe("a version with pages", () => {
     const dialog = screen.getByRole("dialog", { name: "Comment" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Build order, page Plan" }));
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Tests first" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
     const bodies = () => f.of("POST", "/api/v1/replies").map((r) => r.body);
     await within(dialog).findByRole("alert");
     fireEvent.keyDown(dialog, { key: "Escape" });
@@ -196,7 +196,7 @@ describe("a version with pages", () => {
     const again = within(screen.getByRole("dialog", { name: "Comment" }));
     expect(again.getByRole("button", { name: "Build order, page Plan" }).getAttribute("aria-pressed")).toBe("true");
     expect(again.getByRole("button", { name: "Link rules, page Sharing" })).toBeTruthy();
-    fireEvent.click(again.getByRole("button", { name: "Add comment" }));
+    fireEvent.click(again.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(bodies()).toHaveLength(2));
     expect(bodies()[1]).toEqual(bodies()[0]);
   });

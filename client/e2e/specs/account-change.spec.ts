@@ -3,9 +3,6 @@ import { canvasText, notSaved } from "../src/canvas.ts";
 import { expect, peopleTest } from "../src/fixtures.ts";
 import { sessionCookie } from "../src/owner.ts";
 
-const plain = (data: string) =>
-  data.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-
 peopleTest("words that weren't saved never reach the account of who signs in next", async ({ cadenza, context }) => {
   const { sink, join } = cadenza.people!;
   const ann = await join("ann", "Ann");
@@ -32,16 +29,7 @@ peopleTest("words that weren't saved never reach the account of who signs in nex
     const body = JSON.stringify({ email: "binh@acme.dev" });
     await fetch("/api/v1/auth/email", { method: "POST", headers: { "content-type": "application/json" }, body });
   });
-  let link = "";
-  await expect
-    .poll(
-      () => {
-        const mail = sink.mail.slice(from).findLast((m) => m.to.includes("binh@acme.dev"));
-        return (link = (mail && /http:\/\/\S+#token=\S+/.exec(plain(mail.data))?.[0]) ?? "");
-      },
-      { timeout: 15_000 },
-    )
-    .not.toBe("");
+  const link = await sink.linkFor("binh@acme.dev", "#token=", from);
   await editor.unroute("**/api/v1/drafts"); // the server is back
   const reloaded = editor.waitForEvent("load");
   await tab.goto(link);

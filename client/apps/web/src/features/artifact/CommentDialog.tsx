@@ -9,6 +9,7 @@ import {
   placeFromQuery,
   postPages,
   postParts,
+  spotOnPart,
   wordsKey,
   stillThere,
   workVersion,
@@ -47,7 +48,7 @@ interface On {
 
 /** The exact spot on the part, when one was pointed at. */
 function spotLine({ spot }: CommentPlace, post: PostView): ReactNode {
-  return spot && Object.keys(spot).length > (spot.block === undefined ? 1 : 2) && <p className="cz-hint">On {describeSpot(spot, post)}</p>;
+  return spot && spotOnPart(spot) && <p className="cz-hint">On {describeSpot(spot, post)}</p>;
 }
 
 /** A comment on one version: it goes to the agent that made that version, or for your own version to the artifact's. */
@@ -112,18 +113,18 @@ export function CommentDialog({
         )
       }
       warning={post.id === posts[posts.length - 1]?.id ? undefined : answerWords.olderVersion(version)}
-      placeholder={on ? `Comment on “${on.name}”` : "What should change?"}
+      placeholder={on ? "Write a comment" : "What should change?"}
       hint={
         <>
           {on?.onPoint && (
-            <button type="button" className="cz-btn cz-point" onClick={on.onPoint}>
-              Point at a spot
+            <button type="button" className="cz-link cz-point" onClick={on.onPoint}>
+              {on.place.spot && spotOnPart(on.place.spot) ? "Point again" : "Point at a spot"}
             </button>
           )}
           {who}
         </>
       }
-      action="Add comment"
+      action="Send"
       disabled={!goes.ready}
       parts={at ? [] : partsToPick(post, begun)}
       onClose={onClose}

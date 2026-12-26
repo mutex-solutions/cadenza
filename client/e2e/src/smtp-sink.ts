@@ -5,6 +5,10 @@ interface SentMail {
   readonly data: string;
 }
 
+/** Quoted-printable text as it was written. */
+const plain = (data: string) =>
+  data.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+
 /**
  * A minimal SMTP server on this computer that keeps every email: the Public
  * mode scenario's people sign up with the codes it catches. Plain SMTP is
@@ -18,6 +22,8 @@ export interface SmtpSink {
    * the emails already caught by then (mail.length).
    */
   codeFor(address: string, after?: number): Promise<string>;
+  /** The same for the newest link whose address holds `path`. */
+  linkFor(address: string, path: string, after?: number): Promise<string>;
   stop(): Promise<void>;
 }
 
@@ -66,23 +72,25 @@ export async function startSmtpSink(): Promise<SmtpSink> {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
+  const find = async (address: string, after = 0, what: string, look: (text: string) => string | undefined) => {
+    const want = address.toLowerCase();
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      for (let i = mail.length - 1; i >= after; i--) {
+        const m = mail[i]!;
+        const found = m.to.includes(want) ? look(plain(m.data)) : undefined;
+        if (found) return found;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error(`no ${what} was emailed to ${address} (${mail.length} emails caught)`);
+  };
   return {
     url: `smtp://127.0.0.1:${port}`,
     mail,
-    async codeFor(address, after = 0) {
-      const want = address.toLowerCase();
-      const deadline = Date.now() + 10_000;
-      while (Date.now() < deadline) {
-        for (let i = mail.length - 1; i >= after; i--) {
-          const m = mail[i]!;
-          if (!m.to.includes(want)) continue;
-          const code = /\b(\d{6})\b/.exec(m.data.replace(/=\r?\n/g, ""))?.[1];
-          if (code) return code;
-        }
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      throw new Error(`no sign-in code was emailed to ${address} (${mail.length} emails caught)`);
-    },
+    codeFor: (address, after) => find(address, after, "sign-in code", (text) => /\b(\d{6})\b/.exec(text)?.[1]),
+    linkFor: (address, path, after) =>
+      find(address, after, `link to ${path}`, (text) => text.match(/https?:\/\/\S+/g)?.find((link) => link.includes(path))),
     stop: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }

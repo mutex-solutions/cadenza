@@ -23,7 +23,7 @@ type MCP http.Handler
 // API's open calls and end with its streams.
 func NewMCP(s Settings, svc Services, api *httpapi.API) MCP {
 	return mcphttp.New(mcphttp.Deps{Access: svc.Access, Library: svc.Library, Files: svc.Files, Catalog: svc.Catalog,
-		Sharing: svc.Sharing, Bus: svc.Bus, Version: s.Version, HoldOpen: api.HoldOpen,
+		Sharing: svc.Sharing, Bus: svc.Bus, Version: s.Version, HoldOpen: api.HoldOpen, AllowWrite: api.AllowAgentWrite,
 		StreamContext: api.StreamContext})
 }
 

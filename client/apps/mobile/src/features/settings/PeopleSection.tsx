@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { copyWhere } from "@cadenza/app-state";
+import { copyWhere, knowsNames, personLabel, wasLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PeopleSettings, Person, PersonPage } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -14,6 +14,7 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
+import { YourName } from "../names/YourName";
 import { useLoadError } from "./settingsErrors";
 
 const WHO = [
@@ -22,7 +23,10 @@ const WHO = [
   { value: "nobody", title: "Nobody", help: "No one can send to you." },
 ] as const;
 
-/** Settings → People: who can send to you, the people you always accept, and the blocked list. */
+/** Under a person: how they stand to you, their @name, and the one they had until lately. */
+const about = (p: Person, how: string): string => [how, p.handle && `@${p.handle}`, wasLine(p)].filter(Boolean).join(" · ");
+
+/** Settings → People: your own @name, who can send to you, the people you always accept, and the blocked list. */
 export function PeopleSection(props: { title: string }) {
   const { client } = useApp();
   const { toast } = useShell();
@@ -61,6 +65,14 @@ export function PeopleSection(props: { title: string }) {
     <View>
       <SectionLabel>{props.title}</SectionLabel>
       <Note>{S.people.share}</Note>
+      <YourName
+        people={people}
+        onSaved={(p) => {
+          setPeople(p);
+          toast(knowsNames(p) ? `You are @${p.handle} now` : "Handle saved");
+        }}
+        onTakeBack={(handle) => void act(() => client.call("people-set", { body: { handle } }), `You are @${handle} again`)}
+      />
       <CellGroup style={{ marginTop: 12 }} testID="who-can-send">
         {WHO.map((w) => (
           <Cell
@@ -77,21 +89,21 @@ export function PeopleSection(props: { title: string }) {
       </CellGroup>
       <CellGroup style={{ marginTop: 12 }} testID="people">
         {people.contacts.map((p) => (
-          <Cell key={p.id} title={p.name || p.handle} sub={`Always accept · @${p.handle}`} chevron onPress={() => setOpen(p)} />
+          <Cell key={p.id} title={personLabel(p)} sub={about(p, "Always accept")} chevron onPress={() => setOpen(p)} />
         ))}
         {sentTo.map((p) => (
-          <Cell key={p.id} title={p.name || p.handle} sub={`You sent to · @${p.handle}`} chevron onPress={() => setOpen(p)} />
+          <Cell key={p.id} title={personLabel(p)} sub={about(p, "You sent to")} chevron onPress={() => setOpen(p)} />
         ))}
         {people.blocked.map((p) => (
           <Cell
             key={p.id}
-            title={p.name || p.handle}
+            title={personLabel(p)}
             sub="Blocked"
             right={
               <LinkButton
                 label="Unblock"
-                accessibilityLabel={`Unblock ${p.name || p.handle}`}
-                onPress={() => void act(() => client.call("person-unblock", { params: { id: p.id } }), `Unblocked ${p.name || p.handle}`)}
+                accessibilityLabel={`Unblock ${personLabel(p)}`}
+                onPress={() => void act(() => client.call("person-unblock", { params: { id: p.id } }), `Unblocked ${personLabel(p)}`)}
               />
             }
           />
@@ -144,13 +156,11 @@ function PersonSheet(props: { person: Person | null; onClose: () => void }) {
   }
 
   if (!p) return null;
-  const first = (p.name || p.handle).split(" ")[0] ?? p.handle;
+  const first = p.name.split(" ")[0] || (p.handle ? `@${p.handle}` : "them");
   const sent = (page?.sent ?? []).filter((c) => c.state !== "removed");
   return (
-    <Sheet visible title={p.name || p.handle} onClose={props.onClose} testID="person-sheet">
-      <Text style={[styles.hint, { color: colors.muted }]}>
-        @{p.handle} · {p.server}
-      </Text>
+    <Sheet visible title={personLabel(p)} onClose={props.onClose} testID="person-sheet">
+      <Text style={[styles.hint, { color: colors.muted }]}>{[about(p, ""), p.server].filter(Boolean).join(" · ")}</Text>
       <SectionLabel inSheet>{`You sent ${first}`}</SectionLabel>
       <CellGroup>
         {sent.map((c) => (

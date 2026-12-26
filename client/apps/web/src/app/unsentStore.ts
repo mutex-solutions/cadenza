@@ -2,7 +2,7 @@
 // tab shares them: a tab notices that they were forgotten by the source's mark (unsentWords.ts). Each carries the sign-in
 // it was written under, and what carries another one is never read.
 import { read, write } from "./kept.ts";
-import { forgetWords, kept, markOf, OLD_ANSWERS, placeOf, PREFIX, readOwn, signed, signInAt } from "./unsentWords.ts";
+import { forgetWords, kept, markOf, OLD_ANSWERS, placeOf, PREFIX, readOwn, signed, signInAt, UNKNOWN } from "./unsentWords.ts";
 
 /** "note" is the text of a canvas that saves itself (keptNotes.ts). */
 type Kind = "answer" | "draft" | "note";
@@ -14,6 +14,8 @@ export const words = {
   read: (source: string, kind: Kind, key: string): string | null => readOwn(source, nameOf(source, kind, key)),
   /** by: the sign-in the text was written under. False when the browser has no room or storage, or that one is over. */
   keep(source: string, kind: Kind, key: string, text: string, by = signInAt(markOf(source))): boolean {
+    // Nobody can say whose text is there, so it is not written over.
+    if (by === UNKNOWN || signInAt(markOf(source)) === UNKNOWN) return false;
     write(nameOf(source, kind, key), signed(text, by));
     return readOwn(source, nameOf(source, kind, key)) === text;
   },

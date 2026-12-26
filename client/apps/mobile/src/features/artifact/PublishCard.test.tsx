@@ -235,4 +235,77 @@ describe("PublishCard", () => {
     expect(onDone).not.toHaveBeenCalled();
     expect((await screen.findByText("Gone.")).props.accessibilityLiveRegion).toBe("polite");
   });
+
+  describe("a send, with @names", () => {
+    const SEND: PublishRequest = { ...REQ, dest: "person", host_id: undefined, host: undefined, to: "@mai.tran", version: 3 };
+    const people = () => ({ handle: "", people_field: "known", suggested: "long.dinh", suggested_from: "email" });
+
+    it("says as whom it goes out, and Allow takes the name with it", async () => {
+      const client = fakeClient({ people, "publish-request-decide": () => ({}) });
+      const onDone = jest.fn();
+      await renderInApp(<PublishCard req={SEND} onDone={onDone} />, { client, shell: fakeShell() });
+      expect(await screen.findByText("It goes out as @long.dinh.")).toBeTruthy();
+      await allow();
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(client.call).toHaveBeenCalledWith("publish-request-decide", {
+        params: { id: "pq1" },
+        body: { decision: "allow", version: 3, as: "long.dinh" },
+      });
+    });
+
+    it("asks the source a send goes through", async () => {
+      const client = fakeClient({ "share-host-handle": () => ({ suggested: "long", server: "work.test" }) });
+      await renderInApp(<PublishCard req={{ ...SEND, host_id: "h1", host: "work.test" }} onDone={jest.fn()} />, { client });
+      expect(await screen.findByText("It goes out as @long on work.test.")).toBeTruthy();
+      expect(client.call).toHaveBeenCalledWith("share-host-handle", { params: { id: "h1" } });
+    });
+
+    it("sends nothing and keeps the card when the name is not free", async () => {
+      const client = fakeClient({
+        people,
+        "publish-request-decide": () => {
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_not_free", free: ["long.47"] });
+        },
+      });
+      const shell = fakeShell();
+      const onDone = jest.fn();
+      await renderInApp(<PublishCard req={SEND} onDone={onDone} />, { client, shell });
+      await screen.findByTestId("seen-as");
+      await allow();
+      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      expect(onDone).not.toHaveBeenCalled();
+      expect(shell.toast).not.toHaveBeenCalled();
+    });
+
+    it("can't be allowed right after the line said something that moved the buttons", async () => {
+      const client = fakeClient({
+        people,
+        "publish-request-decide": () => {
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_not_free", free: ["long.47"] });
+        },
+      });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await screen.findByTestId("seen-as");
+      await fireEvent.press(screen.getByRole("button", { name: "Change @long.dinh" }));
+      await waitFor(() => expect(screen.getByTestId("publish-allow")).toBeEnabled());
+      settle.ms = 60_000;
+      await fireEvent.press(screen.getByTestId("publish-allow"));
+      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId("publish-allow")).toBeDisabled());
+    });
+
+    it("makes no name live with Don't allow, and has no line for a public link", async () => {
+      const client = fakeClient({ people, "publish-request-decide": () => ({}), version: () => ({ features: [] }) });
+      const view = await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await screen.findByTestId("seen-as");
+      await fireEvent.press(screen.getByTestId("publish-deny"));
+      await waitFor(() =>
+        expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "deny" } }),
+      );
+      await view.unmount();
+      client.call.mockClear();
+      await renderInApp(<PublishCard req={REQ} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      expect(client.call).not.toHaveBeenCalled();
+    });
+  });
 });

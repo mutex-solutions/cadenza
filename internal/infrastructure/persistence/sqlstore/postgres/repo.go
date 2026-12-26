@@ -41,7 +41,7 @@ func (s *Store) SearchFill() *sqlstore.SearchFill { return s.fill }
 
 func (s *Store) newSearchFill() *sqlstore.SearchFill {
 	return sqlstore.NewSearchFill(dialect, fillHold, s.p, func(ctx context.Context, fn func(*sql.Tx) error) error {
-		return s.inTx(ctx, func(r *repo) error { return fn(r.tx) })
+		return s.runTx(ctx, func(r *repo) error { return fn(r.tx) })
 	})
 }
 
@@ -69,15 +69,24 @@ type repo struct {
 func (s *Store) base() *repo { return &repo{q: s.q, read: s.p, write: s.p} }
 
 func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
+	err := s.runTx(ctx, fn)
+	if err == nil {
+		s.fill.Soon() // it may have left artifacts waiting for their row
+	}
+	return err
+}
+
+// runTx is inTx for the search fill, which doesn't have to tell itself.
+func (s *Store) runTx(ctx context.Context, fn func(*repo) error) error {
 	tx, done, err := s.p.Begin(ctx)
 	if err != nil {
 		return kernel.Internal(err, "begin transaction")
 	}
 	defer done()
-	write := sqlstore.NewDocsOnce(tx)
+	write := sqlstore.NewDocsOnce(tx, dialect)
 	err = fn(&repo{q: s.q.WithTx(tx), tx: tx, read: tx, write: write})
 	if err == nil {
-		err = wrap(write.Refresh(ctx), "index the artifacts")
+		err = wrap(write.Mark(ctx), "mark the artifacts for search")
 	}
 	if err != nil {
 		tx.Rollback()

@@ -148,7 +148,7 @@ test("a comment that arrived while the browser closed is not offered again", asy
   });
   await page.keyboard.press("c");
   await page.getByRole("dialog").getByRole("textbox").fill("Please add numbers");
-  await page.getByRole("button", { name: "Add comment" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
   await b.close();
   page = await b.tab(`/a/${q.thread}`);
@@ -174,9 +174,9 @@ test("a comment sent again after its answer was lost is stored once", async () =
   );
   await page.keyboard.press("c");
   await page.getByRole("dialog").getByRole("textbox").fill("Please add numbers");
-  await page.getByRole("button", { name: "Add comment" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
-  await page.getByRole("button", { name: "Add comment" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   const { replies } = await a.owner.client.call("thread-view", { params: { id: q.thread } });
   expect(replies.map((r) => r.text)).toEqual(["Please add numbers"]);

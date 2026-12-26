@@ -62,7 +62,7 @@ export function securityEntryText(e: SecurityEntry, ssoName?: string): string {
     case "email_changed":
       return e.detail ? `Sign-in email changed to ${e.detail}` : "Sign-in email changed";
     case "handle_removed":
-      return e.detail ? `An admin took ${e.detail} away` : "An admin took your @name away";
+      return `An admin took ${e.detail || "your @name"} away`;
     default:
       return e.kind;
   }

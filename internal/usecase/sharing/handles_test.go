@@ -113,6 +113,26 @@ func TestAKeptHandleIsNotLive(t *testing.T) {
 	f.send(t, "@mai.tran")
 }
 
+// A page left open from the sign-up, or a second tab, offers the first choice
+// again: the name chosen meanwhile stays, and no change is used up.
+func TestAFirstChoiceNeverReplacesALiveHandle(t *testing.T) {
+	f := setup(t)
+	mai := f.joins(t, "mai@x.vn", "")
+	first := true
+	choose := func(handle string) sharing.PeopleSettings {
+		t.Helper()
+		p, err := f.Sharing.SetPeople(ctx, mai, sharing.PeopleInput{Handle: &handle, HandleFirst: &first})
+		must(t, err)
+		return p
+	}
+	if p := choose("mai.vo"); p.Handle != "mai.vo" {
+		t.Fatalf("the first choice: %+v", p)
+	}
+	if p := choose("mai"); p.Handle != "mai.vo" || p.HandleChangeAt != 0 || len(p.OldHandles) != 0 {
+		t.Fatalf("the late one: %+v", p)
+	}
+}
+
 func TestNotNowKeepsTheHandleAndAsksOnce(t *testing.T) {
 	f := setup(t)
 	mai := f.joins(t, "mai@x.vn", "")
@@ -310,6 +330,12 @@ func TestAnInvitedPersonIsNotAskedForAHandle(t *testing.T) {
 	f.send(t, "new@acme.dev")
 	_, token, _ := strings.Cut(f.Mail.Last().Text, "/invites/")
 	mai := f.joins(t, "new@acme.dev", "")
+	if p := f.people(t, mai); p.AskHandle || p.Suggested != "new" {
+		t.Fatalf("before they collected it: %+v", p.Names)
+	}
+	if other := f.people(t, f.joins(t, "other@acme.dev", "")); !other.AskHandle {
+		t.Fatal("somebody else is asked")
+	}
 	_, err := f.Sharing.ClaimInvite(ctx, mai, strings.Fields(token)[0])
 	must(t, err)
 	if p := f.people(t, mai); p.AskHandle || p.Suggested != "new" {
@@ -325,6 +351,8 @@ func TestChangingAHandle(t *testing.T) {
 	eve, _ := f.Person(t, "eve")
 	f.sendOf(t, f.publish(t, ""), "bao@example.com") // reached by email: ana doesn't learn more
 	must(t, f.choose(f.bao, "bao.le"))
+	changed := f.Clock.Now()
+	f.Clock.Advance(10 * day)
 	list, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
 	must(t, err)
 	if c := list.Copies[0]; c.To != "@bao.le" || c.Link != sent.Link {
@@ -334,14 +362,14 @@ func TestChangingAHandle(t *testing.T) {
 	wantKind(t, err, kernel.KindConflict, "a second copy under the new handle")
 	wantKind(t, f.trySend("@bao"), kernel.KindNotFound, "the old handle")
 	known := f.people(t, f.ana).SentTo[0]
-	if known.Handle != "bao.le" || known.Was != "bao" || known.WasUntil != kernel.Millis(f.Clock.Now().Add(90*day)) {
+	if known.Handle != "bao.le" || known.Was != "bao" || known.WasUntil != kernel.Millis(changed) {
 		t.Fatalf("ana sees %+v", known)
 	}
 	if got := f.find(t, f.everybody(), eve, "bao"); len(got) != 1 || got[0].Was != "" || got[0].Known {
 		t.Fatalf("a stranger sees %+v", got)
 	}
 	me := f.people(t, f.bao)
-	if len(me.OldHandles) != 1 || me.OldHandles[0].Handle != "bao" || me.HandleChangeAt != kernel.Millis(f.Clock.Now().Add(30*day)) {
+	if len(me.OldHandles) != 1 || me.OldHandles[0].Handle != "bao" || me.HandleChangeAt != kernel.Millis(changed.Add(30*day)) {
 		t.Fatalf("bao's settings %+v", me.Names)
 	}
 	f.Clock.Advance(90 * day)

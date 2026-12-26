@@ -109,8 +109,9 @@ describe("the comment button of a part", () => {
     await pageSays({ type: "ready" });
     await tapped("Checks");
     const sheet = within(screen.getByTestId("comment-sheet"));
-    expect(sheet.getByText("On “Checks”: too few")).toBeTruthy();
-    expect(sheet.getByText("On “Checks”. The agent reads it with this version.")).toBeTruthy();
+    expect(sheet.getByText("too few")).toBeTruthy();
+    expect(sheet.getByText("The agent reads it with this version.")).toBeTruthy();
+    expect(sheet.queryByText("Note")).toBeNull();
     await fireEvent.changeText(screen.getByTestId("comment-text"), "Add one");
     await fireEvent.press(screen.getByTestId("comment-send"));
     await waitFor(() => expect(client.call).toHaveBeenCalledWith("add-reply", expect.anything()));

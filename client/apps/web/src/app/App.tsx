@@ -1,8 +1,8 @@
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
 import { appRequest } from "@cadenza/app-state/web";
-import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
+import { ApiError, csrfFromCookies, type Client, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { flushSync } from "react-dom";
@@ -22,7 +22,7 @@ function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
 }
 import { enterAccount } from "./account.ts";
-import { OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { KeyProvider } from "./keys.tsx";
 import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
 import { matchRoute } from "./registry.ts";
@@ -30,14 +30,24 @@ import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
 import { endSearches, hideOldSearches } from "./searchAddress.ts";
 import { untilLoaded } from "./staleChunks.ts";
-import { sendingFiles, useServices } from "./services.tsx";
+import { sendingFiles, useServices, type Services } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 
 // Loaded once someone is signed in, so it is at hand when they sign out offline.
 const signedOut = () => import("./signedOut.ts");
 
-type Auth = "checking" | "setup" | "login" | "app" | "in" | "error";
+/** The longest the library waits for the screen a new account may see first: nobody is held up at sign-up. */
+const NAME_WAIT_MS = 4000;
+
+type Auth = "checking" | "setup" | "login" | "app" | "name" | "in" | "error";
+
+/** The screen for their @name when the server asks for it. Whatever goes wrong, or takes too long, leads to the library. */
+const nameScreenFor = (client: Client, role: string | undefined, onDone: () => void) =>
+  Promise.race([
+    import("../features/names/afterSignUp.tsx").then((m) => m.afterSignUp(client, role, onDone)),
+    new Promise<undefined>((r) => setTimeout(r, NAME_WAIT_MS)),
+  ]).catch(() => undefined);
 
 const remember = (on: boolean) => write(SIGNED_IN, on ? "1" : null);
 
@@ -66,6 +76,19 @@ export function App() {
   return <SignedIn />;
 }
 
+/**
+ * Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. Gives their role when they
+ * signed in just now, not when they, rather than somebody else, were signed in here before.
+ */
+async function enterAs(services: Services): Promise<{ role?: string } | undefined> {
+  const before = read(SIGNED_IN);
+  const account = read(ACCOUNT_KEY);
+  const me = await services.client.call("me");
+  await enterAccount(services, me.owner_id);
+  remember(true);
+  return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
+}
+
 /** Everything behind sign-in: first run, log in, then the app. */
 function SignedIn() {
   const services = useServices();
@@ -76,8 +99,13 @@ function SignedIn() {
   const [setupByEmail, setSetupByEmail] = useState(false);
   const [setupTokenNeeded, setSetupTokenNeeded] = useState(false);
   const [local, setLocal] = useState(false);
+  const [nameScreen, setNameScreen] = useState<ReactElement>();
+
+  /** Counts sign-ins and sign-outs: what one was still waiting for is not shown after the next. */
+  const turn = useRef(0);
 
   const resetSession = useCallback(async () => {
+    turn.current++;
     remember(false);
     endSearches();
     signedOut().then(
@@ -93,17 +121,19 @@ function SignedIn() {
     setAuth("login");
   }, [services, sync]);
 
-  /** Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. */
-  const enter = useCallback(async () => {
-    const me = await client.call("me");
-    await enterAccount(services, me.owner_id);
-    remember(true);
-  }, [client, services]);
+  const enter = useCallback(() => enterAs(services), [services]);
 
-  const open = useCallback(() => {
-    if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
-    setAuth("in");
-  }, []);
+  const open = useCallback(
+    async (now?: { role?: string }) => {
+      const mine = ++turn.current;
+      if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
+      const screen = now && (await nameScreenFor(client, now.role, () => setAuth("in")));
+      if (mine !== turn.current) return;
+      setNameScreen(screen);
+      setAuth(screen ? "name" : "in");
+    },
+    [client],
+  );
 
   const failed = useCallback(
     async (e: unknown) => {
@@ -129,11 +159,11 @@ function SignedIn() {
         return await resetSession();
       // An emailed link signs its own person in, whoever is signed in here; opening the app would drop it.
       if (location.pathname === "/signin/email" && location.hash.includes("token=")) return setAuth("login");
-      await enter();
+      const now = await enter();
       // An app opened this sign-in in a browser that is signed in already:
       // ask first, since any link can carry an app's challenge.
       if (location.pathname.startsWith("/signin") && appRequest(location.search)) return setAuth("app");
-      open();
+      await open(now);
     } catch (e) {
       await failed(e);
     }
@@ -276,6 +306,8 @@ function SignedIn() {
           />
         </Lazy>
       );
+    case "name":
+      return <Lazy>{nameScreen}</Lazy>;
     case "login":
       return <Lazy>{location.pathname === "/signin/email" ? <EmailLinkPage onDone={signedIn} /> : <SigninPage onDone={signedIn} />}</Lazy>;
     case "error":

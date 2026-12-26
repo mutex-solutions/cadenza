@@ -139,3 +139,9 @@ describe("a share request", () => {
     expect(sharedLine(item({ kind: "upload" }))).toBe("Mai wants to share an upload");
   });
 });
+
+it("names a person without a name by their server, never as a bare @", () => {
+  const nobody = { id: "o_1", handle: "", name: "", server: "notes.example.org" };
+  expect(personLabel(nobody)).toBe("Someone on notes.example.org");
+  expect(personLabel({ ...nobody, handle: "mai" })).toBe("@mai");
+});

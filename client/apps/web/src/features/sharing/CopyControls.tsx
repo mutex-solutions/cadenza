@@ -1,19 +1,24 @@
 /** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it; or share one again that was not confirmed. */
 import { useState } from "react";
-import { shareAgain, type CopyWords } from "@cadenza/app-state";
+import { NameLine, shareAgain, type CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { SeenAs } from "../names/SeenAs.tsx";
 
 export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words: CopyWords; onChanged: () => void }) {
   const { client } = useServices();
+  // One at a time, sharing again too: removing a copy that is on its way out would cross with it. False: nothing happened.
   const act = useAction(async (f: () => Promise<unknown>) => {
-    await f();
-    onChanged();
+    if ((await f()) !== false) onChanged();
   });
+  const [line] = useState(() => new NameLine(client));
+  const toPerson = copy.audience !== "public";
+  const again = async () => (toPerson ? !!(await line.go((as) => shareAgain(client, copy, as))) : shareAgain(client, copy));
   // Turning Keep up to date on for a copy that is behind, and removing one, each ask first.
   const [asking, setAsking] = useState<"sync" | "remove" | null>(null);
   const id = copy.id;
+  const unsent = words.unconfirmed && !words.disconnected;
   // Only a confirmed copy on a connected source takes changes.
   const changes = !words.disconnected && !words.unconfirmed;
   const synced = copy.sync === "auto";
@@ -42,6 +47,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
           <Switch on={synced} label={`Keep the copy ${words.where} up to date`} onToggle={toggleSync} disabled={act.busy} />
         </div>
       )}
+      {unsent && toPerson && !asking && <SeenAs line={line} kind="send" host={copy.host_id} />}
       {asking ? (
         <div className="share-ask" role="group" aria-label={asking === "sync" ? "Keep up to date" : remove}>
           <p>{asking === "sync" ? `Keep up to date will update this copy to version ${newest}.` : words.removeAsk}</p>
@@ -56,12 +62,12 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
         </div>
       ) : (
         <div className="share-acts">
-          {words.unconfirmed && !words.disconnected && (
+          {unsent && (
             <Button
               variant="link"
               disabled={act.busy}
               aria-label={`Share again: the copy ${words.where}`}
-              onClick={() => void act.run(() => shareAgain(client, copy))}
+              onClick={() => void act.run(again)}
             >
               Share again
             </Button>

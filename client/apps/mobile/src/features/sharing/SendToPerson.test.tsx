@@ -2,9 +2,12 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { StyleSheet } from "react-native";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ShareSource } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { SendsLeft, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { colorsFor } from "../../lib/palette";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import type { Shell } from "../../app/shell";
+import { SheetScroll } from "../../ui/sheetScroll";
 import { SendToPerson } from "./SendToPerson";
 
 const ID = expect.any(String);
@@ -34,6 +37,9 @@ const SENT: SentCopy = {
 
 function setup(hosts: ShareHost[], copies: SentCopy[] = [], fail = false, here: ShareSource = HERE, left?: SendsLeft) {
   const client = fakeClient({
+    // A server from before v0.3.8: it says nothing of @names.
+    people: () => ({ handle: "" }),
+    "share-host-handle": () => ({ server: "cz.work.test" }),
     "copy-send": (o) => {
       if (fail && (o as { body: { to: string } }).body.to !== "@mai") throw new Error("No one with that handle");
       return {};
@@ -57,8 +63,8 @@ describe("SendToPerson", () => {
     await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByTestId("share-to"), "mai@");
     await fireEvent.press(screen.getByTestId("share-send"));
-    expect(s.client.call).not.toHaveBeenCalled();
-    expect(screen.getByText("Not an @handle or email.")).toBeTruthy();
+    expect(s.client.call).not.toHaveBeenCalledWith("copy-send", expect.anything());
+    expect(screen.getByText("Not an @name or email.")).toBeTruthy();
   });
 
   it("forgets the server's refusal once the address changes", async () => {
@@ -84,8 +90,9 @@ describe("SendToPerson", () => {
     expect(s.onDone).toHaveBeenCalledTimes(1);
     expect(screen.getAllByTestId("person")).toHaveLength(2);
     await fireEvent(screen.getByTestId("share-to"), "submitEditing");
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledTimes(5));
-    const calls = s.client.call.mock.calls.map(([, o]) => (o as { body: { to: string; send_id: string } }).body);
+    const sends = () => s.client.call.mock.calls.filter(([route]) => route === "copy-send");
+    await waitFor(() => expect(sends()).toHaveLength(5));
+    const calls = sends().map(([, o]) => (o as { body: { to: string; send_id: string } }).body);
     expect(calls.map((b) => b.to)).toEqual(["@mai", "@bao", "chi@example.com", "@bao", "chi@example.com"]);
     expect(calls[3]!.send_id).toBe(calls[1]!.send_id);
   });
@@ -162,6 +169,23 @@ describe("SendToPerson", () => {
     );
   });
 
+  it("can't change Via while it sends: the name on the line is that source's", async () => {
+    const s = setup([WORK]);
+    const answer = s.client.call.getMockImplementation()!;
+    let open = () => {};
+    const gate = new Promise<void>((r) => (open = r));
+    s.client.call.mockImplementation(async (...call) => {
+      if (call[0] === "copy-send") await gate;
+      return answer(...call);
+    });
+    await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Work" })).toBeDisabled());
+    open();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Work" })).toBeEnabled());
+  });
+
   it("starts Via on the connected source when this one is Local", async () => {
     const s = setup([WORK], [], false, { ...HERE, mode: "local" });
     await renderInApp(s.ui, s);
@@ -193,5 +217,109 @@ describe("SendToPerson", () => {
       screen.getAllByRole("switch", { name: "Keep the copy sent to @bao up to date, New versions go to the copy on their own." }),
     ).toHaveLength(1);
     expect(screen.queryByTestId("share-person-c3")).toBeNull();
+  });
+
+  describe("with @names", () => {
+    const KEPT = { handle: "", people_field: "known", suggested: "long.dinh", suggested_from: "email" };
+    const MAI = { id: "o1", handle: "mai.tran", name: "Mai Tran", known: true };
+    const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+
+    it("shows the line on the first send, takes the name with it, and never again", async () => {
+      const s = setup([]);
+      const client = fakeClient({ people: () => KEPT, "copy-send": () => ({}) });
+      await renderInApp(s.ui, { ...s, client });
+      expect(await screen.findByText("They will see you as @long.dinh.")).toBeTruthy();
+      expect(screen.getByLabelText("Email or @name").props.placeholder).toBe("Add @names or emails");
+      await fireEvent.changeText(screen.getByTestId("share-to"), "@thu.le");
+      await press("Send");
+      await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Sent to @thu.le"));
+      expect(client.call).toHaveBeenCalledWith("copy-send", {
+        params: { id: "t1" },
+        body: { to: "@thu.le", send_id: ID, as: "long.dinh" },
+      });
+      expect(screen.queryByTestId("seen-as")).toBeNull();
+    });
+
+    it("sends nothing when the name is not free, and keeps whom it was for", async () => {
+      const s = setup([]);
+      const client = fakeClient({
+        people: () => KEPT,
+        "copy-send": () => {
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_not_free", free: ["long.47"] });
+        },
+      });
+      await renderInApp(s.ui, { ...s, client });
+      await screen.findByTestId("seen-as");
+      await fireEvent.changeText(screen.getByTestId("share-to"), "@thu.le");
+      await press("Send");
+      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "@long.47" })).toBeTruthy();
+      expect(screen.getByTestId("share-error")).toHaveTextContent("Not sent to @thu.le.");
+      expect(s.shell.toast).not.toHaveBeenCalled();
+      // Without an error on the person: it is about the name.
+      expect(screen.getByLabelText("@thu.le")).toBeTruthy();
+    });
+
+    it("asks the sheet to bring the field and whom it offers into sight, not before the field is used", async () => {
+      const s = setup([]);
+      const client = fakeClient({ people: () => KEPT, "people-find": () => ({ people: [MAI] }) });
+      const show = jest.fn();
+      await renderInApp(<SheetScroll.Provider value={show}>{s.ui}</SheetScroll.Provider>, { ...s, client });
+      const grows = () =>
+        fireEvent(screen.getByTestId("share-who"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 200 } } });
+      await grows();
+      expect(show).not.toHaveBeenCalled();
+      await fireEvent(screen.getByTestId("share-to"), "focus");
+      expect(show).toHaveBeenCalledTimes(1);
+      await grows();
+      expect(show).toHaveBeenCalledTimes(2);
+    });
+
+    it("offers people once the field is used, and a press puts one in it", async () => {
+      const s = setup([]);
+      const client = fakeClient({ people: () => KEPT, "people-find": () => ({ people: [MAI] }) });
+      await renderInApp(s.ui, { ...s, client });
+      expect(client.call).not.toHaveBeenCalledWith("people-find", expect.anything());
+      await fireEvent(screen.getByTestId("share-to"), "focus");
+      await fireEvent.press(await screen.findByRole("button", { name: "Mai Tran, @mai.tran" }));
+      expect(screen.getByLabelText("@mai.tran")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Mai Tran, @mai.tran" })).toBeNull();
+    });
+
+    it("asks the source the copy goes through: its line, and its people when the phone is signed in there", async () => {
+      const work = fakeClient({ "people-find": () => ({ people: [MAI] }) });
+      const client = fakeClient({
+        people: () => KEPT,
+        "share-host-handle": () => ({ suggested: "long", suggested_from: "email", server: "cz.work.test" }),
+        "people-find": () => ({ people: [] }),
+        "copy-send": () => ({}),
+      });
+      const s = setup([WORK]);
+      const conns = { "cz.work.test": { source: { id: "cz.work.test" }, signedIn: true, client: work } };
+      const shell = fakeShell({ sources: { ...s.shell.sources, conns } as unknown as Shell["sources"] });
+      await renderInApp(s.ui, { client, shell });
+      await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
+      expect(await screen.findByText("They will see you as @long on cz.work.test.")).toBeTruthy();
+      await fireEvent(screen.getByTestId("share-to"), "focus");
+      await fireEvent.press(await screen.findByRole("button", { name: "Mai Tran, @mai.tran on Work" }));
+      await press("Send");
+      await waitFor(() =>
+        expect(client.call).toHaveBeenCalledWith("copy-send", {
+          params: { id: "t1" },
+          body: { to: "@mai.tran", host_id: "h2", send_id: ID, as: "long" },
+        }),
+      );
+    });
+
+    it("keeps the old words, without a line, on a server from before", async () => {
+      const s = setup([]);
+      const client = fakeClient({ people: () => ({ handle: "" }), "copy-send": () => ({}) });
+      await renderInApp(s.ui, { ...s, client });
+      await fireEvent.changeText(screen.getByLabelText("Email or @handle"), "@mai");
+      await press("Send");
+      await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Sent to @mai"));
+      expect(client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai", send_id: ID } });
+      expect(screen.queryByTestId("seen-as")).toBeNull();
+    });
   });
 });

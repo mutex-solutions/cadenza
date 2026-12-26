@@ -1,8 +1,10 @@
-/** Share → Send a copy: one or several, by @handle or email, then the copies people have. Via shows only with a choice. */
+/** Share → Send a copy: one or several, by @name or email, then the copies people have. Via shows only with a choice. */
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
+  addressOf,
   limitLine,
   copiesNotSentLine,
+  NameLine,
   PeopleList,
   personCopies,
   readRecipient,
@@ -14,8 +16,11 @@ import {
   type ShareCopies,
   type ShareSource,
 } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { ErrorText, Select } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { SeenAs } from "../names/SeenAs.tsx";
+import { useOffers } from "../names/useOffers.tsx";
 import { PeopleField } from "./PeopleField.tsx";
 import { PersonCopyCard } from "./PersonCopyCard.tsx";
 
@@ -40,6 +45,15 @@ export function SendSection({
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
+  const [line] = useState(() => new NameLine(client));
+  const { field } = useSyncExternalStore(line.subscribe, line.getState);
+  const offers = useOffers({
+    typed,
+    on: !hostId,
+    onlyKnown: field === "known",
+    server: pick ? addressOf(here.url) : undefined,
+    onPick: (name) => people.choose(name),
+  });
   const input = useRef<HTMLInputElement>(null);
   const open = useRef(false);
   useEffect(() => {
@@ -48,7 +62,8 @@ export function SendSection({
   }, []);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const done = await sendCopies(client, people, { id, hostId, version });
+    offers.close();
+    const done = await sendCopies(client, people, { id, hostId, version, line });
     if (!done) return;
     onDone();
     const now = { sent: copiesSentLine(done), failed: copiesNotSentLine(done), typed: people.getState().typed };
@@ -61,8 +76,10 @@ export function SendSection({
         Send a copy
       </h3>
       <form className="cz-dest" onSubmit={(e) => void submit(e)}>
+        {/* Before the button that makes the name live. */}
+        <SeenAs line={line} kind="send" host={hostId} here={addressOf(here.url)} />
         <div className="cz-send-row">
-          <PeopleField people={people} label="Email or @handle" input={input} />
+          <PeopleField people={people} label={S.names.recipient} input={input} offers={offers} />
           <button
             type="submit"
             className="btn pri"
@@ -73,13 +90,17 @@ export function SendSection({
             {busy ? "Sending…" : sendLabel(people.count())}
           </button>
         </div>
+        {offers.list}
         <p className="share-line" role="status">
           {limitLine(people, hostId, left)}
         </p>
-        <p className="share-line">
-          <small>They get a read-only copy. Someone new gets a request first.</small>
-        </p>
-        {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} />}
+        {/* The open list may have a note of its own; one at a time. */}
+        {!(offers.list && field === "known") && (
+          <p className="share-line">
+            <small>They get a read-only copy. Someone new gets a request first.</small>
+          </p>
+        )}
+        {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} disabled={busy} />}
         <span className="sr-only" role="status">
           {!busy && result.sent}
         </span>

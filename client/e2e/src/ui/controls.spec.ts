@@ -79,7 +79,8 @@ test("invalid form entries produce feedback without failed network requests", as
   });
   page.on("pageerror", (err) => errors.push(err.message));
   await page.goto(`${url}/settings/people`);
-  const handle = page.locator("#people-handle");
+  await page.getByRole("button", { name: "Change your @name" }).click();
+  const handle = page.getByRole("dialog").getByRole("textbox");
   await handle.fill("Bad Handle!");
   await handle.press("Enter");
   await expect(page.getByRole("alert").filter({ hasText: "lowercase" })).toBeVisible();
@@ -88,9 +89,9 @@ test("invalid form entries produce feedback without failed network requests", as
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "email address" })).toBeVisible();
   await page.goto(`${url}/a/${world.ids.a7}?do=share`);
-  await page.getByLabel("Email or @handle").fill("hello world");
+  await page.getByLabel("Email or @name").fill("hello world");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByRole("list", { name: "People added" }).filter({ hasText: "Not an @handle" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "People added" }).filter({ hasText: "Not an @name" })).toBeVisible();
   for (const path of ["report", "report/counter"]) {
     await page.goto(`${url}/${path}`);
     await page.locator("form button[type=submit]").click();

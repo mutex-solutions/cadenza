@@ -80,13 +80,14 @@ export type { ReadersWatch } from "./artifact/readers.ts";
 export { askServer, askServerHas, serverHas } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
-export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
+export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
 export {
   commentButtonName,
   commenting,
   commentSaid,
   commentsOn,
+  wordsListed,
   draftSpot,
   hasReader,
   headingCounts,
@@ -336,7 +337,7 @@ export {
   securityEntryText,
   signinButtons,
 } from "./signin/wording.ts";
-export { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice } from "./sharing/destinations.ts";
+export { addressOf, newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
@@ -354,6 +355,10 @@ export {
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
 export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
+export { dayOf, keptName, knowsNames, madeFrom, NAME_RULE, usedBeforeLine, wasLine } from "./names/names.ts";
+export { NameChoice, type NameChoiceState } from "./names/nameChoice.ts";
+export { NameLine } from "./names/nameLine.ts";
+export { offerLine, PeopleOffers } from "./names/offers.ts";
 export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";
 export { copiesNotSentLine, copiesSentLine, limitLine, sendCopies, sendLabel } from "./sharing/sendCopies.ts";
 export { fullLine, PeopleList, peoplePlaceholder, type PersonBox, type Selected } from "./people/peopleList.ts";

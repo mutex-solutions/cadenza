@@ -61,12 +61,14 @@ type PeopleSettings struct {
 }
 
 // PeopleInput changes the owner's profile; nil fields stay as they are.
+// With HandleFirst, Handle is only for an owner who has no live one.
 type PeopleInput struct {
-	Handle     *string `json:"handle,omitempty"`
-	Name       *string `json:"name,omitempty"`
-	Email      *string `json:"email,omitempty"`
-	WhoCanSend *string `json:"who_can_send,omitempty"`
-	HandleSeen *bool   `json:"handle_seen,omitempty"`
+	Handle      *string `json:"handle,omitempty"`
+	HandleFirst *bool   `json:"handle_first,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Email       *string `json:"email,omitempty"`
+	WhoCanSend  *string `json:"who_can_send,omitempty"`
+	HandleSeen  *bool   `json:"handle_seen,omitempty"`
 }
 
 // PersonPage is everything with one person.

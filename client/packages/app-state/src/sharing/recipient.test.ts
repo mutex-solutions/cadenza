@@ -11,6 +11,6 @@ it("accepts bare and case-insensitive recipients but requires lowercase for your
 it("catches malformed addresses before sending", () => {
   for (const to of ["@!", "a@", "a@example", "a b@example.com", "a@@example.com"]) {
     expect(validEmail(to)).toBe(false);
-    expect(readRecipient(to)).toEqual({ name: to, wrong: expect.stringContaining("@handle") });
+    expect(readRecipient(to)).toEqual({ name: to, wrong: expect.stringContaining("@name") });
   }
 });

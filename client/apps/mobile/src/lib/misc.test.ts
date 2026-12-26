@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { FileUrlCache, URL_MARGIN_MS } from "./fileUrls";
 import { deviceRows, shouldMarkRead } from "./inbox";
 import { findNotificationSource, navReducer, notificationTarget, sourceForNotification, type Screen } from "./nav";
@@ -118,6 +119,19 @@ describe("navigation", () => {
     const canvas: Screen = { name: "canvas", source: "home" };
     const moved: Screen = { name: "canvas", source: "work", draft: "d_1" };
     expect(navReducer([library, canvas], { type: "replace", screen: moved })).toEqual([library, moved]);
+  });
+  it("offers a screen where the person rests, and never over something they went into since", () => {
+    const people = { handle: "" } as PeopleSettings;
+    const name: Screen = { name: "your-name", source: "home", people, owner: false };
+    const settings: Screen = { name: "settings" };
+    const artifact: Screen = { name: "artifact", source: "home", id: "t_1" };
+    expect(navReducer([library, settings], { type: "offer", screen: name })).toEqual([library, settings, name]);
+    for (const into of [artifact, { name: "add-source" } as Screen, { name: "canvas", source: "home" } as Screen]) {
+      const s = [library, into];
+      expect(navReducer(s, { type: "offer", screen: name })).toBe(s);
+    }
+    // The source signed out or removed meanwhile takes it away.
+    expect(navReducer([library, name], { type: "gone", source: "home" })).toEqual([library]);
   });
   it("opens an artifact from a notification or link over the library, once", () => {
     const s = navReducer([library, { name: "settings" }], { type: "open", source: "home", id: "t_1" });

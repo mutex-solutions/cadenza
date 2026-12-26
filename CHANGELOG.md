@@ -21,6 +21,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: a pasted list replaces exactly the text you had selected in the field.
 - Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
 - Everybody gets an @name, made from the company account, the email or the profile name. Sharing no longer fails for a missing one. Nobody else sees it before its owner sends, accepts or allows something, or takes it.
+- Web, Phone: a new account sees its @name once, right after sign-up, and can change it there or later. Continue, Not now and Back all lead on, also without a connection. Settings → People shows your @name, changes it, and takes an old one back.
+- Web, Phone: before your first send, accept or allow, a line says how others will see you, "They will see you as @mai.tran", with **Change** beside it. Nothing goes out under a name you have not seen.
+- Web, Phone: the field for a person offers people while you type, by name or @name.
 - After a change of an @name or a deleted account, the old @name is kept from others for 90 days. People who know you see "was @…" for that time, and a new holder of the name is marked for a year. An @name can change once in 30 days.
 - Somebody you blocked goes on seeing your old @name when you change it after the block. When an account is deleted, those who sent to its @name read "Deleted account" in their list.
 - Sending to a person on another server: your list takes over their new @name with the next update, and they no longer get a second copy under it.
@@ -129,6 +132,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: when notifications can't be turned on, the message no longer says "handle", which sounded like your @name.
 - The email with a code no longer says that Cadenza never asks for it: "Enter the code only on the screen where you asked for it. Never send it to anyone."
 - Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
+- The artifact limit an admin sets now holds for your own new canvases, uploads and opened `.cadenza` files too, not only for what agents make. A canvas you have begun keeps its place, and what the limit refuses uses up no storage. The library says that the limit is the reason; it used to say "the server refused it".
 
 ### Agents and the CLI
 
@@ -158,6 +162,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - The agent guide says that `thread` in the output is the artifact, and that every command has `--help`.
 - CLI: `cadenza post` typed by hand gives an example of the session options it needs.
 - CLI: the example for `--ask`, in the help and after a wrong list, can be copied as it stands, and names the optional fields.
+- MCP: writes count towards the same limit as the API's, 600 a minute for one agent session. Asking for uploads counts on both. Past it, the agent reads when to go on.
 
 ### For admins and self-hosters
 
@@ -193,6 +198,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
 - Upgrade: with SQLite, have free disk of about four times the size of `cadenza.db` for the first start. With PostgreSQL the database grows by less than 10 MB for 5,000 artifacts.
 - Server: four migrations (0065 to 0068) build the search index anew, add a small table for repeated sends, and give every account an @name of its own to keep. @names from before stay as they are. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
+- With a storage limit set, uploads that were started and never finished have a limit too: the storage limit plus 1 GB a day for each account. Where S3 storage can't check hashes (`CADENZA_S3_CHECKSUM=none`), every upload asked for counts, also a second one of the same file.
+- An S3 store now refuses an upload that is larger or smaller than the size it was asked for.
+- Asking for many checks of a new email address at the same moment no longer sends more than 3 emails in 10 minutes.
+- The API reference says what 0 means in an account's limits: both 0 is the server's default, a single 0 is no limit for that one.
 
 ## v0.3.7
 

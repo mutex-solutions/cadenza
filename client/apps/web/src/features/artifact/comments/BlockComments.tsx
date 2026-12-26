@@ -7,6 +7,11 @@ import { ReplyItem } from "../post/ReplyItem.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import type { AccessData } from "../useArtifactAccess.ts";
 
+/** The newest comment is the last, next to the field. */
+const toNewest = (list: HTMLElement | null) => {
+  if (list) list.scrollTop = list.scrollHeight;
+};
+
 /** The comments on one place of a version, with the field for another one, or only to read. */
 export default function BlockComments({
   place,
@@ -39,9 +44,9 @@ export default function BlockComments({
   const name = label ?? placeName(place);
   const title = name.charAt(0).toUpperCase() + name.slice(1);
   const list = said.length > 0 && (
-    <div className="cz-comments" role="group" aria-label={`Comments on ${name}`}>
+    <div className="cz-comments" role="group" aria-label={`Comments on ${name}`} ref={toNewest}>
       {said.map((r) => (
-        <ReplyItem key={r.id} reply={r} post={post} marker={pins.get(r.id)} listed />
+        <ReplyItem key={r.id} reply={r} post={post} marker={pins.get(r.id)} listed={place} />
       ))}
     </div>
   );

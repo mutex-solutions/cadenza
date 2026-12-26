@@ -1,10 +1,11 @@
-/** Settings → People: your handle, who can send to you, the always-accept list, who you sent to, and the blocked list. */
+/** Settings → People: your @name (a handle on a server before v0.3.8), who can send to you, the always-accept list, who you sent to, and the blocked list. */
 import { useCallback, useEffect, useState } from "react";
-import { personLabel, validEmail, validHandle } from "@cadenza/app-state";
+import { addressOf, knowsNames, NAME_RULE, personLabel, validEmail, validHandle, wasLine } from "@cadenza/app-state";
 import type { PeopleSettings, Person } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { OwnName } from "../names/OwnName.tsx";
 import { PersonDialog } from "./PersonDialog.tsx";
 
 const SENDERS: [value: string, label: string][] = [
@@ -14,7 +15,7 @@ const SENDERS: [value: string, label: string][] = [
 ];
 
 export function PeopleSection() {
-  const { client } = useServices();
+  const { client, source } = useServices();
   const [people, setPeople] = useState<PeopleSettings | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [handle, setHandle] = useState("");
@@ -59,35 +60,36 @@ export function PeopleSection() {
       </h2>
       <p className="set-note set-before">{S.people.share}</p>
       <ul className="set-cells">
-        <li className="set-cell set-request">
-          <label className="set-tx" htmlFor="people-handle">
-            Your handle<small>{S.people.handleHint(people.handle)}</small>
-            {invalid && (
-              <small role="alert">{validEmail(handle) ? `${S.people.handleIsEmail} ${S.people.share}` : S.people.handleInvalid}</small>
-            )}
-            {saved && <small role="status">Handle saved</small>}
-          </label>
-          <input
-            id="people-handle"
-            className="field set-inline"
-            value={handle}
-            disabled={save.busy}
-            aria-invalid={invalid}
-            onChange={(e) => {
-              setHandle(e.target.value);
-              setInvalid(false);
-              setSaved(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
-            }}
-            onBlur={() => {
-              if (handle === people.handle) return;
-              if (!validHandle(handle)) setInvalid(true);
-              else void save.run({ handle });
-            }}
-          />
-        </li>
+        {knowsNames(people) && <OwnName people={people} server={addressOf(source?.url ?? location.origin)} onChanged={setPeople} />}
+        {!knowsNames(people) && (
+          <li className="set-cell set-request">
+            <label className="set-tx" htmlFor="people-handle">
+              Your handle<small>{S.people.handleHint(people.handle)}</small>
+              {invalid && <small role="alert">{validEmail(handle) ? `${S.people.handleIsEmail} ${S.people.share}` : NAME_RULE}</small>}
+              {saved && <small role="status">Handle saved</small>}
+            </label>
+            <input
+              id="people-handle"
+              className="field set-inline"
+              value={handle}
+              disabled={save.busy}
+              aria-invalid={invalid}
+              onChange={(e) => {
+                setHandle(e.target.value);
+                setInvalid(false);
+                setSaved(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+              }}
+              onBlur={() => {
+                if (handle === people.handle) return;
+                if (!validHandle(handle)) setInvalid(true);
+                else void save.run({ handle });
+              }}
+            />
+          </li>
+        )}
         <li className="set-cell set-request">
           <label className="set-tx" htmlFor="people-senders">
             Who can send to you
@@ -112,6 +114,7 @@ export function PeopleSection() {
           <li key={p.id} className="set-cell">
             <button type="button" className="set-tx set-open" onClick={() => setOpen(p)}>
               {personLabel(p)}
+              {wasLine(p) && <small>{wasLine(p)}</small>}
             </button>
             <button
               type="button"
@@ -138,6 +141,7 @@ export function PeopleSection() {
               <li key={p.id} className="set-cell">
                 <button type="button" className="set-tx set-open" onClick={() => setOpen(p)}>
                   {personLabel(p)}
+                  {wasLine(p) && <small>{wasLine(p)}</small>}
                   <small>See what you sent, or take it back</small>
                 </button>
               </li>

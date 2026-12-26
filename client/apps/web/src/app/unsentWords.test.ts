@@ -167,3 +167,27 @@ it("a tab that read an earlier sign-in's answer doesn't delete what was written 
   expect(first).toBe(false);
   expect(words.read(HOME, "answer", "q1")).toBe('{"text":"new words"}');
 });
+
+it("words that name a sign-in are neither read nor written over while the browser can't say who is signed in", () => {
+  // Written before anybody signed out here, so before there was a mark.
+  words.keep(HOME, "answer", "q1", '{"text":"Ana"}');
+  const name = words.nameOf(HOME, "answer", "q1");
+  const text = localStorage.getItem(name) ?? "";
+  forgetWords();
+  localStorage.setItem(name, text);
+  const real = localStorage;
+  const getItem = (k: string) => {
+    if (k.startsWith("cadenza.unsent-mark/")) throw new DOMException("busy", "UnknownError");
+    return real.getItem(k);
+  };
+  const get = (_: Storage, k: string | symbol) => {
+    if (k === "getItem") return getItem;
+    const v: unknown = Reflect.get(real, k);
+    return typeof v === "function" ? (v.bind(real) as unknown) : v;
+  };
+  vi.stubGlobal("localStorage", new Proxy(real, { get }));
+  expect(words.read(HOME, "answer", "q1")).toBeNull();
+  expect(words.all(HOME, "answer")).toEqual([]);
+  expect(words.keep(HOME, "answer", "q1", '{"text":"Ben"}')).toBe(false);
+  expect(real.getItem(name)).toBe(text);
+});

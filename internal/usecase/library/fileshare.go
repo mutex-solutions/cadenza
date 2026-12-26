@@ -178,6 +178,9 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err != nil {
 		return PublishOutput{}, err
 	}
+	if err := s.RoomForArtifact(ctx, owner); err != nil {
+		return PublishOutput{}, err
+	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(append(slices.Clone(in.Files), blockFiles...))); err != nil {
 		return PublishOutput{}, err
 	}
@@ -190,6 +193,12 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 		blockFiles: blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		if err := s.checkQuota(ctx, r, owner); err != nil {
+			return err
+		}
 		out, err = s.publishIn(ctx, r, rec, t, true, v)
 		return err
 	})

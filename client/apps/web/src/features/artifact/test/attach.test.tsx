@@ -298,7 +298,7 @@ describe("files attached elsewhere", () => {
     const dialog = await screen.findByRole("dialog");
     await attachIn(dialog, pdf("plan.pdf"));
     await screen.findByText("4 B · ready");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/replies")).toHaveLength(1));
     const { body } = f.of("POST", "/api/v1/replies")[0]!;
     expect(body).toMatchObject({ kind: "note", files: [{ name: "plan.pdf" }] });
@@ -342,7 +342,7 @@ describe("files attached elsewhere", () => {
     const dialog = await screen.findByRole("dialog");
     await attachIn(dialog, pdf("plan.pdf"));
     await screen.findByText("4 B · ready");
-    const add = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Add comment" });
+    const add = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Send" });
     expect(add.disabled).toBe(false);
     fireEvent.click(within(dialog).getByRole("button", { name: /^Steps/ }));
     expect(add.disabled).toBe(true);

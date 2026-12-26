@@ -28,7 +28,7 @@ describe("errorLine", () => {
     expect(errorParts(e)).toEqual({ message: "That code isn't right: 4 tries left.", fix: "Check the code in the newest email." });
   });
   it("shows a rate limit's wait", () => {
-    const e = new ApiError("rate_limited", "too many attempts", 429, "try again in 42 s", undefined, 42);
+    const e = new ApiError("rate_limited", "too many attempts", 429, "try again in 42 s", undefined, { retryAfter: 42 });
     expect(errorLine(e)).toBe("Too many attempts. Try again in 42 s.");
   });
   const id = "abcdefghijklmnopqrstuvwxyz".replace("a", "7");
