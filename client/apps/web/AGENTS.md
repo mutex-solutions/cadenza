@@ -35,6 +35,7 @@ pnpm size                          # bundle budgets (size-budgets.json)
   `features/artifact/editor/` is the older page with Publish, kept for sources whose server has no notes.
 - Heavy screens load on use (canvas editor, viewer chart/diagram); the first
   screen must stay under the bundle budget. Use `lazy` from `src/app/lazy.ts`,
-  not React's: it waits while the server is down.
+  not React's: it waits while the server is down. A menu that loads late
+  is a `LateMenu` (`src/app/`): one button from the start, never a stand-in.
 - Wording comes from the design mock; data-dependent wording from
   `@cadenza/app-state`.

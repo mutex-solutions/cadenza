@@ -14,11 +14,11 @@ function pointer(coarse: boolean) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Add menu", () => {
-  it("always offers file upload, and the camera on a touch screen", () => {
+  it("always offers file upload, and the camera on a touch screen", async () => {
     pointer(true);
     render(<AddMenu />);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
-    expect(screen.getByRole("menuitem", { name: /Upload files/ })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: /Upload files/ })).toBeTruthy();
     const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
     fireEvent.click(screen.getByRole("menuitem", { name: /Take a photo or video/ }));
     const input = click.mock.contexts[0] as HTMLInputElement;
@@ -30,7 +30,7 @@ describe("Add menu", () => {
     renderWith(<AddMenu />, makeServices({}).services);
     const button = screen.getByRole("button", { name: "Add a canvas or files" });
     fireEvent.click(button);
-    fireEvent.click(screen.getByRole("menuitem", { name: /Open a link/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Open a link/ }));
     const link = await screen.findByRole("textbox", { name: "Link" });
     expect(document.activeElement).toBe(link);
     fireEvent.keyDown(link, { key: "Escape" });
@@ -38,11 +38,11 @@ describe("Add menu", () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it("leaves the camera out with a mouse", () => {
+  it("leaves the camera out with a mouse", async () => {
     pointer(false);
     render(<AddMenu />);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
-    expect(screen.getByRole("menuitem", { name: /Upload files/ })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: /Upload files/ })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: /Take a photo/ })).toBeNull();
   });
 });

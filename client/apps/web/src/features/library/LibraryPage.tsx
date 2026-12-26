@@ -9,7 +9,7 @@ import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { LibraryList } from "./LibraryList.tsx";
 import { NeedsYouNews } from "./NeedsYouNews.tsx";
-import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
+import { LibraryMenu } from "./LibraryMenu.tsx";
 import { GroupByMenu, NewPill, RecentList } from "./lazy.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
@@ -18,7 +18,7 @@ import { useLibrary } from "./useLibrary.ts";
 import { useRecent } from "./useRecent.ts";
 import { useRequestsWait } from "../sharing/requestsWait.ts";
 import { useSearchAddress } from "./useSearchAddress.ts";
-import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
+import { AddMenu } from "../artifact/AddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
 // Share requests and the notice after an update are rare: they load after the first screen, not with it.

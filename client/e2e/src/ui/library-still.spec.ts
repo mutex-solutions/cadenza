@@ -164,3 +164,33 @@ test("the rows of a big library don't move when starred ones from further down c
     0,
   );
 });
+
+test("+ and ⋯ look the same before their menus have loaded, and a press then opens the menu", async ({ page, world }) => {
+  await signIn(page, world);
+  // Their code, and the styles of what loads later.
+  const late = [await hold(page, "**/assets/*Menu*.js"), await hold(page, "**/assets/ui*.css")];
+  await page.goto(world.url);
+  await page.locator(".lib-main .lrow").first().waitFor();
+  const buttons = ["Add a canvas or files", "More"].map((name) => page.locator(".lib-top").getByRole("button", { name, exact: true }));
+  const looks = () =>
+    Promise.all(
+      buttons.map((b) =>
+        b.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          const { color, backgroundColor, fontSize } = getComputedStyle(el);
+          return { x, y, width, height, color, backgroundColor, fontSize };
+        }),
+      ),
+    );
+  const before = await looks();
+  await buttons[0]!.click();
+  late.forEach((arrives) => arrives());
+  await page.getByRole("menuitem", { name: /New canvas/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await buttons[1]!.click();
+  await page.getByRole("menuitem", { name: /Settings/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await buttons[1]!.blur();
+  await page.mouse.move(0, 400);
+  expect(await looks()).toEqual(before);
+});
