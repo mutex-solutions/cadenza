@@ -64,7 +64,7 @@ export function DataSection({ say }: { say: Say }) {
       )}
       <ErrorText error={setAgents.error} />
       <p className="set-note">
-        A deleted artifact is gone at once; its files are removed for good after {grace} days. Public copies on other sources stay.
+        A deleted artifact is gone at once; its files are removed for good after {grace} days. Public pages on other sources stay.
       </p>
     </section>
   );

@@ -66,15 +66,13 @@ describe("ShareDialog", () => {
     expect(await screen.findByText("Publish on Cadenza Hosted")).toBeTruthy();
     expect(
       screen.getByText(
-        "A public copy goes to Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
+        "A public page goes on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Publish on Cadenza Hosted" }));
     expect(
-      await screen.findByText(
-        /^A public copy lives on Cadenza Hosted \(cadenza\.mutex\.solutions\)\. Anybody with the address can read it/,
-      ),
+      await screen.findByText(/^A public page is on Cadenza Hosted \(cadenza\.mutex\.solutions\)\. Anybody with the address can read it/),
     ).toBeTruthy();
     expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 2 });
     expect((screen.getByRole("textbox", { name: "Published on Cadenza Hosted" }) as HTMLInputElement).value).toBe(

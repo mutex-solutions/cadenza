@@ -59,7 +59,7 @@ describe("Settings rail", () => {
   it.each([
     ["clients", "local", "CLIs"],
     ["clients", "public", "Phones"],
-    ["sharing", "public", "Public copies"],
+    ["sharing", "public", "Public pages"],
     ["people", "public", "Blocked"],
   ])("skips no heading level in %s in %s mode", async (section, mode, last) => {
     const empty = { "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }), "GET /api/v1/host-keys": () => ({ body: { keys: [] } }) };

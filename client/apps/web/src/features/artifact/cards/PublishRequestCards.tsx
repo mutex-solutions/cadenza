@@ -29,7 +29,7 @@ export function PublishRequestCards({ artifactId, notify, above }: { artifactId:
                 </>
               ) : (
                 <>
-                  A public copy on <b>{r.host}</b>. Anybody with the address can read it.
+                  A public page on <b>{r.host}</b>. Anybody with the address can read it.
                 </>
               )}
             </p>

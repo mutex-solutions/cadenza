@@ -54,5 +54,5 @@ guideCase("sh-hosts", "Share hosts in Settings", ["settings", "sharing"], async 
   await expect(agents).toBeChecked({ checked: !was });
   await page.reload();
   await expect(agents).toBeChecked({ checked: !was });
-  await expect(page.getByRole("switch", { name: "Keep new public copies up to date" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Keep new public pages up to date" })).toBeVisible();
 });

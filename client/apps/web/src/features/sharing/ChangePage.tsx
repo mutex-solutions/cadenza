@@ -1,5 +1,5 @@
 /** Change: the end of a public page, Keep up to date and its name; for one still to be made also where it lives. */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   endLine,
   endsAfter,
@@ -7,6 +7,7 @@ import {
   OLD_HOST,
   PAGE_ENDS,
   setPage,
+  unanswered,
   type PageChoices,
   type PageDays,
   type PublishPlace,
@@ -62,7 +63,10 @@ function ChangeDialog({
     <Dialog title="Change" onClose={onClose}>
       {above}
       {canSet === false ? (
-        <p className="dlg-hint">{OLD_HOST}</p>
+        <p className="dlg-hint">
+          {OLD_HOST}
+          {f.days ? " So this page would not end." : ""}
+        </p>
       ) : (
         <div className="fld">
           <span className="fld-l">Ends after</span>
@@ -112,6 +116,8 @@ export function ChangePage({ page, onChanged, onClose }: { page: SentCopy; onCha
   const { can, error, retry } = useHostCan(page.host_id);
   // Read once: the list may be read again while this is open.
   const [start] = useState(() => ({ days: page.ends_at ? undefined : (0 as const), sync: page.sync === "auto", name: page.name ?? "" }));
+  // What the page has for certain: a field whose answer got lost is sent again with the next Done.
+  const has = useRef<Partial<Fields>>(start);
   return (
     <ChangeDialog
       start={start}
@@ -124,13 +130,25 @@ export function ChangePage({ page, onChanged, onClose }: { page: SentCopy; onCha
           : "New versions go to the page on their own."
       }
       onDone={async ({ days, sync, name }) => {
-        const change = {
-          ...(days !== undefined && days !== start.days ? { ends_at: endsAfter(days) } : {}),
-          ...(name.trim() !== start.name ? { name: name.trim() } : {}),
+        const was = has.current;
+        const newEnd = days !== undefined && days !== was.days;
+        const newName = name.trim() !== was.name;
+        const lost = (e: unknown, sent: Partial<Fields>) => {
+          if (unanswered(e)) has.current = { ...has.current, ...sent };
+          throw e;
         };
         try {
-          if (Object.keys(change).length) await setPage(client, page.id, change);
-          if (sync !== start.sync) await client.call("copy-sync", { params: { id: page.id }, body: { sync } });
+          if (newEnd || newName) {
+            await setPage(client, page.id, {
+              ...(newEnd ? { ends_at: endsAfter(days) } : {}),
+              ...(newName ? { name: name.trim() } : {}),
+            }).catch((e: unknown) => lost(e, { ...(newEnd ? { days: undefined } : {}), ...(newName ? { name: undefined } : {}) }));
+            has.current = { ...has.current, ...(newEnd ? { days } : {}), name: name.trim() };
+          }
+          if (sync !== was.sync) {
+            await client.call("copy-sync", { params: { id: page.id }, body: { sync } }).catch((e: unknown) => lost(e, { sync: undefined }));
+            has.current = { ...has.current, sync };
+          }
         } finally {
           onChanged();
         }
@@ -184,8 +202,8 @@ export function ChangeNewPage({
           ))}
         </ul>
       }
-      // An end only where it holds: a server that can't end a page would leave it open.
-      onDone={async (f) => onDone({ hostId, name: f.name.trim(), sync: f.sync, days: can?.setPages ? (f.days ?? 0) : 0 })}
+      // An end only where it holds. While that isn't known it stays: a server that can't end pages refuses to make one with an end.
+      onDone={async (f) => onDone({ hostId, name: f.name.trim(), sync: f.sync, days: can?.setPages === false ? 0 : (f.days ?? 0) })}
       onClose={onClose}
     />
   );

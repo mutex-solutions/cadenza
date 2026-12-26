@@ -92,11 +92,16 @@ export function copyPlace(
   c: SentCopy,
   here: ShareSource,
   hosts: readonly ShareHost[],
-): { name: string; url: string; address: string; disconnected: boolean } {
+): { name: string; url: string; address: string; disconnected: boolean; here: boolean } {
   const h = hosts.find((x) => x.id === c.host_id);
   const url = h?.url ?? c.link ?? "";
   const name = hostName(h ?? { name: c.host ?? "", url }, here) || "another source";
-  return { name, url, address: addressOf(url), disconnected: !h || !!h.disconnected };
+  return { name, url, address: addressOf(url), disconnected: !h || !!h.disconnected, here: sameServer(h ?? { url }, here.url) };
+}
+
+/** Whether a place is this server itself; "" is this server, not set up as a place yet. */
+export function isHere(hostId: string, here: ShareSource, hosts: readonly ShareHost[]): boolean {
+  return !hostId || hosts.some((h) => h.id === hostId && sameServer(h, here.url));
 }
 
 const ANYONE = "Anybody with the address can read it, without an account.";
@@ -146,7 +151,7 @@ function linkRow(copy: SentCopy, name: string, address: string, disconnected = f
       ? `An admin took this page down after a report, so nobody can open it. Open the address to see why and to send a counter-notice.`
       : unconfirmed(copy)
         ? `${name} did not answer when this was published, so a page may be there or not.${disconnected ? "" : " Try again to finish it, or unpublish it."}`
-        : `A public copy lives on ${place(name, address)}. ${ANYONE}`,
+        : `A public page is on ${place(name, address)}. ${ANYONE}`,
     status: copyStatus(copy, disconnected),
     ...(unconfirmed(copy) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
@@ -189,7 +194,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
       rows.push(linkRow(c, name, address));
     }
     if (mine.length === 0) {
-      const line = `A public copy goes to ${place(name, address)}. ${ANYONE}`;
+      const line = `A public page goes on ${place(name, address)}. ${ANYONE}`;
       rows.push({ kind: "create", hostId, title: `Publish on ${name}`, name, address, dest: address, line });
     }
   };

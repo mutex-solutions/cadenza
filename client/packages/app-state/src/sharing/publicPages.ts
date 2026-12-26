@@ -94,15 +94,22 @@ export function unpublishAsk(place: { name: string; url: string; disconnected: b
 /** Said for a page on a server from before pages had an end and a switch. */
 export const OLD_HOST = "This host can't end or switch off a page. Unpublish works.";
 
+export interface HostCan {
+  setPages: boolean;
+  tell: boolean;
+  /** An invite opens only for an account with the address it went to. */
+  matchEmail: boolean;
+}
+
 /** What the server that holds a page can do with it. "" is this server, not set up as a place yet. */
-export async function hostCan(client: Caller, hostId: string): Promise<{ setPages: boolean; tell: boolean }> {
-  if (!hostId) return { setPages: true, tell: true };
+export async function hostCan(client: Caller, hostId: string): Promise<HostCan> {
+  if (!hostId) return { setPages: true, tell: true, matchEmail: true };
   const can = await client.call("share-host-can", { params: { id: hostId } });
-  return { setPages: can.set_pages, tell: can.tell };
+  return { setPages: can.set_pages, tell: can.tell, matchEmail: can.match_email };
 }
 
 /** No answer came, so what was asked may have been done all the same. */
-const unanswered = (e: unknown): boolean => e instanceof ApiError && (e.offline || e.kind === "unavailable");
+export const unanswered = (e: unknown): boolean => e instanceof ApiError && (e.offline || e.kind === "unavailable");
 
 /** Sets a page. After an answer that got lost, what the page's server has is read back, so the list tells the truth. */
 export async function setPage(client: Caller, id: string, change: CopySetInput): Promise<SentCopy> {

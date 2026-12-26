@@ -207,3 +207,14 @@ it("adds somebody chosen beside the field once, and keeps what is typed", () => 
   p.put("@mai");
   expect([names(p), p.getState().typed]).toEqual([["@mai"], "ch"]);
 });
+
+it("marks every @handle to be looked at again, and takes it back once it was", () => {
+  const p = list();
+  p.type("@mai, bao@x.com, ");
+  p.doubtHandles("Somebody else?");
+  expect(p.getState().boxes.map((b) => b.wrong)).toEqual(["Somebody else?", undefined]);
+  expect(p.ready().map((b) => b.name)).toEqual(["bao@x.com"]);
+  p.change(p.getState().boxes[0]!.id);
+  p.add();
+  expect(p.ready().map((b) => b.name)).toEqual(["bao@x.com", "@mai"]);
+});

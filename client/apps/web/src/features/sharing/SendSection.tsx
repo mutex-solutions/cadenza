@@ -28,6 +28,7 @@ export function SendSection({
   const { people, busy, submit, nobody, press, sent, failed } = useSending(
     (list) => sendCopies(client, list, { id, hostId, version }),
     onDone,
+    { at: hostId, name: via.find((v) => v.value === hostId)?.label ?? here.name },
   );
   const input = useRef<HTMLInputElement>(null);
   return (

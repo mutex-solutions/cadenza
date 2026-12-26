@@ -35,24 +35,37 @@ async function sendOne(people: PeopleList, box: PersonBox, send: (box: PersonBox
   }
 }
 
-/** One call for everybody in the field. Undefined when there is nobody, or it is sending already. */
-async function giveEach(people: PeopleList, send: (box: PersonBox) => Promise<unknown>): Promise<SendResult | undefined> {
+/**
+ * One call for everybody in the field, after `first`; when that fails nobody gets anything. Undefined when there is
+ * nobody, or it is sending already.
+ */
+async function giveEach(
+  people: PeopleList,
+  send: (box: PersonBox) => Promise<object>,
+  first?: () => Promise<void>,
+): Promise<SendResult | undefined> {
   if (people.getState().busy) return undefined;
   people.add();
   const boxes = people.ready();
   if (!boxes.length) return undefined;
   const sent: string[] = [];
+  let noMail = false;
+  // Before anything is awaited: who gets it is who was in the field at the press.
   people.busy(true);
   try {
+    await first?.();
     for (const box of boxes) {
-      const error = await sendOne(people, box, send);
+      const error = await sendOne(people, box, async (b) => {
+        const answer = await send(b);
+        noMail ||= "no_mail" in answer && !!answer.no_mail;
+      });
       if (!error) sent.push(box.name);
       else if (endsAll(error)) break;
     }
   } finally {
     people.busy(false);
   }
-  return { sent, failed: boxes.map((b) => b.name).filter((name) => !sent.includes(name)) };
+  return { sent, failed: boxes.map((b) => b.name).filter((name) => !sent.includes(name)), ...(noMail ? { noMail } : {}) };
 }
 
 /** Sends a copy to everybody in the field. */
@@ -69,14 +82,20 @@ export function sendCopies(
   );
 }
 
-/** Tells everybody in the field about a public page. */
-export async function tellPeople(client: Pick<Client, "call">, people: PeopleList, pageId: string): Promise<SendResult | undefined> {
-  let noMail = false;
-  const done = await giveEach(people, async ({ name }) => {
-    const told = await client.call("publish-tell", { params: { id: pageId }, body: { to: name } });
-    noMail ||= !!told.no_mail;
-  });
-  return done && { ...done, noMail };
+/** Tells everybody in the field about a public page: its id, or what makes it once it is known that somebody can be told. */
+export function tellPeople(
+  client: Pick<Client, "call">,
+  people: PeopleList,
+  page: string | (() => Promise<string>),
+): Promise<SendResult | undefined> {
+  let id = "";
+  return giveEach(
+    people,
+    ({ name }) => client.call("publish-tell", { params: { id }, body: { to: name } }),
+    async () => {
+      id = typeof page === "string" ? page : await page();
+    },
+  );
 }
 
 const who = (names: string[]): string => (names.length === 1 ? names.join() : `${names.length} people`);
@@ -113,6 +132,13 @@ export function latelyGivenTo(p: Pick<PeopleSettings, "contacts" | "blocked"> & 
 
 /** Send, or how many it goes to when that is more than one. */
 export const sendLabel = (n: number): string => (n > 1 ? `Send to ${n}` : "Send");
+
+/** Said before an email address goes to a server from before an invite was for one address only. */
+export const openInviteLine = (server: string): string =>
+  `${server} is an older server: whoever has the link of an invite can take the copy, also when it was forwarded.`;
+
+/** Whether an email address is among those it would go to now. Only those can become invites. */
+export const hasEmails = (people: PeopleList): boolean => people.next().some(validEmail);
 
 /**
  * Said before sending, when not everybody can be reached now. It never says who of them has an account: an invite is
