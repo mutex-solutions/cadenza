@@ -27,6 +27,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: Settings → About → Open-source licences names everything of others that is in the phone app itself: the packages in its code, the Android and iPhone libraries, the fonts and the icons.
 - Web, Phone: Back from the open-source licences returns to the row you pressed in Settings. On the web, Back from Server admin does too.
 - Web: with large text on a phone, the top bar no longer shows a cut-off page name, and "Can't reach the server" keeps its words together with Reload below.
+- Web: **+** and **⋯** at the top of the library work from the moment you see them. A press while their menu is still loading opens it as soon as it is there, and + no longer changes its look when it arrives.
+- Phone: the note editor's page is 13 KB smaller: it holds only its own words.
 - Phone: the app's code is about 77 KB smaller. Expo's web streams, which the app never read from, are no longer in it.
 - Web: the app's first download is 8 KB smaller.
 - Web: a tab that was still opening while you signed in in another tab no longer signs you out there. It follows the sign-in instead.

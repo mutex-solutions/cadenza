@@ -31,11 +31,24 @@ function watchFirstRow(what: string | undefined) {
   look();
 }
 
+/** The answer about share requests, whatever the app asks for with it. */
+const SHARED = "**/api/v1/shared*";
+
+/** What a test holds back, and whether the page asked for it: a test that held nothing proves nothing. */
+const held = new Map<string | RegExp, boolean>();
+test.beforeEach(() => held.clear());
+test.afterEach(({}, info) => {
+  if (info.status !== "passed") return;
+  expect([...held].filter(([, asked]) => !asked).map(([what]) => String(what))).toEqual([]);
+});
+
 /** Holds back an answer, by default the one about share requests, until the returned function is called. */
-async function hold(page: Page, what: string | RegExp = "**/api/v1/shared") {
+async function hold(page: Page, what: string | RegExp = SHARED) {
   let open = () => {};
   const gate = new Promise<void>((done) => (open = done));
+  held.set(what, false);
   await page.route(what, async (route) => {
+    held.set(what, true);
     await gate;
     await route.continue();
   });
@@ -142,7 +155,7 @@ test("the rows don't move when you come back in a narrower window", async ({ pag
   await page.evaluate(watchFirstRow, undefined);
   await page.goBack();
   await page.waitForFunction(() => window.firstTop !== undefined);
-  await Promise.all([page.waitForResponse("**/api/v1/shared"), answer()]);
+  await Promise.all([page.waitForResponse(SHARED), answer()]);
   await frames(page);
   expect(await page.evaluate(() => window.firstTop)).toBeCloseTo(await top(page), 0);
 });
@@ -154,7 +167,7 @@ test("the rows of a big library don't move when starred ones from further down c
   await page.addInitScript(watchFirstRow, group);
   const lower = /\/api\/v1\/library\?.*(star|need)=/;
   const answer = await hold(page, lower);
-  await Promise.all([page.waitForRequest(lower), page.waitForResponse("**/api/v1/shared"), page.goto(dense.url)]);
+  await Promise.all([page.waitForRequest(lower), page.waitForResponse(SHARED), page.goto(dense.url)]);
   await frames(page);
   await Promise.all([page.waitForResponse(/\/api\/v1\/library\?.*star=/), answer()]);
   await page.waitForFunction(() => window.firstTop !== undefined);
