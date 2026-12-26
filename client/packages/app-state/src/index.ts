@@ -13,7 +13,7 @@ export {
   withExtension,
 } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
-export { agentLabel, clock, dayText, fileSize, momentText, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
+export { agentLabel, agoText, clock, dayText, fileSize, momentText, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
   decisionMessage,
@@ -180,7 +180,7 @@ export {
 } from "./questions/wording.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
-export { agoText, artifactCrumbs, artifactMeta, isOwnArtifact, olderPlace } from "./artifact/heading.ts";
+export { artifactCrumbs, artifactMeta, isOwnArtifact, olderPlace } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
 export type { Original } from "./artifact/origin.ts";
 export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";

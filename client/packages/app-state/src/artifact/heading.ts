@@ -1,7 +1,6 @@
-import { fileSize } from "../format.ts";
+import { agentLabel, agoText, fileSize, repoName } from "../format.ts";
 import { templateLabel } from "../library/rowkind.ts";
 import type { ThreadSummary } from "@cadenza/app-transport/api";
-import { agentLabel, repoName, timeAgo } from "../format.ts";
 
 /** Kinds of artifacts the owner makes; everything else an agent made. */
 const OWNER_KINDS = ["canvas", "upload"] as const;
@@ -48,12 +47,6 @@ export function artifactCrumbs(
   const machine = t.machine ? [{ label: t.machine }] : [];
   const repo = session?.repo ? { label: repoName(session.repo), session: session.id } : { label: agentLabel(t.agent) };
   return [...from, ...machine, repo, title];
-}
-
-/** A time as a phrase: "just now", "4 min ago", or a date when it's over a week. */
-export function agoText(ms: number, now: number = Date.now()): string {
-  const t = timeAgo(ms, now);
-  return t === "now" ? "just now" : /^\d{4}-/.test(t) ? t : `${t} ago`;
 }
 
 /** "version 1 of 3" for a version that is not the newest; nothing for the newest. */

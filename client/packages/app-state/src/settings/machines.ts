@@ -1,6 +1,5 @@
 import type { Machine, Mute, Session } from "@cadenza/app-transport/api";
-import { agoText } from "../artifact/heading.ts";
-import { timeAgo } from "../format.ts";
+import { agoText, timeAgo } from "../format.ts";
 
 /** Pairing codes look like "KQ7-4XM"; accept them typed in any case, with or without the dash. */
 export function normalizeCode(s: string): string {
