@@ -2,15 +2,16 @@
 # Says how a stable release reaches the people who have the phone app from the App Store, as `key=value` lines for
 # $GITHUB_OUTPUT (phone-release.yml):
 #
-#   TAG=v0.3.9 sh scripts/phone-release.sh
+#   TAG=v0.3.9 WHATS_NEW=client/apps/mobile/fastlane/whats-new sh scripts/phone-release.sh
 #   way=ota          over the air: the App Store has a build with this release's native side
 #   way=store        as a store build: the App Store has an older native side, or no app yet
-#   way=none         not at all: the App Store has this build or a later native side, or a newer release with the same
-#                    native side is out and phones must not go back
+#   way=text         as a store build, too, but the folder WHATS_NEW has no text for this version
+#   way=none         not at all: the App Store has this build or a later native side, or a newer release takes its
+#                    place: one with the same native side, or for a store build any stable one
 #   runtime=0.3.7    the release's native side (expo.runtimeVersion)
 #   store=0.3.7      the version in the App Store, empty when there is none
 #
-# way=ota also means that somebody will be asked: without reviewers in the environment phone-release it fails, because
+# way=ota and way=store also mean that somebody will be asked: without reviewers in the environment phone-release it fails, because
 # GitHub would start the job behind it at once.
 #
 # It asks what the App Store has, not what the release before had: when a build with a new native side was never
@@ -62,7 +63,16 @@ for tag in $newer; do
 	have=$(app "$tag")
 	if [ "$have" = "$runtime" ]; then way=none; fi
 done
-if [ "$way" = ota ]; then
+if [ "$way" = store ]; then
+	line=$(sh scripts/release-line.sh)
+	if printf '%s\n' "$line" | grep -qx latest=false; then way=none; fi
+fi
+if [ "$way" = store ]; then
+	text=${WHATS_NEW:?set WHATS_NEW}/${TAG#v}.txt
+	# Apple takes up to 4000 characters.
+	if ! grep -q '[^[:space:]]' "$text" 2>/dev/null || [ "$(LC_ALL=C.UTF-8 wc -m <"$text")" -gt 4000 ]; then way=text; fi
+fi
+if [ "$way" = ota ] || [ "$way" = store ]; then
 	reviewers=$(gh api "repos/$repo/environments/phone-release" \
 		--jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
 	[ "${reviewers:-0}" -gt 0 ] ||

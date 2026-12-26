@@ -2,12 +2,12 @@ name: Phone release
 run-name: Phone release ${{ inputs.ref || github.event.workflow_run.head_branch }}
 
 # The last step of a release, to the people who have the phone app: when a
-# stable release is out and its JavaScript can go over the air, this run waits
-# until one of the reviewers of the environment `phone-release` approves it,
-# and then starts ota.yml. A release that needs a store build is only named
-# here; it is submitted by hand (RELEASING.md). Nothing is held up while a run
-# waits: the release is out, and testers have their builds. A newer release
-# takes the place of one that still waits.
+# stable release is out, this run says how it reaches them and waits until one
+# of the reviewers of the environment `phone-release` approves it. Then it
+# starts ota.yml, or submits the build that TestFlight has to App Review.
+# Google Play is by hand (RELEASING.md). Nothing is held up while a run waits:
+# the release is out, and testers have their builds. A newer release takes the
+# place of one that still waits and would no longer be sent.
 # The environment holds no secret. Rolling back needs no approval: ota.yml.
 on:
   workflow_run:
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Tag of a stable release, e.g. v0.3.9, to ask again: once the App Store has the build it needs, or after a rejection"
+        description: "Tag of a stable release, e.g. v0.3.9, to ask again: once What's New is written, the App Store has the build it needs, or after a rejection"
         type: string
         required: true
 
@@ -24,6 +24,7 @@ permissions: {}
 
 env:
   TAG: ${{ inputs.ref || github.event.workflow_run.head_branch }}
+  WHATS_NEW: client/apps/mobile/fastlane/whats-new
 
 defaults:
   run:
@@ -61,12 +62,16 @@ jobs:
           echo "$way" | tee -a "$GITHUB_OUTPUT"
 
       - name: Older releases stop waiting
-        if: steps.way.outputs.way == 'ota'
+        if: steps.way.outputs.way != 'none'
         run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/phone-release.yml/runs?status=waiting&per_page=100" \
-            --jq '.workflow_runs[].id' | while read -r run; do
-            if [ "$run" != "$GITHUB_RUN_ID" ]; then
-              gh run cancel "$run" --repo "$GITHUB_REPOSITORY" || echo "::warning::Run $run still waits. Reject it."
+            --jq '.workflow_runs[] | "\(.id) \(.display_title)"' | while read -r run title; do
+            other=${title##* }
+            if [ "$run" = "$GITHUB_RUN_ID" ]; then continue; fi
+            # The same release, or one that would not be sent any more. An update for the phones people have can wait
+            # beside a new store build.
+            if [ "$other" = "$TAG" ] || grep -qx way=none <<< "$(TAG=$other sh scripts/phone-release.sh)"; then
+              gh run cancel "$run" --repo "$GITHUB_REPOSITORY" || echo "::warning::Run $run still waits with $other. Reject it."
             fi
           done
 
@@ -77,27 +82,39 @@ jobs:
           STORE: ${{ steps.way.outputs.store }}
         run: |
           page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          text="$WHATS_NEW/${TAG#v}.txt"
+          guide="[RELEASING.md]($page/blob/main/RELEASING.md#store-builds)"
           case "$WAY" in
             ota) printf '%s\n' "### $TAG can go over the air" "" \
               "The App Store has $STORE, with the same native side ($RUNTIME). After the approval every phone with that native side gets the JavaScript of $TAG, whether its app came from the App Store, from Google Play or as an APK. There is no test channel." "" \
               "**Before you approve**" "" \
-              "- The test builds of $TAG work on a real iPhone and a real Android phone." \
+              "- The test builds of $TAG work on a real iPhone and a real Android phone. An older line has none: try the APK of the release, and send only what can't wait." \
               "- No store is reviewing a build with native side $RUNTIME: the reviewer would get the update, too." \
               "- No later candidate with this native side is with testers: they would go back to $TAG." \
               "- Something changed for phones: [$STORE to $TAG]($page/compare/v$STORE...$TAG), [release notes]($page/releases/tag/$TAG). If nothing did, leave this waiting: the next release takes its place." \
               "- $TAG was not rolled back. If it was, reject this." "" \
               "To take it back afterwards: [Roll back]($page/blob/main/docs/maintainers/ota-updates.md#roll-back)." ;;
             store) printf '%s\n' "### $TAG needs a store build" "" \
-              "Its native side is $RUNTIME. The App Store has ${STORE:-no version of the app}, which can't take it over the air, so there is nothing to approve here. Submit the build by hand in App Store Connect and the Play Console, if that has not happened: [RELEASING.md]($page/blob/main/RELEASING.md#phone-app-updates-ota)." "" \
-              "When an earlier release with native side $RUNTIME is already in review, start this workflow again with $TAG after the App Store has released it." ;;
-            *) printf '%s\n' "### $TAG goes to no phone" "" "A newer release with the same native side ($RUNTIME) is out, or the App Store, now at ${STORE:-no version}, already has this build or a later native side. If phones that still have an older app need this one, run ota.yml by hand: [RELEASING.md]($page/blob/main/RELEASING.md#phone-app-updates-ota)." ;;
+              "Its native side is $RUNTIME. The App Store has ${STORE:-no version of the app}, which can't take it over the air. After the approval TestFlight's build of $TAG is submitted to App Review. When Apple has approved it, it goes to everybody by itself, at any hour." "" \
+              "**Before you approve**" "" \
+              "- That build works on a real iPhone." \
+              "- The test server that App Review signs in to runs $TAG, and stays on it until Apple answers. It is upgraded by hand." \
+              "- App Store Connect has no other version that is not released yet: the submission would stop. If it has one with native side $RUNTIME, start this workflow again with $TAG when that is out, and it goes over the air. If Apple has rejected one, submit by hand: $guide." \
+              "- What's New is right. This run submits the text below. To change it, change [this file]($page/blob/main/$text) on \`main\` and start this workflow again with $TAG, which cancels this run." "" \
+              "$(sed 's/^/> /' "$text")" "" \
+              "Google Play is by hand: $guide." ;;
+            text) printf '%s\n' "### $TAG needs a store build, and its What's New is missing" "" \
+              "Its native side is $RUNTIME, and the App Store has ${STORE:-no version of the app}." "" \
+              "- **If an earlier release with native side $RUNTIME is in review, or approved and not released yet,** write nothing. Start this workflow again with $TAG when the App Store has it, and it goes over the air." \
+              "- **Otherwise** write \`$text\` on \`main\`, up to 4000 characters, and start this workflow again with $TAG. Running this run again doesn't see the new file. $guide" ;;
+            *) printf '%s\n' "### $TAG goes to no phone" "" "A newer release takes its place, or the App Store, now at ${STORE:-no version}, already has this build or a later native side. If phones that still have an older app need this one, run ota.yml by hand: [RELEASING.md]($page/blob/main/RELEASING.md#phone-app-updates-ota)." ;;
           esac >> "$GITHUB_STEP_SUMMARY"
 
   # Waits for one of the environment's reviewers.
   send:
-    name: Send it to phones
+    name: Approved
     needs: way
-    if: needs.way.outputs.way == 'ota'
+    if: needs.way.outputs.way == 'ota' || needs.way.outputs.way == 'store'
     environment: phone-release
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -113,15 +130,85 @@ jobs:
 
       # An approval can come weeks later, and a job that is run again asks nobody when the reviewers are gone.
       - name: It is still the one to send
+        env:
+          WAY: ${{ needs.way.outputs.way }}
         run: |
           way=$(sh scripts/phone-release.sh)
           echo "$way"
-          if ! grep -qx way=ota <<< "$way"; then
-            echo "::error::$TAG is no longer the release to send over the air. Nothing is sent."
+          if ! grep -qx "way=$WAY" <<< "$way"; then
+            echo "::error::This is no longer the way $TAG reaches phones. Nothing is sent. Start this workflow again with $TAG: it shows the way it goes now."
             exit 1
           fi
 
       - name: Start ota.yml
+        if: needs.way.outputs.way == 'ota'
         run: |
           gh workflow run ota.yml --ref main --repo "$GITHUB_REPOSITORY" -f ref="$TAG" -f platform=all -f message="$TAG"
           echo "The update of $TAG is on its way: [Phone app update (OTA)]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/ota.yml). It is out when that run is green." >> "$GITHUB_STEP_SUMMARY"
+
+  # Holds App Store Connect's key and runs fastlane, exactly the gems of Gemfile.lock.
+  submit:
+    name: Submit to App Review
+    needs: [way, send]
+    if: needs.way.outputs.way == 'store'
+    environment: distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # When only this job is run again, nobody is asked, and the App Store may have moved on.
+      - name: It is still the one to submit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAY: ${{ needs.way.outputs.way }}
+        run: |
+          way=$(sh scripts/phone-release.sh)
+          echo "$way"
+          if ! grep -qx "way=$WAY" <<< "$way"; then
+            echo "::error::This is no longer the way $TAG reaches phones. Nothing is sent. Start this workflow again with $TAG: it shows the way it goes now."
+            exit 1
+          fi
+
+      # A build of the same version can also come from a candidate or from main: only its number tells them apart.
+      - name: Find the build of this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          found=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ios-testflight.yml/runs?event=workflow_run&status=success&per_page=100" \
+            --jq ".workflow_runs[] | select(.display_title == \"iOS to TestFlight $TAG\") | \"\(.run_number) \(.id)\"" | sort -n | tail -n 1)
+          read -r run id <<< "$found"
+          # A run is green, too, when it skipped the upload: for an older line, or without the signing keys.
+          if [ -z "$id" ] || ! gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "Upload to TestFlight") | .conclusion' | grep -qx success; then
+            echo "::error::ios-testflight.yml has uploaded no build of $TAG. If its run is still going, wait for it and run the failed jobs again. If it has skipped the upload, no build will come: ship the change in the next release of the newest line."
+            exit 1
+          fi
+          echo "BUILD=$((1000000 + run))" >> "$GITHUB_ENV"  # as ios-testflight.yml numbers it
+
+      - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+        with:
+          ruby-version: "3.3"
+          working-directory: client/apps/mobile
+          bundler-cache: false
+      - name: Install fastlane
+        working-directory: client/apps/mobile
+        env:
+          BUNDLE_FROZEN: "true"  # exactly Gemfile.lock
+        run: bundle install --jobs 4
+      - name: Submit
+        working-directory: client/apps/mobile
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          BUNDLE_FROZEN: "true"
+        run: bundle exec fastlane ios submit version:"${TAG#v}" build:"$BUILD" notes:"$GITHUB_WORKSPACE/$WHATS_NEW/${TAG#v}.txt"
+      - name: Say what comes next
+        run: |
+          echo "$TAG ($BUILD) waits for App Review. When Apple has approved it, it goes to the App Store by itself." >> "$GITHUB_STEP_SUMMARY"

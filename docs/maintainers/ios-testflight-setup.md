@@ -34,7 +34,8 @@ Notifications**.
    the App Group after the profiles already exist), Apple marks those profiles **Invalid**; edit and save each
    profile again to regenerate it, then update the two `*_PROFILE_BASE64` secrets.
 4. **App Store Connect API key.** Users and Access → Integrations → App Store Connect API → Team Keys → Generate
-   API Key, role **App Manager**. Download the `.p8` once and note the **Key ID** and **Issuer ID**.
+   API Key, role **App Manager**. Download the `.p8` once and note the **Key ID** and **Issuer ID**. The same key submits
+   builds to App Review ([RELEASING.md](../../RELEASING.md#store-builds)).
 5. **Internal testers.** In App Store Connect → TestFlight → Internal Testing, create an internal tester group
    (for example `Internal Testers`), let it access all builds (the workflow uploads the IPA without waiting for
    processing or assigning builds), and add the team members who should test. The App Manager API key can also

@@ -49,6 +49,7 @@ func TestEveryPhoneKeyHasOneJob(t *testing.T) {
 		"android-firebase.yml": {android: "sign", "GCP_SERVICE_ACCOUNT": "distribute"},
 		"android-play.yml":     {android: "sign", "GCP_SERVICE_ACCOUNT": "upload"},
 		"ios-testflight.yml":   {apple: "sign", "ASC_KEY_P8_BASE64": "upload"},
+		"phone-release.yml":    {"ASC_KEY_P8_BASE64": "submit"},
 	}
 	for name, keys := range want {
 		jobs := workflowJobs(t, name)
@@ -134,7 +135,7 @@ func TestUpdateExportsAreAsSmallAsTheInstalledApp(t *testing.T) {
 
 // A signed build must not take anything from a cache another job wrote.
 func TestStoreBuildsUseNoCache(t *testing.T) {
-	for _, name := range []string{"android-firebase.yml", "android-play.yml", "ios-testflight.yml"} {
+	for _, name := range []string{"android-firebase.yml", "android-play.yml", "ios-testflight.yml", "phone-release.yml"} {
 		for job, text := range workflowJobs(t, name) {
 			requireNone(t, name+" "+job, text, "cache: pnpm", "actions/cache", "bundler-cache: true")
 		}
