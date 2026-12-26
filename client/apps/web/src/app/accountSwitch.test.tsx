@@ -490,6 +490,51 @@ describe("an answer from before a sign-in", () => {
     expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
   });
 
+  // The API's cookie is of its own host: the tabs share what the browser keeps, and can't read the session.
+  const twoHosts = { origin: "https://app.example.com", baseUrl: "https://api.example.com" };
+  const mark = () => localStorage.getItem("cadenza.signedIn");
+
+  it("does not sign out who signed in in another tab when the API is on another host", async () => {
+    let refuse = () => {};
+    const w = world("");
+    const me = w.routes["GET /api/v1/me"]!;
+    let asked = 0;
+    w.routes["GET /api/v1/me"] = (call) => (++asked === 1 ? new Promise((go) => (refuse = () => go(refused))) : me(call));
+    renderWith(<App />, makeServices(w.routes, twoHosts).services);
+    await waitFor(() => expect(asked).toBe(1));
+    w.at.account = "ben";
+    localStorage.setItem("cadenza.account", "ben");
+    localStorage.setItem("cadenza.signedIn", "1");
+    await act(async () => refuse());
+    expect(mark()).toBe("1");
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+  });
+
+  it("does not sign out the same person who signed in again in another tab when the API is on another host", async () => {
+    let refuse = () => {};
+    const w = world("ana");
+    const { services } = makeServices(w.routes, twoHosts);
+    renderWith(<App />, services);
+    await screen.findByText(/Nothing here yet/);
+    const first = mark();
+    w.routes["GET /api/v1/drafts"] = () => new Promise((go) => (refuse = () => go(refused)));
+    const late = services.client.call("drafts").catch((e: unknown) => e);
+    await act(() => new Promise((ok) => setTimeout(ok)));
+    // The other tab: a new sign-in, after the session ran out.
+    const tab = makeServices(world("ana").routes, twoHosts).services;
+    const other = renderWith(<App />, tab);
+    localStorage.removeItem("cadenza.signedIn");
+    act(() => tab.unauthorized.handler());
+    await signIn();
+    await waitFor(() => expect(mark()).toBeTruthy());
+    const second = mark();
+    expect(second).not.toBe(first);
+    other.unmount();
+    refuse();
+    await act(async () => void (await late));
+    expect(mark()).toBe(second);
+  });
+
   it("does not take the page from who signs in while the last one's copy is still being emptied", async () => {
     const { at, expire, services } = start();
     await screen.findByText(/Nothing here yet/);

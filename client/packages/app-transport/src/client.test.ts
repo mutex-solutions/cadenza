@@ -324,6 +324,49 @@ describe("a browser whose session changes", () => {
     expect(b.out).toEqual(["signed out"]);
   });
 
+  // On another host than the page the session can't be read; the tabs share a mark of the sign-in instead.
+  it.each([
+    ["made signed out signs out nobody who signed in since", null, "2", []],
+    ["of an earlier sign-in signs nobody out", "1", "2", []],
+    ["of the sign-in there is signs out", "1", "1", ["signed out"]],
+    ["of a sign-in another tab has ended signs out", "1", null, ["signed out"]],
+    ["counts while nobody has signed in", null, null, ["signed out"]],
+  ] as const)("with a session it can't read, a no to a request %s", async (_, before, since, expected) => {
+    let mark: string | null = before;
+    const out: string[] = [];
+    const client = createClient({
+      baseUrl: "https://api.example.com",
+      csrf: () => undefined,
+      signIn: () => mark,
+      onUnauthorized: () => out.push("signed out"),
+      fetch: async () => {
+        mark = since;
+        return new Response("{}", { status: 401 });
+      },
+    });
+    await expect(client.call("threads")).rejects.toMatchObject({ status: 401, earlier: !expected.length });
+    expect(out).toEqual(expected);
+  });
+
+  it("goes by the session, not by the mark, when it can read the session", async () => {
+    let cookie: string | undefined = "ana-1";
+    let mark = "1";
+    const out: string[] = [];
+    const client = createClient({
+      csrf: () => cookie,
+      signIn: () => mark,
+      onUnauthorized: () => out.push("signed out"),
+      fetch: async () => {
+        // The answer took the cookie away; the mark changed for another reason.
+        cookie = undefined;
+        mark = "2";
+        return new Response("{}", { status: 401 });
+      },
+    });
+    await expect(client.call("threads")).rejects.toMatchObject({ status: 401 });
+    expect(out).toEqual(["signed out"]);
+  });
+
   it("sends no change of one person as somebody else who signed in in another tab", async () => {
     const b = browser();
     await b.client.call("me");
