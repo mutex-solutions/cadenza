@@ -242,7 +242,7 @@ test.describe("on a wide screen", () => {
 
   test("Send's error in a long Share dialog comes into view", async ({ app, page }) => {
     await page.route("**/api/v1/artifacts/*/send", (r) =>
-      r.fulfill({ status: 404, json: { error: { kind: "not_found", message: "nobody here is called @nobody", fix: "check the handle" } } }),
+      r.fulfill({ status: 404, json: { error: { kind: "not_found", message: "nobody here is called @nobody", fix: "check the @name" } } }),
     );
     await app.open("u1");
     await app.moreMenu("Share");

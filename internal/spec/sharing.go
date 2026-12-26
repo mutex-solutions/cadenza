@@ -261,8 +261,9 @@ type Person struct {
 	// LooksLike is set when the name or handle looks confusingly like a
 	// contact's (that contact's handle).
 	LooksLike string `json:"looks_like,omitempty"`
-	// Was is the handle they had before, for 90 days after a change
-	// (WasUntil, Unix milliseconds). Only people who know them see it.
+	// Was is the handle they had before, for 90 days after a change, and
+	// WasUntil when they changed it (Unix milliseconds). Only people who
+	// know them see it.
 	Was      string `json:"was,omitempty"`
 	WasUntil int64  `json:"was_until,omitempty"`
 	// UsedBefore is somebody you know who had this handle until
@@ -348,7 +349,8 @@ type PeopleSettings struct {
 	Suggested     string `json:"suggested,omitempty"`
 	SuggestedFrom string `json:"suggested_from,omitempty"`
 	// AskHandle says to show the screen that asks for a handle: a new
-	// account that has not seen it.
+	// account that has not seen it and was not invited to something
+	// somebody sent, whose card says the handle.
 	AskHandle bool `json:"ask_handle,omitempty"`
 	// HandleChangeAt is when you may change your handle again (Unix
 	// milliseconds); 0 when you may now.
@@ -364,10 +366,13 @@ type PeopleSettings struct {
 // PeopleInput changes your handle, name, email or who can send to you;
 // unset fields stay.
 type PeopleInput struct {
-	Handle     *string `json:"handle,omitempty"`
-	Name       *string `json:"name,omitempty"`
-	Email      *string `json:"email,omitempty"`
-	WhoCanSend *string `json:"who_can_send,omitempty"`
+	Handle *string `json:"handle,omitempty"`
+	// HandleFirst says Handle is your first choice: when you have a live
+	// handle by now, chosen elsewhere, that one stays.
+	HandleFirst *bool   `json:"handle_first,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Email       *string `json:"email,omitempty"`
+	WhoCanSend  *string `json:"who_can_send,omitempty"`
 	// HandleSeen says the screen that asks for a handle was shown: no device
 	// shows it again.
 	HandleSeen *bool `json:"handle_seen,omitempty"`

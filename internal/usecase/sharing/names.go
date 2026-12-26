@@ -24,9 +24,16 @@ func (s *Service) names(ctx context.Context, p *sharingdomain.Profile) (Names, e
 		return Names{}, nil
 	}
 	now := s.d.Clock.Now()
-	n := Names{PeopleField: OffersKnown, Suggested: p.Kept, SuggestedFrom: p.KeptFrom, AskHandle: p.Handle == "" && !p.Asked, HandleTaken: p.Taken}
+	n := Names{PeopleField: OffersKnown, Suggested: p.Kept, SuggestedFrom: p.KeptFrom, HandleTaken: p.Taken}
 	if s.d.OffersEverybody {
 		n.PeopleField = OffersEverybody
+	}
+	if p.Handle == "" && !p.Asked {
+		invited, err := s.invitedToSomething(ctx, p.Owner)
+		if err != nil {
+			return Names{}, err
+		}
+		n.AskHandle = !invited
 	}
 	if at := p.ChangeHandleAt(now); !at.IsZero() {
 		n.HandleChangeAt = kernel.Millis(at)
@@ -41,6 +48,16 @@ func (s *Service) names(ctx context.Context, p *sharingdomain.Profile) (Names, e
 		}
 	}
 	return n, nil
+}
+
+// invitedToSomething reports whether something somebody sent waits for
+// owner's address. Then they came for that, and its card says their handle.
+func (s *Service) invitedToSomething(ctx context.Context, owner kernel.OwnerID) (bool, error) {
+	a, err := s.d.Accounts.Get(ctx, owner)
+	if err != nil || a.Email == "" {
+		return false, err
+	}
+	return s.d.Store.OpenShareInviteTo(ctx, a.Email, s.d.Clock.Now())
 }
 
 // FindPeople is who the people field offers for q: those the owner knows
@@ -195,7 +212,7 @@ func (v *viewer) person(p sharingdomain.Profile) Person {
 		switch {
 		case o.Owner == p.Owner:
 			if out.Was == "" && o.Held(v.now) && o.Handle != p.Handle {
-				out.Was, out.WasUntil = o.Handle, kernel.Millis(o.Until)
+				out.Was, out.WasUntil = o.Handle, kernel.Millis(o.EndedAt)
 			}
 		case out.UsedBefore == "" && v.now.Before(o.Until.Add(sharingdomain.UsedBeforeFor)) &&
 			sharingdomain.Skeleton(o.Handle) == sharingdomain.Skeleton(p.Handle):

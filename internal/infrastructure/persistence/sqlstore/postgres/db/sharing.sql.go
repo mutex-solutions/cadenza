@@ -1798,6 +1798,22 @@ func (q *Queries) OpenShareInviteFor(ctx context.Context, arg OpenShareInviteFor
 	return count, err
 }
 
+const openShareInviteTo = `-- name: OpenShareInviteTo :one
+SELECT COUNT(*) FROM share_invites WHERE email = $1 AND claimed_at IS NULL AND expires_at > $2
+`
+
+type OpenShareInviteToParams struct {
+	Email string
+	Now   int64
+}
+
+func (q *Queries) OpenShareInviteTo(ctx context.Context, arg OpenShareInviteToParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, openShareInviteTo, arg.Email, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const profileByHandle = `-- name: ProfileByHandle :one
 SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle = $1 AND handle <> ''
 `

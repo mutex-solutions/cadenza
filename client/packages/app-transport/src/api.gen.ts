@@ -1218,6 +1218,7 @@ export interface PeopleFound {
 
 export interface PeopleInput {
   handle?: string;
+  handle_first?: boolean;
   name?: string;
   email?: string;
   who_can_send?: string;

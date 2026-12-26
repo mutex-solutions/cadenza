@@ -146,6 +146,11 @@ func (r *repo) OpenShareInviteFor(ctx context.Context, copyID string, now time.T
 	return n > 0, wrap(err, "read invite")
 }
 
+func (r *repo) OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error) {
+	n, err := r.q.OpenShareInviteTo(ctx, db.OpenShareInviteToParams{Email: email, Now: ms(now)})
+	return n > 0, wrap(err, "read invite")
+}
+
 // CancelShareInvites closes the open invites to an address that stopped them.
 func (r *repo) CancelShareInvites(ctx context.Context, email string, at time.Time) error {
 	return wrap(r.q.CancelShareInvites(ctx, db.CancelShareInvitesParams{Now: ms(at), Email: email}), "close invites")

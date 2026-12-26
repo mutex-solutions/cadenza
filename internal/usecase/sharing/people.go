@@ -92,6 +92,9 @@ func (s *Service) SetPeople(ctx context.Context, owner kernel.OwnerID, in People
 		if err := p.Apply(sharingdomain.ProfileChange{Name: in.Name, Email: in.Email, WhoCanSend: in.WhoCanSend, Seen: in.HandleSeen}); err != nil || handle == "" {
 			return err
 		}
+		if in.HandleFirst != nil && *in.HandleFirst && p.Handle != "" {
+			return nil // chosen elsewhere meanwhile: a first choice never renames
+		}
 		return s.claimHandle(ctx, r, p, handle)
 	})
 	if err != nil {
