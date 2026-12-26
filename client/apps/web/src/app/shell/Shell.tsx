@@ -3,13 +3,12 @@ import { lazy } from "../lazy.ts";
 import { tabTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
-import { UploadHost } from "../../features/artifact/upload/UploadHost.tsx";
 import { Sidebar } from "../../features/library/Sidebar.tsx";
 import { LazyAddSourceDialog as AddSourceDialog } from "../../features/sources/lazy.tsx";
 import { needsEverywhere } from "../../features/library/allCounts.ts";
 import { useLibrary, useSections } from "../../features/library/useLibrary.ts";
 import { useSources } from "../../features/sources/useSources.ts";
-import { firstScreenShows } from "../firstScreen.ts";
+import { firstScreenShows, useFirstScreen } from "../firstScreen.ts";
 import { useCommandBar, useKeysHelp } from "../help.ts";
 import { sidebarPref } from "../prefs.ts";
 import { matchRoute, redirectFor } from "../registry.ts";
@@ -18,6 +17,8 @@ import { REDIRECTS, ROUTES } from "../routes.ts";
 import { useServices, useSync } from "../services.tsx";
 import { useShellKeys } from "./useShellKeys.ts";
 
+// What catches dropped and picked files comes after the rows, with the + menu that asks it.
+const UploadHost = lazy(() => import("../../features/artifact/upload/UploadHost.tsx").then((m) => ({ default: m.UploadHost })));
 // The command bar and the `?` list load when someone first opens them, not with the first screen.
 const CommandBar = lazy(() => import("./CommandBar.tsx").then((m) => ({ default: m.CommandBar })));
 const KeysHelp = lazy(() => import("./KeysHelp.tsx").then((m) => ({ default: m.KeysHelp })));
@@ -77,6 +78,7 @@ export function Shell() {
   const path = usePath();
   const { toaster } = useServices();
   const help = useKeysHelp();
+  const later = useFirstScreen();
   const commandBar = useCommandBar();
   const sidebar = sidebarPref.use();
   const state = useLibrary();
@@ -152,7 +154,7 @@ export function Shell() {
         {S.app.skip}
       </a>
       <ShellErrorBoundary resetKey={path}>{body}</ShellErrorBoundary>
-      <UploadHost />
+      <Suspense fallback={null}>{later && <UploadHost />}</Suspense>
       <AddSourceDialog />
       <ToastView toaster={toaster} />
       <Suspense fallback={null}>
