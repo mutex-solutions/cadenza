@@ -22,8 +22,10 @@
       answers[version] = answers[version].then(async (response) => {
         if (response.ok) {
           try {
-            const { features } = await response.clone().json();
+            const { features, mode } = await response.clone().json();
             ask(`library?${sessions}limit=50${features?.includes("share") ? "&originals=true" : ""}`);
+            // Waiting devices stand above the rows. Don't wait for the library to ask for them.
+            if (mode === "local") ask("trusted-devices/requests");
           } catch {
             // Leave the original response and the list to the app.
           }

@@ -192,7 +192,6 @@ test("Share fits at 200 % text", async ({ app, page }) => {
 });
 
 test("the trace fits at 200 % text", async ({ app, page }) => {
-  await app.serverNames("share");
   await app.open("u1");
   await app.moreMenu(/^Trace/);
   await expect(

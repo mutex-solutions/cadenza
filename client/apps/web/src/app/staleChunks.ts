@@ -163,17 +163,28 @@ async function askAloud(): Promise<Answer> {
 async function askAgain(e: Error): Promise<void> {
   const early = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]'), (l) => l.href);
   const named = e.message.match(/https?:[^\s'"]+/g) ?? [];
-  const get = (file: string, cache: RequestCache) => fetch(file, { cache, signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
-  await Promise.all(
-    [...early, ...named].map(async (file) => {
-      try {
-        const kept = await get(file, "force-cache");
-        if ((kept.headers.get("content-type") ?? "").startsWith("text/html")) await get(file, "reload");
-      } catch {
-        // The import that follows says what is wrong.
-      }
-    }),
-  );
+  await Promise.all([...early, ...named].map(refreshScript));
+}
+
+// Several imports can fail together. Share one complete download, not just the response headers.
+const refreshing = new Map<string, Promise<void>>();
+function refreshScript(file: string): Promise<void> {
+  const pending = refreshing.get(file);
+  if (pending) return pending;
+  const read = readScript(file).finally(() => refreshing.delete(file));
+  refreshing.set(file, read);
+  return read;
+}
+
+async function readScript(file: string): Promise<void> {
+  const get = (cache: RequestCache) => fetch(file, { cache, signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
+  try {
+    const kept = await get("force-cache");
+    const script = kept.headers.get("content-type")?.startsWith("text/html") ? await get("reload") : kept;
+    await script.arrayBuffer();
+  } catch {
+    // The import that follows says what is wrong.
+  }
 }
 
 const notLoaded = (e: unknown): e is Error => e instanceof Error && NOT_LOADED.test(e.message);

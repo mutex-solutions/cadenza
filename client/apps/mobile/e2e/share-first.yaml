@@ -48,6 +48,11 @@ env:
     direction: DOWN
 - tapOn:
     id: "row-share"
+- extendedWaitUntil:
+    visible:
+      id: "give-tabs"
+    timeout: 15000
+- tapOn: "Send a copy"
 # With large text the field starts below the screen.
 - scrollUntilVisible:
     element:

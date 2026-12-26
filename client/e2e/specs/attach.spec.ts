@@ -23,7 +23,7 @@ async function artifact(look: { width: number; dark: boolean }) {
   open.push(b);
   const page = await b.tab(`/a/${q.thread}`);
   const card = page.getByRole("region", { name: /asks$/ });
-  await card.getByRole("button", { name: "Attach" }).waitFor();
+  await card.getByRole("button", { name: "Attach", exact: true }).waitFor();
   return { q, page, card };
 }
 const text = (name: string, body = name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(body) });
@@ -99,7 +99,7 @@ test("on a narrow dark screen Send waits for a file that goes up, and the keyboa
   expect(await places()).toEqual(before);
   await card.getByRole("button", { name: /^Remove a-very/ }).focus();
   await page.keyboard.press("Enter");
-  await expect(card.getByRole("button", { name: "Attach" })).toBeFocused();
+  await expect(card.getByRole("button", { name: "Attach", exact: true })).toBeFocused();
   await expect(card.getByRole("listitem")).toHaveCount(0);
 });
 

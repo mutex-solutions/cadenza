@@ -7,8 +7,6 @@ import { axeProblems } from "../src/ui/axe.ts";
 
 async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  // Until the server names it by itself.
-  await app.serverNames("share");
   const id = await makeCanvas(owner.client, title, `# ${title}`);
   await newVersion(owner.client, id);
   await page.goto(`/a/${id}`);
@@ -265,7 +263,6 @@ test("for one person only one is let in, and a link moved in another tab is copi
 test("on a phone the sheet stands where it will stay while it loads", async ({ app, page, cadenza }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await app.serverNames("share");
   const id = await makeCanvas(cadenza.owner.client, "Slow offer", "# Slow offer");
   let go!: () => void;
   const until = new Promise<void>((done) => (go = done));

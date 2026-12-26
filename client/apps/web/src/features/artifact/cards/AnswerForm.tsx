@@ -118,7 +118,9 @@ export function AnswerForm({
       () => client.call("answer", { params: { id: q.id }, body: { ...body, ...(goes.session ? { session_id: goes.session } : {}) } }),
       notify.changed,
     );
+  const [answeredHere, setAnsweredHere] = useState(false);
   const said = (out: ReplyOutput, done: string) => {
+    setAnsweredHere(true);
     answeredBeforePref.set(true);
     notify.done(done, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
@@ -212,7 +214,7 @@ export function AnswerForm({
       </Attachments>
       {answering && !again && <p className="cz-hint cz-goes">{answering}</p>}
       {alone && canQueue && !again && <p className="cz-hint">{attachArtifactWords.notQueued}</p>}
-      {canQueue && explain && !alone && <QueueHint />}
+      {canQueue && explain && !answeredHere && !alone && <QueueHint />}
       <div className="cz-send">
         {canQueue && !again ? (
           <button type="button" className="cz-link" disabled={busy || !goes.ready} onClick={() => void skip.run()}>

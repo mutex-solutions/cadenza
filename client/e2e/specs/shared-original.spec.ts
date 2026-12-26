@@ -17,7 +17,6 @@ async function give(from: Client, title: string, role: "view" | "edit"): Promise
 test("you accept a note, read it as it is now, and leave it", async ({ app, page, cadenza }) => {
   const { client: ben } = await cadenza.people!.join("ben", "Ben");
   const trip = await give(ben, "Trip", "edit");
-  await app.serverNames("share");
 
   await page.goto("/shared");
   const request = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note with you" });
@@ -59,11 +58,10 @@ test("you accept a note, read it as it is now, and leave it", async ({ app, page
   await expect(page.getByRole("alert")).toContainText("This isn't here any more");
 });
 
-test("a note that is closed while you read it goes from the screen, and says whose it was", async ({ app, page, cadenza }) => {
+test("a note that is closed while you read it goes from the screen, and says whose it was", async ({ page, cadenza }) => {
   const { client: cleo } = await cadenza.people!.join("cleo", "Cleo");
   const first = await give(cleo, "Budget", "view");
   await cadenza.owner.client.call("shared-decide", { params: { id: first }, body: { decision: "always" } });
-  await app.serverNames("share");
   await page.goto(`/a/${first}`);
   await expect(page.getByRole("button", { name: "Cleo's · you can view" })).toBeVisible();
   await cleo.call("artifact-delete", { params: { id: first } });
@@ -71,12 +69,11 @@ test("a note that is closed while you read it goes from the screen, and says who
   await expect(page.getByText("Ten days, two bags.")).toHaveCount(0);
 });
 
-test("leaving on one device closes it on another that has it open", async ({ app, page, cadenza }) => {
+test("leaving on one device closes it on another that has it open", async ({ page, cadenza }) => {
   const { client: ben } = await cadenza.people!.join("ben", "Ben");
   const you = cadenza.owner.client;
   const trip = await give(ben, "Trip", "edit");
   await you.call("shared-decide", { params: { id: trip }, body: { decision: "once" } });
-  await app.serverNames("share");
   await page.goto(`/a/${trip}`);
   await expect(page.getByRole("button", { name: "Ben's · you can edit" })).toBeVisible();
   await you.call("shared-leave", { params: { id: trip } });
@@ -84,22 +81,20 @@ test("leaving on one device closes it on another that has it open", async ({ app
   await expect(page.getByText("Ten days, two bags.")).toHaveCount(0);
 });
 
-test("the writing address of a note you can only view opens it to read", async ({ app, page, cadenza }) => {
+test("the writing address of a note you can only view opens it to read", async ({ page, cadenza }) => {
   const { client: ben } = await cadenza.people!.join("ben", "Ben");
   const trip = await give(ben, "Trip", "view");
   await cadenza.owner.client.call("shared-decide", { params: { id: trip }, body: { decision: "once" } });
-  await app.serverNames("share");
   await page.goto(`/a/${trip}/edit`);
   await expect(page).toHaveURL(new RegExp(`/a/${trip}$`));
   await expect(page.getByRole("button", { name: "Ben's · you can view" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Canvas text" })).toHaveCount(0);
 });
 
-test("the writing address of a note you can edit opens the editor", async ({ app, page, cadenza }) => {
+test("the writing address of a note you can edit opens the editor", async ({ page, cadenza }) => {
   const { client: ben } = await cadenza.people!.join("ben", "Ben");
   const trip = await give(ben, "Trip", "edit");
   await cadenza.owner.client.call("shared-decide", { params: { id: trip }, body: { decision: "once" } });
-  await app.serverNames("share");
   await page.goto(`/a/${trip}/edit`);
   await expect(page.getByRole("textbox", { name: "Canvas text" })).toBeVisible();
   await expect(page.getByText("Ben's · you can edit")).toBeVisible();
@@ -115,7 +110,6 @@ test("you hear who can open what you shared, and its row says how many", async (
   const { client: khoa } = await cadenza.people!.join("khoa", "Khoa");
   const you = cadenza.owner.client;
   const offer = await makeCanvas(you, "Offer", "# Offer\n\nTen days.");
-  await app.serverNames("share");
   // What happened before the page listens is no news.
   await Promise.all([page.waitForResponse("**/api/v1/events/stream*"), page.goto("/")]);
   await expect(app.row("Offer")).toBeVisible();
@@ -144,7 +138,7 @@ const badlySet = (page: Page, selector: string, lines: number) =>
     lines,
   );
 
-test("a long name keeps what you may do in sight, beside a question and with text at 200 %", async ({ app, page, cadenza }) => {
+test("a long name keeps what you may do in sight, beside a question and with text at 200 %", async ({ page, cadenza }) => {
   const name = "Nguyễn Hoàng Thị Phương Uyên Trần Lê Đặng Quỳnh Như";
   const { client: ben, token } = await cadenza.people!.join("ben", name);
   const box = await Machine.pair(cadenza.server.url, { client: ben, token }, "ben-laptop", cadenza.server.dir);
@@ -163,7 +157,6 @@ test("a long name keeps what you may do in sight, beside a question and with tex
   await box.json(claude, ["ask", "Retry them?", "--choice", "Yes", "--choice", "No", "--why", "Two failed", "--artifact", thread]);
   await ben.call("share-give", { params: { id: thread }, body: { to: "@yuki", role: "edit" } });
   await cadenza.owner.client.call("shared-decide", { params: { id: thread }, body: { decision: "once" } });
-  await app.serverNames("share");
   await page.goto(`/a/${thread}`);
   const line = page.getByRole("button", { name: `${name}'s · you can edit` });
   await expect(line).toBeVisible();
@@ -204,7 +197,6 @@ for (const size of [16, 32]) {
     const { client } = await cadenza.people!.join(`phuong${size}`, "Nguyễn Thị Minh Khai Phương");
     const id = await give(client, `Trip ${size}`, "view");
     await cadenza.owner.client.call("shared-decide", { params: { id }, body: { decision: "always" } });
-    await app.serverNames("share");
     await page.setViewportSize({ width: 390, height: 844 });
     const whole = async (el: Locator, words: string) => {
       await expect(el).toBeVisible();
@@ -233,6 +225,7 @@ for (const size of [16, 32]) {
 test("a server that doesn't name sharing shows none of it", async ({ app, page, cadenza }) => {
   const { client: dan } = await cadenza.people!.join("dan", "Dan");
   await give(dan, "Plan", "view");
+  await app.serverWithout("share");
   await page.goto("/shared");
   await expect(page.getByText(/^From Mai Tran\s· version/)).toBeVisible();
   await expect(page.getByText(/Dan/)).toHaveCount(0);
@@ -248,7 +241,6 @@ test("a reader allows their agent, the owner sees the open, and switching off cl
   await owner.client.call("shared-decide", { params: { id }, body: { decision: "always" } });
   const laptop = await Machine.pair(server.url, owner, "laptop", server.dir);
   const session = { agent: "codex", id: "reading", repo: "trips" };
-  await app.serverNames("share");
   const version = page.waitForResponse("**/api/v1/version");
   await page.goto(`/a/${id}`);
   expect(await (await version).json()).toMatchObject({ features: expect.arrayContaining(["share", "member-agents"]) });
@@ -313,12 +305,11 @@ test("a reader allows their agent, the owner sees the open, and switching off cl
   expect((await open()).code).not.toBe(0);
 });
 
-test("a missed sharing read recovers the member's switch and pending request without a reload", async ({ app, page, cadenza }) => {
+test("a missed sharing read recovers the member's switch and pending request without a reload", async ({ page, cadenza }) => {
   const { client: ben } = await cadenza.people!.join("ben", "Ben");
   const id = await give(ben, "Trip", "view");
   const { server, owner } = cadenza;
   const laptop = await Machine.pair(server.url, owner, "laptop", server.dir);
-  await app.serverNames("share");
   await page.goto("/shared");
   const invitation = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note with you" });
   await invitation.getByRole("button", { name: "Always accept" }).click();
@@ -338,7 +329,6 @@ test("the owner count bypasses Publish and Leave keeps the title in its body", a
   const mai = await cadenza.people!.join("mai2", "Mai");
   const title = "Dates and prices for delivery to all countries during the last month of the year";
   const id = await makeCanvas(cadenza.owner.client, title, "Monday");
-  await app.serverNames("share");
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
   await page.getByRole("radio", { name: "Publish" }).click();

@@ -34,7 +34,6 @@ test("a picture comment stops offering Send when the editor becomes a viewer", a
   try {
     const owner = await second.newPage({ baseURL: cadenza.server.url, storageState: await long.page.context().storageState() });
     const app = new App(owner, cadenza);
-    await app.serverNames("share");
     await owner.goto(`/a/${thread}`);
     const page = mai.page;
     await page.goto(`/a/${thread}`);

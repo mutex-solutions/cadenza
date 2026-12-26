@@ -256,6 +256,9 @@ const (
 	FeatureGive = "give"
 	// FeatureMemberAgents: invited people can let their agents open an artifact.
 	FeatureMemberAgents = "member-agents"
+	// FeatureShare: Share opens the same artifact for other people (share-give,
+	// share links, shared with what=original).
+	FeatureShare = "share"
 	// FeatureQueuedFiles: answers, comments and a review sent together
 	// (send-answers) may have files; an older server drops them silently.
 	FeatureQueuedFiles = "queued-files"
@@ -272,7 +275,7 @@ func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
 		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
-		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents}
+		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare}
 }
 
 // Discovery is whether the server announces itself on the local network.
