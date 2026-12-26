@@ -131,29 +131,29 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
     const still = signedInNow(Object.keys(sources.conns));
     // Nobody types into a note while it is on its way.
     setMoving(true);
-    try {
-      await moveToSource(
-        key,
-        { place: sourceId, onlyYou },
-        {
-          from: notes.of(PHONE),
-          at: (place) => notes.of(place),
-          settle: () => session.flush(),
-          nameOf,
-          link(to, state) {
-            const conn = sources.conns[to.place];
-            const same = still.get(to.place);
-            if (!conn || !same) return undefined;
-            const source = { id: to.place, name: nameOf(to.place), client: conn.client };
-            return sourceLink(source, state ? { state } : { onlyYou: to.onlyYou }, same);
-          },
+    const left = await moveToSource(
+      key,
+      { place: sourceId, onlyYou },
+      {
+        from: notes.of(PHONE),
+        at: (place) => notes.of(place),
+        settle: () => session.flush(),
+        nameOf,
+        link(to, state) {
+          const conn = sources.conns[to.place];
+          const same = still.get(to.place);
+          if (!conn || !same) return undefined;
+          const source = { id: to.place, name: nameOf(to.place), client: conn.client };
+          return sourceLink(source, state ? { state } : { onlyYou: to.onlyYou }, same);
         },
-      );
-      session.gone();
-    } finally {
-      setMoving(false);
-    }
-    toast(`Moved to ${nameOf(sourceId)}.`);
+      },
+    )
+      .then((said) => {
+        session.gone();
+        return said;
+      })
+      .finally(() => setMoving(false));
+    toast(left ?? `Moved to ${nameOf(sourceId)}.`);
     // The person may have left the note meanwhile: then no page is replaced.
     if (n.session.current !== session) return;
     setSheet(null);

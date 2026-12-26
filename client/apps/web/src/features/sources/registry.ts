@@ -412,7 +412,7 @@ export class SourceRegistry {
     const direct = createClient({
       baseUrl: api,
       token: () => this.tokens.token(s.id),
-      fetch: this.tokens.fetchFor(s.id, api),
+      session: () => this.tokens.session(s.id, api),
       onUnauthorized: () => {
         if (this.scope(s.id)?.client === client) this.tokens.clear(s.id);
       },

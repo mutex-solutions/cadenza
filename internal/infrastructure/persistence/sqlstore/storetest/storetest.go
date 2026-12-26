@@ -167,6 +167,9 @@ func must(t *testing.T, err error) {
 	}
 }
 
+// discarded is the error alone of a DiscardDraft.
+func discarded(_ string, err error) error { return err }
+
 func wantNotFound(t *testing.T, err error) {
 	t.Helper()
 	if !kernel.Is(err, kernel.KindNotFound) {

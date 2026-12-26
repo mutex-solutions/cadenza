@@ -1804,7 +1804,8 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Discard a canvas draft. The published canvas stays as it is.",
-      "query": "DiscardDraftQuery"
+      "query": "DiscardDraftQuery",
+      "output": "DiscardDraftOutput"
     },
     {
       "name": "draft-publish",

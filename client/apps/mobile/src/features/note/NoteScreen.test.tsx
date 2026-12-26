@@ -449,6 +449,23 @@ describe("NoteScreen", () => {
       expect(await notes.of(PHONE).list()).toEqual([]);
     });
 
+    it("says where an earlier version may be left", async () => {
+      const s = source();
+      await notes.of(PHONE).put({
+        key: "n1",
+        text: { title: "Secret", body: "plan", files: [] },
+        updatedAt: 1,
+        moving: { place: "gone.example", onlyYou: false, state: {} },
+      });
+      const view = await show({ place: PHONE, noteKey: "n1" }, undefined, s.client);
+      await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+      await fireEvent.press(screen.getByTestId("note-more"));
+      await fireEvent.press(screen.getByTestId("note-move"));
+      await fireEvent.press(screen.getByTestId("note-move-only-you"));
+      await waitFor(() => expect(view.shell.nav).toHaveBeenCalled());
+      expect(view.shell.toast).toHaveBeenCalledWith("The note was sent. An earlier version may still be on the source; look there.");
+    });
+
     it("is not sent to a source older than notes", async () => {
       const s = source(2, ["editing"]);
       await show({ place: PHONE }, undefined, s.client);

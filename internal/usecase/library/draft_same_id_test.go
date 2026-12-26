@@ -7,6 +7,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+// discarded is the error alone of a DiscardDraft.
+func discarded(_ string, err error) error { return err }
+
 // An app from before 0.3.2 names no revision, and the server remembers what
 // it saved last. Another account's draft with the same id does not change
 // that: the app goes on in its one draft and publishes it.
@@ -22,7 +25,7 @@ func TestSameDraftIDOfAnotherAccountLeavesAnOlderAppAlone(t *testing.T) {
 			if _, err := f.Library.SaveDraft(ctx, other, library.DraftInput{NewID: id, Title: "Theirs", Body: "x", Revision: &none}); err != nil {
 				return err
 			}
-			return f.Library.DiscardDraft(ctx, other, id, 0)
+			return discarded(f.Library.DiscardDraft(ctx, other, id, 0))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

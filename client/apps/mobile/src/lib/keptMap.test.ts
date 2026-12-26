@@ -51,7 +51,7 @@ it("deletes also what it could not read when the person leaves the source", asyn
   expect(await map.readable("home")).toBe(true);
 });
 
-it("reads back only what was written under the sign-in there is, and deletes another's", async () => {
+it("reads back only what was written under the sign-in there is, and writes over another's", async () => {
   for (const next of ["ana-1", "ben-1"]) {
     const { data, state, store, map } = setup();
     state.locked = false;
@@ -66,6 +66,10 @@ it("reads back only what was written under the sign-in there is, and deletes ano
     await again.saved("home");
     const same = next === "ana-1";
     expect(again.all("home")).toEqual(same ? [["q1", "Ana's"]] : []);
-    expect(data.has("k.home")).toBe(same);
+    // Reading deletes nothing.
+    expect(data.get("k.home")).toContain("Ana's");
+    again.set("home", "q2", "now");
+    await again.saved("home");
+    expect(data.get("k.home")?.includes("Ana's")).toBe(same);
   }
 });

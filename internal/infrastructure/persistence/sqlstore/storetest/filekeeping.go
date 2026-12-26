@@ -111,7 +111,8 @@ func looksUnused(t *testing.T, w *fileWorld) []keptFile {
 
 	d, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "x", Files: []media.FileRef{discarded}})
 	must(t, err)
-	must(t, w.lib.DiscardDraft(ctx, owner, d.ID, 0))
+	_, err = w.lib.DiscardDraft(ctx, owner, d.ID, 0)
+	must(t, err)
 
 	return []keptFile{
 		{why: "torn import", ref: torn, recorded: true},

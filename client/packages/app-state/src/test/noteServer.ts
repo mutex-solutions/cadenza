@@ -70,8 +70,6 @@ class NoteServer {
   readonly drafts = new Map<string, DraftRow>();
   readonly notes = new Map<string, Note>();
   readonly calls: Call[] = [];
-  /** The log of changes to drafts, with the canvas each had by then. */
-  private readonly log: { seq: number; kind: string; ref: string; thread?: string; at: number }[] = [];
   readonly state = {
     /** No answer at all: the network is away. */
     down: false,
@@ -86,10 +84,6 @@ class NoteServer {
 
   private draftOf(artifactId: string) {
     return [...this.drafts].find(([, d]) => d.artifact_id === artifactId);
-  }
-
-  private logged(ref: string, thread?: string): void {
-    this.log.push({ seq: this.log.length + 1, kind: "draft.changed", ref, ...(thread && { thread }), at: 1 });
   }
 
   private latest(artifactId?: string): number {
@@ -117,7 +111,6 @@ class NoteServer {
     Object.assign(d, { title: b.title, body: b.body, files: b.files ?? [], live: !!b.live, updated_at: ++this.state.clock });
     d.revision += 1;
     this.drafts.set(id, d);
-    this.logged(id, d.artifact_id);
     return {
       status,
       body: {
@@ -221,8 +214,7 @@ class NoteServer {
     if (call.method === "DELETE") {
       if (revision !== d.revision) return refuse(409, "conflict");
       this.drafts.delete(id);
-      this.logged(id, d.artifact_id);
-      return { body: {} };
+      return { body: { artifact_id: d.artifact_id ?? "" } };
     }
     const { kept, only_you, ...shown } = d;
     void only_you;
@@ -262,10 +254,6 @@ class NoteServer {
     if (draft) return this.oneDraft(call, draft[1]!, draft[2]);
     const thread = /^\/api\/v1\/threads\/([^/]+)$/.exec(path);
     if (thread && method === "GET") return this.view(thread[1]!);
-    if (path === "/api/v1/events") {
-      const after = Number(call.query.get("after"));
-      return { body: { events: this.log.slice(after), last: Math.max(after, this.log.length) } };
-    }
     if (path === "/api/v1/version") return { body: { version: "0.3.7", features: ["editing", "notes"] } };
     return refuse(404, "not_found");
   }

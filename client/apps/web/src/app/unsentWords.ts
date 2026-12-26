@@ -30,7 +30,23 @@ const times = (source: string) => forgotten.get(source) ?? 0;
  * The sign-in a source's words are written under: random ids, new each time they are forgotten, which all tabs see. What
  * is kept carries it (unsentStore.ts), so a tab that writes as another one forgets leaves nothing for the next person.
  */
-export const signInOf = (source: string) => [read(MARK), read(MARK + encodeURIComponent(source))].join("/");
+const signInOf = (source: string) => [read(MARK), read(MARK + encodeURIComponent(source))].join("/");
+
+/** The sign-in, first in the JSON of what is kept. In a list, so that a tab of an older version doesn't take it for an answer's words. */
+const BY = /^\{"by":\["([^"]*)"\],?/;
+export const signed = (text: string, by: string) =>
+  text.startsWith("{") ? `{"by":["${by}"]${text === "{}" ? "" : ","}${text.slice(1)}` : text;
+
+/**
+ * What is kept under a name for the sign-in there is now; one that names none is from an older version. Another
+ * sign-in's is as good as not there, and stays: only forgetting and a send that arrived delete.
+ */
+export function readOwn(source: string, name: string): string | null {
+  const text = read(name);
+  const by = text && BY.exec(text);
+  if (!by) return text;
+  return by[1] === signInOf(source) ? text.replace(BY, "{") : null;
+}
 
 /** A mark that changes when a source's words are forgotten: words that belong to an earlier one are not kept any more. */
 export const markOf = (source: string) => [signInOf(source), times(""), times(source)].join(" ");
@@ -66,7 +82,11 @@ export function onUnsaved(f: () => void): () => void {
 
 export const unsavedKept = () => listeners.forEach((f) => f());
 
-const waits = (kind: string) => kept(PREFIX).some((k) => k.split("/")[2] === kind);
+const waits = (kind: string) =>
+  kept(PREFIX).some((k) => {
+    const [, source, of] = k.split("/");
+    return of === kind && readOwn(decodeURIComponent(source ?? ""), k) !== null;
+  });
 
 /** Whether canvas text waits to be saved, in any source. */
 export const hasUnsaved = () => waits("draft");

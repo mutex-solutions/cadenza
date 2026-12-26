@@ -1,6 +1,6 @@
 // How the web app stays signed in to the other servers it shows. Refresh tokens are kept on this device, access
 // tokens only in memory, and a source's token is only ever sent to that source's own origin.
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, type RequestSession } from "@cadenza/app-transport";
 import { needsRefresh, refreshTokens, type Tokens } from "../signin/appSignIn.ts";
 
 /** Where the refresh tokens are kept: localStorage on the web, a Map in tests. */
@@ -37,7 +37,7 @@ function requestUrl(input: RequestInfo | URL): string {
   return input.url;
 }
 
-/** Every source's tokens, and each source's fetch. */
+/** Every source's tokens, and what sends each request to a source. */
 export class SourceTokens {
   private readonly shelf: TokenShelf;
   private readonly fetchFn: typeof fetch;
@@ -89,12 +89,14 @@ export class SourceTokens {
 
   /** Keeps a source's tokens after a sign-in: what was asked under an earlier one is not sent any more. */
   set(id: string, t: Tokens): void {
+    const was = this.signedIn(id);
+    // The token goes first: another tab must never see the new id beside the token of the sign-in before.
+    this.shelf.removeItem(KEY_PREFIX + id);
     this.shelf.setItem(SIGN_IN_PREFIX + id, Math.random().toString(36));
-    this.keep(id, t);
+    this.keep(id, t, was);
   }
 
-  private keep(id: string, t: Tokens): void {
-    const was = this.signedIn(id);
+  private keep(id: string, t: Tokens, was = true): void {
     this.shelf.setItem(KEY_PREFIX + id, t.refresh);
     this.access.set(id, { token: t.access, expiresAt: t.expiresAt, refresh: t.refresh });
     if (!was) this.changed(id);
@@ -144,18 +146,19 @@ export class SourceTokens {
     return a?.token ?? null;
   }
 
-  /** Refreshes the source's access token when it is missing or about to expire. */
-  private async fresh(id: string, origin: string): Promise<void> {
+  /** Refreshes the access token of the sign-in `asked` when it is missing or about to expire. */
+  private async fresh(id: string, origin: string, asked: string): Promise<void> {
     const refresh = this.refreshToken(id);
-    if (!refresh) return;
+    if (!refresh || this.signIn(id) !== asked) return;
     const a = this.token(id) ? this.access.get(id) : undefined;
     if (a && !needsRefresh({ access: a.token, refresh, expiresAt: a.expiresAt }, this.now())) return;
-    let p = this.pending.get(id);
+    const key = `${id} ${asked}`;
+    let p = this.pending.get(key);
     if (!p) {
       p = this.exclusive(id, async () => {
-        // Another tab may already have rotated the token while we waited.
+        // While we waited another tab may have rotated the token, or somebody else signed in.
         const current = this.refreshToken(id);
-        if (!current) return;
+        if (!current || this.signIn(id) !== asked) return;
         try {
           const next = await refreshTokens(this.fetchFn, origin, current);
           if (this.refreshToken(id) === current) this.keep(id, next);
@@ -164,44 +167,41 @@ export class SourceTokens {
           if (err instanceof ApiError && [400, 401, 403].includes(err.status) && this.refreshToken(id) === current) this.clear(id);
           throw err;
         }
-      }).finally(() => this.pending.delete(id));
-      this.pending.set(id, p);
+      }).finally(() => this.pending.delete(key));
+      this.pending.set(key, p);
     }
     await p;
   }
 
-  /** The fetch for one source's API client: it adds the token, refreshed when needed, only for that source's origin. */
-  fetchFor(id: string, apiUrl: string): typeof fetch {
+  /**
+   * Sends one request to a source as the sign-in there is now, or not at all. Ask for it as the request is made: every
+   * request of the source's client goes through here, so none can take the token of whoever signs in meanwhile.
+   */
+  session(id: string, apiUrl: string): RequestSession {
     const origin = originOf(apiUrl);
-    return (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const same = originOf(requestUrl(input)) === origin && origin !== "";
-      if (!same) {
-        // Another origin never gets this source's token, even one a caller set.
-        const headers = new Headers(init?.headers);
-        headers.delete("Authorization");
-        return this.fetchFn(input, { ...init, headers, credentials: "omit" });
-      }
-      const asked = this.signIn(id);
-      // Nothing goes out, and no refusal is told, for a sign-in other than the one it was asked under.
-      const isOver = () => asked !== undefined && this.signIn(id) !== asked;
-      const over = () => new Error("You signed out, so nothing more is sent.");
+    const asked = this.signIn(id);
+    const still = () => this.signIn(id) === asked;
+    const over = () => new Error("You signed out, so nothing more is sent.");
+    const send = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      headers.delete("Authorization");
+      const go = () => this.fetchFn(input, { ...init, headers, credentials: "omit" });
+      // Another origin never gets this source's token, and what was asked signed out goes without one.
+      if (asked === undefined || !origin || originOf(requestUrl(input)) !== origin) return go();
       try {
-        await this.fresh(id, origin);
+        await this.fresh(id, origin, asked);
       } catch (err) {
-        if (isOver() && this.signedIn(id)) throw over();
+        if (!still() && this.signedIn(id)) throw over();
         // A refused refresh reads as the 401 it was; a network failure fails the call.
         if (err instanceof ApiError && err.status > 0) return responseOf(err);
         throw err;
       }
-      if (isOver()) throw over();
-      const headers = new Headers(init?.headers);
-      const t = this.signedIn(id) ? this.token(id) : null;
-      if (t) headers.set("Authorization", `Bearer ${t}`);
-      else headers.delete("Authorization");
-      const res = await this.fetchFn(input, { ...init, headers, credentials: "omit" });
-      if (res.status === 401 && isOver()) throw over();
-      return res;
-    }) as typeof fetch;
+      const token = still() ? this.token(id) : null;
+      if (!token) throw over();
+      headers.set("Authorization", `Bearer ${token}`);
+      return go();
+    };
+    return { fetch: send as typeof fetch, still };
   }
 }
 

@@ -1,5 +1,5 @@
 import { needsRefresh, refreshTokens } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, type RequestSession } from "@cadenza/app-transport";
 import type { SourceToken } from "./sourceStore";
 
 export interface SourceAuthDeps {
@@ -30,7 +30,7 @@ function isOf(bearer: string, now: SourceToken | null): boolean {
  * A request belongs to the sign-in whose token it was made with: once that one
  * is over it is not sent, and what the server says of it signs nobody out.
  */
-export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fetch: typeof fetch } {
+export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fetch: typeof fetch; session: () => RequestSession } {
   let pending: { of: SourceToken; done: Promise<void> } | null = null;
 
   async function refresh(t: SourceToken & { kind: "app" }): Promise<void> {
@@ -61,31 +61,38 @@ export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fet
     return t && bearerOf(t);
   }
 
+  const send = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const headers = init?.headers as Record<string, string> | undefined;
+    const bearer = headers?.Authorization?.replace("Bearer ", "");
+    if (!bearer) return d.fetch(input, init);
+    const still = () => {
+      if (!isOf(bearer, d.get())) throw new Error("You signed out, so nothing more is sent.");
+    };
+    still();
+    try {
+      await fresh();
+    } catch (err) {
+      still();
+      // Keep the tokens on a network or server failure: the request fails
+      // without a 401, and the next call retries the refresh. A refresh the
+      // server refused with 401 still reaches the client's onUnauthorized.
+      if (err instanceof ApiError && err.status > 0) return responseOf(err);
+      throw err;
+    }
+    still();
+    const res = await d.fetch(input, { ...init, headers: { ...headers, Authorization: `Bearer ${token()}` } });
+    if (res.status === 401) still();
+    return res;
+  }) as typeof fetch;
+
   return {
     token,
-    fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const headers = init?.headers as Record<string, string> | undefined;
-      const bearer = headers?.Authorization?.replace("Bearer ", "");
-      if (!bearer) return d.fetch(input, init);
-      const still = () => {
-        if (!isOf(bearer, d.get())) throw new Error("You signed out, so nothing more is sent.");
-      };
-      still();
-      try {
-        await fresh();
-      } catch (err) {
-        still();
-        // Keep the tokens on a network or server failure: the request fails
-        // without a 401, and the next call retries the refresh. A refresh the
-        // server refused with 401 still reaches the client's onUnauthorized.
-        if (err instanceof ApiError && err.status > 0) return responseOf(err);
-        throw err;
-      }
-      still();
-      const res = await d.fetch(input, { ...init, headers: { ...headers, Authorization: `Bearer ${token()}` } });
-      if (res.status === 401) still();
-      return res;
-    }) as typeof fetch,
+    fetch: send,
+    /** For one request, asked as it is made: its answer counts only while the sign-in it was made under is there. */
+    session: () => {
+      const bearer = token();
+      return { fetch: send, still: () => !bearer || isOf(bearer, d.get()) };
+    },
   };
 }
 

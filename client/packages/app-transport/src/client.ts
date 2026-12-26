@@ -38,12 +38,21 @@ type CallArgs<N extends EndpointName> = [ParamNames<PathOf<N>>] extends [never]
     : [opts: CallOptions<N>]
   : [opts: CallOptions<N>];
 
+/** Who one request is of: it goes out as the sign-in there was when it was made, or not at all. */
+export interface RequestSession {
+  fetch: typeof fetch;
+  /** Whether that sign-in is the current one all the same. */
+  still(): boolean;
+}
+
 export interface ClientOptions {
   /** Server address, e.g. "https://cadenza.example.com". Empty means the same origin (web app). */
   baseUrl?: string;
   /** Bearer mode (Android): returns the login token; leave it out for cookie mode (web). */
   token?: () => string | null | undefined;
   fetch?: typeof fetch;
+  /** Asked as each request is made, before anything is waited for: what sends it, instead of fetch. */
+  session?: () => RequestSession;
   /** Called after any 401, e.g. to show the login screen. */
   onUnauthorized?: () => void;
   /** Cookie mode: returns the CSRF value from the cadenza_csrf cookie, which every change must carry. */
@@ -205,7 +214,7 @@ interface CallParts {
 type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string; unlimited?: boolean };
 
 /** same: whether the session is still the one it was asked under. */
-type SentParts = RequestParts & { same: () => boolean };
+type SentParts = RequestParts & { same: () => boolean; fetch: typeof fetch };
 
 /**
  * The session a browser is signed in with, by its CSRF value, which each change carries; askMe calls "me", whose answer
@@ -272,9 +281,11 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
   return { valueFor, forget, heard, changed, sameSession };
 }
 
+/** Looked up as it is called: a test may replace it. */
+const plainFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
+
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
-  const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
 
   const authHeaders = (): Record<string, string> => {
     const t = opts.token?.();
@@ -293,7 +304,8 @@ export function createClient(opts: ClientOptions = {}): Client {
   }
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
-    const sent = { ...o, same: csrf.sameSession() };
+    const [session, same] = [opts.session?.(), csrf.sameSession()];
+    const sent = { ...o, fetch: session?.fetch ?? opts.fetch ?? plainFetch, same: () => same() && (session?.still() ?? true) };
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     if (o.contentType) headers["Content-Type"] = o.contentType;
     const csrfValue = await csrf.valueFor(name);
@@ -312,7 +324,7 @@ export function createClient(opts: ClientOptions = {}): Client {
     const body = o.body;
     let res: globalThis.Response;
     try {
-      res = await doFetch(url(name, o.params, o.query), {
+      res = await o.fetch(url(name, o.params, o.query), {
         method: endpoints[name].method,
         headers,
         body,

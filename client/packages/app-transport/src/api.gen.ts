@@ -514,6 +514,10 @@ export interface DeviceRequestOutput {
   expires: number;
 }
 
+export interface DiscardDraftOutput {
+  artifact_id?: string;
+}
+
 export interface DiscardDraftQuery {
   revision?: number;
 }
@@ -2658,7 +2662,7 @@ export interface EndpointTypes {
   "drafts": { input: void; output: DraftList };
   "draft": { input: void; output: Draft };
   "draft-save": { input: DraftInput; output: DraftOutput };
-  "draft-discard": { input: void; output: void };
+  "draft-discard": { input: void; output: DiscardDraftOutput };
   "draft-publish": { input: void; output: PublishOutput };
   "artifact-put-back": { input: PutBackInput; output: PublishOutput };
   "artifact-rename": { input: RenameArtifactInput; output: void };
