@@ -84,7 +84,10 @@ jobs:
         run: |
           cd release/client && pnpm install --frozen-lockfile
           cd apps/mobile
-          npx expo export --platform "$PLATFORM" --output-dir "$RUNNER_TEMP/update/dist"
+          # Without --source-maps Hermes keeps what the map would say inside the code: about 1 MB more for every phone.
+          # Gradle always asks for one, so the installed app is small. The maps themselves go nowhere.
+          npx expo export --platform "$PLATFORM" --source-maps --output-dir "$RUNNER_TEMP/update/dist"
+          find "$RUNNER_TEMP/update/dist" -name '*.map' -delete
           npx expo config --type public --json > "$RUNNER_TEMP/update/app-config.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
