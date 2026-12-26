@@ -269,16 +269,25 @@ async function deliver({ client, store, view, refresh }: SendQueue, d: Delivery)
 
 /**
  * Whether all of an earlier send still waits as it was, so that sending it again says nothing you took back. With a
- * question the agent took back it can't: the server refuses the whole send, now and if it is still on its way.
+ * question the agent took back it can't: the server refuses the whole send, now and if it is still on its way. Nor when
+ * one of them goes to another session by now: that is a new send, to the one picked.
  */
-function stillWaits(store: WordsStore, d: Delivery, now: ThreadView, review: Batch["review"]): boolean {
+function stillWaits({ store, sessionFor }: SendQueue, d: Delivery, now: ThreadView, review: Batch["review"]): boolean {
   const gone = new Set(now.questions.filter((q) => q.status === "withdrawn").map((q) => q.id));
   const waiting = commentsOf((key) => store.read(key), d.postId).map((c) => JSON.stringify(c));
+  const questions = new Map(now.questions.map((q) => [q.id, q]));
+  const sameAnswerer = ({ question_id, session_id }: NonNullable<Batch["answers"]>[number]) => {
+    const q = questions.get(question_id);
+    return !!q && (sessionFor?.answer(q) || undefined) === session_id;
+  };
   return (
     (d.batch.answers ?? []).every(
-      (a) => !gone.has(a.question_id) && !!store.read(wordsKey.answer(a.question_id)).queued && saysTheSame(store, a),
+      (a) =>
+        !gone.has(a.question_id) && !!store.read(wordsKey.answer(a.question_id)).queued && saysTheSame(store, a) && sameAnswerer(a),
     ) &&
-    d.comments.every((c) => waiting.includes(JSON.stringify(c))) &&
+    d.comments.every(
+      (c, i) => waiting.includes(JSON.stringify(c)) && (sessionFor?.comment(c) || undefined) === d.batch.comments?.[i]?.session_id,
+    ) &&
     (!d.batch.review || JSON.stringify(d.batch.review) === JSON.stringify(review))
   );
 }
@@ -305,7 +314,7 @@ async function sendNow(o: SendQueue, pressed: Pressed): Promise<Sent | undefined
     // id it can go again without being stored twice. What is new goes after it.
     const now = await o.refresh();
     if (!settleSend(now, store)) {
-      if (stillWaits(store, before, now, next.batch.review)) earlier = await deliver(o, before);
+      if (stillWaits(o, before, now, next.batch.review)) earlier = await deliver(o, before);
       else forgetSend(store, wordsKey.send(thread), before.send_id);
     }
     before = undefined;

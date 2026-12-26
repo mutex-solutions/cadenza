@@ -1,5 +1,6 @@
 // Files attached to answers, comments and a decision that are sent together.
 import { expect, it, vi } from "vitest";
+import { ApiError } from "@cadenza/app-transport";
 import type { FileRef, QuestionView, SendAnswersInput } from "@cadenza/app-transport/api";
 import { threadView } from "@cadenza/app-transport/test/fakes";
 import { attachWords } from "../artifact/attachWords.ts";
@@ -172,4 +173,50 @@ it("kept for a part by an earlier version of the app are found, and kept once", 
   expect(on.read(key)).toEqual({ text: "Half a thought", files: files("a.png") });
   on.keep(key, { ...on.read(key), text: "A whole thought" });
   expect(JSON.parse(store.read(wordsKey.spots("p_1")).list!)).toHaveLength(1);
+});
+
+it("whose send got lost go to the agent picked since, not once more to the first one", async () => {
+  const { view, q, store, client, sent } = device(["questions", "queued-files"]);
+  queueAnswer(store, q, { choice: "A", to: "s_a", files: files("a.pdf") });
+  keepComment(store, "p_1", { id: "c1", text: "Here", to: "s_a", files: [ref("b.pdf")] });
+  const sessionFor = {
+    answer: () => store.read(wordsKey.answer(q.id)).to ?? undefined,
+    comment: (c: { to?: string }) => c.to,
+  };
+  const send = () => sendQueue({ client, store, view, postId: "p_1", refresh: async () => view, sessionFor });
+  const answers = client.call;
+  let lost = true;
+  client.call = vi.fn(async (name: string, init?: unknown) => {
+    const out = await (answers as (name: string, init?: unknown) => Promise<unknown>)(name, init);
+    if (name === "send-answers" && lost) throw new ApiError("offline", "Can't reach the server.", 0);
+    return out;
+  }) as never;
+  await expect(send()).rejects.toThrow("Can't reach");
+  lost = false;
+  store.keep(wordsKey.answer(q.id), { ...store.read(wordsKey.answer(q.id)), to: "s_b" });
+  await send();
+  const to = sent.map((s) => [s.answers?.[0]?.session_id, s.comments?.[0]?.session_id]);
+  expect(to).toEqual([
+    ["s_a", "s_a"],
+    ["s_b", "s_a"],
+  ]);
+  expect(sent[1]!.send_id).not.toBe(sent[0]!.send_id);
+});
+
+it("of a comment follow the agent picked for it by now, also when the comment itself is the same", async () => {
+  const { view, store, client, sent } = device(["questions", "queued-files"]);
+  keepComment(store, "p_1", { id: "c1", text: "Here", files: [ref("b.pdf")] });
+  let agent = "s_a";
+  const sessionFor = { answer: () => undefined, comment: () => agent };
+  const send = () => sendQueue({ client, store, view, postId: "p_1", refresh: async () => view, sessionFor });
+  const call = client.call as unknown as ReturnType<typeof vi.fn>;
+  call.mockImplementationOnce(async () => ({ features: ["queued-files"] }));
+  call.mockImplementationOnce(async (_: string, init: { body: SendAnswersInput }) => {
+    sent.push(init.body);
+    throw new ApiError("offline", "Can't reach the server.", 0);
+  });
+  await expect(send()).rejects.toThrow("Can't reach");
+  agent = "s_b";
+  await send();
+  expect(sent.map((s) => s.comments?.[0]?.session_id)).toEqual(["s_a", "s_b"]);
 });
