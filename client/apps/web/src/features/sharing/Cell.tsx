@@ -36,8 +36,12 @@ export function Cell({
   return (
     <button type="button" className="cell" disabled={disabled} onClick={onOpen}>
       {text}
-      {children}
-      {!apart && <Arrow />}
+      {!apart && (
+        <span className="cell-end">
+          {children}
+          <Arrow />
+        </span>
+      )}
     </button>
   );
 }

@@ -52,8 +52,10 @@ export function ShareSheet({
   const give = () => setView({ at: "give" });
   const pages = () => setView({ at: "pages" });
   // A view with buttons of its own says what went wrong in one place, also when the list can't be read.
+  const hasPages = data.copies.some((c) => c.audience === "public" && c.state !== "removed");
+  const first = view.at === "give" ? ` share-first${hasPages ? " has-pages" : ""}` : "";
   const shell = (title: string, content: ReactNode, onBack?: () => void, says = false) => (
-    <Dialog title={title} onBack={onBack} onClose={onClose}>
+    <Dialog className={`share-dlg share-sheet${first}`} title={title} onBack={onBack} onClose={onClose}>
       <div ref={body} className="share-view" tabIndex={-1}>
         {content}
         {!says && <ErrorText error={error} />}

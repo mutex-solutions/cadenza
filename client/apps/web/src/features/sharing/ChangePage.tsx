@@ -11,12 +11,10 @@ import {
   type PageChoices,
   type PageDays,
   type PublishPlace,
-  type ShareRow,
 } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, Segmented, Select, SwitchRow, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { ConnectRow } from "./ConnectRow.tsx";
 import { useHostCan } from "./useHostCan.ts";
 
 const ENDS = PAGE_ENDS.map(({ days, label }) => ({ value: String(days), label }));
@@ -36,7 +34,6 @@ function ChangeDialog({
   syncHint,
   noSync,
   above,
-  below,
   onDone,
   onClose,
 }: {
@@ -50,7 +47,6 @@ function ChangeDialog({
   /** Only the newest version can be kept up to date. */
   noSync?: boolean;
   above?: ReactNode;
-  below?: ReactNode;
   onDone: (f: Fields) => Promise<void>;
   onClose: () => void;
 }) {
@@ -60,7 +56,7 @@ function ChangeDialog({
     onClose();
   });
   return (
-    <Dialog title="Change" onClose={onClose}>
+    <Dialog className="share-dlg" title="Change" onClose={onClose}>
       {above}
       {canSet === false ? (
         <p className="dlg-hint">
@@ -69,16 +65,20 @@ function ChangeDialog({
         </p>
       ) : (
         <div className="fld">
-          <span className="fld-l">Anybody can open it for</span>
+          <span className="fld-l">When it ends</span>
           <Segmented
-            label="Anybody can open it for"
+            label="When it ends"
             options={ENDS}
             value={f.days === undefined ? "" : String(f.days)}
             disabled={!canSet}
             onChange={(v) => setF({ ...f, days: Number(v) as PageDays })}
           />
           <p className="fld-h">
-            {f.days === undefined ? `${endNow}. ` : f.days ? "Counted from now. " : ""}After its end nobody can open it.
+            {f.days === undefined
+              ? `${endNow}. After its end nobody can open it.`
+              : f.days
+                ? "Counted from now, then nobody can open it."
+                : "It stays open until you switch it off."}
           </p>
         </div>
       )}
@@ -99,7 +99,6 @@ function ChangeDialog({
         autoComplete="off"
         onChange={(e) => setF({ ...f, name: e.target.value })}
       />
-      {below}
       <ErrorText error={done.error} />
       <div className="dlg-actions">
         <Button variant="pri" busy={done.busy} onClick={() => void done.run()}>
@@ -162,17 +161,13 @@ export function ChangePage({ page, onChanged, onClose }: { page: SentCopy; onCha
 export function ChangeNewPage({
   choices,
   places,
-  connect,
   older,
-  onConnected,
   onDone,
   onClose,
 }: {
   choices: PageChoices;
   places: PublishPlace[];
-  connect: (ShareRow & { kind: "connect" })[];
   older: boolean;
-  onConnected: () => void;
   onDone: (c: PageChoices) => void;
   onClose: () => void;
 }) {
@@ -194,13 +189,6 @@ export function ChangeNewPage({
             options={places.map((p) => ({ value: p.hostId, label: p.name === p.address ? p.name : `${p.name} (${p.address})` }))}
           />
         )
-      }
-      below={
-        <ul className="share-list">
-          {connect.map((r) => (
-            <ConnectRow key={r.hosted ? "hosted" : "another"} row={r} onConnected={onConnected} />
-          ))}
-        </ul>
       }
       // An end only where it holds. While that isn't known it stays: a server that can't end pages refuses to make one with an end.
       onDone={async (f) => onDone({ hostId, name: f.name.trim(), sync: f.sync, days: can?.setPages === false ? 0 : (f.days ?? 0) })}

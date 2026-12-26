@@ -102,6 +102,8 @@ describe("publishing", () => {
     click("Change the end and more");
     const change = screen.getByRole("dialog", { name: "Change" });
     await waitFor(() => expect((within(change).getByRole("radio", { name: "7 days" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(within(change).queryByRole("button", { name: /Connect/ })).toBeNull();
+    expect(within(change).getByText("It stays open until you switch it off.")).toBeTruthy();
     fireEvent.click(within(change).getByRole("radio", { name: "7 days" }));
     fireEvent.change(within(change).getByRole("textbox", { name: "Name, only you see it" }), { target: { value: "Customer" } });
     fireEvent.click(within(change).getByRole("button", { name: "Done" }));
@@ -111,7 +113,8 @@ describe("publishing", () => {
     const body = s.f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body as { ends_at: number };
     expect(body).toMatchObject({ host_id: "h1", version: 4, name: "Customer", sync: false, send_id: expect.any(String) });
     expect(Math.abs(body.ends_at - Date.now() - 7 * DAY)).toBeLessThan(60_000);
-    expect(screen.getByText("“Customer” · version 4 is public")).toBeTruthy();
+    expect(screen.getByText("Version 4 is public")).toBeTruthy();
+    expect(screen.getByText("“Customer” · Anybody with the address reads it.")).toBeTruthy();
     click("Copied");
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(2));
     expect(clipboard).toHaveBeenLastCalledWith("https://mutex.test/p/new");

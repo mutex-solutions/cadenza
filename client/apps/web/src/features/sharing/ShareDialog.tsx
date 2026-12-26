@@ -43,7 +43,7 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
   const what = { ...about, reload, put };
   if (data?.pages) return <ShareSheet what={what} here={here} data={data} error={error} onClose={onClose} />;
   return (
-    <Dialog title={data || error ? `Share “${title}”` : title} onClose={onClose}>
+    <Dialog className="share-dlg share-sheet" title={data || error ? `Share “${title}”` : title} onClose={onClose}>
       {data || error ? (
         <OldShare what={what} here={here} data={data} />
       ) : (

@@ -64,9 +64,9 @@ describe("a public page's state", () => {
     expect(active.map((c) => c.id)).toEqual(["b", "a"]);
     expect(shut.map((c) => c.id)).toEqual(["off"]);
     expect([pagesCount({ active, shut }), pagesCount({ active, shut: [] }), pagesCount({ active: [], shut })]).toEqual([
-      "2 active · 1 not · Unpublish, another page",
-      "2 active · Unpublish, another page",
-      "None active · 1 not · Unpublish, another page",
+      "2 active · 1 not active",
+      "2 active",
+      "None active · 1 not active",
     ]);
   });
 });
@@ -76,10 +76,11 @@ describe("a public page's words", () => {
     const at = (left: number) => endLine(NOW + left, NOW);
     expect(endLine(0, NOW)).toBe("Never ends");
     expect(endLine(undefined, NOW)).toBe("Never ends");
-    expect([at(7 * DAY), at(5.2 * DAY), at(DAY), at(1.5 * HOUR), at(1), at(-1)]).toEqual([
+    expect([at(7 * DAY), at(5.2 * DAY), at(DAY), at(23 * HOUR), at(1.5 * HOUR), at(1), at(-1)]).toEqual([
       "Ends in 7 days",
       "Ends in 6 days",
-      "Ends in 24 hours",
+      "Ends in 1 day",
+      "Ends in 23 hours",
       "Ends in 2 hours",
       "Ends within an hour",
       "Ended 25 Dec 2026",
@@ -89,9 +90,7 @@ describe("a public page's words", () => {
   it("names a page by its name, else by its place, and says one line about it", () => {
     expect(pageTitle(page({ name: "Customer" }), { name: "Acme" })).toBe("Customer");
     expect(pageTitle(page(), { name: "Acme" })).toBe("Page on Acme");
-    expect(pageLine(page({ behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe(
-      "version 3 · 1 version behind · ends in 6 days · by Codex",
-    );
+    expect(pageLine(page({ behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe("version 3 of 4 · ends in 6 days · by Codex");
     expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3");
   });
 

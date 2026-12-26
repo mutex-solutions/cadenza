@@ -39,7 +39,7 @@ test("a page is published with an end, switched off and on, moved to a new addre
   await change.getByRole("button", { name: "Done" }).click();
   await expect(sheet).toContainText("Ends in 7 days");
   await sheet.getByRole("button", { name: "Publish and copy link" }).click();
-  await expect(sheet).toContainText("“Customer” · version 1 is public");
+  await expect(sheet).toContainText("Version 1 is public“Customer”");
   const first = await copied(page);
   expect(await visit(page, first)).toBe(200);
 
@@ -108,4 +108,48 @@ for (const colorScheme of ["light", "dark"] as const)
     await page.getByRole("button", { name: /^Page on / }).click();
     await expect(page.getByRole("switch", { name: "Anybody can open it" })).toBeVisible();
     await check();
+  });
+
+for (const features of [["several-links"], ["several-links", "give"]])
+  test(`with a long title and large text the tabs stay in reach, no row is squeezed and no button jumps, ${features.join(" and ")}`, async ({
+    app,
+    page,
+    cadenza,
+  }) => {
+    await named(page, features);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await share(
+      app,
+      page,
+      cadenza,
+      "The plan for the launch in the fourth quarter, for customers in both cities, with the prices we agreed on last week and the questions still open, third draft",
+    );
+    const copy = page.getByRole("radio", { name: "Send a copy" });
+    const publish = page.getByRole("radio", { name: "Publish" });
+    const before = await publish.boundingBox();
+    await publish.click();
+    await expect(page.getByRole("button", { name: "Change the end and more" })).toBeVisible();
+    expect.soft(await publish.boundingBox()).toEqual(before);
+    const lines = await page.getByRole("button", { name: "Publish and copy link" }).evaluate((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return new Set(Array.from(text.getClientRects(), (r) => r.top)).size;
+    });
+    expect.soft(lines).toBe(1);
+
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+    await expect.soft(copy).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Change the end and more" }).click();
+    const overlaps = await app
+      .dialog("Change")
+      .locator(".dlg-b")
+      .evaluate((body) => {
+        const parts = Array.from(body.children, (el) => ({
+          top: el.getBoundingClientRect().top,
+          end: el.getBoundingClientRect().top + el.scrollHeight,
+        }));
+        return parts.slice(1).filter((p, i) => p.top < parts[i]!.end - 1).length;
+      });
+    expect.soft(overlaps).toBe(0);
   });

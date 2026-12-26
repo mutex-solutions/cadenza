@@ -4,7 +4,7 @@ import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
 import { dayText } from "../format.ts";
 import { sourceId } from "../sources/sources.ts";
 import type { ShareSource } from "./destinations.ts";
-import { behindLabel, goneAsk } from "./wording.ts";
+import { goneAsk } from "./wording.ts";
 
 type Caller = Pick<Client, "call">;
 
@@ -43,25 +43,30 @@ export function endLine(endsAt: number | undefined, now: number = Date.now()): s
   const left = endsAt - now;
   if (left <= 0) return `Ended ${dayText(endsAt)}`;
   if (left <= HOUR) return "Ends within an hour";
-  const [n, unit] = left <= DAY ? [Math.ceil(left / HOUR), "hour"] : [Math.ceil(left / DAY), "day"];
+  // "1 day" chosen a moment ago reads "1 day", not "24 hours".
+  const [n, unit] = left <= DAY - HOUR ? [Math.ceil(left / HOUR), "hour"] : [Math.ceil(left / DAY), "day"];
   return `Ends in ${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 
 /** What a page is called: the name its owner gave it, else where it is. */
 export const pageTitle = (c: SentCopy, place: { name: string }): string => c.name || `Page on ${place.name}`;
 
-/** The line under a page in the list: "version 3 · 1 version behind · ends in 6 days". */
+/** The line under a page in the list: "version 3 of 4 · ends in 6 days". */
 export function pageLine(c: SentCopy, now: number = Date.now()): string {
   const end = c.ends_at ? endLine(c.ends_at, now) : "";
-  return [`version ${c.version}`, behindLabel(c), end.toLowerCase().replace(/^ended .*/, ""), c.sent_by && `by ${c.sent_by}`]
+  return [
+    `version ${c.version}${c.behind > 0 ? ` of ${c.version + c.behind}` : ""}`,
+    end.toLowerCase().replace(/^ended .*/, ""),
+    c.sent_by && `by ${c.sent_by}`,
+  ]
     .filter(Boolean)
     .join(" · ");
 }
 
-/** The row that leads to the list: "2 active · 1 not", and what else is there. */
+/** The row that leads to the list: "2 active · 1 not active". */
 export function pagesCount({ active, shut }: { active: readonly unknown[]; shut: readonly unknown[] }): string {
-  const not = shut.length ? ` · ${shut.length} not` : "";
-  return `${active.length || "None"} active${not} · Unpublish, another page`;
+  const not = shut.length ? ` · ${shut.length} not active` : "";
+  return `${active.length || "None"} active${not}`;
 }
 
 /** What the page's switch says beside its state. */

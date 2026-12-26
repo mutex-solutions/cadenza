@@ -47,8 +47,13 @@ export function PeopleField({
     input.current?.focus();
   };
   const full = fullLine(state);
+  const hint = peoplePlaceholder(state, tell);
   return (
     <div className="people">
+      {/* In place of the placeholder where the field is too narrow for it: a placeholder is cut, this wraps. */}
+      <span className="people-hint" aria-hidden="true">
+        {hint}
+      </span>
       <div ref={box} className="people-box">
         {state.boxes.length > 0 && (
           <ul aria-label="People added">
@@ -69,7 +74,7 @@ export function PeopleField({
           onChange={(e) => people.type(e.target.value)}
           onKeyDown={onKey}
           onPaste={onPaste}
-          placeholder={peoplePlaceholder(state, tell)}
+          placeholder={hint}
           aria-label={label}
           autoCapitalize="none"
           autoComplete="off"

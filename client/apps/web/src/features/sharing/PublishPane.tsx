@@ -158,8 +158,8 @@ export function PublishPane({
       {page ? (
         <div className="cell-g">
           <Cell
-            line={`${page.name ? `“${page.name}” · version` : "Version"} ${page.version} is public`}
-            more={`Anybody with the address reads it.${page.behind > 0 ? ` You are at version ${page.version + page.behind}.` : ""}`}
+            line={`Version ${page.version} is public`}
+            more={`${page.name ? `“${page.name}” · ` : ""}Anybody with the address reads it.${page.behind > 0 ? ` You are at version ${page.version + page.behind}.` : ""}`}
           >
             {page.behind > 0 && (
               <Button variant="pri" small busy={update.busy} onClick={() => void update.run(page)}>
@@ -190,7 +190,9 @@ export function PublishPane({
       ) : (
         <>
           {change}
-          <div className="share-two">{copyButton}</div>
+          <div className="share-two" data-long={page ? undefined : ""}>
+            {copyButton}
+          </div>
         </>
       )}
       <span className="sr-only" role="status">
@@ -203,15 +205,7 @@ export function PublishPane({
         (changing.page ? (
           still(changing.page) && <ChangePage page={changing.page} onChanged={reload} onClose={() => setChanging(undefined)} />
         ) : (
-          <ChangeNewPage
-            choices={wanted}
-            places={places}
-            connect={connect}
-            older={older}
-            onConnected={reload}
-            onDone={setChoices}
-            onClose={() => setChanging(undefined)}
-          />
+          <ChangeNewPage choices={wanted} places={places} older={older} onDone={setChoices} onClose={() => setChanging(undefined)} />
         ))}
     </>
   );

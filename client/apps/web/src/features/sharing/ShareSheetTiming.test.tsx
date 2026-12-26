@@ -164,7 +164,7 @@ describe("another page meanwhile", () => {
     await choose("7 days");
     s.copies.push(sent({ id: "b", name: "B", created_at: 2 }));
     await s.changed();
-    expect(screen.getByText(/^“B” · version/)).toBeTruthy();
+    expect(screen.getByText(/^“B” · Anybody/)).toBeTruthy();
     await press("Done");
     expect(s.f.of("POST", "/api/v1/copies/b")).toHaveLength(0);
     expect(s.f.of("POST", "/api/v1/copies/a")[0]?.body).toEqual({ ends_at: expect.any(Number) });

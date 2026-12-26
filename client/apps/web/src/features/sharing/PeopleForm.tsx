@@ -43,7 +43,7 @@ export function PeopleForm({
         {limit}
       </p>
       {children}
-      <div className="share-two">
+      <div className="share-two" data-long={verb ? "" : undefined}>
         <button
           type="submit"
           className="btn pri"

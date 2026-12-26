@@ -21,7 +21,7 @@ function open(routes: Routes, props: { version?: number; latest?: number; note?:
 describe("ShareDialog", () => {
   it("asks where the link should live, with the private link first and Cadenza Hosted to connect", async () => {
     open({});
-    expect(await screen.findByRole("heading", { name: "Publish" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Links" })).toBeTruthy();
     expect(screen.getByText("Link on Home")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "Link on Home" }) as HTMLInputElement).value).toBe("http://c.test/a/t_1");
     expect(await screen.findByRole("button", { name: "Publish: Connect Cadenza Hosted" })).toBeTruthy();

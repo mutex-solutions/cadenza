@@ -608,6 +608,10 @@ a.cell {
 .dlg-b > * {
   margin: 0;
 }
+/* Hidden overflow would let a dialog taller than the window squeeze the group to nothing instead of scrolling. */
+.dlg-b > .cell-g {
+  overflow: clip;
+}
 .dlg-hint {
   font: 400 0.875rem/1.25rem var(--ui);
   color: var(--text2);

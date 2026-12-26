@@ -54,7 +54,7 @@ export function OldShare({ what, here, data }: { what: Shared; here: ShareSource
       {note ? <p className="cz-hint">{note}</p> : null}
       <section className="share-sec" aria-labelledby="share-where">
         <h3 id="share-where" className="share-lbl">
-          Publish
+          Links
         </h3>
         <ul ref={list} className="share-list">
           {rows.map(row)}
