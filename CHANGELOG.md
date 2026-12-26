@@ -76,6 +76,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: sign-in, the first setup and Company SSO fit a phone's screen with large text and a long email address. The advice about the code is there once.
 - Web, Phone: one name for one thing: "Approve a phone or browser", "Agents' access" and "Computer name".
 - Web, Phone: Add a source says that "not a server" is no web address, in place of "Can't reach not%20a%20server".
+- The page of an invite has **Stop all invites to this address**, as the invite email always said. It asks first. It is there also when the invite has run out.
+- Web: in Settings, an agent's request to read has the same two buttons as elsewhere: **Allow on** and the computer's name, for all agents there, and **Only this session**. The first one was just "Allow".
+- Phone: **Open export in browser** says what it does (it was "Export everything") and that notes on "This phone only" are not in the export.
+- Web, Phone: **Send a test** has one name and says "Sent to at least one device", as it can't know which one showed it. With notifications off on this phone or browser, it says so.
+- Phone: the delivery log counts "2 entries", not "2 sent", as some may have failed.
+- When no device got a test, the message says what to do and where the phone app shows why.
+- Phone: when notifications can't be turned on, the message no longer says "handle", which sounded like your @name.
+- The email with a code no longer says that Cadenza never asks for it: "Enter the code only on the screen where you asked for it. Never send it to anyone."
 - Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
 
 ### Agents and the CLI
@@ -91,6 +99,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
 - API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server. A server that knows a send by its id names the feature `send-once`.
 - API: an answer, a comment or a batch of answers that the server refuses costs no storage. Its files counted as stored before, although nothing showed them.
+- CLI: the example for `--ask`, in the help and after a wrong list, can be copied as it stands, and names the optional fields.
 
 ### For admins and self-hosters
 
@@ -104,10 +113,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: when an agent asks a question on its own, the server makes 7 fewer database calls (about 27 before).
 - Server: a restored backup, a copy of the database and a check that is turned on again wait a whole day of running before a request leaves.
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
+- Server: `cadenza-server backup` reads the finished archive back before it says it succeeded. If a restore could not read it, the command fails and leaves no file. A backup takes a little longer for it.
+- Server: backups of large servers can be restored, also ones made by older versions. A restore used to stop at about 320,000 stored files or 1 TiB; now only free disk space limits it.
+- Server: `cadenza-server restore --force` checks the stored files that the backup has too, and replaces damaged ones. It used to keep them.
 - Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
 - Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
 - Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
 - Every download and image now has the licences of the software and fonts in it (`THIRD_PARTY_LICENSES`), and the Docker Compose archive has Cadenza's own (`LICENSE`, `NOTICE`). In the images they are in `/licenses`.
+- PRIVACY.md says what an alert shows with private titles on: through the relay only "An agent asks a question"; direct alerts may name the agent and the computer.
 - Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
 - Server: four migrations (0065 to 0068) build the search index anew, add a small table for repeated sends, and give every account an @name of its own to keep. @names from before stay as they are. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
 
