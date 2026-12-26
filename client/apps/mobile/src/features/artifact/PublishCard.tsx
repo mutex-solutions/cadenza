@@ -125,17 +125,16 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
       <SeenAs line={line} where="agent" busy={busy} />
       {error ? <LiveText style={[reqStyle.small, { color: colors.danger }]}>{error}</LiveText> : null}
       <View style={reqStyle.actions}>
-        <CardButton testID="publish-deny" label="Don't allow" onPress={() => void decide("deny")} disabled={busy} />
-        <View style={styles.fill}>
-          <CardButton
-            testID="publish-allow"
-            label={person ? "Allow sending" : "Allow publishing"}
-            primary
-            onPress={() => void decide("allow")}
-            disabled={!settled}
-            busy={busy}
-          />
-        </View>
+        <CardButton grow testID="publish-deny" label="Don't allow" onPress={() => void decide("deny")} disabled={busy} />
+        <CardButton
+          grow
+          testID="publish-allow"
+          label={person ? "Allow sending" : "Allow publishing"}
+          primary
+          onPress={() => void decide("allow")}
+          disabled={!settled}
+          busy={busy}
+        />
       </View>
     </View>
   );
@@ -145,5 +144,4 @@ const styles = StyleSheet.create({
   whoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   head: { fontFamily: MONO, fontSize: 13, fontWeight: "600", flex: 1 },
   why: { borderLeftWidth: 2, paddingLeft: 10, gap: 4 },
-  fill: { flex: 1 },
 });

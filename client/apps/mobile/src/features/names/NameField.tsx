@@ -27,7 +27,7 @@ export function NameField(props: {
       <Text nativeID={label} style={[styles.label, quiet]}>
         {props.label}
       </Text>
-      <View style={[styles.box, { borderColor: error ? colors.danger : colors.line, backgroundColor: colors.surface }]}>
+      <View style={[styles.box, { borderColor: error ? colors.danger : colors.edge, backgroundColor: colors.surface }]}>
         <Text accessible={false} importantForAccessibility="no" style={[styles.text, { color: colors.mutedOnFill }]}>
           @
         </Text>
@@ -38,9 +38,13 @@ export function NameField(props: {
           accessibilityHint={error || undefined}
           value={props.typed}
           editable={!props.disabled}
-          // Somebody types the @ too: it is not part of the name.
-          onChangeText={(t) => props.onType(t.replace(/^\s*@/, ""))}
+          // Somebody types the @ too: it is not part of the name. Nor is a line break in something pasted.
+          onChangeText={(t) => props.onType(t.replace(/^\s*@|[\r\n]/g, ""))}
           onSubmitEditing={props.onSubmit}
+          // A long name wraps: scrolled to its end behind the @, it would read as another name.
+          multiline
+          scrollEnabled={false}
+          submitBehavior="blurAndSubmit"
           returnKeyType="done"
           autoCapitalize="none"
           autoCorrect={false}
@@ -64,8 +68,9 @@ export function NameField(props: {
 
 const styles = StyleSheet.create({
   label: { fontFamily: MONO, fontSize: 13, marginBottom: 6 },
-  box: { flexDirection: "row", alignItems: "center", minHeight: 48, borderWidth: 1, borderRadius: 8, paddingLeft: 12 },
-  text: { fontFamily: MONO, fontSize: 15 },
+  box: { flexDirection: "row", alignItems: "flex-start", minHeight: 48, borderWidth: 1, borderRadius: 8, paddingLeft: 12 },
+  // The @ and the name's first line stand at one height, however many lines follow.
+  text: { fontFamily: MONO, fontSize: 15, lineHeight: 22, paddingVertical: 12 },
   input: { flex: 1, minWidth: 0, minHeight: 46, paddingLeft: 1, paddingRight: 12 },
   names: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14 },
   offer: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
