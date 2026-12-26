@@ -393,7 +393,7 @@ describe("sign-in page", () => {
   });
 
   it("waits for a fresh check before Resend, but not before the code", async () => {
-    let pass: (token: string) => void = () => {};
+    let pass: ((token: string) => void) | undefined;
     vi.stubGlobal("turnstile", {
       render: (_el: HTMLElement, o: Record<string, unknown>) => {
         pass = o.callback as (token: string) => void;
@@ -409,8 +409,8 @@ describe("sign-in page", () => {
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
-    await waitFor(() => expect(pass).not.toBe(undefined));
-    act(() => pass("tok-1"));
+    await waitFor(() => expect(pass).toBeDefined());
+    act(() => pass!("tok-1"));
     fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
     const resend = (await screen.findByRole("button", { name: "Resend" })) as HTMLButtonElement;
     expect(resend.disabled).toBe(false);
@@ -419,7 +419,7 @@ describe("sign-in page", () => {
     fireEvent.click(resend);
     expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
     expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(1);
-    act(() => pass("tok-2"));
+    act(() => pass!("tok-2"));
     await waitFor(() => expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(2));
     expect(f.of("POST", "/api/v1/auth/email")[1]!.body).toEqual({ email: "you@acme.dev", turnstile: "tok-2" });
   });
