@@ -193,5 +193,13 @@ grep -qx 'server public sign-up open' "$t/calls" || fail "it did not start a Pub
 grep -q 'sign-up-name.yaml .*PEOPLE_URL=http://10.0.2.2:18482 .*PEOPLE_TOKEN=t .*TAG=[a-j]* ' "$t/calls" || fail "the flow was not told the Public server"
 [ ! -e "$t/modes/android-people/server.pid" ] || fail "the Public server was left running"
 
+# Independent sign-up flows must not spend each other's allowance for new accounts.
+cp "$t/repo/client/apps/mobile/e2e/sign-up-name.yaml" "$t/repo/client/apps/mobile/e2e/sign-up-name-later.yaml"
+flows="sign-up-name sign-up-name-later"
+run "two flows make accounts" "" "emulator-5554 pixel6a"
+only emulator-5554
+[ "$(grep -c '^server public sign-up open' "$t/calls")" = 2 ] || fail "the sign-up flows shared one server"
+[ ! -e "$t/modes/android-people/server.pid" ] || fail "the last Public server was left running"
+
 [ "$fails" = 0 ] || exit 1
 echo 'scripts/modes/android.sh: ok'

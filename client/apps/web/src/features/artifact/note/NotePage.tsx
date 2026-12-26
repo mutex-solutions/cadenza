@@ -122,7 +122,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             </button>
           ) : (
             <span className="cz-note-status" role="status" data-space={owner && !blocked ? STATUS.kept : undefined}>
-              <span>{blocked ? S.member.notSaved : waiting ? STATUS.kept : STATUS[view.status]}</span>
+              <span>{view.needsSave ? S.member.notSaved : waiting ? STATUS.kept : STATUS[view.status]}</span>
             </span>
           ))}
       </header>
