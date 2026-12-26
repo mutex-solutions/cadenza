@@ -187,10 +187,10 @@ a "Needs you" filter. Search looks at titles and inside the work: its text, the 
   </picture>
 </p>
 
-### Share with a private or a public link
+### Send a copy or publish a page
 
-Share shows one card per link: a private link on your source that only you can open, or a public link anyone
-can read. A public link can follow new versions, and you can remove it at any time.
+Send a private copy to the people you name, by handle or email. Or publish a page that anybody with its address can
+read. A page can follow new versions, end by itself, be switched off and on, and be unpublished at any time.
 
 <p align="center">
   <picture>
@@ -239,7 +239,7 @@ flowchart LR
   S -- "library, notifications" --> U["You<br/>web and phone"]
   U -- "answers, comments, approvals" --> S
   S -- "cadenza wait" --> A
-  S -. "public link" .-> P["Anyone with the link"]
+  S -. "public page" .-> P["Anyone with the link"]
 ```
 
 A server your apps use is a **source**. The phones, browsers and CLIs you let in are its **Clients**. More in
@@ -265,7 +265,7 @@ All user docs: <https://mutex.solutions/docs/cadenza/>.
 Anyone can make an account: [start on Cadenza Hosted](https://mutex.solutions/docs/cadenza/start/cadenza-hosted/).
 
 Already run your own server? [Use Cadenza Hosted next to it](https://mutex.solutions/docs/cadenza/self-host/with-cadenza-hosted/)
-to make public links or to see both libraries in one app. Your library stays on your server.
+to publish pages or to see both libraries in one app. Your library stays on your server.
 
 ## Update
 

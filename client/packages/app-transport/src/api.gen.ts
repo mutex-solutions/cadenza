@@ -2523,7 +2523,7 @@ export const endpoints = {
   "update-check-set": { method: "POST", path: "/api/v1/admin/update-check", auth: "owner" },
   /** List the share hosts: name, address, and whether agents may publish there. */
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session" },
-  /** Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. */
+  /** Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. */
   "share": { method: "POST", path: "/api/v1/artifacts/{id}/share", auth: "session" },
   /** Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. */
   "share-wait": { method: "GET", path: "/api/v1/publish-requests/{id}/wait", auth: "session" },
@@ -2541,7 +2541,7 @@ export const endpoints = {
   "connection-approve": { method: "POST", path: "/api/v1/connections/approve", auth: "owner" },
   /** Refuse the server waiting with this code. */
   "connection-deny": { method: "POST", path: "/api/v1/connections/deny", auth: "owner" },
-  /** Publish public links on this server itself (Public mode): adds it as a share host once and returns it. */
+  /** Publish pages on this server itself (Public mode): adds it as a share host once and returns it. */
   "share-host-here": { method: "POST", path: "/api/v1/share-hosts/here", auth: "owner" },
   /** The share hosts, each with the copies you sent there. */
   "share-hosts": { method: "GET", path: "/api/v1/share-hosts", auth: "owner" },
@@ -2555,17 +2555,17 @@ export const endpoints = {
   "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner" },
   /** How the people on a share host see you: your handle there, or the one kept for you. */
   "share-host-handle": { method: "GET", path: "/api/v1/share-hosts/{id}/handle", auth: "owner" },
-  /** Whether agents may make public links to what they can open, where, and whether you still have to be told. */
+  /** Whether agents may publish what they can open, where, and whether you still have to be told. */
   "agent-publishing": { method: "GET", path: "/api/v1/agent-publishing", auth: "owner" },
   /** You saw the notice about what agents may publish: no device shows it again. */
   "agent-publishing-seen": { method: "POST", path: "/api/v1/agent-publishing/seen", auth: "owner" },
-  /** The public links agents made that are still there, newest first. */
+  /** The public pages agents made that are still there, newest first. */
   "agent-links": { method: "GET", path: "/api/v1/agent-links", auth: "owner" },
-  /** The copies of one artifact you sent: public links and people. */
+  /** What is out of one artifact: its public pages, and the copies you sent to people. */
   "artifact-copies": { method: "GET", path: "/api/v1/artifacts/{id}/copies", auth: "owner" },
-  /** Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. Called again it makes another page there, with its own name and end. */
+  /** Publish the chosen version (default latest) as a public page on a share host; Keep up to date needs the latest version. Called again it makes another page there, with its own name and end. */
   "copy-publish": { method: "POST", path: "/api/v1/artifacts/{id}/copies", auth: "owner" },
-  /** Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. */
+  /** Send a copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. */
   "copy-send": { method: "POST", path: "/api/v1/artifacts/{id}/send", auth: "owner" },
   /** Update a copy to the original's latest version. */
   "copy-update": { method: "POST", path: "/api/v1/copies/{id}/update", auth: "owner" },
@@ -2577,7 +2577,7 @@ export const endpoints = {
   "copy-renew": { method: "POST", path: "/api/v1/copies/{id}/renew", auth: "owner" },
   /** Tell one person about a public page: an email with its address, and a row in their Shared with you. Tell several with one call each. */
   "publish-tell": { method: "POST", path: "/api/v1/copies/{id}/tell", auth: "owner" },
-  /** Remove a public copy from its host, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed. */
+  /** Unpublish a public page, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed. */
   "copy-remove": { method: "DELETE", path: "/api/v1/copies/{id}", auth: "owner" },
   /** Keys other servers use to publish copies to your account here. */
   "host-keys": { method: "GET", path: "/api/v1/host-keys", auth: "owner" },

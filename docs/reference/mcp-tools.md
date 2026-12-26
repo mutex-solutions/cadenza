@@ -181,18 +181,18 @@ No arguments.
 
 ## share
 
-Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.
+Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. Status waiting: your human decides in the app; call wait with the request id for the answer.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `artifact` | string | yes | the artifact's id |
-| `host` | string | no | send to the person through this share host |
+| `host` | string | no | send the copy through this share host |
 | `reason` | string | no | why, shown to your human if they must OK it |
-| `sync` | boolean | no | keep the copy up to date with new versions |
-| `to` | string | no | publish to this share host (its name from hosts) |
-| `to_person` | string | no | send to this person: email or @handle; always waits for your human's OK |
+| `sync` | boolean | no | keep the page or the copy up to date with new versions |
+| `to` | string | no | publish a public page on this share host (its name from hosts) |
+| `to_person` | string | no | send a copy to this person: email or @handle; always waits for your human's OK |
 
 ## templates
 

@@ -55,14 +55,17 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 
 | Word | Meaning | Older word in the code |
 |---|---|---|
-| **copy** | A frozen version of an artifact saved somewhere else: a public link, sent to a person, saved to another source, or exported as a `.cadenza` file. Copying is one operation with different destinations. | — |
-| **Share** | Let people into the same artifact, its history included. Until servers can do that, the Share screen gives copies: **Send a copy** and public links. | — |
-| **Send a copy** | Give one or more people a separate copy; it waits in their **Shared with you** until they **Accept** it. | — |
-| **Publish** (to the web) | Make a public page that anyone with the link can read. Publishing a canvas is something else: it makes its next version. | — |
+| **copy** | A frozen version of an artifact saved somewhere else: on a public page, sent to a person, saved to another source, or exported as a `.cadenza` file. Copying is one operation with different destinations. | — |
+| **share** | The button and the command (`cadenza share`) that hold both ways, **Send a copy** and **Publish**. Not a word for either of them: letting people into the same artifact, its history included, will be called that once servers can do it. | — |
+| **send a copy** | Give one version to one or more people. Someone new to you accepts it in their **Shared with you** first. On screen a sent copy is **taken back**, never "removed". | "Send to a person", "Remove copy" |
+| **publish** | Put a copy on a **public page**. On screen it is **unpublished**, never "removed". For who may read your own artifact, "published" is the older meaning above, and publishing a canvas makes its next version: a text that could mean either says "public page". | "Create link", "Remove link" |
+| **public page** | A copy at `/p/`, which anybody with its **address** reads without an account. It is **active**, **off** (its owner switched it off) or **ended** (its end has passed). An artifact can have several. The API still says `public` and `link`. | "public link", "public copy" |
+| **new address** | Another address for a public page; the old one stops for good. | — |
+| **tell** | Let a person know about a public page: an email, and the page in their Shared with you. The page is as public as before. | — |
 | **@name** | A person's address in Cadenza, like @mai. | `handle` |
 | **invite** | Ask somebody by email to join the server. **Stop all invites to this address** ends them for good on that server. | — |
 | **origin** | Where a copy came from: source, artifact id, version, author and when. A copy keeps its origin and can open the original. | — |
-| **share host** | A server that holds copies for people without the app. | — |
+| **share host** | A server that holds public pages, and copies for the people who have an account there. Screens show its name. | — |
 
 ## What the screens call an action
 
