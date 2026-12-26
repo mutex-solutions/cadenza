@@ -150,10 +150,21 @@ func printDataFolder(w io.Writer, c Config) {
 		full = c.DataDir
 	}
 	fmt.Fprintf(w, "\nData folder: %s\n", full)
-	if !filepath.IsAbs(c.DataDir) {
-		fmt.Fprintln(w, "Start the server from this same folder each time: from another one it begins as a new, empty server.\n"+
-			"To start it from anywhere, set CADENZA_DATA_DIR to the data folder above.")
+	if filepath.IsAbs(c.DataDir) {
+		return
 	}
+	lost := "it begins as a new, empty server."
+	switch path, inFile := strings.CutPrefix(c.Database, "sqlite:"); {
+	case c.Database == "" || (inFile && !filepath.IsAbs(path)):
+	case c.S3.Bucket == "":
+		lost = "it has the same accounts, but not the uploaded files."
+	case c.autoAddr:
+		lost = "it has the same accounts, but listens on another port."
+	default:
+		return // nothing that is needed again is in the folder
+	}
+	fmt.Fprintln(w, "Start the server from this same folder each time: from another one "+lost+"\n"+
+		"To start it from anywhere, set CADENZA_DATA_DIR to the data folder above.")
 }
 
 func printPairing(w io.Writer, c Config, phone, vpn string) {
