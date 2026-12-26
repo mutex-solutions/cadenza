@@ -669,7 +669,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -704,8 +704,8 @@ jobs:
           CADENZA_E2E_PREBUILT: "1"
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           # Playwright splits by the number of tests, and the slow ones (offline, two tabs, WebKit) come last: the first
-          # shard takes more of them. One number per shard; without it the halves are equal and every test still runs.
-          PWTEST_SHARD_WEIGHTS: "59:41"
+          # shards take more of them. One number per shard; without it the parts are equal and every test still runs.
+          PWTEST_SHARD_WEIGHTS: "38:34:28"
         run: pnpm exec playwright test --shard="$SHARD"
       - name: Traces and report of failed tests
         if: failure()
