@@ -21,6 +21,8 @@ export function YourNameScreen(props: { people: PeopleSettings; owner: boolean; 
   const { people, onDone } = props;
   const [choice] = useState(() => new NameChoice(client, people));
   const state = useSyncExternalStore(choice.subscribe, choice.getState);
+  // With the answer lost it may be saved.
+  const couldnt = state.unsure ? "" : S.names.couldntSave;
   const told = useRef(false);
   useEffect(() => {
     if (told.current) return;
@@ -49,8 +51,9 @@ export function YourNameScreen(props: { people: PeopleSettings; owner: boolean; 
       />
       {state.unsaved ? (
         <View style={[styles.unsaved, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
-          <LiveText accessibilityLabel={`${S.names.couldntSave} ${state.unsaved}`} style={[styles.small, { color: colors.text }]}>
-            <Text style={styles.strong}>{S.names.couldntSave}</Text> {state.unsaved}
+          <LiveText accessibilityLabel={`${couldnt} ${state.unsaved}`.trim()} style={[styles.small, { color: colors.text }]}>
+            {couldnt ? <Text style={styles.strong}>{couldnt} </Text> : null}
+            {state.unsaved}
           </LiveText>
         </View>
       ) : state.error ? null : (

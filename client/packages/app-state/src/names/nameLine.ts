@@ -178,13 +178,24 @@ export class NameLine {
     this.set({ ...NO_LINE, field: this.state.field });
   }
 
-  /** Sends under the name the line shows. Undefined: nothing went out, and the line says why. Other errors are thrown. */
-  async go<T>(send: (as: { as?: string }) => Promise<T>): Promise<{ out: T } | undefined> {
-    const host = this.host;
+  /** As ready, for a send through `host`, and locks the line until end. Undefined too when it shows another source by then. */
+  async begin(host: string): Promise<{ as?: string } | undefined> {
     const as = await this.ready();
     // Another source was chosen meanwhile: the name is that one's, and the send is for this one.
     if (!as || host !== this.host) return undefined;
     this.set({ busy: true });
+    return as;
+  }
+
+  end(): void {
+    this.set({ busy: false });
+  }
+
+  /** Sends under the name the line shows. Undefined: nothing went out, and the line says why. Other errors are thrown. */
+  async go<T>(send: (as: { as?: string }) => Promise<T>): Promise<{ out: T } | undefined> {
+    const host = this.host;
+    const as = await this.begin(host);
+    if (!as) return undefined;
     try {
       const out = await send(as);
       this.sent(host, as.as ?? "");
@@ -193,7 +204,7 @@ export class NameLine {
       if (await this.refused(e, host, as.as ?? "")) return undefined;
       throw e;
     } finally {
-      this.set({ busy: false });
+      this.end();
     }
   }
 }

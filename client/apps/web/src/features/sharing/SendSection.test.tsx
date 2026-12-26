@@ -130,6 +130,8 @@ describe("SendSection", () => {
     fireEvent.change(via, { target: { value: "h1" } });
     fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value: "@bao" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    // The name on the line is that source's until it went out.
+    expect(via.disabled).toBe(true);
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({
         to: "@bao",

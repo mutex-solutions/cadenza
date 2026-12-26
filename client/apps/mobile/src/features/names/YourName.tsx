@@ -72,17 +72,7 @@ export function YourName(props: { people: PeopleSettings; onSaved: (p: PeopleSet
         ))}
       </CellGroup>
       {waits ? <Note>{T.changeAt(dayOf(waits))}</Note> : null}
-      {changing ? (
-        <ChangeName
-          people={people}
-          title={title}
-          onClose={() => setChanging(false)}
-          onSaved={(p) => {
-            setChanging(false);
-            props.onSaved(p);
-          }}
-        />
-      ) : null}
+      {changing ? <ChangeName people={people} title={title} onClose={() => setChanging(false)} onSaved={props.onSaved} /> : null}
     </View>
   );
 }
@@ -99,7 +89,10 @@ function ChangeName(props: { people: PeopleSettings; title: string; onClose: () 
   const words = !known ? [] : change ? [D.atOnce, D.old(people.handle), D.again] : [D.first];
   const save = async () => {
     const saved = await choice.save();
-    if (saved) props.onSaved(saved);
+    if (!saved) return;
+    props.onSaved(saved);
+    // Chosen elsewhere meanwhile: the sheet says so, and what changing that one would do.
+    if (choice.getState().done) props.onClose();
   };
   return (
     <Sheet visible title={!known ? props.title : change ? D.title : D.firstTitle} onClose={props.onClose} testID="change-name-sheet">

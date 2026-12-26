@@ -117,7 +117,7 @@ export function SendToPerson(props: {
         />
         {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
         <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
-        {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
+        {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} disabled={busy} testID="share-via" /> : null}
         {failed.line && !busy && (!typed || typed === failed.typed) ? (
           <Note tone="error" testID="share-error">
             {failed.line}

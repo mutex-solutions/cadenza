@@ -277,6 +277,23 @@ describe("PublishCard", () => {
       expect(shell.toast).not.toHaveBeenCalled();
     });
 
+    it("can't be allowed right after the line said something that moved the buttons", async () => {
+      const client = fakeClient({
+        people,
+        "publish-request-decide": () => {
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_not_free", free: ["long.47"] });
+        },
+      });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await screen.findByTestId("seen-as");
+      await fireEvent.press(screen.getByRole("button", { name: "Change @long.dinh" }));
+      await waitFor(() => expect(screen.getByTestId("publish-allow")).toBeEnabled());
+      settle.ms = 60_000;
+      await fireEvent.press(screen.getByTestId("publish-allow"));
+      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId("publish-allow")).toBeDisabled());
+    });
+
     it("makes no name live with Don't allow, and has no line for a public link", async () => {
       const client = fakeClient({ people, "publish-request-decide": () => ({}), version: () => ({ features: [] }) });
       const view = await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });

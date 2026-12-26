@@ -46,6 +46,15 @@ describe("YourName", () => {
     expect(screen.queryByTestId("change-name-sheet")).toBeNull();
   });
 
+  it("keeps the sheet open, and says so, when another name was chosen elsewhere meanwhile", async () => {
+    const s = await show(KEPT, () => ({ ...LIVE, handle: "long.47" }));
+    await change();
+    await fireEvent.press(screen.getByTestId("change-name-save"));
+    expect(await screen.findByText("You are @long.47 here now. You chose it in another tab or app.")).toBeTruthy();
+    expect(s.onSaved).toHaveBeenCalledWith({ ...LIVE, handle: "long.47" });
+    expect(screen.getByTestId("change-name-sheet")).toBeTruthy();
+  });
+
   it("keeps the sheet and says why when a name is not free, or nothing could be saved", async () => {
     let error = new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_not_free", free: ["mai.47"] });
     const s = await show(LIVE, () => {

@@ -30,7 +30,7 @@ import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
 import { endSearches, hideOldSearches } from "./searchAddress.ts";
 import { untilLoaded } from "./staleChunks.ts";
-import { sendingFiles, useServices } from "./services.tsx";
+import { sendingFiles, useServices, type Services } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 
@@ -76,6 +76,19 @@ export function App() {
   return <SignedIn />;
 }
 
+/**
+ * Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. Gives their role when they
+ * signed in just now, not when they, rather than somebody else, were signed in here before.
+ */
+async function enterAs(services: Services): Promise<{ role?: string } | undefined> {
+  const before = read(SIGNED_IN);
+  const account = read(ACCOUNT_KEY);
+  const me = await services.client.call("me");
+  await enterAccount(services, me.owner_id);
+  remember(true);
+  return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
+}
+
 /** Everything behind sign-in: first run, log in, then the app. */
 function SignedIn() {
   const services = useServices();
@@ -108,18 +121,7 @@ function SignedIn() {
     setAuth("login");
   }, [services, sync]);
 
-  /**
-   * Learns who is signed in; what the browser keeps of anyone else is gone when it resolves. Gives their role when they
-   * signed in just now, not when they, rather than somebody else, were signed in here before.
-   */
-  const enter = useCallback(async () => {
-    const before = read(SIGNED_IN);
-    const account = read(ACCOUNT_KEY);
-    const me = await client.call("me");
-    await enterAccount(services, me.owner_id);
-    remember(true);
-    return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
-  }, [client, services]);
+  const enter = useCallback(() => enterAs(services), [services]);
 
   const open = useCallback(
     async (now?: { role?: string }) => {

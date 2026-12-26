@@ -167,6 +167,7 @@ it("forgets whom the arrow keys chose as soon as something else is typed, before
   const { field } = await show();
   fireEvent.keyDown(field, { key: "ArrowDown" });
   fireEvent.change(field, { target: { value: "@alex" } });
-  // Not taken by the list: Enter sends what is typed.
-  expect([fireEvent.keyDown(field, { key: "Enter" }), field.value]).toEqual([true, "@alex"]);
+  // Not taken by the list: Enter adds what is typed.
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(screen.getByLabelText("People added").textContent).toBe("@alex");
 });

@@ -24,8 +24,9 @@ const NEW: PeopleSettings = {
 const RULE = /^Use 2–32 lowercase letters/;
 
 /** The screen; save answers a chosen name. */
-async function show(save: (handle: string) => unknown = () => ({}), people = NEW, owner = false) {
+async function show(save: (handle: string) => unknown = () => ({}), people = NEW, owner = false, now?: () => unknown) {
   const client = fakeClient({
+    ...(now && { people: now }),
     "people-set": (o) => {
       const { body } = o as { body: { handle?: string; handle_seen?: boolean } };
       return body.handle_seen ? people : save(body.handle ?? "");
@@ -34,7 +35,7 @@ async function show(save: (handle: string) => unknown = () => ({}), people = NEW
   const onDone = jest.fn();
   const view = await renderInApp(<YourNameScreen people={people} owner={owner} onDone={onDone} />, { client });
   const saved = () =>
-    client.call.mock.calls.map(([, o]) => (o as { body: { handle?: string } }).body.handle).filter((h) => h !== undefined);
+    client.call.mock.calls.map(([, o]) => (o as { body?: { handle?: string } } | undefined)?.body?.handle).filter((h) => h !== undefined);
   return { client, onDone, saved, view };
 }
 
@@ -115,9 +116,14 @@ describe("YourNameScreen", () => {
     ["without a connection", new ApiError("offline", "Can't reach the Cadenza server", 0)],
     ["when the server is in trouble", new ApiError("internal", "database is locked", 500)],
   ])("says that it can't save %s, tries again, and lets the person go on", async (_, error) => {
-    const s = await show(() => {
-      throw error;
-    });
+    const s = await show(
+      () => {
+        throw error;
+      },
+      NEW,
+      false,
+      () => NEW,
+    );
     await press("Continue");
     await screen.findByLabelText(/^Couldn't save\. You can go on\. @mai\.tran stays kept for you/);
     await press("Try again");
@@ -125,6 +131,22 @@ describe("YourNameScreen", () => {
     expect(s.onDone).not.toHaveBeenCalled();
     await press("Go on");
     expect(s.onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't say that nothing was saved when nobody can know", async () => {
+    const client = fakeClient({
+      "people-set": (o) => {
+        if ((o as { body: { handle_seen?: boolean } }).body.handle_seen) return NEW;
+        throw new ApiError("offline", "no answer", 0);
+      },
+      people: () => {
+        throw new ApiError("offline", "no answer", 0);
+      },
+    });
+    await renderInApp(<YourNameScreen people={NEW} owner={false} onDone={jest.fn()} />, { client });
+    await press("Continue");
+    expect(await screen.findByLabelText(/^The server didn't answer, so your @name may be saved or not\./)).toBeTruthy();
+    expect(screen.queryByText(S.names.couldntSave)).toBeNull();
   });
 
   it("can be left while it saves, and an answer after that moves nothing", async () => {
@@ -139,9 +161,8 @@ describe("YourNameScreen", () => {
   });
 
   it("goes on when another device chose the name meanwhile", async () => {
-    const s = await show(() => {
-      throw new ApiError("conflict", "you changed your @name", 409, undefined, undefined, { reason: "handle_too_soon" });
-    });
+    // Asked for a first choice, the server leaves the one made elsewhere and answers with it.
+    const s = await show(() => ({ ...NEW, handle: "mai.47" }));
     await press("Continue");
     await waitFor(() => expect(s.onDone).toHaveBeenCalledTimes(1));
   });

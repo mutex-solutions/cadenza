@@ -169,6 +169,23 @@ describe("SendToPerson", () => {
     );
   });
 
+  it("can't change Via while it sends: the name on the line is that source's", async () => {
+    const s = setup([WORK]);
+    const answer = s.client.call.getMockImplementation()!;
+    let open = () => {};
+    const gate = new Promise<void>((r) => (open = r));
+    s.client.call.mockImplementation(async (...call) => {
+      if (call[0] === "copy-send") await gate;
+      return answer(...call);
+    });
+    await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Work" })).toBeDisabled());
+    open();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Work" })).toBeEnabled());
+  });
+
   it("starts Via on the connected source when this one is Local", async () => {
     const s = setup([WORK], [], false, { ...HERE, mode: "local" });
     await renderInApp(s.ui, s);

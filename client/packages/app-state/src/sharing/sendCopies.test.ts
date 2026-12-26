@@ -24,7 +24,7 @@ function setup(
   const calls: Send[] = [];
   const answer = { refuse, latest: 1, features: ["send-once"] as string[] | undefined };
   const call = vi.fn(async (name: string, opts: Send) => {
-    if (name === "people") return own();
+    if (name === "people" || name === "share-host-handle") return own();
     if (name === "version") {
       if (!answer.features) throw lost();
       return { features: answer.features };
@@ -35,7 +35,11 @@ function setup(
     return { version: opts.body.version ?? answer.latest };
   });
   const line = new NameLine({ call } as never);
-  const send = (hostId = "") => sendCopies({ call } as never, list, { id: "t_1", hostId, version: version ?? undefined, line });
+  const send = (hostId = "") => {
+    // As the dialog does when a source is chosen.
+    if (hostId) void line.load(hostId);
+    return sendCopies({ call } as never, list, { id: "t_1", hostId, version: version ?? undefined, line });
+  };
   const to = () => calls.splice(0).map((c) => c.body.to);
   return { list, calls, call, send, to, answer, line };
 }
@@ -310,4 +314,34 @@ it("sends to nobody when the name can't be read, or was not on screen yet", asyn
   expect(await early.send()).toEqual({ sent: [], failed: ["@mai"] });
   expect(early.calls).toEqual([]);
   expect(early.line.getState()).toMatchObject({ name: "long.dinh", look: expect.stringContaining("press again") });
+});
+
+it("locks the name while it goes from one to the next", async () => {
+  const s = setup("@mai, @bao", undefined, 2, () => kept("long.dinh"));
+  await s.line.load();
+  const busy: boolean[] = [];
+  s.answer.refuse = () => void busy.push(s.line.getState().busy);
+  await s.send();
+  expect(busy[0]).toBe(true);
+  expect(s.line.getState().busy).toBe(false);
+});
+
+it("sends nothing when the line shows another source than the one it goes through", async () => {
+  const s = setup("@mai", undefined, 2, () => kept("long.dinh"));
+  await s.line.load();
+  const { call, list, line } = s;
+  expect(await sendCopies({ call } as never, list, { id: "t_1", hostId: "h1", line })).toEqual({ sent: [], failed: ["@mai"] });
+  expect(s.calls).toEqual([]);
+  expect(line.getState()).toMatchObject({ name: "long.dinh", busy: false });
+});
+
+it("makes the name live only on the source the copies went through", async () => {
+  const s = setup("@mai", undefined, 2, () => ({ ...kept("long.dinh"), server: "two.test" }));
+  const own = new NameLine({ call: s.call } as never);
+  own.subscribe(() => undefined);
+  await own.load();
+  await s.line.load("h1");
+  const { call, list, line } = s;
+  await sendCopies({ call } as never, list, { id: "t_1", hostId: "h1", line });
+  expect([line.getState().name, own.getState().name]).toEqual(["", "long.dinh"]);
 });

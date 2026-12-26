@@ -82,7 +82,7 @@ class Sending {
       await this.send(box, as);
       return true;
     } catch (e) {
-      if (await this.what.line.refused(e)) {
+      if (await this.what.line.refused(e, this.what.hostId, as.as ?? "")) {
         // About the sender's name, not about this person.
         this.batch.lost.delete(box.id);
         this.people.untried(box.id);
@@ -102,7 +102,7 @@ class Sending {
     });
     batch.version ||= copy.version;
     batch.lost.delete(id);
-    if (!this.sent.length) what.line.sent();
+    if (!this.sent.length) what.line.sent(what.hostId, as.as ?? "");
     this.sent.push(name);
     this.people.done(id);
   }
@@ -147,12 +147,13 @@ export async function sendCopies(
   const sending = new Sending(client, people, batch, what);
   people.busy(true);
   try {
-    const as = await line.ready().catch((e: unknown) => {
+    const as = await line.begin(what.hostId).catch((e: unknown) => {
       people.failed(first.id, errorLine(e));
       return undefined;
     });
     if (as) for (const box of boxes) if (!(await sending.to(box, as))) break;
   } finally {
+    line.end();
     people.busy(false);
     // Everybody has it: who is typed by now gets a Send of their own.
     if (!people.getState().boxes.length) batches.delete(people);

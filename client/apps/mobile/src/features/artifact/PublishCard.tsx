@@ -51,8 +51,10 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
   const person = req.dest === "person" || (!!req.to && !req.host);
   const line = useNameLine(client, req.host_id, !person);
   const name = useNameLineState(line);
-  // The line moves the buttons when it comes, too.
-  const settled = useSettled(JSON.stringify([req.id, req.version, props.above, name?.name, name?.open]));
+  // The line moves the buttons when it comes or says something else, too.
+  const settled = useSettled(
+    JSON.stringify([req.id, req.version, props.above, name?.name, name?.open, name?.look, name?.error, name?.names]),
+  );
 
   async function decide(decision: "allow" | "deny") {
     setBusy(true);
