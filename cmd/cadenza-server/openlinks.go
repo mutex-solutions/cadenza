@@ -34,9 +34,11 @@ made. These commands close them again before anybody can open them:
 Run them with the server's settings and as its system user. They don't update
 the database, so the newer version's program works on an older version's
 database. A removed link can't be opened again; its owner shares anew. Delete a
-disabled account under Admin → Users if it was deleted before. Signed-out
-devices, removed computers, withdrawn invites, earlier roles, permissions and
-blocks are not covered.
+disabled account under Admin → Users if it was deleted before.
+
+Not covered, so look at them yourself: earlier passwords and removed passkeys
+work again, signed-out devices, removed computers and ended agent sessions are
+back, and so are withdrawn invites and earlier roles, permissions and blocks.
 `
 
 const openLinksUsage = "usage: cadenza-server open-links save|check|close <file> [--older]"
