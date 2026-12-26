@@ -1,14 +1,19 @@
 /** Files to upload from anywhere in the app (the + menu, a drop or a paste); UploadHost shows the dialog for them. */
 type Listener = (files: File[]) => void;
 const listeners = new Set<Listener>();
+/** Chosen before UploadHost was there, which loads after the first screen: it gets them as it comes. */
+let early: File[] = [];
 
 /** @internal Exported for its tests. */
 export function requestUpload(files: File[]): void {
+  if (!listeners.size) early = files;
   if (files.length) for (const f of listeners) f(files);
 }
 
 export function onUploadRequest(f: Listener): () => void {
   listeners.add(f);
+  if (early.length) f(early);
+  early = [];
   return () => listeners.delete(f);
 }
 
