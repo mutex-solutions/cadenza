@@ -140,6 +140,30 @@ describe("SendToPerson", () => {
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Not sent to @bao, @chi. Open Share to try again."));
   });
 
+  it("says that a copy may have arrived when its answer was lost, also once Share is closed", async () => {
+    const s = setup([]);
+    const answer = s.client.call.getMockImplementation()!;
+    let gate = Promise.resolve();
+    s.client.call.mockImplementation(async (...call) => {
+      if (call[0] === "copy-send") await gate.then(() => Promise.reject(new ApiError("offline", "no answer", 0)));
+      return call[0] === "version" ? { features: ["send-once"] } : answer(...call);
+    });
+    const { unmount } = await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await waitFor(() =>
+      expect(screen.getByTestId("share-error")).toHaveTextContent("It may have reached @mai. Press Send again: nobody gets it twice."),
+    );
+    let lose = () => {};
+    gate = new Promise<void>((r) => (lose = r));
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await unmount();
+    lose();
+    await waitFor(() =>
+      expect(s.shell.toast).toHaveBeenCalledWith("It may have reached @mai. Open Share and look at the copies first."),
+    );
+  });
+
   it("sends a trimmed address and has no Via with one destination", async () => {
     const s = setup([]);
     await renderInApp(s.ui, s);

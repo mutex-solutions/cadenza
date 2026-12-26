@@ -58,7 +58,9 @@ test("a send whose answer was lost is sent again to nobody twice", async ({ app,
   });
   await to.fill("@alex, @mai, late@else.example,");
   await dialog.getByRole("button", { name: "Send to 3" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("Not sent to 2 people.");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Not sent to late@else.example. It may have reached @mai. Press Send again: nobody gets it twice.",
+  );
   await expect(boxes.first()).toContainText("Press Send again: nobody gets it twice.");
   await dialog.getByRole("button", { name: "Send to 2" }).click();
   await expect(boxes).toHaveCount(0);
