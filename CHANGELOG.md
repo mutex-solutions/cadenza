@@ -3,6 +3,39 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.9 (unreleased)
+
+### What you notice
+
+- **Share has two parts now: Send a copy and Publish.** Web, Phone: a copy goes to the people you name and needs their sign-in. A public page can be read by anybody with its address.
+- **Several public pages for one artifact.** Web, Phone: each has a name only you see, an end (after 1, 7 or 30 days, or never) and a switch. A page you switch off keeps its address and opens again when you switch it on. **New address** stops the old one for good, **Unpublish** takes the page down.
+- **Tell people about a public page**, by @name or email address. They get an email with the link, and find the page under Shared with you and in the requests at the top of the library, where they accept, decline or block as with a copy. You are not told how they answered.
+- Web, Phone: when the server didn't answer while you told somebody about a page, Share says that it may have reached them, not "Not sent". Send again tells nobody twice.
+- Server: people with an account now also get an email when somebody sends them a copy, if the server sends email. The email never says what it is about. Where a server sends none, Share says so.
+- Server: an invite by email opens only for the account with that confirmed address, so a forwarded invite opens nothing. Invites sent before the update still open for whoever has the link.
+- Web, Phone: new words: "Public page" instead of "Public link", "Publish" and "Unpublish" instead of making and deleting a link, "Take back" instead of "Remove copy".
+- Phone: Back goes one step back inside Share instead of closing it. A note no longer says "Published" while its page is off or has ended.
+- Server: a visitor of a page that is off or has ended reads "This link was switched off".
+- Web: if you added other servers, their list in the library shows much sooner on a slow connection.
+- Web: the app's first download is 8 KB smaller.
+- Web: a tab that was still opening while you signed in in another tab no longer signs you out there. It follows the sign-in instead.
+- Web: signing in right after a session ended no longer throws you back to the sign-in page when the browser is slow to drop the last person's saved copy.
+- Phone: a late "not signed in" answer to a request made while a source was signed out no longer signs out whoever signed in there since.
+- Web: with the API on its own address, a tab that was still opening no longer signs you out in the tab where you just signed in.
+
+### For agents
+
+- CLI and agent guide: `cadenza share` says what it does in the words of the apps: publish a public page, or send a copy. The command and its flags work as before.
+- Server: an agent makes no new public page in place of one you switched off.
+
+### For who runs a server
+
+- One migration (0069).
+- A page on another Cadenza server needs v0.3.9 there too for an end, a switch, a new address and telling people. An older one is refused with a clear message, never published without its end. On a server older than v0.3.9 the apps keep the Share they had, with the new words.
+- `cadenza-server host-copies <backup>` lists what was shared, changed or removed on other servers since a backup. Run it before you restore that backup.
+- Going back to an older version means restoring the backup from before the upgrade, and other servers are not restored with it. Restore while the server is closed to the outside. Before you open it again, go through each server you publish on: remove again what you removed since the backup, and see to the pages made since. On your own server, pages that were removed, switched off or ended since are open again.
+- Docs: a new guide for public pages, a new one for sending a copy, and how to go back a version without leaving pages open that were closed since.
+
 ## v0.3.8
 
 ### What you notice

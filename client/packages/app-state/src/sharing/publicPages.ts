@@ -2,7 +2,7 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
 import { dayText } from "../format.ts";
-import { sourceId } from "../sources/sources.ts";
+import { sourceId } from "../sources/address.ts";
 import type { ShareSource } from "./destinations.ts";
 
 type Caller = Pick<Client, "call">;
