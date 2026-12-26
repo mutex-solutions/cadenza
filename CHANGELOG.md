@@ -71,6 +71,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: tick boxes grow with the size of your text.
 - Phone: a long web address in a canvas no longer runs off the screen.
 - Phone: the app's code is about 0.4 MB smaller. Nothing looks or works differently.
+- Web: with large text the bar above the questions takes two rows instead of four, and it scrolls away when only a few lines fit on the screen.
+- Web, Phone: a review asks "Approve version 2?" and no longer repeats the artifact's title right under it.
+- Web: a question looks the same at the top and at its part of the document, and an answered one keeps its check mark, your answer and **Change** on one line.
+- Web: a question without choices has a field of three lines, and every answer field grows with what you write.
+- Web: in the list of questions **Send all** is the one button, in the accent colour, and comments say that they are comments. Web, Phone: what waits to be sent is no longer listed twice.
+- Web, Phone: when **Send all** can't reach the server or the server fails, it says that your answers are kept, not a status number.
+- Phone: an answer that waits shows what you chose in one line instead of all the choices.
+- Web, Phone: the same names in both apps: **Change** for an answer the agent hasn't picked up, and "Add a note (optional)".
 - Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
 - Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
 - Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
