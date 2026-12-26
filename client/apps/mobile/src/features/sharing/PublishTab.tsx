@@ -8,12 +8,12 @@ import {
   copyWaitLine,
   endLine,
   holdsLine,
+  inForceLine,
   limitLine,
   OLD_HOST,
   pagePlace,
   pagesCount,
   pageState,
-  pageStateLine,
   publicPages,
   sendLabel,
   TELL_PEOPLE,
@@ -156,7 +156,7 @@ export function PublishTab(
         <CellGroup>
           <Cell
             title={`Version ${page.version} is public`}
-            sub={`${page.name ? `“${page.name}” · ` : ""}${pageStateLine(page)}${page.behind > 0 ? ` You are at version ${page.version + page.behind}.` : ""}`}
+            sub={inForceLine(page)}
             right={
               page.behind > 0 || waits ? (
                 <Button

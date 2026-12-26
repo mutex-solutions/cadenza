@@ -28,6 +28,14 @@ describe("LicencesScreen", () => {
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
   });
 
+  it("joins the lines of a paragraph and leaves out the rules between the texts", async () => {
+    const paragraph = "Permission is hereby granted, free of charge, to any person obtaining a copy\nof this software.";
+    mockRead.mockResolvedValue(`npm a@1\n\n${"=".repeat(80)}\n${paragraph}\n\n${"=".repeat(80)}\nThis file is generated: go run x\n`);
+    await render(<LicencesScreen />, { wrapper: shellOf([]).Wrapper });
+    expect(await screen.findByText(/obtaining a copy of this software\.$/)).toBeTruthy();
+    expect(screen.queryByText(/=====|This file is generated/)).toBeNull();
+  });
+
   it("says so when the text can't be read", async () => {
     mockRead.mockRejectedValue(new Error("gone"));
     await render(<LicencesScreen />, { wrapper: shellOf([]).Wrapper });

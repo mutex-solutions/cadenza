@@ -13,6 +13,7 @@ export {
   withExtension,
 } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
+export { licenceParts } from "./licenceParts.ts";
 export { agentLabel, agoText, clock, dayText, fileSize, momentText, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
@@ -362,6 +363,7 @@ export {
   pageState,
   pageStateLabels,
   pageStateLine,
+  inForceLine,
   pageTitle,
   publicPages,
   renewPage,
@@ -404,6 +406,7 @@ export {
   removeCopyAsk,
   removeHostAsk,
   sharedLine,
+  receivedTitle,
   undoneLateLine,
 } from "./sharing/wording.ts";
 export { publishDecision, publishPages, publishScope, shareAnswerLine } from "./sharing/requests.ts";

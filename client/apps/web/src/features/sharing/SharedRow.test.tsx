@@ -20,4 +20,10 @@ describe("SharedRow", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Only from Mai" }));
     expect(filter).toHaveBeenCalledWith("o_mai");
   });
+
+  it("calls a page that was closed so", () => {
+    render(<SharedRow item={shared({ state: "accepted", what: "page" })} onFilter={vi.fn()} onReport={vi.fn()} />);
+    expect(screen.getByText("Public page closed")).toBeTruthy();
+    expect(screen.queryByText("Untitled")).toBeNull();
+  });
 });

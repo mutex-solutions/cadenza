@@ -8,6 +8,7 @@ import {
   pagesCount,
   pageState,
   pageStateLine,
+  inForceLine,
   pageTitle,
   publicPages,
   renewPage,
@@ -156,4 +157,11 @@ describe("changing a public page", () => {
     expect(call).not.toHaveBeenCalled();
     expect(await hostCan(caller(call), "h1" satisfies ShareHost["id"])).toEqual({ setPages: false, tell: false, matchEmail: false });
   });
+});
+
+it("says the name of the page in force, or who reads it when it has none, and your version when it is behind", () => {
+  expect(inForceLine(page())).toBe("Anybody with the address reads\u00a0it.");
+  expect(inForceLine(page({ version: 3, behind: 1 }))).toBe("Anybody with the address reads\u00a0it. You are at version\u00a04.");
+  expect(inForceLine(page({ name: "Customer" }))).toBe("“Customer”");
+  expect(inForceLine(page({ name: "Customer", version: 3, behind: 1 }))).toBe("“Customer” · You are at version\u00a04.");
 });

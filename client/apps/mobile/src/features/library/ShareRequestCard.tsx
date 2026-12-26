@@ -22,7 +22,6 @@ export function ShareRequestCard(props: { item: SharedItem; sourceName?: string;
   const [error, setError] = useState("");
   const { from } = item;
   const warnings = [looksLikeWarning(from), usedBeforeLine(from)].filter(Boolean);
-  const first = (from.name || from.handle || "them").split(" ")[0];
   const line = useNameLine(actions.client);
 
   /** f says whether it is done; the card stays when not. */
@@ -81,13 +80,7 @@ export function ShareRequestCard(props: { item: SharedItem; sourceName?: string;
         <Button title={S.sharing.decline} size="small" grow disabled={busy} onPress={() => refuse("decline")} />
         <Button title={S.sharing.acceptOnce} kind="primary" size="small" grow disabled={busy} onPress={() => accept("once")} />
       </View>
-      <Button
-        title={`${S.sharing.acceptAlways} from ${first}`}
-        accessibilityLabel={S.sharing.acceptAlways}
-        size="small"
-        disabled={busy}
-        onPress={() => accept("always")}
-      />
+      <Button title={S.sharing.acceptAlways} size="small" disabled={busy} onPress={() => accept("always")} />
       <Pressable accessibilityRole="button" onPress={() => refuse("block")} disabled={busy} style={styles.link}>
         <Text style={[styles.linkText, { color: colors.danger }]}>{S.sharing.block}</Text>
       </Pressable>

@@ -164,7 +164,7 @@ describe("another page meanwhile", () => {
     await choose("7 days");
     s.copies.push(sent({ id: "b", name: "B", created_at: 2 }));
     await s.changed();
-    expect(screen.getByText(/^“B” · Anybody/)).toBeTruthy();
+    expect(screen.getByText("“B”")).toBeTruthy();
     await press("Done");
     expect(s.f.of("POST", "/api/v1/copies/b")).toHaveLength(0);
     expect(s.f.of("POST", "/api/v1/copies/a")[0]?.body).toEqual({ ends_at: expect.any(Number) });
@@ -392,9 +392,35 @@ describe("late and lost answers", () => {
   });
 
   it("has the link for yourself while the rest still loads", async () => {
+    shareTabPref.set("copy");
     open({ [HOSTS]: () => new Promise<never>(() => undefined) });
     await press("Copy the link for yourself");
     expect(clipboard).toHaveBeenCalledWith("http://c.test/a/t_1");
+  });
+
+  it("has no link for yourself while Publish loads", async () => {
+    open({ [HOSTS]: () => new Promise<never>(() => undefined) });
+    expect(await screen.findByText("Loading…")).toBeTruthy();
+    expect(screen.queryByText("Link for yourself")).toBeNull();
+  });
+
+  it("shows why one person may not have a copy once, beside the name, and an unread list right under the tabs", async () => {
+    shareTabPref.set("copy");
+    let down = false;
+    const gone = () => Promise.reject(new TypeError("Failed to fetch")) as never;
+    open({
+      [COPIES]: () => (down ? gone() : { body: { copies: [] } }),
+      "POST /api/v1/artifacts/t_1/send": gone,
+      "GET /api/v1/version": () => ({ body: { mode: "local", features: ["several-links", "give", "send-once"] } }),
+    });
+    type(await send(), "@mai,");
+    down = true;
+    await press("Send");
+    const line = await screen.findByText(/^It may have reached @mai/);
+    // Said to a screen reader, which hears nothing of the reason in the box.
+    expect([line.getAttribute("role"), !!line.closest(".sr-only")]).toEqual(["alert", true]);
+    const unread = await screen.findByText(/^Can't reach the Cadenza server/);
+    expect(unread.previousElementSibling?.getAttribute("role")).toBe("radiogroup");
   });
 
   it("says once that there is no connection", async () => {

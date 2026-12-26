@@ -1,5 +1,6 @@
 /** A field for several people and its Send, wherever it goes: what is typed, whether it sends now, and who didn't get it. */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AccessibilityInfo } from "react-native";
 import { copiesNotSentLine, copiesSentLine, type PeopleList, type SendResult } from "@cadenza/app-state";
 import { useSay } from "./said";
 
@@ -16,7 +17,11 @@ export function usePeopleSend(people: PeopleList, sendAll: () => Promise<SendRes
     const done = await sendAll();
     if (!done) return;
     onDone();
-    setFailed({ line: copiesNotSentLine(done), typed: people.getState().typed });
+    // The box of the one person says the same already: only a screen reader still needs the line.
+    const inBox = done.failed.length === 1 && done.lost?.length === 1;
+    const line = copiesNotSentLine(done);
+    if (inBox && open.current) AccessibilityInfo.announceForAccessibility(line);
+    setFailed({ line: inBox ? "" : line, typed: people.getState().typed });
     if (done.failed.length && !open.current) say(copiesNotSentLine(done, true));
     else if (done.sent.length) say(copiesSentLine(done));
   }

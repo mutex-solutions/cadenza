@@ -14,7 +14,7 @@ export function useSending(
   // The @name it goes out under, on that source.
   const [line] = useState(() => new NameLine(client));
   const { busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
-  const [result, setResult] = useState({ sent: "", failed: "", typed: "", press: 0 });
+  const [result, setResult] = useState({ sent: "", failed: "", inBox: false, typed: "", press: 0 });
   const open = useRef(false);
   useEffect(() => {
     open.current = true;
@@ -31,7 +31,12 @@ export function useSending(
     const done = await send(people, line);
     if (!done) return;
     onDone();
-    const now = { sent: copiesSentLine(done), failed: copiesNotSentLine(done), typed: people.getState().typed };
+    const now = {
+      sent: copiesSentLine(done),
+      failed: copiesNotSentLine(done),
+      inBox: done.failed.length === 1 && done.lost?.length === 1,
+      typed: people.getState().typed,
+    };
     if (open.current) setResult(({ press }) => ({ ...now, press: press + 1 }));
     else if (done.failed.length) toaster.show(copiesNotSentLine(done, true));
   };
@@ -48,5 +53,7 @@ export function useSending(
     sent: busy ? "" : result.sent,
     // It goes once something else is typed.
     failed: !busy && (!typed || typed === result.typed) ? result.failed : "",
+    /** The box of the one person says the same already: only a screen reader still needs the line. */
+    failedInBox: result.inBox,
   };
 }

@@ -61,6 +61,8 @@ export function openArtifact(
     "GET /api/v1/access-requests": () => ({ body: { requests: opts.requests ?? [] } }),
     "GET /api/v1/machines": () => ({ body: machines }),
     "GET /api/v1/sessions": () => ({ body: sessions }),
+    "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
+    "GET /api/v1/artifacts/t1/copies": () => ({ body: { copies: [] } }),
     ...routes,
   });
   renderWith(
