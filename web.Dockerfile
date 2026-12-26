@@ -14,6 +14,8 @@ FROM --platform=$BUILDPLATFORM node:24.23.0-alpine@sha256:c20202e30389495313c052
 WORKDIR /src/client
 RUN corepack enable
 COPY client/ ./
+# The web app shows it in Settings.
+COPY THIRD_PARTY_LICENSES /src/
 # Only the .br and .gz of compressed files are kept (see `make web`).
 RUN pnpm install --frozen-lockfile && pnpm --filter @cadenza/web build \
     && node tools/bundle-size/src/cli.ts prune apps/web/dist

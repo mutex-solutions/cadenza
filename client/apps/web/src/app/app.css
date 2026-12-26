@@ -337,6 +337,7 @@ p {
   position: absolute;
   left: 7rem;
   right: 7rem;
+  padding: 0 0.75rem;
   text-align: center;
   font: 600 1rem/3rem var(--ui);
   white-space: nowrap;

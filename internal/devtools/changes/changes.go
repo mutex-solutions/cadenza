@@ -72,7 +72,9 @@ var rules = []rule{
 	// Inputs of Go checks that live outside the Go folders.
 	{generated, []Area{Go}},
 	{docs, []Area{Docs}},
-	{regexp.MustCompile(`^scripts/|^Makefile$|^THIRD_PARTY_LICENSES$`), []Area{Go}},
+	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
+	// The web app shows it. The phone app has a list of its own.
+	{regexp.MustCompile(`^THIRD_PARTY_LICENSES$`), []Area{Go, Web}},
 	// The vulnerability scan: Go tests hold its rules, and Go or Web makes it
 	// scan the images too.
 	{regexp.MustCompile(`^\.github/workflows/security-scan\.yml$|^\.trivyignore\.yaml$`), []Area{Go}},

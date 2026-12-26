@@ -81,6 +81,13 @@ describe("SettingsScreen", () => {
     open.mockRestore();
   });
 
+  it("opens the open-source licences from About", async () => {
+    const { shell, Wrapper } = shellOf([HOME]);
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByRole("button", { name: /^Open-source licences/ }));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "licences" } });
+  });
+
   it("picks a Style, and shows Colours only under Terminal", async () => {
     const { shell, Wrapper } = shellOf([HOME]);
     const { rerender } = await render(<SettingsScreen />, { wrapper: Wrapper });

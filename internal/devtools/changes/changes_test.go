@@ -49,6 +49,8 @@ func TestFor(t *testing.T) {
 		{"vulnerability scan", []string{".github/workflows/security-scan.yml", ".trivyignore.yaml"}, Set{Go: true}},
 		{"image", []string{"Dockerfile"}, Set{Go: true, Web: true}},
 		{"web image", []string{"web.Dockerfile"}, Set{Go: true, Web: true}},
+		{"licences the web app shows", []string{"THIRD_PARTY_LICENSES"}, Set{Go: true, Web: true}},
+		{"licences the phone app shows", []string{"client/apps/mobile/assets/licences.txt"}, Set{Web: true, UI: true, Android: true, E2E: true}},
 		{"Makefile", []string{"Makefile"}, Set{Go: true, Web: true, UI: true}},
 		{"CI itself", []string{".github/workflows/ci.yml"}, All()},
 		{"CI helpers", []string{"internal/devtools/changes/changes.go"}, All()},

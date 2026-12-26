@@ -1,0 +1,68 @@
+{
+  "licences": {
+    "Android Software Development Kit License": "LicenseRef-Android-SDK",
+    "APACHE-2": "Apache-2.0",
+    "Apache 2.0": "Apache-2.0",
+    "Apache License, Version 2.0": "Apache-2.0",
+    "Apache-2": "Apache-2.0",
+    "Apache-2.0": "Apache-2.0",
+    "BSD-3-Clause": "BSD-3-Clause",
+    "MIT": "MIT",
+    "MIT License": "MIT",
+    "MIT license": "MIT",
+    "The Apache License, Version 2.0": "Apache-2.0",
+    "The Apache Software License, Version 2.0": "Apache-2.0",
+    "The MIT License": "MIT"
+  },
+  "android": {
+    "commons-codec": { "texts": ["Apache-2.0", "commons-codec-notice"] },
+    "commons-io": { "texts": ["Apache-2.0", "commons-io-notice"] },
+    "expo.modules.asset": { "texts": ["expo"] },
+    "host.exp.exponent": { "texts": ["expo"] },
+    "org.brotli": { "texts": ["brotli"] },
+    "androidx.datastore:datastore-preferences-external-protobuf": { "texts": ["protobuf"] },
+    "com.facebook.device.yearclass": { "licence": "BSD-3-Clause", "texts": ["yearclass"] },
+    "com.facebook.fresco": { "texts": ["fresco"] },
+    "com.facebook.hermes": { "texts": ["hermes"] },
+    "com.facebook.infer.annotation": { "texts": ["facebook"] },
+    "com.facebook.react": { "texts": ["hermes"] },
+    "com.facebook.yoga": { "texts": ["facebook"] },
+    "com.github.bumptech.glide": { "licence": "Apache-2.0 AND BSD-2-Clause AND MIT", "texts": ["glide"] },
+    "com.squareup.okhttp3:okhttp": { "texts": ["Apache-2.0", "okhttp-notice"] },
+    "com.parse.bolts": { "licence": "BSD-3-Clause", "texts": ["bolts", "bolts-patents"] },
+    "io.github.expo": { "texts": ["expo-libraries"] },
+    "io.github.expo.kolibri": { "texts": ["expo-libraries"] },
+    "io.github.expo.pika": { "texts": ["expo-libraries"] }
+  },
+  "inside": [
+    { "name": "boost", "catalog": "boost", "licence": "BSL-1.0", "source": "https://github.com/boostorg/boost", "texts": ["boost"] },
+    { "name": "double-conversion", "catalog": "doubleconversion", "licence": "BSD-3-Clause", "source": "https://github.com/google/double-conversion", "texts": ["double-conversion"] },
+    { "name": "fast_float", "catalog": "fastFloat", "licence": "MIT", "source": "https://github.com/fastfloat/fast_float", "texts": ["fast_float"] },
+    { "name": "fmt", "catalog": "fmt", "licence": "MIT", "source": "https://github.com/fmtlib/fmt", "texts": ["fmt"] },
+    { "name": "folly", "catalog": "folly", "licence": "Apache-2.0", "source": "https://github.com/facebook/folly" },
+    { "name": "glog", "catalog": "glog", "licence": "BSD-3-Clause", "source": "https://github.com/google/glog", "texts": ["glog"] },
+    { "name": "Hermes", "licence": "MIT", "source": "https://github.com/facebook/hermes", "texts": ["hermes", "hermes-llvh", "hermes-regex", "dtoa"] },
+    { "name": "ASN1Decoder", "licence": "MIT", "source": "https://github.com/filom/ASN1Decoder", "texts": ["ASN1Decoder"] },
+    { "name": "libc++", "licence": "Apache-2.0 WITH LLVM-exception", "source": "https://github.com/llvm/llvm-project", "texts": ["llvm"] },
+    { "name": "giflib", "version": "5.2.1", "licence": "MIT", "source": "https://giflib.sourceforge.net/", "texts": ["giflib"] },
+    { "name": "libjpeg-turbo", "version": "2.1.5.1", "licence": "IJG AND BSD-3-Clause AND Zlib", "source": "https://github.com/libjpeg-turbo/libjpeg-turbo", "texts": ["libjpeg-turbo", "libjpeg-ijg"] },
+    { "name": "libpng", "version": "1.6.37", "licence": "libpng-2.0", "source": "https://github.com/pnggroup/libpng", "texts": ["libpng"] },
+    { "name": "libwebp", "version": "1.3.2", "licence": "BSD-3-Clause", "source": "https://github.com/webmproject/libwebp", "texts": ["libwebp", "libwebp-patents"] },
+    { "name": "Zstandard", "licence": "BSD-3-Clause", "source": "https://github.com/facebook/zstd", "texts": ["zstd"] }
+  ],
+  "pods": {
+    "ReachabilitySwift": { "licence": "MIT", "source": "https://github.com/ashleymills/Reachability.swift", "texts": ["ReachabilitySwift"] },
+    "SDWebImage": { "licence": "MIT", "source": "https://github.com/SDWebImage/SDWebImage", "texts": ["SDWebImage"] },
+    "SDWebImageWebPCoder": { "licence": "MIT", "source": "https://github.com/SDWebImage/SDWebImageWebPCoder", "texts": ["SDWebImageWebPCoder"] },
+    "SocketRocket": { "licence": "BSD-3-Clause", "source": "https://github.com/facebookincubator/SocketRocket", "texts": ["SocketRocket"] },
+    "libwebp": { "licence": "BSD-3-Clause", "source": "https://github.com/webmproject/libwebp", "texts": ["libwebp", "libwebp-patents"] }
+  },
+  "notInApp": {
+    "RNWorklets": "expo-modules-core asks for it only when react-native-worklets is installed",
+    "React-jsc": "the app runs on Hermes",
+    "ReactAppDependencyProvider": "React Native writes it while the app is built",
+    "gflags": "React Native names a version but builds glog without it",
+    "nlohmannjson": "React Native names a version but builds nothing with it",
+    "sqlite3": "expo-updates uses the system's SQLite unless expo.updates.useThirdPartySQLitePod is set"
+  }
+}
