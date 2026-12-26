@@ -131,7 +131,7 @@ export const ItemRow = memo(function ItemRow(props: {
               <View style={styles.flag}>
                 {status.tone === "ask" ? <FermataIcon size={15} color={flagColor} /> : null}
                 {status.tone === "read" ? (
-                  <Icon name={needIcon === "globe" || needIcon === "users" ? needIcon : "key"} size={15} color={flagColor} />
+                  <Icon name={needIcon === "share" || needIcon === "users" ? needIcon : "key"} size={15} color={flagColor} />
                 ) : null}
                 {status.tone === "done" ? <Icon name="check" size={15} color={flagColor} strokeWidth={2.2} /> : null}
                 <Text style={[styles.flagText, { color: flagColor }]}>{status.text}</Text>

@@ -180,3 +180,8 @@ it("forgets whom the arrow keys chose as soon as something else is typed, before
   fireEvent.keyDown(field, { key: "Enter" });
   expect(screen.getByLabelText("People added").textContent).toBe("@alex");
 });
+
+it("shows somebody without a display name by the @name, once", async () => {
+  await show("known", [], () => ({ body: { people: [{ id: "o9", handle: "pham.hong.nhung", name: "", known: true }] } }));
+  expect(names()[0]?.match(/@pham\.hong\.nhung/g)).toHaveLength(1);
+});

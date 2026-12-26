@@ -92,7 +92,7 @@ describe("CopyControls", () => {
     const changed = vi.fn();
     const copy = sent({ audience: "person", to: "@bao", link: "", state: "unconfirmed" });
     renderWith(<CopyControls copy={copy} words={{ ...words, unconfirmed: true }} onChanged={changed} />, services);
-    expect((await screen.findByText(/They will see you as/)).textContent).toBe("They will see you as @mai on mutex.test. Change");
+    expect((await screen.findByText(/They will see you as/)).textContent).toBe("They will see you as @mai on mutex.test Change");
     fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
     await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
     expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1", sync: false, version: 1, as: "mai" });

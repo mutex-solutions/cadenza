@@ -96,8 +96,8 @@ it("has an edge you can see", async () => {
 it("says what goes in it above the field with large text, where a placeholder is cut", async () => {
   textAt(2);
   const s = await show();
-  expect(screen.getByText("Add @names or emails", { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByText("@name or email", { includeHiddenElements: true })).toBeTruthy();
   expect(s.field().props.placeholder).toBeUndefined();
   await s.type("mai,");
-  expect(screen.getByText("Add @names or emails", { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByText("@name or email", { includeHiddenElements: true })).toBeTruthy();
 });

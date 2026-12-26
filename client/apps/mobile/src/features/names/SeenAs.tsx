@@ -1,4 +1,4 @@
-/** "They will see you as @mai.tran. Change": above the button that makes the name live. Nothing once it is, or without names. */
+/** "They will see you as @mai.tran Change": above the button that makes the name live. Nothing once it is, or without names. */
 import { StyleSheet, View } from "react-native";
 import type { NameLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -6,12 +6,14 @@ import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
+import { useLargeText } from "../../ui/useLargeText";
 import { NameField } from "./NameField";
 import { useNameLineState } from "./useNameLine";
 
 export function SeenAs({ line, where, busy }: { line: NameLine | undefined; where: keyof typeof S.names.seen; busy?: boolean }) {
   const { colors } = useTheme();
   const state = useNameLineState(line);
+  const large = useLargeText();
   if (!line || !state || (!state.name && !state.look)) return null;
   const words = S.names.seen[where];
   return (
@@ -27,10 +29,10 @@ export function SeenAs({ line, where, busy }: { line: NameLine | undefined; wher
           onPick={(n) => line.pick(n)}
         />
       ) : (
-        <View style={styles.row}>
-          <Text style={[styles.text, { color: colors.text }]}>
+        <View style={large ? styles.under : styles.row}>
+          <Text style={[styles.text, large && styles.whole, { color: colors.text }]}>
             {words} <Text style={styles.name}>@{state.name}</Text>
-            {state.server ? ` on ${state.server}` : ""}.
+            {state.server ? ` on ${state.server}` : ""}
           </Text>
           <LinkButton
             label={S.names.change}
@@ -47,7 +49,10 @@ export function SeenAs({ line, where, busy }: { line: NameLine | undefined; wher
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 },
-  text: { flexShrink: 1, fontFamily: MONO, fontSize: 13, lineHeight: 19 },
+  // Change stays at the right however long the name is; with large text under the words, as in the cells around it.
+  row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  under: { alignItems: "flex-end" },
+  whole: { alignSelf: "stretch" },
+  text: { flexGrow: 1, flexShrink: 1, fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   name: { fontWeight: "700" },
 });

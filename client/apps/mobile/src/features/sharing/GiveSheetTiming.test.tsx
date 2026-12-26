@@ -147,7 +147,7 @@ describe("your @name in Share", () => {
         "people-find": () => ({ people: [{ id: "o_bao", handle: "bao.tran", name: "Bao Tran", server: "" }] }),
       },
     });
-    expect(await screen.findByText("They will see you as @long.dinh.")).toBeTruthy();
+    expect(await screen.findByText("They will see you as @long.dinh")).toBeTruthy();
     await fireEvent(screen.getByTestId("share-to"), "focus");
     await type("ba");
     await fireEvent.press(await screen.findByTestId("offer-bao.tran"));
@@ -170,11 +170,13 @@ describe("your @name in Share", () => {
       },
     });
     await tab("Publish");
-    expect(await screen.findByText("They will see you as @long.two on work.test.")).toBeTruthy();
+    expect(await screen.findByText("They will see you as @long.two on work.test")).toBeTruthy();
     await type("@mai");
     await press("page-tell");
     expect(await screen.findByText(/^@long\.two is not yours any more/)).toBeTruthy();
-    expect(screen.getByText("They will see you as @long.3 on work.test.")).toBeTruthy();
+    expect(screen.getByText("They will see you as @long.3 on work.test")).toBeTruthy();
+    // Said once, at the name.
+    expect(screen.queryByTestId("publish-error")).toBeNull();
     await press("page-tell");
     await waitFor(() => expect(bodies(s.calls("publish-tell")).map((b) => (b as { as: string }).as)).toEqual(["long.two", "long.3"]));
   });

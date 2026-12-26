@@ -261,7 +261,7 @@ describe("your @name in the sheet", () => {
     shareTabPref.set("copy");
     const { f } = open({ ...own, "POST /api/v1/artifacts/t_1/send": () => ({ body: sent({ audience: "person" }) }) }, { mode: "public" });
     expect((await screen.findByText("@long.dinh")).closest("p")?.textContent).toContain(
-      "They will see you as @long.dinh on localhost:3000.",
+      "They will see you as @long.dinh on localhost:3000",
     );
     const field = await send();
     fireEvent.focus(field);
@@ -283,7 +283,7 @@ describe("your @name in the sheet", () => {
       { mode: "public", copies: [sent()] },
     );
     type(await tell(), "@mai");
-    expect((await screen.findByText("@long.two")).closest("p")?.textContent).toContain("on mutex.test.");
+    expect((await screen.findByText("@long.two")).closest("p")?.textContent).toContain("on mutex.test");
     expect(screen.queryByText("@long.dinh")).toBeNull();
     await press("Send");
     expect(f.of("POST", "/api/v1/copies/sc1/tell").map((c) => c.body)).toEqual([{ to: "@mai", as: "long.two" }]);
@@ -313,6 +313,8 @@ describe("your @name in the sheet", () => {
     expect(await screen.findByText(/^@long.dinh is not yours any more/)).toBeTruthy();
     expect(screen.getByText("@long.3")).toBeTruthy();
     expect(shown("Change @bao.tran")).toBe(false);
+    // Said once, at the name.
+    expect(screen.queryByText(/^Not sent to/)).toBeNull();
   });
 });
 

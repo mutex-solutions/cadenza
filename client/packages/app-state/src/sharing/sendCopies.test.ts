@@ -361,7 +361,11 @@ it.each(["handle_not_free", "handle_changed"])("stops at %s, marks nobody for it
     () => kept("long.dinh"),
   );
   await s.line.load();
-  expect(await s.send()).toEqual({ sent: [], failed: ["@mai", "@bao"] });
+  const done = await s.send();
+  expect(done).toEqual({ sent: [], failed: ["@mai", "@bao"], named: true });
+  // The line above Send says why; somebody who closed Share meanwhile reads it here.
+  expect(copiesNotSentLine(done!)).toBe("");
+  expect(copiesNotSentLine(done!, true)).toBe("Not sent to @mai, @bao. Open Share to try again.");
   expect(s.to()).toEqual(["@mai"]);
   expect(s.list.getState().boxes.map((b) => [b.name, b.failed])).toEqual([
     ["@mai", undefined],
@@ -379,7 +383,7 @@ it("sends to nobody when the name can't be read, or was not on screen yet", asyn
   expect(away.calls).toEqual([]);
   expect(away.list.getState().boxes[0]?.failed).toBeTruthy();
   const early = setup("@mai", undefined, 2, () => kept("long.dinh"));
-  expect(await early.send()).toEqual({ sent: [], failed: ["@mai"] });
+  expect(await early.send()).toEqual({ sent: [], failed: ["@mai"], named: true });
   expect(early.calls).toEqual([]);
   expect(early.line.getState()).toMatchObject({ name: "long.dinh", look: expect.stringContaining("press again") });
 });
@@ -505,7 +509,7 @@ it("tells people under the name the line shows, and makes no page before that na
   const line = new NameLine(client);
   const page = vi.fn(async () => "sc1");
   // The name comes on screen with the first press: nobody is told and nothing is public yet.
-  expect(await tellPeople(client, list, { page, hostId: "", line })).toEqual({ sent: [], failed: ["@mai"] });
+  expect(await tellPeople(client, list, { page, hostId: "", line })).toEqual({ sent: [], failed: ["@mai"], named: true });
   expect([page.mock.calls.length, told.mock.calls.length]).toEqual([0, 0]);
   expect((await tellPeople(client, list, { page, hostId: "", line }))?.sent).toEqual(["@mai"]);
   expect(told.mock.calls).toEqual([[{ to: "@mai", as: "long.dinh" }]]);
@@ -525,7 +529,10 @@ it("keeps everybody in the field when the name is refused while telling, and mar
   const line = new NameLine(client);
   await line.load();
   const how = { page: "sc1", hostId: "", line };
-  expect(await tellPeople(client, list, how)).toEqual({ sent: [], failed: ["@mai", "@bao"] });
+  const done = await tellPeople(client, list, how);
+  expect(done).toEqual({ sent: [], failed: ["@mai", "@bao"], named: true });
+  // Said once, by the line above Send.
+  expect(copiesNotSentLine(done!)).toBe("");
   expect(list.getState().boxes.map((b) => b.failed)).toEqual([undefined, undefined]);
   refuse = false;
   expect((await tellPeople(client, list, how))?.sent).toEqual(["@mai", "@bao"]);
