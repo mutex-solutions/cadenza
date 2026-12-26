@@ -5,7 +5,7 @@ import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { textPieces } from "../../lib/textPieces";
 import { licencesText } from "../../native/licences";
 import { MONO, SANS, useTheme } from "../../theme";
-import { Note } from "../../ui/Note";
+import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { ScreenBar } from "./ScreenBar";
@@ -28,7 +28,11 @@ export function LicencesScreen() {
         testID="licences"
         data={pieces}
         keyExtractor={(_, i) => String(i)}
-        renderItem={({ item }) => <Text style={[styles.text, { color: colors.muted }]}>{item}</Text>}
+        renderItem={({ item }) => (
+          <Text selectable style={[styles.text, { color: colors.text2 }]}>
+            {item}
+          </Text>
+        )}
         contentContainerStyle={styles.wrap}
         ListHeaderComponent={
           <View style={styles.head}>
@@ -39,9 +43,11 @@ export function LicencesScreen() {
         }
         ListEmptyComponent={
           failed ? (
-            <Note tone="error">The licences could not be read from the app. Go back and open them again.</Note>
+            <LiveText style={[styles.text, { color: colors.danger }]}>
+              The licences could not be read from the app. Go back and open them again.
+            </LiveText>
           ) : (
-            <Note>Loading…</Note>
+            <Text style={[styles.text, { color: colors.muted }]}>Loading…</Text>
           )
         }
       />

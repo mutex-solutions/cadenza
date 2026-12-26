@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { colorsFor } from "../../lib/palette";
 import { screenReaderProblems } from "../../test/a11y";
 import { shellOf } from "../../test/shellSources";
 import { LicencesScreen } from "./LicencesScreen";
@@ -16,7 +17,10 @@ describe("LicencesScreen", () => {
     mockRead.mockResolvedValue("Third-party software and fonts in the Cadenza phone app\n\nnpm react@19.3.1");
     const { shell, Wrapper } = shellOf([]);
     await render(<LicencesScreen />, { wrapper: Wrapper });
-    expect(await screen.findByText(/npm react@19\.3\.1/)).toBeTruthy();
+    const text = await screen.findByText(/npm react@19\.3\.1/);
+    // For reading, not a hint; and an address in it can be copied.
+    expect(text).toHaveStyle({ color: colorsFor("light", null).colors.text2 });
+    expect(text.props.selectable).toBe(true);
     expect(screen.getByRole("header", { name: "Open-source licences" })).toBeTruthy();
     expect(screen.queryByText(/not in it yet/)).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
