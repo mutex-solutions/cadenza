@@ -16,10 +16,18 @@ env:
     env:
       WANT: nobody
 # A Vietnamese name typed: the rule, and one that fits.
-# At the end of the text: with large text the middle of the field is inside the name.
+# At the end of the text: with large text the name has several lines, and the end is on the last.
 - tapOn:
     id: "name-field"
-    point: "96%,50%"
+    point: "96%,85%"
+- eraseText: 40
+# A long name is seen whole, on as many lines as it needs.
+- inputText: "nguyen.thi.minh.chau.nguyen"
+- hideKeyboard
+- takeScreenshot: sign-up-name-1-long
+- tapOn:
+    id: "name-field"
+    point: "96%,85%"
 - eraseText: 40
 - inputText: "Mai Tran"
 - hideKeyboard
@@ -36,7 +44,7 @@ env:
 - takeScreenshot: sign-up-name-2-rule
 - tapOn:
     id: "name-field"
-    point: "96%,50%"
+    point: "96%,85%"
 - eraseText: 40
 - inputText: ${NAME}
 - hideKeyboard

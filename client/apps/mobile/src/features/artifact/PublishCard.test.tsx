@@ -56,6 +56,19 @@ describe("PublishCard", () => {
     expect(screen.queryByText(/own words/)).toBeNull();
   });
 
+  it("gives each answer the room its words need, on a row of its own when both don't fit", async () => {
+    await renderInApp(<PublishCard req={{ ...REQ, dest: "person", host: undefined, to: "@mai" }} onDone={jest.fn()} />, {
+      client: fakeClient({}),
+      shell: fakeShell(),
+    });
+    await allowable();
+    const [deny, allowed] = [screen.getByTestId("publish-deny"), screen.getByTestId("publish-allow")];
+    // Both straight in the wrapping row, at least as wide as their words: in a box with "flex: 1" they were cut.
+    expect(allowed.parent).toBe(deny.parent);
+    expect(deny.parent).toHaveStyle({ flexWrap: "wrap" });
+    for (const button of [deny, allowed]) expect(button).toHaveStyle({ flexGrow: 1 });
+  });
+
   it("shows the agent's reason as plain text, marked unchecked", async () => {
     await renderInApp(<PublishCard req={{ ...REQ, reason: "<b>finance</b> asked" }} onDone={jest.fn()} />, {
       client: fakeClient({}),
