@@ -67,7 +67,7 @@ const phoneHeader = `Third-party software and fonts in the Cadenza phone app
 Cadenza is under the Apache License 2.0. The app for Android and iPhone also
 carries the components below under their own licences: packages in its code or
 linked into it ("npm"), libraries in the Android app ("android") and in the
-iPhone app ("ios"), libraries inside those ("native"), and fonts. The source
+iPhone app ("ios"), libraries inside those ("native"), fonts and icons. The source
 code of each is at the address beside it.
 
 This file is generated: go run ./cmd/cadenza-check notices -update

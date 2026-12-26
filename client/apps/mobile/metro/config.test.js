@@ -23,6 +23,7 @@ it("carries the licences of the app's own parts as a file, and none of the serve
     "android com.facebook.react:react-android@",
     "native Hermes\n",
     "ios SDWebImage\n",
+    "icons Lucide\n",
   ];
   expect(parts.filter((part) => !text.includes(`\n${part}`))).toEqual([]);
   expect(/^go /m.test(text)).toBe(false);

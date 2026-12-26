@@ -9,6 +9,8 @@ with its licence. `make notices` writes it from the installed packages and the l
 | `android.txt` | The libraries Gradle puts into the Android app, and the licence each names | `android-parts.gradle` (below) |
 | `native.json`, `texts/` | What no package manager says: libraries built into others, the iPhone's pods, licences other than Apache's | by hand |
 
+Fonts and icons copied into the app are named in `cmd/cadenza-check/notices_phone.go`.
+
 npm packages with native code need no list: `linked.mjs` asks Expo which ones a build links, and which pods they need.
 
 ## When CI fails

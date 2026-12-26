@@ -14,11 +14,23 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/devtools/notices"
 )
 
-// phoneFonts are the fonts in the phone app's own files.
-const phoneFonts = "client/apps/mobile/assets/fonts/OFL.txt"
+// phoneCopies are the fonts and icons of others in the phone app's own files,
+// with the files that hold their licences.
+var phoneCopies = []struct {
+	part  notices.Component
+	texts []string
+}{
+	{notices.Component{
+		Ecosystem: "fonts", Name: "Geist, IBM Plex, JetBrains Mono, Fira, Atkinson Hyperlegible Next, Spline Sans Mono, Instrument Sans, Manrope, Plus Jakarta Sans",
+		License: "OFL-1.1", Source: "https://fonts.google.com/",
+	}, []string{"client/apps/mobile/assets/fonts/OFL.txt"}},
+	// Some shapes in src/ui/icons.ts. Lucide has some of its own from Feather.
+	{notices.Component{Ecosystem: "icons", Name: "Lucide", License: "ISC AND MIT", Source: "https://github.com/lucide-icons/lucide"},
+		[]string{notices.PhoneLists + "/texts/lucide.txt", notices.PhoneLists + "/texts/feather.txt"}},
+}
 
 // phoneComponents lists what is in the phone app: the packages in its code and
-// linked into it, the note editor's, the fonts and the native libraries.
+// linked into it, the note editor's, the native libraries, the fonts and icons.
 func phoneComponents() ([]notices.Component, error) {
 	raw, err := exec.Command("node", notices.PhoneLists+"/linked.mjs").Output() //nolint:gosec // our own script
 	if err != nil {
@@ -55,14 +67,18 @@ func phoneComponents() ([]notices.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	fonts, err := os.ReadFile(phoneFonts)
-	if err != nil {
-		return nil, err
+	parts = append(parts, libraries...)
+	for _, c := range phoneCopies {
+		for _, file := range c.texts {
+			body, err := os.ReadFile(file)
+			if err != nil {
+				return nil, err
+			}
+			c.part.Texts = append(c.part.Texts, notices.Text{File: filepath.Base(file), Body: string(body)})
+		}
+		parts = append(parts, c.part)
 	}
-	return append(append(parts, libraries...), notices.Component{
-		Ecosystem: "fonts", Name: "Geist, IBM Plex, JetBrains Mono, Fira, Atkinson Hyperlegible Next, Spline Sans Mono, Instrument Sans, Manrope, Plus Jakarta Sans",
-		License: "OFL-1.1", Source: "https://fonts.google.com/", Texts: []notices.Text{{File: "OFL.txt", Body: string(fonts)}},
-	}), nil
+	return parts, nil
 }
 
 // phonePackages finds the shipped packages (name@version) and the note
