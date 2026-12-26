@@ -277,19 +277,21 @@ to step 7, so nobody can open anything early.
 
 1. Post on the status page. Stop Argo CD from syncing the application and scale the API to 0
    (`kubectl -n <ns> scale deploy/<api> --replicas=0`). `kubectl -n <ns> get pods` must show no API pod.
-2. Take a backup of the database as it is now, and save which links are open, both with `<new>` and the API's settings:
+2. Take a backup of the database as it is now, and save which links are open, both with `<new>` and the API's settings.
+   The image runs as user 65532, so the folder has to be its own; `before.tar.gz` is the backup from before the deploy:
    ```sh
-   docker run --rm --env-file <the API's settings> -v "$PWD:/out" ghcr.io/mutex-solutions/cadenza:<new> backup /out/after.tar.gz
-   docker run --rm --env-file <the API's settings> -v "$PWD:/out" ghcr.io/mutex-solutions/cadenza:<new> open-links save /out/open-links.json
+   mkdir going-back && cp before.tar.gz going-back/ && sudo chown -R 65532 going-back
+   docker run --rm --env-file <the API's settings> -v "$PWD/going-back:/out" ghcr.io/mutex-solutions/cadenza:<new> backup /out/after.tar.gz
+   docker run --rm --env-file <the API's settings> -v "$PWD/going-back:/out" ghcr.io/mutex-solutions/cadenza:<new> open-links save /out/open-links.json
    ```
 3. Restore the backup from before the deploy with `<old>`: `restore /out/before.tar.gz --force`. The tables of `<new>` stay
-   in the schema `cadenza_before_restore`. With a dump of the provider instead, load it into a new, empty database
+   in the schema `cadenza_before_restore`, or in the one with the highest number after that name when there are several. With a dump of the provider instead, load it into a new, empty database
    and point the settings at that one.
 4. Bring back the R2 objects that were deleted since that backup, from the bucket's versions. Don't delete newer ones.
 5. `open-links check /out/open-links.json` with `<new>`. Compare `links` and `accounts` with the admin log and the reports of the
    last days: a takedown you remember must be in the list.
 6. `open-links close /out/open-links.json` with `<new>`, then `check` again: `links` and `accounts` must be empty. Decide about
-   `older`, the links that show an earlier text: when in doubt close them too (`close --older`).
+   `older`, the links that show another text: when in doubt close them too (`close --older`).
 7. Name exactly `<old>` in the infrastructure repository, let Argo CD sync, and check `/healthz` and `/api/v1/version`.
 8. Open some links from step 5: each must say that it is gone. Then:
    - Delete again, under **Admin → Users**, the accounts that were deleted before. Until then their data is back.
@@ -298,6 +300,8 @@ to step 7, so nobody can open anything early.
      senders and the owners.
    - Signed-out devices, removed computers, share-host keys, permissions and blocks are back as well. Tell people to
      look at **Settings → Clients**.
+   - Withdrawn invites work again and people have their earlier roles, admins too. Compare **Admin → Invites** and **Admin → Users** with
+     the admin log in `after.tar.gz`.
 9. Keep `after.tar.gz` only as long as you need it: it holds what people deleted.
 
 If the later version's database can't be read, there is no list. Keep the service closed and ask the owner: closing
@@ -307,16 +311,18 @@ every link is then the only safe start.
 
 1. Take a backup with the release's server image and the API's database and R2 settings (`backup` is safe while
    the server runs). The image has no shell or `tar`, so `kubectl cp` cannot copy out of the API pod; run it as a
-   one-off job in the cluster writing to a volume you can read, or from a machine that reaches the database:
+   one-off job in the cluster writing to a volume you can read, or from a machine that reaches the database, into a
+   folder of the image's user:
    ```sh
-   docker run --rm --env-file <the API's settings> -v "$PWD:/out" \
+   mkdir drill && sudo chown 65532 drill
+   docker run --rm --env-file <the API's settings> -v "$PWD/drill:/out" \
      ghcr.io/mutex-solutions/cadenza:<tag> backup /out/drill.tar.gz
    ```
 2. Create a **new, empty scratch database** (never production or a second schema in it) and restore from the copied
    file with the same image and only scratch settings (clear `CADENZA_*` from the environment; pass an explicit
    scratch `CADENZA_DATABASE` and data dir):
    ```sh
-   docker run --rm -v "$PWD/drill.tar.gz:/drill.tar.gz:ro" \
+   docker run --rm -v "$PWD/drill/drill.tar.gz:/drill.tar.gz:ro" \
      -e CADENZA_DATABASE='<scratch url>' -e CADENZA_DATA_DIR=/tmp/cadenza-drill \
      ghcr.io/mutex-solutions/cadenza:<tag> restore /drill.tar.gz
    ```
