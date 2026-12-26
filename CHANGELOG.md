@@ -34,12 +34,24 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
 - Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
 - Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
-- Web, Phone: in a canvas, a checklist shows its boxes without a dot before them, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
+- Web, Phone: in a canvas, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
 - Web, Phone: a CSV or text file shows its name and Download first, then its first rows in a box that scrolls.
 - Web, Phone: a long file name takes the whole width of its card, and a long path over code is shown whole.
 - Web: on a narrow screen, a part of the next version's tab always shows. The chosen tab is in view from the start.
 - Web: a long title in the path ends with "…". The hints in the ⋯ menu are shown whole.
 - Web: when an artifact can't be loaded, Try again and Back to the library stand below each other.
+- Web: an earlier version of a canvas reads like the page you write on: the same letters, sizes, tick boxes and left edge. Opening one starts at its top and no longer shrinks the text.
+- Web: the list of versions says when each was kept, and the whole row can be tapped.
+- Web, Phone: a checklist shows a clear tick box and no bullet beside it when you read it, and a finished item is struck through, as while writing.
+- Web: a canvas's text starts at the same left edge as the buttons above it, so a phone screen has more room for it.
+- Web: the line that says who can read a canvas is quieter, never cut off, and shows a globe when there is a public link.
+- Web, Phone: a picture in a canvas hides its line of code until you put the cursor there.
+- Web, Phone: Find has readable text, and its close button no longer lies over the field.
+- Web, Phone: with very large text a long title no longer fills a narrow screen, and the words on an empty canvas no longer overlap.
+- Web, Phone: a new, empty canvas no longer says "Saved".
+- Web, Phone: tick boxes grow with the size of your text.
+- Phone: a long web address in a canvas no longer runs off the screen.
+- Phone: the app's code is about 0.4 MB smaller. Nothing looks or works differently.
 - Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
 - Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
 - Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
