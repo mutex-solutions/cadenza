@@ -13,11 +13,11 @@ describe("HostCopies", () => {
     fireEvent.click(screen.getByText("Copies on Mutex"));
     expect(screen.getByRole("link", { name: "https://mutex.test/p/x" }).getAttribute("href")).toBe("https://mutex.test/p/x");
     expect(screen.getByText("@bao via Mutex")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove the copy of Plan" }));
-    const ask = screen.getByRole("dialog", { name: "Remove this copy?" });
-    expect(ask.textContent).toContain("Remove the copy of “Plan” from Mutex? The link stops working.");
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish: Plan" }));
+    const ask = screen.getByRole("dialog", { name: "Unpublish this page?" });
+    expect(ask.textContent).toContain("Unpublish “Plan” from Mutex? The address stops working.");
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(0);
-    fireEvent.click(within(ask).getByRole("button", { name: "Remove copy" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Unpublish" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
     await waitFor(() => expect(changed).toHaveBeenCalled());
   });
@@ -26,7 +26,7 @@ describe("HostCopies", () => {
     const { services } = makeServices({});
     renderWith(<HostCopies copies={[sent({ link: "", state: "unconfirmed" })]} name="Mutex" onChanged={vi.fn()} />, services);
     fireEvent.click(screen.getByText("Copies on Mutex"));
-    expect(screen.getByText("Public link on Mutex · not confirmed")).toBeTruthy();
+    expect(screen.getByText("Published on Mutex · not confirmed")).toBeTruthy();
   });
 
   it("shows nothing for a source without copies", () => {

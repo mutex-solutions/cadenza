@@ -1,9 +1,18 @@
-/** Copies people sent you: the message when some arrive, and taking one out of your library. The same on the web and the phone. */
+/** Copies and public pages people sent you: the message when some arrive, and taking one out of your library. The same on the web and the phone. */
 import type { Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, SharedItem } from "@cadenza/app-transport/api";
 import type { Deleted } from "../artifact/remove.ts";
 import { serverHas } from "../serverFeatures.ts";
 import { personLabel } from "./wording.ts";
+
+/**
+ * What people sent you, also the public pages they told you about. Pages only from a server that has all of it: there
+ * each row can be reported and removed as a copy can.
+ */
+export async function receivedItems(client: Pick<Client, "call">, from = ""): Promise<SharedItem[]> {
+  const pages = await serverHas(client, "give");
+  return (await client.call("shared", { query: { ...(from ? { from } : {}), ...(pages ? { pages } : {}) } })).items;
+}
 
 /** What the message says. One copy has a link to open; several only say so. */
 export interface Arrival {
@@ -42,7 +51,7 @@ export function arrivals(client: Pick<Client, "call">, show: (a: Arrival) => voi
   const tell = async () => {
     const ids = waiting;
     waiting = new Set();
-    const { items } = await client.call("shared", { query: {} });
+    const items = await receivedItems(client);
     const arrival = arrivalOf(
       items.filter((i) => ids.has(i.id) && i.state === "accepted"),
       source(),

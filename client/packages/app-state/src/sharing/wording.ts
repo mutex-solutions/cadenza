@@ -7,6 +7,7 @@ const COPY_STATES: Record<string, string> = {
   sent: "Sent",
   opened: "Opened",
   invited: "Invited",
+  pending: "Invited",
   removed: "Removed",
   taken_down: "Taken down",
   unconfirmed: "Not confirmed",
@@ -17,7 +18,6 @@ const COPY_STATES: Record<string, string> = {
  * A request reads the same whether it was accepted once, declined or not answered, so a decline never shows.
  */
 export function copyStateLabel(c: SentCopy): string {
-  if (c.state === "pending") return c.to ? `Sent to ${c.to} as a request` : "Sent as a request";
   return COPY_STATES[c.state] ?? "Sent";
 }
 
@@ -27,10 +27,10 @@ export function behindLabel(c: SentCopy): string {
   return c.behind === 1 ? "1 version behind" : `${c.behind} versions behind`;
 }
 
-/** Where a copy went: its host for a public link, the person for a send; and that its source never confirmed it. */
+/** Where a copy went: its host for a public page, the person for a send; and that its source never confirmed it. */
 export function copyWhere(c: SentCopy): string {
   const via = c.host ? ` via ${c.host}` : "";
-  const where = c.audience !== "public" ? `${c.to ?? ""}${via}` : c.host ? `Public link on ${c.host}` : "Public link";
+  const where = c.audience !== "public" ? `${c.to ?? ""}${via}` : c.host ? `Published on ${c.host}` : "Published";
   return c.state === "unconfirmed" ? `${where} · not confirmed` : where;
 }
 
@@ -44,9 +44,13 @@ export function looksLikeWarning(p: Person): string {
   return p.looks_like ? `Looks like @${p.looks_like}, who you know. Check before accepting.` : "";
 }
 
-/** Under the title of a copy someone sent you, in the list and on the copy itself, which adds that it is read-only. */
-export function receivedLine(from: Person, version?: number): string {
-  return `From ${personLabel(from)}${version ? ` · version ${version}` : ""}`;
+/**
+ * Under the title of what someone gave you, in the list and on the copy itself, which adds that it is read-only. A public
+ * page says so: anybody with its address reads it. A server from before pages could be told of doesn't say what it is.
+ */
+export function receivedLine(from: Person, version?: number, what?: SharedItem["what"]): string {
+  const page = what === "page" ? " · public page" : "";
+  return `From ${personLabel(from)}${page}${version ? ` · version ${version}` : ""}`;
 }
 
 /** What a share request says: who and what kind, never the title until asked. */
@@ -58,7 +62,7 @@ export function sharedLine(it: SharedItem, shownTitle?: string): string {
 /** What the owner is asked about an agent's publish or send request, naming the artifact. */
 export function publishRequestLine(r: PublishRequest): string {
   const what = r.title ? `“${r.title}”` : "an artifact";
-  const where = r.dest === "host" ? `publish ${what} to ${r.host || "another source"}` : `send ${what} to ${r.to ?? "a person"}`;
+  const where = r.dest === "host" ? `publish ${what} to ${r.host || "another source"}` : `send a copy of ${what} to ${r.to ?? "a person"}`;
   return `${agentLabel(r.agent)} asks to ${where}`;
 }
 
@@ -87,7 +91,7 @@ export function undoneLateLine(r: PublishRequest, pressed: number, now: number =
 
 /** Name the source that gets permission, not the host that holds the copies. */
 export function connectionLine(who: string): string {
-  return `${who} can publish public copies and send copies to people under your name.`;
+  return `${who} can publish public pages and send copies to people under your name.`;
 }
 
 /** What Remove asks before a source (here, by its name) forgets a place it publishes to: its copies there stay. */
@@ -101,14 +105,14 @@ export function removeHostAsk(name: string, copies: number, here: string): { tit
   return { title: `Remove ${name}?`, message: `${here} stops publishing there.${left}` };
 }
 
-/** What removing a link does when its source is not connected any more: the page itself has to be removed where it is. */
+/** What Unpublish does when its source is not connected any more: the page itself has to be removed where it is. */
 export function goneAsk(name: string): string {
-  return `${name} is not connected any more, so the page stays public. Open the link signed in to ${name}, press Remove this page, then remove the link here.`;
+  return `${name} is not connected any more, so the page stays public. Open its address signed in to ${name}, press Remove this page, then unpublish it here.`;
 }
 
 /** What removing one copy from a source (by its name) asks, wherever copies are listed: the original may be deleted already. */
 export function removeCopyAsk(c: SentCopy, source: string, disconnected = false): string {
   if (c.audience !== "public") return `Take “${c.title}” back from ${c.to || "them"}? They may have seen it.`;
   if (disconnected) return goneAsk(source);
-  return `Remove the copy of “${c.title}” from ${source}? The link stops working. People who already opened it may have kept what they saw.`;
+  return `Unpublish “${c.title}” from ${source}? The address stops working. People who already opened it may have kept what they saw.`;
 }

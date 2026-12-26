@@ -62,7 +62,7 @@ type Access = Pick<ArtifactAccess, "rule" | "hidden" | "readers"> & {
  * yet and is only yours.
  */
 export function accessLine(access: Access | undefined, o: { publicLink?: boolean } = {}): string {
-  if (o.publicLink) return "Public link";
+  if (o.publicLink) return "Published";
   if (!access) return noteWords.onlyYou;
   const editors = [...new Set((access.editors ?? []).flatMap((e) => (e.agent && !e.ended ? [agentLabel(e.agent)] : [])))];
   if (editors.length) return `${editors[0]}${editors.length > 1 ? ` and ${editors.length - 1} more` : ""} can edit`;
@@ -74,17 +74,17 @@ export function accessLine(access: Access | undefined, o: { publicLink?: boolean
 }
 
 /**
- * "Public link · updates 10 min after the last change" while a copy waits, "Public link · up to date" once the server
+ * "Published · updates 10 min after the last change" while a copy waits, "Published · up to date" once the server
  * says it is. A copy can also be behind with no wait left: its turn hasn't come, or its source is away.
  */
 export function copyWaitLine(
   copy: { waits_until?: number; behind?: number; state?: string },
   now = Date.now(),
 ): { text: string; updateNow: boolean } {
-  // Nobody knows whether this one arrived, and it can't be updated: it is shared again or removed under Share.
-  if (copy.state === "unconfirmed") return { text: "Public link · not confirmed", updateNow: false };
-  if (copy.waits_until && copy.waits_until > now) return { text: "Public link · updates 10 min after the last change", updateNow: true };
+  // Nobody knows whether this one arrived, and it can't be updated: it is published again or unpublished under Share.
+  if (copy.state === "unconfirmed") return { text: "Published · not confirmed", updateNow: false };
+  if (copy.waits_until && copy.waits_until > now) return { text: "Published · updates 10 min after the last change", updateNow: true };
   // The deadline passed on this screen, and the server hasn't said yet what came of it.
-  if (copy.behind || copy.waits_until) return { text: "Public link · not up to date yet", updateNow: true };
-  return { text: "Public link · up to date", updateNow: false };
+  if (copy.behind || copy.waits_until) return { text: "Published · not up to date yet", updateNow: true };
+  return { text: "Published · up to date", updateNow: false };
 }

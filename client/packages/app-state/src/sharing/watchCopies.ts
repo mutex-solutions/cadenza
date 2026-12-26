@@ -1,6 +1,6 @@
 // The data in Share, refreshed when this artifact's copies change.
 import type { Client, SyncEngine } from "@cadenza/app-transport";
-import type { SendsLeft, SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import type { SendsLeft, SentCopy, ShareHost, Version } from "@cadenza/app-transport/api";
 
 export interface ShareCopies {
   hosts: ShareHost[];
@@ -9,10 +9,16 @@ export interface ShareCopies {
   left?: SendsLeft;
   mode?: string;
   hostedOff?: boolean;
+  /** Public pages have a name, an end and a switch, and there can be several. Without: today's Share. */
+  pages?: boolean;
+  /** People can be told about a public page. */
+  give?: boolean;
 }
 
 export interface ShareCopiesWatch {
   reload: () => Promise<void>;
+  /** A copy as a change of it answered: in force at once, whatever a read begun before says. */
+  put: (copy: SentCopy) => void;
   stop: () => void;
 }
 
@@ -24,6 +30,9 @@ export function watchShareCopies(
   let live = true;
   let latest = 0;
   let shown = 0;
+  let data: ShareCopies | undefined;
+  // What the server can do, from its last answer: a read of it that fails later takes nothing away.
+  let known: Version | undefined;
   let failure: { request: number; error: unknown } | undefined;
   const reload = async () => {
     const request = ++latest;
@@ -31,11 +40,21 @@ export function watchShareCopies(
       const [hosts, copies, version] = await Promise.all([
         client.call("share-hosts"),
         client.call("artifact-copies", { params: { id } }),
-        client.call("version").catch(() => undefined),
+        client.call("version").catch(() => known),
       ]);
       if (live && request > shown) {
         shown = request;
-        loaded({ hosts: hosts.hosts, copies: copies.copies, left: copies.left, mode: version?.mode, hostedOff: version?.hosted_off });
+        known = version;
+        data = {
+          hosts: hosts.hosts,
+          copies: copies.copies,
+          left: copies.left,
+          mode: version?.mode,
+          hostedOff: version?.hosted_off,
+          pages: !!version?.features?.includes("several-links"),
+          give: !!version?.features?.includes("give"),
+        };
+        loaded(data);
         if (failure && failure.request > request) failed(failure.error);
         else failure = undefined;
       }
@@ -52,6 +71,12 @@ export function watchShareCopies(
   });
   return {
     reload,
+    put: (copy) => {
+      if (!live || !data) return;
+      shown = latest;
+      data = { ...data, copies: data.copies.map((c) => (c.id === copy.id ? copy : c)) };
+      loaded(data);
+    },
     stop: () => {
       live = false;
       unsubscribe();

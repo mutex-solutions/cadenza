@@ -53,7 +53,7 @@ for (const width of [390, 1440])
     await expect.poll(checked).not.toEqual(picked);
   });
 
-test("a double click on Remove link asks, and only a new click removes it", async ({ app, page, cadenza }) => {
+test("a double click on Unpublish asks, and only a new click removes it", async ({ app, page, cadenza }) => {
   // In this window the answer comes where the button was.
   await page.setViewportSize({ width: 600, height: 1280 });
   const { client } = cadenza.owner;
@@ -64,10 +64,10 @@ test("a double click on Remove link asks, and only a new click removes it", asyn
   const removed: string[] = [];
   page.on("request", (r) => r.method() === "DELETE" && removed.push(new URL(r.url()).pathname));
   const dialog = app.dialog(/^Share/);
-  const button = dialog.getByRole("button", { name: "Remove link" });
+  const button = dialog.getByRole("button", { name: "Unpublish" });
   const { width, height } = (await button.boundingBox())!;
   await button.click({ position: { x: width * 0.3, y: height * 0.88 } });
-  const answer = dialog.getByRole("group", { name: "Remove link" }).getByRole("button", { name: "Remove link" });
+  const answer = dialog.getByRole("group", { name: "Unpublish" }).getByRole("button", { name: "Unpublish" });
   await expect(answer).toBeVisible();
   const under = () => answer.evaluate((el) => el.matches(":hover"));
   expect(await under(), "the answer is under the pointer").toBe(true);
@@ -76,6 +76,6 @@ test("a double click on Remove link asks, and only a new click removes it", asyn
   await expect(answer).toBeEnabled();
   expect(removed).toEqual([]);
   await answer.click();
-  await expect(dialog.getByRole("button", { name: "Create link on Mutex share" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Publish on Mutex share" })).toBeVisible();
   expect(removed).toHaveLength(1);
 });

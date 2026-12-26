@@ -539,7 +539,7 @@ describe("Add a source", () => {
     expect(dialog.textContent).toContain("work.example is a Public source.");
     expect(dialog.textContent).toContain(connectionLine("Home"));
     const sync = within(dialog).getByRole("switch", { name: "Settings sync" });
-    const links = within(dialog).getByRole("switch", { name: "Public links" });
+    const links = within(dialog).getByRole("switch", { name: "Publish there" });
     expect([sync, links].map((sw) => sw.getAttribute("aria-checked"))).toEqual(["false", "false"]);
     expect(dialog.textContent).toMatch(/Sign-ins never sync\./);
     fireEvent.click(sync);
@@ -554,7 +554,7 @@ describe("Add a source", () => {
     sessionStorage.setItem("cadenza.source-also", JSON.stringify({ id: "old.example", sync: true, publish: true }));
     const { signIn, dialog } = await found("local");
     expect(within(dialog).getByRole("switch", { name: "Settings sync" })).toBeTruthy();
-    expect(within(dialog).queryByRole("switch", { name: "Public links" })).toBeNull();
+    expect(within(dialog).queryByRole("switch", { name: "Publish there" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add and sign in" }));
     expect(signIn).toHaveBeenCalledWith("work.example");
     expect(also()).toBeNull();
@@ -563,7 +563,7 @@ describe("Add a source", () => {
   it("offers no public links elsewhere when this server is Public and holds them itself", async () => {
     const { dialog } = await found("public", "public");
     expect(within(dialog).getByRole("switch", { name: "Settings sync" })).toBeTruthy();
-    expect(within(dialog).queryByRole("switch", { name: "Public links" })).toBeNull();
+    expect(within(dialog).queryByRole("switch", { name: "Publish there" })).toBeNull();
   });
 
   it("goes back to change the address without adding anything", async () => {

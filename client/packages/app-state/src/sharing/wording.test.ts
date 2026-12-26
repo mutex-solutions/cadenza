@@ -46,8 +46,8 @@ describe("sent copies", () => {
     expect(copyStateLabel(sent({ state: "invited" }))).toBe("Invited");
   });
   it("wait for someone who hasn't accepted you yet", () => {
-    expect(copyStateLabel(sent({ state: "pending", to: "bob@acme.dev" }))).toBe("Sent to bob@acme.dev as a request");
-    expect(copyStateLabel(sent({ state: "pending" }))).toBe("Sent as a request");
+    expect(copyStateLabel(sent({ state: "pending", to: "bob@acme.dev" }))).toBe("Invited");
+    expect(copyStateLabel(sent({ state: "pending" }))).toBe("Invited");
   });
   it("say how far behind they are", () => {
     expect(behindLabel(sent())).toBe("");
@@ -56,12 +56,12 @@ describe("sent copies", () => {
     expect(behindLabel(sent({ behind: 3, state: "removed" }))).toBe("");
   });
   it("say where they went", () => {
-    expect(copyWhere(sent({ audience: "public", host: "Mutex" }))).toBe("Public link on Mutex");
+    expect(copyWhere(sent({ audience: "public", host: "Mutex" }))).toBe("Published on Mutex");
     expect(copyWhere(sent({ to: "@bao" }))).toBe("@bao");
     expect(copyWhere(sent({ to: "@bao", host: "Mutex" }))).toBe("@bao via Mutex");
   });
   it("say where they went that their source never confirmed them", () => {
-    expect(copyWhere(sent({ audience: "public", host: "Mutex", state: "unconfirmed" }))).toBe("Public link on Mutex · not confirmed");
+    expect(copyWhere(sent({ audience: "public", host: "Mutex", state: "unconfirmed" }))).toBe("Published on Mutex · not confirmed");
     expect(copyWhere(sent({ to: "@bao", host: "Mutex", state: "unconfirmed" }))).toBe("@bao via Mutex · not confirmed");
   });
 });
@@ -76,9 +76,11 @@ describe("people and requests", () => {
     expect(sharedLine(item())).toBe("Mai wants to share a post");
     expect(sharedLine(item(), "Plan")).toBe("Mai wants to share “Plan”");
   });
-  it("say who sent a copy and which version it is", () => {
+  it("say who gave it, which version it is, and that a page is public", () => {
     expect(receivedLine(item().from, 2)).toBe("From Mai · version 2");
     expect(receivedLine(item().from)).toBe("From Mai");
+    expect(receivedLine(item().from, 3, "copy")).toBe("From Mai · version 3");
+    expect(receivedLine(item().from, 3, "page")).toBe("From Mai · public page · version 3");
   });
   it("say when Undo came so late that the agent may have heard the no", () => {
     const r = { agent: "codex" } as PublishRequest;
@@ -98,7 +100,7 @@ describe("people and requests", () => {
       created_at: 0,
     };
     expect(publishRequestLine({ ...r, title: "Plan" })).toBe("Codex asks to publish “Plan” to Mutex");
-    expect(publishRequestLine({ ...r, title: "Plan", dest: "person", to: "@bao" })).toBe("Codex asks to send “Plan” to @bao");
+    expect(publishRequestLine({ ...r, title: "Plan", dest: "person", to: "@bao" })).toBe("Codex asks to send a copy of “Plan” to @bao");
     expect(publishRequestLine({ ...r, agent: "gemini" })).toBe("Gemini asks to publish an artifact to Mutex");
     expect(publishRequestLine(r)).toBe("Codex asks to publish an artifact to Mutex");
     expect(publishAnswerLine(r, "allow")).toBe("Allowed. Published to Mutex");
@@ -109,7 +111,7 @@ describe("people and requests", () => {
 });
 
 it("names the source that gets permission to publish and send", () => {
-  expect(connectionLine("Home")).toBe("Home can publish public copies and send copies to people under your name.");
+  expect(connectionLine("Home")).toBe("Home can publish public pages and send copies to people under your name.");
 });
 
 describe("removeHostAsk", () => {
@@ -125,10 +127,8 @@ describe("removeHostAsk", () => {
 });
 
 describe("removing one copy", () => {
-  it("says what happens to a public link and to a copy sent to a person", () => {
-    expect(removeCopyAsk(sent({ audience: "public" }), "Mutex")).toMatch(
-      /^Remove the copy of “Plan” from Mutex\? The link stops working\./,
-    );
+  it("says what happens to a public page and to a copy sent to a person", () => {
+    expect(removeCopyAsk(sent({ audience: "public" }), "Mutex")).toMatch(/^Unpublish “Plan” from Mutex\? The address stops working\./);
     expect(removeCopyAsk(sent({ to: "@bao" }), "Mutex")).toBe("Take “Plan” back from @bao? They may have seen it.");
   });
 });

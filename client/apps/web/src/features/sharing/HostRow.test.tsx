@@ -46,8 +46,8 @@ describe("HostRow", () => {
     expect(screen.getByText("Mutex disconnected Home, so nothing goes there any more. Connect it again, or remove it here.")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove the copy of Plan" }));
-    expect(screen.getByRole("dialog", { name: "Remove this copy?" }).textContent).toContain("so the page stays public");
+    fireEvent.click(screen.getByRole("button", { name: "Unpublish: Plan" }));
+    expect(screen.getByRole("dialog", { name: "Unpublish this page?" }).textContent).toContain("so the page stays public");
   });
   it("names this source itself, with nothing to rename or remove", () => {
     const { services } = makeServices({});
@@ -55,7 +55,7 @@ describe("HostRow", () => {
       <HostRow host={host({ name: "localhost:18801", url: "http://localhost:18801", here: true })} here="Home" onChanged={vi.fn()} />,
       services,
     );
-    expect(screen.getByText("Public links can live on Home itself · 0 copies")).toBeTruthy();
+    expect(screen.getByText("Public pages can live on Home itself · 0 copies")).toBeTruthy();
     expect(screen.queryByText(/localhost/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
     expect(screen.queryByLabelText(/^Name of/)).toBeNull();

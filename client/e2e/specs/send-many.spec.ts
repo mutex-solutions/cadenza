@@ -39,7 +39,7 @@ test("a pasted column and a typed handle go out with the keyboard alone; what is
   await page.keyboard.press("Enter");
   await expect(copies).toHaveCount(4);
   await expect(copies.filter({ hasText: "first@else.example" })).toContainText("Invited");
-  await expect(copies.filter({ hasText: "@alex" })).toContainText("Sent as a request");
+  await expect(copies.filter({ hasText: "@alex" })).toContainText("Invited");
   await expect(boxes).toHaveCount(1);
   await expect(to).toBeFocused();
   await page.keyboard.press("Backspace");

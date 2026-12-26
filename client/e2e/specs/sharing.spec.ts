@@ -18,13 +18,13 @@ guideCase("sh-copy", "Public copy", ["artifact", "canvas", "sharing"], async ({ 
   await app.setSwitch(sync, true);
   await app.setSwitch(sync, false);
   // Removing asks first: it has no Undo.
-  await dialog.getByRole("button", { name: "Remove link" }).click();
-  const ask = dialog.getByRole("group", { name: "Remove link" });
-  await expect(ask).toContainText("The link stops working. People who already opened it may have kept what they saw.");
+  await dialog.getByRole("button", { name: "Unpublish" }).click();
+  const ask = dialog.getByRole("group", { name: "Unpublish" });
+  await expect(ask).toContainText("The address stops working. People who already opened it may have kept what they saw.");
   await ask.getByRole("button", { name: "Cancel" }).click();
-  await dialog.getByRole("button", { name: "Remove link" }).click();
-  await ask.getByRole("button", { name: "Remove link" }).click();
-  await expect(dialog.getByRole("button", { name: "Create link on Mutex share" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Unpublish" }).click();
+  await ask.getByRole("button", { name: "Unpublish" }).click();
+  await expect(dialog.getByRole("button", { name: "Publish on Mutex share" })).toBeVisible();
 });
 
 guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"], async ({ app }) => {
@@ -32,9 +32,9 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
   await app.moreMenu("Share");
   await app
     .dialog(/^Share/)
-    .getByRole("button", { name: /^Create link on / })
+    .getByRole("button", { name: /^Publish on / })
     .click();
-  await expect(app.dialog(/^Share/).getByRole("textbox", { name: /^Public link on / })).toHaveValue(/\/p\//);
+  await expect(app.dialog(/^Share/).getByRole("textbox", { name: /^Published on / })).toHaveValue(/\/p\//);
   await app.gotoLibrary();
   await app.pickFilter("Public");
   await expect(app.row(/Refunds by country, Q4/)).toBeVisible();
@@ -54,5 +54,5 @@ guideCase("sh-hosts", "Share hosts in Settings", ["settings", "sharing"], async 
   await expect(agents).toBeChecked({ checked: !was });
   await page.reload();
   await expect(agents).toBeChecked({ checked: !was });
-  await expect(page.getByRole("switch", { name: "Keep new public copies up to date" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Keep new public pages up to date" })).toBeVisible();
 });

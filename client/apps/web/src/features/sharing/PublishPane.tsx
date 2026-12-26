@@ -1,0 +1,219 @@
+/**
+ * Share → Publish. The newest page anybody can open is the one in force: it is what Copy link copies and what Change
+ * changes. Without one (or with `fresh`, from New page) the choices are for the page to come.
+ */
+import { useReducer, useState } from "react";
+import {
+  addressOf,
+  choicesLine,
+  endLine,
+  limitLine,
+  pagePlace,
+  pagesCount,
+  pageState,
+  Publisher,
+  publicPages,
+  publishPlaces,
+  tellPeople,
+  type NameLine,
+  type PageChoices,
+  type PeopleList,
+  type ShareCopies,
+  type ShareSource,
+} from "@cadenza/app-state";
+import type { SentCopy } from "@cadenza/app-transport/api";
+import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { copyText } from "../../app/clipboard.ts";
+import { shareDestPref, syncNewCopiesPref } from "../../app/prefs.ts";
+import { useServices } from "../../app/services.tsx";
+import { ByHand } from "./ByHand.tsx";
+import { Cell } from "./Cell.tsx";
+import { ChangeNewPage, ChangePage } from "./ChangePage.tsx";
+import { ConnectRow } from "./ConnectRow.tsx";
+import { PeopleForm } from "./PeopleForm.tsx";
+import type { Shared } from "./shared.ts";
+import { useHostCan } from "./useHostCan.ts";
+import { useSending } from "./useSending.ts";
+
+const open = (c: SentCopy): boolean => pageState(c) === "active";
+
+export function PublishPane({
+  what,
+  here,
+  data,
+  error: unread,
+  fresh = false,
+  onPages,
+}: {
+  what: Shared;
+  here: ShareSource;
+  data: ShareCopies;
+  /** Why the list can't be read. */
+  error: unknown;
+  /** Another page, whatever there is. */
+  fresh?: boolean;
+  onPages: () => void;
+}) {
+  const { client } = useServices();
+  const { id, version, latest, note, reload } = what;
+  const pages = publicPages(data.copies);
+  const { places, connect } = publishPlaces(here, data.hosts);
+  // The page in force. One just made here counts before the list has it: a second press must not make another.
+  const [made, setMade] = useState<{ copy: SentCopy; before: ShareCopies }>();
+  const reached = pages.active.filter((c) => !pagePlace(c, here, data.hosts).disconnected);
+  const justMade = made?.before === data && open(made.copy) ? made.copy : undefined;
+  const page = justMade ?? reached.find((c) => c.id === made?.copy.id) ?? (fresh ? undefined : reached[0]);
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  const [choices, setChoices] = useState<PageChoices>(() => ({
+    hostId: (places.find((p) => p.address === shareDestPref.get()) ?? places[0])?.hostId ?? "",
+    name: "",
+    days: 0,
+    sync: syncNewCopiesPref.get(),
+  }));
+  const place = places.find((p) => p.hostId === choices.hostId) ?? places[0];
+  const older = version !== undefined && latest !== undefined && version < latest;
+  const wanted: PageChoices = { ...choices, hostId: place?.hostId ?? "", sync: choices.sync && !older };
+  const { can } = useHostCan(page ? page.host_id : place?.hostId);
+  const [publisher] = useState(() => new Publisher(client));
+  // What Change was opened for. Another page can come meanwhile, and must not get what was chosen for this one.
+  const [changing, setChanging] = useState<{ page?: SentCopy }>();
+  const [copied, setCopied] = useState<{ link: string; ok: boolean }>();
+
+  /** The page on screen ended since it was drawn: it is drawn again, and the next press is for what is there then. */
+  const over = (): boolean => {
+    if (!page || open(page)) return false;
+    draw();
+    return true;
+  };
+  /** The page in force, made now when there is none. */
+  const ready = async (): Promise<SentCopy> => {
+    if (page) return page;
+    try {
+      const out = await publisher.publish(id, wanted, version, latest);
+      setMade({ copy: out, before: data });
+      if (place) shareDestPref.set(place.address);
+      return out;
+    } finally {
+      reload();
+    }
+  };
+  const copy = useAction(async () => {
+    if (over()) return;
+    const { link = "" } = await ready();
+    setCopied({ link, ok: await copyText(link) });
+  });
+  const update = useAction(async (c: SentCopy) => {
+    await client.call("copy-update", { params: { id: c.id } });
+    reload();
+  });
+  const at = page ? pagePlace(page, here, data.hosts) : place;
+  // This source has a row of its own once it holds a page; the people and your @name on it are the ones from here.
+  const hostId = at?.here ? "" : ((page ? page.host_id : place?.hostId) ?? "");
+  const tell = useAction(async (people: PeopleList, line: NameLine) =>
+    over() ? undefined : tellPeople(client, people, { page: async () => (await ready()).id, hostId, line }),
+  );
+  const sending = useSending((people, line) => tell.run(people, line), reload, {
+    at: at?.here ? "" : (at?.address ?? ""),
+    name: at?.name ?? here.name,
+    host: hostId,
+  });
+
+  /** Unpublished meanwhile, there is nothing left to change. */
+  const still = (c: SentCopy): boolean => c.id === page?.id || data.copies.some((x) => x.id === c.id && x.state !== "removed");
+  const list = !fresh && (pages.active.length > 0 || pages.shut.length > 0) && (
+    <div className="cell-g">
+      <Cell line="Public pages" more={pagesCount(pages)} onOpen={onPages} />
+    </div>
+  );
+  if (!page && !place)
+    return (
+      <>
+        <ul className="share-list">
+          {connect.map((r) => (
+            <ConnectRow key={r.hosted ? "hosted" : "another"} row={r} onConnected={reload} />
+          ))}
+        </ul>
+        <ErrorText error={unread} />
+        {list}
+      </>
+    );
+
+  const isCopied = copied?.ok && copied.link === page?.link;
+  const words = page
+    ? {
+        line: endLine(page.ends_at),
+        more: `on ${pagePlace(page, here, data.hosts).name} · Keep up to date is ${page.sync === "auto" ? "on" : "off"}`,
+      }
+    : choicesLine(wanted, place ?? { hostId: "", name: here.name, address: "" });
+  const change = (
+    <div className="cell-g">
+      <Cell line={words.line} more={words.more}>
+        <Button variant="link" aria-label="Change the end and more" onClick={() => setChanging({ page })}>
+          Change
+        </Button>
+      </Cell>
+    </div>
+  );
+  const telling = data.give && !!can?.tell;
+  const copyButton = (
+    <Button variant={telling ? "sec" : "pri"} busy={copy.busy} disabled={sending.busy} onClick={() => void copy.run()}>
+      {isCopied ? "Copied" : page ? "Copy link" : "Publish and copy link"}
+    </Button>
+  );
+  return (
+    <>
+      {page ? (
+        <div className="cell-g">
+          <Cell
+            line={`Version ${page.version} is public`}
+            more={`${page.name ? `“${page.name}” · ` : ""}Anybody with the address reads it.${page.behind > 0 ? ` You are at version ${page.version + page.behind}.` : ""}`}
+          >
+            {page.behind > 0 && (
+              <Button variant="pri" small busy={update.busy} onClick={() => void update.run(page)}>
+                Update
+              </Button>
+            )}
+          </Cell>
+        </div>
+      ) : (
+        <p className="dlg-hint">
+          A public page of {version ? `version ${version}` : "the newest version"}. Anybody with the address reads it, without an account.
+          {note ? ` ${note}` : ""}
+        </p>
+      )}
+      {telling ? (
+        <PeopleForm
+          sending={sending}
+          here={addressOf(here.url)}
+          tell
+          lately={here.mode === "public" && !!at?.here}
+          limit={limitLine(sending.people, at?.here ? "" : (at?.address ?? ""), data.left)}
+          beside={copyButton}
+          disabled={copy.busy}
+          verb={page ? undefined : "Publish and send"}
+        >
+          {change}
+        </PeopleForm>
+      ) : (
+        <>
+          {change}
+          <div className="share-two" data-long={page ? undefined : ""}>
+            {copyButton}
+          </div>
+        </>
+      )}
+      <span className="sr-only" role="status">
+        {isCopied ? "The link is copied." : ""}
+      </span>
+      {copied && !copied.ok && copied.link === page?.link && <ByHand link={copied.link} />}
+      <ErrorText error={copy.error ?? update.error ?? tell.error ?? unread} />
+      {list}
+      {changing &&
+        (changing.page ? (
+          still(changing.page) && <ChangePage page={changing.page} onChanged={reload} onClose={() => setChanging(undefined)} />
+        ) : (
+          <ChangeNewPage choices={wanted} places={places} older={older} onDone={setChoices} onClose={() => setChanging(undefined)} />
+        ))}
+    </>
+  );
+}

@@ -7,7 +7,7 @@ const pending = { id: "cs_1", code: "KQ7-4XM", confirm_url: "https://hosted.test
 const hostedRow = {
   kind: "connect" as const,
   hosted: true,
-  lead: "Make public links",
+  lead: "Publish",
   title: "Connect Cadenza Hosted",
   address: "cadenza.mutex.solutions",
   line: "Home is private. A link anyone can open lives on Cadenza Hosted.",
@@ -22,7 +22,7 @@ describe("ConnectRow", () => {
     });
     const connected = vi.fn();
     renderWith(<ConnectRow row={hostedRow} onConnected={connected} pollMs={5} />, services);
-    fireEvent.click(screen.getByRole("button", { name: "Make public links: Connect Cadenza Hosted" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish: Connect Cadenza Hosted" }));
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://cadenza.mutex.solutions" });
     await waitFor(() => expect(connected).toHaveBeenCalled());

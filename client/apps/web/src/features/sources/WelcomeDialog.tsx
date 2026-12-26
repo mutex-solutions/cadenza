@@ -64,7 +64,7 @@ export default function WelcomeDialog() {
               <b>{publish ? "Connect Cadenza Hosted" : "Sign in to Cadenza Hosted"}</b>
               <small>
                 {publish
-                  ? `Publish your public links through ${HOSTED_LINK_HOST}. Your library stays here.`
+                  ? `Publish through ${HOSTED_LINK_HOST}. Your library stays here.`
                   : `Read your library at ${HOSTED_LINK_HOST} here, and what people share with you.`}
               </small>
             </span>

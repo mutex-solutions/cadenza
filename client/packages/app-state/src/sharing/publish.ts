@@ -1,0 +1,109 @@
+/** Publishing one more page: where it can live, what is chosen for it, and one page for each press however often it is asked. */
+import { ApiError, type Client } from "@cadenza/app-transport";
+import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import { newId } from "../artifact/newId.ts";
+import { isHere, newCopySync, shareRows, type ShareRow, type ShareSource } from "./destinations.ts";
+import { endLine } from "./publicPages.ts";
+
+/** Days until a page ends; 0 is never. */
+export type PageDays = 0 | 1 | 7 | 30;
+
+export const PAGE_ENDS: readonly { days: PageDays; label: string }[] = [
+  { days: 1, label: "1 day" },
+  { days: 7, label: "7 days" },
+  { days: 30, label: "30 days" },
+  { days: 0, label: "Never" },
+];
+
+/** The longest name of a page the server takes. */
+export const MAX_PAGE_NAME = 80;
+
+const DAY = 86_400_000;
+
+/** The moment a page ends, as the server takes it: 0 is never. */
+export const endsAfter = (days: PageDays, now: number = Date.now()): number => (days ? now + days * DAY : 0);
+
+export interface PageChoices {
+  /** "" is this source itself, not set up as a place yet. */
+  hostId: string;
+  /** Only its owner sees it. */
+  name: string;
+  days: PageDays;
+  /** Keep up to date. */
+  sync: boolean;
+}
+
+export interface PublishPlace {
+  hostId: string;
+  name: string;
+  address: string;
+  /** This server itself: its people are the ones known here. */
+  here?: boolean;
+}
+
+/** Every place a new page can live, also one that has pages already, and the servers that could be connected. */
+export function publishPlaces(
+  here: ShareSource,
+  hosts: readonly ShareHost[],
+): { places: PublishPlace[]; connect: (ShareRow & { kind: "connect" })[] } {
+  const rows = shareRows(here, hosts, []);
+  return {
+    places: rows.flatMap((r) =>
+      r.kind === "create" ? [{ hostId: r.hostId, name: r.name, address: r.address, here: isHere(r.hostId, here, hosts) }] : [],
+    ),
+    connect: rows.filter((r) => r.kind === "connect"),
+  };
+}
+
+/** The choices in force, said in one line and a smaller one. */
+export function choicesLine(c: PageChoices, place: PublishPlace, now: number = Date.now()): { line: string; more: string } {
+  const more = [c.name && `“${c.name}”`, `on ${place.name}`, `Keep up to date is ${c.sync ? "on" : "off"}`].filter(Boolean).join(" · ");
+  return { line: endLine(endsAfter(c.days, now), now), more };
+}
+
+/** The pages being made now, by what was asked for: Share closed and opened again meanwhile finds its press here. */
+const making = new WeakMap<Pick<Client, "call">, Map<string, Promise<SentCopy>>>();
+
+/** Makes pages. A press that got no answer and the next one with the same choices ask for the same page. */
+export class Publisher {
+  private press: { what: string; id: string } | undefined;
+
+  constructor(private readonly client: Pick<Client, "call">) {}
+
+  /** latest: the newest version there is. An older one is never kept up to date. */
+  publish(artifactId: string, c: PageChoices, version?: number, latest?: number): Promise<SentCopy> {
+    const what = JSON.stringify([artifactId, c.hostId, c.name.trim(), c.days, c.sync, version]);
+    const mine = making.get(this.client) ?? new Map<string, Promise<SentCopy>>();
+    making.set(this.client, mine);
+    const running = mine.get(what);
+    if (running) return running;
+    const made = this.make(what, artifactId, c, version, latest).finally(() => mine.delete(what));
+    mine.set(what, made);
+    return made;
+  }
+
+  private async make(what: string, artifactId: string, c: PageChoices, version?: number, latest?: number): Promise<SentCopy> {
+    if (this.press?.what !== what) this.press = { what, id: newId() };
+    const { id } = this.press;
+    try {
+      const hostId = c.hostId || (await this.client.call("share-host-here")).id;
+      const made = await this.client.call("copy-publish", {
+        params: { id: artifactId },
+        body: {
+          host_id: hostId,
+          sync: newCopySync(c.sync, version, latest),
+          version,
+          name: c.name.trim() || undefined,
+          ends_at: endsAfter(c.days) || undefined,
+          send_id: id,
+        },
+      });
+      this.press = undefined;
+      return made;
+    } catch (e) {
+      // Published and then removed: the next press is a page of its own.
+      if (e instanceof ApiError && e.kind === "not_found") this.press = undefined;
+      throw e;
+    }
+  }
+}

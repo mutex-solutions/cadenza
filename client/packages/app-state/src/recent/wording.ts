@@ -3,7 +3,7 @@ import type { LibraryItem } from "@cadenza/app-transport/api";
 import { shortAgo } from "../library/wording.ts";
 import { sharedKey, type RecentEntry, type RecentKind } from "./recent.ts";
 
-const KIND_LABEL: Record<RecentKind, string> = { artifact: "Artifact", public: "Public link", shared: "Shared with you" };
+const KIND_LABEL: Record<RecentKind, string> = { artifact: "Artifact", public: "Public page", shared: "Shared with you" };
 const CHANGED_SINCE_OPENED = "changed since you opened it";
 const NEW_ACTIVITY = "new activity";
 
@@ -25,7 +25,7 @@ export function recentTitle(e: RecentEntry): string {
   return e.title || (e.kind === "artifact" ? "Untitled" : `${KIND_LABEL[e.kind]} on ${e.where}`);
 }
 
-/** The line under the title: "Public link · cadenza.example.com", "Plan · version 2 · Home". */
+/** The line under the title: "Public page · cadenza.example.com", "Plan · version 2 · Home". */
 export function recentLine(e: RecentEntry): string {
   return [e.kind === "artifact" ? e.what || KIND_LABEL.artifact : KIND_LABEL[e.kind], e.where].filter(Boolean).join(" · ");
 }

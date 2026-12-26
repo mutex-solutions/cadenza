@@ -442,6 +442,7 @@ a.cell {
   color: var(--bad);
 }
 .cell .chev {
+  display: flex;
   flex: none;
   color: var(--lineStrong);
 }
@@ -631,6 +632,13 @@ a.cell {
 .dlg-x {
   color: var(--muted);
 }
+.dlg-back {
+  flex: none;
+  margin-left: -0.625rem;
+}
+.dlg-back svg {
+  transform: rotate(180deg);
+}
 .dlg-b {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -643,6 +651,10 @@ a.cell {
 }
 .dlg-b > * {
   margin: 0;
+}
+/* Hidden overflow would let a dialog taller than the window squeeze the group to nothing instead of scrolling. */
+.dlg-b > .cell-g {
+  overflow: clip;
 }
 .dlg-hint {
   overflow-wrap: anywhere;

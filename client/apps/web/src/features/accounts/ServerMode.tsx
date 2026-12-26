@@ -6,7 +6,7 @@ import { useServices } from "../../app/services.tsx";
 const NOTES: Record<string, string> = {
   local:
     "Only you, from this computer and your network. You sign in with the password on this server; phones, browsers and CLIs join when you approve them under Settings → Clients. To add other people, switch to Public.",
-  public: "Accounts for several people. You invite them, and each signs in. Serves public links and what you send to people.",
+  public: "Accounts for several people. You invite them, and each signs in. Serves public pages and the copies you send to people.",
 };
 
 const MODES = [

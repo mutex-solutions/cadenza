@@ -3,7 +3,17 @@ import { describe, expect, it, vi } from "vitest";
 import { NameLine } from "../names/nameLine.ts";
 import { PeopleList } from "../people/peopleList.ts";
 import { readRecipient } from "./recipient.ts";
-import { limitLine, copiesNotSentLine, sendCopies, sendLabel, copiesSentLine } from "./sendCopies.ts";
+import {
+  copiesNotSentLine,
+  copiesSentCount,
+  copiesSentLine,
+  hasEmails,
+  latelyGivenTo,
+  limitLine,
+  sendCopies,
+  sendLabel,
+  tellPeople,
+} from "./sendCopies.ts";
 
 interface Send {
   params: { id: string };
@@ -397,4 +407,121 @@ it("makes the name live only on the source the copies went through", async () =>
   const { call, list, line } = s;
   await sendCopies({ call } as never, list, { id: "t_1", hostId: "h1", line });
   expect([line.getState().name, own.getState().name]).toEqual(["", "long.dinh"]);
+});
+
+/** A line for a server that has no @names. */
+const nameless = () => new NameLine({ call: async () => ({}) } as never);
+
+it("tells each person about a page with one call, keeps who failed, and says when no email went out", async () => {
+  const list = new PeopleList(readRecipient);
+  list.type("mai@example.com, @bao,");
+  const call = vi.fn(async (_: string, { body }: { body: { to: string } }) => {
+    if (body.to === "@bao") throw new ApiError("not_found", "Nobody has this handle", 404);
+    return { to: body.to, state: "told", no_mail: true };
+  });
+  const done = await tellPeople({ call } as never, list, { page: "sc1", hostId: "", line: nameless() });
+  expect(call.mock.calls).toEqual([
+    ["publish-tell", { params: { id: "sc1" }, body: { to: "mai@example.com" } }],
+    ["publish-tell", { params: { id: "sc1" }, body: { to: "@bao" } }],
+  ]);
+  expect(done).toEqual({ sent: ["mai@example.com"], failed: ["@bao"], noMail: true });
+  expect(list.getState().boxes.map((b) => b.name)).toEqual(["@bao"]);
+  expect(copiesSentLine({ sent: ["@bao"], failed: [], noMail: true })).toBe("Sent to @bao. No email went out: this server sends none");
+});
+
+it("says who has a copy, or how many people", () => {
+  expect(copiesSentCount([{ to: "@thu", version: 3 }])).toBe("To @thu · version 3");
+  expect(
+    copiesSentCount([
+      { to: "@thu", version: 3 },
+      { to: "@mai", version: 1 },
+      { to: "@thu", version: 4 },
+    ]),
+  ).toBe("To 2 people");
+});
+
+it("offers those you gave something to before once each, never somebody blocked or without a handle", () => {
+  const p = (handle: string) => ({ id: `o_${handle}`, handle, name: handle, server: "c.test" });
+  const all = { sent_to: [p("mai"), p("bao"), { ...p("x"), handle: "" }], contacts: [p("mai"), p("thu")], blocked: [p("bao")] };
+  expect(latelyGivenTo(all).map((x) => x.handle)).toEqual(["mai", "thu"]);
+  expect(latelyGivenTo({ contacts: [], blocked: [] })).toEqual([]);
+});
+
+it("says that no email went out when the server that holds the copies sends none", async () => {
+  const { list } = setup("@lan, ");
+  const done = await sendCopies({ call: async () => ({ id: "sc_1", no_mail: true }) } as never, list, {
+    id: "t_1",
+    hostId: "",
+    line: nameless(),
+  });
+  expect(copiesSentLine(done!)).toBe("Sent to @lan. No email went out: this server sends none");
+});
+
+it("makes the page only when somebody can be told, and tells those who were in the field at the press", async () => {
+  const { list } = setup("mai@, ");
+  const told: string[] = [];
+  const client = { call: async (_: string, o: Send) => (told.push(`${o.params.id} ${o.body.to}`), {}) } as never;
+  let made: (id: string) => void = () => undefined;
+  const page = vi.fn(() => new Promise<string>((resolve) => (made = resolve)));
+  expect(await tellPeople(client, list, { page, hostId: "", line: nameless() })).toBeUndefined();
+  expect(page).not.toHaveBeenCalled();
+  list.put("@mai");
+  const done = tellPeople(client, list, { page, hostId: "", line: nameless() });
+  list.type("@bao, ");
+  list.remove(list.ready()[0]!.id);
+  await vi.waitFor(() => expect(page).toHaveBeenCalled());
+  made("sc9");
+  expect((await done)?.sent).toEqual(["@mai"]);
+  expect(told).toEqual(["sc9 @mai"]);
+});
+
+it("keeps everybody in the field when the page can't be made", async () => {
+  const { list } = setup("@mai, ");
+  const no = new ApiError("invalid", "no", 400);
+  await expect(tellPeople({ call: vi.fn() } as never, list, { page: () => Promise.reject(no), hostId: "", line: nameless() })).rejects.toBe(
+    no,
+  );
+  expect(list.getState()).toMatchObject({ busy: false, boxes: [{ name: "@mai" }] });
+});
+
+it("knows whether an email address is among those it goes to, also one still typed", () => {
+  const { list } = setup("@mai, lan@, ");
+  expect(hasEmails(list)).toBe(false);
+  list.type("lan@x.com");
+  expect(hasEmails(list)).toBe(true);
+});
+
+it("tells people under the name the line shows, and makes no page before that name was seen", async () => {
+  const told = vi.fn(async (_: { to: string; as?: string }) => ({}));
+  const client = {
+    call: async (name: string, o: { body: { to: string; as?: string } }) => (name === "publish-tell" ? told(o.body) : kept("long.dinh")),
+  } as never;
+  const { list } = setup("@mai, ");
+  const line = new NameLine(client);
+  const page = vi.fn(async () => "sc1");
+  // The name comes on screen with the first press: nobody is told and nothing is public yet.
+  expect(await tellPeople(client, list, { page, hostId: "", line })).toEqual({ sent: [], failed: ["@mai"] });
+  expect([page.mock.calls.length, told.mock.calls.length]).toEqual([0, 0]);
+  expect((await tellPeople(client, list, { page, hostId: "", line }))?.sent).toEqual(["@mai"]);
+  expect(told.mock.calls).toEqual([[{ to: "@mai", as: "long.dinh" }]]);
+  expect(line.getState().name).toBe("");
+});
+
+it("keeps everybody in the field when the name is refused while telling, and marks nobody for it", async () => {
+  let refuse = true;
+  const client = {
+    call: async (name: string) => {
+      if (name !== "publish-tell") return kept("long.dinh");
+      if (refuse) throw refusal("handle_changed");
+      return {};
+    },
+  } as never;
+  const { list } = setup("@mai, @bao, ");
+  const line = new NameLine(client);
+  await line.load();
+  const how = { page: "sc1", hostId: "", line };
+  expect(await tellPeople(client, list, how)).toEqual({ sent: [], failed: ["@mai", "@bao"] });
+  expect(list.getState().boxes.map((b) => b.failed)).toEqual([undefined, undefined]);
+  refuse = false;
+  expect((await tellPeople(client, list, how))?.sent).toEqual(["@mai", "@bao"]);
 });

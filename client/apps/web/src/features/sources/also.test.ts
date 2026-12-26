@@ -50,7 +50,7 @@ describe("what adding a source also asked for", () => {
     expect(await applyAlso({ sync: false, publish: true }, d)).toBe("/");
     expect(d.home.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://work.example" } });
     expect(d.approve).toHaveBeenCalledWith("connection-approve", { body: { code: "ABCD-1234" } });
-    expect(d.said).toEqual(["Public links can now be published on Work"]);
+    expect(d.said).toEqual(["You can now publish on Work"]);
     expect(d.syncThrough).not.toHaveBeenCalled();
   });
 
@@ -59,7 +59,7 @@ describe("what adding a source also asked for", () => {
       throw new Error("refused");
     });
     expect(await applyAlso({ sync: true, publish: true }, d)).toBe("/settings/sync");
-    expect(d.said).toEqual(["Couldn't set up public links on Work. Connect it under Settings → Sharing."]);
+    expect(d.said).toEqual(["Couldn't set up publishing on Work. Connect it under Settings → Sharing."]);
     expect(d.syncThrough).toHaveBeenCalledWith("https://work.example");
   });
 

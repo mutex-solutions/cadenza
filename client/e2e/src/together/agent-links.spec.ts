@@ -43,7 +43,7 @@ async function letRead({ owner }: Cadenza, agent: Agent, id: string): Promise<vo
 
 scenario(
   "agent-publishing",
-  "an agent publishes your canvas it may read without asking; the copy names no agent, and Remove link ends it",
+  "an agent publishes your canvas it may read without asking; the copy names no agent, and Unpublish ends it",
   async ({ cadenza, codex, page }) => {
     const { client } = cadenza.owner;
     await addHost(cadenza);

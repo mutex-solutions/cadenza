@@ -67,7 +67,7 @@ export const S = {
     recent: "Recently viewed",
     recentChip: "Recent",
     recentEmpty: "Nothing opened yet",
-    recentEmptyHint: "Artifacts and public links you open on this device show up here.",
+    recentEmptyHint: "Artifacts and public pages you open on this device show up here.",
     recentNoMatch: (q: string) => `Nothing you opened matches “${q}”`,
     recentClearAll: "Clear all",
     recentCleared: "Cleared Recently viewed",
@@ -323,6 +323,7 @@ export const S = {
     takeBack: "Take it back",
     recipient: "Email or @name",
     recipientPlace: "@name or email",
+    tell: "Tell people: email or @name",
     seen: {
       send: "They will see you as",
       accept: "The others there will see you as",

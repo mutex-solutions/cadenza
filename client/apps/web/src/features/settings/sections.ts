@@ -59,7 +59,7 @@ export function settingsGroups(ctx: SettingsContext): SettingsGroup[] {
   const source: SettingsSection[] = [
     { key: "clients", label: "Clients", hint: "Phones, browsers and CLIs" },
     { key: "access", label: "Agents' access", hint: "What agents read without asking" },
-    { key: "sharing", label: "Sharing", hint: "Where public copies go" },
+    { key: "sharing", label: "Sharing", hint: "Where public pages go" },
   ];
   if (ctx.pictures) source.push({ key: "pictures", label: pictureWords.title, hint: pictureWords.hint });
   if (pub) source.push({ key: "people", label: "People", hint: "Who can send to you" });

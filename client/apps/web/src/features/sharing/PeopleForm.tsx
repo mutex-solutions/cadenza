@@ -1,0 +1,74 @@
+/** The part both tabs of Share have: the field for people, whom it offers, the choices in force, your @name, and Send. */
+import { useRef, type ReactNode } from "react";
+import { sendLabel } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { ErrorText } from "@cadenza/ui-web";
+import { SeenAs } from "../names/SeenAs.tsx";
+import { Lately } from "./Lately.tsx";
+import { PeopleField } from "./PeopleField.tsx";
+import { useSendOffers } from "./useSendOffers.ts";
+import type { useSending } from "./useSending.ts";
+
+export function PeopleForm({
+  sending,
+  here,
+  choice,
+  tell,
+  lately,
+  limit,
+  verb,
+  disabled,
+  beside,
+  children,
+}: {
+  sending: ReturnType<typeof useSending>;
+  /** The address of this source. */
+  here: string;
+  /** There are several sources it can go through. */
+  choice?: boolean;
+  /** They are told about a page instead of getting a copy. */
+  tell?: boolean;
+  /** Offer the people on this server you gave something to before. */
+  lately: boolean;
+  /** Said before sending when not everybody can be reached now. */
+  limit?: string;
+  /** What the button says instead, when it does more than send. */
+  verb?: string;
+  disabled?: boolean;
+  /** Another button beside Send. */
+  beside?: ReactNode;
+  /** The choices in force. */
+  children?: ReactNode;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const { people, line, host, busy, nobody, press, sent, failed } = sending;
+  const { offers, submit } = useSendOffers(sending, choice ? here : undefined);
+  return (
+    <form className="share-give" onSubmit={(e) => void submit(e)}>
+      <PeopleField people={people} label={tell ? S.names.tell : S.names.recipient} tell={tell} input={input} offers={offers} />
+      {offers.list || (lately && <Lately people={people} input={input} />)}
+      <p className="share-line" role="status">
+        {limit}
+      </p>
+      {children}
+      {/* Before the button that makes the name live. */}
+      <SeenAs line={line} kind="send" host={host} here={here} />
+      <div className="share-two" data-long={verb ? "" : undefined}>
+        <button
+          type="submit"
+          className="btn pri"
+          disabled={busy || disabled || nobody}
+          // The keyboard stays in the form when the button goes grey.
+          onClick={(e) => !e.detail && input.current?.focus()}
+        >
+          {busy ? "Sending…" : (verb ?? sendLabel(people.count()))}
+        </button>
+        {beside}
+      </div>
+      <p className="note" role="status">
+        {sent}
+      </p>
+      <ErrorText key={press} error={failed} />
+    </form>
+  );
+}
