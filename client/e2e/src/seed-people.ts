@@ -7,7 +7,7 @@ import { startServer, type OwnServer } from "./server.ts";
 import { startSmtpSink, type SmtpSink } from "./smtp-sink.ts";
 
 /** Your handle on the Public-mode people server. */
-const ownerHandle = "you";
+const ownerHandle = "yuki";
 
 /** The people who send you things. */
 const people = {
