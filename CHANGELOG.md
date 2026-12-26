@@ -40,6 +40,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: the text of notes follows the phone's own text size, and on an iPhone so do artifacts.
 - Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
 - Web, Phone: in a canvas, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
+- Diagrams are drawn in the colours of your theme (Nord, Solarized and the others) on the web and the phone, and their words can be read in every theme. Shared pages use their own light or dark colours. A diagram that sets its own colours keeps them.
+- Charts with several series use your theme's accents. One series used to be nearly invisible.
+- Changing the theme redraws the charts and diagrams of an open artifact on the web too.
+- Words in a box that a diagram coloured itself are black or white, whichever can be read.
+- Drawings grow with your text size. Dates of a plan over time no longer run into one another on a phone, and the names in a chart stand below it there.
+- A diagram that names its own light or dark theme can be read in every theme.
 - Web, Phone: a CSV or text file shows its name and Download first, then its first rows in a box that scrolls.
 - Web, Phone: moving between attachments no longer slides if you ask your device for less motion. On the web, the link field of a share shows when the keyboard is in it.
 - Web, Phone: a long file name takes the whole width of its card, and a long path over code is shown whole.
@@ -94,6 +100,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Agents and the CLI
 
+- MCP: a client that names no session now works with nothing to set. Each start of `cadenza mcp` is a session of its own, shown under the client's name. `cadenza mcp --help` says how to keep one session over restarts.
+- CLI: `cadenza templates web-page --start page.html` writes the start page to a file, so an agent need not type it again. It never writes over a file.
 - Files sent together with several answers now reach the agent. The server dropped them before.
 - Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
 - MCP: agents see the pictures you send as pictures, up to 4 at once and at most 1568 px on the longer side. The others stay links.
@@ -106,6 +114,14 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
 - API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server. A server that knows a send by its id names the feature `send-once`.
 - API: an answer, a comment or a batch of answers that the server refuses costs no storage. Its files counted as stored before, although nothing showed them.
+- CLI: a mistyped command or flag gets one short error with the likely name, as JSON with `--json`, instead of the whole help.
+- `done` says when questions of yours still wait, and how to get or take back the answers.
+- Waiting for an artifact's id (t_…), or asking about one, says which id to pass instead of "not found".
+- A question without its context is refused once, naming everything it needs.
+- Steps of a plan may be plain text: they show as not done yet.
+- A question written as plain text in `--ask`, and a template name that doesn't exist, get an error that says what to write.
+- JSON output shows `<`, `>` and `&` as they are, so a page or command in it can be copied.
+- The agent guide says that `thread` in the output is the artifact, and that every command has `--help`.
 - CLI: the example for `--ask`, in the help and after a wrong list, can be copied as it stands, and names the optional fields.
 
 ### For admins and self-hosters
