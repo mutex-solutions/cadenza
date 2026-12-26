@@ -30,6 +30,16 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
 - Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
 - Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web, Phone: an artifact says its version once, in the tabs. An older version says "version 1 of 3" and when it was made. Under the tabs stands only who made it.
+- Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
+- Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
+- Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
+- Web, Phone: in a canvas, a checklist shows its boxes without a dot before them, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
+- Web, Phone: a CSV or text file shows its name and Download first, then its first rows in a box that scrolls.
+- Web, Phone: a long file name takes the whole width of its card, and a long path over code is shown whole.
+- Web: on a narrow screen, a part of the next version's tab always shows. The chosen tab is in view from the start.
+- Web: a long title in the path ends with "…". The hints in the ⋯ menu are shown whole.
+- Web: when an artifact can't be loaded, Try again and Back to the library stand below each other.
 - Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
 - Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
 - Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
