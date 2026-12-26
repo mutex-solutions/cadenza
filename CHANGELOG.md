@@ -16,7 +16,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud, also when the same happens again. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
 - Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
-- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
+- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first. Nor does a copy meant for one source go through another by itself.
 - Web, Phone: everybody in one Send gets the same version, also when you press Send again after a newer one came in.
 - Phone: a pasted list replaces exactly the text you had selected in the field.
 - Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
