@@ -1,7 +1,18 @@
 // Half-written answers and comments, one per question or version, kept in this browser until sent, for the source they
 // were written in. They come back when the tab or the browser was closed. Nothing here sends them.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { arrivedSpots, keepWhileSending, onSpots, sameWords, settleSpots, unsentWords, type Unsent, type Words } from "@cadenza/app-state";
+import {
+  arrivedSpots,
+  keepWhileSending,
+  onSpots,
+  sameWords,
+  settleSpots,
+  unknownOwner,
+  unsentWords,
+  type Membership,
+  type Unsent,
+  type Words,
+} from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 import { dropOldAnswer, oldAnswer, words } from "../../../app/unsentStore.ts";
@@ -45,8 +56,10 @@ function keep(source: string, key: string, answer: Words, mark: string): void {
     if (kept && isList(key)) mine.delete(mineKey(source, key));
     else mine.set(mineKey(source, key), { mark, words: answer });
   } else {
-    // What another tab wrote under this key meanwhile is not this page's to throw away.
-    const own = mine.get(mineKey(source, key));
+    // What another tab wrote under this key meanwhile is not this page's to throw away. Words this page still holds from
+    // an earlier sign-in say nothing about that.
+    const held = mine.get(mineKey(source, key));
+    const own = held?.mark === mark ? held : undefined;
     mine.delete(mineKey(source, key));
     if (!own || sameWords(parse(words.read(source, "answer", key)), own.words)) words.drop(source, "answer", key);
   }
@@ -130,10 +143,16 @@ export function subscribeAnswers(f: () => void): () => void {
   return () => void listeners.delete(f);
 }
 
-/** What was written for the version on screen and can't be sent any more. */
-export function useUnsent(view: ThreadView, postId?: string): Unsent[] {
+/**
+ * What was written for the version on screen and can't be sent any more. owner is given on somebody else's artifact;
+ * unknownOwner says nothing and clears nothing yet: whether an answer is yours decides what goes.
+ */
+export function useUnsent(view: ThreadView, postId?: string, owner?: Membership["owner"]): Unsent[] {
   const answers = useAnswers();
-  const find = useCallback(() => unsentWords(view, answers.read, postId), [view, answers, postId]);
+  const find = useCallback(
+    () => (owner === unknownOwner ? { unsent: [], arrived: [] } : unsentWords(view, answers.read, postId, owner)),
+    [view, answers, postId, owner],
+  );
   const snapshot = useSyncExternalStore(subscribeAnswers, () => {
     const { unsent, arrived } = find();
     return `${unsent.map((u) => u.key).join()}:${arrived.join()}:${arrivedSpots(view, answers.read).join()}`;

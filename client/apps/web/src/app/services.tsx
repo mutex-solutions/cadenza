@@ -9,6 +9,7 @@ import { withEarly } from "./early.ts";
 import { fileResolver } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { read, SIGNED_IN } from "./kept.ts";
+import { keptLibrary } from "./keptLibrary.ts";
 import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
 import { quietly, untilLoaded } from "./staleChunks.ts";
@@ -30,7 +31,8 @@ export interface Services {
   library: LibraryStore;
   /** Messages at the bottom of the screen, with Undo. */
   toaster: Toaster;
-  resolveFile: (sha256: string, name?: string) => Promise<string>;
+  /** of: somebody else's artifact that holds the file. */
+  resolveFile: (sha256: string, name?: string, of?: string) => Promise<string>;
   /** Converts picked files (photos to WebP) and stores them; returns refs to send. */
   upload: (files: File[], how?: UploadHow) => Promise<FileRef[]>;
   /** The same, to another server. */
@@ -72,20 +74,28 @@ function liveStream(given: ServiceOptions["eventSource"]): ServiceOptions["event
   return typeof EventSource === "function" ? (url: string) => new EventSource(url, { withCredentials: true }) : null;
 }
 
-export function createServices(o: ServiceOptions = {}): Services {
-  const unauthorized = { handler: () => {} };
-  const direct = createClient({
-    baseUrl: o.baseUrl ?? apiUrl(),
+function homeClient(o: ServiceOptions, onUnauthorized: () => void): Client {
+  const baseUrl = o.baseUrl ?? apiUrl();
+  return createClient({
+    baseUrl,
     fetch: withEarly(o.fetch ?? ((input, init) => globalThis.fetch(input, init))),
-    onUnauthorized: () => unauthorized.handler(),
+    onUnauthorized,
     csrf: () => csrfFromCookies(document.cookie),
     signIn: () => read(SIGNED_IN),
+    showsAuthors: baseUrl ? "asked" : "always",
   });
+}
+
+export function createServices(o: ServiceOptions = {}): Services {
+  const unauthorized = { handler: () => {} };
+  const direct = homeClient(o, () => unauthorized.handler());
   const { client, own } = ownWork(direct, (id) => library.changed(id));
   const changeListeners = new Set<(e?: ChangeEvent) => void>();
-  const library = new LibraryStore({ client, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
+  const storage = o.storage ?? indexedDBStorage("cadenza");
+  const kept = keptLibrary(storage);
+  const library = new LibraryStore({ client, kept, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
   const arrived = (from: Client, e: ChangeEvent, id?: string) => {
-    if (e.kind !== "copy.shared") return;
+    if (!["copy.shared", "shared.changed", "share.decided", "sharing.changed"].includes(e.kind)) return;
     void quietly(() => import("../features/sharing/arrived.ts")).then(
       (m) => m.arrived(from, e, { toaster, recent, sources, id, go: (url) => location.assign(url) }),
       () => undefined,
@@ -93,7 +103,8 @@ export function createServices(o: ServiceOptions = {}): Services {
   };
   const sync = new SyncEngine({
     client,
-    storage: o.storage ?? indexedDBStorage("cadenza"),
+    storage,
+    onClear: kept.forget,
     eventSource: liveStream(o.eventSource),
     pollMs: o.pollMs,
     onEvent: (e) => {

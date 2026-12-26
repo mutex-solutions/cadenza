@@ -7,11 +7,11 @@ import { openLocalFile } from "../../native/shareFile";
 /**
  * Reading without the source: the files of the version on screen are kept on the phone while the source answers,
  * and the viewer gets them, its own script and its parts from the phone when it doesn't. notKept names the files
- * that weren't saved, to say so on the artifact.
+ * that weren't saved, to say so on the artifact. of: the artifact they are in, when it is somebody else's.
  */
-export function useKeptFiles(attachments: AttachmentView[] | undefined) {
+export function useKeptFiles(attachments: AttachmentView[] | undefined, of?: string) {
   const { files, viewer } = useApp();
-  const hints = useMemo(() => fileHints(attachments ?? []), [attachments]);
+  const hints = useMemo(() => fileHints(attachments ?? [], of), [attachments, of]);
   const [notKept, setNotKept] = useState<string[]>([]);
   useEffect(() => {
     let live = true;

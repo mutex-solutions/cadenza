@@ -14,6 +14,8 @@ export interface ShareCopies {
   pages?: boolean;
   /** People can be told about a public page. */
   give?: boolean;
+  /** The artifact itself can be opened to other people. */
+  share?: boolean;
 }
 
 export interface ShareCopiesWatch {
@@ -31,6 +33,7 @@ export function watchShareCopies(
   let live = true;
   let latest = 0;
   let shown = 0;
+  let answered = 0;
   let data: ShareCopies | undefined;
   // What the server can do, from its last answer: a read of it that fails later takes nothing away.
   let known: Version | undefined;
@@ -49,6 +52,7 @@ export function watchShareCopies(
           throw error;
         }),
       ]);
+      answered = Math.max(answered, request);
       if (live && request > shown) {
         shown = request;
         known = version;
@@ -60,12 +64,14 @@ export function watchShareCopies(
           hostedOff: version?.hosted_off,
           pages: !!version?.features?.includes("several-links"),
           give: !!version?.features?.includes("give"),
+          share: !!version?.features?.includes("share"),
         };
         loaded(data);
         if (failure && failure.request > request) failed(failure.error);
         else failure = undefined;
       }
     } catch (error) {
+      answered = Math.max(answered, request);
       if (live && request === latest) {
         failure = { request, error };
         failed(error);
@@ -86,6 +92,8 @@ export function watchShareCopies(
       shown = latest;
       data = { ...data, copies: data.copies.map((c) => (c.id === copy.id ? copy : c)) };
       loaded(data);
+      // A read begun before no longer counts, but may have had other news: another takes its place.
+      if (answered < latest) void reload();
     },
     stop: () => {
       live = false;

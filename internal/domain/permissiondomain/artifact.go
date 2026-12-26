@@ -12,6 +12,8 @@ type Author string
 // Artifact is what the check needs to know about an artifact. The library
 // owns artifacts; it describes each one this way.
 type Artifact struct {
+	// Shared means a published original already resolved through this member.
+	Shared bool
 	ID     string
 	Owner  kernel.OwnerID
 	Author Author

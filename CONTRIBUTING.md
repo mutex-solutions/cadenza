@@ -183,8 +183,8 @@ pinned release picks it up.
 
 ## Generated files
 
-`make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), `postgres/repo.go` and `postgres/events.go` (copied
-from the `sqlite/` ones), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts`, the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
+`make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), Postgres's SQL for the same queries
+(`postgres/statements.go`), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts`, the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
 `docs/cadenza.md`) and the docs' reference pages (`docs/reference/`: the CLI, MCP tools, HTTP API, errors, templates,
 configuration from `internal/app/config_vars.go`, and the agent guide). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
 out an agent command (with each of its flags in its own row), exit code or MCP tool (`internal/spec/commands.go`,

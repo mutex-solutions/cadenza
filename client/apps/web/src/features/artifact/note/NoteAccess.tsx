@@ -1,8 +1,9 @@
 // The line under a note's title that always says who can read it, the dialog behind it, and what is said once about
 // agents reading along.
 import { useCallback, useEffect, useState } from "react";
-import { accessLine, copyWaitLine, noteWords, pageState } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, noteWords, pageState, watchCount } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { useArtifactAccess } from "../useArtifactAccess.ts";
@@ -80,6 +81,8 @@ function Kept({ artifactId, version }: Props & { artifactId: string }) {
   const access = useArtifactAccess(artifactId);
   const [copies, setCopies] = useState<SentCopy[]>([]);
   const [open, setOpen] = useState(false);
+  const [people, setPeople] = useState(1);
+  useEffect(() => watchCount({ client, id: artifactId, onChange }, setPeople), [client, artifactId, onChange]);
   const load = useCallback(() => {
     client.call("artifact-copies", { params: { id: artifactId } }).then(
       (out) => setCopies(out.copies.filter((c) => c.audience === "public" && c.state !== "removed" && OPEN.has(pageState(c)))),
@@ -104,7 +107,7 @@ function Kept({ artifactId, version }: Props & { artifactId: string }) {
     <>
       <button type="button" className="cz-note-access" disabled={!access.access} onClick={() => setOpen(true)}>
         <Icon name={link ? "globe" : "lock"} size={16} />
-        <span>{access.access ? accessLine(access.access, { publicLink: !!link }) : "…"}</span>
+        <span>{access.access ? S.member.withPeople(accessLine(access.access, { publicLink: !!link }), people) : "…"}</span>
         <Icon name="chev" size={16} />
       </button>
       {wait && link && (

@@ -28,6 +28,7 @@ import { LicencesScreen } from "./src/features/settings/LicencesScreen";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { YourNameScreen } from "./src/features/names/YourNameScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
+import { DoorScreen } from "./src/features/links/DoorScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { somethingWaits } from "./src/features/sources/waitingHere";
@@ -277,6 +278,12 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
       return swipeBack(
         <SourceScope sourceId={top.source}>
           <SharedCopyScreen key={`${top.source}/${top.slug}`} slug={top.slug} place={top.place} onBack={() => nav({ type: "pop" })} />
+        </SourceScope>,
+      );
+    case "share-door":
+      return swipeBack(
+        <SourceScope sourceId={top.source}>
+          <DoorScreen key={top.token} origin={top.origin} token={top.token} onBack={() => nav({ type: "pop" })} />
         </SourceScope>,
       );
     case "canvas":

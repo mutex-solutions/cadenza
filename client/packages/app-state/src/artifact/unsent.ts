@@ -1,7 +1,10 @@
 // What a person wrote on an artifact and hasn't sent: which version and question the words belong to, sending them,
 // and which of them can't be sent any more. Each app keeps the words its own way.
 import type { PostView, QuestionView, ReplyView, Spot, ThreadView } from "@cadenza/app-transport/api";
+import { keptArtifacts } from "./attachArtifacts.ts";
 import { fileIds, hasFilesOf, keptFiles } from "./keptFiles.ts";
+import { isAnothers, mayChange, writersOf } from "./authors.ts";
+import type { NoteOwner } from "./memberNote.ts";
 import { newId } from "./newId.ts";
 import { answerWords, decisionNames } from "./wording.ts";
 import { changesText, postParts, spotPart } from "./spots.ts";
@@ -10,7 +13,8 @@ import { changesText, postParts, spotPart } from "./spots.ts";
  * The words of one answer or comment. Only the fields someone filled in; sending is set while they are on their way,
  * why is the reason for a change to a proposal,
  * failed when a send went wrong, to the session picked when the agent that asked can't get it, queued when they wait for Send all. list, body, send_id and post hold comments and a send whose outcome isn't known;
- * a comment's own words hold body and send_id of its last try. files are the attached ones (keptFiles.ts).
+ * a comment's own words hold body and send_id of its last try. files are the attached ones (keptFiles.ts),
+ * artifacts the attached notes and uploads (attachArtifacts.ts).
  */
 export type Words = Readonly<
   Partial<
@@ -29,7 +33,8 @@ export type Words = Readonly<
       | "send_id"
       | "post"
       | "to"
-      | "files",
+      | "files"
+      | "artifacts",
       string | null
     >
   >
@@ -56,7 +61,7 @@ export const wordsKey = {
 
 /** Whether there is anything to lose. */
 export function written(w: Words): boolean {
-  return !!(w.choice || w.decision || w.note?.trim() || w.why?.trim() || w.text?.trim() || w.files);
+  return !!(w.choice || w.decision || w.note?.trim() || w.why?.trim() || w.text?.trim() || w.files || w.artifacts);
 }
 
 /** The same, also for a list of comments. */
@@ -125,7 +130,8 @@ export async function sendWords<T>(keep: (words: Words) => void, words: Words, s
 
 /** Whether two sets of words say the same, however far they got. */
 export function sameWords(a: Words, b: Words): boolean {
-  const said = (w: Words) => JSON.stringify([w.choice, w.note, w.why, w.text, w.part, w.decision, fileIds(w)].map((v) => v || ""));
+  const said = (w: Words) =>
+    JSON.stringify([w.choice, w.note, w.why, w.text, w.part, w.decision, fileIds(w), w.artifacts].map((v) => v || ""));
   return said(a) === said(b);
 }
 
@@ -149,11 +155,13 @@ export function commentsWait(postId: string, read: (key: string) => Words): bool
   return [wordsKey.comment(postId), wordsKey.comments(postId), wordsKey.spots(postId)].some((key) => holdsWords(read(key)));
 }
 
+const mine = (r: ReplyView, owner?: NoteOwner) => (r.author ? !!r.author.you : !owner);
+
 /** Whether something is written on this version: a version that arrives now must not take its place on screen. */
-export function writingOn(view: ThreadView, postId: string, read: (key: string) => Words): boolean {
+export function writingOn(view: ThreadView, postId: string, read: (key: string) => Words, owner?: NoteOwner): boolean {
   if (commentsWait(postId, read)) return true;
   // Words left at a question you skipped wait for Answer after all; they hold nothing.
-  const skipped = new Set(view.replies.filter((r) => r.skipped).map((r) => r.question));
+  const skipped = new Set(view.replies.filter((r) => r.skipped && mine(r, owner)).map((r) => r.question));
   return view.questions.some(
     (q) =>
       q.post_id === postId &&
@@ -173,7 +181,16 @@ function textOf(w: Words, post?: PostView): string {
   const part = postParts(post).find((p) => p.key === w.part)?.label;
   const decision = w.decision && decisionNames[w.decision as keyof typeof decisionNames];
   const files = keptFiles(w.files).map((f) => f.name);
-  const text = [w.choice, decision, w.note?.trim(), w.why?.trim(), w.text?.trim(), files.length && `Files: ${files.join(", ")}`]
+  const artifacts = keptArtifacts(w).map((a) => a.title || "Untitled");
+  const text = [
+    w.choice,
+    decision,
+    w.note?.trim(),
+    w.why?.trim(),
+    w.text?.trim(),
+    files.length && `Files: ${files.join(", ")}`,
+    artifacts.length && `Artifacts: ${artifacts.join(", ")}`,
+  ]
     .filter(Boolean)
     .join("\n");
   return part ? `${part}: ${text}` : text;
@@ -184,8 +201,14 @@ function storedText(text?: string | null): string {
   return (text ?? "").replace(/\r\n?/g, "\n").trim();
 }
 
+function sameArtifacts(w: Words, reply: ReplyView): boolean {
+  const sent = reply.artifacts ?? [];
+  const kept = keptArtifacts(w);
+  return sent.length === kept.length && kept.every(({ id }) => sent.includes(id));
+}
+
 function matchesAnswer(w: Words, reply: ReplyView, post: PostView | undefined): boolean {
-  if (reply.skipped || !hasFilesOf(w, reply)) return false;
+  if (reply.skipped || !hasFilesOf(w, reply) || !sameArtifacts(w, reply)) return false;
   if (!reply.verdict) {
     // The words with an approval or a rejection come back as its note; only a change has a new wording and a note.
     const said = reply.decision && reply.decision !== "change" ? reply.note || reply.text : reply.text;
@@ -217,8 +240,16 @@ export function correctionArrived(words: Words, reply: ReplyView, post?: PostVie
   return !!reply.correction && (!editable || !!words.failed) && matchesAnswer(words, reply, post);
 }
 
-/** Words that can't be sent from this version, and the keys the app can clear because the server has them. */
-export function unsentWords(view: ThreadView, read: (key: string) => Words, postId?: string): { unsent: Unsent[]; arrived: string[] } {
+/**
+ * Words that can't be sent from this version, and the keys the app can clear because the server has them. owner is given
+ * on somebody else's artifact.
+ */
+export function unsentWords(
+  view: ThreadView,
+  read: (key: string) => Words,
+  postId?: string,
+  owner?: NoteOwner,
+): { unsent: Unsent[]; arrived: string[] } {
   const latest = [...view.posts].sort((a, b) => b.seq - a.seq)[0]?.id;
   const first = new Map<string, ReplyView>();
   const last = new Map<string, ReplyView>();
@@ -228,6 +259,7 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
     if (!first.has(reply.question)) first.set(reply.question, reply);
     last.set(reply.question, reply);
   }
+  const who = writersOf(view, owner);
   const unsent: Unsent[] = [];
   const arrived: string[] = [];
   for (const q of view.questions) {
@@ -239,12 +271,15 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
     const stored = q.status === "answered" ? reply : undefined;
     const initial = stored && first.get(q.id);
     const again = wordsKey.again(q.id);
-    const sendable = !!stored?.delivered && !old;
+    // The first answer counts, and only its owner or who gave it corrects it.
+    const sendable = !!stored?.delivered && !old && mayChange(stored, owner);
+    const by = who(initial);
     // Words the agent already has only stay a draft while a correction can still be written.
     const editable = sendable && !stored?.session_ended;
     const add = (key: string, why: string | undefined, candidate?: ReplyView) => {
       const w = read(key);
       if (w.sending || !written(w)) return;
+      if (candidate && !mine(candidate, owner)) candidate = undefined;
       // Skip leaves your words on the device for Answer after all.
       if (candidate?.skipped && key === wordsKey.answer(q.id)) return;
       const post = view.posts.find((p) => p.id === (candidate?.post || about));
@@ -252,12 +287,18 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
         arrived.push(key);
       else if (visible && why) unsent.push({ key, question: q, text: textOf(w, post), why });
     };
+    const answeredBefore =
+      initial && isAnothers(by)
+        ? initial.skipped
+          ? answerWords.unsent.skippedBy(by)
+          : answerWords.unsent.answeredBy(by)
+        : answerWords.unsent.answered;
     const gone = old
       ? answerWords.unsent.newVersion
       : q.status === "open"
         ? undefined
         : q.status === "answered"
-          ? answerWords.unsent.answered
+          ? answeredBefore
           : q.status === "withdrawn"
             ? answerWords.unsent.withdrawn
             : answerWords.unsent.closed;
@@ -266,14 +307,16 @@ export function unsentWords(view: ThreadView, read: (key: string) => Words, post
     // A correction can go once the agent has the answer before it, while its session is there.
     // An older matching correction doesn't prove a new attempt to restore those words arrived.
     const late = stored?.session_ended ? answerWords.unsent.ended : undefined;
-    add(again, sendable ? late : (gone ?? answerWords.unsent.answered), stored);
+    add(again, sendable ? late : (gone ?? answeredBefore), stored);
   }
   // Only after a failed send: the same comment can be meant twice. A comment sent under an id is told by nothing else:
   // the same words may be there from before. One an older app sent is told by its words.
   for (const { id } of view.posts) {
     const w = read(wordsKey.comment(id));
     const isThis = (r: ReplyView) =>
-      w.send_id ? r.send_id === w.send_id : !r.send_id && r.kind === "note" && r.post === id && storedText(r.text) === storedText(w.text);
+      mine(r, owner) &&
+      sameArtifacts(w, r) &&
+      (w.send_id ? r.send_id === w.send_id : !r.send_id && r.kind === "note" && r.post === id && storedText(r.text) === storedText(w.text));
     if (w.failed && !w.sending && written(w) && view.replies.some(isThis)) arrived.push(wordsKey.comment(id));
   }
   return { unsent, arrived };

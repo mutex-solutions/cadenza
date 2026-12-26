@@ -9,6 +9,7 @@ import {
   type Decision,
   type Names,
 } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { AccessRequest } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { EditGives, useFollowing } from "../../../app/EditGives.tsx";
@@ -20,7 +21,17 @@ import type { Notify } from "../notify.ts";
  * An agent asks to read this artifact, or to add versions to it, giving its own unverified reason; allowing has Undo.
  * a allows what it asks, n doesn't.
  */
-export function AccessRequestCard({ req, names, notify }: { req: AccessRequest; names: Names; notify: Notify }) {
+export function AccessRequestCard({
+  req,
+  names,
+  notify,
+  received,
+}: {
+  req: AccessRequest;
+  names: Names;
+  notify: Notify;
+  received?: boolean;
+}) {
   const { client } = useServices();
   const session = names.sessions.find((s) => s.id === req.session_id);
   const who = sessionName(names, req.session_id);
@@ -52,7 +63,7 @@ export function AccessRequestCard({ req, names, notify }: { req: AccessRequest; 
       <p className="cz-rq">
         <b>{who}</b> on <span className="cz-mono">{machine}</span> {wants}
         {session?.repo && <small className="cz-mono">{session.repo}</small>}
-        {edit ? <EditGives following={following} /> : <small>It can't see the contents until you allow.</small>}
+        {edit ? <EditGives following={following} /> : <small>{S.artifact.readRequest}</small>}
       </p>
       {req.denied_at && (
         <p className="cz-before">
@@ -64,7 +75,7 @@ export function AccessRequestCard({ req, names, notify }: { req: AccessRequest; 
           “{req.reason}”<small>The agent's own words, not checked. Make sure they fit what you asked it to do.</small>
         </blockquote>
       )}
-      <AlsoLinks about="request" className="cz-hint" />
+      {!received && <AlsoLinks about="request" className="cz-hint" />}
       <div className="cz-send two">
         <button type="button" className="cz-btn" onClick={() => void decide.run("deny")} disabled={decide.busy} aria-keyshortcuts="n">
           Don't allow

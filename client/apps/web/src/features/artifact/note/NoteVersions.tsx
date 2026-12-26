@@ -1,8 +1,17 @@
 // A note's versions: the line that names the one the text was made from, and the list behind it, where an earlier
 // version can be read and put back.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { agoText, olderVersion, putBackWords, putVersionBack, versionLine, type DraftText } from "@cadenza/app-state";
-import type { ThreadView } from "@cadenza/app-transport/api";
+import {
+  agoText,
+  olderVersion,
+  putBackWords,
+  putVersionBack,
+  versionLine,
+  writersOf,
+  type DraftText,
+  type NoteOwner,
+} from "@cadenza/app-state";
+import type { PostView, ThreadView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
@@ -30,31 +39,37 @@ function useVersions(artifactId: string, version: number) {
 }
 
 /** "v7 · you" in the page's top line; it opens the list. */
-function Line({ artifactId, version, onOpen }: { artifactId: string; version: number; onOpen: () => void }) {
+function Line({ artifactId, owner, version, onOpen }: { artifactId: string; owner?: NoteOwner; version: number; onOpen: () => void }) {
   const { view } = useVersions(artifactId, version);
-  const by = view?.posts.find((p) => p.seq === version)?.made_by;
+  const post = view?.posts.find((p) => p.seq === version);
+  const line = versionLine(version, post?.made_by, view && writersOf(view, owner)(post));
   return (
-    <button type="button" className="cz-link cz-note-version" onClick={onOpen} aria-label={`Versions, now ${versionLine(version, by)}`}>
-      {view ? versionLine(version, by) : `v${version}`}
+    <button type="button" className="cz-link cz-note-version" onClick={onOpen} aria-label={`Versions, now ${line}`}>
+      {view ? line : `v${version}`}
     </button>
   );
 }
 
 interface Props {
   artifactId: string;
+  /** Whose note it is, when it is somebody else's. */
+  owner?: NoteOwner;
   /** The version to read, or the list. */
   show: number | "list";
   onClose: () => void;
-  /** Runs before a version is put back: what was typed is saved and kept first, or it throws. Gives that text. */
-  before: () => Promise<DraftText | undefined>;
+  /** Runs before a version is put back: what was typed is saved and kept first, or it throws. Gives that text and its version. */
+  before: () => Promise<{ text: DraftText; version?: number } | undefined>;
   /** Runs after: the editor takes the text now. */
   after: () => void;
 }
 
-export function NoteVersions({ artifactId, show, onClose, before, after }: Props) {
+export function NoteVersions({ artifactId, owner, show, onClose, before, after }: Props) {
   const { client, toaster, resolveFile } = useServices();
   const [at, setAt] = useState(show);
   const { view, error, again } = useVersions(artifactId, 0);
+  const of = owner && artifactId;
+  const files = useCallback((sha: string, name?: string) => resolveFile(sha, name, of), [resolveFile, of]);
+  const who = view && writersOf(view, owner);
   const posts = [...(view?.posts ?? [])].sort((a, b) => b.seq - a.seq);
   const post = posts.find((p) => p.seq === at);
   const top = useRef<HTMLElement>(null);
@@ -62,14 +77,25 @@ export function NoteVersions({ artifactId, show, onClose, before, after }: Props
   useLayoutEffect(() => {
     const el = top.current;
     el?.focus({ preventScroll: true });
-    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView();
   }, [at]);
+  useLayoutEffect(() => {
+    const el = top.current;
+    if (!el) return;
+    const header = el.closest(".cz-editor")?.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+    const first = el.querySelector("li") ?? el.querySelector(".cz-older");
+    if (el.getBoundingClientRect().top < header || (first && first.getBoundingClientRect().bottom > window.innerHeight)) {
+      el.style.scrollMarginTop = `${header}px`;
+      el.scrollIntoView();
+    }
+  }, [at, view]);
   const put = useAction(async (postId: string) => {
     const seen = posts[0]?.seq ?? 0;
     const mine = await before();
-    // Read again: saving may have added a version of what was typed here. Any other new one the person hasn't seen.
+    // Read again: saving may have added a version of what was typed here. Any other new one the person hasn't seen, also
+    // one with the same words: its pictures can be others.
     const now = await client.call("thread-view", { params: { id: artifactId } });
-    if (now.posts.some((p) => p.seq > seen && (p.made_by?.kind === "agent" || (p.summary ?? "") !== mine?.body))) {
+    const isMine = (p: PostView) => p.seq === mine?.version && p.made_by?.kind !== "agent" && (p.summary ?? "") === mine.text.body;
+    if (now.posts.some((p) => p.seq > seen && !isMine(p))) {
       again();
       throw new Error(putBackWords.newer);
     }
@@ -102,7 +128,7 @@ export function NoteVersions({ artifactId, show, onClose, before, after }: Props
           {posts.map((p) => (
             <li key={p.id}>
               <button type="button" className="cz-link" onClick={() => setAt(p.seq)}>
-                <span>{versionLine(p.seq, p.made_by)}</span> <time>{agoText(p.created_at)}</time>
+                <span>{versionLine(p.seq, p.made_by, who?.(p))}</span> <time>{agoText(p.created_at)}</time>
               </button>
             </li>
           ))}
@@ -112,7 +138,7 @@ export function NoteVersions({ artifactId, show, onClose, before, after }: Props
         <>
           <p className="cz-older">
             <span>
-              {versionLine(post.seq, post.made_by)} · {agoText(post.created_at)}
+              {versionLine(post.seq, post.made_by, who?.(post))} · {agoText(post.created_at)}
             </span>
             <button type="button" className="cz-link" disabled={put.busy} onClick={() => void put.run(post.id)}>
               {putBackWords.action}
@@ -123,7 +149,7 @@ export function NoteVersions({ artifactId, show, onClose, before, after }: Props
           <MarkdownPreview
             body={post.summary ?? ""}
             files={post.attachments.flatMap((a) => (a.file ? [a.file] : []))}
-            resolveFile={resolveFile}
+            resolveFile={files}
           />
         </>
       )}

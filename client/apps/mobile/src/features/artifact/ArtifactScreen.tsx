@@ -1,59 +1,102 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { agentLabel, artifactCards, followSessions, keepComment, postPages, type AddressPlace, type RowItem } from "@cadenza/app-state";
-import { useLibrary } from "../../app/shell";
+import { useMemo, useRef, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { type AddressPlace, agentLabel, artifactCards, heardHas, keepComment, postPages } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
-import { ApiError } from "@cadenza/app-transport";
-import { errorText, useApp, useSync } from "../../context";
+import { useApp, useSync } from "../../context";
 import type { HostPost } from "../../lib/bridge";
 import type { ReadingPlace } from "../../lib/readingPlace";
 import { notSaved } from "../../lib/kept/files";
-import { MONO, useTheme } from "../../theme";
+import { useTheme } from "../../theme";
 import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
-import { LiveText } from "../../ui/spoken";
+import { LinkButton } from "../../ui/LinkButton";
+import { useWriters, WritersContext } from "./writers";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { ArtifactHead } from "./ArtifactHead";
 import { markersOf, roundTabs } from "./artifactView";
+import { MemberCards } from "./member/MemberCards";
+import { MemberSheets } from "./member/MemberSheets";
+import { FilesOf } from "./member/SentFiles";
+import { useMembership, type Member } from "./member/useMembership";
+import { NotOpenHead } from "./NotOpenHead";
 import { PagesBar } from "./PagesBar";
 import { PickingBar } from "./PickingBar";
 import { AnswerSheet } from "./questions/AnswerSheet";
-import { QuestionBar } from "./questions/QuestionBar";
+import { QuestionBarOf } from "./questions/QuestionBarOf";
 import { QuestionList } from "./questions/QuestionList";
-import { ALL, type QuestionSheet } from "./questions/useAnswering";
+import type { QuestionSheet } from "./questions/useAnswering";
 import { useQuestions } from "./questions/useQuestions";
 import { EditorsContext, useEditors } from "./Recipient";
 import { RequestCards } from "./RequestCards";
 import { scrollHandlers } from "./scrollHandlers";
 import { StateNote } from "./StateNote";
-import { UnreachedHead } from "./UnreachedHead";
 import { useArchive } from "./useArchive";
 import { useArtifactRequests } from "./useArtifactRequests";
 import { useBlockComments } from "./useBlockComments";
 import { useFilesOut } from "./useFilesOut";
 import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
+import { useLibraryRow } from "./useLibraryRow";
 import { useMarkRead } from "./useMarkRead";
 import { useOpenAt } from "./useOpenAt";
+import { useOpened } from "./useOpened";
 import { usePostPages } from "./usePostPages";
+import { usePullToRefresh } from "./usePullToRefresh";
 import { aroundQuestionScroll, useQuestionScroll } from "./useQuestionScroll";
 import { useReadingPlace } from "./useReadingPlace";
 import { useScrollBack } from "./useScrollBack";
 import { useRememberOpened } from "./useRememberOpened";
 import { useShownPost, useUnsentMark } from "./useWords";
 
+function useArtifactPeople(id: string, view: ThreadView | undefined) {
+  const [dialog, setDialog] = useState<"people" | "leave" | null>(null);
+  const row = useLibraryRow(id);
+  const { member, count, answering, pending, unsure, ask: askWhose } = useMembership(id, row);
+  // Until it is known whose it is, it is read as somebody else's that you can only view.
+  const received = !!member || pending;
+  const viewsOnly = pending || (!!member && member.role !== "edit");
+  const writers = useWriters(view, { owner: member?.owner, answering, attachTo: count !== undefined && !viewsOnly ? id : undefined });
+  const openPeople = () => {
+    // Nothing tells the others in it that somebody came or left, so it asks on opening.
+    setDialog("people");
+  };
+  // Its agents are its owner's: who can edit is not yours to ask.
+  const editors = useEditors(received ? undefined : view, !!member);
+  return { row, member, count, pending, unsure, askWhose, received, viewsOnly, writers, editors, openPeople, dialog, setDialog };
+}
+
+function useAnswerable(
+  view: ThreadView | undefined,
+  postId: string | undefined,
+  received: boolean,
+  viewsOnly: boolean,
+  owner?: Member["owner"],
+) {
+  // What is yours to answer: in somebody else's artifact open questions and your own answers, and only when you can edit it.
+  return useMemo(() => {
+    if (!view || !received) return view;
+    if (viewsOnly) return { ...view, questions: [] };
+    const others = new Set(
+      artifactCards(view, postId, owner)
+        .answered.filter((c) => !c.reply.author?.you)
+        .map((c) => c.question.id),
+    );
+    return { ...view, questions: view.questions.filter((q) => !others.has(q.id)) };
+  }, [view, received, viewsOnly, owner, postId]);
+}
+
+function useHostPosts(shown: ThreadView["posts"][number] | undefined): HostPost[] {
+  return useMemo(
+    () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
+    [shown],
+  );
+}
+
 /** The reply sheet, open; at: the comment whose pin was tapped. */
 interface ReplySheet {
   at?: string;
-}
-
-// With a saved artifact on screen, the saved line says the source is out of reach: no error to outlast it. One that
-// was gone and is back has none either.
-function shownError(failure: unknown, has: boolean): string {
-  const quiet = failure === undefined || (has && failure instanceof ApiError && (failure.offline || failure.kind === "not_found"));
-  return quiet ? "" : errorText(failure);
 }
 
 /**
@@ -73,13 +116,11 @@ export function ArtifactScreen(props: {
   bar: { onBack: () => void; sidebar?: { shown: boolean; toggle: () => void; needsYou: number } };
 }) {
   const { colors } = useTheme();
-  const { sync, serverUrl } = useApp();
+  const { client, sync, serverUrl, sourceId } = useApp();
   const syncState = useSync();
   const view: ThreadView | undefined = syncState.threads[props.id];
   const unavailable = syncState.unavailable[props.id];
-  const [failure, setFailure] = useState<unknown>();
   const [panel, setPanel] = useState<ReplySheet | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
   const [sheet, setSheet] = useState<QuestionSheet | null>(null);
   const [comment, setComment] = useState<CommentTarget | null>(null);
@@ -88,39 +129,25 @@ export function ArtifactScreen(props: {
   const back = useScrollBack(place, (y) => full.scroll.current?.scrollTo({ y, animated: false }));
   // Hidden, not removed: a half-written answer stays, and the WebView does not reload.
   const around = full.on && styles.hidden;
+  const people = useArtifactPeople(props.id, view);
+  const { row, member, count, pending, unsure, askWhose, received, viewsOnly, writers, editors, openPeople, dialog, setDialog } = people;
   const req = useArtifactRequests(props.id, view);
-  // The library row carries what the thread doesn't: the template, the repo and the session.
-  const lib = useLibrary();
-  const listed = useMemo(
-    () => lib.libs.flatMap((l) => l.items).find((x) => x.id === props.id) as RowItem | undefined,
-    [lib.libs, props.id],
-  );
-  // Answering can take the row out of a filtered library: what it said still holds.
-  const lastRow = useRef(listed);
-  if (listed) lastRow.current = listed;
-  const row = listed ?? lastRow.current;
-  const editors = useEditors(view);
   useMarkRead(props.id, view);
   useUnsentMark(props.id, view);
   useRememberOpened(props.id, view?.thread.title, row);
 
   const offline = syncState.connection === "offline";
-  const has = view !== undefined;
-  const error = shownError(failure, has);
-
-  useEffect(() => {
-    sync.openThread(props.id).catch(setFailure);
-  }, [sync, props.id]);
-  useEffect(() => followSessions(sync, props.id), [sync, props.id]);
-  // One that wasn't saved loads by itself once the source is back.
-  const unreached = !has && failure instanceof ApiError && failure.offline;
-  useEffect(() => {
-    if (unreached && !offline) sync.openThread(props.id).then(() => setFailure(undefined), setFailure);
-  }, [sync, props.id, unreached, offline]);
+  const { error, unreached, setFailure } = useOpened(sync, props.id, { has: view !== undefined, offline });
 
   const all = useMemo(() => view?.posts ?? [], [view?.posts]);
   // A new round moves the tabs to it unless another was picked, something is written here, or a picture or page fills the screen.
-  const { shown, pick: setRound, newer, showNewer } = useShownPost(view, full.on || !!panel || !!picking || !!comment || !!sheet, place);
+  const {
+    shown,
+    pick: setRound,
+    newer,
+    showNewer,
+  } = useShownPost(view, full.on || !!panel || !!picking || !!comment || !!sheet, place, member?.owner);
+  const mine = useAnswerable(view, shown?.id, received, viewsOnly, member?.owner);
   // Where the questions at the top and the page start, to scroll to a question.
   const topAt = useRef(0);
   const pageAt = useRef(0);
@@ -129,34 +156,48 @@ export function ArtifactScreen(props: {
   const toQuestion = useQuestionScroll({ scrollTo: full.scrollTo, topAt, pageAt, giveUp: [pages.giveUp, back.onDrag], jumps: !!pages.nav });
   const guarded = aroundQuestionScroll(toQuestion, { viewer: pages.viewer, onDrag: back.onDrag, onFull: full.set });
   const qs = useQuestions({
-    view,
+    view: mine,
     postId: shown?.id,
     agent,
     editors,
+    writers,
     place,
     setSheet,
     toTop: toQuestion.toTop,
     seek: toQuestion.seek,
     screen: { topAt, pageAt, going: toQuestion.going },
   });
-  const posts: HostPost[] = useMemo(
-    () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
-    [shown],
-  );
+  const posts = useHostPosts(shown);
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
-  const blocks = useBlockComments(view, shown, comment, setComment, setPicking);
+  const blocks = useBlockComments(view, shown, comment, setComment, setPicking, viewsOnly);
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
+  const pull = usePullToRefresh(!full.on, refresh);
   const archive = useArchive(props.id, () => void refresh());
-  const kept = useKeptFiles(shown?.attachments);
+  const filesOf = received ? props.id : undefined;
+  const kept = useKeptFiles(pending && !unsure ? undefined : shown?.attachments, filesOf);
   const out = useFilesOut(shown?.attachments, kept.resolveFile, kept.copyKept);
   useOpenAt(props.at === linked ? undefined : props.at, all, setRound, pages.goTo);
-  const missing = notSaved(kept.notKept);
 
   const t = view?.thread;
   // A comment can wait where something is sent later: your decision, or answers.
   const canCollect =
     qs.canQueue &&
-    (!!(view && artifactCards(view, shown?.id).reviews.length) || qs.asked.some((a) => a.state === "open" || a.state === "waiting"));
+    (!!(mine && artifactCards(mine, shown?.id).reviews.length) || qs.asked.some((a) => a.state === "open" || a.state === "waiting"));
+  const cards = view &&
+    mine && {
+      view: mine,
+      postId: shown?.id,
+      questions: qs,
+      requests: received && !member?.agents ? { ...req, requests: [] } : req,
+      onChanged: () => void refresh(),
+      onVersion: setRound,
+      onComment: blocks.pickPart,
+      onList: () => setSheet({ name: "list" }),
+      onTop: (y: number, height: number) => {
+        topAt.current = y;
+        qs.inView.onTopHeight(height);
+      },
+    };
   const tabs = roundTabs(all, view?.questions, t?.title);
   const screen = (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
@@ -169,33 +210,28 @@ export function ArtifactScreen(props: {
           onReply={() => setPanel({})}
           onComment={blocks.pickPart}
           onChanged={() => void refresh()}
+          canTrace={!received && count !== undefined && heardHas(client, "member-agents")}
+          received={
+            member ? { edits: !viewsOnly, onPeople: openPeople, onLeave: () => setDialog("leave") } : pending ? { edits: false } : undefined
+          }
         />
         <PagesBar nav={pages.nav} />
       </View>
-      {qs.bar.show ? (
-        <View style={around}>
-          <QuestionBar
-            text={qs.bar.text}
-            quiet={qs.inView.quiet}
-            onPrevious={qs.previous}
-            onNext={qs.next}
-            onList={() => setSheet({ name: "list" })}
-            waiting={qs.waiting}
-            sending={qs.busy === ALL}
-            held={!!qs.held}
-            error={qs.waiting ? qs.failed || (qs.heldQuietly ? "" : qs.held) : ""}
-            note={qs.offline || (qs.heldQuietly ? qs.held : "")}
-            onSendAll={() => void qs.sendAll()}
-          />
-        </View>
-      ) : null}
+      <View style={around}>
+        <QuestionBarOf questions={qs} onList={() => setSheet({ name: "list" })} />
+      </View>
       {picking ? <PickingBar onCancel={() => setPicking(null)} /> : null}
-      {!t && unreached ? (
-        <UnreachedHead title={row?.title} sourceName={props.sourceName} />
-      ) : !t ? (
-        <LiveText quiet={!error && !unavailable} style={[styles.note, { color: error || unavailable ? colors.danger : colors.muted }]}>
-          {error || (unavailable ? errorText(unavailable) : "Loading…")}
-        </LiveText>
+      {!t ? (
+        <NotOpenHead
+          unreached={unreached}
+          title={row?.title}
+          source={props.sourceName}
+          member={member}
+          error={
+            pending && unavailable?.kind === "not_found" ? "This artifact may have been deleted or is no longer shared with you." : error
+          }
+          unavailable={unavailable}
+        />
       ) : (
         <>
           {/* "handled": with the keyboard up, the first tap on Send sends instead of only closing the keyboard. */}
@@ -209,17 +245,7 @@ export function ArtifactScreen(props: {
             scrollEventThrottle={64}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
-            refreshControl={
-              <RefreshControl
-                enabled={!full.on}
-                refreshing={refreshing}
-                tintColor={colors.muted}
-                onRefresh={() => {
-                  setRefreshing(true);
-                  void refresh().finally(() => setRefreshing(false));
-                }}
-              />
-            }
+            refreshControl={pull}
           >
             <View testID="artifact-around" style={around} onLayout={(e) => (pageAt.current = e.nativeEvent.layout.height)}>
               <ArtifactHead
@@ -232,51 +258,53 @@ export function ArtifactScreen(props: {
                 newer={newer}
                 onNewer={showNewer}
                 onRestore={() => archive(false)}
+                member={member}
+                count={count}
+                pending={pending}
+                onPeople={openPeople}
                 onChanged={() => void refresh()}
               />
-              <StateNote offline={offline} source={props.sourceName} error={error || req.error} missing={missing} />
-              <RequestCards
-                view={view}
-                postId={shown?.id}
-                questions={qs}
-                requests={req}
-                onChanged={() => void refresh()}
-                onVersion={setRound}
-                onComment={blocks.pickPart}
-                onList={() => setSheet({ name: "list" })}
-                onTop={(y, height) => {
-                  topAt.current = y;
-                  qs.inView.onTopHeight(height);
-                }}
-              />
+              <StateNote offline={offline} source={props.sourceName} error={error || req.error} missing={notSaved(kept.notKept)} />
+              {unsure ? (
+                <View style={styles.retry}>
+                  <LinkButton label="Try again" onPress={() => askWhose()} />
+                </View>
+              ) : null}
+              {cards && view && (member || unsure) ? <MemberCards {...cards} whole={view} edits={!viewsOnly} /> : null}
+              {cards && !received ? <RequestCards {...cards} /> : null}
             </View>
-            <PostWebView
-              serverUrl={serverUrl}
-              posts={posts}
-              markers={markers}
-              resolveFile={kept.resolveFile}
-              viewer={kept.viewer}
-              part={kept.part}
-              openKept={(sha256) => void kept.openKept(sha256)}
-              readKept={kept.readKept}
-              {...out}
-              commenting={!!comment}
-              questions={qs.placed}
-              onQuestion={qs.act}
-              onUnplaced={qs.unplaced}
-              onPlaces={qs.inView.onPlaces}
-              find={qs.find}
-              pickFor={picking}
-              onMarker={(id) => setPanel({ at: id })}
-              {...blocks.page}
-              {...guarded.viewer}
-              full={full.on}
-              edge={props.bar.sidebar?.shown === false ? EDGE_SWIPE_WIDE_WIDTH : 0}
-            />
+            {pending && !unsure ? (
+              <NotOpenHead unreached={false} error="" />
+            ) : (
+              <PostWebView
+                serverUrl={serverUrl}
+                posts={posts}
+                markers={markers}
+                resolveFile={kept.resolveFile}
+                viewer={kept.viewer}
+                part={kept.part}
+                openKept={(sha256) => void kept.openKept(sha256)}
+                readKept={kept.readKept}
+                {...out}
+                commenting={!!comment}
+                questions={qs.placed}
+                onQuestion={qs.act}
+                onUnplaced={qs.unplaced}
+                onPlaces={qs.inView.onPlaces}
+                find={qs.find}
+                pickFor={picking}
+                onMarker={(id) => setPanel({ at: id })}
+                {...blocks.page}
+                {...guarded.viewer}
+                full={full.on}
+                edge={props.bar.sidebar?.shown === false ? EDGE_SWIPE_WIDE_WIDTH : 0}
+              />
+            )}
           </ScrollView>
-          {view ? (
+          {mine && !pending ? (
             <ReplyPanel
-              view={view}
+              view={view ?? mine}
+              role={member?.role}
               postId={shown?.id}
               questions={qs}
               visible={!!panel}
@@ -296,24 +324,41 @@ export function ArtifactScreen(props: {
             agent={agent}
             overPicture={full.on}
             {...blocks.sheet}
+            received={received}
             onClose={() => setComment(null)}
             onSent={() => void refresh()}
             onQueue={canCollect ? (at, text, to, files) => keepComment(qs.store, at.postId, { text, spot: at.spot, to, files }) : undefined}
           />
           <QuestionList questions={qs} post={shown} visible={sheet?.name === "list"} onClose={() => setSheet(null)} />
           <AnswerSheet questions={qs} sheet={sheet} onClose={() => setSheet(null)} />
+          {member ? (
+            <MemberSheets
+              source={sourceId}
+              artifact={{ ...member, id: props.id, title: t.title }}
+              onChanged={askWhose}
+              open={dialog}
+              onOpen={setDialog}
+              onLeft={props.bar.onBack}
+            />
+          ) : null}
         </>
       )}
     </View>
   );
-  return <EditorsContext.Provider value={editors}>{screen}</EditorsContext.Provider>;
+  return (
+    <FilesOf.Provider value={filesOf}>
+      <EditorsContext.Provider value={editors}>
+        <WritersContext.Provider value={writers}>{screen}</WritersContext.Provider>
+      </EditorsContext.Provider>
+    </FilesOf.Provider>
+  );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
   fill: { flex: 1 },
   hidden: { display: "none" },
+  retry: { paddingHorizontal: 14, alignSelf: "flex-start" },
   whole: { flexGrow: 1 },
   content: { paddingBottom: 40 },
-  note: { fontFamily: MONO, fontSize: 14, padding: 16 },
 });

@@ -295,3 +295,14 @@ describe("an address in the library search", () => {
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Open this link"]);
   });
 });
+
+it("opens a pasted original at its acceptance page", async () => {
+  const { services } = makeServices({});
+  const href = "https://c.example.com/l/abc123_xyz";
+  expect(await resolveLink(services, href)).toEqual({ href });
+  const go = vi.fn();
+  renderWith(<OpenLinkPage initial={href} go={go} />, services);
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  await waitFor(() => expect(go).toHaveBeenCalledWith(href));
+  expect(services.recent.getState().entries).toEqual([]);
+});

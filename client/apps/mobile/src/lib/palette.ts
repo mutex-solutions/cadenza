@@ -50,6 +50,8 @@ export interface Colors {
   good: string;
   goodSoft: string;
   warn: string;
+  /** What to read before the first share. */
+  warnSoft: string;
   /** The selected segment's fill. */
   segment: string;
   scrim: string;
@@ -105,7 +107,8 @@ function deriveColors(b: SchemeBase, scheme: "light" | "dark"): Colors {
     good: b.good,
     goodSoft: mix(b.good, 15, b.sheet),
     warn: b.warn,
-    segment: dark ? "#3A3A3A" : b.sheet,
+    warnSoft: mix(b.warn, 15, b.sheet),
+    segment: dark ? mix(b.sheet, 76, b.ink) : b.sheet,
     scrim: dark ? "rgba(0,0,0,0.55)" : "rgba(10,10,10,0.32)",
     agents: { a1: b.a1, a2: b.a2, a3: b.a3 },
   };
@@ -171,7 +174,7 @@ function styleColors(st: Style, base: SchemeBase, mode: "light" | "dark"): Color
     accentText: dark ? c.bg : "#FFFFFF",
     accentInk: c.pencilText,
     accentSoft: c.pencilSoft,
-    segment: dark ? "#3A3A3A" : c.sheet,
+    segment: dark ? mix(c.sheet, 76, c.ink) : c.sheet,
   };
 }
 

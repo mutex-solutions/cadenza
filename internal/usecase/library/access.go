@@ -261,11 +261,22 @@ const maxListPages = 10
 // artifacts, marked read or ask, never content. Hidden ones are left
 // out without taking a place: it reads more pages until the list is full.
 func (s *Service) Artifacts(ctx context.Context, a Actor) (ArtifactList, error) {
-	p, err := s.policy(ctx, a, "")
+	var p *permissiondomain.Policy
+	var err error
+	if a.Originals {
+		// Bind both the member and the machine to the live session, as on open.
+		p, err = s.store.SessionPolicy(ctx, a.Owner, a.SessionID, "", liveSince(s.clock.Now()))
+	} else {
+		p, err = s.policy(ctx, a, "")
+	}
 	if err != nil {
 		return ArtifactList{}, err
 	}
-	return s.listVisible(ctx, a, p, maxListed)
+	out, err := s.listVisible(ctx, a, p, maxListed)
+	if err != nil || !a.Originals {
+		return out, err
+	}
+	return s.includeOriginals(ctx, a, p, out)
 }
 
 // listVisible reads pages of want rows until want of them are visible to
@@ -318,6 +329,9 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) 
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return ArtifactContent{}, err
 	}
+	if row == nil && a.Originals {
+		return s.readOriginal(ctx, a, id)
+	}
 	var t *Thread
 	if row != nil {
 		t = &row.Thread
@@ -328,6 +342,12 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) 
 	case permissiondomain.Ask:
 		return ArtifactContent{}, permission.NotReadable(id)
 	}
+	return s.readOwn(ctx, a, row, p, before)
+}
+
+func (s *Service) readOwn(ctx context.Context, a Actor, row *ThreadRow, p *permissiondomain.Policy, before string) (ArtifactContent, error) {
+	t, id := &row.Thread, row.ID
+	var err error
 	if t.OwnerMade() {
 		// What an agent reads of a canvas that saves itself is a version.
 		if err := s.KeepNote(ctx, a.Owner, id); err != nil {
@@ -342,19 +362,40 @@ func (s *Service) ReadArtifact(ctx context.Context, a Actor, id, before string) 
 	if err != nil {
 		return ArtifactContent{}, err
 	}
-	out := ArtifactContent{Artifact: entry(*row, permissiondomain.Read), Version: latestVersion(posts),
-		Posts: make([]PostView, 0, len(posts)), CanEdit: t.owns(a) || p.MayEdit(t.Artifact())}
+	out := ArtifactContent{Artifact: entry(*row, permissiondomain.Read), Version: latestVersion(posts), CanEdit: t.owns(a) || p.MayEdit(t.Artifact())}
 	out.Artifact.Version = out.Version
-	for _, post := range published(row.Thread, posts) {
-		pv := withMaker(postView(post), post, t)
-		pv.QuestionOnly = post.Question
-		showTypes(pv.Attachments)
-		out.Posts = append(out.Posts, pv)
+	if out.Posts, err = s.publishedViews(ctx, a.Owner, t, posts); err != nil {
+		return ArtifactContent{}, err
 	}
 	if out.CanEdit {
 		if out.Decisions, out.DecisionsBefore, err = s.decisions(ctx, a, t, posts, before); err != nil {
 			return ArtifactContent{}, err
 		}
+	}
+	return out, nil
+}
+
+// Only the owner's agents get maker details. Every agent gets the server's
+// description of an invited writer before the text.
+func (s *Service) publishedViews(ctx context.Context, reader kernel.OwnerID, t *Thread, posts []Post) ([]PostView, error) {
+	posts = published(*t, posts)
+	out, who := make([]PostView, 0, len(posts)), s.sayers()
+	for _, post := range posts {
+		pv := postView(post)
+		from, err := who.of(ctx, post.Author, post.AuthorAgent)
+		if err != nil {
+			return nil, err
+		}
+		if reader == t.Owner {
+			pv = withMaker(pv, post, t)
+			pv.MadeBy.From = from
+		} else if from != "" {
+			pv.MadeBy = &MadeBy{Kind: MadeByPerson, From: from}
+		}
+		pv.QuestionOnly = post.Question
+		pv.BaseVersion = post.BaseSeq
+		showTypes(pv.Attachments)
+		out = append(out, pv)
 	}
 	return out, nil
 }
@@ -393,6 +434,15 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string,
 		return permission.OpenRequestOutput{}, err
 	}
 	art := permissiondomain.Artifact{ID: id}
+	if t == nil && a.Originals && !edit {
+		o, d, err := s.agentOriginal(ctx, s.store, a.caller(), id)
+		if err != nil {
+			return permission.OpenRequestOutput{}, err
+		}
+		if d != permissiondomain.Unseen {
+			art = o.ReadAs(a.Owner)
+		}
+	}
 	if t != nil {
 		art = t.Artifact()
 	}

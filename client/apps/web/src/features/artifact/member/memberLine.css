@@ -1,0 +1,11 @@
+/* What you may do comes last, so a long name or large text takes a second line and never cuts it off. */
+.cz-access-line.cz-member-line > span {
+  white-space: normal;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* Under it: words of yours that the note did not take. */
+.cz-not-saved {
+  margin-block: 0.5rem;
+}

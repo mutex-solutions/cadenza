@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { heardFeatures } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { shared } from "./fixtures.ts";
 import SharedPage from "./SharedPage.tsx";
@@ -194,8 +195,9 @@ describe("removing an accepted copy", () => {
     const { services, f } = removable({}, []);
     renderWith(<SharedPage />, services);
     fireEvent.click(await screen.findByRole("button", { name: "More for Plan" }));
-    // Asked twice: whether a row can be removed, and whether there are pages to list.
-    await waitFor(() => expect(f.of("GET", "/api/v1/version")).toHaveLength(2));
+    // One answer says whether a row can be removed and whether there are pages to list.
+    await waitFor(() => expect(f.of("GET", "/api/v1/version").length).toBeGreaterThan(0));
+    await act(async () => undefined);
     expect(screen.getByRole("menuitem", { name: "Report" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Remove from my library" })).toBeNull();
   });
@@ -253,5 +255,38 @@ describe("SharedPage", () => {
     items = items.slice(1);
     tell({ seq: 2, kind: "copy.taken_back", at: 1 });
     await waitFor(() => expect(screen.queryByText("Plan")).toBeNull());
+  });
+});
+
+describe("artifacts opened to you", () => {
+  const plan = shared({ id: "t1", what: "original", kind: "canvas", role: "view", state: "accepted", title: "Trip" });
+  const invited = shared({ id: "t2", what: "original", kind: "canvas", role: "edit" });
+  const list = (features: string[]) => {
+    const made = makeServices({
+      "GET /api/v1/version": () => ({ body: { features } }),
+      "GET /api/v1/shared": () => ({ body: { items: features.length ? [plan, PLAN, invited] : [PLAN] } }),
+      "GET /api/v1/publish-requests": () => ({ body: { requests: [] } }),
+      "POST /api/v1/shared/t2/decide": () => ({ body: { ...invited, state: "accepted", title: "Budget" } }),
+    });
+    heardFeatures(made.services.client, features);
+    return made;
+  };
+
+  it("stand beside copies, each saying which it is; accepting one has no Undo", async () => {
+    const { services } = list(["share"]);
+    renderWith(<SharedPage />, services);
+    expect(await screen.findByText("From Mai · can view")).toBeTruthy();
+    expect(screen.getByText("Copy from Mai · version 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Accept this time" }));
+    await waitFor(() => expect(services.toaster.getState()?.text).toMatch(/^Accepted/));
+    expect(services.toaster.getState()?.undo).toBeUndefined();
+    expect(screen.queryByText("Answered.")).toBeNull();
+  });
+
+  it("change nothing on an older server", async () => {
+    const { services, f } = list([]);
+    renderWith(<SharedPage />, services);
+    expect(await screen.findByText("From Mai · version 2")).toBeTruthy();
+    expect(f.of("GET", "/api/v1/shared")[0]?.url).not.toContain("original");
   });
 });

@@ -6,14 +6,19 @@ import type { ReplyView } from "@cadenza/app-transport/api";
 export const answerWords = {
   whichPart: "Which part? (optional)",
   again: "Answer again",
+  /** On an answer somebody else gave, which its owner may take back until the agent has it. */
+  takeBack: "Take back",
   correction: "Correction",
-  correctionHint: (agent: string) => `${agent} already has your answer. A new one goes as a correction.`,
+  correctionHint: (agent: string, another = false) =>
+    `${agent} already has ${another ? "an" : "your"} answer. A new one goes as a correction.`,
   correctionSent: (agent: string) => `Correction sent to ${agent}`,
   correctionTakenBack: (agent: string) => `Taken back. ${agent} keeps your earlier answer`,
   /** Opens and closes the text of an answered question that is cut to two lines. */
   showAll: "Show all",
   showLess: "Show less",
   corrected: "You corrected this since",
+  /** In an artifact others write in, where it may have been somebody else. */
+  correctedBy: (who: string) => `${who} corrected this since`,
   sessionEnded: (agent: string) => `That ${agent} session has ended, so it can't get a new answer. Add a comment instead.`,
   /** On a comment about a version that isn't the latest. */
   olderVersion: (n?: number) => `There's a newer version. This goes with ${n ? `version ${n}, ` : ""}the one you were reading.`,
@@ -24,6 +29,9 @@ export const answerWords = {
   unsent: {
     newVersion: "A new version arrived before you sent this. Your words are still here to copy.",
     answered: "This was already answered. Your words are still here to copy.",
+    /** Two answered at once, and somebody else's came first. */
+    skippedBy: (who: string) => `${who} just skipped this. Your words are still here to copy.`,
+    answeredBy: (who: string) => `${who} just answered. Your words are still here to copy.`,
     closed: "This question was closed before your answer arrived. Your words are still here to copy.",
     withdrawn: "The agent took this question back before you sent this. Your words are still here to copy.",
     ended: "The agent's session ended before you sent this. Your words are still here to copy.",

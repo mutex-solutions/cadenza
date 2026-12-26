@@ -52,17 +52,7 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 	if err != nil || set.QuietAt(s.clock.Now()) {
 		return err
 	}
-	// Finish a previous delivered claim before looking for new held rows:
-	// its summary already went out, so it is finalized rather than sent
-	// again. A claim still summarizing was interrupted before sending: put
-	// it back to held.
-	if _, err := s.repo.FinishHeld(ctx, owner); err != nil {
-		return err
-	}
-	if err := s.repo.UnclaimHeld(ctx, owner); err != nil {
-		return err
-	}
-	n, err := s.repo.CountHeld(ctx, owner)
+	n, err := s.stillHeld(ctx, owner)
 	if err != nil || n == 0 {
 		return err
 	}
@@ -85,6 +75,47 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 		return errors.Join(err, ferr)
 	}
 	return err
+}
+
+// stillHeld settles what an earlier summary left behind and counts what quiet
+// hours hold back that owner may still see.
+func (s *Service) stillHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	// Finish a previous delivered claim before looking for new held rows:
+	// its summary already went out, so it is finalized rather than sent
+	// again. A claim still summarizing was interrupted before sending: put
+	// it back to held.
+	if _, err := s.repo.FinishHeld(ctx, owner); err != nil {
+		return 0, err
+	}
+	if err := s.repo.UnclaimHeld(ctx, owner); err != nil {
+		return 0, err
+	}
+	if err := s.dropClosed(ctx, owner); err != nil {
+		return 0, err
+	}
+	return s.repo.CountHeld(ctx, owner)
+}
+
+// dropClosed forgets what quiet hours held back about other people's artifacts
+// that owner can't open any more: the summary doesn't count it.
+func (s *Service) dropClosed(ctx context.Context, owner kernel.OwnerID) error {
+	ids, err := s.repo.HeldOfOthers(ctx, owner)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		opens, err := s.describe.Opens(ctx, owner, id)
+		if err != nil {
+			return err
+		}
+		if opens {
+			continue
+		}
+		if err := s.repo.DropHeld(ctx, owner, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) beginSummary(owner kernel.OwnerID) bool {

@@ -18,7 +18,7 @@ type answering struct {
 	now    time.Time
 }
 
-// answerIn stores the owner's answer to q, in a transaction that holds q's
+// answerIn stores an answer to q, in a transaction that holds q's
 // artifact t: a single answer and each answer of a send go through here, so
 // both follow the same rules, and each reaches the session that asked.
 func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, w held, q *Question, a answering) (*Reply, error) {
@@ -26,7 +26,7 @@ func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, w held, q
 	if err := checkText("note", in.Note, false, MaxReplyText); err != nil {
 		return nil, err
 	}
-	prev, err := correctable(ctx, r, t, q, in, now)
+	prev, err := correctable(ctx, r, w, q, in, now)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,10 @@ func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, w held, q
 		err = r.CloseQuestion(ctx, q)
 	}
 	if err != nil {
-		return nil, err
+		if in.Again {
+			return nil, err
+		}
+		return nil, justAnswered(ctx, r, w.by, q, err)
 	}
 	if err := s.applyReview(ctx, r, rec, t, reviewed{q, postID, in.Verdict}, now); err != nil {
 		return nil, err
@@ -51,7 +54,7 @@ func (s *Service) answerIn(ctx context.Context, r Repo, rec *recorder, w held, q
 	}
 	rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: q.ThreadID, PostID: postID, QuestionID: q.ID,
 		SessionID: sentTo, Kind: librarydomain.ReplyAnswer, Choice: in.Choice, Text: in.Text, Verdict: in.Verdict,
-		Decision: in.Decision, Note: in.Note, Skipped: in.Skip, SendID: a.sendID, Spot: in.Spot, Files: in.Files, Artifacts: a.attached, CreatedAt: now}
+		Decision: in.Decision, Note: in.Note, Skipped: in.Skip, SendID: a.sendID, Spot: in.Spot, Files: in.Files, Artifacts: a.attached, CreatedAt: now, Author: w.by.author()}
 	if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
 		return nil, err
 	}

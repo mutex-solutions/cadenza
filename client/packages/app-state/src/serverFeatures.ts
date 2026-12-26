@@ -1,5 +1,6 @@
 // What a server says it can do. The apps talk to servers older than themselves, so what only newer ones do is asked first.
 import type { Client } from "@cadenza/app-transport";
+import type { Version } from "@cadenza/app-transport/api";
 import { retryDelay } from "./retry.ts";
 
 type Feature =
@@ -16,9 +17,27 @@ type Feature =
   /** Files with answers and comments that are sent together. */
   | "queued-files"
   | "several-links"
-  | "give";
+  | "give"
+  | "member-agents"
+  | "share";
 
 const known = new WeakMap<object, readonly string[]>();
+const asking = new WeakMap<object, Promise<Version>>();
+
+/** What the server says it is. Asked by several at once, as at the start of the phone app, it is one request. */
+export function askVersion(client: Pick<Client, "call">): Promise<Version> {
+  const under = asking.get(client);
+  if (under) return under;
+  const now = client
+    .call("version")
+    .then((v) => {
+      heardFeatures(client, v.features);
+      return v;
+    })
+    .finally(() => asking.delete(client));
+  asking.set(client, now);
+  return now;
+}
 
 /** The server just said what it can do, as an answer to something else. */
 export function heardFeatures(client: object, features: readonly string[] = []): void {
@@ -31,10 +50,8 @@ export function heardFeatures(client: object, features: readonly string[] = []):
  */
 export async function askServerHas(client: Pick<Client, "call">, feature: Feature, again = false): Promise<boolean> {
   if (!again && known.get(client)?.includes(feature)) return true;
-  const features = (await client.call("version")).features ?? [];
   // A no is asked again: the server may be updated while the app is open.
-  heardFeatures(client, features);
-  return features.includes(feature);
+  return ((await askVersion(client)).features ?? []).includes(feature);
 }
 
 /** Whether the server names the feature; undefined when it can't be asked. again: as for askServerHas. */
@@ -44,6 +61,11 @@ export async function askServer(client: Pick<Client, "call">, feature: Feature, 
   } catch {
     return undefined;
   }
+}
+
+/** Whether the server named the feature when it was last asked, without asking now; undefined when it never answered. */
+export function heardHas(client: object, feature: Feature): boolean | undefined {
+  return known.get(client)?.includes(feature);
 }
 
 /**

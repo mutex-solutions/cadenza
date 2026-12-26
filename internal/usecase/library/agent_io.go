@@ -175,10 +175,13 @@ type Response struct {
 	QuestionID string `json:"question,omitempty"`
 	Question   string `json:"question_text,omitempty"`
 	// Correction: this answer replaces one you already got to the same question.
-	Correction bool   `json:"correction,omitempty"`
-	Choice     string `json:"choice,omitempty"`
-	Text       string `json:"text,omitempty"`
-	Verdict    string `json:"verdict,omitempty"`
+	Correction bool `json:"correction,omitempty"`
+	// From says whose words these are when an invited person wrote them and
+	// not your human. Text and Note start with it too.
+	From    string `json:"from,omitempty"`
+	Choice  string `json:"choice,omitempty"`
+	Text    string `json:"text,omitempty"`
+	Verdict string `json:"verdict,omitempty"`
 	// Decision is the owner's word on a proposal: approve, change (Text is
 	// the new wording) or reject. Note is their remark on it.
 	Decision string `json:"decision,omitempty"`

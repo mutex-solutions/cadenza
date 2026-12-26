@@ -131,6 +131,13 @@ describe("a question at its part", () => {
     expect(card("q2")?.firstChild).toBe(other);
   });
 
+  it("says before the buttons who else can answer, and who can read what is attached", () => {
+    cz.questions("p1", [ask({ before: "You or Mai can answer. The first answer counts." })]);
+    const note = [...(card()?.querySelectorAll(".cz-q-note") ?? [])].find((n) => n.textContent?.startsWith("You or Mai"));
+    expect(note).toBeTruthy();
+    expect(note!.compareDocumentPosition(button("Send")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("is there again when the post is drawn again, and goes when the app no longer shows it", () => {
     cz.questions("p1", [ask()]);
     cz.render([POST]);

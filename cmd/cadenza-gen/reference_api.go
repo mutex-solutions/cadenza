@@ -30,12 +30,13 @@ func APIReference() string {
 	b.WriteString("An error answer is `{\"error\": {\"kind\", \"message\", \"request_id\"}}`, plus `fix` inside `error` " +
 		"when a fix is known ([Errors and exit codes](errors.md)). Every answer carries `" + spec.HeaderRequestID + "`.\n\n")
 	b.WriteString("**Guard** says what the call may reach beyond who may call it: `artifact` and `listed` go through the " +
-		"permission check, `owner-only` is your own account, `admin` is the server's settings.\n")
+		"permission check, `owner-only` is your own account, `admin` is the server's settings, `shared` is an artifact " +
+		"of your own or one shared with you as itself, with the least role it needs.\n")
 	for _, s := range apiSections {
 		var rows [][]string
 		for _, e := range spec.Endpoints {
 			if e.Auth == s.auth {
-				rows = append(rows, []string{code(e.Name), code(e.Method + " " + e.Path), string(e.Guard), e.Summary,
+				rows = append(rows, []string{code(e.Name), code(e.Method + " " + e.Path), guardCell(e), e.Summary,
 					typeOf(e.Input, e.Query), typeOf(e.Output, nil)})
 			}
 		}
@@ -46,6 +47,14 @@ func APIReference() string {
 		b.WriteString(table([]string{"Call", "Method and path", "Guard", "What it does", "Sends", "Answers"}, rows))
 	}
 	return page("HTTP API", "Every HTTP call the Cadenza server answers, who may call it and what it sends and answers, generated from the spec.", b.String())
+}
+
+// guardCell is the guard, with the least role a shared call needs.
+func guardCell(e spec.Endpoint) string {
+	if e.Role == "" {
+		return string(e.Guard)
+	}
+	return string(e.Guard) + ", " + e.Role
 }
 
 // typeOf names a body's or query's type; a query is marked as one.

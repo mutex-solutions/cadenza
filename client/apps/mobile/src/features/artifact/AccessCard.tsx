@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { agoText, decisionMessage, editWords, repoName, sessionName, wantsEdit, type Decision } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { AccessRequest, Session } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -21,7 +22,7 @@ const DONE: Record<Exclude<Decision, "allow" | "allow-edit">, string> = {
 };
 
 /** An agent asks to read or edit this artifact, with its own unverified reason. */
-export function AccessCard(props: { req: AccessRequest; session?: Session; onDone: () => void }) {
+export function AccessCard(props: { received?: boolean; req: AccessRequest; session?: Session; onDone: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
@@ -81,9 +82,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
         <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to {edit ? "edit" : "read"} this
       </Text>
       {session?.repo ? <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{repoName(session.repo)}</Text> : null}
-      {edit ? null : (
-        <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>It can&apos;t see the name or contents until you allow.</Text>
-      )}
+      {edit ? null : <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{S.artifact.readRequest}</Text>}
       {req.reason ? (
         <View style={[styles.why, { borderLeftColor: colors.lineStrong }]}>
           <Text style={[reqStyle.body, { color: colors.text }]}>“{req.reason}”</Text>
@@ -123,7 +122,7 @@ export function AccessCard(props: { req: AccessRequest; session?: Session; onDon
         </>
       ) : (
         <>
-          <AlsoLinks about="request" client={client} />
+          {!props.received && <AlsoLinks about="request" client={client} />}
           <View style={reqStyle.actions}>
             <CardButton grow testID="deny" label="Don't allow" onPress={() => decide("deny")} disabled={busy} />
             <CardButton grow testID="allow" label={`Allow on ${machine}`} primary onPress={() => decide("allow")} busy={busy} />

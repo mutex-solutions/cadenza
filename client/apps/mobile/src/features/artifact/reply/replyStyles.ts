@@ -9,6 +9,8 @@ export const replyStyles = StyleSheet.create({
     marginBottom: 14,
     gap: 4,
   },
+  /** Every line has a size of its own: without one the app's Text size leaves it small. */
+  said: { fontSize: 14, lineHeight: 20 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 6 },
   chip: {
     borderWidth: 1,

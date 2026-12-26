@@ -1,6 +1,6 @@
 /** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it; or try one again that was not confirmed. */
 import { useState } from "react";
-import { NameLine, shareAgain, type CopyWords } from "@cadenza/app-state";
+import { NameLine, shareAgain, syncHint, type CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -22,6 +22,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
   // Only a confirmed copy on a connected source takes changes.
   const changes = !words.disconnected && !words.unconfirmed;
   const synced = copy.sync === "auto";
+  const hint = syncHint(copy, "New versions go to the copy on their own.");
   const newest = copy.version + copy.behind;
   // A canvas's copy takes new text ten quiet minutes after the last change.
   const waits = synced && !!copy.waits_until && copy.waits_until > Date.now();
@@ -42,7 +43,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
         <div className="share-sync">
           <span>
             Keep up to date
-            <small>{waits ? "Updates 10 min after the last change." : "New versions go to the copy on their own."}</small>
+            <small>{waits ? "Updates 10 min after the last change." : hint}</small>
           </span>
           <Switch on={synced} label={`Keep the copy ${words.where} up to date`} onToggle={toggleSync} disabled={act.busy} />
         </div>

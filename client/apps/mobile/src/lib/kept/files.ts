@@ -49,6 +49,8 @@ interface FileHint {
   name?: string;
   /** A smaller image of it, shown when the file itself isn't kept. */
   preview?: string;
+  /** Somebody else's artifact it is in: the server gives it only through that one. */
+  of?: string;
 }
 export type FileHints = Record<string, FileHint>;
 
@@ -76,13 +78,14 @@ function withoutCharts(data: unknown): unknown {
   return Array.isArray(slots) ? slots.filter((s) => (s as { block?: unknown } | null)?.block !== "chart") : data;
 }
 
-/** Every file the attachments name, in the file itself or inside a template's data, by sha256. */
-export function fileHints(attachments: AttachmentView[]): FileHints {
+/** Every file the attachments name, in the file itself or inside a template's data, by sha256. of: as on a hint. */
+export function fileHints(attachments: AttachmentView[], of?: string): FileHints {
   const out: FileHints = {};
   for (const a of attachments) {
     collect(a.file, out, 0);
     collect(withoutCharts(a.data), out, 0);
   }
+  if (of) for (const h of Object.values(out)) h.of = of;
   return out;
 }
 
@@ -97,8 +100,8 @@ function keptAs(h: FileHint, l: Limits): "page" | "open" | undefined {
 }
 
 interface Options {
-  /** The server's signed link for a file, which downloads as name. */
-  url: (sha256: string, name?: string) => Promise<string>;
+  /** The server's signed link for a file, which downloads as name; of: somebody else's artifact it is in. */
+  url: (sha256: string, name?: string, of?: string) => Promise<string>;
   disk: Disk;
   /** How big the file at a signed link is, when the server says; asked of the link itself when not given. */
   size?: (url: string) => Promise<number | undefined>;
@@ -127,7 +130,7 @@ export class KeptFiles {
       if (kept) return kept;
     }
     try {
-      return await this.o.url(sha256, hints[sha256]?.name);
+      return await this.o.url(sha256, hints[sha256]?.name, hints[sha256]?.of);
     } catch (err) {
       const status = err instanceof ApiError ? err.status : undefined;
       // A kept copy stands in only for a server out of reach; a file the server no longer gives is dropped.
@@ -159,10 +162,11 @@ export class KeptFiles {
     }
   }
 
-  /** An image as a data: link, for a page that can load nothing by itself: kept like the others, a big one as its preview. */
-  async picture(file: FileRef): Promise<string | undefined> {
+  /** An image as a data: link, for a page that can load nothing by itself: kept like the others, a big one as its preview. of: as on a hint. */
+  async picture(file: FileRef, of?: string): Promise<string | undefined> {
     const hints: FileHints = {};
     collect(file, hints, 0);
+    if (of) for (const h of Object.values(hints)) h.of = of;
     await this.keep(hints);
     return this.local(file.sha256, hints);
   }
@@ -188,15 +192,15 @@ export class KeptFiles {
       if (this.o.offline()) break;
       const as = keptAs(hint, this.limits);
       if (!SHA.test(sha256) || !as || have.has(nameOf(sha256))) continue;
-      added = (await this.keepOne(sha256, hint.name, as === "page" ? this.limits.file : this.limits.download, have)) || added;
+      added = (await this.keepOne(sha256, hint, as === "page" ? this.limits.file : this.limits.download, have)) || added;
     }
     if (added) await this.makeRoom(have);
   }
 
   /** One file missing (deleted on the server, a link that fails) doesn't stop the others. */
-  private async keepOne(sha256: string, name: string | undefined, max: number, have: Set<string>): Promise<boolean> {
+  private async keepOne(sha256: string, { name, of }: FileHint, max: number, have: Set<string>): Promise<boolean> {
     try {
-      const size = await this.o.disk.download(await this.o.url(sha256, name), nameOf(sha256));
+      const size = await this.o.disk.download(await this.o.url(sha256, name, of), nameOf(sha256));
       this.sizes.set(sha256, size);
       // A preview's size is only known once it is here.
       if (size > max) await this.o.disk.remove(nameOf(sha256));
@@ -255,15 +259,15 @@ export class KeptFiles {
   private async *sized(hints: FileHints, have: Set<string>): AsyncGenerator<[string, FileHint]> {
     for (const [sha256, hint] of Object.entries(hints)) {
       const unknown = !hint.size && SHA.test(sha256) && !have.has(nameOf(sha256));
-      const size = unknown ? (this.sizes.get(sha256) ?? (await this.ask(sha256, hint.name))) : undefined;
+      const size = unknown ? (this.sizes.get(sha256) ?? (await this.ask(sha256, hint))) : undefined;
       yield [sha256, size === undefined ? hint : { ...hint, size }];
     }
   }
 
-  private async ask(sha256: string, name?: string): Promise<number | undefined> {
+  private async ask(sha256: string, { name, of }: FileHint): Promise<number | undefined> {
     if (this.o.offline()) return undefined;
     const known = await this.o
-      .url(sha256, name)
+      .url(sha256, name, of)
       .then(this.o.size ?? ((url) => sizeAt(url)))
       .catch(() => undefined);
     if (known !== undefined) this.sizes.set(sha256, known);

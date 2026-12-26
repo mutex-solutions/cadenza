@@ -80,6 +80,20 @@ describe("watchShareCopies", () => {
     expect(s.failed).not.toHaveBeenCalled();
   });
 
+  it("asks again for what a read overtaken by a changed copy had to say", async () => {
+    const s = setup();
+    const copy = (id: string, state = "public") => ({ id, state }) as SentCopyList["copies"][number];
+    s.waiting[0]?.resolve({ copies: [copy("a")] });
+    await vi.waitFor(() => expect(s.loaded).toHaveBeenCalledTimes(1));
+    s.change("copy.changed", "t1");
+    s.watch.put(copy("a", "off"));
+    expect(s.waiting).toHaveLength(3);
+    s.waiting[2]?.resolve({ copies: [copy("a", "off"), copy("b")] });
+    await vi.waitFor(() => expect(s.loaded).toHaveBeenLastCalledWith(expect.objectContaining({ copies: [copy("a", "off"), copy("b")] })));
+    s.watch.put(copy("b", "off"));
+    expect(s.waiting).toHaveLength(3);
+  });
+
   it("can show an older answer without clearing a newer failure until another read succeeds", async () => {
     const s = setup();
     const offline = new Error("offline");

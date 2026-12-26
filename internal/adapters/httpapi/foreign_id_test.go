@@ -3,9 +3,11 @@ package httpapi_test
 import (
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -39,6 +41,7 @@ func (h *harness) answerTo(t *testing.T, method, path, token, in string) string 
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set(spec.HeaderAppShows, spec.ShowsAuthors)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -72,13 +75,16 @@ func ownerCalls(aboutOne bool) []spec.Endpoint {
 
 var anID = regexp.MustCompile(`"(([a-z]+)_[a-z0-9]{12,})"`)
 
-// ownIDs is one id of each kind that the account's lists name.
+// ownIDs is one id of each kind that each of the account's lists names, by
+// its prefix and the list.
 func (h *harness) ownIDs(t *testing.T, token string) map[string]string {
 	t.Helper()
 	ids := map[string]string{}
 	for _, e := range ownerCalls(false) {
 		for _, m := range anID.FindAllStringSubmatch(h.answer(t, e.Method, e.Path, token), -1) {
-			ids[m[2]] = m[1]
+			if !slices.Contains(slices.Collect(maps.Values(ids)), m[1]) {
+				ids[m[2]+" of "+e.Name] = m[1]
+			}
 		}
 	}
 	return ids

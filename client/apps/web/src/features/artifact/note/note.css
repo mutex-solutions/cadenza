@@ -1,14 +1,26 @@
 /* The note page: one column to write on, with the saving state and the version in the top line. */
-.cz-note-status {
+.cz-editor .cz-note-version,
+.cz-editor .cz-note-status {
+  max-width: 100%;
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+  text-align: end;
   font-size: 0.875rem;
-  white-space: nowrap;
 }
 span.cz-note-status {
   color: var(--muted);
 }
-.cz-note-version {
-  font-size: 0.875rem;
-  white-space: nowrap;
+/* Reserve the longest save message so typing doesn't move the page, even when it wraps. */
+.cz-note-status[data-space] {
+  display: grid;
+}
+.cz-note-status[data-space]::before {
+  content: attr(data-space);
+  visibility: hidden;
+}
+.cz-note-status[data-space]::before,
+.cz-note-status > span {
+  grid-area: 1 / 1;
 }
 /* One quiet line, as the phone has it: who can read it, and for a new canvas Delete at the other end. */
 .cz-note-access {
@@ -129,9 +141,6 @@ button.cz-note-access {
 }
 :is(.cz-note-versions, .cz-note-old) .cz-md h3 {
   font-size: 1.125rem;
-}
-.cz-note-versions .cz-older button {
-  text-align: start;
 }
 @media (max-width: 40rem) {
   :is(.cz-note-versions, .cz-note-old) .cz-md {

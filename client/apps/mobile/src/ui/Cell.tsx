@@ -11,7 +11,10 @@ export function Cell(props: {
   title: string;
   /** Cuts a long title with "…": in a list of one line each. */
   oneLine?: boolean;
+  titleLines?: number;
   sub?: ReactNode;
+  /** Cuts a long sub line after so many lines; not with large text. */
+  subLines?: number;
   /** The sub line in mono, e.g. an address. */
   subMono?: boolean;
   icon?: IconName;
@@ -35,7 +38,14 @@ export function Cell(props: {
   const large = useLargeText();
   const color = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text;
   const iconColor = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text2;
-  const sub = typeof props.sub === "string" ? <Text style={[styles.sub, { color: colors.muted }]}>{props.sub}</Text> : props.sub;
+  const sub =
+    typeof props.sub === "string" ? (
+      <Text numberOfLines={large ? undefined : props.subLines} style={[styles.sub, { color: colors.muted }]}>
+        {props.sub}
+      </Text>
+    ) : (
+      props.sub
+    );
   // A screen reader reads a group as one block unless each row's text is a stop of its own, before the row's button.
   const ownStop = !props.onPress && props.role !== "text";
   const check = props.checked && props.role !== "switch";
@@ -56,7 +66,7 @@ export function Cell(props: {
         accessible={ownStop || undefined}
         accessibilityLabel={ownStop ? props.accessibilityLabel : undefined}
       >
-        <Text numberOfLines={props.oneLine ? 1 : undefined} style={[styles.title, { color }, props.tone === "add" && styles.add]}>
+        <Text numberOfLines={props.oneLine ? 1 : props.titleLines} style={[styles.title, { color }, props.tone === "add" && styles.add]}>
           {props.title}
         </Text>
         {sub}

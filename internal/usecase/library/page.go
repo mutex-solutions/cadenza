@@ -37,6 +37,10 @@ type Filter struct {
 	// matches (Places.Match); without them words match text only.
 	Places   []librarydomain.PlaceMatch
 	Archived bool // include archived artifacts
+	// Originals also lists other people's artifacts that the owner of the
+	// library may open; SharedPlaces are Places for those: agents only.
+	Originals    bool
+	SharedPlaces []librarydomain.PlaceMatch
 	// Now (unix milliseconds) is when the library is read: access requests
 	// that ran out by then no longer need the owner.
 	Now int64
@@ -95,7 +99,15 @@ type PageRow struct {
 	NeedsYou      bool
 	// SharedSlug is the slug of an accepted copy; the service builds its link.
 	SharedSlug string
+	// Role and From are set for somebody else's artifact: what the owner of
+	// the library may do with it, and whose it is, as Owner says too. A copy
+	// has only From: who sent it.
+	Role string
+	From *SharedBy
 }
+
+// original reports whether the row is somebody else's artifact itself.
+func (r PageRow) original() bool { return r.Role != "" }
 
 // CountRow is the library counted per machine, client and author, as the
 // store returns it: every count in the page header comes from these rows.
@@ -123,7 +135,7 @@ func ParseFilter(q Query) (Filter, error) {
 		}
 	}
 	f := Filter{NeedsYou: q.NeedsYou, Starred: q.Starred, MachineID: q.Machine, SessionID: q.Session,
-		Archived: q.Archived, Words: SearchWords(q.Q)}
+		Archived: q.Archived, Originals: q.Originals, Words: SearchWords(q.Q)}
 	switch q.Who {
 	case "", librarydomain.WhoAll:
 	case librarydomain.WhoYours, librarydomain.WhoAgents, librarydomain.WhoShared:

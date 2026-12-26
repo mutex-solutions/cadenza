@@ -1,6 +1,9 @@
 /** The words sharing screens show that depend on data. */
 import type { Person, PublishRequest, SentCopy, SharedItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
+import { personLabel } from "./theirRow.ts";
+
+export { personLabel };
 
 const COPY_STATES: Record<string, string> = {
   public: "Public",
@@ -32,11 +35,6 @@ export function copyWhere(c: SentCopy): string {
   const via = c.host ? ` via ${c.host}` : "";
   const where = c.audience !== "public" ? `${c.to ?? ""}${via}` : c.host ? `Published on ${c.host}` : "Published";
   return c.state === "unconfirmed" ? `${where} · not confirmed` : where;
-}
-
-/** A person as others see them: their name, or @handle on its server. */
-export function personLabel(p: Person): string {
-  return p.name || (p.handle ? `@${p.handle}` : `Someone on ${p.server}`);
 }
 
 /** The warning on someone whose name looks like one of your contacts', or "". */

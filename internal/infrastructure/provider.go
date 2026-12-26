@@ -22,7 +22,7 @@ var ProviderSet = wire.NewSet(
 	NewPush,
 	NewMailer, ReportNotifier,
 	NewSSO, NewPasskeys, NewHumanCheck,
-	FileSigningKey,
+	FileSigningKey, AddressSealer,
 	markdown.New,
 	wire.Bind(new(template.Renderer), new(*markdown.Renderer)),
 	wire.Bind(new(library.Renderer), new(*markdown.Renderer)),

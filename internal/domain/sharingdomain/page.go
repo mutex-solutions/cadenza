@@ -41,7 +41,7 @@ func (p *Page) Set(c PageChange, now time.Time) error {
 			return err
 		}
 		if !end.IsZero() && !end.Equal(p.EndsAt) && (!end.After(now) || end.After(now.Add(maxPageLife))) {
-			return kernel.Invalid("a page's end must be between now and ten years from now").
+			return kernel.Invalid("the end must be between now and ten years from now").
 				WithFix("choose a later end, or 0 for never")
 		}
 		p.EndsAt = end
@@ -59,7 +59,7 @@ func (p *Page) Set(c PageChange, now time.Time) error {
 
 func pageEnd(ms int64) (time.Time, error) {
 	if ms < 0 {
-		return time.Time{}, kernel.Invalid("a page's end can't be negative").WithFix("use 0 for never")
+		return time.Time{}, kernel.Invalid("the end can't be negative").WithFix("use 0 for never")
 	}
 	if ms == 0 {
 		return time.Time{}, nil

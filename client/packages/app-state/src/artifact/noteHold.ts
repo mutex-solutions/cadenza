@@ -13,9 +13,11 @@ import type { Client } from "@cadenza/app-transport";
 import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
 import { canvasLeft, discardDraft, dropDraft, type Left } from "./discardDraft.ts";
+import { checkNoteAccess, refusedNote, saveAsMember, type NoteOwner } from "./memberNote.ts";
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
-import { isUnkept, madeBy, readNote, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
+import { keepLiveDraft, saveLiveDraft } from "./noteSave.ts";
+import { findDraft, isUnkept, readNote, stripOf, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
 import { showAhead, withAhead, type NoteEditorText } from "./noteShow.ts";
 import { mergeStrip, type NoteStrip } from "./noteWords.ts";
 
@@ -34,21 +36,24 @@ export class NoteHold {
   private baseVersion = 0;
   private base: DraftText = EMPTY;
   private onlyYou: boolean;
+  private readonly member: NoteOwner | undefined;
   private waiting: WaitingDraft | undefined;
   private unanswered: DraftText | undefined;
   private unansweredFirst: DraftText | undefined;
   /** While the base is a text this editor saved and not one it read: the latest version then. */
   private savedOn: number | undefined;
   private ahead: Ahead | undefined;
+  private own: number | undefined;
 
   constructor(
     private readonly client: Client,
-    at: { artifactId?: string; draftId?: string; onlyYou?: boolean } = {},
+    at: { artifactId?: string; draftId?: string; onlyYou?: boolean; member?: NoteOwner } = {},
     private readonly random = (bytes: number): Uint8Array => globalThis.crypto.getRandomValues(new Uint8Array(bytes)),
   ) {
     this.canvas = at.artifactId;
     this.id = at.draftId;
     this.onlyYou = !!at.onlyYou;
+    this.member = at.member;
     this.newId = madeUpId(random);
   }
 
@@ -83,6 +88,7 @@ export class NoteHold {
       ...(unansweredFirst && { unansweredFirst }),
       ...(this.ahead && { ahead: this.ahead }),
       ...(this.onlyYou && { onlyYou: true }),
+      ...(this.member && { member: this.member }),
     };
   }
 
@@ -96,9 +102,19 @@ export class NoteHold {
     return this.canvas;
   }
 
+  /** Whose note it is, when it is somebody else's. */
+  get owner(): NoteOwner | undefined {
+    return this.member;
+  }
+
   /** The version the text counts as made from. */
   get version(): number {
     return this.baseVersion;
+  }
+
+  /** The last version the server made of this editor's own text. */
+  get ownVersion(): number | undefined {
+    return this.own;
   }
 
   /** The earlier draft that waits for a choice, if any. */
@@ -163,6 +179,7 @@ export class NoteHold {
             if (!gone) throw why;
           }
         }
+        if (gone && this.member) return refusedNote(this.client, this.canvas ?? "", this.member);
         if (gone && (this.id || this.canvas)) {
           this.startAnew(!this.id);
           // Who could read the note that is gone isn't known any more: what goes on is for the person only.
@@ -249,7 +266,7 @@ export class NoteHold {
    * save that made the draft got no answer yet. When an older app's Publish ends a draft, its event alone names the canvas.
    */
   isAbout(e: { thread?: string; ref?: string }): boolean {
-    if (this.canvas) return e.thread === this.canvas;
+    if (this.canvas) return e.thread === this.canvas || (!!this.member && e.ref === this.canvas);
     const mine = !!e.ref && e.ref === (this.id ?? this.newId);
     if (mine) this.canvas = e.thread || undefined;
     return mine;
@@ -258,17 +275,9 @@ export class NoteHold {
   /** Asks the server to keep the text as a version now: on leaving. It never throws; the server keeps it later anyway. */
   async keep(): Promise<void> {
     if (!this.id || this.waiting) return;
-    try {
-      const out = await this.client.call("draft-publish", {
-        params: { id: this.id },
-        query: { revision: this.revision, keep: true },
-        keepalive: true,
-      });
-      if (out.artifact_id) this.canvas = out.artifact_id;
-      if (out.version) this.baseVersion = out.version;
-    } catch {
-      // Kept after five quiet minutes all the same.
-    }
+    const out = await keepLiveDraft(this.client, this.id, this.revision);
+    if (out?.artifact_id) this.canvas = out.artifact_id;
+    if (out?.version) this.own = this.baseVersion = out.version;
   }
 
   /**
@@ -362,53 +371,42 @@ export class NoteHold {
   /** A first save without an answer may have made the note: then this is its draft, or its canvas. Gives what it reads. */
   private async findUnanswered(): Promise<Draft | undefined> {
     if (this.id || !this.unanswered) return undefined;
-    try {
-      const d = await this.client.call("draft", { params: { id: this.newId } });
-      this.id = d.id;
-      this.revision = d.revision;
-      if (d.artifact_id) this.canvas = d.artifact_id;
-      return d;
-    } catch (e) {
-      if (!isGone(e)) throw e;
-      return undefined;
-    }
+    const d = await findDraft(this.client, this.newId);
+    if (!d) return undefined;
+    this.id = d.id;
+    this.revision = d.revision;
+    if (d.artifact_id) this.canvas = d.artifact_id;
+    return d;
   }
 
   /** Sends text and gives it back as the server has it: under its new name when the note was renamed elsewhere. */
   private async send(text: DraftText): Promise<DraftText> {
-    const first = !this.id;
     // Set before the answer: whoever stores the state meanwhile knows that this text may be on the server.
     const { unanswered, unansweredFirst } = this;
     Object.assign(this, this.trying(text));
-    const out = await this.client
-      .call("draft-save", {
-        body: {
-          ...(first ? { new_id: this.newId, artifact_id: this.canvas } : { id: this.id }),
-          ...text,
-          revision: this.revision,
-          base_version: this.baseVersion,
-          live: true,
-          // A title nobody touched here follows a rename. A note without one isn't asked about: it is named by its text.
-          ...(first && this.canvas && this.base.title && { base_title: this.base.title }),
-          ...(first && !this.canvas && this.onlyYou && { only_you: true }),
-        },
-        keepalive: true,
-      })
-      .catch((e: unknown) => {
-        if (!mayHaveArrived(e)) Object.assign(this, { unanswered, unansweredFirst });
-        throw e;
-      });
-    const renamed = first && this.canvas && !!out.title && text.title === this.base.title;
-    return this.saved(out, renamed ? { ...text, title: out.title ?? text.title } : text);
+    const notArrived = (e: unknown) => {
+      if (!mayHaveArrived(e)) Object.assign(this, { unanswered, unansweredFirst });
+      throw e;
+    };
+    if (this.member) {
+      this.own = this.baseVersion = await saveAsMember(this.client, this.canvas ?? "", text, this.baseVersion).catch(notArrived);
+      return this.confirmed(text);
+    }
+    const { out, saved } = await saveLiveDraft(this.client, this.snapshot(), text).catch(notArrived);
+    return this.saved(out, saved);
   }
 
   private saved(out: DraftOutput, text: DraftText): DraftText {
-    this.unanswered = undefined;
-    this.unansweredFirst = undefined;
     this.id = out.id;
     this.revision = out.revision;
     if (out.artifact_id) this.canvas = out.artifact_id;
     if (out.base_version) this.baseVersion = out.base_version;
+    return this.confirmed(text);
+  }
+
+  private confirmed(text: DraftText): DraftText {
+    this.unanswered = undefined;
+    this.unansweredFirst = undefined;
     this.savedOn = this.baseVersion;
     this.base = text;
     return text;
@@ -435,11 +433,7 @@ export class NoteHold {
       return this.merge(mine, now);
     }
     // A new note: an earlier try of this save arrived, or the same draft is open elsewhere.
-    const at = this.id ?? this.newId;
-    const d = await this.client.call("draft", { params: { id: at } }).catch((gone: unknown) => {
-      if (!isGone(gone)) throw gone;
-      return undefined;
-    });
+    const d = await findDraft(this.client, this.id ?? this.newId);
     if (!d || (this.id && d.revision === this.revision)) return undefined;
     if (d.artifact_id) {
       // It is a note with versions by now, and is read as one: an older app's private text may be in the draft. Under an
@@ -469,7 +463,7 @@ export class NoteHold {
     const { text, clashes } = mergeNote(this.isOwn(theirs) ? theirs : this.base, mine, theirs, unkept);
     const replaced = this.savedOn !== undefined && wereReplaced(now, this.base, this.savedOn, text);
     this.follow(now);
-    const other = unkept ? undefined : mergeStrip(madeBy(view, version), version);
+    const other = unkept ? undefined : stripOf(view, version, this.member);
     const strip = replaced ? mergeStrip(undefined, version) : clashes ? (other ?? mergeStrip(undefined, 0)) : undefined;
     return { text, same: sameText(text, theirs), strip, other, unkept };
   }
@@ -492,7 +486,11 @@ export class NoteHold {
     this.baseVersion = live?.base_version || version;
   }
 
+  async checkAccess(): Promise<void> {
+    if (this.member && this.canvas) await checkNoteAccess(this.client, this.canvas, this.member);
+  }
+
   private readNow(): Promise<NoteNow> {
-    return readNote(this.client, this.canvas ?? "", this.base, (now) => this.isHere(now));
+    return readNote(this.client, this.canvas ?? "", this.base, (n) => this.isHere(n), this.member);
   }
 }

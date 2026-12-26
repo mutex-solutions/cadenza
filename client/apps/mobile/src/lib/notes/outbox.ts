@@ -19,6 +19,9 @@ interface Outbox {
   link: (record: NoteRecord) => OutboxLink | undefined;
   /** Whether an error says that the source can't be reached now: the other notes would fail the same way. */
   away: (e: unknown) => boolean;
+  /** Whether an error says that its owner no longer shares the note. */
+  closed?: (e: unknown) => NoteRecord["closed"];
+  refused?: (e: unknown) => void;
 }
 
 /**
@@ -28,7 +31,7 @@ interface Outbox {
  */
 export async function sendWaiting(store: NoteStore, o: Outbox): Promise<number> {
   let sent = 0;
-  const waiting = (await store.list()).filter((r) => r.unsent && !r.moving).sort((a, b) => a.updatedAt - b.updatedAt);
+  const waiting = (await store.list()).filter((r) => r.unsent && !r.moving && !r.closed).sort((a, b) => a.updatedAt - b.updatedAt);
   for (const { key } of waiting) {
     try {
       await store.request(key, async () => {
@@ -36,6 +39,7 @@ export async function sendWaiting(store: NoteStore, o: Outbox): Promise<number> 
       });
     } catch (e) {
       if (o.away(e)) break;
+      o.refused?.(e);
     }
   }
   return sent;
@@ -44,13 +48,17 @@ export async function sendWaiting(store: NoteStore, o: Outbox): Promise<number> 
 /** Every write here is to the file as this wrote or read it: one changed since, or opened, or deleted, is left alone. */
 async function sendOne(store: NoteStore, key: string, o: Outbox): Promise<boolean> {
   const record = await store.get(key);
-  if (!record?.unsent || record.moving || o.open(key)) return false;
+  if (!record?.unsent || record.closed || record.moving || o.open(key)) return false;
   const link = o.link(record);
   if (!link) return false;
   // Before it goes out: after a close in the middle the text may be on the source, and is the phone's own there.
   const going: NoteRecord = { ...record, state: link.snapshot(record.text) };
   if (!(await store.replace(record, going))) return false;
-  const { text } = await link.save(record.text);
+  const { text } = await link.save(record.text).catch(async (e: unknown) => {
+    const closed = o.closed?.(e);
+    if (closed) await store.replace(going, { ...going, closed });
+    throw e;
+  });
   link.shown();
   const sent = (): NoteRecord => {
     const state = link.snapshot();

@@ -53,7 +53,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 	ctx = context.WithoutCancel(ctx)
 	in.ID = sent.ID
 	out, err := s.remote(conn).Create(ctx, conn, in)
-	if !fresh && sent.Audience == sharingdomain.AudiencePublic && kernel.Is(err, kernel.KindNotFound) {
+	if !fresh && sent.Audience != sharingdomain.AudiencePerson && kernel.Is(err, kernel.KindNotFound) {
 		// The page arrived the first time and was removed there, for good: a new one gets a new id.
 		now := s.d.Clock.Now()
 		if err := s.d.Store.RemoveSent(ctx, sent.Owner, sent.ID, now); err != nil {
@@ -103,6 +103,12 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 		if err := r.HoldArtifact(ctx, sent.Owner, sent.ArtifactID); err != nil {
 			return err
 		}
+		if err := notDown(ctx, r, sent.Owner, sent.ArtifactID); err != nil {
+			return err
+		}
+		if err := bornPaused(ctx, r, sent, s.d.Clock.Now()); err != nil {
+			return err
+		}
 		active, err := r.ListActiveSent(ctx, sent.Owner, sent.ArtifactID)
 		if err != nil {
 			return err
@@ -148,10 +154,23 @@ func takeUp(ctx context.Context, r Repo, x, sent *sharingdomain.Sent, ownWork bo
 
 // finish records the source's answer; ownWork also tells the owner that an
 // agent published it. A copy removed while it was made (its original was
-// deleted with its copies) is removed on the source too.
+// deleted with its copies), or whose original an admin took down meanwhile, is
+// removed on the source too.
 func (s *Service) finish(ctx context.Context, sent *sharingdomain.Sent, source string, ownWork bool) error {
 	sent.UpdatedAt = s.d.Clock.Now()
+	down := false
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := pausedMeanwhile(ctx, r, sent); err != nil {
+			return err
+		}
+		var err error
+		down, err = r.ArtifactDown(ctx, sent.Owner, sent.ArtifactID)
+		switch {
+		case down:
+			return r.RemoveSent(ctx, sent.Owner, sent.ID, sent.UpdatedAt)
+		case err != nil && !kernel.Is(err, kernel.KindNotFound):
+			return err
+		}
 		if err := r.FinishSent(ctx, sent); err != nil {
 			return err
 		}
@@ -160,9 +179,12 @@ func (s *Service) finish(ctx context.Context, sent *sharingdomain.Sent, source s
 				return err
 			}
 		}
+		if err := traceSent(ctx, r, sent, madeOf(sent), sent.UpdatedAt); err != nil {
+			return err
+		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.UpdatedAt)
 	})
-	if !kernel.Is(err, kernel.KindNotFound) {
+	if !kernel.Is(err, kernel.KindNotFound) && (err != nil || !down) {
 		return err
 	}
 	if err := s.removeRemote(ctx, sent); err != nil {

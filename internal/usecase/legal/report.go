@@ -52,6 +52,9 @@ type Shown struct {
 	Title, Summary string
 	Version        int
 	At             time.Time // since when it showed that version
+	// Path is the page's lasting address when the reported one can change; a
+	// report is about that one, so a takedown holds. Empty otherwise.
+	Path string
 }
 
 // keepShown records what the reported address shows now, and the version the
@@ -59,6 +62,9 @@ type Shown struct {
 func (r *Report) keepShown(now Shown, seen int) {
 	if len(now.Summary) > maxShown {
 		now.Summary = strings.ToValidUTF8(now.Summary[:maxShown], "")
+	}
+	if now.Path != "" {
+		r.Path, now.Path = now.Path, ""
 	}
 	r.Shown, r.SeenVersion = now, OlderVersion(seen, now.Version)
 }

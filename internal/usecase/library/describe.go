@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -23,6 +24,18 @@ type EventInfo struct {
 	Questions    int  // how many questions were sent together with the post
 	OnlyAsks     bool // a post that is only its question
 	Synced       bool // a public link that keeps up to date
+
+	// Owner is whose artifact it is when it is somebody else's, and SharedBy
+	// their name, which stands where a notification names your computer.
+	Owner    kernel.OwnerID
+	SharedBy string
+	// ViewOnly: the person can't answer, so a question asks them nothing.
+	ViewOnly bool
+
+	// Person is the invited person who did it, and Did what, as a trace
+	// action; both empty when the owner did it or it needs no word.
+	Person kernel.OwnerID
+	Did    string
 }
 
 // Describe looks up what an event is about. For an access request, the
@@ -30,7 +43,55 @@ type EventInfo struct {
 // artifact's title is not the agent's to show, and its reason is unverified.
 // A publish request also names the requester (e.SessionID), with the title: the
 // requester can read the artifact.
+//
+// For somebody the artifact was opened to it says what they may see, and it is
+// not found once they can't open it any more, however long the event waited.
 func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
+	info, err := s.describe(ctx, e)
+	if !kernel.Is(err, kernel.KindNotFound) || e.ThreadID == "" {
+		return info, err
+	}
+	x, reachErr := s.Resolve(ctx, Caller{Account: e.Owner}, e.ThreadID, librarydomain.RoleView)
+	if kernel.Is(reachErr, kernel.KindNotFound) || reachErr == nil && x.Owned() {
+		return EventInfo{}, err
+	}
+	if reachErr != nil {
+		return EventInfo{}, reachErr
+	}
+	return s.describeShared(ctx, x, e)
+}
+
+// describeShared is describe for an invited person: without the owner's
+// computers, and without the title an agent wrote for the owner's phone.
+func (s *Service) describeShared(ctx context.Context, x Reach, e eventlogdomain.Event) (EventInfo, error) {
+	e.Owner = x.owner
+	info, err := s.describe(ctx, e)
+	if err != nil {
+		return EventInfo{}, err
+	}
+	if e.Kind == eventlogdomain.EventQuestionAsked {
+		t, err := s.store.GetThread(ctx, x.owner, x.id)
+		if err != nil {
+			return EventInfo{}, err
+		}
+		info.Title = t.Title
+	}
+	info.Machine, info.Owner = "", x.owner
+	info.ViewOnly = !librarydomain.RoleMay(x.role, librarydomain.RoleEdit)
+	return info, nil
+}
+
+// Opens reports whether the account can open the artifact now, its own or
+// somebody else's.
+func (s *Service) Opens(ctx context.Context, account kernel.OwnerID, artifactID string) (bool, error) {
+	_, err := s.Resolve(ctx, Caller{Account: account}, artifactID, librarydomain.RoleView)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (s *Service) describe(ctx context.Context, e eventlogdomain.Event) (EventInfo, error) {
 	if e.Kind == eventlogdomain.EventAccessRequested {
 		return s.describeRequester(ctx, e)
 	}
@@ -51,6 +112,8 @@ func (s *Service) Describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 		if err := s.describeQuestion(ctx, e, &info); err != nil {
 			return info, err
 		}
+	case eventlogdomain.EventReplyAdded, eventlogdomain.EventArtifactPublished:
+		return info, s.describePerson(ctx, e, &info)
 	case eventlogdomain.EventPostAdded:
 		p, err := s.store.GetPost(ctx, e.Owner, e.RefID)
 		if err != nil {

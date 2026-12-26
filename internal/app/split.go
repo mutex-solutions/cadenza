@@ -55,7 +55,7 @@ func tokenOnly(r *http.Request) bool {
 
 // tokenHeaders are the request headers a web app calling with a token may
 // send.
-var tokenHeaders = "Content-Type, Authorization, Last-Event-ID, " + spec.HeaderRequestID + ", x-amz-checksum-sha256"
+var tokenHeaders = "Content-Type, Authorization, Last-Event-ID, " + spec.HeaderRequestID + ", " + spec.HeaderAppShows + ", x-amz-checksum-sha256"
 
 // exposed are the response headers a web app on another origin may read.
 var exposed = strings.Join([]string{spec.HeaderRequestID, spec.HeaderServerVersion, spec.HeaderMinCLIVersion,
@@ -110,7 +110,7 @@ func (c *crossOrigin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Access-Control-Allow-Credentials", "true")
 	if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 		h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
-		h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID, "+spec.HeaderRequestID+
+		h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID, "+spec.HeaderRequestID+", "+spec.HeaderAppShows+
 			", "+httpapi.HeaderCSRF+", x-amz-checksum-sha256")
 		h.Set("Access-Control-Max-Age", corsMaxAge)
 		w.WriteHeader(http.StatusNoContent)

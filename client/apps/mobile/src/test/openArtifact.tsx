@@ -2,6 +2,7 @@
 // mocks the WebView and the bridge key itself.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { jest } from "@jest/globals";
+import { libItem } from "@cadenza/app-state/test/library";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { ArtifactScreen } from "../features/artifact/ArtifactScreen";
 import type { ReadingPlace } from "../lib/readingPlace";
@@ -12,7 +13,8 @@ type Handlers = Record<string, (o: never) => unknown>;
 /** From a server with questions that come together, unless features says it is an old one. */
 export async function openArtifact(view: ThreadView, handlers: Handlers = {}, features = ["questions"], place?: ReadingPlace) {
   const listeners = new Set<() => void>();
-  let state = fakeSync({ t1: view }).getState();
+  // Your own: the phone's list has it.
+  let state = { ...fakeSync({ t1: view }).getState(), inbox: [view.thread] };
   const becomes = (patch: Partial<typeof state>) =>
     act(async () => {
       state = { ...state, ...patch };
@@ -29,6 +31,9 @@ export async function openArtifact(view: ThreadView, handlers: Handlers = {}, fe
     ...(handlers as Record<string, (o: unknown) => unknown>),
   });
   const shell = fakeShell();
+  // The owner's cached library row establishes whose questions these are, even when version is offline.
+  const library = { libs: [{ source: { id: "src1", name: "Home" }, items: [libItem("t1")] }] };
+  Object.assign(shell.sources.library, { getState: () => library });
   await renderInApp(<ArtifactScreen id="t1" place={place} bar={{ onBack: jest.fn() }} />, {
     client,
     shell,

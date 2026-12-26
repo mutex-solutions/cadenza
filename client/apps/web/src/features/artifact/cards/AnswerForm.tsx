@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   answerBody,
+  artifactsBody,
+  attachArtifactWords,
   answerWords,
   canSend,
   filesMayWait,
@@ -18,11 +20,12 @@ import { errorLine } from "@cadenza/app-transport";
 import type { QuestionView, ReplyOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
-import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
-import { AttachRow } from "../attach/AttachRow.tsx";
+import { computerOf, GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
+import { Attachments } from "../attach/Attachments.tsx";
 import { useAttached } from "../attach/useAttached.ts";
 import type { Notify } from "../notify.ts";
-import { useAnswers } from "./answers.ts";
+import { WritersContext } from "../writers.ts";
+import { subscribeAnswers, useAnswers } from "./answers.ts";
 import { ChoiceList, type Choice } from "./ChoiceList.tsx";
 import { answeredBeforePref, QueueHint } from "./QueueHint.tsx";
 
@@ -90,14 +93,18 @@ export function AnswerForm({
   explain?: boolean;
 }) {
   const { client } = useServices();
+  const { answering } = useContext(WritersContext);
   const goes = useGoes(to);
   // A half-written answer survives closing the tab: kept in this browser until it's sent.
   const answers = useAnswers();
   const key = again ? wordsKey.again(q.id) : wordsKey.answer(q.id);
+  // The queue takes no artifacts.
+  const alone = useSyncExternalStore(subscribeAnswers, () => !!answers.read(key).artifacts);
   const [words, setWords] = useState<Words>(() => answers.read(key));
   const change = (more: Words) => {
     // Words that change are no longer the ones a send was cut off on.
-    const next = { ...words, ...more, files: answers.read(key).files, failed: undefined };
+    const { files, artifacts } = answers.read(key);
+    const next = { ...words, ...more, files, artifacts, failed: undefined };
     setWords(next);
     answers.keep(key, next);
   };
@@ -121,8 +128,9 @@ export function AnswerForm({
   const attached = useAttached(key, () => [send, queue].forEach((a) => a.setError(null)));
   const send = useAction(async () => {
     await attached.settle();
-    const now = { ...words, files: answers.read(key).files };
-    const body = { ...answerBody(q, now), ...(again ? { again } : {}) };
+    const { files, artifacts } = answers.read(key);
+    const now = { ...words, files, artifacts };
+    const body = { ...answerBody(q, now), ...artifactsBody(now), ...(again ? { again } : {}) };
     // Words typed while a file still went up are not the ones being sent, and stay.
     const keep = sameWords(answers.read(key), now) ? answers.whileSending(key, now) : () => undefined;
     const out = await sendWords(keep, now, () => post(body));
@@ -191,9 +199,20 @@ export function AnswerForm({
           }}
         />
       )}
-      <AttachRow attached={attached} off={busy} needsWords={!enough} said={failed ? errorLine(failed) : undefined} />
-      <GoesTo goes={goes} />
-      {canQueue && explain && <QueueHint />}
+      <Attachments
+        keepAs={key}
+        attached={attached}
+        off={busy}
+        needsWords={!enough}
+        said={failed ? errorLine(failed) : undefined}
+        computer={computerOf(goes, agent)}
+        onChange={() => [send, queue].forEach((a) => a.setError(null))}
+      >
+        <GoesTo goes={goes} />
+      </Attachments>
+      {answering && !again && <p className="cz-hint cz-goes">{answering}</p>}
+      {alone && canQueue && !again && <p className="cz-hint">{attachArtifactWords.notQueued}</p>}
+      {canQueue && explain && !alone && <QueueHint />}
       <div className="cz-send">
         {canQueue && !again ? (
           <button type="button" className="cz-link" disabled={busy || !goes.ready} onClick={() => void skip.run()}>
@@ -204,7 +223,7 @@ export function AnswerForm({
         )}
         <span className="cz-send-acts">
           {canQueue && !again && (
-            <button type="button" className="cz-btn" disabled={!ready} aria-keyshortcuts="q" onClick={() => void queue.run()}>
+            <button type="button" className="cz-btn" disabled={!ready || alone} aria-keyshortcuts="q" onClick={() => void queue.run()}>
               {questionWords.addToQueue}
               <kbd aria-hidden="true">q</kbd>
             </button>

@@ -22,6 +22,8 @@ const (
 
 // Actor is an agent session acting through its key.
 type Actor struct {
+	// Originals is set by clients that understand shared files and notices.
+	Originals   bool
 	Owner       kernel.OwnerID
 	SessionID   string
 	MachineID   string
@@ -55,6 +57,9 @@ type Post struct {
 	// RestoredFrom is the number of the version this one puts back, 0 when
 	// it is a new one.
 	RestoredFrom int
+	// Author is the invited person who made it, "" for the owner or an agent.
+	Author      kernel.OwnerID
+	AuthorAgent string // label of the invited person’s agent; never its session key
 	// Files are the hashes of every file the post refers to, previews
 	// included; storage records them so the file check can find the thread.
 	Files []string
@@ -102,7 +107,10 @@ type Reply struct {
 	DeliveredAt  *time.Time
 	AgentReply   string
 	AgentReplyAt *time.Time
-	inbox        *InboxQuestion
+	// Author is the invited person who wrote it, "" for the owner.
+	Author      kernel.OwnerID
+	AuthorAgent string // label of the invited person’s agent; never its session key
+	inbox       *InboxQuestion
 }
 
 // ThreadRow is a thread with what lists show next to it.

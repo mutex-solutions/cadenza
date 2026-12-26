@@ -1,6 +1,8 @@
 import { deleteArtifact, exportTitle, shareVersions, showDeleted } from "@cadenza/app-state";
 import type { PostView, ThreadSummary } from "@cadenza/app-transport/api";
+import { Suspense } from "react";
 import { land, LIBRARY_ROW } from "../../app/land.ts";
+import { lazy } from "../../app/lazy.ts";
 import { navigate } from "../../app/router.tsx";
 import { ShareDialog } from "../sharing/index.ts";
 import { useServices } from "../../app/services.tsx";
@@ -16,25 +18,32 @@ import { RenameDialog } from "./RenameDialog.tsx";
 import type { AccessData } from "./useArtifactAccess.ts";
 import { WhoCanReadDialog } from "./WhoCanReadDialog.tsx";
 
+const TraceDialog = lazy(() => import("./TraceDialog.tsx").then((m) => ({ default: m.TraceDialog })));
+
 /** Whichever dialog the ⋯ menu (or its key) opened on an artifact. */
 export function ArtifactDialogs({
   open,
   onClose,
+  onOpen,
   thread,
   post,
   posts,
   origin,
+  accessLine,
   access,
   agent,
   notify,
 }: {
   open: DialogName | null;
   onClose: () => void;
+  onOpen: (name: DialogName) => void;
   thread: ThreadSummary;
   post?: PostView;
   posts: PostView[];
   /** Set on a copy that came from someone else. */
   origin?: unknown;
+  /** Which agents can read it, in a few words. */
+  accessLine?: string;
   access: AccessData & { reload: () => Promise<void> };
   agent: string;
   notify: Notify;
@@ -43,6 +52,8 @@ export function ArtifactDialogs({
   const id = thread.id;
   switch (open) {
     case null:
+    case "leave":
+    case "members":
       return null;
     case "who":
       return access.access ? (
@@ -55,6 +66,12 @@ export function ArtifactDialogs({
           onChanged={() => void access.reload()}
         />
       ) : null;
+    case "trace":
+      return (
+        <Suspense fallback={null}>
+          <TraceDialog id={id} title={thread.title} posts={posts} onClose={onClose} />
+        </Suspense>
+      );
     case "save-copy":
       return <SaveCopyDialog id={id} title={thread.title} onClose={onClose} />;
     case "export":
@@ -75,6 +92,9 @@ export function ArtifactDialogs({
         <ShareDialog
           id={id}
           title={thread.title}
+          kind={thread.kind}
+          agents={accessLine}
+          onDialog={onOpen}
           link={(source?.url ?? location.origin) + artifactPath(id) + placeQuery()}
           {...shareVersions(posts, post)}
           onClose={onClose}

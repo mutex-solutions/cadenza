@@ -98,8 +98,8 @@ func (u upgrader) notRunning(old, want string, why error) error {
 	kept := u
 	kept.exe = u.exe + "-v" + want
 	msg += fmt.Sprintf("\nTo go back to v%s, keep this version's program first:\n  cp %s %s\n  %s\n"+
-		"If v%s already updated the database, v%[1]s also needs the backup you made before. Restoring it opens again the links and accounts "+
-		"that were closed since, so close them before the server starts", old, shellWord(u.exe), shellWord(kept.exe), back, want)
+		"If v%s already updated the database, v%[1]s also needs the backup you made before. Restoring it opens again the links and accounts people closed and can let people back into shared artifacts. "+
+		"Keep the list private and close access before the server starts", old, shellWord(u.exe), shellWord(kept.exe), back, want)
 	links := "<full path for open-links.json>"
 	if restore := u.restoreCommand(); restore != "" {
 		msg += ":\n  " + strings.Join([]string{stop, kept.withServiceSettings(`open-links save "$3"`, links), restore,

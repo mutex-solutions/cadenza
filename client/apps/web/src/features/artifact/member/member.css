@@ -1,0 +1,39 @@
+/* The people in somebody else's artifact: a name with its @handle, and what each may do. */
+.cz-members {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+.cz-members li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  padding: 0.5625rem 0;
+  border-top: 1px dashed var(--line);
+  font-size: 0.875rem;
+}
+.cz-members li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cz-members small,
+.cz-members li > span:last-child {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.cz-members small {
+  display: block;
+}
+/* What each may do stands at the right in every row, however long the name. */
+.cz-members li > span:last-child {
+  flex: none;
+}
+/* Let the switch move below its label instead of breaking the words into letters. */
+.cz-members + .cell-g .cell {
+  flex-wrap: wrap;
+  padding-inline: min(1rem, 4vw);
+}
+.cz-members + .cell-g .tx {
+  flex-basis: min(100%, 10rem);
+}

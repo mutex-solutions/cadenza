@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -65,10 +66,17 @@ func onEachDB(t *testing.T, needs []string, rule func(t *testing.T, s *system)) 
 // startOn is start with the database at url; "" is SQLite in the data folder.
 func startOn(t *testing.T, url string) *system {
 	t.Helper()
+	return startWith(t, url, nil)
+}
+
+// startWith is startOn with more settings.
+func startWith(t *testing.T, url string, more map[string]string) *system {
+	t.Helper()
 	dir := t.TempDir()
 	ts := httptest.NewUnstartedServer(nil)
 	base := "http://" + ts.Listener.Addr().String()
 	env := map[string]string{"CADENZA_DATA_DIR": filepath.Join(dir, "data"), "CADENZA_PUBLIC_URL": base}
+	maps.Copy(env, more)
 	if url != "" {
 		emptyPostgres(t, url)
 		env["CADENZA_DATABASE"] = url
@@ -117,6 +125,9 @@ func (s *system) do(token, method, path string, in any) (int, obj) {
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if s.shows != "" {
+		req.Header.Set(spec.HeaderAppShows, s.shows)
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -285,4 +296,10 @@ func list(o obj, key string) []obj {
 // holds reports whether any of the texts contains part.
 func holds(texts []string, part string) bool {
 	return slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(t, part) })
+}
+
+// jsonText is an answer as text, to look for words in it.
+func jsonText(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }

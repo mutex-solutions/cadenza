@@ -1,11 +1,13 @@
 import { StyleSheet, View } from "react-native";
-import { newerLine, shortAgo, type RowItem } from "@cadenza/app-state";
+import { accessLabel, newerLine, shortAgo, type Membership, type RowItem } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { crumbs, metaLine } from "./artifactView";
+import { MemberLine } from "./member/MemberLine";
 import { MadeBy } from "./MadeBy";
 import { OriginLine } from "./OriginLine";
 import { PutBack } from "./PutBack";
@@ -24,19 +26,29 @@ export function ArtifactHead(props: {
   newer?: string;
   onNewer: () => void;
   onRestore: () => void;
+  /** Set on somebody else's artifact. */
+  member?: Membership;
+  /** Nobody said yet whose it is. */
+  pending?: boolean;
+  onPeople: () => void;
+  /** How many can open it, its owner too. */
+  count?: number;
   /** Something about the artifact changed on the server, or may have. */
   onChanged: () => void;
 }) {
   const { colors } = useTheme();
-  const { view, row, tabs, shownId } = props;
+  const { view, row, tabs, shownId, member, pending, count = 1 } = props;
+  const received = !!member || !!pending;
   const t = view.thread;
   const heading = useTitleFocus(t.id);
-  const where = crumbs(t, props.sourceName, row);
+  const where = pending ? [props.sourceName].filter(Boolean) : crumbs(t, props.sourceName, row, !!member);
   return (
     <View style={styles.head}>
-      <Text style={[styles.crumb, { color: colors.muted }]} accessibilityLabel={`Where this is: ${where.join(", ")}`}>
-        {where.join(" · ")}
-      </Text>
+      {where.length ? (
+        <Text style={[styles.crumb, { color: colors.muted }]} accessibilityLabel={`Where this is: ${where.join(", ")}`}>
+          {where.join(" · ")}
+        </Text>
+      ) : null}
       <Text
         ref={heading}
         testID="artifact-title"
@@ -47,12 +59,18 @@ export function ArtifactHead(props: {
       >
         {t.title?.replace(/([-_])(?=\S)/g, "$1\u200b") || "Untitled"}
       </Text>
-      <Text testID="artifact-meta" style={[styles.meta, { color: colors.muted }]}>
-        {metaLine(t, view.posts, shownId, shortAgo(t.updated_at), row)}
+      <Text style={[styles.meta, { color: colors.muted }]}>
+        <Text testID="artifact-meta">{metaLine(t, view.posts, shownId, shortAgo(t.updated_at), row)}</Text>
+        {!pending && <MadeBy posts={view.posts} id={shownId} thread={t} />}
       </Text>
-      <MadeBy posts={view.posts} id={shownId} thread={t} style={[styles.meta, { color: colors.muted }]} />
+      {member ? <MemberLine member={member} count={count} onPress={props.onPeople} /> : null}
+      {!member && count > 1 ? (
+        <Text testID="artifact-who" style={[styles.meta, { color: colors.text2 }]}>
+          {row?.access ? S.member.withPeople(accessLabel(row), count) : S.member.count(count)}
+        </Text>
+      ) : null}
       {view.origin ? <OriginLine origin={view.origin} /> : null}
-      <StateLines view={view} onRestore={props.onRestore} />
+      <StateLines view={view} onRestore={received ? undefined : props.onRestore} />
       {tabs.length > 1 ? <RoundTabs tabs={tabs} value={shownId ?? ""} onChange={props.onVersion} /> : null}
       {props.newer ? (
         <LiveText
@@ -67,6 +85,7 @@ export function ArtifactHead(props: {
       <PutBack
         view={view}
         postId={shownId}
+        received={received && member?.role !== "edit"}
         onDone={(postId) => {
           props.onVersion(postId);
           props.onChanged();

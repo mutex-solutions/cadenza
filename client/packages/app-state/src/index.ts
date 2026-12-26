@@ -47,9 +47,10 @@ export type { AgentRef, Goes, Recipient } from "./artifact/editing.ts";
 export { loadFollowing } from "./sharing/following.ts";
 export { cadenzaFileName } from "./artifact/cadenzaFileName.ts";
 export { attachFiles } from "./artifact/attached.ts";
-export { Attaching } from "./artifact/attaching.ts";
-export type { AttachPlace, PickedFile } from "./artifact/attaching.ts";
+export { Attaching, type AttachPlace, type PickedFile } from "./artifact/attaching.ts";
 export { attachNote, attachWords, fileState, spokenFiles, whyFailed } from "./artifact/attachWords.ts";
+export { artifactsBody, artifactsText, attachable, attachArtifactWords, keptArtifacts, MAX_ARTIFACTS } from "./artifact/attachArtifacts.ts";
+export type { KeptArtifact } from "./artifact/attachArtifacts.ts";
 export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, queuedOf } from "./artifact/keptFiles.ts";
 export type { AttachedFile, KeptFile, QueuedFile } from "./artifact/keptFiles.ts";
 export { DELETE_TEXT, deleteArtifact, showDeleted } from "./artifact/remove.ts";
@@ -72,13 +73,15 @@ export type { NoteHoldState, NoteSaved, OldDraft } from "./artifact/noteHoldStat
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
 export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
 export type { NoteStrip } from "./artifact/noteWords.ts";
+export { MEMBER_SAVE_AFTER_MS, NoteClosed, noteOwner, noteWaiting, type NoteOwner } from "./artifact/memberNote.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerSummary, artifactCards } from "./artifact/cards.ts";
+export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
-export { askServer, askServerHas, serverHas, whenServerSays } from "./serverFeatures.ts";
+export { askServer, askServerHas, askVersion, heardFeatures, heardHas, serverHas, whenServerSays } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart } from "./artifact/spots.ts";
@@ -294,7 +297,8 @@ export {
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
 export { isLanHost } from "./sources/hosts.ts";
-export { looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
+export { fileLink } from "./artifact/memberFile.ts";
+export { doorUrl, looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
 export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
 export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/emailCode.ts";
 export { needsFreshSignIn, signInAgain } from "./signin/freshSignIn.ts";
@@ -338,7 +342,23 @@ export {
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
-export { arrivals, removeReceived } from "./sharing/received.ts";
+export {
+  answeredLine,
+  closedWords,
+  givenLine,
+  invitationWords,
+  leaveOriginal,
+  leaveWords,
+  needsUpdate,
+  topLine,
+  watchCount,
+  watchMembership,
+  type Membership,
+} from "./sharing/originals.ts";
+export { traceDays, traceWords } from "./sharing/trace.ts";
+export { fromLabel, isOriginal, lineParts, nameOf, peopleLine, wrapLine } from "./sharing/theirRow.ts";
+export { comingIn } from "./sharing/cameIn.ts";
+export { arrivals, letYourselfIn, removeReceived, type Arrival } from "./sharing/received.ts";
 export {
   agentLinkLine,
   agentLinks,
@@ -366,6 +386,7 @@ export {
   inForceLine,
   pageTitle,
   publicPages,
+  syncHint,
   renewPage,
   setPage,
   unanswered,
@@ -373,6 +394,45 @@ export {
 } from "./sharing/publicPages.ts";
 export { choicesLine, endsAfter, holdsLine, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
+export { firstShareWords, kindWord, neverShared } from "./sharing/firstShare.ts";
+export {
+  cameBy,
+  deleteShareLink,
+  linkAddress,
+  readLinkAddress,
+  linkHolds,
+  LinkMaker,
+  mayWord,
+  renewShareLink,
+  roleLabel,
+  setShareLink,
+  SHARE_START,
+  shareChoicesLine,
+  shareLinkLabels,
+  shareLinkLine,
+  shareLinks,
+  shareLinkState,
+  shareLinkStateLine,
+  shareLinkTitle,
+  staysLine,
+  type ShareChoices,
+  type ShareRole,
+} from "./sharing/shareLinks.ts";
+export {
+  giveOriginal,
+  linkToRenew,
+  oneGiven,
+  onePersonRoom,
+  outCount,
+  personKey,
+  removePersonWords,
+  setSharePerson,
+  sharedName,
+  sharedPersonLine,
+  watchSharing,
+  type OneGiven,
+  type SharingWatch,
+} from "./sharing/sharePeople.ts";
 export { FINISH_FIRST, finishFirst, shareAgain } from "./sharing/shareAgain.ts";
 export { dayOf, keptName, knowsNames, madeFrom, NAME_RULE, usedBeforeLine, wasLine } from "./names/names.ts";
 export { NameChoice, type NameChoiceState } from "./names/nameChoice.ts";
@@ -409,7 +469,7 @@ export {
   receivedTitle,
   undoneLateLine,
 } from "./sharing/wording.ts";
-export { publishDecision, publishPages, publishScope, shareAnswerLine } from "./sharing/requests.ts";
+export { canUndoAnswer, publishDecision, publishPages, publishScope, shareAnswerLine } from "./sharing/requests.ts";
 export { receivedItems, shareEvent, shareRequests } from "./sharing/waiting.ts";
 export {
   SYNC_OFF,

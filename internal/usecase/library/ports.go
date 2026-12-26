@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"io"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -49,6 +50,8 @@ type Repo interface {
 	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Post, error)
 	GetPost(ctx context.Context, owner kernel.OwnerID, id string) (*Post, error)
 	ListPosts(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Post, error)
+	// LatestPost is the last of ListPosts.
+	LatestPost(ctx context.Context, owner kernel.OwnerID, threadID string) (*Post, error)
 
 	CreateQuestion(ctx context.Context, q *Question) error
 	GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*Question, error)
@@ -66,9 +69,10 @@ type Repo interface {
 	// ListPostQuestions lists the questions about one version: those sent
 	// with it first, in the agent's order, then the ones asked later.
 	ListPostQuestions(ctx context.Context, owner kernel.OwnerID, postID string) ([]Question, error)
-	// CreateAnswerReceipt records a send; a conflict when its id was used.
+	// CreateAnswerReceipt records a send; a conflict when its author used
+	// the id before. Author "" is the owner.
 	CreateAnswerReceipt(ctx context.Context, x *AnswerReceipt) error
-	GetAnswerReceipt(ctx context.Context, owner kernel.OwnerID, sendID string) (*AnswerReceipt, error)
+	GetAnswerReceipt(ctx context.Context, owner, author kernel.OwnerID, sendID string) (*AnswerReceipt, error)
 	// OpenQuestionsBefore lists the questions still open on the posts of a
 	// thread numbered below seq, reviews left out, in ListQuestions' order.
 	OpenQuestionsBefore(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) ([]Question, error)
@@ -162,6 +166,8 @@ type Repo interface {
 	SetCursor(ctx context.Context, sessionID string, seq int64) error
 
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
+	// AppendEventForAll is eventlog.Appender's.
+	AppendEventForAll(ctx context.Context, e, member eventlogdomain.Event) ([]eventlogdomain.Event, error)
 
 	Stars
 	Drafts
@@ -172,6 +178,11 @@ type Repo interface {
 	ArtifactSettings
 	ReplyGrants
 	AgentSessions
+	Members
+	Together
+	MemberUses
+	Traces
+	Versions
 }
 
 // FileFor is a file of a thread, and the session that wants it.
@@ -262,8 +273,13 @@ type Files interface {
 	// its locks and before it stores a use of the files. A refused file is a
 	// files.RefusedFile.
 	ConfirmWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error
+	// ConfirmFor is ConfirmWith for files that by uploaded and a change of
+	// owner's uses: both have them then.
+	ConfirmFor(ctx context.Context, by, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error
 	// DownloadURL signs a link to a stored file, which downloads as name.
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
+	// Open opens the bytes of a file the owner has; the caller closes it.
+	Open(ctx context.Context, owner kernel.OwnerID, sha256 string) (io.ReadCloser, error)
 	// RowURL signs a link to a file named by one of the owner's own posts.
 	RowURL(ctx context.Context, ref media.FileRef) (files.FileURL, error)
 	// PrepareAgentUpload signs uploads for an agent, listing as existing only

@@ -28,6 +28,11 @@ describe("parseAppLink", () => {
     [`${O}/a/abcd?post=no%20id&page=NO`, { kind: "artifact", origin: O, id: "abcd" }],
     [`${O}/p/abcd#plan/risks`, { kind: "public", origin: O, id: "abcd", place: { page: "plan", part: "risks" } }],
     [`${O}/s/abcd#plan`, { kind: "shared", origin: O, id: "abcd", place: { page: "plan" } }],
+    // a link to somebody's artifact itself
+    [`${O}/l/tok_12345`, { kind: "door", origin: O, token: "tok_12345" }],
+    [openInAppUrl(`${O}/l/tok_12345`), { kind: "door", origin: O, token: "tok_12345" }],
+    [`${O}/l/tok_12345/x`, null],
+    [`${O}/l/accept!`, null],
     // not links Cadenza opens
     ["cadenza://signin?code=c1", null],
     [`${O}/a/abc`, null],

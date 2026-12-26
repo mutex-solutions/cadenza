@@ -33,10 +33,13 @@ import { SaidLine } from "../sharing/SaidLine";
 import { SendToPerson } from "../sharing/SendToPerson";
 import { ShareDest } from "../sharing/ShareDest";
 import { ShareLink } from "../sharing/ShareLink";
+import { useSteadyBody } from "../sharing/useSteadyBody";
 
 export function ShareSheet(props: {
   id: string | null;
   title: string;
+  /** What kind of artifact it is; unknown from some places. */
+  kind?: string;
   /** A line about what a link shares, e.g. that it shares every page. */
   note?: string;
   /** The version to share; omitted shares the latest. */
@@ -45,6 +48,8 @@ export function ShareSheet(props: {
   latest?: number;
   /** What the page on screen adds to the private link, e.g. "?post=p_1&page=plan". */
   linkQuery?: string;
+  /** Closes Share and shows which agents can read it. */
+  onAgents?: () => void;
   onClose: () => void;
   pollMs?: number;
 }) {
@@ -53,6 +58,7 @@ export function ShareSheet(props: {
   const { sources, toast } = useShell();
   const [data, setData] = useState<ShareCopies>();
   const [error, setError] = useState("");
+  const minBody = useSteadyBody();
   const [said, say] = useSaid();
   const [lastUsed, remember] = useShareDest(sourceId);
   const id = props.id;
@@ -95,6 +101,7 @@ export function ShareSheet(props: {
           key={id}
           id={id}
           title={props.title}
+          kind={props.kind}
           note={props.note}
           linkQuery={props.linkQuery}
           version={props.version}
@@ -106,6 +113,7 @@ export function ShareSheet(props: {
           onPut={(copy) => watch.current?.put(copy)}
           onChanged={load}
           onConnected={onConnected}
+          onAgents={props.onAgents}
           onClose={props.onClose}
           pollMs={props.pollMs ?? 2000}
         />
@@ -115,7 +123,7 @@ export function ShareSheet(props: {
   if (!data) {
     return (
       <SaidContext.Provider value={say}>
-        <Sheet visible title={props.title} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
+        <Sheet visible title={props.title} minBody={minBody} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
           {error ? (
             <Note tone="error" testID="share-load-error">
               {error}

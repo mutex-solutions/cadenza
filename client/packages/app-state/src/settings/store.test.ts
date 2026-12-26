@@ -36,6 +36,20 @@ describe("SettingsStore", () => {
     expect(told).toBeGreaterThan(0);
   });
 
+  it("names a shared original before Allow even when neither access filter lists it", async () => {
+    const { s } = store({
+      "GET /api/v1/access-requests": () => ({ body: { requests: [{ id: "r1", artifact_id: "note" }] } }),
+      "GET /api/v1/library": ({ url }) => {
+        const q = new URL(url, "http://x").searchParams;
+        if (q.get("originals") !== "true" || q.has("also") || q.has("need")) return { body: { items: [{ id: "a1", title: "Plan" }] } };
+        if (!q.get("cursor")) return { body: { items: [{ id: "other", title: "Other" }], next: "older" } };
+        return { body: { items: [{ id: "note", title: "Bản nhạc mùa thu" }] } };
+      },
+    });
+    await s.load();
+    expect(s.getState().titles.get("note")).toBe("Bản nhạc mùa thu");
+  });
+
   it("shares one load between concurrent callers", async () => {
     const { s, f } = store();
     await Promise.all([s.load(), s.load()]);

@@ -17,8 +17,14 @@ interface Editors {
 /** Who can edit the artifact on screen. */
 export const EditorsContext = createContext<Editors>({ reload: () => undefined });
 
-/** Who can edit the artifact, followed while it is open. Asks nothing of a server that doesn't name its agents. */
-export function useEditors(view: ThreadView | undefined): Editors {
+/** The owner alone is told which agents can edit: what somebody else sends goes to the agent that asked or made it. */
+const THEIRS = {} as ArtifactAccess;
+
+/**
+ * Who can edit the artifact, followed while it is open. Asks nothing of a server that doesn't name its agents, nor
+ * about somebody else's artifact (theirs).
+ */
+export function useEditors(view: ThreadView | undefined, theirs = false): Editors {
   const { client, sync } = useApp();
   const [access, setAccess] = useState<ArtifactAccess>();
   const id = view?.thread.id;
@@ -48,7 +54,7 @@ export function useEditors(view: ThreadView | undefined): Editors {
     };
   }, [client, sync, id, named]);
   const reload = useCallback(() => load.current(), []);
-  return { access, reload };
+  return { access: theirs ? THEIRS : access, reload };
 }
 
 /**

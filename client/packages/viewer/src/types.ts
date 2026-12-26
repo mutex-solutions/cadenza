@@ -102,8 +102,8 @@ export interface PagesHost {
 export interface CommentsHost {
   /** The button of a part, or of a heading of the text, was pressed. */
   open: (place: CommentPlace) => void;
-  /** The person can only read comments: only parts that have some show a button. */
-  readOnly?: boolean;
+  /** The person can only read comments: only parts that have some show a button. Asked again at every count. */
+  readOnly?: () => boolean;
   /** Whether the first button also says "Comment", to show once what it is. */
   hint?: (() => boolean) | undefined;
   /** What the headings of the post's own text are called (HeadingButtons): those of a text among its parts get other names. */

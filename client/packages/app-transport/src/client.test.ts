@@ -213,6 +213,46 @@ describe("createClient", () => {
     });
   });
 
+  describe("an app that shows who wrote what", () => {
+    const old = { status: 409, body: { error: { kind: "conflict", message: "update the app to open this", reason: "needs_update" } } };
+    const read = { params: { id: "t1" } };
+    const at = (base: string) => {
+      const shown = (headers: Record<string, string>) => headers["Cadenza-App-Shows"];
+      const f = fakeFetch({
+        [`GET ${base}/api/v1/threads/t1`]: ({ headers }) => (shown(headers) === "authors" ? { body: { posts: [] } } : old),
+        [`GET ${base}/api/v1/threads`]: () => ({ body: { threads: [] } }),
+      });
+      return { f, said: () => f.calls.map((c) => shown(c.headers)) };
+    };
+
+    it("says so with each artifact it reads, and with nothing else", async () => {
+      const { f, said } = at("");
+      const c = createClient({ fetch: f.fetch, showsAuthors: "always" });
+      await c.call("thread-view", read);
+      await c.call("threads");
+      expect(said()).toEqual(["authors", undefined]);
+    });
+
+    it("waits until a server on another origin asks for it, since an older one lets no browser send it", async () => {
+      const { f, said } = at("https://b.example");
+      const c = createClient({ baseUrl: "https://b.example", fetch: f.fetch, showsAuthors: "asked" });
+      expect(await c.call("thread-view", read)).toEqual({ posts: [] });
+      await c.call("thread-view", read);
+      expect(said()).toEqual([undefined, "authors", "authors"]);
+    });
+
+    it("asks once, and tells what the server says to that", async () => {
+      const f = fakeFetch({ "GET https://b.example/api/v1/threads/t1": () => old });
+      const c = createClient({ baseUrl: "https://b.example", fetch: f.fetch, showsAuthors: "asked" });
+      await expect(c.call("thread-view", read)).rejects.toMatchObject({ reason: "needs_update" });
+      expect(f.calls).toHaveLength(2);
+      await expect(createClient({ baseUrl: "https://b.example", fetch: f.fetch }).call("thread-view", read)).rejects.toBeInstanceOf(
+        ApiError,
+      );
+      expect(f.calls).toHaveLength(3);
+    });
+  });
+
   it("builds URLs and auth headers", () => {
     const c = createClient({ baseUrl: "https://a.b", token: () => "t" });
     expect(c.url("file-url", { sha256: "abc" })).toBe("https://a.b/api/v1/files/abc");

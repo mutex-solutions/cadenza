@@ -29,6 +29,7 @@ func testLibrarySharedShares(t *testing.T, s Store) {
 		rows[0].Author != permissiondomain.AuthorShared || rows[0].Posts != 2 || rows[0].SharedSlug != "slug-"+accepted {
 		t.Fatalf("unfiltered shared rows: %+v", rows)
 	}
+	checkSharedSender(t, s, rows[0])
 	if g := rows[0].Groups(); g.Client != librarydomain.GroupShared || g.Author != librarydomain.GroupShared {
 		t.Fatalf("shared groups: %+v", g)
 	}
@@ -37,6 +38,23 @@ func testLibrarySharedShares(t *testing.T, s Store) {
 	checkSharedTiePages(t, s, updated)
 	checkSharedSearchPastNewer(t, s, accepted, updated)
 	checkSharedSearchReadsAll(t, s, accepted, updated)
+}
+
+// A copy's row says who sent it, also before they have a name here.
+func checkSharedSender(t *testing.T, s Store, before library.PageRow) {
+	t.Helper()
+	if f := before.From; f == nil || *f != (library.SharedBy{ID: "o_sender"}) || before.Role != "" {
+		t.Errorf("sent by somebody without a name: %+v, role %q", f, before.Role)
+	}
+	must(t, s.Sharing().SaveProfile(ctx, sharingdomain.Profile{Owner: "o_sender", Handle: "mai", Name: "Mai Tran"}))
+	for _, q := range []library.PageQuery{{Limit: 50}, {Limit: 50, After: &library.Cursor{UpdatedAt: before.UpdatedAt.UnixMilli() + 1, ID: "z"}},
+		{Limit: 50, Filter: library.Filter{Words: library.SearchWords("onboard")}}} {
+		rows, err := s.Library().LibraryPage(ctx, owner, q)
+		must(t, err)
+		if len(rows) != 1 || rows[0].From == nil || *rows[0].From != (library.SharedBy{ID: "o_sender", Handle: "mai", Name: "Mai Tran"}) {
+			t.Errorf("sent by Mai, asked with %+v: %+v", q, rows)
+		}
+	}
 }
 
 // A search and its count reach a copy behind more newer ones than are read at

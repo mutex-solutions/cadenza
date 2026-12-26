@@ -28,6 +28,7 @@ func newFixture() fixture {
 		id := fmt.Sprintf("t_%02d", i)
 		arts[id] = permissiondomain.Artifact{ID: id, Owner: owner, Author: permissiondomain.AuthorOwner}
 	}
+	st.artifacts = arts
 	st.sessions = map[string]string{s1.SessionID: s1.MachineID, s2.SessionID: s2.MachineID, s3.SessionID: s3.MachineID}
 	st.machines = map[string]bool{s1.MachineID: true, s3.MachineID: true}
 	svc := NewService(Deps{Store: st, Artifacts: arts, Sessions: fakeSessions{s1: t0, s2: t0, s3: t0}, Clock: clock, Publisher: eventlog.NewBus(0)})

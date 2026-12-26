@@ -1,0 +1,91 @@
+package library
+
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// holdMemberAgent is only for comments and text saves. Keep holdFor closed
+// to sessions: no other change by a person is open to their agent. Remove
+// and the member's switch take these same locks before changing access.
+func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach) (held, error) {
+	if !x.Agent() || x.role != librarydomain.RoleEdit {
+		return held{}, kernel.NotFound("artifact not found")
+	}
+	if err := LockBoth(ctx, r, x.owner, x.caller); err != nil {
+		return held{}, err
+	}
+	w, err := hold(ctx, r, x.owner, holding{id: x.id})
+	if err != nil {
+		return held{}, err
+	}
+	o, d, err := s.agentOriginal(ctx, r, Caller{Account: x.caller, SessionID: x.session}, x.id)
+	if err != nil {
+		return held{}, err
+	}
+	if d != permissiondomain.Read || o.Owner != x.owner || o.Role != librarydomain.RoleEdit {
+		return held{}, kernel.NotFound("artifact not found")
+	}
+	session, err := r.GetAgentSession(ctx, x.caller, x.session)
+	if err != nil {
+		return held{}, err
+	}
+	w.by, w.ownerRead, w.authorAgent = x, w.t.ReadAt, accessdomain.AgentLabel(session.Agent)
+	return w, nil
+}
+
+// SharedComment writes plain text only. Never accept a target session, a
+// verdict, attachments or an invitation from an invited person's agent.
+func (s *Service) SharedComment(ctx context.Context, x Reach, text string) (string, error) {
+	if err := checkText("text", text, true, MaxReplyText); err != nil {
+		return "", err
+	}
+	var id string
+	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+		w, err := s.holdMemberAgent(ctx, r, x)
+		if err != nil {
+			return err
+		}
+		p, err := r.LatestPost(ctx, x.owner, x.id)
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		to, err := recipient(ctx, r, w.t, now, p.SessionID, "")
+		if err != nil {
+			return err
+		}
+		id = kernel.NewID("r")
+		rep := &Reply{ID: id, Owner: x.owner, ThreadID: x.id, PostID: p.ID, SessionID: to,
+			Kind: librarydomain.ReplyNote, Text: text, CreatedAt: now, Author: x.caller, AuthorAgent: w.authorAgent}
+		if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
+			return err
+		}
+		return w.wrote(ctx, r, now)
+	})
+	return id, err
+}
+
+// SharedNoteSave retains the pictures already on the note. The caller
+// supplies no file references and cannot revive files of an older version.
+func (s *Service) SharedNoteSave(ctx context.Context, x Reach, base int, body string) (NoteSaved, error) {
+	if !x.Agent() || x.role != librarydomain.RoleEdit {
+		return NoteSaved{}, kernel.NotFound("artifact not found")
+	}
+	p, err := s.store.LatestPost(ctx, x.owner, x.id)
+	if err != nil {
+		return NoteSaved{}, err
+	}
+	return s.saveNote(ctx, x, NoteSave{BaseVersion: base, Body: body, Files: attachedFiles(*p)})
+}
+
+func (s *Service) holdSave(ctx context.Context, r Repo, x Reach) (held, error) {
+	if x.Agent() {
+		return s.holdMemberAgent(ctx, r, x)
+	}
+	return holdToPutBack(ctx, r, x)
+}

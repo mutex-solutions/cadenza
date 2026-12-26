@@ -194,7 +194,7 @@ describe("where there is no comment button", () => {
   it("is on a part nobody commented on, for someone who only reads", () => {
     const { el, viewer, open } = draw(
       [templateAttachment({ template: "t", slots: ["a", "b"].map((n) => ({ name: n, block: "text", label: n, value: md(n) })) })],
-      { readOnly: true, hint: () => true },
+      { readOnly: () => true, hint: () => true },
     );
     const visible = () => buttons(el).filter((b) => !b.hidden);
     expect(visible()).toEqual([]);
@@ -202,6 +202,19 @@ describe("where there is no comment button", () => {
     expect(visible().map((b) => b.getAttribute("aria-label"))).toEqual(["1 comment on b"]);
     visible()[0]!.click();
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("comes and goes when what you may do changes while you read", () => {
+    let reads = true;
+    const { el, viewer } = draw([slotAttachment("text", md("x"), "a", "A")], { readOnly: () => reads });
+    const [b] = buttons(el);
+    expect(b!.hidden).toBe(true);
+    reads = false;
+    viewer.setMarkers([]);
+    expect(b!.hidden).toBe(false);
+    reads = true;
+    viewer.setMarkers([]);
+    expect(b!.hidden).toBe(true);
   });
 });
 

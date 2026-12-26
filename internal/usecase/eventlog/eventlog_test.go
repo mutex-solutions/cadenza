@@ -20,10 +20,19 @@ func (n number) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
 	return nil
 }
 
+func (n number) AppendEventForAll(ctx context.Context, e, _ eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	err := n.AppendEvent(ctx, &e)
+	return []eventlogdomain.Event{e}, err
+}
+
 type failing struct{}
 
 func (failing) AppendEvent(context.Context, *eventlogdomain.Event) error {
 	return errors.New("insert failed")
+}
+
+func (failing) AppendEventForAll(context.Context, eventlogdomain.Event, eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	return nil, errors.New("insert failed")
 }
 
 // appendN opens a batch and appends one event numbered seq.

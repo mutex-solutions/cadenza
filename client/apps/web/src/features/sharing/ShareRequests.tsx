@@ -1,12 +1,12 @@
 /** Share requests at the top of the library: nothing shows until you accept, and requests never notify. */
 import { useCallback, useEffect, useState } from "react";
-import { newestOnly, receivedItems, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { canUndoAnswer, newestOnly, receivedItems, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { RequestRow } from "./RequestRow.tsx";
-import { keepRequests, lastRequests, type Requests } from "./requestsWait.ts";
+import { keepRequests, lastRequests, showsRequests, type Requests } from "./requestsWait.ts";
 import "./sharing.css";
 
 export function ShareRequests({ known = false }: { /** They were asked for just now: the answer is kept. */ known?: boolean }) {
@@ -40,12 +40,13 @@ export function ShareRequests({ known = false }: { /** They were asked for just 
   }, [load, onChange, asked]);
   const answered = (item: SharedItem, decision: string) => {
     load();
-    toaster.show(shareAnswerLine(item, decision), () => {
+    const undo = () => {
       client.call("shared-undo", { params: { id: item.id } }).then(() => load(), failed);
-    });
+    };
+    toaster.show(shareAnswerLine(item, decision), canUndoAnswer(item, decision) ? undo : undefined);
   };
-  const { items, error } = now ?? { items: [], error: null };
-  if (items.length === 0 && !error) return null;
+  if (!now || !showsRequests(now)) return null;
+  const { items, error } = now;
   return (
     <section className="share-reqs" aria-labelledby="share-reqs-h">
       <div className="share-reqs-h">

@@ -297,3 +297,27 @@ func TestParseAgentsEdit(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedOriginalHonorsNarrowerRulesEvenWithAGrant(t *testing.T) {
+	a := Artifact{ID: "shared", Owner: owner, Shared: true, Author: AuthorOwner}
+	grant := mustGrant(t, ScopeSession, s1.SessionID, a.ID)
+	for _, rule := range []Rule{FollowLevel, {kind: RuleAllAgents}, {kind: RuleMachine, machineID: s1.MachineID}, {kind: RuleOwnerOnly}} {
+		for _, hidden := range []bool{false, true} {
+			set := []Setting{{ArtifactID: a.ID, Rule: rule, Hidden: hidden}}
+			for level := Level(LevelOwnWork); level <= LevelEverything; level++ {
+				for _, gs := range [][]Grant{nil, {*grant}} {
+					want := Ask
+					if level == LevelEverything || len(gs) > 0 {
+						want = Read
+					}
+					if hidden || rule.kind == RuleMachine || rule.kind == RuleOwnerOnly {
+						want = Unseen
+					}
+					if got := pol(s1, level, set, gs).Decide(a); got != want {
+						t.Errorf("level %d, %v, hidden %v, grants %d: %s, want %s", level, rule, hidden, len(gs), got, want)
+					}
+				}
+			}
+		}
+	}
+}

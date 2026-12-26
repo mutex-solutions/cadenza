@@ -44,6 +44,7 @@ type system struct {
 	env    map[string]string
 	cfg    app.Config
 	stop   func()
+	shows  string // spec.HeaderAppShows of the calls made with do
 }
 
 type lockedBuffer struct {

@@ -274,7 +274,7 @@ describe("LibraryScreen", () => {
   it("Copy link and Who can read go to the screen around it", async () => {
     const { props } = await setup();
     await fireEvent(screen.getByTestId("row-y1"), "longPress");
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link, Only you can open it" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link, For people who already have access" }));
     expect(props.menu.copyLink).toHaveBeenCalledWith("home", "y1");
     await fireEvent(screen.getByTestId("row-y1"), "longPress");
     await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));

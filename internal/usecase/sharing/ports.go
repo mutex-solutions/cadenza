@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -23,6 +24,10 @@ type Store interface {
 	// ListSharedPages is ListShared for the public pages person was told
 	// about: each is a row of its own.
 	ListSharedPages(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
+	// ListSharedOriginals lists the artifacts person may open and those they
+	// are invited to at now, last received first. What is closed to them for
+	// any reason is left out.
+	ListSharedOriginals(ctx context.Context, person, from kernel.OwnerID, now time.Time, limit int) ([]SharedOriginal, error)
 }
 
 // Publisher carries a transaction's events to the live bus in order.
@@ -49,6 +54,9 @@ type Artifacts interface {
 	// DeleteUncopied deletes the artifact unless a copy of it is still out
 	// there, and reports whether it did.
 	DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
+	// Resolve is what an account may do with an artifact, its own or one
+	// somebody shares with it; everything else is "not found".
+	Resolve(ctx context.Context, c library.Caller, id, least string) (library.Reach, error)
 }
 
 // Files is what sharing needs from file storage: the files service.

@@ -1,0 +1,301 @@
+// Somebody else's artifact, opened to you as itself: the invitation, its rows, its page, leaving it, and when it closed.
+import type { Client } from "@cadenza/app-transport";
+import type { Locator, Page } from "@playwright/test";
+import { Machine } from "../src/agent.ts";
+import { makeCanvas, newVersion } from "../src/canvas.ts";
+import { expect, peopleTest as test } from "../src/fixtures.ts";
+import { exampleData } from "../src/seed.ts";
+import { axeProblems } from "../src/ui/axe.ts";
+
+/** Writes a note and opens it to the account the browser is signed in to. */
+async function give(from: Client, title: string, role: "view" | "edit"): Promise<string> {
+  const id = await makeCanvas(from, title, `# ${title}\n\nTen days, two bags.`);
+  await from.call("share-give", { params: { id }, body: { to: "@yuki", role } });
+  return id;
+}
+
+test("you accept a note, read it as it is now, and leave it", async ({ app, page, cadenza }) => {
+  const { client: ben } = await cadenza.people!.join("ben", "Ben");
+  const trip = await give(ben, "Trip", "edit");
+  await app.serverNames("share");
+
+  await page.goto("/shared");
+  const request = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note" });
+  await expect(request).toContainText("You can edit it. You will see everything in it, also older versions.");
+  await expect(request).not.toContainText("Trip");
+  await request.getByRole("button", { name: "Always accept" }).click();
+  const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Trip" });
+  await expect(row).toContainText("From Ben · can edit");
+  await expect(page.getByText(/^Copy from Mai Tran · version/)).toBeVisible();
+
+  await page.goto("/");
+  await expect(app.row("Trip")).toContainText("From Ben · can edit");
+  await app.row("Trip").click();
+  await expect(page).toHaveURL(new RegExp(`/a/${trip}$`));
+  const line = page.getByRole("button", { name: "Ben's · you can edit" });
+  await expect(line).toHaveText("Ben's · you can edit · 2 people");
+  await expect(page.getByText("Ten days, two bags.")).toBeVisible();
+  await newVersion(ben, trip);
+  await expect(
+    page
+      .getByRole("tab", { name: /2/ })
+      .or(page.getByRole("button", { name: /[Vv]ersion 2/ }))
+      .first(),
+  ).toBeVisible();
+
+  await line.press("Enter");
+  await expect(app.dialog("Who can see it").getByRole("listitem")).toHaveCount(2);
+  expect(await axeProblems(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(line).toBeFocused();
+
+  await app.moreMenu(/^Leave/);
+  await app.dialog("Leave “Trip”?").getByRole("button", { name: "Leave" }).click();
+  await expect(page.getByText("You left “Trip”")).toBeVisible();
+  await expect(app.row("Trip")).toHaveCount(0);
+  await page.goto(`/a/${trip}`);
+  await expect(page.getByRole("alert")).toContainText("That artifact isn't here (any more)");
+});
+
+test("a note that is closed while you read it goes from the screen, and says whose it was", async ({ app, page, cadenza }) => {
+  const { client: cleo } = await cadenza.people!.join("cleo", "Cleo");
+  const first = await give(cleo, "Budget", "view");
+  await cadenza.owner.client.call("shared-decide", { params: { id: first }, body: { decision: "always" } });
+  await app.serverNames("share");
+  await page.goto(`/a/${first}`);
+  await expect(page.getByRole("button", { name: "Cleo's · you can view" })).toBeVisible();
+  await cleo.call("artifact-delete", { params: { id: first } });
+  await expect(page.getByRole("alert")).toContainText("Cleo");
+  await expect(page.getByText("Ten days, two bags.")).toHaveCount(0);
+});
+
+test("leaving on one device closes it on another that has it open", async ({ app, page, cadenza }) => {
+  const { client: ben } = await cadenza.people!.join("ben", "Ben");
+  const you = cadenza.owner.client;
+  const trip = await give(ben, "Trip", "edit");
+  await you.call("shared-decide", { params: { id: trip }, body: { decision: "once" } });
+  await app.serverNames("share");
+  await page.goto(`/a/${trip}`);
+  await expect(page.getByRole("button", { name: "Ben's · you can edit" })).toBeVisible();
+  await you.call("shared-leave", { params: { id: trip } });
+  await expect(page.getByRole("alert")).toContainText("Ask them if you still need it.");
+  await expect(page.getByText("Ten days, two bags.")).toHaveCount(0);
+});
+
+test("the writing address of a note you can only view opens it to read", async ({ app, page, cadenza }) => {
+  const { client: ben } = await cadenza.people!.join("ben", "Ben");
+  const trip = await give(ben, "Trip", "view");
+  await cadenza.owner.client.call("shared-decide", { params: { id: trip }, body: { decision: "once" } });
+  await app.serverNames("share");
+  await page.goto(`/a/${trip}/edit`);
+  await expect(page).toHaveURL(new RegExp(`/a/${trip}$`));
+  await expect(page.getByRole("button", { name: "Ben's · you can view" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Canvas text" })).toHaveCount(0);
+});
+
+test("the writing address of a note you can edit opens the editor", async ({ app, page, cadenza }) => {
+  const { client: ben } = await cadenza.people!.join("ben", "Ben");
+  const trip = await give(ben, "Trip", "edit");
+  await cadenza.owner.client.call("shared-decide", { params: { id: trip }, body: { decision: "once" } });
+  await app.serverNames("share");
+  await page.goto(`/a/${trip}/edit`);
+  await expect(page.getByRole("textbox", { name: "Canvas text" })).toBeVisible();
+  await expect(page.getByText("Ben's · you can edit")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/a/${trip}/edit$`));
+});
+
+test("in the library a copy says that it is one and whose", async ({ app, page }) => {
+  await page.goto("/");
+  await expect(app.row("Onboarding flow v2")).toContainText("Copy from Mai Tran");
+});
+
+test("you hear who can open what you shared, and its row says how many", async ({ app, page, cadenza }) => {
+  const { client: khoa } = await cadenza.people!.join("khoa", "Khoa");
+  const you = cadenza.owner.client;
+  const offer = await makeCanvas(you, "Offer", "# Offer\n\nTen days.");
+  await app.serverNames("share");
+  // What happened before the page listens is no news.
+  await Promise.all([page.waitForResponse("**/api/v1/events/stream*"), page.goto("/")]);
+  await expect(app.row("Offer")).toBeVisible();
+  await you.call("share-give", { params: { id: offer }, body: { to: "@khoa", role: "view" } });
+  await khoa.call("shared-decide", { params: { id: offer }, body: { decision: "once" } });
+  await expect(page.getByText("Khoa can now open “Offer”")).toBeVisible();
+  await expect(app.row("Offer")).toContainText("Shared with 1");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/a/${offer}$`));
+});
+
+/** The parts of the page whose text is wider than the place it has, and those taller than `lines` lines. */
+const badlySet = (page: Page, selector: string, lines: number) =>
+  page.locator(selector).evaluateAll(
+    (els, most) =>
+      els
+        .map((el) => {
+          const height = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.5;
+          return {
+            text: el.textContent,
+            wide: el.scrollWidth > el.clientWidth + 1,
+            lines: Math.round(el.getBoundingClientRect().height / height),
+          };
+        })
+        .filter((x) => x.wide || x.lines > most),
+    lines,
+  );
+
+test("a long name keeps what you may do in sight, beside a question and with text at 200 %", async ({ app, page, cadenza }) => {
+  const name = "Nguyễn Hoàng Thị Phương Uyên Trần Lê Đặng Quỳnh Như";
+  const { client: ben, token } = await cadenza.people!.join("ben", name);
+  const box = await Machine.pair(cadenza.server.url, { client: ben, token }, "ben-laptop", cadenza.server.dir);
+  const data = JSON.stringify(await exampleData("incident"));
+  const claude = { agent: "claude-code", id: "long-name", repo: "shop" };
+  const { thread } = await box.json<{ thread: string }>(claude, [
+    "post",
+    "--new",
+    "--title",
+    "Outage",
+    "--template",
+    "incident",
+    "--data",
+    data,
+  ]);
+  await box.json(claude, ["ask", "Retry them?", "--choice", "Yes", "--choice", "No", "--why", "Two failed", "--artifact", thread]);
+  await ben.call("share-give", { params: { id: thread }, body: { to: "@yuki", role: "edit" } });
+  await cadenza.owner.client.call("shared-decide", { params: { id: thread }, body: { decision: "once" } });
+  await app.serverNames("share");
+  await page.goto(`/a/${thread}`);
+  const line = page.getByRole("button", { name: `${name}'s · you can edit` });
+  await expect(line).toBeVisible();
+  const row = page.locator(".compact .from > span").filter({ hasText: "can edit" });
+  await expect(row).toBeVisible();
+  await expect(page.locator(".compact .meta").filter({ hasText: "can edit" })).toContainText("asks a question");
+  expect(await badlySet(page, ".compact .from > span", 3)).toEqual([]);
+  // The time stays beside what waits.
+  const top = (part: string) => page.locator(`.compact .meta:has(.flag) ${part}`).evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(Math.abs((await top(".when")) - (await top(".flag")))).toBeLessThan(8);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.addStyleTag({ content: "html{font-size:200%!important}" });
+    await expect(line).toBeVisible();
+    expect(await badlySet(page, ".cz-member-line span, .compact .from > span", 9)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
+/** Where these words of an element are drawn: on how many lines, and up to which right edge. */
+const drawn = (el: Locator, words: string) =>
+  el.evaluate((e, w) => {
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const at = (n.nodeValue ?? "").replaceAll("\u00a0", " ").indexOf(w);
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(n, at);
+      range.setEnd(n, at + w.length);
+      const rects = Array.from(range.getClientRects());
+      return { lines: new Set(rects.map((r) => Math.round(r.top))).size, right: Math.max(...rects.map((r) => r.right)) };
+    }
+    return { lines: 0, right: 0 };
+  }, words);
+
+for (const size of [16, 32]) {
+  test(`beside a long name what you may do stays whole and in place, at ${size} px text`, async ({ app, page, cadenza }) => {
+    const { client } = await cadenza.people!.join(`phuong${size}`, "Nguyễn Thị Minh Khai Phương");
+    const id = await give(client, `Trip ${size}`, "view");
+    await cadenza.owner.client.call("shared-decide", { params: { id }, body: { decision: "always" } });
+    await app.serverNames("share");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const whole = async (el: Locator, words: string) => {
+      await expect(el).toBeVisible();
+      await page.evaluate((px) => document.documentElement.style.setProperty("font-size", `${px}px`, "important"), size);
+      const { lines, right } = await drawn(el, words);
+      expect(lines).toBe(1);
+      expect(right).toBeLessThanOrEqual(390);
+    };
+    await page.goto("/shared");
+    await whole(page.getByRole("listitem").filter({ hasText: `Trip ${size}` }), "· can view");
+    await page.goto("/");
+    await whole(app.row(`Trip ${size}`), "· can view");
+    await page.goto(`/a/${id}`);
+    const line = page.getByRole("button", { name: /· you can view · 2 people$/ });
+    await whole(line, "· you can view");
+    await line.click();
+    const rows = app.dialog("Who can see it").getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    const owner = await drawn(rows.first(), "Owner");
+    const you = await drawn(rows.last(), "Can view");
+    expect(Math.abs(owner.right - you.right)).toBeLessThan(2);
+  });
+}
+
+test("a server that doesn't name sharing shows none of it", async ({ app, page, cadenza }) => {
+  const { client: dan } = await cadenza.people!.join("dan", "Dan");
+  await give(dan, "Plan", "view");
+  await page.goto("/shared");
+  await expect(page.getByText(/^From Mai Tran · version/)).toBeVisible();
+  await expect(page.getByText(/Dan/)).toHaveCount(0);
+  await page.goto("/");
+  await expect(app.row("Onboarding flow v2")).toBeVisible();
+  await expect(app.row("Plan")).toHaveCount(0);
+});
+
+test("a reader allows their agent, the owner sees the open, and switching off closes it", async ({ app, page, cadenza }) => {
+  const { client: ben } = await cadenza.people!.join("ben", "Ben");
+  const id = await give(ben, "Trip", "view");
+  const { server, owner } = cadenza;
+  await owner.client.call("shared-decide", { params: { id }, body: { decision: "always" } });
+  const laptop = await Machine.pair(server.url, owner, "laptop", server.dir);
+  const session = { agent: "codex", id: "reading", repo: "trips" };
+  await app.serverNames("share");
+  const version = page.waitForResponse("**/api/v1/version");
+  await page.goto(`/a/${id}`);
+  expect(await (await version).json()).toMatchObject({ features: expect.arrayContaining(["share", "member-agents"]) });
+  const line = page.getByRole("button", { name: "Ben's · you can view" });
+  await expect(line).toBeVisible();
+  expect((await laptop.run(session, ["list"])).stdout).toContain("Trip");
+  expect((await laptop.run(session, ["open", id, "--reason", "Check the packing list"])).code).toBe(2);
+  const allow = page.getByRole("button", { name: "Allow on laptop" });
+  await expect(allow).toBeVisible();
+  // At twice the text size the sidebar must still leave room for the request.
+  await page.setViewportSize({ width: 768, height: 960 });
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+  expect.soft(await app.card(/wants to read/).evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(320);
+  await allow.click();
+  await expect(allow).toHaveCount(0);
+  const open = () => laptop.run(session, ["open", id]);
+  expect((await open()).stdout).toContain("Ten days, two bags.");
+  const { lines } = await ben.call("trace", { params: { id } });
+  expect(lines).toContainEqual(
+    expect.objectContaining({ action: "opened", by_kind: "agent", person: expect.objectContaining({ handle: "yuki" }) }),
+  );
+  await line.click();
+  const toggle = page.getByRole("switch", { name: "Your agents can open this" });
+  await expect(toggle).toBeChecked();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect
+    .soft(await page.getByText("Your agents can open this", { exact: true }).evaluate((el) => el.getBoundingClientRect().width))
+    .toBeGreaterThanOrEqual(180);
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  expect((await open()).code).not.toBe(0);
+});
+
+test("a missed sharing read recovers the member's switch and pending request without a reload", async ({ app, page, cadenza }) => {
+  const { client: ben } = await cadenza.people!.join("ben", "Ben");
+  const id = await give(ben, "Trip", "view");
+  const { server, owner } = cadenza;
+  const laptop = await Machine.pair(server.url, owner, "laptop", server.dir);
+  await app.serverNames("share");
+  await page.goto("/shared");
+  const invitation = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note" });
+  await invitation.getByRole("button", { name: "Always accept" }).click();
+  const path = `/api/v1/artifacts/${id}/sharing`;
+  await page.route(`**${path}`, (route) => route.fulfill({ status: 503, contentType: "text/html", body: "Unavailable" }), { times: 1 });
+  const missed = page.waitForResponse((r) => r.url().endsWith(path) && r.status() === 503);
+  await page.getByRole("list", { name: "Shared with you" }).getByText("Trip", { exact: true }).click();
+  await missed;
+  const session = { agent: "codex", id: "reading", repo: "trips" };
+  expect((await laptop.run(session, ["open", id, "--reason", "Check the packing list"])).code).toBe(2);
+  await expect(page.getByRole("button", { name: "Allow on laptop" })).toBeVisible();
+  await page.getByRole("button", { name: "Ben's · you can view" }).click();
+  await expect(page.getByRole("switch", { name: "Your agents can open this" })).toBeChecked();
+});

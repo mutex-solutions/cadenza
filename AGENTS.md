@@ -34,7 +34,7 @@ make check                 # every lint below, then all Go tests with -race
 make test                  # Go tests only
 make lint                  # gofmt, vet, wire check, golangci-lint, dead code, sizes, licences, web lint
 make lint-dead             # deadcode with and without tests as roots
-make gen                   # sqlc, the Postgres store, wire_gen.go, TypeScript types, the agent guide, docs/reference
+make gen                   # sqlc, Postgres's SQL, wire_gen.go, TypeScript types, the agent guide, docs/reference
 make docs-check            # docs/: links and anchors, names that match the code, the generated reference
 make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 cd client && pnpm -r test     # web and phone tests
@@ -48,7 +48,7 @@ cd client && pnpm -r test     # web and phone tests
   Add a constructor to the right `provider.go`, run `make gen`, commit the result.
 - The spec is the contract: a new action starts in `internal/spec`, then `make gen`. Only the adapters
   import it; use cases take and return their own types and `internal/adapters/specmap` maps them.
-- Never hand-edit generated files: `wire_gen.go`, `sqlstore/*/db`, `postgres/repo.go`, `api.gen.ts`,
+- Never hand-edit generated files: `wire_gen.go`, `sqlstore/store/db`, `postgres/statements.go`, `api.gen.ts`,
   `internal/guide/`, `skills/cadenza/SKILL.md`, `docs/cadenza.md`, and `docs/reference/` except
   `server-commands.md`.
 - The CLI never imports server packages.

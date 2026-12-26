@@ -18,6 +18,8 @@ const world = {
   level: 2,
   access: { artifact_id: "t_1", rule: "follow", hidden: false, grants: [], editors: [], readers: 0 } as ArtifactAccess,
   copies: [] as SentCopy[],
+  /** Who is in the note, on a server that names sharing; undefined on one that does not. */
+  people: undefined as object[] | undefined,
   updated: [] as string[],
   uploads: 0,
   put: [] as unknown[],
@@ -29,6 +31,8 @@ function others(call: Call) {
   const body = (b: unknown) => ({ body: b });
   if (world.refuse && method === "POST" && path === "/api/v1/drafts")
     return { status: 400, body: { error: { kind: "invalid", message: "the title is longer than 200 characters" } } };
+  if (path === "/api/v1/artifacts/t_1/sharing" && world.people) return body({ role: "owner", owner: {}, people: world.people });
+  if (path === "/api/v1/version" && world.people) return body({ features: ["editing", "notes", "share"] });
   if (path === "/api/v1/events") return body({ events: [], last: 1 });
   if (path === "/api/v1/access") return body({ level: world.level, new_readers: 0 });
   if (path === "/api/v1/artifacts/t_1/access") return body(world.access);
@@ -483,6 +487,18 @@ describe("the page over time", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
+  it("says Only you of the agents alone once people are in, and counts them again when somebody comes", async () => {
+    server.note("t_1", "a");
+    world.access = { ...world.access, rule: "owner", hidden: true };
+    world.people = [{ state: "in" }, { state: "in" }];
+    const { news } = await open({ id: "t_1" });
+    expect(await screen.findByText("Agents: Only you · 3 people")).toBeTruthy();
+    world.people = [...world.people, { state: "in" }];
+    await news("sharing.changed", { thread: "t_1" });
+    await pause();
+    expect(await screen.findByText("Agents: Only you · 4 people")).toBeTruthy();
+  });
+
   it("asks nothing when another canvas changed", async () => {
     const { editor, news } = await open();
     await type(editor, "Plan\nfirst words");
@@ -570,6 +586,33 @@ describe("the page over time", () => {
     expect(await screen.findByText(putBackWords.newer)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "All versions" }));
     expect(await screen.findByRole("button", { name: /^v3 · / })).toBeTruthy();
+  });
+
+  it("puts no version back over one with the same words and another picture", async () => {
+    server.note("t_1", "one", "two ![](a.png)");
+    const picture = (sha256: string) => ({ sha256, size: 1, type: "image/png", name: "a.png" });
+    const { versions } = server.notes.get("t_1")!;
+    versions[1]!.files = [picture("old")];
+    await open({ id: "t_1" });
+    fireEvent.click(await screen.findByRole("button", { name: /Versions, now/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^v1 · you / }));
+    await screen.findByText("one");
+    server.personPost("t_1", "two ![](a.png)", { id: "o_2", handle: "mai", name: "Mai", server: "" });
+    versions[2]!.files = [picture("new")];
+    fireEvent.click(screen.getByRole("button", { name: "Put this version back" }));
+    expect(await screen.findByText(putBackWords.newer)).toBeTruthy();
+    expect(world.put).toEqual([]);
+  });
+
+  it("puts a version back over what was just typed here, which is a version of its own first", async () => {
+    server.note("t_1", "one", "two");
+    const { editor } = await open({ id: "t_1" });
+    fireEvent.click(await screen.findByRole("button", { name: /Versions, now/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^v1 · you / }));
+    await screen.findByText("one");
+    await type(editor, "T\ntwo and more");
+    fireEvent.click(screen.getByRole("button", { name: "Put this version back" }));
+    await waitFor(() => expect(world.put).toEqual([{ version: 1, base_version: 3 }]));
   });
 
   it("hides the strip about the agent's version once that version was put back", async () => {

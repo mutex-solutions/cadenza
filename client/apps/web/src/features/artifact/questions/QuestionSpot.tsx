@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef } from "react";
-import { doneLine, shownIn, type Asked, type AskedSpot } from "@cadenza/app-state";
+import { useLayoutEffect, useRef, useState } from "react";
+import { doneLine, questionWords, shownIn, type Asked, type AskedSpot } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { AnsweredCard } from "../cards/AnsweredCard.tsx";
 import { AskCard } from "../cards/AskCard.tsx";
 import { answeredBy, askedBy } from "../GoesTo.tsx";
+import { ReadCard } from "../member/ReadCard.tsx";
 import type { Notify } from "../notify.ts";
 import type { AccessData } from "../useArtifactAccess.ts";
 import type { Questions } from "./useQuestions.ts";
@@ -21,11 +22,14 @@ export interface SpotProps {
   posts: PostView[];
   notify: Notify;
   onList: () => void;
+  /** Somebody else's, which you can only view: nothing here is yours to answer. */
+  viewsOnly?: boolean;
 }
 
-function Card({ item, questions, agent, access, posts, notify }: Omit<SpotProps, "onList"> & { item: Asked }) {
+function Card({ item, questions, agent, access, posts, notify, viewsOnly }: Omit<SpotProps, "onList"> & { item: Asked }) {
   const { q, state } = item;
   const asker = askedBy(q.asked_by, access, agent);
+  if (viewsOnly && (state === "open" || state === "waiting")) return <ReadCard q={q} posts={posts} />;
   if (state === "open") {
     const first = questions.asked.find((a) => a.state === "open");
     return <AskCard q={q} {...asker} notify={notify} canQueue={questions.canQueue} explain={first?.q.id === q.id} />;
@@ -34,6 +38,7 @@ function Card({ item, questions, agent, access, posts, notify }: Omit<SpotProps,
   if (state === "withdrawn") return <WithdrawnCard q={q} agent={asker.agent} />;
   const card = questions.answers.find((c) => c.question.id === q.id);
   if (!card) return null;
+  if (viewsOnly) return <ReadCard q={q} reply={card.reply} posts={posts} />;
   // By its reply: a correction that arrived is a card of its own, with the form closed.
   return (
     <AnsweredCard key={card.reply.id} card={card} {...answeredBy(card.reply.to, q.asked_by, access, agent)} posts={posts} notify={notify} />
@@ -79,18 +84,24 @@ function Shown({ item, ...props }: Omit<SpotProps, "onList"> & { item: Asked }) 
  * so nothing moves when you answer or use one.
  */
 export function QuestionSpot({ spot, onList, ...props }: SpotProps & { spot: AskedSpot }) {
+  const [expanded, setExpanded] = useState(false);
+  const toggle = props.viewsOnly && questionWords.toggleGroup(spot.items.length, expanded);
   const shown = shownIn(spot.items, props.questions.current);
   const done = spot.items.filter((a) => a !== shown && a.state !== "open" && a.state !== "waiting");
   const few = done.length <= FEW;
+  const visible = spot.items.filter((a) => (props.viewsOnly ? !toggle || expanded : a === shown || (few && done.includes(a))));
   const gone = done.filter((a) => a.state === "withdrawn").length;
   return (
     <>
-      {spot.items
-        .filter((a) => a === shown || (few && done.includes(a)))
-        .map((a) => (
-          <Shown key={a.q.id} item={a} {...props} />
-        ))}
-      {!few && (
+      {toggle && (
+        <button type="button" className="cz-link cz-show-questions" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {toggle}
+        </button>
+      )}
+      {visible.map((a) => (
+        <Shown key={a.q.id} item={a} {...props} />
+      ))}
+      {!props.viewsOnly && !few && (
         <p className="cz-elsewhere">
           {doneLine(done.length - gone, gone)}
           {" · "}

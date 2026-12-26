@@ -8,7 +8,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -28,17 +27,6 @@ func postView(p Post) PostView {
 		Attachments: make([]AttachmentView, 0, len(p.Attachments))}
 	for _, a := range p.Attachments {
 		pv.Attachments = append(pv.Attachments, AttachmentView{Index: a.Index, Template: a.Template, Version: a.Version, Data: a.View, File: a.File})
-	}
-	return pv
-}
-
-// withMaker is the post's view with who made it, for the owner's library
-// and for agents that read the artifact. Copies leave it out.
-func withMaker(pv PostView, p Post, t *Thread) PostView {
-	pv.BaseVersion = p.BaseSeq
-	pv.MadeBy = &MadeBy{Kind: permissiondomain.AuthorAgent, SessionID: p.SessionID, Agent: p.ByAgent, Machine: p.ByMachine}
-	if p.SessionID == "" || t.OwnerMade() && p.ByAgent == "" {
-		pv.MadeBy = &MadeBy{Kind: permissiondomain.AuthorOwner}
 	}
 	return pv
 }
@@ -116,7 +104,7 @@ func replyViews(ctx context.Context, reps []Reply, keys map[string]string, who *
 		rv := ReplyView{Response: Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID,
 			QuestionID: r.QuestionID, Correction: again, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra,
 			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, Key: keys[r.QuestionID], SendID: r.SendID,
-			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil,
+			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil, AuthorID: r.Author, AuthorAgent: r.AuthorAgent,
 		}
 		for _, f := range r.Files {
 			rv.Files = append(rv.Files, ResponseFile{FileRef: f})
@@ -150,6 +138,14 @@ func (s *Service) answeredPost(ctx context.Context, r Repo, t *Thread, q *Questi
 // Answer answers an open question, or with in.Again corrects the answer the
 // agent already has.
 func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID string, in AnswerInput) (ReplyOutput, error) {
+	return s.AnswerAs(ctx, own(owner, ""), questionID, in)
+}
+
+// AnswerAs is Answer for who may edit the artifact. The first answer counts:
+// a second one is refused with who was first. An invited person corrects only
+// their own answer.
+func (s *Service) AnswerAs(ctx context.Context, x Reach, questionID string, in AnswerInput) (ReplyOutput, error) {
+	owner := x.owner
 	if err := checkReplyBody(in.Text, in.Files); err != nil {
 		return ReplyOutput{}, err
 	}
@@ -157,9 +153,8 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 	if err != nil {
 		return ReplyOutput{}, err
 	}
-	now := s.clock.Now()
 	var out ReplyOutput
-	err = s.txWithFiles(ctx, owner, withPreviews(in.Files), func(r Repo, rec *recorder, record files.RecordFiles) error {
+	err = s.txWithFiles(ctx, x, withPreviews(in.Files), func(r Repo, rec *recorder, record files.RecordFiles) error {
 		q, err := r.GetQuestion(ctx, owner, questionID)
 		if err != nil {
 			return err
@@ -168,10 +163,11 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		if err != nil {
 			return err
 		}
-		w, err := hold(ctx, r, owner, holding{id: q.ThreadID, sessions: to, attached: attached})
+		w, err := holdFor(ctx, r, x, holding{id: q.ThreadID, sessions: to, attached: attached})
 		if err != nil {
 			return err
 		}
+		now := s.clock.Now()
 		if err := record(ctx, r); err != nil {
 			return err
 		}
@@ -180,9 +176,9 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 			return err
 		}
 		out.ReplyID, out.to = rep.ID, rep.SessionID
-		return nil
+		return w.wrote(ctx, r, now)
 	})
-	return s.sentTo(ctx, owner, out, err)
+	return s.sentTo(ctx, x, out, err)
 }
 
 // answerSessions are the sessions an answer to q may go to, read before the
@@ -216,12 +212,15 @@ func (s *Service) answerRecipient(ctx context.Context, r Repo, t *Thread, q *Que
 	return prev.SessionID, nil
 }
 
-// sentTo fills in who got the reply the owner just sent.
-func (s *Service) sentTo(ctx context.Context, owner kernel.OwnerID, out ReplyOutput, err error) (ReplyOutput, error) {
+// sentTo fills in who got the reply just sent.
+func (s *Service) sentTo(ctx context.Context, x Reach, out ReplyOutput, err error) (ReplyOutput, error) {
 	if err != nil || out.to == "" {
 		return out, err
 	}
-	out.To, err = s.refs(owner).of(ctx, out.to)
+	out.To, err = s.refs(x.owner).of(ctx, out.to)
+	if !x.Owned() {
+		out.To = agentOnly(out.To)
+	}
 	return out, err
 }
 
@@ -243,86 +242,13 @@ func (s *Service) Dismiss(ctx context.Context, owner kernel.OwnerID, questionID 
 		if err != nil {
 			return err
 		}
-		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventQuestionChanged, t, q.ID, now))
-		return err
+		if _, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventQuestionChanged, t, q.ID, now)); err != nil {
+			return err
+		}
+		l := t.did(ByPerson(owner), librarydomain.TraceDismissed, now).About(librarydomain.SubjectQuestion, q.ID)
+		l.QuestionNo = q.Ordinal
+		return rec.trace(ctx, l)
 	})
-}
-
-// AddReply is a note, verdict, pinned comment or sketch on a post.
-func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyInput) (ReplyOutput, error) {
-	if err := checkReplyKind(in); err != nil {
-		return ReplyOutput{}, err
-	}
-	if err := checkReplyBody(in.Text, in.Files); err != nil {
-		return ReplyOutput{}, err
-	}
-	attached, err := attachedIDs(in.Artifacts)
-	if err != nil {
-		return ReplyOutput{}, err
-	}
-	mark, err := replyMark(in)
-	if err != nil {
-		return ReplyOutput{}, err
-	}
-	now := s.clock.Now()
-	var out ReplyOutput
-	err = s.txWithFiles(ctx, owner, withPreviews(in.Files), func(r Repo, rec *recorder, record files.RecordFiles) error {
-		p, err := r.GetPost(ctx, owner, in.PostID)
-		if err != nil {
-			return err
-		}
-		if err := checkSpot(in.Spot, p); err != nil {
-			return err
-		}
-		w, err := hold(ctx, r, owner, holding{id: p.ThreadID, sessions: []string{cmp.Or(in.SessionID, p.SessionID)}, attached: attached})
-		if err != nil {
-			return err
-		}
-		t := w.t
-		if in.SendID != "" {
-			// Read under the artifact's lock, as in SendAnswers.
-			sent, found, err := sentEarlier(ctx, r, owner, t.ID, in.SendID, mark)
-			if err != nil {
-				return err
-			}
-			if found {
-				out.ReplyID, out.to = sent.Replies[0].ReplyID, sent.Replies[0].SessionID
-				_, err := r.GetReply(ctx, owner, out.ReplyID)
-				if out.TakenBack = kernel.Is(err, kernel.KindNotFound); out.TakenBack {
-					return nil
-				}
-				return err
-			}
-		}
-		if err := record(ctx, r); err != nil {
-			return err
-		}
-		if in.Kind == librarydomain.ReplyVerdict {
-			if err := s.requireLatestPost(ctx, r, owner, t, p.ID); err != nil {
-				return err
-			}
-			if err := s.setVerdict(ctx, r, rec, t, in.Verdict, now); err != nil {
-				return err
-			}
-		}
-		to, err := recipient(ctx, r, t, now, p.SessionID, in.SessionID)
-		if err != nil {
-			return err
-		}
-		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
-			Kind: in.Kind, Text: in.Text, Verdict: in.Verdict, Spot: in.Spot, Files: in.Files, Extra: in.Extra, Artifacts: attached,
-			SendID: in.SendID, CreatedAt: now}
-		if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
-			return err
-		}
-		out.ReplyID, out.to = rep.ID, to
-		if in.SendID == "" {
-			return nil
-		}
-		return keepReceipt(ctx, r, AnswerReceipt{Owner: owner, SendID: in.SendID, ThreadID: t.ID, Fingerprint: mark, CreatedAt: now},
-			sentResult{Replies: []SentReply{{ReplyID: rep.ID, SessionID: to}}})
-	})
-	return s.sentTo(ctx, owner, out, err)
 }
 
 // ArtifactTitle is the title of one of the owner's artifacts, or not found
@@ -345,6 +271,10 @@ func checkSpot(spot *Spot, p *Post) error {
 
 // checkReplyKind checks what each kind of reply needs, and its extra data.
 func checkReplyKind(in ReplyInput) error {
+	// Stored with another kind it would tell the agent to go on, and change no status.
+	if in.Verdict != "" && in.Kind != librarydomain.ReplyVerdict {
+		return kernel.Invalid("a %s carries no verdict", in.Kind).WithFix("send the verdict as a reply of kind %q", librarydomain.ReplyVerdict)
+	}
 	switch in.Kind {
 	case librarydomain.ReplyNote, librarydomain.ReplySketch:
 		if in.Text == "" && len(in.Files) == 0 {
@@ -417,8 +347,10 @@ func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id 
 		if err := r.UpdateThread(ctx, t); err != nil {
 			return err
 		}
-		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventThreadStatus, t, t.ID, now))
-		return err
+		if _, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventThreadStatus, t, t.ID, now)); err != nil {
+			return err
+		}
+		return rec.trace(ctx, t.did(ByPerson(owner), statusAction(in.Status), now))
 	})
 }
 
@@ -458,6 +390,9 @@ func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, 
 		return err
 	}
 	if err := r.CreateReply(ctx, rep); err != nil {
+		return err
+	}
+	if err := traceReply(ctx, r, rec, w, rep); err != nil {
 		return err
 	}
 	return s.grantAttached(ctx, r, rec, w, rep)

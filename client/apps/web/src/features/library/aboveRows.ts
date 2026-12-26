@@ -7,7 +7,7 @@ import type { PendingDevice } from "@cadenza/app-transport/api";
 import { quietly } from "../../app/staleChunks.ts";
 import { useFirstScreen } from "../../app/firstScreen.ts";
 import { useServices, type Services } from "../../app/services.tsx";
-import { keepRequests, lastRequests, waitEnds } from "../sharing/requestsWait.ts";
+import { keepRequests, lastRequests, showsRequests, waitEnds } from "../sharing/requestsWait.ts";
 
 /** A component in its own file: at once when it has loaded before, so nothing moves when you come back. */
 interface PartFile<P> {
@@ -85,8 +85,9 @@ export function useAboveRows(on: boolean): AboveRows {
     let live = true;
     const take = (items: ReturnType<typeof shareRequests>, error: unknown = null) => {
       if (!live) return;
-      keepRequests(client, { items, error });
-      setRequests(items.length || error ? "some" : "none");
+      const now = { items, error };
+      keepRequests(client, now);
+      setRequests(showsRequests(now) ? "some" : "none");
     };
     receivedItems(client).then(
       (items) => take(shareRequests(items)),

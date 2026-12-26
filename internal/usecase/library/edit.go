@@ -127,6 +127,9 @@ func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
 			continue
 		}
 		switch p := posts[i]; {
+		case p.Author != "":
+			name, err := r.PersonName(ctx, p.Author)
+			return name.toAgents(p.AuthorAgent != ""), err
 		case p.SessionID == "":
 			return "your human", nil
 		case p.ByAgent != "" && p.ByMachine != "":
@@ -280,7 +283,7 @@ func joinFiles(kept, added []media.FileRef) []media.FileRef {
 // that can edit reads back with the artifact at a time.
 const maxDecisions = 200
 
-// decisions are the owner's answers and comments in t that their agent has
+// decisions are the answers and comments of the owner and invited people in t that their agent has
 // picked up, oldest first: the latest maxDecisions of them, or of those before
 // the one with the id before. older is the id to pass for the ones before
 // these, "" when there are none.
@@ -302,10 +305,16 @@ func (s *Service) decisions(ctx context.Context, a Actor, t *Thread, posts []Pos
 		version[posts[i].ID] = posts[i].Seq
 	}
 	out = make([]Decision, 0, len(picked))
+	who := s.sayers()
 	for i := range picked {
 		r := &picked[i]
-		d := Decision{ID: r.ID, Kind: r.Kind, Question: r.Question, Key: r.Key, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict,
-			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, PostID: r.PostID, Version: version[r.PostID],
+		from, err := who.of(ctx, r.Author, r.AuthorAgent)
+		if err != nil {
+			return nil, "", err
+		}
+		text, note := said(from, &r.Reply)
+		d := Decision{ID: r.ID, Kind: r.Kind, Question: r.Question, Key: r.Key, Choice: r.Choice, From: from, Text: text, Verdict: r.Verdict,
+			Decision: r.Decision, Note: note, Skipped: r.Skipped, PostID: r.PostID, Version: version[r.PostID],
 			ForAgent: r.ForAgent, ForMachine: r.ForMachine, Mine: r.SessionID == a.SessionID, CreatedAt: kernel.Millis(r.CreatedAt)}
 		if r.Asked {
 			d.QuestionID = r.QuestionID

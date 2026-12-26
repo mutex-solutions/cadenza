@@ -1,7 +1,10 @@
 // Reading the text a note has now, for the hold: its draft when that holds more than the latest version, else that.
 import type { Client } from "@cadenza/app-transport";
-import type { MadeBy, NoteDraft, ThreadView } from "@cadenza/app-transport/api";
+import type { NoteDraft, ThreadView } from "@cadenza/app-transport/api";
 import { isGone, latestOf, type DraftText } from "./draftTexts.ts";
+import { NoteClosed, type NoteOwner } from "./memberNote.ts";
+import { writersOf } from "./authors.ts";
+import { mergeStrip } from "./noteWords.ts";
 import type { OldDraft } from "./noteHoldState.ts";
 import { withoutBorrowedTitle } from "./noteTitle.ts";
 
@@ -20,10 +23,21 @@ export interface NoteNow {
 }
 
 /** isHere: whether the draft is the reader's own, as it last saved it; then its text, `base`, isn't read again. */
-export async function readNote(client: Client, id: string, base: DraftText, isHere: (now: NoteNow) => boolean): Promise<NoteNow> {
+export async function readNote(
+  client: Client,
+  id: string,
+  base: DraftText,
+  isHere: (now: NoteNow) => boolean,
+  member?: NoteOwner,
+): Promise<NoteNow> {
   for (let tries = 0; ; tries++) {
-    const view = await client.call("thread-view", { params: { id } });
+    const view = await client.call("thread-view", { params: { id } }).catch((e: unknown) => {
+      if (member && isGone(e)) throw new NoteClosed(member);
+      throw e;
+    });
     const latest = latestOf(view);
+    // An invited person sees only versions and cannot rename the note.
+    if (member) return { theirs: latest.text, version: latest.version, view };
     const { draft } = view;
     const now: NoteNow = { theirs: withoutBorrowedTitle(latest.text, base), draft, version: latest.version, view };
     if (!draft || (draft.live && !draft.dirty) || isHere(now)) return now;
@@ -44,11 +58,6 @@ export async function readNote(client: Client, id: string, base: DraftText, isHe
 /** Whether the live draft's text is in no version yet: then nothing but the draft holds it. */
 export const isUnkept = ({ draft }: NoteNow): boolean => !!draft?.live && !!draft.dirty;
 
-/** Who made a version of the note. */
-export function madeBy(view: ThreadView, version: number): MadeBy | undefined {
-  return view.posts.find((p) => p.seq === version)?.made_by;
-}
-
 /** The text of a version. */
 const bodyOf = (view: ThreadView, version: number): string => view.posts.find((p) => p.seq === version)?.summary ?? "";
 
@@ -66,4 +75,20 @@ export function wereReplaced(now: NoteNow, mine: DraftText, before: number, afte
   if (draft.updated_at - kept > AT_ONCE_MS) return false;
   const still = new Set([...bodyOf(view, before).split("\n"), ...after.body.split("\n")]);
   return mine.body.split("\n").some((line) => line.trim() && !still.has(line));
+}
+
+/** What is said when lines of mine and of this version met. */
+export function stripOf(view: ThreadView, version: number, member?: NoteOwner) {
+  const post = view.posts.find((p) => p.seq === version);
+  return mergeStrip(post?.made_by, version, writersOf(view, member)(post));
+}
+
+/** A save with no answer may already have made a draft under this id. */
+export async function findDraft(client: Client, id: string) {
+  try {
+    return await client.call("draft", { params: { id } });
+  } catch (e) {
+    if (!isGone(e)) throw e;
+    return undefined;
+  }
 }

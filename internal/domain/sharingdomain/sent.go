@@ -28,6 +28,9 @@ type Sent struct {
 	// SyncSet: the owner chose whether the copy keeps up to date, so no
 	// agent changes that.
 	SyncSet bool
+	// SyncPaused: other people could edit the original since the copy was
+	// made, so Keep up to date is off until the owner turns it on.
+	SyncPaused bool
 	// SentBy is the agent that made or asked for the copy, on the computer
 	// MachineID. Only the owner ever sees either.
 	SentBy    string
@@ -63,13 +66,16 @@ func NewSent(o Original, audience string, sync bool, now time.Time) *Sent {
 	return s
 }
 
-// SetSync turns Keep up to date on or off.
+// SetSync turns Keep up to date on or off, and ends a pause.
 func (s *Sent) SetSync(on bool) {
-	s.Sync = SyncManual
+	s.Sync, s.SyncPaused = SyncManual, false
 	if on {
 		s.Sync = SyncAuto
 	}
 }
+
+// PauseSync stops Keep up to date because somebody else can edit the original.
+func (s *Sent) PauseSync() { s.Sync, s.SyncPaused = SyncManual, true }
 
 // PublicOn reports whether the copy is a public link on a host.
 func (s *Sent) PublicOn(hostID string) bool {

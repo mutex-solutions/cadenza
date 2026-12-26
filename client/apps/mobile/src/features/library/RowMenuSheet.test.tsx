@@ -35,7 +35,7 @@ describe("RowMenuSheet", () => {
     expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Unstar, Remove from Starred" }));
     expect(a.star).toHaveBeenCalledWith(item, false);
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link, Only you can open it" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy link, For people who already have access" }));
     expect(a.copyLink).toHaveBeenCalledWith(item);
     await fireEvent.press(screen.getByRole("menuitem", { name: "Who can read this" }));
     expect(a.access).toHaveBeenCalledWith(item);

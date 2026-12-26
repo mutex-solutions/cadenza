@@ -46,6 +46,7 @@ func (r *run) use(ctx context.Context) {
 	r.claimInvites(ctx, r.invited)
 	r.pushes(ctx)
 	r.useTeam(ctx)
+	r.shareOriginal(ctx)
 	r.report.section("The CLI of the old release on the new server (%s)", r.site.engine())
 	r.useCLI(ctx, r.oldCLI, "old")
 	r.report.section("The CLI of this commit on the same computer (%s)", r.site.engine())

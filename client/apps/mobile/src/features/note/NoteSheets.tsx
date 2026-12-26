@@ -42,7 +42,7 @@ export function NoteMenuSheet(props: {
     f();
   };
   return (
-    <Sheet visible={props.visible} title="Canvas" onClose={props.onClose} testID="note-menu">
+    <Sheet visible={props.visible} title="Note" onClose={props.onClose} testID="note-menu">
       <CellGroup>
         <SheetItem icon="search" label={words.find} onPress={run(props.onFind)} testID="note-find" />
         {props.onMove ? <SheetItem icon="upload" label={words.move} onPress={run(props.onMove)} testID="note-move" /> : null}

@@ -1,6 +1,7 @@
 // Canvas text the server has not confirmed, kept in this browser so that closing the tab, a dead connection or a server
 // that is away never loses it. One entry per open editor, on the shelf for words that were not sent (unsentStore.ts): it
 // goes with them when the person signs out or someone else signs in.
+import { useMemo, useSyncExternalStore } from "react";
 import { words } from "./unsentStore.ts";
 import { markOf, signInAt } from "./unsentWords.ts";
 
@@ -30,13 +31,60 @@ export function onNoteLeft(f: () => void): () => void {
 
 export const noteLeft = () => left.forEach((f) => f());
 
+const changed = new Set<() => void>();
+const tell = () => changed.forEach((f) => f());
+
+/** Calls f when a text is kept or forgotten, in any tab. Returns the unsubscribe. */
+function onKeptNotes(f: () => void): () => void {
+  const elsewhere = (e: StorageEvent) => (!e.key || e.key.includes("/note/")) && f();
+  changed.add(f);
+  window.addEventListener("storage", elsewhere);
+  return () => {
+    changed.delete(f);
+    window.removeEventListener("storage", elsewhere);
+  };
+}
+
+/** Words written in somebody else's note that it doesn't take any more. */
+export interface ClosedNote {
+  artifactId: string;
+  title: string;
+  /** Whose note it is. */
+  owner: { handle: string; name: string };
+  at: number;
+}
+
+interface MaybeClosed {
+  closed?: true;
+  text: { title: string };
+  state: { artifactId?: string; member?: ClosedNote["owner"] };
+}
+
+function closedNotes(scope: string): ClosedNote[] {
+  return unsentNotes<MaybeClosed>(scope).flatMap(({ entry: { at, kept } }) => {
+    const { artifactId, member: owner } = kept.state;
+    return kept.closed && artifactId && owner ? [{ artifactId, title: kept.text.title, owner, at }] : [];
+  });
+}
+
+/** The ones of a source, the newest first and each note once. */
+export function useClosedNotes(scope: string): ClosedNote[] {
+  const now = useSyncExternalStore(onKeptNotes, () => JSON.stringify(closedNotes(scope)));
+  return useMemo(() => {
+    const list = (JSON.parse(now) as ClosedNote[]).reverse();
+    return list.filter((n, i) => list.findIndex((m) => m.artifactId === n.artifactId) === i);
+  }, [now]);
+}
+
 /**
  * Gives what is stored now; undefined when the browser refused: storage blocked or full. mark: the editor's, whose
  * sign-in the text belongs to.
  */
 export function keepUnsentNote(editor: string, entry: UnsentNote, mark = markOf(entry.scope)): string | undefined {
   const stored = JSON.stringify(entry);
-  return words.keep(entry.scope, "note", editor, stored, signInAt(mark)) ? stored : undefined;
+  const kept = words.keep(entry.scope, "note", editor, stored, signInAt(mark));
+  tell();
+  return kept ? stored : undefined;
 }
 
 /** What is stored for one editor now, as it is there. @internal Exported for its tests. */
@@ -47,7 +95,9 @@ export const storedNote = (scope: string, editor: string): string | undefined =>
  * between the two steps, so without Web Locks each write has a name of its own (noteSession.ts).
  */
 export function dropUnsentNote(scope: string, editor: string, stored: string | undefined): void {
-  if (stored !== undefined && storedNote(scope, editor) === stored) words.drop(scope, "note", editor);
+  if (stored === undefined || storedNote(scope, editor) !== stored) return;
+  words.drop(scope, "note", editor);
+  tell();
 }
 
 function read<T>(stored: string | undefined): UnsentNote<T> | undefined {

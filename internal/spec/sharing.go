@@ -8,6 +8,7 @@ package spec
 const (
 	AudiencePublic = "public" // anyone with the link
 	AudiencePerson = "person" // one person, who can be taken back from
+	AudienceLink   = "link"   // whoever signs in and accepts it at its link
 )
 
 // How a copy follows its original.
@@ -101,7 +102,8 @@ const (
 	EventPublishDecided   = "publish.decided"   // you answered it
 	EventPublishChanged   = "publish.changed"   // you took back a no, or the agent gave another reason
 	EventCopyTakenBack    = "copy.taken_back"   // the sender took back something in your Shared with you
-	EventSharedChanged    = "shared.changed"    // an admin hid or brought back something in your Shared with you: read it again
+	EventSharedChanged    = "shared.changed"    // something in your Shared with you came, went or was hidden: read it again
+	EventSharingChanged   = "sharing.changed"   // somebody was given one of your artifacts, came in or left, or a link of it changed: read its sharing again
 	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
 
@@ -138,6 +140,9 @@ type SentCopy struct {
 	EndsAt int64  `json:"ends_at,omitempty"`
 	Ended  bool   `json:"ended,omitempty"`
 	Off    bool   `json:"off,omitempty"`
+	// SyncPaused says that other people could edit the original since, so Keep
+	// up to date is off until you turn it on again; Sync is "manual" then.
+	SyncPaused bool `json:"sync_paused,omitempty"`
 	// NoMail is true in the answer to a send when the server the copy is on
 	// sends no email: the person sees it in Cadenza only.
 	NoMail bool `json:"no_mail,omitempty"`
@@ -261,6 +266,9 @@ type IncomingCopy struct {
 	// EndsAt is when a public copy stops opening; 0 is never. Only a server
 	// that says SetsPages (incoming-upload) heeds it.
 	EndsAt int64 `json:"ends_at,omitempty"`
+	// OnePerson is for a copy by link that only the first who accepts it gets.
+	// Only a server that says CopyLinks takes such copies.
+	OnePerson bool `json:"one_person,omitempty"`
 }
 
 // IncomingCopyOutput is where the copy now lives.

@@ -1,0 +1,12 @@
+/* The choices of a question you can only read: each on a line, with the reason for the recommended one under it. */
+.cz-read-choices {
+  margin: 0.375rem 0 0.5rem;
+  padding-left: 1.125rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.cz-read-choices small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}

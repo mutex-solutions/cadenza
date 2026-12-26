@@ -1,0 +1,128 @@
+import { createClient } from "@cadenza/app-transport";
+import { describe, expect, it } from "vitest";
+import { noteServer } from "../test/noteServer.ts";
+import { NoteClosed } from "./memberNote.ts";
+import { isRefused } from "./saveUnsaved.ts";
+import { NoteHold } from "./noteHold.ts";
+
+const LONG = { handle: "long", name: "Long" };
+const LEA = { id: "", handle: "lea", name: "Lea", server: "" };
+const note = (body: string, title = "T") => ({ title, body, files: [] });
+
+async function open(...versions: string[]) {
+  return openAs(noteServer(), ...versions);
+}
+
+async function openAs(server: ReturnType<typeof noteServer>, ...versions: string[]) {
+  const client = createClient({ fetch: server.fetch, showsAuthors: "always" });
+  server.note("t_1", ...versions);
+  const hold = new NoteHold(client, { artifactId: "t_1", member: LONG });
+  await hold.open();
+  return { server, client, hold };
+}
+
+describe("writing in somebody else's note", () => {
+  it("saves each text as a version made from the one before, and never as a draft", async () => {
+    const { server, hold } = await open("one", "two");
+    await hold.save(note("two, mine"));
+    await hold.save(note("two, mine again"));
+    await hold.keep();
+    expect(server.memberSaves()).toEqual([
+      { base_version: 2, body: "two, mine", files: [] },
+      { base_version: 3, body: "two, mine again", files: [] },
+    ]);
+    expect(server.saves()).toEqual([]);
+    expect(hold.version).toBe(4);
+  });
+
+  it("goes on as the same writing after the page was closed", async () => {
+    const { server, client, hold } = await open("one");
+    const kept = JSON.parse(JSON.stringify(hold.snapshot(note("mine")))) as ReturnType<NoteHold["snapshot"]>;
+    await NoteHold.from(client, kept).save(note("mine"));
+    expect(server.versions("t_1")).toEqual(["one", "mine"]);
+    expect(server.saves()).toEqual([]);
+  });
+
+  it("brings in what somebody else saved meanwhile and names them where lines met", async () => {
+    const { server, hold } = await open("a\nb\nc");
+    server.personPost("t_1", "a\nb\nc from Lea", LEA);
+    const first = await hold.save(note("a from me\nb\nc"));
+    expect(first.text.body).toBe("a from me\nb\nc from Lea");
+    expect(first.strip).toBeUndefined();
+    await hold.show({ text: () => note("a from me\nb\nc"), apply: () => Promise.resolve(true) });
+    server.personPost("t_1", "a from Long\nb\nc from Lea");
+    const out = await hold.save(note("a once more\nb\nc from Lea"));
+    expect(out.strip).toMatchObject({ text: "Long changed lines you were writing. Yours stayed.", version: 4 });
+    expect(out.text.body).toContain("a once more");
+  });
+
+  it("keeps the text and says the server's words while the owner writes, and saves once they stopped", async () => {
+    const { server, hold } = await open("one");
+    server.state.ownerWrites = true;
+    const refused = await hold.save(note("mine")).catch((e: unknown) => e);
+    expect(refused).toMatchObject({ message: expect.stringContaining("Long is writing in this canvas now") as string });
+    // Not a text the server will never take: nobody is told to change it.
+    expect(isRefused(refused)).toBe(false);
+    server.state.ownerWrites = false;
+    await hold.save(note("mine"));
+    expect(server.versions("t_1")).toEqual(["one", "mine"]);
+  });
+
+  it("makes no second version of a save whose answer was lost", async () => {
+    const { server, hold } = await open("one");
+    server.state.loseAnswer = true;
+    await expect(hold.save(note("mine"))).rejects.toThrow();
+    await hold.save(note("mine"));
+    expect(server.versions("t_1")).toEqual(["one", "mine"]);
+  });
+
+  it("makes no note of your own from the text when it is closed to you", async () => {
+    const { server, hold } = await open("one");
+    server.notes.get("t_1")!.deleted = true;
+    await expect(hold.save(note("mine"))).rejects.toThrow(NoteClosed);
+    await expect(hold.save(note("mine"))).rejects.toThrow("Long no longer shares this with you. Your words are still here to copy.");
+    expect(server.saves()).toEqual([]);
+    expect(server.notes.size).toBe(1);
+  });
+
+  it.each(["open", "refresh"] as const)("treats a refused member read on %s as closed", async (how) => {
+    const { server, hold } = await open("one");
+    server.notes.get("t_1")!.deleted = true;
+    await expect(hold[how](note("one"))).rejects.toThrow(NoteClosed);
+    expect(server.saves()).toEqual([]);
+  });
+
+  it("says that you can only view it now when that is so, and asks again when it can't be told", async () => {
+    let answer: { status?: number; body: unknown } = { body: { role: "view", owner: LONG, people: [], links: [], copies: [] } };
+    const server = noteServer(({ method, path }) => {
+      if (path === "/api/v1/version") return { body: { version: "0.4.0", features: ["share"] } };
+      if (path === "/api/v1/artifacts/t_1/sharing") return answer;
+      // Who may only view a note finds nothing to save there.
+      if (method === "POST" && path.endsWith("/note")) return { status: 404, body: { error: { kind: "not_found", message: "not found" } } };
+      return undefined;
+    });
+    const { hold } = await openAs(server, "one");
+    const lowered = await hold.save(note("mine")).catch((e: unknown) => e);
+    expect(lowered).toBeInstanceOf(NoteClosed);
+    expect(lowered).toMatchObject({ viewOnly: true, message: "You can only view this. Long can let you edit it." });
+    answer = { status: 503, body: { error: { kind: "unavailable", message: "busy" } } };
+    const away = await hold.save(note("mine")).catch((e: unknown) => e);
+    expect(away).not.toBeInstanceOf(NoteClosed);
+    expect(away).toMatchObject({ status: 503 });
+  });
+
+  it("shows the title as it is, also one that is the first line", async () => {
+    const { server, hold } = await open("one");
+    server.notes.get("t_1")!.versions.push({ title: "First", body: "First\nmore", files: [], by: { kind: "owner" } });
+    expect((await hold.refresh(note("one"))).text.title).toBe("First");
+  });
+});
+
+it("tells the owner who changed the lines they were writing", async () => {
+  const server = noteServer();
+  server.note("t_1", "one");
+  const hold = new NoteHold(createClient({ fetch: server.fetch }), { artifactId: "t_1" });
+  await hold.open();
+  server.personPost("t_1", "one from Lea", { ...LEA, id: "o_2" });
+  expect((await hold.save(note("one from me"))).strip?.text).toBe("Lea changed lines you were writing. Yours stayed.");
+});

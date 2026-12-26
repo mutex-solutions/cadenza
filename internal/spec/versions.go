@@ -18,6 +18,14 @@ const (
 	HeaderMinAppVersion = "Cadenza-Min-App-Version"
 )
 
+// HeaderAppShows names, in an app's request, what the app shows that older ones
+// don't, separated by commas. An app without ShowsAuthors opens no artifact in
+// which somebody beside the owner wrote (needs_update).
+const (
+	HeaderAppShows = "Cadenza-App-Shows"
+	ShowsAuthors   = "authors"
+)
+
 // CLIUserAgent starts the User-Agent of every CLI request, followed by the
 // CLI's version: "cadenza-cli/0.2.1". The server reads the version from it.
 const CLIUserAgent = "cadenza-cli/"

@@ -71,6 +71,12 @@ func New(t testing.TB) *Env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	return NewOn(t, st)
+}
+
+// NewOn is New over a database the test opened itself, and closes.
+func NewOn(t testing.TB, st *sqlite.Store) *Env {
+	t.Helper()
 	e := &Env{Store: st, Clock: kernel.NewFakeClock(Start), Bus: eventlog.NewBus(0), Blobs: NewBlobs(), Push: &Push{Name: "webpush"},
 		BaseURL: "https://cadenza.test"}
 	e.Mail = &Mails{}
@@ -94,7 +100,7 @@ func New(t testing.TB) *Env {
 	legalSvc, err := legal.NewService(context.Background(), legal.Deps{CheckTarget: e.Sharing.CheckReportTarget, Store: st.Legal(), Clock: e.Clock,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Hosts: []string{"cadenza.test"}, TellTakenDown: e.Sharing.TellTakenDown,
 		PageOwner: e.Sharing.PageOwner, OtherAdmin: e.Accounts.OtherAdmin,
-		TellReaders: e.Sharing.TellReaders})
+		TellReaders: e.Sharing.TellReaders, TraceTakedown: e.Sharing.TraceTakedown})
 	if err != nil {
 		t.Fatal(err)
 	}

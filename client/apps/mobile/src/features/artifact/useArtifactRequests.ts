@@ -5,7 +5,7 @@ import { errorText, useApp } from "../../context";
 
 /** Open access and publish requests for one artifact, and the sessions that asked. */
 export function useArtifactRequests(id: string, changed: unknown) {
-  const { client } = useApp();
+  const { client, sync } = useApp();
   const [requests, setRequests] = useState<AccessRequest[]>([]);
   const [publishes, setPublishes] = useState<PublishRequest[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -36,6 +36,14 @@ export function useArtifactRequests(id: string, changed: unknown) {
   useEffect(() => {
     void load();
   }, [load, changed]);
+  // Reconnects and requests from your agents can arrive without any change to a shared artifact.
+  useEffect(
+    () =>
+      sync.onChange((e) => {
+        if (!e || e.kind.startsWith("access.")) void load();
+      }),
+    [sync, load],
+  );
 
   return { requests, publishes, sessionOf: (sid: string) => sessions.find((s) => s.id === sid), reload: load, error };
 }

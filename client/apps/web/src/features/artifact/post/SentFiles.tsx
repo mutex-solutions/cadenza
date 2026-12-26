@@ -2,11 +2,11 @@ import { useState } from "react";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { fileKind } from "@cadenza/app-state";
 import { downloadFile } from "@cadenza/viewer";
-import { useServices } from "../../../app/services.tsx";
+import { useFileLinks } from "../member/useMembership.ts";
 
 /** The files that went with a comment or an answer; a press gets one. */
 export function SentFiles({ files }: { files?: FileRef[] }) {
-  const { resolveFile } = useServices();
+  const resolveFile = useFileLinks();
   const [failed, setFailed] = useState<string>();
   if (!files?.length) return null;
   const open = async (sha: string, name: string) => {

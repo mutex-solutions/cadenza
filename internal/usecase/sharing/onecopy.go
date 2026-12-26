@@ -21,7 +21,7 @@ import (
 // each has an address of its own. The sender is the caller's to
 // check: ListReceived reads one sender's copies.
 func (c *Copy) sameOriginal(o *Received) bool {
-	return c.Audience == sharingdomain.AudiencePerson && !o.Recipient.Page && c.KeyID == o.KeyID && c.Origin.ArtifactID != "" && c.Origin.Source == o.Origin.Source && c.Origin.ArtifactID == o.Origin.ArtifactID
+	return c.Audience != sharingdomain.AudiencePublic && !o.Recipient.Page && c.KeyID == o.KeyID && c.Origin.ArtifactID != "" && c.Origin.Source == o.Origin.Source && c.Origin.ArtifactID == o.Origin.ArtifactID
 }
 
 // others are the person's other copies of c's original that are not removed.

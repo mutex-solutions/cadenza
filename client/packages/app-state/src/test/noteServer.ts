@@ -1,6 +1,6 @@
 // A fake server for notes that save themselves, as the 0.3.7 server answers: saves by revision, versions it keeps by
 // itself, agents' versions, older apps' drafts. For tests of the hold and of the pages around it.
-import type { FileRef, MadeBy } from "@cadenza/app-transport/api";
+import type { Author, FileRef, MadeBy } from "@cadenza/app-transport/api";
 
 interface Reply {
   status?: number;
@@ -21,6 +21,12 @@ interface SaveBody {
   only_you?: boolean;
 }
 
+interface NoteSaveBody {
+  base_version: number;
+  body: string;
+  files?: FileRef[];
+}
+
 interface DraftRow {
   artifact_id?: string;
   title: string;
@@ -39,6 +45,7 @@ interface Version {
   body: string;
   files: FileRef[];
   by: MadeBy;
+  author?: Author;
 }
 
 interface Note {
@@ -54,13 +61,15 @@ export interface Call {
   body: unknown;
 }
 
-const refuse = (status: number, kind: string, artifact_id?: string): Reply => ({
+const refuse = (status: number, kind: string, artifact_id?: string, more?: { reason: string; message: string }): Reply => ({
   status,
-  body: { error: { kind, message: kind, ...(artifact_id && { artifact_id }) } },
+  body: { error: { kind, message: kind, ...(artifact_id && { artifact_id }), ...more } },
 });
 
 export const HUMAN: MadeBy = { kind: "human" };
 export const CODEX: MadeBy = { kind: "agent", agent: "codex", machine: "vm-03", session_id: "s_1" };
+
+const YOU: Author = { id: "", handle: "mai", name: "Mai", server: "", you: true };
 
 export function noteServer(extra?: (call: Call) => Reply | undefined): NoteServer {
   return new NoteServer(extra);
@@ -78,6 +87,8 @@ class NoteServer {
     /** What happens elsewhere just before the next save arrives. */
     before: undefined as (() => void) | undefined,
     clock: 1000,
+    /** The owner writes in the note, so nobody else's save is taken. */
+    ownerWrites: false,
   };
 
   constructor(private readonly extra: (call: Call) => Reply | undefined = () => undefined) {}
@@ -160,6 +171,21 @@ class NoteServer {
     return this.write(b, b.new_id, { ...fresh, only_you: !!b.only_you }, 201);
   }
 
+  /** A save of somebody who may edit the note, who is "you" here: a version, or the latest when it says the same. */
+  private saveNote(id: string, b: NoteSaveBody): Reply {
+    const note = this.notes.get(id);
+    if (!note || note.deleted) return refuse(404, "not_found");
+    const last = note.versions.at(-1);
+    const files = b.files ?? [];
+    const same = last?.body === b.body && JSON.stringify(last.files) === JSON.stringify(files);
+    if (!same && b.base_version !== note.versions.length)
+      return refuse(409, "conflict", id, { reason: "stale", message: "The note was changed meanwhile" });
+    if (!same && this.state.ownerWrites)
+      return refuse(409, "conflict", id, { reason: "writing", message: "Long is writing in this canvas now" });
+    if (!same) note.versions.push({ title: last?.title ?? "", body: b.body, files, by: { kind: "person" }, author: YOU });
+    return { status: 201, body: { artifact_id: id, post_id: `p_${note.versions.length}`, version: note.versions.length } };
+  }
+
   private view(id: string): Reply {
     const note = this.notes.get(id);
     if (!note || note.deleted) return refuse(404, "not_found");
@@ -176,6 +202,7 @@ class NoteServer {
           attachments: v.files.map((file) => ({ file })),
           created_at: i + 1,
           made_by: v.by,
+          ...(v.author && { author: v.author }),
         })),
         questions: [],
         replies: [],
@@ -250,6 +277,16 @@ class NoteServer {
         },
       };
     }
+    const saved = /^\/api\/v1\/artifacts\/([^/]+)\/note$/.exec(path);
+    if (saved && method === "POST") {
+      const act = this.state.before;
+      this.state.before = undefined;
+      act?.();
+      const out = this.saveNote(saved[1]!, call.body as NoteSaveBody);
+      if (!this.state.loseAnswer) return out;
+      this.state.loseAnswer = false;
+      throw new TypeError("network");
+    }
     const draft = /^\/api\/v1\/drafts\/([^/]+)(?:\/(\w+))?$/.exec(path);
     if (draft) return this.oneDraft(call, draft[1]!, draft[2]);
     const thread = /^\/api\/v1\/threads\/([^/]+)$/.exec(path);
@@ -275,6 +312,20 @@ class NoteServer {
 
   /** The saves that arrived, as sent. */
   readonly saves = () => this.calls.filter((c) => c.method === "POST" && c.path === "/api/v1/drafts").map((c) => c.body as SaveBody);
+  /** The saves of somebody else's note that arrived. */
+  readonly memberSaves = () => this.calls.filter((c) => c.method === "POST" && c.path.endsWith("/note")).map((c) => c.body as NoteSaveBody);
+  /** Somebody else adds a version; without an author it is the owner. */
+  personPost(id: string, body: string, author?: Author): void {
+    const note = this.notes.get(id);
+    note?.versions.push({
+      title: note.versions.at(-1)?.title ?? "T",
+      body,
+      files: [],
+      by: { kind: author ? "person" : "owner" },
+      ...(author && { author }),
+    });
+  }
+
   /** A note as it is after some versions. */
   note(id: string, ...bodies: string[]): void {
     this.notes.set(id, { versions: bodies.map((body) => ({ title: "T", body, files: [], by: HUMAN })), hidden: false });

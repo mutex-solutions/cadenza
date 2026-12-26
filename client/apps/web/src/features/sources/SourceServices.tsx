@@ -21,8 +21,8 @@ export function SourceServices({ scope, children }: { scope: SourceScope; childr
       source: scope.source,
       sync: scope.sync,
       library: scope.library,
-      resolveFile: async (sha256, name) => {
-        const link = await resolve(sha256, name);
+      resolveFile: async (sha256, name, of) => {
+        const link = await resolve(sha256, name, of);
         sawFile(scope.source.url, link);
         return link;
       },

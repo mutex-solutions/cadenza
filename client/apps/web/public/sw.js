@@ -5,7 +5,13 @@ const SHELL = "cadenza-shell-v2";
 
 /** Public copies and invite pages are rendered by the server, not the app shell. */
 function isServerPage(pathname) {
-  return pathname.startsWith("/p/") || pathname.startsWith("/s/") || pathname.startsWith("/invites/");
+  return pathname.startsWith("/p/") || pathname.startsWith("/s/") || pathname.startsWith("/l/") || pathname.startsWith("/invites/");
+}
+
+/** Only app screens get the offline shell in place of a gateway error, never a server page or file. */
+function gatewayAway(path, status) {
+  if (!((status >= 502 && status <= 504) || (status >= 520 && status <= 530))) return false;
+  return path === "/" || /^\/(a|t|new|settings|admin|sources|shared|connect|open|archived|machines)(\/|$)/.test(path);
 }
 
 /** True only for the built index.html app shell, not health checks, well-known files or server pages. */
@@ -77,6 +83,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then(async (res) => {
+          if (gatewayAway(url.pathname, res.status)) return (await caches.match("/").catch(() => undefined)) || res;
           if (await isShellResponse(res)) {
             const copy = res.clone();
             await caches

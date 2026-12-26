@@ -17,7 +17,7 @@ const EMPTY: SyncState = { ready: false, fromCache: false, inbox: [], threads: {
 
 /** Keeps the inbox and open threads current: the saved copy at once, then the change log, live or by polling. */
 export class SyncEngine {
-  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent" | "onResync">> & Pick<SyncOptions, "eventSource">;
+  private o: Required<Omit<SyncOptions, "eventSource" | "onEvent" | "onResync" | "onClear">> & Pick<SyncOptions, "eventSource" | "onClear">;
   private state: SyncState = EMPTY;
   /** Cached thread ids, most recently opened first. */
   private order: string[] = [];
@@ -157,7 +157,7 @@ export class SyncEngine {
     this.inboxGeneration = 0;
     this.checkpoint = 0;
     this.state = EMPTY;
-    await this.copy.drop();
+    await Promise.all([this.copy.drop(), this.o.onClear?.()]);
     this.emit();
   }
 
@@ -397,9 +397,10 @@ export class SyncEngine {
       this.changes.change(e);
       // One found gone may be back (its delete was undone), with a screen still open on it.
       // One whose first read has not answered yet may get an answer older than this change.
-      if (e.thread && (this.state.threads[e.thread] || this.state.unavailable[e.thread] || this.threads.reading(e.thread))) {
-        this.readThreadAgain(e.thread);
-      }
+      // Where you stand with somebody else's artifact changed, or you left it on another device: closed to you, it and
+      // its saved copy go.
+      const id = e.thread || (e.kind === "shared.changed" || e.kind === "share.decided" ? e.ref : "");
+      if (id && (this.state.threads[id] || this.state.unavailable[id] || this.threads.reading(id))) this.readThreadAgain(id);
     }
     if (cursor !== this.state.cursor) this.set({ cursor });
     this.readInboxAgain();

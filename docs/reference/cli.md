@@ -211,6 +211,22 @@ cadenza done --summary "Checkout redesign shipped"
 
 `--thread` still works for now; use `--artifact`.
 
+### comment
+
+```sh
+cadenza comment ID "text"
+```
+
+Comment on work shared with Can edit. @names share nothing.
+
+### note-save
+
+```sh
+cadenza note-save ID VERSION "text"
+```
+
+Shared note: replace the text, keep pictures. Use the version from open.
+
 ### archive
 
 ```sh

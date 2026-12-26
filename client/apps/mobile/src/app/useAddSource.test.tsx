@@ -36,7 +36,7 @@ const NEW: PeopleSettings = {
 };
 
 /** Signs in from a screen, and gives what the app was told to show, in order. */
-async function signIn(top: Screen, add: () => Promise<object> = async () => ({ id: "cz.test", name: "Work" })) {
+async function signIn(top: Screen, add: () => Promise<object> = async () => ({ id: "cz.test", name: "Work", url: URL_ })) {
   const nav = jest.fn<(a: NavAction) => void>();
   const toast = jest.fn();
   const ref: { current?: ReturnType<typeof useAddSource> } = {};
@@ -45,16 +45,27 @@ async function signIn(top: Screen, add: () => Promise<object> = async () => ({ i
     return null;
   }
   const here = { signedIn: true };
-  const shell = { nav, toast, sources: { add, isSignedIn: () => here.signedIn, conns: {}, modes: {} } } as unknown as Shell;
-  await render(
-    <ShellContext.Provider value={shell}>
+  const shell = (conns = {}) => {
+    const library = { getState: () => ({ allLibs: [] }) };
+    const list = [{ id: "cz.test", name: "Work", url: URL_ }];
+    return { nav, toast, sources: { add, isSignedIn: () => here.signedIn, conns, list, library, modes: {} } } as unknown as Shell;
+  };
+  const ui = (value: Shell) => (
+    <ShellContext.Provider value={value}>
       <Probe />
-    </ShellContext.Provider>,
+    </ShellContext.Provider>
   );
+  const { rerender } = await render(ui(shell()));
   const done = ref.current!(URL_, TOKEN, NO_ALSO);
   done.catch(() => undefined);
   await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
-  return { nav, toast, done, here, shown: () => nav.mock.calls.map(([a]) => a) };
+  /** The new source has its connection. */
+  const connected = async () => {
+    const client = { call: async () => ({ features: ["share"] }) };
+    await rerender(ui(shell({ "cz.test": { signedIn: true, client, source: { id: "cz.test", url: URL_ } } })));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+  };
+  return { nav, toast, done, here, connected, shown: () => nav.mock.calls.map(([a]) => a) };
 }
 
 const library = { type: "reset", screen: { name: "library" } };
@@ -91,6 +102,31 @@ describe("useAddSource", () => {
     const s = await signIn({ name: "add-source", url: URL_, toOpen: true });
     expect(s.shown()).toEqual([{ type: "pop" }]);
     expect(mockCall).toHaveBeenCalledWith("people-set", { body: { handle_seen: true } });
+  });
+
+  it.each([
+    [
+      "a link to somebody's artifact, as an offer",
+      "/l/tok_12345",
+      {
+        type: "push",
+        screen: { name: "share-door", source: "cz.test", origin: URL_, token: "tok_12345" },
+      },
+    ],
+    ["an artifact", "/a/abcd1234", { type: "open", source: "cz.test", id: "abcd1234", at: undefined }],
+  ])("opens the link that asked for the sign-in once: %s", async (_, path, want) => {
+    const s = await signIn({ name: "add-source", url: URL_, toOpen: true, link: URL_ + path });
+    expect(s.shown()).toEqual([{ type: "pop" }]);
+    await s.connected();
+    await s.connected();
+    expect(s.shown()).toEqual([{ type: "pop" }, want]);
+    expect(mockCall).not.toHaveBeenCalledWith("share-link-accept", expect.anything());
+  });
+
+  it("opens no link of another server than the one signed in to", async () => {
+    const s = await signIn({ name: "add-source", url: URL_, toOpen: true, link: "https://other.test/a/abcd1234" });
+    await s.connected();
+    expect(s.shown()).toEqual([{ type: "pop" }]);
   });
 
   it.each([

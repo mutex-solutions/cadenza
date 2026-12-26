@@ -28,7 +28,10 @@ import (
 
 // AnswerReceipt is what one send stored, kept under its id.
 type AnswerReceipt struct {
-	Owner    kernel.OwnerID
+	Owner kernel.OwnerID
+	// Author is the invited person who sent it, "" for the owner: two
+	// people's sends never meet, whatever their ids.
+	Author   kernel.OwnerID
 	SendID   string
 	ThreadID string
 	// Fingerprint tells a retry from another send that reuses the id.
@@ -41,51 +44,57 @@ var sendIDForm = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 
 // SendAnswers stores everything in the send, or nothing.
 func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadID string, in SendAnswersInput) (SendAnswersOutput, error) {
-	if err := checkSend(in); err != nil {
-		return SendAnswersOutput{}, err
-	}
-	if err := checkSendItems(in); err != nil {
-		return SendAnswersOutput{}, nothingSent(err)
-	}
-	mark, err := fingerprint(in)
+	return s.SendAnswersAs(ctx, own(owner, threadID), in)
+}
+
+// SendAnswersAs is SendAnswers for who may edit the artifact.
+func (s *Service) SendAnswersAs(ctx context.Context, x Reach, in SendAnswersInput) (SendAnswersOutput, error) {
+	owner, threadID := x.owner, x.id
+	mark, err := checkedMark(in)
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
 	// A send that came before needs none of its files, which may be gone.
 	refs, of := sendFiles(in)
-	if _, before, err := sentEarlier(ctx, s.store, owner, threadID, in.SendID, mark); err != nil {
+	if _, before, err := sentEarlier(ctx, s.store, x, threadID, sendMark{in.SendID, mark}); err != nil {
 		return SendAnswersOutput{}, err
 	} else if before {
 		refs = nil
 	}
-	now := s.clock.Now()
 	out := SendAnswersOutput{SendID: in.SendID}
-	err = s.txWithFiles(ctx, owner, refs, func(r Repo, rec *recorder, record files.RecordFiles) error {
+	err = s.txWithFiles(ctx, x, refs, func(r Repo, rec *recorder, record files.RecordFiles) error {
 		to, err := sendSessions(ctx, r, owner, in)
 		if err != nil {
 			return nothingSent(err)
 		}
-		w, err := hold(ctx, r, owner, holding{id: threadID, sessions: to})
+		w, err := holdFor(ctx, r, x, holding{id: threadID, sessions: to})
 		if err != nil {
 			return err
 		}
 		// Read under the artifact's lock: of two calls with one send
 		// id, the second finds what the first stored.
-		if out.sentResult, out.Replayed, err = sentEarlier(ctx, r, owner, threadID, in.SendID, mark); err != nil || out.Replayed {
+		if out.sentResult, out.Replayed, err = sentEarlier(ctx, r, x, threadID, sendMark{in.SendID, mark}); err != nil || out.Replayed {
 			return err
 		}
 		if err := record(ctx, r); err != nil {
 			return err
 		}
-		if out.Replies, err = s.storeSend(ctx, r, rec, w, in, now); err != nil {
+		now := s.clock.Now()
+		var added bool
+		if out.Replies, added, err = s.storeSend(ctx, r, rec, w, in, now); err != nil {
 			return nothingSent(err)
+		}
+		if added {
+			if err := w.wrote(ctx, r, now); err != nil {
+				return err
+			}
 		}
 		t, err := r.GetThread(ctx, owner, threadID)
 		if err != nil {
 			return err
 		}
 		out.Open = t.OpenQuestions
-		return keepReceipt(ctx, r, AnswerReceipt{Owner: owner, SendID: in.SendID, ThreadID: threadID,
+		return keepReceipt(ctx, r, AnswerReceipt{Owner: owner, Author: x.author(), SendID: in.SendID, ThreadID: threadID,
 			Fingerprint: mark, CreatedAt: now}, out.sentResult)
 	})
 	var refused *files.RefusedFile
@@ -95,7 +104,18 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
-	return out, s.nameRecipients(ctx, owner, out.Replies)
+	return out, s.nameRecipients(ctx, x, out.Replies)
+}
+
+// checkedMark checks a send as it came, and returns its fingerprint.
+func checkedMark(in SendAnswersInput) (string, error) {
+	if err := checkSend(in); err != nil {
+		return "", err
+	}
+	if err := checkSendItems(in); err != nil {
+		return "", nothingSent(err)
+	}
+	return fingerprint(in)
 }
 
 // keepReceipt keeps what a send stored under the send's id.
@@ -109,14 +129,17 @@ func keepReceipt(ctx context.Context, r Repo, rc AnswerReceipt, sent sentResult)
 }
 
 // nameRecipients names the agent session each reply of a send went to.
-func (s *Service) nameRecipients(ctx context.Context, owner kernel.OwnerID, sent []SentReply) error {
-	who := s.refs(owner)
+func (s *Service) nameRecipients(ctx context.Context, x Reach, sent []SentReply) error {
+	who := s.refs(x.owner)
 	for i := range sent {
 		ref, err := who.of(ctx, sent[i].SessionID)
 		if err != nil {
 			return err
 		}
 		sent[i].To = ref
+		if !x.Owned() {
+			sent[i].To = agentOnly(ref)
+		}
 	}
 	return nil
 }
@@ -160,18 +183,21 @@ func sendSessions(ctx context.Context, r Repo, owner kernel.OwnerID, in SendAnsw
 	return ids, nil
 }
 
-// sentEarlier is what an earlier call with this send id stored; found is
+// sendMark is a send's id, and the fingerprint of what is sent.
+type sendMark struct{ id, mark string }
+
+// sentEarlier is what an earlier call of x with this send id stored; found is
 // false when there was none. The same id for other content, or in another
 // artifact, is a conflict.
-func sentEarlier(ctx context.Context, r Repo, owner kernel.OwnerID, threadID, sendID, mark string) (sent sentResult, found bool, err error) {
-	rc, err := r.GetAnswerReceipt(ctx, owner, sendID)
+func sentEarlier(ctx context.Context, r Repo, x Reach, threadID string, in sendMark) (sent sentResult, found bool, err error) {
+	rc, err := r.GetAnswerReceipt(ctx, x.owner, x.author(), in.id)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return sent, false, nil
 	}
 	if err != nil {
 		return sent, false, err
 	}
-	if rc.ThreadID != threadID || rc.Fingerprint != mark {
+	if rc.ThreadID != threadID || rc.Fingerprint != in.mark {
 		return sent, false, kernel.Conflict("this send id was already used for something else").WithFix("reload and send again")
 	}
 	if err := json.Unmarshal([]byte(rc.Result), &sent); err != nil {
@@ -183,15 +209,16 @@ func sentEarlier(ctx context.Context, r Repo, owner kernel.OwnerID, threadID, se
 // storeSend stores a send's comments, then its answers in the order given,
 // then its verdict, so an agent reads its own in that order. Each item goes
 // to the session that asked or made the version (recipient); one that can't
-// get it any more refuses the whole send.
-func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, in SendAnswersInput, now time.Time) ([]SentReply, error) {
-	sent := make([]SentReply, 0, len(in.Comments)+len(in.Answers)+1)
+// get it any more refuses the whole send. added is false when all of it was
+// stored before, by another send.
+func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, in SendAnswersInput, now time.Time) (sent []SentReply, added bool, err error) {
+	sent = make([]SentReply, 0, len(in.Comments)+len(in.Answers)+1)
 	for i, c := range in.Comments {
-		one, err := s.storeCommentOnce(ctx, r, rec, w, c, sending{id: in.SendID, now: now})
+		one, before, err := s.storeCommentOnce(ctx, r, rec, w, c, sending{id: in.SendID, now: now})
 		if err != nil {
-			return nil, ofItem(commentName(i), err)
+			return nil, false, ofItem(commentName(i), err)
 		}
-		sent = append(sent, one)
+		sent, added = append(sent, one), added || !before
 	}
 	answers := make([]queued, 0, len(in.Answers)+1)
 	for _, a := range in.Answers {
@@ -204,11 +231,11 @@ func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, 
 	for _, a := range answers {
 		rep, err := s.storeQueued(ctx, r, rec, w, a, answering{in: a.in, sendID: in.SendID, now: now})
 		if err != nil {
-			return nil, ofItem("question "+a.id, err)
+			return nil, false, ofItem("question "+a.id, err)
 		}
-		sent = append(sent, SentReply{ReplyID: rep.ID, QuestionID: a.id, SessionID: rep.SessionID})
+		sent, added = append(sent, SentReply{ReplyID: rep.ID, QuestionID: a.id, SessionID: rep.SessionID}), true
 	}
-	return sent, nil
+	return sent, added, nil
 }
 
 // sending is the send an item belongs to, and when it came.
@@ -219,29 +246,31 @@ type sending struct {
 
 // storeCommentOnce stores a comment of a send, unless one with its id and
 // content is stored already: two tabs show one queue, so both may send it.
-// Read under the artifact's lock, as the send's own receipt is.
-func (s *Service) storeCommentOnce(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, in sending) (SentReply, error) {
+// before says that it was. Read under the artifact's lock, as the send's own
+// receipt is.
+func (s *Service) storeCommentOnce(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, in sending) (one SentReply, before bool, err error) {
 	if c.SendID == "" { // from an older app
-		return s.storeComment(ctx, r, rec, w, c, in)
+		one, err = s.storeComment(ctx, r, rec, w, c, in)
+		return one, false, err
 	}
 	// Other words under the same id are another comment: it was changed after it went.
 	mark, err := fingerprint(c)
 	if err != nil {
-		return SentReply{}, err
+		return SentReply{}, false, err
 	}
-	rc := AnswerReceipt{Owner: w.t.Owner, SendID: "comment:" + mark, ThreadID: w.t.ID, Fingerprint: mark, CreatedAt: in.now}
-	was, found, err := sentEarlier(ctx, r, rc.Owner, rc.ThreadID, rc.SendID, mark)
+	rc := AnswerReceipt{Owner: w.t.Owner, Author: w.by.author(), SendID: "comment:" + mark, ThreadID: w.t.ID, Fingerprint: mark, CreatedAt: in.now}
+	was, found, err := sentEarlier(ctx, r, w.by, rc.ThreadID, sendMark{rc.SendID, mark})
 	if err != nil {
-		return SentReply{}, err
+		return SentReply{}, false, err
 	}
 	if found {
-		return was.Replies[0], nil
+		return was.Replies[0], true, nil
 	}
-	one, err := s.storeComment(ctx, r, rec, w, c, in)
+	one, err = s.storeComment(ctx, r, rec, w, c, in)
 	if err != nil {
-		return SentReply{}, err
+		return SentReply{}, false, err
 	}
-	return one, keepReceipt(ctx, r, rc, sentResult{Replies: []SentReply{one}})
+	return one, false, keepReceipt(ctx, r, rc, sentResult{Replies: []SentReply{one}})
 }
 
 func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w held, c QueuedComment, in sending) (SentReply, error) {
@@ -261,7 +290,7 @@ func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w hel
 		return SentReply{}, err
 	}
 	rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
-		Kind: c.Kind, Text: c.Text, Spot: c.Spot, Files: c.Files, SendID: in.id, CreatedAt: in.now}
+		Kind: c.Kind, Text: c.Text, Spot: c.Spot, Files: c.Files, SendID: in.id, CreatedAt: in.now, Author: w.by.author()}
 	if err := s.saveReply(ctx, r, rec, w, rep, in.now); err != nil {
 		return SentReply{}, err
 	}

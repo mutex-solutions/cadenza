@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -26,17 +27,53 @@ type secretRule struct {
 	name  string
 	re    *regexp.Regexp
 	group int
+	// may is a quick look: false only where re finds nothing. Most text has no
+	// secret, and the expressions are slow on long ones.
+	may func(text string) bool
 }
 
 var secretRules = []secretRule{
-	{"private-key", regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`), 0},
-	{"aws-access-key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), 0},
-	{"github-token", regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})`), 0},
-	{"slack-token", regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}`), 0},
-	{"api-key", regexp.MustCompile(`\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}`), 0},
-	{"cadenza-key", regexp.MustCompile(`\bcz_(?:mk|sk)_[A-Za-z0-9_-]{32,}`), 0},
-	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), 0},
-	{"assignment", regexp.MustCompile(`(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?token)["']?\s*[:=]\s*["']?([^\s"',;<>]{8,})`), 1},
+	{"private-key", regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`), 0, hasAny("PRIVATE KEY-----")},
+	{"aws-access-key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), 0, hasAny("AKIA", "ASIA")},
+	{"github-token", regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})`), 0, hasAny("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_")},
+	{"slack-token", regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}`), 0, hasAny("xox")},
+	{"api-key", regexp.MustCompile(`\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}`), 0, hasAny("sk-")},
+	{"cadenza-key", regexp.MustCompile(`\bcz_(?:mk|sk)_[A-Za-z0-9_-]{32,}`), 0, hasAny("cz_mk_", "cz_sk_")},
+	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), 0, hasAny("eyJ")},
+	{"assignment", regexp.MustCompile(`(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?token)["']?\s*[:=]\s*["']?([^\s"',;<>]{8,})`), 1, mayAssign},
+}
+
+func hasAny(parts ...string) func(string) bool {
+	return func(text string) bool {
+		return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(text, p) })
+	}
+}
+
+// secretWords end the names the rule "assignment" knows.
+var secretWords = []string{"password", "passwd", "pwd", "secret", "token", "key"}
+
+// mayAssign looks for a : or = right after one of secretWords, with the quote
+// and spaces the rule allows between them.
+func mayAssign(text string) bool {
+	if strings.ContainsAny(text, "\u017f\u212a") {
+		return true // the two letters beyond ASCII that match s and k
+	}
+	for i := 0; ; i++ {
+		n := strings.IndexAny(text[i:], ":=")
+		if n < 0 {
+			return false
+		}
+		i += n
+		name := strings.TrimRight(text[:i], " \t\n\f\r")
+		if q := len(name) - 1; q >= 0 && (name[q] == '"' || name[q] == '\'') {
+			name = name[:q]
+		}
+		for _, w := range secretWords {
+			if len(name) >= len(w) && strings.EqualFold(name[len(name)-len(w):], w) {
+				return true
+			}
+		}
+	}
 }
 
 // ScanText returns the secret-looking spans in text, sorted by position.
@@ -44,6 +81,9 @@ var secretRules = []secretRule{
 func ScanText(text string) []Finding {
 	var found []Finding
 	for _, r := range secretRules {
+		if !r.may(text) {
+			continue
+		}
 		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
 			s, e := m[2*r.group], m[2*r.group+1]
 			if s >= 0 && e > s {
@@ -112,28 +152,71 @@ func RedactJSON(data json.RawMessage) json.RawMessage {
 		return data
 	}
 	var out []byte
-	written, prevEnd, prev := 0, 0, ""
+	written := 0
+	ok := eachSecretString(data, func(start, end int, text string, found []Finding) bool {
+		hidden, err := json.Marshal(redactSpans(text, found))
+		if err != nil {
+			return false
+		}
+		out = append(append(out, data[written:start]...), hidden...)
+		written = end
+		return true
+	})
+	if !ok {
+		return data
+	}
+	return append(out, data[written:]...)
+}
+
+// eachSecretString calls fn for every string of valid JSON with secret-looking
+// spans: where it stands in data, its text and the spans in that. It is false
+// when fn is, which ends it.
+func eachSecretString(data json.RawMessage, fn func(start, end int, text string, found []Finding) bool) bool {
+	prevEnd, prev := 0, ""
 	for _, m := range jsonString.FindAllIndex(data, -1) {
 		var text string
 		if json.Unmarshal(data[m[0]:m[1]], &text) != nil {
-			return data
+			return false
 		}
 		found := ScanText(text)
 		if string(bytes.TrimSpace(data[prevEnd:m[0]])) == ":" {
 			found = mergeFindings(append(found, scanNamed(prev, text)...))
 		}
 		prev, prevEnd = text, m[1]
-		if len(found) == 0 {
-			continue
+		if len(found) > 0 && !fn(m[0], m[1], text, found) {
+			return false
 		}
-		hidden, err := json.Marshal(redactSpans(text, found))
-		if err != nil {
-			return data
-		}
-		out = append(append(out, data[written:m[0]]...), hidden...)
-		written = m[1]
 	}
-	return append(out, data[written:]...)
+	return true
+}
+
+// FirstSecret is the rule of the first secret-looking span in text, "" for
+// none. What Redact put in place of a secret is none.
+func FirstSecret(text string) string { return firstShown(text, ScanText(text)) }
+
+// FirstSecretInJSON is FirstSecret for the strings of a JSON document, read as
+// RedactJSON does.
+func FirstSecretInJSON(data json.RawMessage) string {
+	if !json.Valid(data) {
+		return FirstSecret(string(data))
+	}
+	rule := ""
+	eachSecretString(data, func(_, _ int, text string, found []Finding) bool {
+		rule = firstShown(text, found)
+		return rule == ""
+	})
+	return rule
+}
+
+// firstShown is the rule of the first span that isn't hidden already: the
+// "[redacted" of "password=[redacted assignment]" looks like a password.
+func firstShown(text string, found []Finding) string {
+	for _, f := range found {
+		if !strings.HasPrefix(text[f.Start:], "[redacted ") {
+			return f.Rule
+		}
+	}
+	return ""
 }
 
 // scanNamed returns the secret-looking spans of value when read as

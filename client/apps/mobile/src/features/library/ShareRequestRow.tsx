@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { sharedLine, shortAgo } from "@cadenza/app-state";
+import { invitationWords, sharedLine, shortAgo } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 
@@ -8,7 +9,10 @@ import { MONO, useTheme } from "../../theme";
 export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; first: boolean; last: boolean; onOpen: () => void }) {
   const { colors } = useTheme();
   const { item } = props;
-  const line = sharedLine(item);
+  const invited = item.what === "original";
+  const line = invited ? invitationWords(item).title : sharedLine(item);
+  // The title says already that they want to share; an invitation adds what you may do.
+  const may = invited ? (item.role === "edit" ? S.member.edit : S.member.view) : undefined;
   const { handle, server } = item.from;
   const sender = [handle ? `@${handle} on ${server}` : server, props.sourceName].filter(Boolean).join(" · ");
   return (
@@ -24,13 +28,14 @@ export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; 
       <Pressable
         testID={`share-row-${item.id}`}
         accessibilityRole="button"
-        accessibilityLabel={`${line}, ${sender}`}
+        accessibilityLabel={[line, sender, may?.toLowerCase()].filter(Boolean).join(", ")}
         onPress={props.onOpen}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
       >
-        <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+        <Text numberOfLines={invited ? undefined : 2} style={[styles.title, { color: colors.text }]}>
           {line}
         </Text>
+        {may ? <Text style={[styles.kind, { color: colors.text2 }]}>{may}</Text> : null}
         <Text style={[styles.kind, { color: colors.muted }]}>
           {sender} · {shortAgo(item.created_at)}
         </Text>

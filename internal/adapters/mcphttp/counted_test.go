@@ -40,6 +40,8 @@ func TestWritesOverMCPAreCounted(t *testing.T) {
 		"withdraw":     {"ids": []string{"q_1"}},
 		"reply":        {"reply_id": "r_1", "text": "Yes."},
 		"done":         {"thread_id": "t_1"},
+		"comment":      {"artifact": "t_1", "text": "hello"},
+		"note-save":    {"artifact": "t_1", "base_version": 1, "body": "new"},
 		"archive":      {"artifact": "t_1"},
 		"share":        {"artifact": "t_1"},
 		"add-template": {"definition": map[string]any{"name": "x"}},

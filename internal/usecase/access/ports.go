@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -98,6 +99,10 @@ type Repo interface {
 	DeviceRepo
 
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
+	// AppendEventForAll is eventlog.Appender's.
+	AppendEventForAll(ctx context.Context, e, member eventlogdomain.Event) ([]eventlogdomain.Event, error)
+	// AddTrace writes a line into the trace of an artifact.
+	AddTrace(ctx context.Context, l librarydomain.TraceLine) error
 }
 
 // EndedAccess is a grant removed, a request or question closed or a rule
@@ -112,6 +117,7 @@ type EndedAccess struct {
 	ArtifactID string
 	RefID      string // the grant, request or question; the artifact for a rule
 	SessionID  string // the session it was for; "" for a grant to a machine or a rule
+	QuestionNo int    // a question's number on its version
 }
 
 // Rekey is a new key for an agent session that resumed. An empty Cwd or Repo

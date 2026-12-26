@@ -37,35 +37,17 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 	if err != nil {
 		return SharedList{}, err
 	}
+	var original *SharePerson
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		inv, err := openInvite(ctx, r, token, a.Email, now)
 		if err != nil {
 			return err
 		}
-		if err := r.LockOwner(ctx, inv.Sender); err != nil {
+		if kernel.HasPrefix(inv.CopyID, sharingdomain.PrefixShareLink) {
+			original, err = s.claimOriginal(ctx, r, rec, inv, owner, now)
 			return err
 		}
-		inv.ClaimedAt = &now
-		if err := r.UpdateShareInvite(ctx, inv); err != nil {
-			return err
-		}
-		c, err := r.GetCopy(ctx, inv.CopyID)
-		if err != nil {
-			return err
-		}
-		if c.Removed() || c.Owner == owner {
-			return kernel.NotFound("what this invite brought was taken back")
-		}
-		p, err := r.GetProfile(ctx, owner)
-		if err != nil {
-			return err
-		}
-		if c.Audience == sharingdomain.AudiencePublic {
-			_, err = s.showPage(ctx, r, rec, c, p, now)
-			return err
-		}
-		_, err = s.reach(ctx, r, rec, c, p, now)
-		return err
+		return s.collectCopy(ctx, r, rec, inv, owner, now)
 	})
 	if err != nil {
 		return SharedList{}, err
@@ -75,6 +57,14 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 	seen := true
 	if _, err := s.SetPeople(ctx, owner, PeopleInput{HandleSeen: &seen}); err != nil {
 		return SharedList{}, err
+	}
+	if original != nil {
+		// Whatever waits from somebody with no handle isn't shown yet.
+		if named, err := s.named(ctx, s.d.Store, original.Owner); err != nil || !named {
+			return SharedList{Items: []SharedItem{}}, err
+		}
+		it, err := s.originalItem(ctx, original)
+		return SharedList{Items: []SharedItem{it}}, err
 	}
 	return s.Shared(ctx, owner, "")
 }
@@ -93,6 +83,34 @@ func openInvite(ctx context.Context, r Repo, token, email string, now time.Time)
 			WithFix("sign in to the account with the address the email came to; a new address there has to be confirmed first")
 	}
 	return inv, nil
+}
+
+// collectCopy gives owner what an invite to a copy or a page brought.
+func (s *Service) collectCopy(ctx context.Context, r Repo, rec *recorder, inv *sharingdomain.Invite, owner kernel.OwnerID, now time.Time) error {
+	if err := r.LockOwner(ctx, inv.Sender); err != nil {
+		return err
+	}
+	inv.ClaimedAt = &now
+	if err := r.UpdateShareInvite(ctx, inv); err != nil {
+		return err
+	}
+	c, err := r.GetCopy(ctx, inv.CopyID)
+	if err != nil {
+		return err
+	}
+	if c.Removed() || c.Owner == owner {
+		return kernel.NotFound("what this invite brought was taken back")
+	}
+	p, err := r.GetProfile(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if c.Audience == sharingdomain.AudiencePublic {
+		_, err = s.showPage(ctx, r, rec, c, p, now)
+		return err
+	}
+	_, err = s.reach(ctx, r, rec, c, p, now)
+	return err
 }
 
 // StopInvites is the "stop all invites to this address" link.

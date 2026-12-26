@@ -71,6 +71,9 @@ export function agoText(ms: number, now: number = Date.now()): string {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** A day nobody can take for another, e.g. "5 Jan 2027": the server's own day (UTC), as its emails and messages write it. */
+/** A date or time that never breaks at the end of a line. */
+export const unbroken = (s: string): string => s.replaceAll(" ", "\u00a0");
+
 export function dayText(ms: number): string {
   const d = new Date(ms);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;

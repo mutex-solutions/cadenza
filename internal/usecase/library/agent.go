@@ -174,13 +174,7 @@ func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to
 	if err := s.storePost(ctx, r, rec, to, pl); err != nil {
 		return ShowOutput{}, err
 	}
-	if v := post.version(); v > 0 && post.ByGrant {
-		// checkVersion made sure the session has seen the versions before it.
-		if err := r.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion{ArtifactID: t.ID, Version: v}, now); err != nil {
-			return ShowOutput{}, err
-		}
-	}
-	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
+	if err := s.recordPost(ctx, r, rec, a, t, post); err != nil {
 		return ShowOutput{}, err
 	}
 	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: keptName(post, pl.in.Title)}
@@ -200,6 +194,22 @@ func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to
 		return ShowOutput{}, err
 	}
 	return out, s.askedNow(ctx, r, a, posted{t: t, p: post, sent: sent}, &out)
+}
+
+// recordPost writes down that the post was made: the version its author has
+// now seen, the event and the line of the trace.
+func (s *Service) recordPost(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, post *Post) error {
+	now := post.CreatedAt
+	if v := post.version(); v > 0 && post.ByGrant {
+		// checkVersion made sure the session has seen the versions before it.
+		if err := r.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion{ArtifactID: t.ID, Version: v}, now); err != nil {
+			return err
+		}
+	}
+	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventPostAdded, t.ID, post.ID, now)); err != nil {
+		return err
+	}
+	return tracePost(ctx, rec, t, byAgent(a), post)
 }
 
 type earlierReviews struct {
@@ -320,8 +330,13 @@ func toList(rows []ThreadRow) ThreadList {
 // for its files.
 func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply, q *Question) (Response, error) {
 	out := Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID, QuestionID: r.QuestionID,
-		Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra, Artifacts: r.Artifacts,
-		Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, SendID: r.SendID, CreatedAt: kernel.Millis(r.CreatedAt)}
+		Choice: r.Choice, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra, Artifacts: r.Artifacts,
+		Decision: r.Decision, Skipped: r.Skipped, SendID: r.SendID, CreatedAt: kernel.Millis(r.CreatedAt)}
+	var err error
+	if out.From, err = s.sayers().of(ctx, r.Author, r.AuthorAgent); err != nil {
+		return out, err
+	}
+	out.Text, out.Note = said(out.From, r)
 	if q != nil {
 		out.Question, out.Key = q.Text, q.Detail.Key
 	}

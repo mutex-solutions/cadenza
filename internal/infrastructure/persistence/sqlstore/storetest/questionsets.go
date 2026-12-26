@@ -66,7 +66,7 @@ func checkReceipts(t *testing.T, r library.Store, th *library.Thread) {
 	threadID := th.ID
 	rc := &library.AnswerReceipt{Owner: owner, SendID: "send-0001", ThreadID: threadID, Fingerprint: "f1", Result: `[{"reply":"r_1"}]`, CreatedAt: t0}
 	must(t, r.CreateAnswerReceipt(ctx, rc))
-	got, err := r.GetAnswerReceipt(ctx, owner, "send-0001")
+	got, err := r.GetAnswerReceipt(ctx, owner, "", "send-0001")
 	must(t, err)
 	got.CreatedAt = got.CreatedAt.UTC()
 	want := *rc
@@ -77,10 +77,10 @@ func checkReceipts(t *testing.T, r library.Store, th *library.Thread) {
 	if err := r.CreateAnswerReceipt(ctx, rc); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a send id stored twice: %v", err)
 	}
-	if _, err := r.GetAnswerReceipt(ctx, "o_someone_else", "send-0001"); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := r.GetAnswerReceipt(ctx, "o_someone_else", "", "send-0001"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another account's receipt: %v", err)
 	}
-	if _, err := r.GetAnswerReceipt(ctx, owner, "send-0002"); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := r.GetAnswerReceipt(ctx, owner, "", "send-0002"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("an unknown send: %v", err)
 	}
 	// The same id is another account's own send.
@@ -90,10 +90,10 @@ func checkReceipts(t *testing.T, r library.Store, th *library.Thread) {
 	must(t, r.RemoveArtifact(ctx, th, t0.Add(time.Hour)))
 	_, err = r.PurgeArtifact(ctx, owner, threadID, library.ContentFiles{})
 	must(t, err)
-	if _, err := r.GetAnswerReceipt(ctx, owner, "send-0001"); !kernel.Is(err, kernel.KindNotFound) {
+	if _, err := r.GetAnswerReceipt(ctx, owner, "", "send-0001"); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("the receipt outlived its artifact: %v", err)
 	}
-	if _, err := r.GetAnswerReceipt(ctx, "o_someone_else", "send-0001"); err != nil {
+	if _, err := r.GetAnswerReceipt(ctx, "o_someone_else", "", "send-0001"); err != nil {
 		t.Fatalf("purging took another account's receipt: %v", err)
 	}
 }

@@ -35,7 +35,7 @@ func TestAQuestionOnItsOwnLooksItsArtifactUpOnce(t *testing.T) {
 			}
 			for name, want := range map[string]int{
 				"LockThread": lock, "GetThread": 1, "CountLiveSessions": 1, "GetPost": 0, // looked up
-				"CreatePost": 1, "CreateQuestion": 1, "AppendEvent": 2, // stored
+				"CreatePost": 1, "CreateQuestion": 1, "AppendEventForAll": 2, // stored
 			} {
 				if calls[name] != want {
 					t.Errorf("%s ran %d times, want %d", name, calls[name], want)

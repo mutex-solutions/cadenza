@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { attachFiles, noteStatusWords, sharpChoice, uploadProblem } from "@cadenza/app-state";
 import { uploadFiles, type Client, type SyncEngine, type UploadItem } from "@cadenza/app-transport";
 import type { NoteSelection } from "@cadenza/note-editor/phone";
+import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import type { KeptFiles } from "../../lib/kept/files";
 import { moveToSource } from "../../lib/notes/move";
-import type { SessionState } from "../../lib/notes/session";
+import type { SessionState } from "../../lib/notes/sessionState";
 import { PHONE, type LocalVersion } from "../../lib/notes/store";
 import { pickFiles, readFiles } from "../../native/files";
 import { notePrefs, useNoteFlag } from "../../native/notePrefs";
@@ -28,6 +29,7 @@ import { LocalVersionsSheet, MoveNoteSheet, NoteMenuSheet } from "./NoteSheets";
 import { NoteStrips } from "./NoteStrips";
 import { NoteToolbar } from "./NoteToolbar";
 import { NoteWho } from "./NoteWho";
+import { SharedNoteHeading } from "./SharedNoteHeading";
 import { notes } from "./notes";
 import { sourceLink } from "./sourceLink";
 import { useNote, type NoteAt } from "./useNote";
@@ -74,6 +76,42 @@ function useEverythingNotice(place: NotePlace | undefined): [boolean, () => void
   return [seen === false && everything, () => setSeen(true)];
 }
 
+function useAttachments(place: NotePlace | undefined, n: ReturnType<typeof useNote>, editor: RefObject<NoteEditorHandle | null>) {
+  const [problem, setProblem] = useState("");
+  const [attaching, setAttaching] = useState(0);
+  async function attach(get: () => Promise<UploadItem[]>) {
+    if (!place) return;
+    setProblem("");
+    try {
+      const items = await get();
+      const current = n.session.current;
+      if (!current || current.state.closed) return;
+      const problemOf = (i: UploadItem) =>
+        current.state.owner && !["image/webp", "image/jpeg", "image/png"].includes(i.type)
+          ? "Only pictures can be added to somebody else's note."
+          : uploadProblem({ name: i.name, type: i.type, size: i.data.size });
+      const bad = items.map(problemOf).find(Boolean);
+      const ok = items.filter((i) => !problemOf(i));
+      if (bad) setProblem(bad);
+      if (!ok.length) return;
+      setAttaching((c) => c + ok.length);
+      try {
+        const refs = await uploadFiles(place.client, ok);
+        if (current !== n.session.current || current.state.closed) return;
+        n.setFiles(attachFiles(current.state.text.files, refs));
+        for (const r of refs) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
+      } finally {
+        setAttaching((c) => c - ok.length);
+      }
+    } catch (e) {
+      setProblem(errorText(e));
+    }
+  }
+
+  const pictures = usePictures(place?.files, n.files, n.state?.owner && n.state.artifactId, n.state?.owner && n.state.version);
+  return { problem, attaching, attach, pictures };
+}
+
 /**
  * A note: one full page to write on. It saves itself, on the phone first, and has no Publish. `place` is absent for
  * a note that lives on this phone only.
@@ -90,38 +128,13 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const [sheet, setSheet] = useState<"menu" | "move" | "versions" | "access" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [problem, setProblem] = useState("");
-  const [attaching, setAttaching] = useState(0);
+  const { problem, attaching, attach, pictures } = useAttachments(place, n, editor);
   const [vim, setVim] = useNoteFlag("notesVim");
   const [hardware, setHardware] = useNoteFlag("hardwareKeyboard");
   const [versions, setVersions] = useState<LocalVersion[]>([]);
   const [notice, noticeSeen] = useEverythingNotice(place);
 
-  const pictures = usePictures(place?.files, n.files);
-
   const back = () => nav({ type: "pop" });
-
-  async function attach(get: () => Promise<UploadItem[]>) {
-    if (!place) return;
-    setProblem("");
-    try {
-      const items = await get();
-      const bad = items.map((i) => uploadProblem({ name: i.name, type: i.type, size: i.data.size })).find(Boolean);
-      const ok = items.filter((i) => !uploadProblem({ name: i.name, type: i.type, size: i.data.size }));
-      if (bad) setProblem(bad);
-      if (!ok.length) return;
-      setAttaching((c) => c + ok.length);
-      try {
-        const refs = await uploadFiles(place.client, ok);
-        n.setFiles(attachFiles(n.session.current?.state.text.files ?? [], refs));
-        for (const r of refs) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
-      } finally {
-        setAttaching((c) => c - ok.length);
-      }
-    } catch (e) {
-      setProblem(errorText(e));
-    }
-  }
 
   async function move(sourceId: string, onlyYou: boolean) {
     const key = n.key.current;
@@ -164,7 +177,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
     const key = n.key.current;
     if (!key) return;
     n.session.current?.gone();
-    await notes.of(PHONE).remove(key);
+    await notes.of(props.at.place).remove(key);
     setSheet(null);
     back();
   }
@@ -184,8 +197,10 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
 
   const { blank, status } = headOf(state, props.at);
   useSpokenOnIOS(status);
+  const owner = state?.owner;
+  const waiting = owner && !state.closed && state.status === "onPhone" && !problem;
   const failed = state?.status === "failed";
-  const readOnly = busy || moving || !!state?.old;
+  const readOnly = busy || moving || !!state?.old || !!state?.closed;
   return (
     <AboveKeyboard>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
@@ -203,17 +218,28 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         </Pressable>
         <IconButton icon="dots" label="More" onPress={() => setSheet("menu")} testID="note-more" />
       </View>
-      <View style={styles.meta}>
-        <NotePlace
-          place={props.at.place}
-          name={place?.name}
-          empty={!!state?.loaded && blank}
-          disabled={busy || moving}
-          onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
-        />
-        <Text style={[styles.metaText, { color: colors.muted }]}>·</Text>
-        <NoteWho place={place} artifactId={state?.artifactId} onOpen={() => setSheet("access")} />
-      </View>
+      {owner ? (
+        keyboardUp ? null : (
+          <SharedNoteHeading
+            owner={owner}
+            closed={!!state.closed}
+            title={state.text.title.trim() || S.library.untitledCanvas}
+            source={place?.name}
+          />
+        )
+      ) : (
+        <View style={styles.meta}>
+          <NotePlace
+            place={props.at.place}
+            name={place?.name}
+            empty={!!state?.loaded && blank}
+            disabled={busy || moving}
+            onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
+          />
+          <Text style={[styles.metaText, { color: colors.muted }]}>·</Text>
+          <NoteWho place={place} artifactId={state?.artifactId} onOpen={() => setSheet("access")} />
+        </View>
+      )}
       {state ? (
         <NoteStrips
           state={state}
@@ -228,13 +254,13 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           onUseOld={() => void choose(() => n.session.current?.useOld() ?? Promise.resolve())}
           onDiscardOld={() => void choose(() => n.session.current?.discardOld() ?? Promise.resolve())}
           notice={
-            notice
+            notice && !owner
               ? {
                   onOk: noticeSeen,
                   onOnlyYou: () => {
                     void notePrefs.setStart("owner");
                     noticeSeen();
-                    toast("New notes start as Only you. This canvas stays as it is.");
+                    toast("New notes start as Only you. This note stays as it is.");
                   },
                 }
               : undefined
@@ -243,8 +269,8 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
       ) : null}
       {state?.error || problem ? (
         <View style={styles.problem}>
-          <Note tone="error" testID="note-error">
-            {problem || state?.error}
+          <Note tone={waiting ? "done" : "error"} testID="note-error">
+            {state?.closed ? state.error : problem || state?.error}
           </Note>
         </View>
       ) : null}
@@ -252,6 +278,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         <NoteEditorView
           ref={editor}
           text={n.opening}
+          bodyOnly={!!owner}
           readOnly={readOnly}
           vim={!!vim && !!hardware}
           pictures={pictures}
@@ -287,29 +314,39 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           {attaching ? <Text style={[styles.metaText, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
         </View>
       ) : null}
-      <NoteToolbar
-        task={sel?.task ?? null}
-        disabled={readOnly || n.opening === undefined}
-        keyboardUp={keyboardUp}
-        onAction={(a) => editor.current?.act(a)}
-        onPhoto={place ? () => void attach(() => pickPhotos("camera", sharpChoice(place.client))) : undefined}
-        onAttach={place ? () => void attach(async () => readFiles(await pickFiles(), sharpChoice(place.client))) : undefined}
-      />
+      {state?.closed ? null : (
+        <NoteToolbar
+          task={sel?.task ?? null}
+          disabled={readOnly || n.opening === undefined}
+          keyboardUp={keyboardUp}
+          onAction={(a) => editor.current?.act(a)}
+          onPhoto={place ? () => void attach(() => pickPhotos("camera", sharpChoice(place.client))) : undefined}
+          onAttach={place ? () => void attach(async () => readFiles(await pickFiles(), sharpChoice(place.client))) : undefined}
+        />
+      )}
       <NoteMenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
         onFind={() => editor.current?.act("find")}
         onMove={n.local && state?.loaded ? () => setSheet("move") : undefined}
         onVersions={n.local ? () => void openVersions() : undefined}
-        onAccess={state?.artifactId ? () => setSheet("access") : undefined}
-        onOpen={place && state?.artifactId ? () => nav({ type: "open", source: place.id, id: state.artifactId ?? "" }) : undefined}
-        onDelete={n.local && state?.loaded ? () => setSheet("delete") : undefined}
+        onAccess={state?.artifactId && !owner ? () => setSheet("access") : undefined}
+        onOpen={
+          place && state?.artifactId && !state.closed
+            ? () => nav({ type: "open", source: place.id, id: state.artifactId ?? "" })
+            : undefined
+        }
+        onDelete={state?.loaded && (n.local || (state.closed && state.status === "onPhone")) ? () => setSheet("delete") : undefined}
         vim={hardware ? { on: !!vim, set: setVim } : undefined}
       />
       <ConfirmSheet
         visible={sheet === "delete"}
-        title="Delete this canvas?"
-        message="It is only on this phone. Its earlier texts go too. This can't be undone."
+        title={state?.closed ? "Delete my words?" : "Delete this note?"}
+        message={
+          state?.closed
+            ? "Only your unsent words on this phone will be deleted. The original note stays as it is."
+            : "It is only on this phone. Its earlier texts go too. This can't be undone."
+        }
         confirmLabel="Delete"
         cancelLabel="Keep"
         danger
@@ -335,7 +372,7 @@ const styles = StyleSheet.create({
   statusText: { fontFamily: MONO, fontSize: 13 },
   meta: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, minHeight: 32 },
   metaText: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
-  problem: { paddingHorizontal: 12, paddingBottom: 6 },
+  problem: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 6 },
   wait: { flex: 1, alignItems: "center", justifyContent: "center" },
   files: { paddingHorizontal: 12, paddingVertical: 6, gap: 6, borderTopWidth: StyleSheet.hairlineWidth },
   file: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 10, paddingLeft: 10, minHeight: 40 },

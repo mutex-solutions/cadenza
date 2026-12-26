@@ -14,19 +14,20 @@ export interface AccessData {
 
 const EMPTY: AccessData = { level: 2, requests: [], names: { machines: [], sessions: [] } };
 
-/** Loads an artifact's access state and reloads it on the server's access.* events. */
-export function useArtifactAccess(id: string): AccessData & { reload: () => Promise<void> } {
+/** Loads an artifact's access state and reloads it on the server's access.* events. On somebody else's only your own requests and their names are yours to see. */
+export function useArtifactAccess(id: string, mode: "owner" | "requests" | "off" = "owner"): AccessData & { reload: () => Promise<void> } {
   const { client, onChange } = useServices();
   const [data, setData] = useState<AccessData>(EMPTY);
 
   const [ask] = useState(newestOnly);
   const reload = useCallback(async () => {
     const newest = ask();
+    if (mode === "off") return;
     setData((d) => ({ ...d, error: undefined }));
     try {
       const [access, level, requests, machines, sessions] = await Promise.all([
-        client.call("artifact-access", { params: { id } }),
-        client.call("access"),
+        mode === "owner" ? client.call("artifact-access", { params: { id } }) : undefined,
+        mode === "owner" ? client.call("access") : undefined,
         client.call("access-requests"),
         client.call("machines"),
         client.call("sessions"),
@@ -34,14 +35,14 @@ export function useArtifactAccess(id: string): AccessData & { reload: () => Prom
       if (!newest()) return;
       setData({
         access,
-        level: level.level,
+        level: level?.level ?? EMPTY.level,
         requests: openRequestsFor(requests.requests, id),
         names: { machines: machines.machines, sessions: sessions.sessions },
       });
     } catch (error) {
       if (newest()) setData((d) => ({ ...d, error }));
     }
-  }, [client, id, ask]);
+  }, [client, id, ask, mode]);
 
   useEffect(() => {
     setData(EMPTY);
@@ -51,5 +52,5 @@ export function useArtifactAccess(id: string): AccessData & { reload: () => Prom
     });
   }, [reload, onChange]);
 
-  return { ...data, reload };
+  return { ...(mode === "off" ? EMPTY : data), reload };
 }

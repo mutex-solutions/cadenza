@@ -1,4 +1,8 @@
 export const artifact = {
+  readRequest: "It can't see the contents until you allow.",
+  trace: "Trace",
+  emptyTrace: "Nothing yet. What is done from now on shows here.",
+  earlier: "Show earlier",
   askForChanges: "Ask for changes",
   approve: "Approve",
   dismiss: "Dismiss",

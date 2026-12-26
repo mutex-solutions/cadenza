@@ -58,6 +58,7 @@ describe("DeleteDialog", () => {
     renderWith(
       <ArtifactDialogs
         open="delete"
+        onOpen={vi.fn()}
         onClose={onClose}
         thread={thread("t_1", { title: "Plan" })}
         posts={[]}

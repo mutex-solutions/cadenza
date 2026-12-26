@@ -3,7 +3,7 @@ export const menu = {
   unstar: "Unstar",
   share: "Share",
   copyLink: "Copy link",
-  copyLinkHint: "Only you can open it",
+  copyLinkHint: "For people who already have access",
   nothingToShare: "Nothing to share yet",
   reply: "Reply",
   whoCanRead: "Who can read this",

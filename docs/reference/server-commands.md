@@ -15,7 +15,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server address [--wait N]` | Prints the running server's addresses, the setup token while it has no owner, and the QR code for your phone. |
 | `cadenza-server backup <file>` | Writes a backup of the database (and files on disk) and reads it back to check it; safe while the server runs. |
 | `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's, or moved to `blobs/damaged-before-restore` when the backup does not have it. |
-| `cadenza-server open-links save \| check \| close <file>` | Closes again the links and accounts a restore opened; see [Go back to an earlier version](#go-back-to-an-earlier-version). |
+| `cadenza-server open-links save \| check \| close <file>` | Closes restored access to shared artifacts, copies, public pages and accounts; see [Go back to an earlier version](#go-back-to-an-earlier-version). |
 | `cadenza-server host-copies <backup or time>` | Before a restore: lists what was shared, changed or removed on other servers since that backup, as JSON; see [Other servers and a restore](#other-servers-and-a-restore). It only reads; safe while the server runs. |
 | `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
 | `cadenza-server owner remove-passkeys` | Removes the owner's passkeys when they are lost, and says how the owner signs in now; stop the server first. |
@@ -150,13 +150,23 @@ made before the update. Everything since then is undone, **also what people clos
 switched off, let end or gave a new address, pages an admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
 command for that, `open-links`, came with v0.3.8; the older version's program doesn't need to know it.
 
+**Shared artifacts.** Since v0.3.10, `open-links` checks share links and people separately. Closing a link
+alone does not remove people who joined. Use v0.3.10 or later for all three `open-links` commands.
+Going back to v0.3.9 requires a backup from before Share (schema 0070). It has no share links or people on
+originals. Later edits, answers, approvals and trace entries disappear too. A restore cannot undo work an agent
+already did. Check with the people involved before asking again.
+
+If the backup already had Share, someone who left may be back with **Can edit**. Keep a current backup for
+comparison. Keep the server isolated from agents, outgoing mail and share hosts until you can verify access.
+
 Keep the server stopped, or unreachable, from step 1 to step 7. The names below are examples.
 
 1. **Stop the server** and keep the later version's program under another name:
    `cp "$(command -v cadenza-server)" ./cadenza-server-new`. With Docker, note the later version's image tag instead.
 2. **Save which links are open now**, with the later version: `./cadenza-server-new open-links save open-links.json`.
-   The file holds ids and checksums, no links and no text. If people here publish or send through other servers, also
-   follow [Other servers and a restore](#other-servers-and-a-restore) now.
+   Keep the file private like a backup. It identifies people with access, people who left and those the owner removed.
+   It stores a mark of each share link, not its address or token. If people here publish or send through
+   other servers, also follow [Other servers and a restore](#other-servers-and-a-restore) now.
 3. **Install the earlier version.** After `install-server.sh` that is `cadenza-server upgrade --version 0.3.7`. It
    also starts the service, which can't run yet and says so. Stop the service again.
 4. **Restore the backup** with the earlier version: `cadenza-server restore before-update.tar.gz --force`. The later
@@ -166,11 +176,19 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
 5. **See what is open again**, with the later version: `./cadenza-server-new open-links check open-links.json`. It lists
    `links`, `accounts`, and as `older` the links that show another text than they did, or whose end was set since: an
    earlier version than v0.3.9 knows no end, so they stay open for good.
+   `shares` lists people, invitations and share links to close or limit. `missing_shares` lists access the backup
+   lacks, including new addresses. Nothing grants it again. If an invitation is pending again, the person must
+   accept again. There is no need to send a new invitation. If an older list gives a warning, keep the server
+   isolated and compare **Who can see it** and **Links** with owners by hand. Check blocks and **Keep up to date** too.
 6. **Close them**, with the later version: `./cadenza-server-new open-links close open-links.json`. It removes the
-   `links` and disables the `accounts`. Links under `older` stay open; `--older` removes them too, for example when somebody
-   took something private out of a page. Run `check` again: `links` and `accounts` must be empty. You can also decide about
-   `older` later, with the server stopped again: what people made or changed after step 2 stays.
-7. **Start the earlier version** and open a link you know.
+   `links` and disables the `accounts`. It also removes people who no longer had access, deletes closed or renewed
+   share links and keeps the lower role and earlier end. An owner's removal or explicit **Can view** limit still
+   applies to later links. Someone who left can accept an open link again. `people_removed` counts memberships
+   and invitations closed, not restrictions added for people already out.
+   Pass the notices to owners. They can invite people again by name. Links under `older` stay open. Use `--older`
+   to remove them too, for example when somebody took something private out of a page. Run `check` again:
+   `links`, `accounts` and `shares` must be empty. Do not reuse the list after people change sharing again.
+7. **Start the earlier version** only after the access checks above. Open a link you know.
 
 Run every command with the server's settings, as the account that runs it. With Docker, stop the container and use
 `docker run --rm` with the server's own options and volume, the image of the version named in each step, and the files
@@ -179,7 +197,7 @@ in a folder you mount. The image runs as user 65532, so give that folder to it, 
 ```sh
 mkdir going-back && cp before-update.tar.gz going-back/ && sudo chown -R 65532 going-back
 docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v "$PWD/going-back:/work" \
-  ghcr.io/mutex-solutions/cadenza:v0.3.8 open-links save /work/open-links.json
+  ghcr.io/mutex-solutions/cadenza:v0.3.10 open-links save /work/open-links.json
 ```
 
 **You restored before saving?** Save from the database that was kept aside, then go on with step 5. `restore` prints its
@@ -191,7 +209,7 @@ already used the restored server, what they made there before you saved is in th
 
 What to do by hand afterwards:
 
-- **Removed links can't be opened again.** That also holds for a page that was taken down; its owner can't answer with a
+- **Links removed by `open-links close` can't be opened again.** That also holds for a page that was taken down; its owner can't answer with a
   counter-notice then. A page of which only a file was taken down is removed as a whole. Owners share anew.
 - **Deleted accounts are disabled**, with everything in them back. Delete them again under **Admin → Users**.
 - **Earlier passwords and removed passkeys work again.** Ask everyone who changed a password or removed a passkey since the
@@ -199,7 +217,7 @@ What to do by hand afterwards:
 - **Other things that were closed are open again too**: signed-out browsers and phones, removed computers, ended agent
   sessions and keys of other servers, permissions of agents, blocked people. Ask everyone to look at **Settings → Clients** and sign out what
   they don't know.
-- **Withdrawn invites work again**, and people have the role they had, so somebody who is no longer an admin is one again. Look
+- **Withdrawn server invites work again**, and people have their earlier account roles, so somebody who is no longer an admin is one again. Look
   through **Admin → Invites** and **Admin → Users**.
 - **Copies and pages on other servers** stay as they are there; see the next section.
 

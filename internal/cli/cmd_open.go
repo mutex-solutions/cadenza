@@ -138,7 +138,7 @@ func (o *cliOpener) call(ctx context.Context, name string, params map[string]str
 
 func (o *cliOpener) List(ctx context.Context) (spec.ArtifactList, error) {
 	var out spec.ArtifactList
-	return out, o.call(ctx, "artifacts", nil, nil, nil, &out)
+	return out, o.call(ctx, "artifacts", nil, url.Values{"originals": {"true"}}, nil, &out)
 }
 
 func (o *cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
@@ -146,9 +146,9 @@ func (o *cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, 
 		spec.ArtifactContent
 		CanEdit *bool `json:"can_edit"` // in place of the content's own
 	}
-	var q url.Values
+	q := url.Values{"originals": {"true"}}
 	if o.before != "" {
-		q = url.Values{"decisions_before": {o.before}}
+		q.Set("decisions_before", o.before)
 	}
 	err := o.call(ctx, "artifact", map[string]string{"id": id}, q, nil, &out)
 	o.canEdit = out.CanEdit
@@ -158,7 +158,7 @@ func (o *cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, 
 
 func (o *cliOpener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
 	var out spec.OpenRequestOutput
-	return out, o.call(ctx, "artifact-request", map[string]string{"id": id}, nil, spec.OpenRequestInput{Reason: reason, Edit: edit}, &out)
+	return out, o.call(ctx, "artifact-request", map[string]string{"id": id}, url.Values{"originals": {"true"}}, spec.OpenRequestInput{Reason: reason, Edit: edit}, &out)
 }
 
 // RequestState waits for the owner's answer, one held call at a time,
@@ -242,8 +242,8 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 	used := map[string]bool{}
 	for i := range latest {
 		for _, ref := range postFiles(latest[i]) {
-			var u spec.FileURL
-			if err := c.call(ctx, "file-url", map[string]string{"sha256": ref.SHA256}, nil, nil, &u); err != nil {
+			u, err := c.openedFile(ctx, ct.Artifact, ref.SHA256)
+			if err != nil {
 				return out, err
 			}
 			p, err := a.download(ctx, u.URL, dir, uniqueName(ref.Name, used))
@@ -253,11 +253,26 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 			out.Files = append(out.Files, p)
 		}
 	}
+	if ct.Artifact.SharedBy != "" {
+		return out, nil
+	}
 	if err := c.call(ctx, "responses-ack", nil, nil, mcptools.OpenedVersion(ct), nil); err != nil {
 		return out, err
 	}
 	c.rememberVersion(ct.Artifact.ID, ct.Version)
 	return out, nil
+}
+
+// A shared file belongs to a particular original, not to the caller's
+// account. Its hash alone never authorises a download.
+func (c *client) openedFile(ctx context.Context, artifact spec.ArtifactEntry, hash string) (spec.FileURL, error) {
+	var u spec.FileURL
+	route, params := "file-url", map[string]string{"sha256": hash}
+	if artifact.SharedBy != "" {
+		route = "member-file"
+		params["id"] = artifact.ID
+	}
+	return u, c.call(ctx, route, params, nil, nil, &u)
 }
 
 // latestPosts are the latest version, and the last post when it is only a

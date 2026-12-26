@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LibraryItem, LibraryPage, Machine } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { Source } from "../sources/sources.ts";
+import { heardFeatures } from "../serverFeatures.ts";
 import { libItem } from "../test/library.ts";
 import { EMPTY_FILTER } from "./sourceFilter.ts";
 import { libraryRows } from "./rows.ts";
@@ -29,12 +30,16 @@ function fakeClient(pages: LibraryPage[], machines: Machine[] = []): Fake {
     return undefined;
   };
   f.client = { baseUrl: "", call, url: () => "", authHeaders: () => ({}) } as unknown as Client;
+  heardFeatures(f.client);
   return f;
 }
 
 const page = (items: LibraryItem[], next?: string): LibraryPage => ({ items, as_of: 1, ...(next ? { next } : {}) });
 const src = (id: string, url = `https://${id}`): Source => ({ id, name: id, url, addedAt: 0 });
-const store = (conns: SourceConnection[]) => new SourcesLibraryStore({ connections: conns, now: () => NOW, pageSize: 2 });
+function store(conns: SourceConnection[]) {
+  for (const { client } of conns) if (client) heardFeatures(client);
+  return new SourcesLibraryStore({ connections: conns, now: () => NOW, pageSize: 2 });
+}
 
 describe("SourcesLibraryStore", () => {
   it("loads every source's first page with the filter, and its machines", async () => {

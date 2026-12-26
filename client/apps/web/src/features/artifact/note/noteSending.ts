@@ -1,6 +1,7 @@
 // Sending canvas text that closed pages left in this browser, each as its own editor would have sent it.
 import {
   isRefused,
+  NoteClosed,
   NoteHold,
   NoteWaits,
   serverHas,
@@ -10,12 +11,14 @@ import {
   type NoteHoldState,
 } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
-import { dropUnsentNote, forgottenMark, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
+import { dropUnsentNote, forgottenMark, keepUnsentNote, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 
 /** What is kept in the browser for one editor. */
 export interface KeptNote {
   text: DraftText;
   state: NoteHoldState;
+  /** The note takes nothing from you any more: the text waits for you to copy it, or to be let in again. */
+  closed?: true;
 }
 
 /** Web Locks, which let one tab hold an editor's place. A page over plain HTTP has none. */
@@ -48,7 +51,14 @@ export async function send(client: Client, scope: string, editor: string): Promi
   if (!now) return;
   const { text, state } = now.entry.kept;
   const hold = NoteHold.from(own, state);
-  await hold.save(text);
+  try {
+    await hold.save(text);
+  } catch (e) {
+    // From here on the app lists it. A text written since is not this one.
+    if (e instanceof NoteClosed && unsentNote(scope, editor)?.stored === now.stored)
+      keepUnsentNote(editor, { ...now.entry, kept: { ...now.entry.kept, closed: true } });
+    throw e;
+  }
   dropUnsentNote(scope, editor, now.stored);
   await hold.keep();
 }
@@ -76,7 +86,8 @@ async function sendKept(client: Client, scope: string, note?: string, say?: (mes
   for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
     // Signed out meanwhile: this text is not for whoever is signed in now.
     if (forgottenMark(scope) !== mark) return 0;
-    if ((note && entry.note !== note) || named.has(editorOf(editor))) continue;
+    // Closed to the person: were they let in again, it would be published by surprise. Opening the note sends it.
+    if (entry.kept.closed || (note && entry.note !== note) || named.has(editorOf(editor))) continue;
     const release = await claim(editor);
     if (!release) continue;
     try {

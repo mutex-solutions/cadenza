@@ -173,23 +173,39 @@ export class SettingsStore {
         grants: grants.grants,
         mutes: mutes.mutes,
         requests: requests.requests,
+        titles: await this.fetchTitles(requests.requests),
       });
-      this.set({ titles: await this.fetchTitles() });
     } catch (error) {
       this.set({ loaded: true, error });
     }
   }
 
   /** Titles of artifacts with grants or waiting requests, from the library; best effort. */
-  private async fetchTitles(): Promise<Map<string, string>> {
+  private async fetchTitles(requests: AccessRequest[]): Promise<Map<string, string>> {
     const titles = new Map(this.state.titles);
+    const missing = new Set(requests.map((r) => r.artifact_id));
     const pages = await Promise.allSettled([
       this.client.call("library", { query: { also: "readable", limit: 200 } }),
       this.client.call("library", { query: { need: true, limit: 200 } }),
     ]);
     for (const p of pages) {
       if (p.status !== "fulfilled") continue;
-      for (const item of p.value.items) titles.set(item.id, item.title);
+      for (const item of p.value.items) {
+        titles.set(item.id, item.title);
+        missing.delete(item.id);
+      }
+    }
+    // Readable and Needs you describe the owner's work, not a member's requests.
+    let cursor = "";
+    while (missing.size) {
+      const query = { who: "shared", originals: true, archived: true, limit: 200, cursor };
+      const page = await this.client.call("library", { query }).catch(() => null);
+      if (!page) break;
+      for (const item of page.items) {
+        if (missing.delete(item.id)) titles.set(item.id, item.title);
+      }
+      if (!page.next || page.next === cursor) break;
+      cursor = page.next;
     }
     return titles;
   }

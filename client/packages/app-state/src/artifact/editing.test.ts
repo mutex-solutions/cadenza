@@ -203,7 +203,7 @@ describe("who gets what you write", () => {
   const near = { session_id: "s_near", agent: "gemini", machine: "vm-01" };
   const can = (...editors: (typeof maker | typeof codex)[]) => ({ editors });
   it("is the agent that asked, while it can edit", () => {
-    const goes = { line: "Goes to Codex on vm-03", session_id: "s_codex", blocked: false, choices: [] };
+    const goes = { line: "Goes to Codex on vm-03", machine: "vm-03", session_id: "s_codex", blocked: false, choices: [] };
     expect(recipient(codex, can(codex))).toEqual(goes);
     expect([recipient(codex, undefined), recipient(codex, {})]).toEqual([goes, goes]); // not loaded, or a server without the list
     expect(recipient(maker, can(maker))?.line).toBe("Goes to Claude Code on vm-01");
@@ -211,8 +211,8 @@ describe("who gets what you write", () => {
 
   it("offers the others that can edit once it is gone or may not edit any more", () => {
     const choices = [
-      { session_id: "s_maker", label: "Claude Code on vm-01" },
-      { session_id: "s_near", label: "Gemini on vm-01" },
+      { session_id: "s_maker", label: "Claude Code on vm-01", machine: "vm-01" },
+      { session_id: "s_near", label: "Gemini on vm-01", machine: "vm-01" },
     ];
     const a = can(maker, near, { ...codex, session_id: "s_over", ended: true });
     expect(recipient({ ...codex, ended: true }, a)).toEqual({

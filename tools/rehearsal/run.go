@@ -62,6 +62,8 @@ type run struct {
 	invited  invite        // from before, not claimed yet
 	paired   byte          // computers so far
 	busy     time.Duration // how long SQLite is held inside a migration
+
+	original, shareLink string // shared after the upgrade, closed after a second backup
 }
 
 // publicLink is a public page made before the upgrade.

@@ -1,14 +1,16 @@
-# sqlc generates typed Go for both databases from the same queries.
-# Run `make gen` from the repo root. Generated code is committed.
+# sqlc reads the same queries against both databases. The Go code must come
+# out the same: store/db, written from SQLite's schema, is the one the server
+# uses. postgres/sqlc is only there while `make gen` runs: pgstatements
+# compares it with store/db, keeps its SQL and deletes it.
 version: "2"
 sql:
   - engine: sqlite
-    schema: schema/sqlite
+    schema: [schema/sqlite, sqlc/sqlite_only.sql]
     queries: queries
     gen:
       go:
         package: db
-        out: sqlite/db
+        out: store/db
         emit_json_tags: false
         emit_empty_slices: true
   - engine: postgresql
@@ -17,7 +19,10 @@ sql:
     gen:
       go:
         package: db
-        out: postgres/db
+        out: postgres/sqlc
         sql_package: database/sql
         emit_json_tags: false
         emit_empty_slices: true
+        overrides:
+          - column: signin_settings.id
+            go_type: int64

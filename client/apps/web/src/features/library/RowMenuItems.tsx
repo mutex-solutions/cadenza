@@ -1,7 +1,7 @@
 // What a row's ⋯ menu offers. The artifact screen runs Share, Who can read, Rename and Delete; the menu opens it with
 // the action in the address.
 import { useContext } from "react";
-import { isOwn, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
+import { isOriginal, isOwn, leaveWords, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, MenuItem } from "@cadenza/ui-web";
@@ -21,7 +21,10 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
   const star = useStar();
   const archive = useArchive(item.id);
   const own = isOwn(item);
-  const removeReceived = useRemoveReceived(item.author === "shared");
+  // Somebody else's artifact itself: yours to star and to leave. Of a copy sent to you, neither.
+  const original = isOriginal(item);
+  const copied = item.author === "shared" && !original;
+  const removeReceived = useRemoveReceived(copied);
   const base = useContext(PathBase);
   const go = (a: ArtifactAction) => navigate(base + artifactAction(item.id, a));
   const copy = () => {
@@ -39,11 +42,13 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
       <p className="lbl row-title" aria-hidden="true">
         {item.title}
       </p>
+      {!copied && (
+        <MenuItem hotkey="s" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
+          {item.starred ? S.menu.unstar : S.menu.star}
+        </MenuItem>
+      )}
       {item.author !== "shared" && (
         <>
-          <MenuItem hotkey="s" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
-            {item.starred ? S.menu.unstar : S.menu.star}
-          </MenuItem>
           {rowHoldsOnlyAQuestion(item) ? (
             <p className="lbl">{S.menu.nothingToShare}</p>
           ) : (
@@ -56,20 +61,27 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
           </MenuItem>
         </>
       )}
-      <MenuItem hotkey="y" icon={<Icon name="link" size={15} />} onSelect={run(copyLink)}>
+      <MenuItem hint={S.menu.copyLinkHint} hotkey="y" icon={<Icon name="link" size={15} />} onSelect={run(copyLink)}>
         {S.menu.copyLink}
       </MenuItem>
-      <MenuItem hotkey="i" icon={<Icon name="copy" size={15} />} onSelect={run(copy)}>
-        {S.menu.copyId}
-      </MenuItem>
+      {!original && (
+        <MenuItem hotkey="i" icon={<Icon name="copy" size={15} />} onSelect={run(copy)}>
+          {S.menu.copyId}
+        </MenuItem>
+      )}
       {item.author !== "shared" && (
         <MenuItem icon={<Icon name="archive" size={15} />} onSelect={run(() => archive(!archived))}>
           {archived ? S.menu.restore : S.menu.archive}
         </MenuItem>
       )}
-      {item.author === "shared" && !source && (
+      {copied && !source && (
         <MenuItem danger icon={<Icon name="flag" size={15} />} onSelect={run(() => navigate(reportPath(item.id)))}>
           {S.sharing.report}
+        </MenuItem>
+      )}
+      {original && (
+        <MenuItem danger icon={<Icon name="close" size={15} />} onSelect={run(() => go("leave"))}>
+          {leaveWords.action}
         </MenuItem>
       )}
       {removeReceived && (

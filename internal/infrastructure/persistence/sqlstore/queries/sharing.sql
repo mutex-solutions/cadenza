@@ -38,11 +38,11 @@ UPDATE host_keys SET last_used_at = sqlc.arg(last_used_at) WHERE id = sqlc.arg(i
 
 -- name: CreateSent :exec
 INSERT INTO sent_copies (id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id,
-  version, sync, sync_set, sent_by, machine_id, created_at, updated_at, removed_at, name, ends_at)
+  version, sync, sync_set, sent_by, machine_id, created_at, updated_at, removed_at, name, ends_at, sync_paused)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(audience), sqlc.arg(host_id),
   sqlc.arg(remote_id), sqlc.arg(copy_id), sqlc.arg(link), sqlc.arg(to_person), sqlc.arg(recipient_id), sqlc.arg(version),
   sqlc.arg(sync), sqlc.arg(sync_set), sqlc.arg(sent_by), sqlc.arg(machine_id), sqlc.arg(created_at), sqlc.arg(updated_at),
-  sqlc.narg(removed_at), sqlc.arg(name), sqlc.arg(ends_at));
+  sqlc.narg(removed_at), sqlc.arg(name), sqlc.arg(ends_at), sqlc.arg(sync_paused));
 
 -- name: GetSent :one
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -67,7 +67,7 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL
 -- The source answered: where the copy lives there. 0 rows means the copy was
 -- removed meanwhile, which is final.
 UPDATE sent_copies SET remote_id = sqlc.arg(remote_id), link = sqlc.arg(link), title = sqlc.arg(title), version = sqlc.arg(version),
-  to_person = sqlc.arg(to_person), sync = sqlc.arg(sync), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down),
+  to_person = sqlc.arg(to_person), sync = sqlc.arg(sync), sync_paused = sqlc.arg(sync_paused), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down),
   ends_at = sqlc.arg(ends_at), updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
@@ -90,15 +90,22 @@ UPDATE sent_copies SET name = sqlc.arg(name), ends_at = sqlc.arg(ends_at), off_a
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: SetSentSync :execrows
--- The owner's choice, which no agent changes afterwards (sync_set).
-UPDATE sent_copies SET sync = sqlc.arg(sync), sync_set = 1, updated_at = sqlc.arg(updated_at)
+-- The owner's choice, which no agent changes afterwards (sync_set). Only it
+-- ends a pause.
+UPDATE sent_copies SET sync = sqlc.arg(sync), sync_set = 1, sync_paused = 0, updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: SyncAgentLink :execrows
 -- An agent turns Keep up to date on. 0 rows: the owner chose this link's
--- setting, or it was removed.
+-- setting, other people could edit the original, or the link was removed.
 UPDATE sent_copies SET sync = 'auto', updated_at = sqlc.arg(updated_at)
-WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND sync_set = 0 AND sent_by <> '' AND removed_at IS NULL;
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND sync_set = 0 AND sync_paused = 0 AND sent_by <> ''
+  AND removed_at IS NULL;
+
+-- name: PauseSync :exec
+-- Every page and copy of one artifact stops keeping up to date.
+UPDATE sent_copies SET sync = 'manual', sync_paused = 1
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND removed_at IS NULL;
 
 -- name: ListAgentLinks :many
 -- Every public link agents made that is still there: no limit, so none that
@@ -140,7 +147,7 @@ ORDER BY created_at DESC, id DESC;
 -- a slot, and failing ones cannot starve the rest.
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
   sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at,
-  sc.machine_id, sc.sync_set, sc.taken_down, sc.name, sc.ends_at, sc.off_at, sc.sync_paused
+  sc.machine_id, sc.sync_set, sc.taken_down, sc.name, sc.ends_at, sc.off_at, sc.sync_paused, sc.accepted_at
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
@@ -206,7 +213,7 @@ SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_
 -- name: ListReached :many
 -- Everyone here who still has a copy an account sent, whatever they answered.
 SELECT r.* FROM copy_recipients r JOIN copies c ON c.id = r.copy_id
-WHERE c.owner_id = sqlc.arg(owner_id) AND c.audience = 'person' AND c.removed_at IS NULL
+WHERE c.owner_id = sqlc.arg(owner_id) AND c.removed_at IS NULL
 ORDER BY r.copy_id, r.person_id;
 
 -- name: UpdateRecipient :exec
@@ -243,7 +250,8 @@ SELECT * FROM share_profiles WHERE handle <> '' ORDER BY handle;
 
 -- name: KnownPeople :many
 -- Whom viewer knows: those they always accept from, sent to by handle, or
--- accepted something from. One reached by email is left out, so nobody learns
+-- accepted something from, and who accepted something of theirs that shows them
+-- who did: an artifact opened to them or a copy by link. One reached by email is left out, so nobody learns
 -- which handle an address has.
 SELECT * FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = sqlc.arg(viewer)
@@ -252,6 +260,10 @@ SELECT * FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
   UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
     WHERE r.person_id = sqlc.arg(viewer) AND r.state IN ('accepted', 'removed')
   UNION SELECT g.from_id FROM shared_pages g WHERE g.person_id = sqlc.arg(viewer) AND g.state IN ('accepted', 'removed')
+  UNION SELECT a.owner_id FROM share_people a WHERE a.person_id = sqlc.arg(viewer) AND a.state IN ('in', 'left')
+  UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = sqlc.arg(viewer) AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
+  UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
+    WHERE e.owner_id = sqlc.arg(viewer) AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
 ) ORDER BY p.handle;
 
 -- name: KnownOldHandles :many
@@ -264,6 +276,10 @@ WHERE o.why = 'changed' AND o.owner_id IN (
   UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
     WHERE r.person_id = sqlc.arg(viewer) AND r.state IN ('accepted', 'removed')
   UNION SELECT g.from_id FROM shared_pages g WHERE g.person_id = sqlc.arg(viewer) AND g.state IN ('accepted', 'removed')
+  UNION SELECT a.owner_id FROM share_people a WHERE a.person_id = sqlc.arg(viewer) AND a.state IN ('in', 'left')
+  UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = sqlc.arg(viewer) AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
+  UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
+    WHERE e.owner_id = sqlc.arg(viewer) AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
 ) ORDER BY o.ended_at DESC, o.id;
 
 -- name: MovedAway :many

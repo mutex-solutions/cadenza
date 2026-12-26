@@ -1,9 +1,9 @@
 import { artifactPath } from "./router.tsx";
 
 /** Actions the library's menus hand to the artifact screen as `?do=<action>`; it opens the dialog and drops the parameter. */
-export type ArtifactAction = "share" | "access" | "rename" | "delete";
+export type ArtifactAction = "share" | "access" | "rename" | "delete" | "leave";
 
-const ARTIFACT_ACTIONS: readonly ArtifactAction[] = ["share", "access", "rename", "delete"];
+const ARTIFACT_ACTIONS: readonly ArtifactAction[] = ["share", "access", "rename", "delete", "leave"];
 
 export function artifactAction(id: string, action: ArtifactAction): string {
   return `${artifactPath(id)}?do=${action}`;

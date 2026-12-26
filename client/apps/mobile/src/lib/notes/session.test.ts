@@ -1,97 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { mergeNote, retryDelay, showAhead, type DraftText, type NoteSaved } from "@cadenza/app-state";
-import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, NoteSession, type NoteLink, type SessionDeps, type SessionState } from "./session";
+import { MEMBER_SAVE_AFTER_MS, mergeNote, retryDelay, type DraftText, type NoteSaved } from "@cadenza/app-state";
+import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, NoteSession } from "./session";
+import type { SessionDeps, SessionState } from "./sessionState";
 import { NoteStore, type NoteRecord } from "./store";
 import { memoryDisk } from "../../test/noteDisk";
+import { fakeLink, T, Waits } from "./session.fake";
 
-const T = (title: string, body = ""): DraftText => ({ title, body, files: [] });
 class Away extends Error {}
 class Gone extends Error {}
-/** An older app's draft appeared; `text` is what was typed, with the latest version in it. */
-class Waits extends Error {
-  constructor(readonly text?: DraftText) {
-    super("waits");
-  }
-}
+class Closed extends Error {}
 /** A promise and what ends it. */
 function gate(): { wait: Promise<void>; open: () => void } {
   let open = () => {};
   const wait = new Promise<void>((r) => (open = r));
   return { wait, open };
-}
-
-/** A stand-in for the note on its source: each save and read is answered by the test. */
-function fakeLink(start: { text?: DraftText; old?: { text: DraftText; updatedAt: number } } = {}) {
-  const calls: string[] = [];
-  let revision = 0;
-  /** The text the source has. */
-  let there = start.text;
-  /** What was given and the editor may not have yet, as the hold keeps it. */
-  let ahead: Parameters<typeof showAhead>[1] | undefined;
-  const give = <T extends NoteSaved>(from: DraftText, out: T): T => {
-    if (JSON.stringify(from) !== JSON.stringify(out.text))
-      ahead = { other: { text: "Also changed elsewhere. Yours stayed.", version: link.version }, ...out, from };
-    return out;
-  };
-  const link = {
-    artifactId: undefined as string | undefined,
-    version: 0,
-    calls,
-    saved: [] as DraftText[],
-    old: undefined as { text: DraftText; updatedAt: number } | undefined,
-    usedWith: undefined as DraftText | undefined,
-    /** What the next save or refresh answers; without one the server takes mine as it is. */
-    answer: undefined as ((mine: DraftText) => Promise<NoteSaved & { unkept?: boolean }>) | undefined,
-    async open(mine?: DraftText) {
-      calls.push("open");
-      if (mine) give(mine, { text: start.text ?? T("") });
-      return { text: start.text ?? T(""), version: link.version, old: start.old };
-    },
-    async save(mine: DraftText) {
-      calls.push("save");
-      const full = ahead ? mergeNote(ahead.from, mine, ahead.text, ahead.unkept).text : mine;
-      const out = give(mine, link.answer ? await link.answer(full) : { text: full });
-      revision++;
-      link.saved.push(out.text);
-      there = out.text;
-      link.artifactId ??= "art1";
-      return out;
-    },
-    async refresh(mine: DraftText) {
-      calls.push("refresh");
-      return give(mine, link.answer ? await link.answer(mine) : { text: mine });
-    },
-    async show(editor: Parameters<typeof showAhead>[0]) {
-      const out = ahead ? await showAhead(editor, ahead) : { shown: true };
-      if (out.shown) ahead = undefined;
-      return out;
-    },
-    async keep() {
-      calls.push("keep");
-    },
-    has: (text: DraftText) => JSON.stringify(text) === JSON.stringify(there),
-    isAbout: (e: { thread?: string }) => !!e.thread && e.thread === link.artifactId,
-    async useOld(mine: DraftText) {
-      calls.push("useOld");
-      link.usedWith = mine;
-      there = start.old?.text ?? T("");
-      return give(mine, { text: there }).text;
-    },
-    /** What Discard answers; without one, mine goes on as it is. */
-    discarded: undefined as ((mine: DraftText) => Promise<DraftText>) | undefined,
-    async discardOld(mine: DraftText) {
-      calls.push("discardOld");
-      if (!link.discarded) return mine;
-      return give(mine, {
-        text: await link.discarded(mine).catch((e: unknown) => {
-          if (e instanceof Waits && e.text) give(mine, { text: e.text });
-          throw e;
-        }),
-      }).text;
-    },
-    snapshot: (next?: DraftText) => ({ newId: "new1", revision, draftId: revision ? "d1" : undefined, ...(next && { next }) }),
-  };
-  return link satisfies NoteLink;
 }
 
 function open(o: { link?: ReturnType<typeof fakeLink>; record?: NoteRecord; store?: NoteStore; resumed?: boolean } = {}) {
@@ -121,6 +43,7 @@ function open(o: { link?: ReturnType<typeof fakeLink>; record?: NoteRecord; stor
     away: (e) => e instanceof Away,
     waits: (e) => (e instanceof Waits ? e : undefined),
     deleted: (e) => e instanceof Gone,
+    closed: (e) => e instanceof Closed,
     errorText: (e) => (e instanceof Error ? e.message : String(e)),
     now: () => now++,
     setTimer: (f, ms) => {
@@ -162,6 +85,73 @@ const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
   await new Promise((r) => setTimeout(r, 0));
 };
+
+describe("somebody else's note", () => {
+  const theirs = () => Object.assign(fakeLink({ text: T("Plan", "one") }), { artifactId: "art1", owner: { handle: "long", name: "Long" } });
+
+  it("is on the phone after a pause, and goes out as a version only after a longer one", async () => {
+    const link = theirs();
+    const n = open({ link });
+    await n.session.start();
+    expect(n.session.state.owner).toEqual(link.owner);
+    n.type(T("Plan", "one two"));
+    await n.pause();
+    expect(await n.file()).toMatchObject({ text: T("Plan", "one two"), unsent: true });
+    expect(n.session.state.status).toBe("onPhone");
+    expect(link.saved).toEqual([]);
+    await n.pause(MEMBER_SAVE_AFTER_MS);
+    expect(link.saved).toEqual([T("Plan", "one two")]);
+    expect(n.session.state.status).toBe("saved");
+  });
+
+  it("goes out at once when you leave it", async () => {
+    const link = theirs();
+    const n = open({ link });
+    await n.session.start();
+    n.type(T("Plan", "last"));
+    await n.session.leave();
+    await settle();
+    expect(link.saved).toEqual([T("Plan", "last")]);
+  });
+
+  it("another's version meanwhile doesn't make yours go out early", async () => {
+    const link = theirs();
+    const n = open({ link });
+    await n.session.start();
+    n.type(T("Plan", "one two"));
+    await n.pause();
+    n.session.changed();
+    await settle();
+    expect(link.saved).toEqual([]);
+  });
+
+  it("that is closed to you keeps on this phone what was not sent, and says so", async () => {
+    const link = theirs();
+    link.answer = async () => {
+      throw new Closed("Long no longer shares this with you.");
+    };
+    const n = open({ link });
+    await n.session.start();
+    n.type(T("Plan", "my words"));
+    await n.pause(MEMBER_SAVE_AFTER_MS);
+    expect(n.session.state).toMatchObject({ closed: true, status: "onPhone", error: "Long no longer shares this with you." });
+    expect(await n.file()).toMatchObject({ text: T("Plan", "my words"), unsent: true, closed: true });
+  });
+
+  it("that is closed to you with nothing unsent leaves none of it on the phone", async () => {
+    const link = theirs();
+    const record: NoteRecord = { key: "n1", text: T("Plan", "one"), updatedAt: 5, unsent: false, state: {}, artifactId: "art1" };
+    link.answer = async () => {
+      throw new Closed("closed");
+    };
+    const n = open({ link, record, resumed: true });
+    await n.session.start();
+    expect(n.session.state.closed).toBe(true);
+    expect(await n.file()).toBeUndefined();
+    await n.session.leave();
+    expect(await n.file()).toBeUndefined();
+  });
+});
 
 describe("a note on a source", () => {
   it("is written to the phone after a pause and then sent", async () => {

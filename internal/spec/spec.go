@@ -38,6 +38,11 @@ const (
 	GuardListed Guard = "listed"
 	// GuardFile: the file must belong to an artifact the caller can read.
 	GuardFile Guard = "file"
+	// GuardShared: a signed-in person, for an artifact of their own or one its
+	// owner shares with them; the use case says which and with what role
+	// (library.Resolve). Member files and the two shared agent writes admit sessions
+	// through that person. Anything else is "not found", as a missing one is.
+	GuardShared Guard = "shared"
 	// GuardOwnSession: only what is addressed to the calling session (its replies).
 	GuardOwnSession Guard = "own-session"
 	// GuardCatalog: the template catalog, which holds no artifact content.
@@ -65,11 +70,15 @@ var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "s
 
 // Endpoint is one HTTP call.
 type Endpoint struct {
-	Name    string // stable id, e.g. "post"; also the MCP tool name for agent calls
-	Method  string
-	Path    string // Go 1.22 ServeMux pattern without the method, e.g. "/api/v1/questions/{id}/wait"
-	Auth    Auth
-	Guard   Guard
+	Name   string // stable id, e.g. "post"; also the MCP tool name for agent calls
+	Method string
+	Path   string // Go 1.22 ServeMux pattern without the method, e.g. "/api/v1/questions/{id}/wait"
+	Auth   Auth
+	Guard  Guard
+	// Role is the least role on the artifact a GuardShared call needs,
+	// RoleView or RoleEdit; "" for every other guard. The server refuses who
+	// has less, with the answer of an artifact that isn't there.
+	Role    string
 	Summary string // one line, shown in help, MCP and cadenza.md
 	Input   any    // zero value of the request body type, or nil
 	Query   any    // zero value of the query string's type (parameters named by json tags), or nil
@@ -107,8 +116,12 @@ type ErrorBody struct {
 	// when a handle can't be had, "handle_too_soon" when yours changed less
 	// than 30 days ago, "handle_changed" when the one the app showed isn't
 	// yours any more, "off" when a link was switched off or ended, "old_host"
-	// when the server that holds a page is too old to set it, and
-	// "other_address" when an invite went to another email address.
+	// when the server that holds a page is too old to set it, "other_address"
+	// when an invite went to another email address, "used" when somebody already
+	// accepted a link for one person, "too_many" when there are as many as
+	// allowed, "stale" when a note has another version than the one a save was
+	// made from, "writing" while its owner writes in it, and "needs_update" when
+	// the app can't show who wrote what.
 	Reason string `json:"reason,omitempty"`
 	// Free are handles that are free, when the one asked for is not
 	// (reason "handle_not_free"), or the one you have now (reason
@@ -241,6 +254,8 @@ const (
 	FeatureSeveralLinks = "several-links"
 	// FeatureGive: publish-tell, and public pages in shared.
 	FeatureGive = "give"
+	// FeatureMemberAgents: invited people can let their agents open an artifact.
+	FeatureMemberAgents = "member-agents"
 	// FeatureQueuedFiles: answers, comments and a review sent together
 	// (send-answers) may have files; an older server drops them silently.
 	FeatureQueuedFiles = "queued-files"
@@ -257,7 +272,7 @@ func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
 		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
-		FeatureSeveralLinks, FeatureGive}
+		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents}
 }
 
 // Discovery is whether the server announces itself on the local network.

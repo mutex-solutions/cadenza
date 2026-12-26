@@ -25,7 +25,13 @@ export function PublicPages({ here, data, onOpen, onNew }: GiveProps & { onOpen:
         sub={pageLine(c)}
         accessibilityLabel={`${title}, ${pageStateLabels[state]}, ${pageLine(c)}`}
         actions={copies ? [{ label: `Copy: ${title}`, onPress: copy }] : undefined}
-        right={copies ? <LinkButton label="Copy" accessibilityLabel={`Copy: ${title}`} onPress={copy} /> : <StateWord state={state} />}
+        right={
+          copies ? (
+            <LinkButton label="Copy" accessibilityLabel={`Copy: ${title}`} onPress={copy} />
+          ) : (
+            <StateWord active={state === "active"} label={pageStateLabels[state]} />
+          )
+        }
         chevron
         onPress={() => onOpen(c.id)}
         testID={`page-${c.id}`}

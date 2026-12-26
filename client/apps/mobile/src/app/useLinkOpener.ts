@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import * as WebBrowser from "expo-web-browser";
-import { linkOpened, sharedKey } from "@cadenza/app-state";
+import { askServer, linkOpened, sharedKey } from "@cadenza/app-state";
 import { routeLink } from "../features/links/route";
 import { linkTitle } from "./recent";
 import { useShell } from "./shell";
@@ -31,13 +31,25 @@ export function useLinkOpener() {
           return true;
         case "sign-in":
           setMessage(`Sign in to ${r.host} to open this`);
-          nav({ type: "push", screen: { name: "add-source", url: r.origin, toOpen: true } });
+          nav({ type: "push", screen: { name: "add-source", url: r.origin, toOpen: true, link: text } });
           return true;
         case "shared":
           setMessage("");
           remember();
           nav({ type: "push", screen: { name: "shared-copy", source: r.source, slug: r.slug, place: r.place } });
           return true;
+        case "door": {
+          setMessage("");
+          const { source, origin, token, url } = r;
+          const client = sources.conns[source]?.client;
+          // A server that doesn't share artifacts themselves has at most a page to say so.
+          void (client ? askServer(client, "share") : Promise.resolve(undefined)).then((can) =>
+            can === false
+              ? void WebBrowser.openBrowserAsync(url)
+              : nav({ type: "push", screen: { name: "share-door", source, origin, token } }),
+          );
+          return true;
+        }
         case "web":
           remember();
           void WebBrowser.openBrowserAsync(r.url);

@@ -22,6 +22,11 @@ func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in Susp
 // storeSuspended is Suspend's change in r's transaction; once that is
 // committed, applySuspended makes it count.
 func (s *Service) storeSuspended(ctx context.Context, r Repo, actor, id kernel.OwnerID, in SuspendInput) error {
+	// Whatever this account is storing in somebody else's artifact, or others
+	// in its own, holds this lock: it is stored before, or refused after.
+	if err := r.LockOwner(ctx, id); err != nil {
+		return err
+	}
 	if _, _, err := mayChange(ctx, r, actor, id); err != nil {
 		return err
 	}

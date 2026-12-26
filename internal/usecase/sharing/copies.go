@@ -33,14 +33,15 @@ func (s *Service) UpdateCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SentCopy{}, err
 	}
-	if err := s.update(ctx, sent, 0); err != nil {
+	if err := s.update(ctx, sent, 0, library.ByPerson(owner)); err != nil {
 		return SentCopy{}, err
 	}
 	return s.sentWire(ctx, sent, "")
 }
 
-// update moves a copy to a version of its original, 0 for what is written now, as the owner may.
-func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent, version int) error {
+// update moves a copy to a version of its original, 0 for what is written now,
+// as the owner may. The trace says that by did it.
+func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent, version int, by library.TraceActor) error {
 	if sent.Removed() {
 		return errCopyRemoved()
 	}
@@ -51,17 +52,21 @@ func (s *Service) update(ctx context.Context, sent *sharingdomain.Sent, version 
 	if err != nil {
 		return err
 	}
-	return s.updateTo(ctx, sent, snap)
+	return s.updateTo(ctx, sent, snap, by)
 }
 
-// updateTo moves a copy to snap.
-func (s *Service) updateTo(ctx context.Context, sent *sharingdomain.Sent, snap library.Snapshot) error {
+// updateTo moves a copy to snap, for by. Nothing new goes out of an artifact an
+// admin took down.
+func (s *Service) updateTo(ctx context.Context, sent *sharingdomain.Sent, snap library.Snapshot, by library.TraceActor) error {
+	if err := notDown(ctx, s.d.Store, sent.Owner, sent.ArtifactID); err != nil {
+		return err
+	}
 	if sent.HostID != "" {
 		if err := s.updateRemote(ctx, sent, snap); err != nil {
 			return err
 		}
 	}
-	now := s.d.Clock.Now()
+	now, was := s.d.Clock.Now(), sent.Version
 	sent.Updated(snap.Version, snap.Title, now)
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if sent.CopyID != "" {
@@ -71,6 +76,11 @@ func (s *Service) updateTo(ctx context.Context, sent *sharingdomain.Sent, snap l
 		}
 		if err := r.UpdateSent(ctx, sent); err != nil {
 			return err
+		}
+		if sent.Version != was {
+			if err := traceSent(ctx, r, sent, sentAct{updatedOf(sent), by}, now); err != nil {
+				return err
+			}
 		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
 	})
@@ -147,22 +157,34 @@ func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, 
 	if sent.Unfinished() {
 		return SentCopy{}, errUnconfirmed()
 	}
+	if on && sent.Audience == sharingdomain.AudienceLink {
+		return SentCopy{}, kernel.Invalid("a copy by link stays at its version").WithFix("choose Update copy when you want them to have a newer one")
+	}
 	if on && !sent.Removed() {
 		latest, err := s.latestVersion(ctx, sent.Owner, sent.ArtifactID, sent.Version)
 		if err != nil {
 			return SentCopy{}, err
 		}
 		if latest > sent.Version {
-			if err := s.update(ctx, sent, 0); err != nil {
+			if err := s.update(ctx, sent, 0, library.ByPerson(owner)); err != nil {
 				return SentCopy{}, err
 			}
 		}
 	}
+	was, paused := sent.Sync, sent.SyncPaused
 	sent.SetSync(on)
 	sent.UpdatedAt = s.d.Clock.Now()
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := mayResume(ctx, r, sent, paused); err != nil {
+			return err
+		}
 		if err := r.SetSentSync(ctx, owner, sent.ID, sent.Sync, sent.UpdatedAt); err != nil {
 			return err
+		}
+		if sent.Sync != was {
+			if err := traceSent(ctx, r, sent, sentAct{syncOf(sent), library.ByPerson(owner)}, sent.UpdatedAt); err != nil {
+				return err
+			}
 		}
 		// Whoever is about to let an agent edit hears that its versions go out by themselves, or no longer do.
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.UpdatedAt)
@@ -180,10 +202,11 @@ func (s *Service) RemoveCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return err
 	}
-	return s.remove(ctx, sent)
+	return s.remove(ctx, sent, library.ByPerson(owner))
 }
 
-func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
+// remove takes a page or a copy back, for by.
+func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent, by library.TraceActor) error {
 	if sent.Unfinished() {
 		release, err := s.claimCopy(sent)
 		if err != nil {
@@ -223,6 +246,9 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent) error {
 			}
 		}
 		if err := r.RemoveSent(ctx, sent.Owner, sent.ID, now); err != nil {
+			return err
+		}
+		if err := traceSent(ctx, r, sent, sentAct{removedOf(sent), by}, now); err != nil {
 			return err
 		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
@@ -294,6 +320,9 @@ func (s *Service) removeWithoutHost(ctx context.Context, sent *sharingdomain.Sen
 // linkState is what the copy's link answers; one that can't be checked is
 // not known to be gone.
 func (s *Service) linkState(ctx context.Context, sent *sharingdomain.Sent) LinkState {
+	if sent.Audience == sharingdomain.AudienceLink {
+		return s.copyLinkState(ctx, sent)
+	}
 	if s.d.LinkChecker == nil || sent.Link == "" {
 		return LinkUnknown
 	}
@@ -402,7 +431,7 @@ func (s *Service) sentWire(ctx context.Context, sent *sharingdomain.Sent, host s
 			return SentCopy{}, err
 		}
 	}
-	return s.takenDown(v), nil
+	return s.downHere(ctx, sent, v)
 }
 
 // addWait says until when a copy kept up to date waits for a quiet moment.

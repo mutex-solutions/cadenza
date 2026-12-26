@@ -1,0 +1,48 @@
+package storetest
+
+import (
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// The owner's row counts who can open the artifact now: not who is only
+// invited, left, or is kept out by a block or a suspended account.
+func testOriginalSharedWith(t *testing.T, s Store) {
+	withAccounts(t, s)
+	id, other := newAgentWork(t, s, "Plan", false).thread, newAgentWork(t, s, "Notes", false).thread
+	st := s.Sharing()
+	wants := func(when string, n int) {
+		t.Helper()
+		facts, err := s.Library().LibraryRowFacts(ctx, owner, []string{id, other}, t0)
+		must(t, err)
+		if facts[id].SharedWith != n || facts[other].SharedWith != 0 {
+			t.Errorf("%s: opened to %d and the other to %d, want %d and 0", when, facts[id].SharedWith, facts[other].SharedWith, n)
+		}
+	}
+	wants("not shared", 0)
+	first, second := opened(owner, id, guest), opened(owner, id, "o_third")
+	must(t, st.SaveSharePerson(ctx, first))
+	wants("one is in", 1)
+	second.State = librarydomain.ShareInvited
+	must(t, st.SaveSharePerson(ctx, second))
+	wants("the other is invited", 1)
+	second.State = librarydomain.ShareIn
+	must(t, st.SaveSharePerson(ctx, second))
+	wants("both are in", 2)
+	for _, b := range [][2]kernel.OwnerID{{owner, guest}, {guest, owner}} {
+		must(t, st.AddBlock(ctx, b[0], b[1], t0))
+		wants(string(b[0])+" blocks "+string(b[1]), 1)
+		must(t, st.RemoveBlock(ctx, b[0], b[1]))
+	}
+	at := t0
+	_, err := s.Account().SetSuspended(ctx, guest, &at)
+	must(t, err)
+	wants("one is suspended", 1)
+	_, err = s.Account().SetSuspended(ctx, guest, nil)
+	must(t, err)
+	first.State = librarydomain.ShareLeft
+	must(t, st.SaveSharePerson(ctx, first))
+	wants("one left", 1)
+}

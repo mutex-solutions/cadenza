@@ -102,8 +102,12 @@ func exportQuery(t ArchiveTable, cols []Column, d Dialect) string {
 			" JOIN threads t ON t.id = p.thread_id AND t.owner_id = p.owner_id WHERE p.owner_id = " +
 			placeholder(d, 1) + " ORDER BY x.post_id, x.idx"
 	case hasColumn(cols, "thread_id"):
+		own := ""
+		if t.OwnOnly {
+			own = " AND x.author_id = ''"
+		}
 		return "SELECT " + colsSQL + " FROM " + t.Name + " x JOIN threads t ON t.id = x.thread_id AND t.owner_id = x.owner_id" +
-			" WHERE x.owner_id = " + placeholder(d, 1)
+			" WHERE x.owner_id = " + placeholder(d, 1) + own
 	case hasColumn(cols, "artifact_id"):
 		// A draft can be unattached (artifact_id ''); every other artifact_id
 		// must name a thread this owner still has.

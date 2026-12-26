@@ -121,7 +121,7 @@ func loopback(host string) bool {
 // serverPages are served by the API host, not the app: the script-free
 // pages for people without the app. Sending them there keeps takedowns
 // (451) and their cookies on the API host.
-var serverPages = []string{"/p/", "/s/", "/invites/", "/invite/"}
+var serverPages = []string{"/p/", "/s/", "/l/", "/invites/", "/invite/"}
 
 // serverPageRedirect is temporary so browsers never keep an old API address.
 const serverPageRedirect = http.StatusFound

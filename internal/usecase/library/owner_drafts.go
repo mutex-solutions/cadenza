@@ -281,7 +281,7 @@ func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in *DraftInp
 	if err != nil {
 		return nil, "", err
 	}
-	if !t.OwnerMade() || t.Kind != librarydomain.KindCanvas {
+	if !t.isNote() {
 		return nil, "", kernel.Invalid("%s is not one of your canvases; only canvases have drafts", in.ArtifactID)
 	}
 	if in.BaseTitle != nil && librarydomain.DraftFollowsRename(in.Title, *in.BaseTitle) {

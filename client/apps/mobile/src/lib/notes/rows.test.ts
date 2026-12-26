@@ -30,6 +30,11 @@ describe("phoneNoteRows", () => {
     ]);
   });
 
+  it("lists the words you had not sent to a note its owner closed to you", () => {
+    const rows = phoneNoteRows({ home: [note("theirs", { unsent: true, artifactId: "t1", closed: true })] }, () => "Home");
+    expect(rows.map((r) => [r.key, r.line])).toEqual([["theirs", "Saved on this phone · no longer shared with you"]]);
+  });
+
   it("names a note without a title by its first line", () => {
     const rows = phoneNoteRows(
       {

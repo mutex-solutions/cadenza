@@ -1,4 +1,4 @@
-import { Suspense, useRef } from "react";
+import { Suspense, useRef, type ReactNode } from "react";
 import { attachNote, attachWords } from "@cadenza/app-state";
 import { lazy } from "../../../app/lazy.ts";
 import type { Attached } from "./useAttached.ts";
@@ -13,7 +13,19 @@ const AttachNotes = lazy(() => load().then((m) => ({ default: m.AttachNotes })))
  * and stay, so that nothing moves; the rest loads later. needsWords: the files can't go alone. said: what the form says
  * went wrong.
  */
-export function AttachRow({ attached, off, needsWords, said }: { attached: Attached; off: boolean; needsWords: boolean; said?: string }) {
+export function AttachRow({
+  attached,
+  off,
+  needsWords,
+  said,
+  picker,
+}: {
+  attached: Attached;
+  off: boolean;
+  needsWords: boolean;
+  said?: string;
+  picker?: ReactNode;
+}) {
   const input = useRef<HTMLInputElement>(null);
   /** The lost file that Add again is about. */
   const instead = useRef<string>(undefined);
@@ -36,13 +48,16 @@ export function AttachRow({ attached, off, needsWords, said }: { attached: Attac
           </svg>
           {attachWords.attach}
         </button>
+        {picker}
         {note ? (
           <span className="cz-hint">{note}</span>
         ) : (
-          <>
-            <span className="cz-hint cz-attach-mouse">{attachWords.pasteOrDrop}</span>
-            <span className="cz-hint cz-attach-touch">{attachWords.upTo}</span>
-          </>
+          !picker && (
+            <>
+              <span className="cz-hint cz-attach-mouse">{attachWords.pasteOrDrop}</span>
+              <span className="cz-hint cz-attach-touch">{attachWords.upTo}</span>
+            </>
+          )
         )}
       </div>
       <input

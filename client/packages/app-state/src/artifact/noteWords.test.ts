@@ -32,11 +32,13 @@ it("names who made the other text in the strip", () => {
     version: 8,
   });
   expect(mergeStrip({ kind: "agent" }, 8).text).toBe("An agent changed lines you were writing. Yours stayed.");
+  expect(mergeStrip({ kind: "person" }, 9, "Mai").text).toBe("Mai changed lines you were writing. Yours stayed.");
   expect(mergeStrip({ kind: "human" }, 9)).toEqual({ text: "Also changed on another device.", action: "Show version 9", version: 9 });
 });
 
 it("writes a version as its number and who made it", () => {
   expect(versionLine(7)).toBe("v7 · you");
+  expect(versionLine(9, { kind: "person" }, "Mai")).toBe("v9 · Mai");
   expect(versionLine(7, { kind: "human" })).toBe("v7 · you");
   expect(versionLine(8, { kind: "agent", agent: "codex", machine: "vm-03" })).toBe("v8 · Codex on vm-03");
 });

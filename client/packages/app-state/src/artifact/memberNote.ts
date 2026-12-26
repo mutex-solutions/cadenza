@@ -1,0 +1,64 @@
+// Writing in somebody else's note, on the web and the phone. There is no draft: every save is a version under the
+// name of who wrote it, made from the version it says. So it goes after a longer pause and on leaving.
+import type { Client } from "@cadenza/app-transport";
+import type { Author } from "@cadenza/app-transport/api";
+import { askServerHas } from "../serverFeatures.ts";
+import { whoIsIn } from "../sharing/originals.ts";
+import { nameOf } from "../sharing/theirRow.ts";
+import { isGone, type DraftText } from "./draftTexts.ts";
+
+/** Whose note it is. */
+export type NoteOwner = Pick<Author, "handle" | "name">;
+
+/** How long nothing is typed before the text goes: each save is a version others see. */
+export const MEMBER_SAVE_AFTER_MS = 20_000;
+
+/** A temporary wait, not a failure: the apps send the words themselves. */
+export const noteWaiting = (owner: NoteOwner) => `${nameOf(owner)} is writing now. Your words will go out automatically.`;
+
+/** The note doesn't open any more. The text is not made into a note of one's own: it stays on the device. */
+export class NoteClosed extends Error {
+  constructor(
+    owner: NoteOwner,
+    readonly viewOnly = false,
+  ) {
+    super(
+      viewOnly
+        ? `You can only view this. ${nameOf(owner)} can let you edit it.`
+        : `${nameOf(owner)} no longer shares this with you. Your words are still here to copy.`,
+    );
+    this.name = "NoteClosed";
+  }
+}
+
+/** Whose note it is when it is somebody else's; nothing for your own. Fails where you can only read it. */
+export async function noteOwner(client: Pick<Client, "call">, id: string): Promise<NoteOwner | undefined> {
+  if (!(await askServerHas(client, "share"))) return undefined;
+  const { member } = await whoIsIn(client, id);
+  if (member && member.role !== "edit") throw new NoteClosed(member.owner, true);
+  return member?.owner;
+}
+
+/** A saved hold says whose note it was, not whether you may still edit it. */
+export async function checkNoteAccess(client: Client, id: string, owner: NoteOwner): Promise<void> {
+  try {
+    await noteOwner(client, id);
+  } catch (e) {
+    if (isGone(e)) throw new NoteClosed(owner);
+    throw e;
+  }
+}
+
+/** A denied save looks like a missing note even when reading is still allowed. */
+export async function refusedNote(client: Client, id: string, owner: NoteOwner): Promise<never> {
+  // Out of reach, nobody knows: that is no "no", and the save goes again.
+  await checkNoteAccess(client, id, owner);
+  throw new NoteClosed(owner);
+}
+
+/** Saves the text as the note's next version and gives its number. The note keeps its title, and files are all it has then. */
+export async function saveAsMember(client: Pick<Client, "call">, id: string, text: DraftText, version: number): Promise<number> {
+  const { body, files } = text;
+  const out = await client.call("note-save", { params: { id }, body: { base_version: version, body, files }, keepalive: true });
+  return out.version;
+}

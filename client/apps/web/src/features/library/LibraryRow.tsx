@@ -5,6 +5,7 @@ import {
   foundVersion,
   isOwn,
   linkOpened,
+  peopleLine,
   rowLabel,
   rowNeed,
   rowThumb,
@@ -12,6 +13,7 @@ import {
   rowNewLabel,
   rowLine,
   shortAgo,
+  wrapLine,
   type RowItem,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -100,6 +102,7 @@ function Thumb({ item }: { item: RowItem }) {
 export function LibraryRow({ item, agentInHeading, compact, current, tabbable, now, done = false }: LibraryRowProps) {
   const need = rowNeed(item);
   const access = accessLabel(item);
+  const from = peopleLine(item);
   const verdict = done ? S.library.done : rowVerdict(item);
   const what = rowLine(item);
   // "Agents on macbook" names the computer already.
@@ -139,6 +142,12 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
               <span>{access}</span>
             </span>
           )
+        )}
+        {from && (
+          <span className="acc from">
+            <Icon name="people" size={14} />
+            <span>{wrapLine(from)}</span>
+          </span>
         )}
         <span className="when">{shortAgo(item.updated_at, now)}</span>
         {place && <span className="place">{place}</span>}

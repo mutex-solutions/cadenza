@@ -9,7 +9,8 @@ import { sourceAuth } from "../sourceAuth";
 import type { SourceToken } from "../sourceStore";
 import { moveToSource, type MoveLink } from "./move";
 import { sendWaiting } from "./outbox";
-import { NoteSession, type SessionDeps } from "./session";
+import { NoteSession } from "./session";
+import type { SessionDeps } from "./sessionState";
 import { NoteStore, type NoteRecord } from "./store";
 
 const T = (body: string): DraftText => ({ title: "T", body, files: [] });

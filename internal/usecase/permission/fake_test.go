@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -15,8 +16,9 @@ import (
 // memStore is a hand-written in-memory Store for service tests. Its
 // transactions roll back but are not isolated; the tests are sequential.
 type memStore struct {
-	mu     sync.Mutex
-	levels map[kernel.OwnerID]permissiondomain.Level
+	artifacts fakeArtifacts
+	mu        sync.Mutex
+	levels    map[kernel.OwnerID]permissiondomain.Level
 	// agentsEdit is what each owner's agents may edit without asking.
 	agentsEdit map[kernel.OwnerID]permissiondomain.AgentsEdit
 	settings   map[string]permissiondomain.Setting
@@ -24,6 +26,7 @@ type memStore struct {
 	requests   map[string]*Request
 	mutes      map[string]Mute
 	events     []eventlogdomain.Event
+	lines      []librarydomain.TraceLine
 	policies   int // PolicyFor calls
 	// choices, refusals and lives count the reads of the choices, of the
 	// refused requests to edit and of the live sessions.
@@ -206,6 +209,13 @@ func (m *memStore) LockRequests(context.Context, kernel.OwnerID, string) error {
 
 func (m *memStore) LockArtifact(_ context.Context, _ kernel.OwnerID, id string) (bool, error) {
 	return m.deleted[id], nil
+}
+
+func (m *memStore) LockRequestArtifact(ctx context.Context, person kernel.OwnerID, id string) (permissiondomain.Artifact, error) {
+	if m.deleted[id] {
+		return permissiondomain.Artifact{}, NotFound(id)
+	}
+	return m.artifacts.Artifact(ctx, person, id)
 }
 
 // SessionLive is true unless the session was revoked or its machine removed;
@@ -398,6 +408,16 @@ func (m *memStore) Muted(_ context.Context, _ kernel.OwnerID, sessionID, machine
 func (m *memStore) AppendEvent(_ context.Context, e *eventlogdomain.Event) error {
 	e.Seq = int64(len(m.events) + 1)
 	m.events = append(m.events, *e)
+	return nil
+}
+
+func (m *memStore) AppendEventForAll(ctx context.Context, e, _ eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	err := m.AppendEvent(ctx, &e)
+	return []eventlogdomain.Event{e}, err
+}
+
+func (m *memStore) AddTrace(_ context.Context, l librarydomain.TraceLine) error {
+	m.lines = append(m.lines, l)
 	return nil
 }
 

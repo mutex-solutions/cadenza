@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,9 @@ func (s *Service) UseTakedowns(down func(link string) bool) { s.down = down }
 // /s/<slug> or one of its files) and returns the account it belongs to: the
 // event notifies that account's apps.
 func (s *Service) TellTakenDown(ctx context.Context, path string) (kernel.OwnerID, error) {
+	if l, err := s.linkAt(ctx, path); l != nil || err != nil {
+		return s.tellLinkDown(ctx, l, err)
+	}
 	c, err := s.copyAt(ctx, path)
 	if err != nil {
 		return "", err
@@ -30,8 +34,14 @@ func (s *Service) TellTakenDown(ctx context.Context, path string) (kernel.OwnerI
 	})
 }
 
-// PageOwner is the account the copy at path belongs to.
+// PageOwner is the account the copy or the link at path belongs to.
 func (s *Service) PageOwner(ctx context.Context, path string) (kernel.OwnerID, error) {
+	if l, err := s.linkAt(ctx, path); l != nil || err != nil {
+		if err != nil {
+			return "", err
+		}
+		return l.Owner, nil
+	}
 	c, err := s.copyAt(ctx, path)
 	if err != nil {
 		return "", err
@@ -79,6 +89,9 @@ func (s *Service) isDown(path string) bool { return s.down != nil && s.down(s.d.
 // it, or one of its files, down or restored it, so what they have open is
 // read again. It never notifies.
 func (s *Service) TellReaders(ctx context.Context, path string) error {
+	if l, err := s.linkAt(ctx, path); l != nil || err != nil {
+		return err // who came by a link keeps the artifact, whatever becomes of the link
+	}
 	c, err := s.copyAt(ctx, path)
 	if err != nil {
 		return err
@@ -92,10 +105,12 @@ func (s *Service) TellReadersOfCopy(ctx context.Context, copyID string) error {
 	return s.tellReaders(ctx, func(r Repo) ([]sharingdomain.Recipient, error) { return r.ListRecipients(ctx, copyID) })
 }
 
-// TellReadersOf is TellReaders for every copy owner sent: an admin suspended
-// that account, which hides them all, or ended the suspension.
+// TellReadersOf is TellReaders for every copy owner sent, and for the people in
+// their artifacts: an admin suspended that account, which hides them all, or
+// ended the suspension.
 func (s *Service) TellReadersOf(ctx context.Context, owner kernel.OwnerID) error {
-	return s.tellReaders(ctx, func(r Repo) ([]sharingdomain.Recipient, error) { return r.ListReached(ctx, owner) })
+	err := s.tellReaders(ctx, func(r Repo) ([]sharingdomain.Recipient, error) { return r.ListReached(ctx, owner) })
+	return errors.Join(err, s.tx(ctx, func(r Repo, rec *recorder) error { return tellMembers(ctx, r, rec, owner, "", s.d.Clock.Now()) }))
 }
 
 func (s *Service) tellReaders(ctx context.Context, list func(Repo) ([]sharingdomain.Recipient, error)) error {

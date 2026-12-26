@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { AppState } from "react-native";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { askServerHas, NoteHold } from "@cadenza/app-state";
-import { noteServer } from "@cadenza/app-state/test/notes";
-import { createClient, type SyncEngine } from "@cadenza/app-transport";
-import type { SentCopy } from "@cadenza/app-transport/api";
+import { AppState, Keyboard } from "react-native";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
+import { askServerHas, MEMBER_SAVE_AFTER_MS, NoteHold } from "@cadenza/app-state";
+import { createClient, uploadFiles } from "@cadenza/app-transport";
+import type { SourceConn } from "../../app/connections";
+import { colorsFor } from "../../lib/palette";
+import { phoneNoteRows } from "../../lib/notes/rows";
+import { pickFiles, readFiles } from "../../native/files";
+import { useNoteOutbox } from "./useNoteOutbox";
 import { Notes, PHONE } from "../../lib/notes/store";
 import { sourceAuth } from "../../lib/sourceAuth";
 import type { SourceToken } from "../../lib/sourceStore";
@@ -13,10 +16,16 @@ import { NOTE_PAUSE_MS } from "../../lib/notes/session";
 import { memoryDisk } from "../../test/noteDisk";
 import { noteMocks } from "../../test/noteMocks";
 import { notePage } from "../../test/notePage";
+import { HOME, source } from "../../test/noteSource";
 import { aSource, shellOf } from "../../test/shellSources";
 import { tap, withClock } from "../../test/tap";
 import { NoteScreen, type NotePlace } from "./NoteScreen";
 import { notes } from "./notes";
+
+jest.mock("@cadenza/app-transport", () => ({
+  ...jest.requireActual<typeof import("@cadenza/app-transport")>("@cadenza/app-transport"),
+  uploadFiles: jest.fn(),
+}));
 
 type Mocks = typeof import("../../test/noteMocks");
 jest.mock("react-native-webview", () => jest.requireActual<typeof import("../../test/notePage")>("../../test/notePage").noteWebView);
@@ -26,51 +35,6 @@ jest.mock("../../native/fontFiles", () => ({ fontFiles: async () => [] }));
 jest.mock("../../native/editorPage", () => ({ editorPage: async () => "<html></html>" }));
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
-
-const HOME = aSource("https://home.test", "Home");
-
-const EVERYONE = { artifact_id: "t", rule: "agents", hidden: false, readers: 2, editors: [], grants: [] };
-
-/** A source: the stand-in server, a client to it, and a sync engine the test speaks through. */
-function source(level = 2, features = ["editing", "notes"]) {
-  const says = { features, copies: [] as Partial<SentCopy>[] };
-  const server = noteServer((call) => {
-    if (/\/artifacts\/[^/]+\/access$/.test(call.path)) return { body: EVERYONE };
-    if (/\/artifacts\/[^/]+\/copies$/.test(call.path)) return { body: { copies: says.copies } };
-    if (/\/copies\/[^/]+\/update$/.test(call.path)) return { body: {} };
-    if (call.path.endsWith("/access")) return { body: { level, new_readers: 0, readers: 0, agents: [] } };
-    if (call.path === "/api/v1/version") return { body: { version: "0.3.5", features: says.features } };
-    return undefined;
-  });
-  const client = createClient({ fetch: server.fetch });
-  const heard = { state: new Set<() => void>(), events: new Set<(e?: Told) => void>() };
-  let connection = "live";
-  const sync = {
-    getState: () => ({ connection }),
-    subscribe: (f: () => void) => (heard.state.add(f), () => heard.state.delete(f)),
-    onChange: (f: (e?: Told) => void) => (heard.events.add(f), () => heard.events.delete(f)),
-  } as unknown as SyncEngine;
-  const files = { picture: async (f: { sha256: string }) => `data:image/png;base64,${f.sha256.slice(0, 4)}` };
-  const place: NotePlace = { id: HOME.id, name: "Home", client, sync, files };
-  return {
-    server,
-    says,
-    client,
-    place,
-    /** The source is away, or back. */
-    async reach(up: boolean) {
-      server.state.down = !up;
-      connection = up ? "live" : "offline";
-      await act(async () => heard.state.forEach((f) => f()));
-    },
-    /** The source tells of a change to a note. */
-    async tell(thread: string, ref?: string) {
-      await act(async () => heard.events.forEach((f) => f({ kind: "draft.changed", thread, ref })));
-    },
-  };
-}
-
-type Told = { kind: string; thread?: string; ref?: string };
 
 async function show(at: Parameters<typeof NoteScreen>[0]["at"], place?: NotePlace, client = place?.client) {
   const s = shellOf([HOME], { signedIn: [HOME.id], client });
@@ -114,6 +78,276 @@ describe("NoteScreen", () => {
     await waitFor(() => expect(publishes(s)).toHaveLength(1));
     expect(publishes(s)[0]!.query.get("keep")).toBe("true");
     expect(s.server.versions("t_1")).toEqual(["milk"]);
+  });
+
+  describe("of somebody else", () => {
+    async function theirs() {
+      const s = source(4, ["editing", "notes", "share"]);
+      s.says.sharing = { role: "edit", owner: { id: "", handle: "long", name: "Long", server: "home.test" } };
+      s.server.note("t_1", "one\ntwo");
+      const view = await show({ place: HOME.id, artifactId: "t_1" }, s.place);
+      await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+      return { ...s, view };
+    }
+    const later = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+
+    it("keeps the heading bounded, expands on tap and leaves the editor room above the keyboard", async () => {
+      await theirs();
+      const title = screen.getByRole("header", { name: "T" });
+      expect(title.props.numberOfLines).toBe(2);
+      await tap(title);
+      expect(title.props.numberOfLines).toBeUndefined();
+      expect(screen.getByTestId("note-heading")).toHaveStyle({ maxHeight: "30%" });
+    });
+
+    it("gives the keyboard the heading's space, not the editor's", async () => {
+      const metrics = jest.spyOn(Keyboard, "metrics").mockReturnValue({ height: 300, width: 390, screenY: 544, screenX: 0 });
+      try {
+        await theirs();
+        expect(screen.getByTestId("note-toolbar-on-keyboard")).toBeTruthy();
+        expect(screen.queryByTestId("note-whose")).toBeNull();
+        expect(screen.queryByRole("header", { name: "T" })).toBeNull();
+        expect(screen.getByTestId("note-editor")).toBeTruthy();
+      } finally {
+        metrics.mockRestore();
+      }
+    });
+
+    it("says whose it is, leaves its title and its readers to them, and saves versions, no draft", async () => {
+      const s = await theirs();
+      expect(screen.getByTestId("note-whose")).toHaveTextContent("Long's · you can edit");
+      // With large text it goes under the source's name in one piece.
+      expect(screen.getByRole("header", { name: "T" })).toHaveStyle({ maxWidth: 720, alignSelf: "center" });
+      expect(screen.getByTestId("note-whose").parent).toHaveStyle({ flexWrap: "wrap" });
+      expect(screen.getByRole("header", { name: "T" })).toBeTruthy();
+      expect(notePage.got.find((m) => m.type === "open")).toMatchObject({ text: "one\ntwo", titleLine: false });
+      expect(screen.queryByTestId("note-who")).toBeNull();
+      await type("one\ntwo\nthree");
+      expect(status()).toBe("Saved on this phone");
+      expect(s.server.memberSaves()).toEqual([]);
+      await later(MEMBER_SAVE_AFTER_MS);
+      await waitFor(() => expect(status()).toBe("Saved"));
+      expect(s.server.memberSaves()).toEqual([{ base_version: 1, body: "one\ntwo\nthree", files: [] }]);
+      expect(s.server.saves()).toEqual([]);
+      await tap(screen.getByTestId("note-more"));
+      expect(screen.queryByText("Who can read this")).toBeNull();
+    });
+
+    it("calls the shared note a note in its menu", async () => {
+      await theirs();
+      await tap(screen.getByTestId("note-more"));
+      await later(1000);
+      expect(screen.getByRole("header", { name: "Note" })).toBeTruthy();
+    });
+
+    it("deletes only the local words when a note was closed", async () => {
+      const s = await theirs();
+      await type("mine");
+      s.says.closed = true;
+      await later(MEMBER_SAVE_AFTER_MS);
+      await tap(screen.getByTestId("note-more"));
+      await later(1000);
+      await tap(screen.getByText("Delete"));
+      await later(1000);
+      expect(screen.getByText(/only your unsent words/i)).toBeTruthy();
+      expect(screen.getByRole("header", { name: "Delete my words?" })).toBeTruthy();
+    });
+
+    it("does not send a closed note on leaving even if the owner lets you back in", async () => {
+      const s = await theirs();
+      await type("mine");
+      s.says.closed = true;
+      await later(MEMBER_SAVE_AFTER_MS);
+      expect(await screen.findByText(/no longer shares/)).toBeTruthy();
+      s.says.closed = false;
+      await s.view.unmount();
+      await later(60_000);
+      expect(s.server.versions("t_1")).toEqual(["one\ntwo"]);
+      const [row] = await notes.of(HOME.id).list();
+      expect(row).toMatchObject({ closed: true, unsent: true });
+      notePage.reset();
+      await show({ place: HOME.id, noteKey: row!.key }, s.place);
+      await waitFor(() => expect(s.server.versions("t_1")).toEqual(["one\ntwo", "mine"]));
+    });
+
+    it("hands a save that waits for the owner to the outbox when leaving", async () => {
+      const s = await theirs();
+      noteMocks.flags.set(notesFeatureKey(HOME.id), "1");
+      const conns = { [HOME.id]: { ...s.place, source: HOME, signedIn: true } as unknown as SourceConn };
+      await renderHook(() => useNoteOutbox(conns));
+      s.server.state.ownerWrites = true;
+      await type("mine");
+      await s.view.unmount();
+      await later(10_000);
+      expect(s.server.memberSaves().length).toBeGreaterThan(0);
+      s.server.state.ownerWrites = false;
+      await later(600_000);
+      expect(s.server.versions("t_1")).toEqual(["one\ntwo", "mine"]);
+      expect((await notes.of(HOME.id).list())[0]?.unsent).toBe(false);
+    });
+
+    it("checks edit access when returning to an open note", async () => {
+      jest.mocked(AppState.addEventListener).mockClear();
+      const s = await theirs();
+      s.says.sharing = { ...s.says.sharing, role: "view" };
+      const listeners = jest.mocked(AppState.addEventListener).mock.calls;
+      await act(async () =>
+        listeners.forEach(([kind, f]) => {
+          if (kind === "change") (f as (s: string) => void)("active");
+        }),
+      );
+      expect(screen.getByText(/can only view/)).toBeTruthy();
+      expect(screen.queryByTestId("note-attach")).toBeNull();
+      expect(screen.queryByTestId("note-toolbar")).toBeNull();
+    });
+
+    it("stops editing on a change to view, even before the save timer fires", async () => {
+      const s = await theirs();
+      await type("mine");
+      s.says.sharing = { ...s.says.sharing, role: "view" };
+      await s.tell("", "t_1");
+      await later(1000);
+      expect(screen.getByText(/can only view/)).toBeTruthy();
+      expect(screen.queryByText(/you can edit/)).toBeNull();
+      expect(screen.queryByTestId("note-attach")).toBeNull();
+      expect(screen.queryByTestId("note-toolbar")).toBeNull();
+      expect(notePage.got).toContainEqual({ type: "readOnly", on: true });
+      await s.view.unmount();
+      await later(1000);
+      const rows = await notes.of(HOME.id).list();
+      expect(phoneNoteRows({ home: rows }, () => "Home")[0]?.line).toContain("only view");
+      notePage.reset();
+      await show({ place: HOME.id, noteKey: rows[0]!.key }, s.place);
+      await waitFor(() => expect(screen.getByText(/can only view/)).toBeTruthy());
+      expect(notePage.text).toBe("mine");
+      expect(s.server.memberSaves()).toEqual([]);
+    });
+
+    const photo = { name: "new.png", type: "image/png", data: { size: 10 } as Blob };
+    const ref = { name: photo.name, type: photo.type, size: 10, sha256: "a".repeat(64) };
+    async function pick(withPdf: boolean) {
+      jest.mocked(pickFiles).mockResolvedValue([]);
+      jest.mocked(readFiles).mockResolvedValue(withPdf ? [{ ...photo, name: "plan.pdf", type: "application/pdf" }, photo] : [photo]);
+      jest.mocked(uploadFiles).mockReset().mockResolvedValue([ref]);
+      await later(1000);
+      await tap(screen.getByTestId("note-attach"));
+      await later(1000);
+    }
+    it("uploads only pictures in another person's note and saves the words", async () => {
+      const s = await theirs();
+      await type("mine");
+      await pick(true);
+      expect(uploadFiles).toHaveBeenCalledWith(s.client, [photo]);
+      expect(screen.getByText(/only pictures/i)).toBeTruthy();
+      await later(MEMBER_SAVE_AFTER_MS);
+      expect(s.server.memberSaves()[0]).toMatchObject({ body: "mine", files: [ref] });
+    });
+    it("shows a fresh picture even when the shared note cannot serve it yet", async () => {
+      const s = await theirs();
+      s.place.files!.picture = async (_, of) => {
+        if (of && !s.server.memberSaves().length) throw new Error("not in a version");
+        return "data:image/png;base64,aaaa";
+      };
+      await pick(false);
+      expect(uploadFiles).toHaveBeenCalledWith(s.client, [photo]);
+      expect(s.server.memberSaves()).toHaveLength(0);
+      await later(MEMBER_SAVE_AFTER_MS);
+      expect(s.server.memberSaves()[0]?.files).toEqual([ref]);
+      expect(notePage.got).toContainEqual({ type: "pictures", urls: { "new.png": "data:image/png;base64,aaaa" } });
+    });
+
+    it("keeps both when its owner wrote meanwhile", async () => {
+      const s = await theirs();
+      await type("one mine\ntwo");
+      s.server.personPost("t_1", "one\ntwo\nfrom Long");
+      await later(MEMBER_SAVE_AFTER_MS);
+      await waitFor(() => expect(status()).toBe("Saved"));
+      expect(s.server.text("t_1")).toBe("one mine\ntwo\nfrom Long");
+    });
+
+    it("waits while its owner writes, says so, and goes out by itself afterwards", async () => {
+      const s = await theirs();
+      s.server.state.ownerWrites = true;
+      await type("one\ntwo\nmine");
+      await later(MEMBER_SAVE_AFTER_MS);
+      const waiting = await screen.findByTestId("note-error");
+      expect(waiting).toHaveStyle({ color: colorsFor("light", null).colors.muted });
+      expect(waiting.parent).toHaveStyle({ maxWidth: 720, alignSelf: "center", paddingHorizontal: 16 });
+      expect(waiting).toHaveTextContent("Long is writing now. Your words will go out automatically.");
+      expect(status()).toBe("Saved on this phone");
+      expect(screen.getByText(/automatically/)).toBeTruthy();
+      s.server.state.ownerWrites = false;
+      await later(60_000);
+      await waitFor(() => expect(status()).toBe("Saved"));
+      expect(s.server.text("t_1")).toBe("one\ntwo\nmine");
+      expect(screen.queryByText(/is writing/)).toBeNull();
+    });
+
+    it("that is closed to you keeps your words, to copy or to delete", async () => {
+      const s = await theirs();
+      await type("one\ntwo\nmy words");
+      s.says.closed = true;
+      await later(MEMBER_SAVE_AFTER_MS);
+      expect(await screen.findByText("Long no longer shares this with you. Your words are still here to copy.")).toHaveStyle({
+        color: colorsFor("light", null).colors.danger,
+      });
+      expect(status()).toBe("Saved on this phone");
+      expect(notePage.text).toBe("one\ntwo\nmy words");
+      const [file] = await notes.of(HOME.id).list();
+      expect(screen.queryByText(/you can edit/)).toBeNull();
+      expect(screen.queryByTestId("note-attach")).toBeNull();
+      expect(screen.queryByTestId("note-toolbar")).toBeNull();
+      expect(file).toMatchObject({ closed: true, unsent: true, text: { body: "one\ntwo\nmy words" } });
+      expect(s.server.saves()).toEqual([]);
+      await tap(screen.getByTestId("note-more"));
+      await later(1000);
+      await tap(screen.getByText("Delete"));
+      await later(1000);
+      expect(screen.getByText(/only your unsent words/i)).toBeTruthy();
+      await tap(screen.getByTestId("confirm-action"));
+      await waitFor(async () => expect(await notes.of(HOME.id).list()).toEqual([]));
+    });
+
+    it("that you may only view now says so, and not that it is no longer shared", async () => {
+      const s = await theirs();
+      await type("one\ntwo\nmy words");
+      // Long lowered the level: reading goes on, saving is not found.
+      s.says.sharing = { ...s.says.sharing, role: "view" };
+      s.says.readOnly = true;
+      await later(MEMBER_SAVE_AFTER_MS);
+      await waitFor(() => expect(s.server.calls.some((c) => c.method === "POST" && c.path.endsWith("/note"))).toBe(true));
+      await later(1000);
+      expect(notePage.text).toBe("one\ntwo\nmy words");
+      expect(screen.queryByText(/no longer shares this/)).toBeNull();
+      expect(screen.getByText(/can only view/)).toBeTruthy();
+    });
+
+    it("that is closed to you while it is open and all is sent isn't called deleted, nor a new note", async () => {
+      const s = await theirs();
+      s.says.closed = true;
+      await s.tell("", "t_1");
+      await later(1000);
+      expect(screen.queryByText(/was deleted somewhere else|becomes a new note/)).toBeNull();
+      expect(screen.getByText(/no longer shares this with you/)).toBeTruthy();
+      expect(await notes.of(HOME.id).list()).toEqual([]);
+    });
+
+    it("that was closed to you while the app was closed says so when it is opened, and keeps the words in a row", async () => {
+      const s = await theirs();
+      await s.reach(false);
+      await type("one\ntwo\nmy words");
+      await s.view.unmount();
+      const [file] = await notes.of(HOME.id).list();
+      expect(file).toMatchObject({ unsent: true });
+      s.server.state.down = false;
+      s.says.closed = true;
+      notePage.reset();
+      await show({ place: HOME.id, noteKey: file!.key }, s.place);
+      await waitFor(() => expect(notePage.text).toBe("one\ntwo\nmy words"));
+      await later(5000);
+      expect(screen.queryByText(/no longer shares this with you/)).toBeTruthy();
+      expect((await notes.of(HOME.id).list())[0]).toMatchObject({ closed: true, unsent: true });
+    });
   });
 
   it("starts a new note as Only you when the person chose that", async () => {
@@ -257,9 +491,10 @@ describe("NoteScreen", () => {
 
   it("tells once that agents read notes as they are written, at access level Everything", async () => {
     const s = source(4);
-    await show({ place: HOME.id }, s.place);
+    const view = await show({ place: HOME.id }, s.place);
     expect(await screen.findByTestId("note-notice")).toBeTruthy();
     await fireEvent.press(screen.getByText("Make new notes Only you"));
+    expect(view.shell.toast).toHaveBeenCalledWith("New notes start as Only you. This note stays as it is.");
     expect(screen.queryByTestId("note-notice")).toBeNull();
     expect(noteMocks.flags.get("cadenza.notes.start")).toBe("owner");
   });
@@ -403,6 +638,14 @@ describe("NoteScreen", () => {
     expect(screen.getByTestId("note-who")).not.toHaveTextContent(/Published/);
   });
 
+  it("says how many people can open the note once others are in", async () => {
+    const s = source(2, ["editing", "notes", "share"]);
+    s.server.note("t1", "one");
+    s.says.people = [{ state: "in" }, { state: "invited" }];
+    await show({ place: HOME.id, artifactId: "t1" }, s.place);
+    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent("All your agents can read this · 2 people"));
+  });
+
   it("says that a public page shows the note, when it takes new text, and updates it now", async () => {
     const s = source();
     s.server.note("t1", "one");
@@ -426,6 +669,7 @@ describe("NoteScreen", () => {
       await type("Secret\nplan");
       await fireEvent.press(screen.getByTestId("note-more"));
       await fireEvent.press(screen.getByTestId("note-delete"));
+      expect(screen.getByRole("header", { name: "Delete this note?" })).toBeTruthy();
       expect(await notes.of(PHONE).list()).toHaveLength(1);
       await fireEvent.press(screen.getByText("Delete"));
       await waitFor(() => expect(view.shell.nav).toHaveBeenCalledWith({ type: "pop" }));

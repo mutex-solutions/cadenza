@@ -62,9 +62,34 @@ const ReasonOff = "off"
 // to end it, switch it off or give it a new address.
 const ReasonOldHost = "old_host"
 
+// ReasonUsed is a conflict because a link for one person was accepted by
+// somebody already.
+const ReasonUsed = "used"
+
+// ReasonTooMany is an invalid because there are as many as allowed.
+const ReasonTooMany = "too_many"
+
 // ReasonOtherAddress is a forbidden because an invite went to another email
 // address than the account's.
 const ReasonOtherAddress = "other_address"
+
+// ReasonJustAnswered is a conflict because somebody else's answer was first.
+const ReasonJustAnswered = "just_answered"
+
+// ReasonStale is a conflict because somebody changed the note since the
+// version a save was made from. Nothing was stored.
+const ReasonStale = "stale"
+
+// ReasonWriting is a conflict because the owner is writing in the note: the
+// same save may work in a few minutes.
+const ReasonWriting = "writing"
+
+// ReasonOwnerOnly is a forbidden because only the owner may do this.
+const ReasonOwnerOnly = "owner_only"
+
+// ReasonNeedsUpdate is a conflict because the app is too old to show whose
+// words an artifact holds.
+const ReasonNeedsUpdate = "needs_update"
 
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.

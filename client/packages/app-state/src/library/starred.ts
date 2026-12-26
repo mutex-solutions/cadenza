@@ -1,6 +1,7 @@
 // The starred rows a first page left out, so Starred at the top of the library is whole from the start.
 import type { Client } from "@cadenza/app-transport";
 import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transport/api";
+import { askLibrary } from "./askLibrary.ts";
 
 /** The most rows the server sends at once. */
 export const MAX_LIMIT = 200;
@@ -14,7 +15,7 @@ function lacksStarred(page: LibraryPage, query: LibraryQuery): boolean {
 /** The starred rows this query matches, or none when the page already has them all. */
 export async function starredBeyond(client: Client, query: LibraryQuery, page: LibraryPage): Promise<LibraryItem[]> {
   if (!lacksStarred(page, query)) return [];
-  return (await client.call("library", { query: { ...query, star: true, limit: MAX_LIMIT } })).items;
+  return (await askLibrary(client, { ...query, star: true, limit: MAX_LIMIT })).items;
 }
 
 /** The rows of Starred: those loaded, then the ones further down, each once. */

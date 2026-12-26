@@ -41,10 +41,8 @@ func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, 
 // Receive stores a copy another server sent with k: public at /p/, or for
 // a person here (with their consent).
 func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in IncomingCopy) (IncomingCopyOutput, error) {
-	if in.Audience == sharingdomain.AudiencePublic {
-		if err := s.requirePublic(); err != nil {
-			return IncomingCopyOutput{}, err
-		}
+	if err := s.holds(in.Audience); err != nil {
+		return IncomingCopyOutput{}, err
 	}
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingCopyOutput{}, err
@@ -58,7 +56,9 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 		if to, err = s.receiver(ctx, k, in); err != nil {
 			return IncomingCopyOutput{}, err
 		}
-		if _, err = s.keep(ctx, k.Owner, ""); err != nil {
+	}
+	if in.Audience != sharingdomain.AudiencePublic {
+		if _, err := s.keep(ctx, k.Owner, ""); err != nil {
 			return IncomingCopyOutput{}, err
 		}
 	}
@@ -108,9 +108,10 @@ func (s *Service) receiver(ctx context.Context, k *sharingdomain.HostKey, in Inc
 // receivedAs is the answer to the server that sent c. Of a copy sent by
 // handle it names the one its receiver has now.
 func (s *Service) receivedAs(ctx context.Context, c *Copy, state string) (IncomingCopyOutput, error) {
-	out := IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}
-	if !c.Origin.ByHandle {
-		return out, nil
+	link, err := s.address(ctx, c)
+	out := IncomingCopyOutput{ID: c.ID, Link: link, State: state}
+	if err != nil || !c.Origin.ByHandle {
+		return out, err
 	}
 	rcs, err := s.d.Store.ListRecipients(ctx, c.ID)
 	if err != nil || len(rcs) == 0 {
@@ -148,6 +149,19 @@ func (s *Service) handleOnce(ctx context.Context, r Repo, c *Copy, to target) er
 		WithFix("they may have had another @name when you sent it: update their copy in the list, or remove it and send again")
 }
 
+// holds refuses a copy for an audience this server can't show it to.
+func (s *Service) holds(audience string) error {
+	switch audience {
+	case sharingdomain.AudiencePerson:
+		return nil
+	case sharingdomain.AudienceLink:
+		if err := s.requireSealer(); err != nil {
+			return err
+		}
+	}
+	return s.requirePublic()
+}
+
 // copyFrom is what k sent as a copy of its owner's.
 func (s *Service) copyFrom(k *sharingdomain.HostKey, in IncomingCopy) (*Copy, error) {
 	now := s.d.Clock.Now()
@@ -156,12 +170,19 @@ func (s *Service) copyFrom(k *sharingdomain.HostKey, in IncomingCopy) (*Copy, er
 		return nil, err
 	}
 	c.KeyID = k.ID
-	if c.Audience == sharingdomain.AudiencePublic {
+	if c.Audience != sharingdomain.AudiencePerson {
 		if err := c.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, now); err != nil {
 			return nil, err
 		}
 	}
-	return c, keepID(c, k, in.ID)
+	if err := keepID(c, k, in.ID); err != nil {
+		return nil, err
+	}
+	if c.Audience == sharingdomain.AudienceLink {
+		c.Door.OnePerson = in.OnePerson
+		s.newDoor(c)
+	}
+	return c, nil
 }
 
 // keepID gives c the id that stands for its sender's own, if it sent one.
@@ -183,6 +204,16 @@ func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy
 			return "", d, err
 		}
 		return sharingdomain.CopyPublic, d, r.CreateCopy(ctx, c)
+	}
+	if c.Audience == sharingdomain.AudienceLink {
+		if err := keepFiles(ctx, r, c); err != nil {
+			return "", d, err
+		}
+		if err := r.CreateCopy(ctx, c); err != nil {
+			return "", d, err
+		}
+		_, err := s.goLive(ctx, r, c.Owner, as)
+		return sharingdomain.CopySent, d, err
 	}
 	if err := r.LockOwner(ctx, c.Owner); err != nil {
 		return "", d, err
@@ -268,7 +299,7 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	if c.Audience == sharingdomain.AudiencePublic {
+	if c.Audience != sharingdomain.AudiencePerson {
 		if err := s.requirePublic(); err != nil {
 			return IncomingCopyOutput{}, err
 		}

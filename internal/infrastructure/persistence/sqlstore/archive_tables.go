@@ -20,10 +20,17 @@ type ArchiveTable struct {
 	Skip []string
 	// Zero are columns an import starts at 0, for triggers to count up.
 	Zero []string
+	// OwnOnly leaves out rows an invited person made (author_id): without their
+	// author they could meet the owner's own.
+	OwnOnly bool
 	// Place: a machine or agent session, exported as a name for history only.
 	// An import keeps it removed (or revoked), with no key that works.
 	Place string
 }
+
+// authorColumns name invited people and their agents: accounts of this server
+// that the importing one doesn't have.
+var authorColumns = []string{"author_id", "author_agent"}
 
 // ArchiveTables are the tables an export carries, in the order an import
 // writes them. A new table with an owner_id must be added here or to
@@ -33,11 +40,11 @@ var ArchiveTables = []ArchiveTable{
 	{Name: "agent_sessions", Place: "revoked_at"},
 	{Name: "threads", Skip: []string{"search_key", "title_words", "block_words"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
 	{Name: "agent_archives"},
-	{Name: "posts"},
+	{Name: "posts", Skip: authorColumns},
 	{Name: "attachments", ViaPosts: true},
 	{Name: "questions"},
-	{Name: "replies"},
-	{Name: "answer_receipts"},
+	{Name: "replies", Skip: authorColumns},
+	{Name: "answer_receipts", Skip: authorColumns, OwnOnly: true},
 	{Name: "files"},
 	{Name: "artifact_files"},
 	{Name: "templates"},
@@ -110,6 +117,12 @@ var NotArchived = map[string]string{
 	"share_blocks":           "people on this server",
 	"share_invites":          "the server's invitations",
 	"publish_requests":       "agents' requests end with their sessions",
+	"share_people":           "people on this server",
+	"share_links":            "links of this server's address",
+	"artifact_takedowns":     "this server's takedowns",
+	"trace":                  "who did what; it names people of this server",
+	"member_marks":           "invited people's own marks",
+	"member_usage":           "limits of this server",
 }
 
 // Column is a table column and whether it holds a boolean.

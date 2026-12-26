@@ -1,8 +1,8 @@
 // An open note's hold on its source, as the phone uses it: the source is asked first whether it takes notes. The phone
 // remembers that it did, and the server at that address may be an older one by now.
-import { NoteHold, whileSignedIn, type DraftText, type NoteHoldState } from "@cadenza/app-state";
+import { NoteClosed, NoteHold, noteOwner, whileSignedIn, type DraftText, type NoteHoldState } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
-import type { NoteLink } from "../../lib/notes/session";
+import type { NoteLink } from "../../lib/notes/sessionState";
 import { needNotes, TooOldForNotes } from "../../native/notePrefs";
 import { randomBytes } from "../../native/randomBytes";
 
@@ -30,10 +30,21 @@ export function sourceLink(
   still: () => boolean,
 ): SourceLink {
   const client = whileSignedIn(source.client, still);
-  const hold = "state" in at ? NoteHold.from(client, at.state as NoteHoldState, randomBytes) : new NoteHold(client, at, randomBytes);
+  let hold = "state" in at ? NoteHold.from(client, at.state as NoteHoldState, randomBytes) : new NoteHold(client, at, randomBytes);
+  // Whose note it is decides how it is saved, so it is known before anything is; its file says so afterwards.
+  let known = "state" in at || !at.artifactId;
+  const whose = async () => {
+    if (known || "state" in at || !at.artifactId) return;
+    const member = await noteOwner(client, at.artifactId);
+    if (member) hold = new NoteHold(client, { ...at, member }, randomBytes);
+    known = true;
+  };
   return {
     get artifactId() {
       return hold.artifactId;
+    },
+    get owner() {
+      return hold.owner;
     },
     get version() {
       return hold.version;
@@ -41,18 +52,24 @@ export function sourceLink(
     get old() {
       return hold.old;
     },
+    checkAccess: () => hold.checkAccess(),
     snapshot: (next) => hold.snapshot(next),
     isAbout: (e) => hold.isAbout(e),
     show: (editor) => hold.show(editor),
     shown: () => hold.shown(),
     has: (text) => hold.has(text),
-    open: (mine) => hold.open(mine),
+    async open(mine) {
+      await whose();
+      return hold.open(mine);
+    },
     async save(mine) {
       await needNotes(source);
+      await whose();
       return hold.save(mine);
     },
     async refresh(mine) {
       await needNotes(source);
+      await whose();
       return hold.refresh(mine);
     },
     async keep() {
@@ -70,8 +87,14 @@ export function sourceLink(
   };
 }
 
+/** Its owner no longer shares the note. */
+export const noteClosed = (e: unknown) => e instanceof NoteClosed && (e.viewOnly ? "view" : true);
+
+/** Its owner writes in the note now, so the save is refused until their text is a version. */
+export const ownerWrites = (e: unknown): boolean => e instanceof ApiError && e.reason === "writing";
+
 /** The source can't take anything now: no answer, a gateway's error, too many requests, or a sign-in that ran out. */
 export function sourceAway(e: unknown): boolean {
-  if (!(e instanceof ApiError)) return !(e instanceof TooOldForNotes);
+  if (!(e instanceof ApiError)) return !(e instanceof TooOldForNotes) && !noteClosed(e);
   return e.status === 0 || e.status === 401 || e.status === 429 || (e.status >= 502 && e.status <= 504);
 }

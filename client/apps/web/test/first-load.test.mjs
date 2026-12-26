@@ -39,7 +39,8 @@ describe("the first load", () => {
     const used = startup.flatMap((c) => Object.entries(c.modules).filter(([, m]) => m.renderedLength > 0)).map(([id]) => id);
     const has = (file) => used.some((id) => id.endsWith(file));
     // What the first load has, so a renamed folder can't make the rest of this pass.
-    for (const file of ["/features/sources/sources.ts", "/strings/src/screens/library.ts"]) expect(has(file), file).toBe(true);
+    for (const file of ["/features/sources/sources.ts", "/strings/src/screens/library.ts", "/app-state/src/sharing/theirRow.ts"])
+      expect(has(file), file).toBe(true);
     const later = [
       "/features/sources/registry.ts",
       "/features/sources/owedSignOuts.ts",
@@ -52,6 +53,10 @@ describe("the first load", () => {
       "/app-state/src/signin/appSignIn.ts",
       "/app-state/src/library/filterWords.ts",
       "/app-state/src/recent/listWords.ts",
+      "/app-state/src/sharing/wording.ts",
+      "/src/app/keptNotes.ts",
+      "/src/app/unsentStore.ts",
+      "/features/library/ClosedNoteRow.tsx",
       "/src/app/rowKeys.ts",
       ...["onboarding", "names", "noteEditor", "sharing", "accountEmail", "settings", "people", "sources", "notifications"].map(
         (screen) => `/strings/src/screens/${screen}.ts`,

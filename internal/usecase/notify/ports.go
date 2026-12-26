@@ -22,6 +22,9 @@ type Message struct {
 	// Titled says Title and Body may show on a lock screen: private titles
 	// are off. Senders that must carry no text unless asked check it.
 	Titled bool `json:"-"`
+	// shared: the artifact is somebody else's, so each send first asks again
+	// whether it still opens.
+	shared bool
 }
 
 // Result of one send.
@@ -49,7 +52,11 @@ type TokenValidator interface {
 
 // Describer explains an event (implemented by library.Service).
 type Describer interface {
+	// Describe is a NotFound error for what e.Owner can't open any more.
 	Describe(ctx context.Context, e eventlogdomain.Event) (library.EventInfo, error)
+	// Opens reports whether the account can open an artifact now, its own or
+	// somebody else's.
+	Opens(ctx context.Context, account kernel.OwnerID, artifactID string) (bool, error)
 }
 
 // Counter counts what waits for the owner, for badges (library.Service).

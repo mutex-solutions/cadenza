@@ -8,20 +8,28 @@ import { useShell } from "./shell";
  * the notification says it already, also while the app is open.
  */
 export function useArrivals(open: (link: string) => void): void {
-  const { sources, store, news } = useShell();
-  const now = useRef({ news, open, list: sources.list });
-  now.current = { news, open, list: sources.list };
+  const { sources, store, news, nav } = useShell();
+  const now = useRef({ news, nav, open, list: sources.list });
+  now.current = { news, nav, open, list: sources.list };
   const heard = useRef(new WeakMap<Client, ReturnType<typeof arrivals>>()).current;
   useEffect(
     () =>
       sources.onChange?.((id, _kind, e) => {
         const client = sources.conns[id]?.client;
-        if (!client || e?.kind !== "copy.shared") return;
+        if (!client || !e || !["copy.shared", "shared.changed", "share.decided"].includes(e.kind)) return;
         let hear = heard.get(client);
         if (!hear) {
           hear = arrivals(
             client,
-            ({ text, link }) => now.current.news(text, link ? () => now.current.open(link) : undefined),
+            ({ text, link, artifact }) =>
+              now.current.news(
+                text,
+                artifact
+                  ? () => now.current.nav({ type: "open", source: id, id: artifact })
+                  : link
+                    ? () => now.current.open(link)
+                    : undefined,
+              ),
             () => {
               const list = now.current.list ?? [];
               return list.length > 1 ? (list.find((s) => s.id === id)?.name ?? "") : "";

@@ -1,6 +1,7 @@
 package permission
 
 import (
+	"context"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -96,5 +97,29 @@ func TestAnAnswerByTheSettingIsNoPermission(t *testing.T) {
 	setAgentsEdit(t, f, permissiondomain.AgentsEditOwn)
 	if mayEdit(t, f, s2) || len(f.store.grants) != 0 {
 		t.Fatalf("it still edits: %v, permissions %+v", mayEdit(t, f, s2), f.store.grants)
+	}
+}
+
+// The level widens between the agent's first lookup and storing its request.
+type widenedBeforeAsk struct{ Store }
+
+func (s widenedBeforeAsk) PolicyFor(ctx context.Context, v permissiondomain.Viewer, id string) (permissiondomain.PolicyData, error) {
+	d, err := s.Store.PolicyFor(ctx, v, id)
+	d.Level = permissiondomain.DefaultLevel
+	return d, err
+}
+
+func TestEverythingCoversAnIncomingMemberRequest(t *testing.T) {
+	f := newFixture()
+	shared := canvas
+	shared.Shared = true
+	f.svc.artifacts.(fakeArtifacts)[shared.ID] = shared
+	_, err := f.svc.SetLevel(ctx, owner, permissiondomain.LevelEverything)
+	noErr(t, err)
+	f.svc.store = widenedBeforeAsk{f.store}
+	got, err := f.svc.Request(ctx, s3, shared, "read", false)
+	noErr(t, err)
+	if got.Status != permissiondomain.OpenReadable || len(f.store.requests) != 0 {
+		t.Fatalf("already covered: %+v, %d requests", got, len(f.store.requests))
 	}
 }

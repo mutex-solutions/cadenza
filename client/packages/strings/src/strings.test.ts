@@ -22,6 +22,7 @@ describe("strings", () => {
   });
 
   it("fill in their parts", () => {
+    expect(S.member.notSavedRow("Trip")).toBe("Trip, not saved");
     expect(S.app.notFound("/x")).toBe("There's no page at /x.");
     expect(S.sources.removeQuestion("Home")).toBe("Remove Home from this phone?");
     expect(S.sources.removeNote("Home")).toBe("Nothing on Home changes.");
@@ -42,10 +43,17 @@ describe("strings", () => {
     expect(t.cancelled("old@acme.dev")).toBe("Change cancelled. Your email stays old@acme.dev.");
   });
 
+  it("says Only you of the agents alone once people are in", () => {
+    expect(S.member.withPeople("Only you", 1)).toBe("Only you");
+    expect(S.member.withPeople("Only you")).toBe("Only you");
+    expect(S.member.withPeople("Only you", 4)).toBe("Agents: Only you · 4 people");
+    expect(S.member.withPeople("Codex can edit", 2)).toBe("Codex can edit · 2 people");
+  });
+
   it("keeps one vocabulary for signing in, sharing links and asking for changes", () => {
     expect(S.account.signIn).toBe("Sign in");
     expect(S.menu.copyLink).toBe("Copy link");
-    expect(S.menu.copyLinkHint).toBe("Only you can open it");
+    expect(S.menu.copyLinkHint).toBe("For people who already have access");
     expect(S.artifact.askForChanges).toBe("Ask for changes");
     expect(S.artifact.askedForChanges).toBe("Asked for changes");
     expect(S.notifications.pushUnavailableIos).not.toMatch(/docs\//);

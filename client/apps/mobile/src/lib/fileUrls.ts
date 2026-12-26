@@ -15,17 +15,18 @@ export class FileUrlCache {
   private inflight = new Map<string, Promise<string>>();
 
   constructor(
-    private readonly fetchUrl: (sha256: string, name?: string) => Promise<FileURL>,
+    private readonly fetchUrl: (sha256: string, name?: string, of?: string) => Promise<FileURL>,
     private readonly now: () => number = Date.now,
   ) {}
 
-  async get(sha256: string, name?: string): Promise<string> {
-    const key = `${sha256}/${name ?? ""}`;
+  /** of: somebody else's artifact the file is in. */
+  async get(sha256: string, name?: string, of?: string): Promise<string> {
+    const key = `${of ?? ""}/${sha256}/${name ?? ""}`;
     const hit = this.urls.get(key);
     if (hit && hit.expires - URL_MARGIN_MS > this.now()) return hit.url;
     const running = this.inflight.get(key);
     if (running) return running;
-    const p = this.fetchUrl(sha256, name)
+    const p = this.fetchUrl(sha256, name, of)
       .then((u) => {
         this.urls.set(key, u);
         return u.url;

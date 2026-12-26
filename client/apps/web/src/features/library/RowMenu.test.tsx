@@ -32,6 +32,24 @@ describe("a row's menu", () => {
     expect(f.of("POST", "/api/v1/shared/c_1/undo")).toHaveLength(1);
   });
 
+  it("lets you star and leave somebody else's artifact, and nothing only its owner does", async () => {
+    const { services, f } = makeServices({ "POST /api/v1/artifacts/c_1/star": () => ({ body: {} }) });
+    const theirs = { ...item("shared"), role: "edit", from: { id: "o_mai", handle: "mai", name: "Mai", server: "c.test" } };
+    renderWith(<RowMenu item={theirs as LibraryItem} />, services);
+    const open = async () => {
+      fireEvent.click(screen.getByRole("button"));
+      return (await screen.findAllByRole("menuitem")).map((m) => m.textContent);
+    };
+    const names = (await open()).join("|");
+    expect(names).toMatch(/Star.*Copy link.*For people who already have access.*Leave/);
+    expect(names).not.toMatch(/Share|Who can|Copy id|Archive|Report|Remove|Delete/);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Star/ }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/c_1/star")).toHaveLength(1));
+    await open();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Leave" }));
+    expect(location.pathname + location.search).toBe("/a/c_1?do=leave");
+  });
+
   it("gives each action a sign of its own", async () => {
     const { services } = makeServices({ "GET /api/v1/version": () => ({ body: { features: ["remove-received"] } }) });
     for (const [author, last] of [

@@ -2,6 +2,7 @@
 // from the artifact's kind and template rather than its thread state.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
+import { isOriginal } from "../sharing/theirRow.ts";
 
 /** Your own upload or canvas (the server says author "owner"; groups.author "yours"). */
 export function isOwn(it: Pick<LibraryItem, "author" | "groups">): boolean {
@@ -76,6 +77,8 @@ const FOUND_IN: Record<string, string> = {
 export function rowFound(it: RowItem): string {
   const f = it.found;
   if (!f) return "";
+  // Others may have written it.
+  if (f.in === "answer" && isOriginal(it)) return "Found in an answer";
   if (f.in === "text" && f.page_title) return `Found on page “${f.page_title}”`;
   return FOUND_IN[f.in] ?? "";
 }
@@ -105,7 +108,7 @@ export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
   return it.template && BAR_TEMPLATES.has(it.template) ? { kind: "bars" } : { kind: "text" };
 }
 
-/** Who can read your own artifact, for the row's access line: "Only you", "Agents on vm0 + 2 more". */
+/** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either, "Agents on vm0 + 2 more". */
 export function accessLabel(it: RowItem): string {
   const a = it.access;
   if (!a) return "";
@@ -114,7 +117,7 @@ export function accessLabel(it: RowItem): string {
   if (a.mode === "level") return `The level${extra}`;
   if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;
-  if (!a.grants || !a.first_grant) return "Only you";
+  if (!a.grants || !a.first_grant) return it.shared_with ? "" : "Only you";
   const first = a.first_grant.charAt(0).toUpperCase() + a.first_grant.slice(1);
   return a.grants > 1 ? `${first} + ${a.grants - 1} more` : first;
 }
@@ -124,6 +127,8 @@ export function accessLabel(it: RowItem): string {
  * session heading, so the row reads on its own.
  */
 export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "share" | "users" } | null {
+  // Who can only view somebody else's artifact answers nothing in it.
+  if (isOriginal(it) && it.role !== "edit") return null;
   // A server before 0.3.5 doesn't say who asks.
   const who = agentLabel(it.asked_by ?? it.agent);
   // A review waits for your verdict. A finished thread ("ready", from `cadenza done`) wants your OK only while the
@@ -136,7 +141,9 @@ export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "s
   // To a public server or to one person: the row isn't told which, so it claims neither.
   if (it.wants_publish) return { text: `${agentLabel(it.wants_publish)} wants to share`, icon: "share" };
   if (it.needs_you)
-    return { text: it.author === "shared" ? "Wants to share with you" : "Needs you", icon: it.author === "shared" ? "users" : "needs" };
+    return it.author === "shared" && !isOriginal(it)
+      ? { text: "Wants to share with you", icon: "users" }
+      : { text: "Needs you", icon: "needs" };
   return null;
 }
 

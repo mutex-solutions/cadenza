@@ -1,8 +1,13 @@
 /** Share: one place to give an artifact away, as a copy sent to people or as a public page, and to see what is out. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { finishFirst, pagePlace, pageTitle, personCopies, type ShareCopies, type ShareSource } from "@cadenza/app-state";
+import { finishFirst, pagePlace, pageTitle, personCopies, unanswered, type ShareCopies, type ShareSource } from "@cadenza/app-state";
 import { Dialog, ErrorText, Segmented } from "@cadenza/ui-web";
+import { S } from "@cadenza/strings";
 import { shareTabPref } from "../../app/prefs.ts";
+import { SaysLost } from "./original/ActionError.tsx";
+import { isOriginal, originalPlace, type OriginalAt } from "./original/originalPlace.tsx";
+import { SharePane, useShareDraft } from "./original/SharePane.tsx";
+import type { Sharing } from "./original/useSharing.ts";
 import { OwnLink } from "./OwnLink.tsx";
 import { PagesView } from "./PagesView.tsx";
 import { PageView } from "./PageView.tsx";
@@ -11,56 +16,88 @@ import { PublishPane } from "./PublishPane.tsx";
 import { SendPane } from "./SendPane.tsx";
 import type { Shared } from "./shared.ts";
 
-type View = { at: "give" } | { at: "new" } | { at: "copies" } | { at: "pages" } | { at: "page"; id: string };
+type View = { at: "give" } | { at: "new" } | { at: "copies" } | { at: "pages" } | { at: "page"; id: string } | OriginalAt;
 
 const TABS = [
   { value: "copy", label: "Send a copy" },
   { value: "publish", label: "Publish" },
 ] as const;
+const WITH_SHARE = [{ value: "share", label: S.shareOriginal.tab }, ...TABS] as const;
 
 export function ShareSheet({
   what,
   here,
   data,
+  sharing,
   error,
   onClose,
 }: {
   what: Shared;
   here: ShareSource;
   data: ShareCopies;
+  /** Who can see the artifact itself; its data is null on a server that can't share it, and undefined when it can't be read. */
+  sharing: Sharing;
   error: unknown;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState(() => shareTabPref.get());
+  const draft = useShareDraft(what, here, sharing);
+  const own = sharing.data;
+  const can = own !== null;
+  // At home nobody else can come to it, so Share starts on what works there, whatever was open last.
+  const lets = can && here.mode === "public";
+  const [last] = useState(() => shareTabPref.get());
+  const [pressed, setPressed] = useState<typeof last>("");
+  const chosen = pressed || last;
+  const tab = !chosen || (chosen === "share" && !(pressed ? can : lets)) ? (lets ? "share" : "copy") : chosen;
+  // Pages and copies are reached from Share and from Who can see it, and lead back there.
+  const [viaWho, setViaWho] = useState(false);
   const [view, setView] = useState<View>({ at: "give" });
-  // What was pressed is gone with its view: the keyboard goes on at the top of the new one.
+  // What was pressed is gone with its view: the new one starts at its top, and the keyboard goes on there.
   const body = useRef<HTMLDivElement>(null);
   const seen = useRef(view);
   useEffect(() => {
-    if (seen.current !== view) body.current?.focus();
+    if (seen.current !== view) {
+      body.current?.focus();
+      body.current?.closest(".dlg-b")?.scrollTo?.(0, 0);
+    }
     seen.current = view;
   }, [view]);
-  // A page can end while this is open: drawn again then, so nothing calls it public any more.
+  // A page or a link can end while this is open: drawn again then, so nothing calls it public or active any more.
   const [drawn, draw] = useState(0);
-  const nextEnd = Math.min(...data.copies.map((c) => c.ends_at || Infinity).filter((at) => at > Date.now()));
+  const nextEnd = Math.min(...[...data.copies, ...(own?.links ?? [])].map((c) => c.ends_at || Infinity).filter((at) => at > Date.now()));
   useEffect(() => {
     if (nextEnd === Infinity) return;
     // A day at most: a timer can't wait for months.
     const timer = setTimeout(() => draw((n) => n + 1), Math.min(nextEnd - Date.now() + 1, 86_400_000));
     return () => clearTimeout(timer);
   }, [nextEnd, drawn]);
-  const give = () => setView({ at: "give" });
+  const give = () => {
+    setViaWho(false);
+    setView({ at: "give" });
+  };
+  const from = viaWho ? () => setView({ at: "who" }) : give;
   const pages = () => setView({ at: "pages" });
   // A view with buttons of its own says what went wrong in one place, also when the list can't be read.
   const hasPages = data.copies.some((c) => c.audience === "public" && c.state !== "removed");
-  const first = view.at === "give" ? ` share-first${hasPages ? " has-pages" : ""}` : "";
+  const first = view.at === "give" ? ` share-first${hasPages ? " has-pages" : ""}${lets ? " has-share" : ""}` : "";
   const shell = (title: string, content: ReactNode, onBack?: () => void, says = false) => (
-    <Dialog className={`share-dlg share-sheet${first}`} title={title} onBack={onBack} onClose={onClose}>
+    <Dialog className={`share-dlg share-sheet share-came${first}`} title={title} onBack={onBack} onClose={onClose}>
       <div ref={body} className="share-view" tabIndex={-1}>
         {content}
         {!says && <ErrorText error={error} />}
       </div>
     </Dialog>
+  );
+  // Without an answer both lists fail alike: said once, and tried again together.
+  const lost = [sharing.error, error].find(unanswered);
+  const notice = (
+    <ErrorText
+      error={lost ?? sharing.error}
+      onRetry={() => {
+        sharing.reload();
+        if (lost) what.reload();
+      }}
+    />
   );
   const page = view.at === "page" ? data.copies.find((c) => c.id === view.id && c.state !== "removed") : undefined;
   if (page) {
@@ -81,6 +118,30 @@ export function ShareSheet({
       true,
     );
   }
+  if (own && isOriginal(view)) {
+    const out = (at: "pages" | "copies") => () => {
+      setViaWho(true);
+      setView({ at });
+    };
+    const place = originalPlace(view, {
+      what,
+      sharing,
+      data: own,
+      copies: data.copies,
+      go: setView,
+      onClose,
+      onGive: give,
+      onPages: out("pages"),
+      onCopies: out("copies"),
+    });
+    const content = (
+      <SaysLost value={!!lost}>
+        {place.content}
+        {notice}
+      </SaysLost>
+    );
+    return shell(place.title, content, place.back, unanswered(error));
+  }
   switch (view.at) {
     case "copies":
       return shell(
@@ -90,7 +151,7 @@ export function ShareSheet({
             <PersonCopyCard key={c.id} copy={c} here={here} hosts={data.hosts} onChanged={what.reload} />
           ))}
         </ul>,
-        give,
+        from,
       );
     case "new":
       return shell("New page", <PublishPane fresh what={what} here={here} data={data} error={error} onPages={pages} />, pages, true);
@@ -100,22 +161,38 @@ export function ShareSheet({
       return shell(
         "Public pages",
         <PagesView here={here} data={data} onOpen={(id) => setView({ at: "page", id })} onNew={() => setView({ at: "new" })} />,
-        give,
+        from,
       );
-    case "give":
+    default:
       return shell(
         what.title,
         <>
           <Segmented
             label="How to give it"
-            options={TABS}
+            options={can ? WITH_SHARE : TABS}
             value={tab}
             onChange={(next) => {
-              setTab(next);
+              setPressed(next);
               shareTabPref.set(next);
             }}
           />
-          {tab === "copy" ? (
+          {tab === "share" ? (
+            <SaysLost value={lets && !!lost}>
+              {lets && own && (
+                <SharePane
+                  draft={draft}
+                  what={what}
+                  given={data}
+                  data={own}
+                  sharing={sharing}
+                  notice={notice}
+                  onWho={() => setView({ at: "who" })}
+                  onLook={onClose}
+                />
+              )}
+              {lets ? !own && notice : <p className="dlg-hint">{S.shareOriginal.local(here.name)}</p>}
+            </SaysLost>
+          ) : tab === "copy" ? (
             <>
               <ErrorText error={error} />
               <SendPane what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
@@ -126,7 +203,7 @@ export function ShareSheet({
           )}
         </>,
         undefined,
-        true,
+        tab !== "share" || (lets && unanswered(error)),
       );
   }
 }

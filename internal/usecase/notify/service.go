@@ -256,6 +256,12 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		if !live {
 			continue
 		}
+		if msg.shared {
+			// The devices before this one may have taken long.
+			if opens, err := s.describe.Opens(ctx, owner, msg.ThreadID); err != nil || !opens {
+				return out, errors.Join(append(errs, err)...)
+			}
+		}
 		one, err := s.sendOne(ctx, &devices[i], withBadge(msg, devices[i].BadgeOthers))
 		if one.attempted {
 			out.attempted++

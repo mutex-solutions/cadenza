@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
@@ -60,7 +61,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		last := rows[limit-1]
 		out.Next = Cursor{UpdatedAt: kernel.Millis(last.UpdatedAt), ID: last.ID}.String()
 	}
-	if out.Items, err = s.foundItems(ctx, owner, f.Words, rows, out.Items); err != nil {
+	if out.Items, err = s.foundItems(ctx, f.Words, rows, out.Items); err != nil {
 		return Page{}, err
 	}
 	if ids := sessionIDs(rows); in.Sessions && len(ids) > 0 {
@@ -116,6 +117,13 @@ func (s *Service) prepareSearch(ctx context.Context, owner kernel.OwnerID, f *Fi
 		return false, err
 	}
 	f.Places = places.Match(f.Words, searchtext.Name, accessdomain.AgentLabel)
+	if f.Originals {
+		agents, err := s.store.SharedAgents(ctx, owner)
+		if err != nil {
+			return false, err
+		}
+		f.SharedPlaces = librarydomain.Places{Agents: agents}.Match(f.Words, searchtext.Name, accessdomain.AgentLabel)
+	}
 	return s.store.SearchBehind(ctx, owner)
 }
 
@@ -134,8 +142,8 @@ func sessionIDs(rows []PageRow) []string {
 }
 
 // items turns a page's rows into its items, with what each row says.
-func (s *Service) items(ctx context.Context, owner kernel.OwnerID, rows []PageRow, out []Item) ([]Item, error) {
-	facts, err := s.rowFacts(ctx, owner, rows)
+func (s *Service) items(ctx context.Context, rows []PageRow, out []Item) ([]Item, error) {
+	facts, err := s.rowFacts(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -159,13 +167,13 @@ func (s *Service) items(ctx context.Context, owner kernel.OwnerID, rows []PageRo
 
 // foundItems is items, with where inside each artifact the words of a search
 // are. That is read beside what the rows say: neither needs the other.
-func (s *Service) foundItems(ctx context.Context, owner kernel.OwnerID, words []string, rows []PageRow, out []Item) ([]Item, error) {
+func (s *Service) foundItems(ctx context.Context, words []string, rows []PageRow, out []Item) ([]Item, error) {
 	if len(words) == 0 {
-		return s.items(ctx, owner, rows, out)
+		return s.items(ctx, rows, out)
 	}
-	found, stop := beside(ctx, func(ctx context.Context) (map[string][]FoundPart, error) { return s.foundIn(ctx, owner, words, rows) })
+	found, stop := beside(ctx, func(ctx context.Context) (map[string][]FoundPart, error) { return s.foundIn(ctx, words, rows) })
 	defer stop()
-	items, err := s.items(ctx, owner, rows, out)
+	items, err := s.items(ctx, rows, out)
 	if err != nil {
 		return nil, err
 	}
@@ -182,32 +190,32 @@ func (s *Service) foundItems(ctx context.Context, owner kernel.OwnerID, words []
 }
 
 // foundIn reads where inside the page's artifacts the words of a search are,
-// in one go. A copy shared with you is found by its title only.
-func (s *Service) foundIn(ctx context.Context, owner kernel.OwnerID, words []string, rows []PageRow) (map[string][]FoundPart, error) {
-	ids := make([]string, 0, len(rows))
-	for _, r := range rows {
-		if r.SharedSlug == "" && r.Author != permissiondomain.AuthorShared {
-			ids = append(ids, r.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return map[string][]FoundPart{}, nil
-	}
-	return s.store.LibraryFound(ctx, owner, ids, words)
+// in one go for each owner. A copy shared with you is found by its title only.
+func (s *Service) foundIn(ctx context.Context, words []string, rows []PageRow) (map[string][]FoundPart, error) {
+	return perOwner(rows, func(r PageRow) bool {
+		return r.original() || r.SharedSlug == "" && r.Author != permissiondomain.AuthorShared
+	},
+		func(owner kernel.OwnerID, ids []string) (map[string][]FoundPart, error) {
+			return s.store.LibraryFound(ctx, owner, ids, words)
+		})
 }
 
-// rowFacts reads the page's row facts in one go; shared copies have none.
-func (s *Service) rowFacts(ctx context.Context, owner kernel.OwnerID, rows []PageRow) (map[string]RowFacts, error) {
-	ids := make([]string, 0, len(rows))
+// rowFacts reads the page's row facts in one go for each owner; shared copies
+// have none, and somebody else's artifact only what an invited person may know.
+func (s *Service) rowFacts(ctx context.Context, rows []PageRow) (map[string]RowFacts, error) {
+	facts, err := perOwner(rows, func(r PageRow) bool { return r.SharedSlug == "" },
+		func(owner kernel.OwnerID, ids []string) (map[string]RowFacts, error) {
+			return s.store.LibraryRowFacts(ctx, owner, ids, s.clock.Now())
+		})
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range rows {
-		if r.SharedSlug == "" {
-			ids = append(ids, r.ID)
+		if r.original() {
+			facts[r.ID] = memberFacts(facts[r.ID])
 		}
 	}
-	if len(ids) == 0 {
-		return map[string]RowFacts{}, nil
-	}
-	return s.store.LibraryRowFacts(ctx, owner, ids, s.clock.Now())
+	return facts, nil
 }
 
 // Star stars an artifact. Stars are the owner's own marks: starring

@@ -86,7 +86,8 @@ func (s *Service) withdrawOne(ctx context.Context, r Repo, rec *recorder, a Acto
 	if _, err := rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, q.ThreadID, q.ID, now)); err != nil {
 		return "", false, err
 	}
-	return q.ID, false, nil
+	return q.ID, false, rec.trace(ctx, TraceLine{Owner: q.Owner, ArtifactID: q.ThreadID, By: byAgent(a), Action: librarydomain.TraceWithdrew,
+		SubjectKind: librarydomain.SubjectQuestion, SubjectID: q.ID, QuestionNo: q.Ordinal, At: now})
 }
 
 // withdrawing is one question to take back; explicit says the agent named

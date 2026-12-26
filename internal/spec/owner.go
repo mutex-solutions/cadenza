@@ -33,32 +33,43 @@ type NoteDraft struct {
 
 // PostView is one post as the owner sees it.
 type PostView struct {
-	QuestionOnly bool             `json:"question_only,omitempty"`
-	ID           string           `json:"id"`
-	Seq          int              `json:"seq"`
-	Title        string           `json:"title"`
-	Summary      string           `json:"summary,omitempty"` // the Markdown source: a canvas body, for editing
-	SummaryHTML  string           `json:"summary_html,omitempty"`
-	Attachments  []AttachmentView `json:"attachments"`
-	CreatedAt    int64            `json:"created_at"`
+	QuestionOnly bool   `json:"question_only,omitempty"`
+	ID           string `json:"id"`
+	Seq          int    `json:"seq"`
+	Title        string `json:"title"`
 	// MadeBy is who made this version. Only the owner's own library and
-	// agents that can read the artifact see it, never a copy.
-	MadeBy *MadeBy `json:"made_by,omitempty"`
+	// agents that can read the artifact see it, never a copy. Name the writer before the text.
+	MadeBy      *MadeBy          `json:"made_by,omitempty"`
+	Summary     string           `json:"summary,omitempty"` // the Markdown source: a canvas body, for editing
+	SummaryHTML string           `json:"summary_html,omitempty"`
+	Attachments []AttachmentView `json:"attachments"`
+	CreatedAt   int64            `json:"created_at"`
 	// BaseVersion is the version it was made from, when its maker said.
 	BaseVersion int `json:"base_version,omitempty"`
 	// RestoredFrom is the seq of the version this one puts back; left out for
 	// a new one, and in what agents and copies get.
 	RestoredFrom int `json:"restored_from,omitempty"`
+	// Author is the person who made it when that is not the owner.
+	Author *Author `json:"author,omitempty"`
+}
+
+// Author is a person who wrote or made something beside the owner.
+type Author struct {
+	Person
+	// You: it is the caller.
+	You bool `json:"you,omitempty"`
 }
 
 // MadeBy is who made a version: the owner, or an agent session with the
 // names it and its computer had then. A version from before makers were
 // recorded has only the kind.
 type MadeBy struct {
-	Kind      string `json:"kind"` // agent or owner
+	Kind      string `json:"kind"` // agent, owner or person
 	SessionID string `json:"session_id,omitempty"`
 	Agent     string `json:"agent,omitempty"`
 	Machine   string `json:"machine,omitempty"`
+	// From says who it is when an invited person made it (kind "person").
+	From string `json:"from,omitempty"`
 	// Ended: that session gets nothing more. Only the owner's apps are told.
 	Ended bool `json:"ended,omitempty"`
 }
@@ -124,6 +135,8 @@ type ReplyView struct {
 	SessionEnded bool `json:"session_ended,omitempty"`
 	// To is the agent session it is for; absent when nobody gets it.
 	To *AgentRef `json:"to,omitempty"`
+	// Author is the person who wrote it when that is not the owner.
+	Author *Author `json:"author,omitempty"`
 }
 
 // AnswerInput answers a question. A review question takes a Verdict

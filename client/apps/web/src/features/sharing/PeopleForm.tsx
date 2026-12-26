@@ -2,9 +2,9 @@
 import { useRef, type ReactNode } from "react";
 import { sendLabel } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { ErrorText } from "@cadenza/ui-web";
 import { SeenAs } from "../names/SeenAs.tsx";
 import { Lately } from "./Lately.tsx";
+import { ActionError } from "./original/ActionError.tsx";
 import { PeopleField } from "./PeopleField.tsx";
 import { useSendOffers } from "./useSendOffers.ts";
 import type { useSending } from "./useSending.ts";
@@ -16,6 +16,7 @@ export function PeopleForm({
   tell,
   lately,
   limit,
+  wrong,
   verb,
   disabled,
   beside,
@@ -32,6 +33,8 @@ export function PeopleForm({
   lately: boolean;
   /** Said before sending when not everybody can be reached now. */
   limit?: string;
+  /** What is said is wrong with the people in the field, who stand in the way of sending. */
+  wrong?: boolean;
   /** What the button says instead, when it does more than send. */
   verb?: string;
   disabled?: boolean;
@@ -45,9 +48,16 @@ export function PeopleForm({
   const { offers, submit } = useSendOffers(sending, choice ? here : undefined);
   return (
     <form className="share-give" onSubmit={(e) => void submit(e)}>
-      <PeopleField people={people} label={tell ? S.names.tell : S.names.recipient} tell={tell} input={input} offers={offers} />
+      <PeopleField
+        people={people}
+        label={tell ? S.names.tell : S.names.recipient}
+        tell={tell}
+        input={input}
+        offers={offers}
+        wrong={wrong}
+      />
       {offers.list || (lately && <Lately people={people} input={input} />)}
-      <p className="share-line" role="status">
+      <p className="share-line" role="status" data-wrong={wrong ? "" : undefined}>
         {limit}
       </p>
       {children}
@@ -70,7 +80,7 @@ export function PeopleForm({
       </p>
       {failed && (
         <div className={failedInBox ? "sr-only" : undefined}>
-          <ErrorText key={press} error={failed} />
+          <ActionError key={press} error={failed} />
         </div>
       )}
     </form>
