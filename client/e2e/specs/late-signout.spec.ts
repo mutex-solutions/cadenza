@@ -30,7 +30,7 @@ test("a tab that was still opening signs out nobody who signed in in another tab
     answer?.();
     await expect(opening.getByRole("link", inside)).toBeAttached({ timeout: 15_000 });
     await expect(tab.getByLabel("Password")).toHaveCount(0);
-    expect(await tab.evaluate(() => localStorage.getItem("cadenza.signedIn"))).toBe("1");
+    expect(await tab.evaluate(() => localStorage.getItem("cadenza.signedIn"))).toBeTruthy();
   } finally {
     await context.close();
     await server.stop();

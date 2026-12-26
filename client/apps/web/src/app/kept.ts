@@ -1,6 +1,6 @@
 // The browser storage behind account.ts: reads and writes that never throw, and the keys more than one file uses.
 
-/** Someone is signed in: offline, the saved copy may be shown. */
+/** Someone is signed in: offline, the saved copy may be shown. Each sign-in has its own value, so tabs can tell them apart. */
 export const SIGNED_IN = "cadenza.signedIn";
 /** The account the kept things belong to. */
 export const ACCOUNT_KEY = "cadenza.account";

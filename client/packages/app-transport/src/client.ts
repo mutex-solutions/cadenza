@@ -57,6 +57,8 @@ export interface ClientOptions {
   onUnauthorized?: () => void;
   /** Cookie mode: returns the CSRF value from the cadenza_csrf cookie, which every change must carry. */
   csrf?: () => string | null | undefined;
+  /** Cookie mode: a mark of the current sign-in, another for each one, for when the CSRF cookie can't be read. */
+  signIn?: () => string | null;
 }
 
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
@@ -279,10 +281,12 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
   const sameSession = (): SentParts["same"] => {
     const at = turn;
     const session = opts.csrf?.();
+    const mark = opts.signIn?.();
     return (accepted) => {
       const now = opts.csrf?.();
+      const [was, is] = session || now ? [session, now] : [mark, opts.signIn?.()];
       // Asked without one: a server that accepts it gives the browser the value it lacked; one it refuses came since.
-      return at === turn && (!now || (session ? now === session : accepted));
+      return at === turn && (!is || (was ? is === was : accepted));
     };
   };
   return { valueFor, forget, heard, changed, sameSession };
