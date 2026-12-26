@@ -250,6 +250,15 @@ func onlyMore(d difference) bool {
 	return !slices.ContainsFunc(was, func(s string) bool { return !slices.Contains(is, s) })
 }
 
+// freshSignIn is how long after signing in the server offers a first passkey (usecase/access).
+const freshSignIn = 10 * time.Minute
+
+// offerIsOver explains the offer of a passkey that is gone in a run that took longer than the offer stands.
+func offerIsOver(signedIn time.Time) rule {
+	return rule{where: regexp.MustCompile(`^\S+ /me needs_passkey$`), kind: lost,
+		when: func(difference) bool { return time.Since(signedIn) > freshSignIn }, why: "a passkey is offered for 10 minutes after signing in"}
+}
+
 // backRules are for the old release on the restored backup.
 var backRules = []rule{clocks, byLastUse,
 	{where: agentThreads, kind: changed, when: func(d difference) bool { return d.was == oneOrder },
