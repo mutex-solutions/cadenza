@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { newestOnly, personLabel, retryDelay, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
+import { newestOnly, personLabel, receivedItems, retryDelay, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import { errorText } from "../../context";
 
-/** A share request and the source it waits on. */
-interface PendingShare {
+/** Something shared with you, and the source it is on. */
+export interface ReceivedShare {
   sourceId: string;
   sourceName: string;
   item: SharedItem;
@@ -85,9 +85,9 @@ export function useShareRequests() {
       const tries = retries.get(id)?.tries ?? 0;
       clearTimeout(retries.get(id)?.timer);
       try {
-        const r = await conn.client.call("shared", { query: {} });
+        const items = await receivedItems(conn.client);
         if (!newest()) return;
-        setBySource((m) => ({ ...m, [id]: r.items }));
+        setBySource((m) => ({ ...m, [id]: items }));
         setError(id, "");
         retries.delete(id);
       } catch (err) {
@@ -111,14 +111,16 @@ export function useShareRequests() {
 
   const actions = useShareActions(conns, load, setError);
 
-  const requests: PendingShare[] = (sources.list ?? []).flatMap((s) =>
-    shareRequests(bySource[s.id] ?? []).map((item) => ({ sourceId: s.id, sourceName: s.name, item })),
-  );
+  const listed = (pick: (items: SharedItem[]) => SharedItem[]): ReceivedShare[] =>
+    (sources.list ?? []).flatMap((s) => pick(bySource[s.id] ?? []).map((item) => ({ sourceId: s.id, sourceName: s.name, item })));
+  const requests = listed(shareRequests);
+  /** The public pages you were told about and took: the library's rows are copies only. */
+  const pages = listed((items) => items.filter((i) => i.what === "page" && i.state === "accepted"));
   /** Who sent each shared artifact, by "source/id". */
   const senders = useMemo(
     () => Object.fromEntries(Object.entries(bySource).flatMap(([id, items]) => items.map((i) => [`${id}/${i.id}`, personLabel(i.from)]))),
     [bySource],
   );
   const error = Object.entries(errors).find(([id, text]) => text && conns[id]?.signedIn)?.[1] ?? "";
-  return { requests, senders, error, reload, actions };
+  return { requests, pages, senders, error, load, reload, actions };
 }

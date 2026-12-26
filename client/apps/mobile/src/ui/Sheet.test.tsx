@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { describe, expect, it, jest } from "@jest/globals";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { Text } from "./Text";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Keyboard, Platform, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
@@ -15,6 +15,8 @@ const WithBar = (props: { children: ReactNode }) => (
     {props.children}
   </SafeAreaProvider>
 );
+
+afterEach(() => void jest.restoreAllMocks());
 
 describe("Sheet", () => {
   it("shows its title as a header and its children when visible", async () => {
@@ -74,6 +76,22 @@ describe("Sheet", () => {
     expect(color()).not.toBe("transparent");
     await screen.rerender(sheet(true));
     expect(color()).toBe("transparent");
+  });
+
+  it("in a step, Back in the header and Android's Back go one step back and don't close it", async () => {
+    const onClose = jest.fn();
+    const onBack = jest.fn();
+    await render(
+      <Sheet visible title="Step" onClose={onClose} onBack={onBack} testID="sheet">
+        <Text>Body</Text>
+      </Sheet>,
+      { wrapper: SafeArea },
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    await fireEvent(screen.getByTestId("sheet-root").parent!, "requestClose");
+    expect(onBack).toHaveBeenCalledTimes(2);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
   it("takes the second tap of a double tap for nothing: it neither closes the sheet nor presses a button in it", async () => {
@@ -136,5 +154,39 @@ describe("Sheet", () => {
       spy.mockRestore();
       Platform.OS = was;
     }
+  });
+
+  it.each([
+    // iOS counts the bar at the bottom as part of the keyboard, Android doesn't, and the sheet's window reaches below it.
+    ["ios", 336],
+    ["android", 360],
+  ] as const)("opened with the keyboard up, keeps its last line above it and the bar under it on %s", async (os, above) => {
+    jest.replaceProperty(Platform, "OS", os);
+    jest.spyOn(Keyboard, "metrics").mockReturnValue({ height: 336, screenX: 0, screenY: 508, width: 390 });
+    await render(
+      <Sheet visible title="Share" onClose={() => undefined} testID="sheet">
+        <Text>Body</Text>
+      </Sheet>,
+      { wrapper: WithBar },
+    );
+    expect(StyleSheet.flatten(screen.getByTestId("sheet-root").props.style).paddingBottom).toBe(above);
+  });
+
+  it("starts at its top with another screen in it, and keeps place and fields when only its buttons changed", async () => {
+    const mounted = jest.fn();
+    const Body = () => {
+      useEffect(() => void mounted(), []);
+      return <Text>Body</Text>;
+    };
+    const sheet = (screenName: string, step: string) => (
+      <Sheet visible title="Share" onClose={() => undefined} screen={screenName} step={step}>
+        <Body />
+      </Sheet>
+    );
+    await render(sheet("give", "1"), { wrapper: SafeArea });
+    await screen.rerender(sheet("give", "2"));
+    expect(mounted).toHaveBeenCalledTimes(1);
+    await screen.rerender(sheet("choices", "2"));
+    expect(mounted).toHaveBeenCalledTimes(2);
   });
 });

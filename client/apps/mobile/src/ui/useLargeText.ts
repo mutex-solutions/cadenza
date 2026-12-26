@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import { useWindowDimensions } from "react-native";
-import { TypeContext } from "../../ui/Text";
+import { TypeContext } from "./Text";
 
 /** From here on a line made for one row of words has no room for them. */
 const LARGE = 1.3;

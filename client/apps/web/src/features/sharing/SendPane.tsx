@@ -65,7 +65,7 @@ export function SendPane({
         {pick && <Select label="Through" value={hostId} onChange={setHostId} options={via} />}
       </PeopleForm>
       {invites && <ErrorText error={error} onRetry={retry} />}
-      <p className="note">Someone new sees who sends it and what kind of thing it is, and accepts it first.</p>
+      <p className="note">New people accept first.</p>
       {sent.length > 0 && (
         <div className="cell-g">
           <Cell line="Copies sent" more={copiesSentCount(sent)} onOpen={onCopies} />

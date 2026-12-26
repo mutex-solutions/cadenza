@@ -12,7 +12,7 @@ import {
   publicPages,
   renewPage,
   setPage,
-  unpublishAsk,
+  unpublishWords,
 } from "./publicPages.ts";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
@@ -90,22 +90,34 @@ describe("a public page's words", () => {
   it("names a page by its name, else by its place, and says one line about it", () => {
     expect(pageTitle(page({ name: "Customer" }), { name: "Acme" })).toBe("Customer");
     expect(pageTitle(page(), { name: "Acme" })).toBe("Page on Acme");
-    expect(pageLine(page({ behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe("version 3 of 4 · ends in 6 days · by Codex");
-    expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3");
+    expect(pageLine(page({ behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe(
+      "version 3 of 4 · made 1 Jan 1970 · ends in 6 days · by Codex",
+    );
+    expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3 · made 1 Jan 1970");
+    // A name tells it from the others by itself.
+    expect(pageLine(page({ name: "Customer" }), NOW)).toBe("version 3");
   });
 
   it("says that nobody opens a page that is off or ended", () => {
-    expect(pageStateLine(page(), NOW)).toBe("Anybody with the address reads it.");
+    expect(pageStateLine(page(), NOW)).toBe("Anybody with the address reads\u00a0it.");
     expect(pageStateLine(page({ off: true }), NOW)).toMatch(/^Nobody can open it\./);
     expect(pageStateLine(page({ ended: true }), NOW)).toMatch(/^Nobody can open it\. A later end/);
   });
 
-  it("says where to remove a page whose server is not connected any more, unless it is this one", () => {
+  it("promises no Unpublish for a page whose server is not connected any more, unless it is this one", () => {
     const here = { name: "Home", url: "https://home.test" };
     const gone = { name: "Acme", url: "https://acme.test/p/x", disconnected: true };
-    expect(unpublishAsk(gone, here)).toContain("so the page stays public");
-    expect(unpublishAsk({ ...gone, disconnected: false }, here)).toMatch(/^The address stops working for good\./);
-    expect(unpublishAsk({ ...gone, url: "https://home.test/p/x" }, here)).toMatch(/^The address stops/);
+    const only = unpublishWords(gone, here);
+    expect(only).toMatchObject({ onlyHere: true, action: "Remove from this list", line: "The page on Acme stays as it is." });
+    expect(only.ask).toContain("this doesn't change the page there. To take it down, open its address signed in to Acme");
+    for (const place of [
+      { ...gone, disconnected: false },
+      { ...gone, url: "https://home.test/p/x" },
+    ])
+      expect(unpublishWords(place, here)).toMatchObject({
+        action: "Unpublish",
+        ask: expect.stringMatching(/^The address stops working for good\./),
+      });
   });
 });
 

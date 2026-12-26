@@ -643,6 +643,13 @@
 .share-state[data-on]::before {
   background: var(--good);
 }
+/* The name of the page a question is about. */
+.share-named {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
 /* The whole of a page's row opens it; Copy, a button of its own, lies above that. */
 .share-page {
   container-type: inline-size;

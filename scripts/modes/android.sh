@@ -40,6 +40,7 @@ second_port="${CADENZA_MODES_SECOND_PORT:-$((port + 1))}"
 people_port="${CADENZA_MODES_PEOPLE_PORT:-$((port + 2))}"
 smtp_port=$((people_port + 1))
 mail_port=$((people_port + 2))
+share_port="${CADENZA_MODES_SHARE_PORT:-$((port + 5))}"
 flows_dir="$root/client/apps/mobile/e2e"
 out_dir="$modes_dir/android"
 maestro_version=2.12.0
@@ -140,13 +141,14 @@ shared_file() {
   files_app=$("$adb" shell pm list packages documentsui | tr -d '\r' | sed -n 's/^package:\(com\.\(google\.\)\{0,1\}android\.documentsui\)$/\1/p')
 }
 
-# clean_up: what a run leaves behind goes: the second server, the people server with its mail, the Fold's screen and the shared file.
+# clean_up: what a run leaves behind goes: the other servers with their mail, the Fold's screen and the shared file.
 clean_up() {
   stop_server "$second"
   if [ -n "$people" ]; then
     stop_server "$people"
     [ -z "$mail_pid" ] || kill "$mail_pid" 2>/dev/null || true
   fi
+  [ -z "$share_host" ] || stop_server "$share_host"
   fold_off >/dev/null 2>&1 || true
   [ -z "$SHARED_FILE" ] || "$adb" shell "rm -f /sdcard/Download/$SHARED_FILE" || true
 }
@@ -236,6 +238,25 @@ people_server() {
 
 # needs_people <flow>: the flow makes accounts on the people server.
 needs_people() { grep -q 'PEOPLE_URL' "$flows_dir/$1.yaml"; }
+
+# connect_share_host: a Public server the Local one publishes pages on, for the flow that publishes; stopped on exit.
+share_host=""
+connect_share_host() {
+  share_host="$modes_dir/android-share"
+  stop_server "$share_host"
+  rm -rf "$share_host"
+  mkdir -p "$share_host"
+  (umask 077 && touch "$share_host/credentials.env")
+  printf 'http://127.0.0.1:%s' "$share_port" >"$share_host/api_url"
+  say "Start a server for public pages (Public mode) on port $share_port"
+  CADENZA_MODE=public CADENZA_ADDR="127.0.0.1:$share_port" CADENZA_PUBLIC_URL="http://127.0.0.1:$share_port" \
+    CADENZA_DATA_DIR="$share_host/data" CADENZA_DATABASE="sqlite:$share_host/data/cadenza.db" \
+    start_server "$share_host" "$share_port"
+  # In a shell of its own: it sets $password, which the flows sign in with.
+  (owner_setup "$share_host" "" "$(setup_token <"$share_host/server.log")")
+  key=$(api "$share_host" POST /api/v1/host-keys '{"label":"Phone flows"}' | json_field key)
+  api "$state" POST /api/v1/share-hosts "{\"name\":\"Pages\",\"url\":\"http://127.0.0.1:$share_port\",\"key\":\"$key\"}" >/dev/null
+}
 
 # all_flows: every flow file, without those tagged known-issue.
 all_flows() {
@@ -329,6 +350,7 @@ for name in "${picked[@]}"; do
     break
   fi
 done
+case " ${picked[*]} " in *' share-publish '*) connect_share_host ;; esac
 
 wait_pid=""
 passed=()

@@ -9,6 +9,7 @@ import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Note } from "../../ui/Note";
 import { Text, TextInput } from "../../ui/Text";
+import { useLargeText } from "../../ui/useLargeText";
 
 export function PeopleField({
   people,
@@ -35,12 +36,19 @@ export function PeopleField({
     if (said) AccessibilityInfo.announceForAccessibility(said);
   }, [said]);
   const full = fullLine(state);
+  const large = useLargeText();
   const change = (id: string) => {
     people.change(id);
     input.current?.focus();
   };
   return (
     <View>
+      {/* In place of the placeholder with large text: a placeholder is cut, this wraps. */}
+      {large ? (
+        <Text style={[styles.hint, { color: colors.muted }]} accessibilityElementsHidden importantForAccessibility="no">
+          {peoplePlaceholder({ ...state, boxes: [] }, empty)}
+        </Text>
+      ) : null}
       <View testID="people" style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.edge }]}>
         {boxes.map((b) => {
           const why = b.wrong ?? b.failed;
@@ -90,7 +98,7 @@ export function PeopleField({
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
-          placeholder={peoplePlaceholder(state, empty)}
+          placeholder={large ? undefined : peoplePlaceholder(state, empty)}
           placeholderTextColor={colors.mutedOnFill}
           style={[styles.input, { color: colors.text }]}
           testID="share-to"
@@ -108,6 +116,7 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1, paddingLeft: 10, paddingVertical: 6 },
   // Only in the full-width box: a name that grows in a small box makes the field count a line for every box.
   grow: { flexGrow: 1 },
+  hint: { fontFamily: MONO, fontSize: 13, lineHeight: 18, marginBottom: 6 },
   text: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
   why: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
   x: { minWidth: 36, minHeight: 36, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },

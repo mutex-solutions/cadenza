@@ -11,7 +11,7 @@ import {
   renewPage,
   setPage,
   shareAgain,
-  unpublishAsk,
+  unpublishWords,
   type pagePlace,
   type ShareSource,
 } from "@cadenza/app-state";
@@ -59,7 +59,9 @@ export function PageView({
   // Taken down, never confirmed, or on a server that is not connected any more: it can only be unpublished.
   const open = !place.disconnected && (state === "active" || state === "off" || state === "ended");
   const { can, error, retry } = useHostCan(open ? page.host_id : undefined);
-  const name = page.name ? `“${page.name}”` : "this page";
+  const last = unpublishWords(place, here);
+  // Whole, under the question: two pages can begin alike.
+  const named = page.name ? <strong className="share-named">{page.name}</strong> : null;
   const newest = page.version + page.behind;
   const update = () => client.call("copy-update", { params: { id: page.id } });
   return (
@@ -103,28 +105,29 @@ export function PageView({
       {can && !can.setPages && <p className="note">{OLD_HOST}</p>}
       <div className="cell-g">
         {can?.setPages && <Cell line="New address" more="The old one stops." onOpen={() => setAsking("address")} />}
-        <Cell danger line="Unpublish" more="For good. Your artifact stays." onOpen={() => setAsking("unpublish")} />
+        <Cell danger={!last.onlyHere} line={last.action} more={last.line} onOpen={() => setAsking("unpublish")} />
       </div>
       <ErrorText error={act.error ?? unread} />
       <ErrorText error={error} onRetry={retry} />
       {asking === "change" && <ChangePage page={page} onChanged={onChanged} onClose={() => setAsking(null)} />}
       {asking === "address" && (
         <Confirm
-          title={`New address for ${name}?`}
+          title="Make a new address?"
           confirmLabel="Make a new address"
           onConfirm={async () => {
             await renewPage(client, page).then(onMoved).finally(onChanged);
           }}
           onClose={() => setAsking(null)}
         >
+          {named}
           {newAddressAsk}
         </Confirm>
       )}
       {asking === "unpublish" && (
         <Confirm
-          title={`Unpublish ${name}?`}
-          confirmLabel="Unpublish"
-          danger
+          title={last.title}
+          confirmLabel={last.action}
+          danger={!last.onlyHere}
           onConfirm={async () => {
             await client.call("copy-remove", { params: { id: page.id } });
             onChanged();
@@ -132,7 +135,8 @@ export function PageView({
           }}
           onClose={() => setAsking(null)}
         >
-          {unpublishAsk(place, here)}
+          {named}
+          {last.ask}
         </Confirm>
       )}
     </>
