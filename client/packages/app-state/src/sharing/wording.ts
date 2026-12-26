@@ -89,7 +89,7 @@ export function undoneLateLine(r: PublishRequest, pressed: number, now: number =
 
 /** Name the source that gets permission, not the host that holds the copies. */
 export function connectionLine(who: string): string {
-  return `${who} can publish public copies and send copies to people under your name.`;
+  return `${who} can publish public pages and send copies to people under your name.`;
 }
 
 /** What Remove asks before a source (here, by its name) forgets a place it publishes to: its copies there stay. */

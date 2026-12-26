@@ -110,7 +110,7 @@ describe("people and requests", () => {
 });
 
 it("names the source that gets permission to publish and send", () => {
-  expect(connectionLine("Home")).toBe("Home can publish public copies and send copies to people under your name.");
+  expect(connectionLine("Home")).toBe("Home can publish public pages and send copies to people under your name.");
 });
 
 describe("removeHostAsk", () => {

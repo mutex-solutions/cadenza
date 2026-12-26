@@ -51,7 +51,7 @@ export function SourcesSection({
         <h2 id="set-sources" className="set-lbl">
           Sharing
         </h2>
-        <p className="set-note set-before">Where public copies from {name} go. Each is a Public source you connected by code.</p>
+        <p className="set-note set-before">Where public pages from {name} go. Each is a Public source you connected by code.</p>
         {children}
         {loading && hosts === null && !error ? <p className="set-hint">Loading…</p> : null}
         <ul className="set-cells">
@@ -61,18 +61,18 @@ export function SourcesSection({
           <ConnectSourceForm onConnected={load} here={name} hosted={hosted} />
         </ul>
         {anything && <AgentLinks hosts={hosts ?? undefined} onChanged={load} />}
-        <h2 className="set-lbl">Public copies</h2>
+        <h2 className="set-lbl">Public pages</h2>
         <div className="set-cells">
           <SwitchRow
-            label="Keep new public copies up to date"
-            hint="Off: a copy changes only when you press Update. You can change it for each artifact in Share."
+            label="Keep new public pages up to date"
+            hint="Off: a page changes only when you press Update. You can change it for each artifact in Share."
             on={syncNew}
             onToggle={() => syncNewCopiesPref.set(!syncNew)}
           />
         </div>
         <p className="set-note">
-          A public copy is frozen and lives on the source you publish it to{publicMode ? "" : `, so ${name} stays private`}. Deleting
-          something here never deletes its copy there.
+          A public page shows the version you published and lives on the source you publish it to
+          {publicMode ? "" : `, so ${name} stays private`}. Deleting something here never unpublishes its page there.
         </p>
         <ErrorText error={error} onRetry={load} />
       </section>

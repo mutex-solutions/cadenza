@@ -146,7 +146,7 @@ function linkRow(copy: SentCopy, name: string, address: string, disconnected = f
       ? `An admin took this page down after a report, so nobody can open it. Open the address to see why and to send a counter-notice.`
       : unconfirmed(copy)
         ? `${name} did not answer when this was published, so a page may be there or not.${disconnected ? "" : " Try again to finish it, or unpublish it."}`
-        : `A public copy lives on ${place(name, address)}. ${ANYONE}`,
+        : `A public page is on ${place(name, address)}. ${ANYONE}`,
     status: copyStatus(copy, disconnected),
     ...(unconfirmed(copy) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
@@ -189,7 +189,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
       rows.push(linkRow(c, name, address));
     }
     if (mine.length === 0) {
-      const line = `A public copy goes to ${place(name, address)}. ${ANYONE}`;
+      const line = `A public page goes on ${place(name, address)}. ${ANYONE}`;
       rows.push({ kind: "create", hostId, title: `Publish on ${name}`, name, address, dest: address, line });
     }
   };

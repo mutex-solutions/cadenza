@@ -95,17 +95,12 @@ describe("shareRows", () => {
   });
   it("calls the hosted service Cadenza Hosted whatever the host was named, with its address", () => {
     const rows = shareRows(home, [host(), acme], []);
-    expect(rows.map((r) => r.title)).toEqual([
-      "Link on Home",
-      "Publish on Cadenza Hosted",
-      "Publish on Acme",
-      "Connect another source",
-    ]);
+    expect(rows.map((r) => r.title)).toEqual(["Link on Home", "Publish on Cadenza Hosted", "Publish on Acme", "Connect another source"]);
     expect(rows[1]).toMatchObject({
       kind: "create",
       hostId: "h1",
       address: "cadenza.mutex.solutions",
-      line: "A public copy goes to Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
+      line: "A public page goes on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
     });
   });
   it("names Cadenza Hosted on Hosted itself, never This server", () => {
@@ -143,7 +138,7 @@ describe("shareRows", () => {
     expect(rows[1]).toMatchObject({
       title: "Published on Cadenza Hosted",
       address: "cadenza.mutex.solutions",
-      line: "A public copy lives on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
+      line: "A public page is on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
       status: "version 2 · 1 version behind",
       where: "on Cadenza Hosted",
       removeAsk: "Unpublish this from Cadenza Hosted? The address stops working. People who already opened it may have kept what they saw.",

@@ -22,7 +22,7 @@ describe("FilterSheet", () => {
     for (const h of ["Filter", "Who", "Where", "Also"]) expect(screen.getByRole("header", { name: h })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Yours" }).props.accessibilityState.checked).toBe(true);
     expect(screen.getAllByRole("radio", { name: "All" }).map((r) => r.props.accessibilityState.checked)).toEqual([false, true]);
-    expect(screen.getByRole("switch", { name: "Public, Has a public copy" }).props.accessibilityState.checked).toBe(true);
+    expect(screen.getByRole("switch", { name: "Public, Has a public page" }).props.accessibilityState.checked).toBe(true);
     expect(screen.getByRole("switch", { name: /^Approved/ }).props.accessibilityState.checked).toBe(false);
     expect(screenReaderProblems()).toEqual([]);
   });
