@@ -45,7 +45,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 	`.*\.md|LICENSE|NOTICE|\.editorconfig|\.gitleaks\.toml|` +
 	`\.claude-plugin/.*|` +
 	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|\.github/tools/firebase-tools/.*|scripts/sign-(?:android|ios)\.sh|` +
-	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-dev|ios-testflight|macos|ota|e2e-together|windows-installer)\.yml` +
+	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-dev|ios-testflight|macos|ota|phone-release|e2e-together|windows-installer)\.yml` +
 	`)$`)
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
@@ -72,7 +72,9 @@ var rules = []rule{
 	// Inputs of Go checks that live outside the Go folders.
 	{generated, []Area{Go}},
 	{docs, []Area{Docs}},
-	{regexp.MustCompile(`^scripts/|^Makefile$|^THIRD_PARTY_LICENSES$`), []Area{Go}},
+	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
+	// The web app shows it. The phone app has a list of its own.
+	{regexp.MustCompile(`^THIRD_PARTY_LICENSES$`), []Area{Go, Web}},
 	// The vulnerability scan: Go tests hold its rules, and Go or Web makes it
 	// scan the images too.
 	{regexp.MustCompile(`^\.github/workflows/security-scan\.yml$|^\.trivyignore\.yaml$`), []Area{Go}},

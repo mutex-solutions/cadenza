@@ -47,10 +47,11 @@
   font-weight: 600;
   color: var(--pencilText);
 }
+/* On a line of its own, so every card is laid out alike, however long the @name. */
 .share-who .mono {
+  flex: 1 1 100%;
   min-width: 0;
   overflow-wrap: anywhere;
-  margin-left: auto;
   font-weight: 400;
   color: color-mix(in srgb, var(--muted) 60%, var(--ink));
 }
@@ -105,6 +106,11 @@
   }
   .share-block {
     margin-left: 0;
+  }
+  .share-req .share-what > .linkbtn {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    text-align: left;
   }
 }
 /* An accepted copy reads like a library row. Its menu drops out of the list's box, so the box doesn't cut. */
@@ -293,12 +299,15 @@
 }
 .share-sync {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 0.75rem;
   font-size: 0.9375rem;
 }
+/* Too narrow for both, the switch goes under the words. */
 .share-sync > span {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
 }
 .share-sync small {
@@ -356,8 +365,15 @@
 
 /* A field that holds several people: a box for each, then what is typed. A box with a reason takes a row of its own. */
 .people {
+  container-type: inline-size;
   flex: 999 1 12rem;
   min-width: 0;
+}
+.people-hint {
+  display: none;
+  margin-bottom: 0.375rem;
+  color: var(--muted);
+  font: 400 0.9375rem/1.375rem var(--ui);
 }
 .people-box {
   display: flex;
@@ -389,6 +405,14 @@
 }
 .people input::placeholder {
   color: var(--muted);
+}
+@container (max-width: 18rem) {
+  .people-hint {
+    display: block;
+  }
+  .people input::placeholder {
+    color: transparent;
+  }
 }
 .people li {
   display: flex;
@@ -509,4 +533,214 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* The Share sheet: the views of one dialog, each a column of cells like the rest of the app. Its heading is a title
+   somebody wrote, which may be long: two lines, so the controls stay in reach. */
+.share-dlg h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* The tabs stay where they were pressed: the sheet keeps its top, and on a phone, where it stands on the bottom edge, one
+   height for both. A public page adds two rows to Publish. */
+@media (min-width: 40.01rem) {
+  .share-sheet {
+    align-self: start;
+    margin-top: 7.5vh;
+  }
+}
+@media (max-width: 40rem) {
+  .share-first {
+    min-height: min(40.75rem, 100dvh - 0.75rem);
+  }
+  .share-first.has-pages {
+    min-height: min(47.25rem, 100dvh - 0.75rem);
+  }
+}
+/* With large text the words get the whole line, and what stands at the end of a row goes under them. */
+.share-dlg .cell {
+  flex-wrap: wrap;
+}
+.share-dlg .cell > .tx {
+  flex-basis: 10rem;
+}
+/* An arrow alone is narrow enough to stay beside them. */
+.share-dlg .cell:has(> .cell-end > .chev:only-child) {
+  flex-wrap: nowrap;
+}
+.share-dlg .cell > .cell-end {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+.share-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  outline: none;
+}
+.share-view > *,
+.share-dlg .cell-g + .cell-g,
+.share-give > .cell-g {
+  margin: 0;
+}
+.share-give {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.share-give > p {
+  margin: 0;
+}
+.share-give > p:empty {
+  display: none;
+}
+.share-two {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.share-two > .btn {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+/* "Publish and copy link" stays on one line: the buttons stand under each other where both don't fit. */
+.share-two[data-long] > .btn {
+  flex-basis: 15rem;
+}
+/* On a phone also with the short words, so no button moves once there is a page. */
+@media (max-width: 30rem) {
+  .share-two > .btn {
+    flex-basis: 100%;
+  }
+}
+.share-lately {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.share-lately .btn {
+  max-width: 100%;
+  color: var(--text2);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.share-view section > h3 {
+  margin: 0 0.25rem 0.5rem;
+}
+/* Active, Off, Ended: a word with a dot, so the color is never the only sign. */
+.share-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted);
+  font: 600 0.8125rem/1.125rem var(--ui);
+  white-space: nowrap;
+}
+.share-state::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--lineStrong);
+}
+.share-state[data-on] {
+  color: var(--good);
+}
+.share-state[data-on]::before {
+  background: var(--good);
+}
+/* The name of the page a question is about. */
+.share-named {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+/* The whole of a page's row opens it; Copy, a button of its own, lies above that. */
+.share-page {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.share-page > .cell {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.share-page > .cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+/* One line for each name, so the list keeps its rhythm; the page itself says it whole. With large text it wraps. */
+@container (min-width: 18rem) {
+  .share-page .tx > span:first-child {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+/* The ring goes around what the press opens: the whole row. */
+.share-page > .cell:focus-visible {
+  outline: none;
+}
+.share-page > .cell:focus-visible::after {
+  outline: 2px solid var(--pencil);
+  outline-offset: -2px;
+}
+.share-page:first-child > .cell::after {
+  border-top-left-radius: var(--group-radius, 0.875rem);
+  border-top-right-radius: var(--group-radius, 0.875rem);
+}
+.share-page:last-child > .cell::after {
+  border-bottom-right-radius: var(--group-radius, 0.875rem);
+  border-bottom-left-radius: var(--group-radius, 0.875rem);
+}
+.share-page > .linkbtn {
+  z-index: 1;
+  margin: 0;
+}
+@container (max-width: 18rem) {
+  .share-page > .linkbtn {
+    margin-left: 1rem;
+  }
+}
+.share-page > .share-hand {
+  z-index: 1;
+  order: 1;
+  margin: 0 1rem 0.75rem;
+}
+.share-page > .chev {
+  display: flex;
+  margin: 0 1rem 0 auto;
+  padding-left: 0.75rem;
+  color: var(--lineStrong);
+}
+@media (hover: hover) {
+  .share-page:has(> .cell:hover) {
+    background: var(--sheet2);
+  }
+}
+.share-hand {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 0.375rem;
+}
+.share-hand small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.cell:has(.share-hand) {
+  flex-wrap: wrap;
 }

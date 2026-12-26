@@ -3,10 +3,10 @@ import { arrivals, linkOpened, type RecentStore } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import type { Toaster } from "@cadenza/ui-web";
-import type { SourceRegistry } from "../sources/registry.ts";
+import type { Sources } from "../sources/sources.ts";
 
 /** The source's name, or "" while this server is the only one. */
-function nameOf({ sources, homeName }: ReturnType<SourceRegistry["getState"]>, id?: string): string {
+function nameOf({ sources, homeName }: ReturnType<Sources["getState"]>, id?: string): string {
   if (!sources.length) return "";
   return id ? (sources.find((s) => s.source.id === id)?.source.name ?? "") : homeName;
 }
@@ -15,7 +15,7 @@ interface Shows {
   toaster: Toaster;
   recent: RecentStore;
   /** The other servers in the library, and which of them sent this: none for this server. */
-  sources: Pick<SourceRegistry, "getState">;
+  sources: Pick<Sources, "getState">;
   id?: string;
   /** Leaves for the copy's own page, on the server that holds it. */
   go: (url: string) => void;

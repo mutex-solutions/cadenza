@@ -1,0 +1,37 @@
+// Writes android.txt, the libraries Gradle puts into the release app with the licence each one's POM names, one a line:
+//   ./gradlew --init-script ../licences/android-parts.gradle :app:licenceParts
+// CI runs it with every build of the app and fails when the committed file is not the same.
+import groovy.xml.XmlSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+
+gradle.beforeProject { app ->
+  if (app.path != ":app") return
+  app.tasks.register("licenceParts") {
+    // The answer comes from the dependencies, not from files of the project, so it is never up to date.
+    outputs.upToDateWhen { false }
+    doLast {
+      // A POM without a licence takes its parent's.
+      def licence
+      licence = { String group, String name, String version ->
+        def found = app.dependencies.createArtifactResolutionQuery().forModule(group, name, version)
+          .withArtifacts(MavenModule, MavenPomArtifact).execute().resolvedComponents
+          .collectMany { it.getArtifacts(MavenPomArtifact) }.findAll { it instanceof ResolvedArtifactResult }
+        if (found.isEmpty()) return ""
+        def pom = new XmlSlurper(false, false).parse(found.first().file)
+        def names = pom.licenses.license.collect { it.name.text().trim() ?: it.url.text().trim() }
+        if (names) return names.unique().sort().join(" | ")
+        def parent = pom.parent
+        return parent.isEmpty() ? "" : licence(parent.groupId.text().trim(), parent.artifactId.text().trim(), parent.version.text().trim())
+      }
+      def ids = app.configurations.getByName("releaseRuntimeClasspath").incoming.artifactView {
+        componentFilter { it instanceof ModuleComponentIdentifier }
+      }.artifacts.collect { it.id.componentIdentifier }.unique()
+      def lines = ids.collect { "${it.group}:${it.module}@${it.version}\t${licence(it.group, it.module, it.version)}" }.sort()
+      new File(app.rootDir, "../licences/android.txt").setText(lines.join("\n") + "\n", "UTF-8")
+      println "${lines.size()} libraries in licences/android.txt"
+    }
+  }
+}

@@ -116,7 +116,7 @@ func testOldHandles(t *testing.T, s Store) {
 // thing still waits or was declined.
 func testKnownPeople(t *testing.T, s Store) {
 	st := s.Sharing()
-	for _, who := range []string{"bao", "chi", "dung", "eve", "giang", "hoa"} {
+	for _, who := range []string{"bao", "chi", "dung", "eve", "giang", "hoa", "khoa", "lan"} {
 		must(t, st.SaveProfile(ctx, handled(kernel.OwnerID(who), who)))
 		must(t, st.AddOldHandle(ctx, sharingdomain.NewOldHandle(kernel.OwnerID(who), who+".old", sharingdomain.HandleChanged, at)))
 	}
@@ -135,13 +135,19 @@ func testKnownPeople(t *testing.T, s Store) {
 		rc.State = state
 		must(t, st.UpdateRecipient(ctx, rc))
 	}
+	// Khoa and Lan told ana about a public page; she accepted Khoa's.
+	for who, state := range map[kernel.OwnerID]string{"khoa": sharingdomain.ShareAccepted, "lan": sharingdomain.ShareRequest} {
+		rc := sharingdomain.NewRecipient("c_"+string(who), "ana", sharingdomain.AsRequest, false, at)
+		rc.Page, rc.State = true, state
+		must(t, st.SavePageReader(ctx, who, rc))
+	}
 	people, err := st.KnownPeople(ctx, "ana")
 	must(t, err)
 	var got []string
 	for i := range people {
 		got = append(got, people[i].Handle)
 	}
-	if want := []string{"bao", "chi", "dung"}; !slices.Equal(got, want) {
+	if want := []string{"bao", "chi", "dung", "khoa"}; !slices.Equal(got, want) {
 		t.Fatalf("ana knows %v, want %v", got, want)
 	}
 	old, err := st.KnownOldHandles(ctx, "ana")
@@ -151,7 +157,7 @@ func testKnownPeople(t *testing.T, s Store) {
 		got = append(got, o.Handle+" "+o.Name)
 	}
 	slices.Sort(got)
-	if want := []string{"bao.old @bao", "chi.old @chi", "dung.old @dung"}; !slices.Equal(got, want) {
+	if want := []string{"bao.old @bao", "chi.old @chi", "dung.old @dung", "khoa.old @khoa"}; !slices.Equal(got, want) {
 		t.Fatalf("their old handles %v, want %v", got, want)
 	}
 	if people, err = st.KnownPeople(ctx, "bao"); err != nil || len(people) != 0 {

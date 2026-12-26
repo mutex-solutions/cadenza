@@ -11,12 +11,13 @@ import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { reportPath } from "../sharing/path.ts";
 import { useRemoveReceived } from "../sharing/useRemoveReceived.ts";
-import { rowLink } from "./rowLink.ts";
+import { copyRowLink } from "./copyRowLink.ts";
 import { useArchive } from "./useArchive.ts";
 import { useStar } from "./useLibrary.ts";
 
 export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => void }) {
-  const { toaster, source } = useServices();
+  const services = useServices();
+  const { toaster, source } = services;
   const star = useStar();
   const archive = useArchive(item.id);
   const own = isOwn(item);
@@ -26,9 +27,7 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
   const copy = () => {
     void copyText(item.id).then((ok) => toaster.show(ok ? S.toast.copied : item.id));
   };
-  const copyLink = () => {
-    void copyText(rowLink(item.id, source?.url)).then((ok) => toaster.show(ok ? S.toast.linkCopied : S.toast.copyBlocked));
-  };
+  const copyLink = () => void copyRowLink(item.id, services);
   const archived = item.status === "archived";
   const run = (f: () => void) => () => {
     close();

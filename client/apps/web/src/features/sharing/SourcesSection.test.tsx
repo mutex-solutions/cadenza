@@ -29,17 +29,17 @@ describe("SourcesSection", () => {
     });
     const { container } = renderWith(<SourcesSection name="Cadenza Hosted" publicMode />, services);
     expect(await screen.findByRole("switch", { name: "Cadenza Hosted publishes copies to Mutex" })).toBeTruthy();
-    expect(screen.getByText(/Where public copies from Cadenza Hosted go/)).toBeTruthy();
+    expect(screen.getByText(/Where public pages from Cadenza Hosted go/)).toBeTruthy();
     expect(container.textContent).not.toMatch(/This server|stays private/);
   });
 
-  it("keeps whether new public copies stay up to date, for Share to start with", async () => {
+  it("keeps whether new public pages stay up to date, for Share to start with", async () => {
     const { services } = makeServices({
       "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
       "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
     });
     renderWith(<SourcesSection name="Home" />, services);
-    const sync = screen.getByRole("switch", { name: "Keep new public copies up to date" });
+    const sync = screen.getByRole("switch", { name: "Keep new public pages up to date" });
     expect(sync.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(sync);
     expect(sync.getAttribute("aria-checked")).toBe("true");

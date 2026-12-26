@@ -1,4 +1,5 @@
 name: iOS to TestFlight
+run-name: iOS to TestFlight ${{ github.event.workflow_run.head_branch || github.ref_name }}  # phone-release.yml finds a tag's build by it
 
 # Builds the signed iOS release IPA and sends it to internal TestFlight
 # testers. Runs after the Release workflow succeeds for a version tag of the
@@ -111,7 +112,8 @@ jobs:
       - name: Version for this build
         run: |
           # CFBundleVersion must be unique and grow within a version train:
-          # this workflow's run number, offset above any build uploaded by hand.
+          # this workflow's run number, offset above any build uploaded by hand
+          # (phone-release.yml counts the same way).
           code=$((1000000 + GITHUB_RUN_NUMBER))
           tag=""
           if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then tag="${RELEASE_TAG}"; fi

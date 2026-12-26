@@ -1,6 +1,5 @@
 // Deleting an artifact, with its copies when asked, and undoing it. The web and the phone say and do the same.
 import { errorLine, type Client } from "@cadenza/app-transport";
-import { serverHas } from "../serverFeatures.ts";
 
 export const DELETE_TEXT = {
   message:
@@ -19,9 +18,6 @@ export interface Deleted {
   message: string;
   undo?: () => Promise<string>;
 }
-
-/** Whether the server can remove an artifact's copies with it. */
-export const canDeleteCopies = (client: Client): Promise<boolean> => serverHas(client, "delete-with-copies");
 
 /**
  * Deletes an artifact. With its copies it is one call: only the server knows every copy, also one made meanwhile, and

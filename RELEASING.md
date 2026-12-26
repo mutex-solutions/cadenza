@@ -19,9 +19,9 @@ The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.m
 | Tag | Hosted server | Phone apps | Latest, `latest` images, Homebrew |
 |---|---|---|---|
 | `v0.4.0-rc.1`, a candidate | No | Test builds only | No |
-| `v0.4.0`, a new minor | Updates itself | Test builds; the store builds are submitted by hand | Yes |
-| `v0.4.1`, a patch for the newest line | Updates itself | Test builds; over the air by hand | Yes |
-| `v0.3.6`, a patch for an older line | No, it runs v0.4 | Over the air by hand, no test builds | No |
+| `v0.4.0`, a new minor | Updates itself | Test builds; to App Review after an approval, to Google Play by hand | Yes |
+| `v0.4.1`, a patch for the newest line | Updates itself | Test builds; over the air after an approval | Yes |
+| `v0.3.6`, a patch for an older line | No, it runs v0.4 | Over the air after an approval, no test builds | No |
 
 `scripts/release-line.sh` decides what is newest, from the releases that are out. While `v0.4.0-rc.1` is with testers, a
 `v0.3.6` still becomes Latest and reaches the hosted server, but sends testers no builds.
@@ -34,6 +34,7 @@ number it has on `main`. Once the line's first release is out, CI checks `expo.r
 - **When the phone app's native side changed, the patch sets `expo.runtimeVersion` to its own version.** Releases that
   share a runtime version send their fixes to phones over the air, which can replace only JavaScript. Such a patch is a
   new build: phones get it from the stores or as an APK, and phones with the older build take none of its updates.
+  A patch for an older line can't do this: it gets no test builds, so nothing could be submitted.
 - **When it did not change, the patch keeps the old one**, or phones would wait for the stores for no reason.
 
 The check looks at what the official app is built from, not at which files changed: it generates the native projects of
@@ -57,7 +58,7 @@ the number (it compares commits, so commit first): `go run ./cmd/cadenza-check p
 
    Set the last release at the top of the second script first ([tools/rehearsal](tools/rehearsal/README.md#for-the-next-release)).
 5. Release candidates (`vX.Y.0-rc.1`) and then `vX.Y.0` from the branch, as below.
-6. Submit the store builds by hand (App Store Connect, Google Play Console).
+6. Submit the store builds: [Store builds](#store-builds).
 
 ## Cut a release
 
@@ -91,15 +92,17 @@ the number (it compares commits, so commit first): `go run ./cmd/cadenza-check p
    git push origin vX.Y.Z
    ```
 
-5. When the phone app changed and `expo.runtimeVersion` is one the stores have, send the update to phones, in this order:
+5. When the phone app changed, send it to phones. The run **Phone release** of the tag says which way it goes, and waits for
+   an approval. When the App Store has a build with the tag's `expo.runtimeVersion`, that is over the air:
 
    1. The tag makes the test builds: TestFlight, and Google Play's internal track once its key is set
       ([android-play-setup.md](docs/maintainers/android-play-setup.md), step 5). Wait for them.
    2. Try the app there. This is where a release is tried: updates have no channel for testers.
    3. Make sure that no store is reviewing a build with that `expo.runtimeVersion`: the reviewer would get the update, too.
-   4. Run **Phone app update (OTA)** with the tag, for both platforms: [Phone app updates](#phone-app-updates-ota).
+   4. Approve the run (**Review deployments** on its page): [Phone app updates](#phone-app-updates-ota). When nothing
+      changed for phones, leave it: the next release takes its place.
 
-   A release with a new `expo.runtimeVersion` is submitted to the stores by hand instead.
+   When the App Store has no such build, the release goes to the stores: [Store builds](#store-builds).
 
 `.github/workflows/release.yml` then:
 
@@ -288,22 +291,67 @@ next minor: TestFlight hides a build whose version is below one testers already 
 
 ## Phone app updates (OTA)
 
-A patch release reaches the phones that have a store build with its `expo.runtimeVersion` without a store release. It never happens by
-itself: run `.github/workflows/ota.yml` by hand from `main` (its secrets are in the `updates` environment, which only
-`main` may use), giving the release's tag:
+A patch release reaches the phones that have a store build with its `expo.runtimeVersion` without a store release. It never
+happens by itself. After each stable release `.github/workflows/phone-release.yml` compares the native side of the tag with
+the version the App Store has now (`scripts/phone-release.sh`):
+
+- **The same:** the run waits until one of the required reviewers of the environment `phone-release` approves it, and then
+  starts `.github/workflows/ota.yml` for both platforms. The page of the run says what goes out and what to check first.
+- **An older one:** the release needs a store build, and the approval submits it: [Store builds](#store-builds).
+- **This very build, or a later native side,** or a newer release takes its place: nothing goes out. Most phones have
+  something newer, and an older update would take them back.
+
+A run waits for up to 30 days and then fails, which changes nothing. When a newer release takes its place, the older run is
+cancelled. To ask again, for example when the App Store has released the build that was in review:
+
+```sh
+gh workflow run phone-release.yml --ref main -f ref=vX.Y.Z
+```
+
+The approval is a last look, not a lock: whoever may write to this repository can still run `ota.yml` by hand from `main`, for
+one platform, or to roll back at once. Its secrets are in the `updates` environment, which only `main` may use.
 
 ```sh
 gh workflow run ota.yml --ref main -f ref=vX.Y.Z -f platform=all -f message="What it fixes"
 ```
 
-The workflow takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews a
+`ota.yml` takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews a
 build with that `runtimeVersion`, or the reviewer gets it too. Native changes need a store build: a release that has some sets a `runtimeVersion` of its own. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
 (`/cadenza-updates`) ships in the server image.
+
+### Store builds
+
+A release with a native side of its own, such as every new minor, reaches phones only through the stores.
+
+**App Store.** **Phone release** asks for an approval and then submits the build that TestFlight has from this tag
+(`fastlane ios submit`). Before that:
+
+1. Write What's New, in plain words and up to 4000 characters, in
+   `client/apps/mobile/fastlane/whats-new/X.Y.Z.txt` on `main`. The run shows it to whoever approves, and without it asks
+   nobody. After adding or changing it, start the workflow again with the tag, as above: a run that is there already, also when
+   it is run again, keeps the text it started with. When an earlier release with the same native side is still in review, write
+   nothing: this one goes over the air once the App Store has that one.
+2. Try the build in TestFlight.
+3. Upgrade the test server that App Review signs in to to this release, and leave it alone until Apple answers. It is not the
+   hosted server, which upgrades itself: its address is in App Store Connect, under App Review Information.
+
+Everything else on the store page, with the reviewer's sign-in, stays as in the version before. For a release that needs other
+pictures or another description, submit it by hand instead. The submission stops, and changes nothing, while App
+Store Connect has another version that is not released yet. When Apple has approved the build, it goes to the App Store by
+itself, at any hour. To choose the moment, set the version to manual release in App Store Connect while it waits for review.
+Look at the promotional text afterwards: Apple may leave it empty in a new version. It can be changed at any time.
+
+**When Apple rejects a build,** answer it in App Store Connect. If the fix needs a new build, tag the next patch and submit that
+one by hand, in the version that was rejected: **Phone release** doesn't touch it, so reject its run.
+
+**Google Play** is by hand, in the Play Console.
 
 ### The first update over the air: v0.3.8
 
 v0.3.8 has the native side of v0.3.7 (`expo.runtimeVersion` 0.3.7). Phones with the app of v0.3.7 get it over the air. Phones
 with an older app get nothing: they install the new app from the store, or the APK.
+
+When a later release with this native side is out by then, send that one instead, in the same way.
 
 **Before.** Start only when all of this is true:
 
@@ -325,7 +373,8 @@ with an older app get nothing: they install the new app from the store, or the A
    done
    ```
 
-**Send it**, Android first, and iPhone when Android is good:
+**Send it**, Android first, and iPhone when Android is good. Do it by hand this time: **Phone release** sends both at once. If
+it waits with v0.3.8, reject that run.
 
 ```sh
 gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=android -f message="v0.3.8"

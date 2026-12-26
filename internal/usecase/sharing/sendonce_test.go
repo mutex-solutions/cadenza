@@ -19,14 +19,14 @@ func TestSendAgainUnderTheSameIDReturnsTheFirstCopy(t *testing.T) {
 		in := sharing.SendInput{To: to, SendID: "s_0123456789"}
 		first, err := f.Sharing.Send(ctx, f.ana, f.artifact, in)
 		must(t, err)
-		mails := len(f.Mail.Sent)
+		mails := f.mails()
 		in.To = " " + strings.ToUpper(to) + " "
 		again, err := f.Sharing.Send(ctx, f.ana, f.artifact, in)
 		must(t, err)
 		if again != first {
 			t.Fatalf("%s sent again: %+v, want the first %+v", to, again, first)
 		}
-		if n := len(f.Mail.Sent); n != mails {
+		if n := f.mails(); n != mails {
 			t.Fatalf("%s: %d emails after sending again, want %d", to, n, mails)
 		}
 	}
@@ -103,8 +103,8 @@ func TestARetryDoesNotSendACopyThatWasRemoved(t *testing.T) {
 	must(t, err)
 }
 
-// The list says what may still be sent, by the counts that refuse a send, and
-// only a copy listed as invited takes an invite.
+// The list says what may still be sent, by the counts that refuse a send: a
+// copy to an email takes an invite too.
 func TestCopiesSayWhatMayStillBeSent(t *testing.T) {
 	f := setup(t)
 	left := func() sharing.SendsLeft {
@@ -140,51 +140,28 @@ func TestCopiesSayWhatMayStillBeSent(t *testing.T) {
 	}
 }
 
-// An address that stopped invites reads like an account in both places: it is
-// not listed as invited, and what is left doesn't give it away.
-func TestWhatIsLeftDoesNotGiveAwayWhoStoppedInvites(t *testing.T) {
-	f := setup(t)
-	f.send(t, "stop@else.example")
-	_, token, ok := strings.Cut(f.Mail.Last().Text, "/invites/stop?token=")
-	if !ok {
-		t.Fatal("no stop link in the invite")
+// A send whose first answer got lost says again that no email went out, also
+// when another server holds the copy.
+func TestASendAskedAgainStillSaysThatNoEmailWentOut(t *testing.T) {
+	f, home, w, h := twoServers(t)
+	send := func() sharing.SentCopy {
+		t.Helper()
+		c, err := home.Send(ctx, f.ana, f.artifact, sharing.SendInput{HostID: h.ID, To: "@bao", SendID: "send-0001"})
+		must(t, err)
+		f.Sharing.FinishMail()
+		return c
 	}
-	must(t, f.Sharing.StopInvites(ctx, strings.Fields(token)[0]))
-	other := f.publish(t, "")
-	before, err := f.Sharing.Copies(ctx, f.ana, other)
-	must(t, err)
-	if s := f.sendOf(t, other, "stop@else.example"); s.State == sharingdomain.CopyInvited {
-		t.Fatalf("a stopped address reads %q", s.State)
+	for range 2 {
+		if c := send(); c.NoMail {
+			t.Errorf("the host sends email: %+v", c)
+		}
 	}
-	after, err := f.Sharing.Copies(ctx, f.ana, other)
-	must(t, err)
-	if before.Left == nil || after.Left == nil {
-		t.Fatal("the list doesn't say what is left")
+	f.Mail.Off = true
+	if c := send(); !c.NoMail {
+		t.Errorf("the host sends none: %+v", c)
 	}
-	if after.Left.Invites != before.Left.Invites || after.Left.Copies != before.Left.Copies-1 {
-		t.Fatalf("left %+v, before %+v", *after.Left, *before.Left)
-	}
-}
-
-// With no invites left, an address that stopped invites is still answered as one
-// that got its invite: a refusal there and none at an account would tell.
-func TestAStoppedAddressReadsTheSameWithNoInvitesLeft(t *testing.T) {
-	f := setup(t)
-	f.send(t, "stop@else.example")
-	_, token, ok := strings.Cut(f.Mail.Last().Text, "/invites/stop?token=")
-	if !ok {
-		t.Fatal("no stop link in the invite")
-	}
-	must(t, f.Sharing.StopInvites(ctx, strings.Fields(token)[0]))
-	for i := 1; i < sharingdomain.InvitesPerDay; i++ {
-		f.send(t, fmt.Sprintf("p%d@else.example", i))
-	}
-	other := f.publish(t, "")
-	if _, err := f.Sharing.Send(ctx, f.ana, other, sharing.SendInput{To: "new@else.example"}); !kernel.Is(err, kernel.KindForbidden) {
-		t.Fatalf("an invite over the day's: %v", err)
-	}
-	f.sendOf(t, other, "@bao")
-	if s := f.sendOf(t, other, "stop@else.example"); s.State != sharingdomain.CopySent {
-		t.Errorf("reads %q, want what somebody who declined reads", s.State)
+	w.away = true
+	if c := send(); c.NoMail || c.State == "" {
+		t.Errorf("a host that is away: %+v", c)
 	}
 }

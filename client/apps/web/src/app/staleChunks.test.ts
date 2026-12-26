@@ -299,3 +299,58 @@ describe("a script that is gone after a deploy", () => {
     expect(settled).not.toHaveBeenCalled();
   });
 });
+
+describe("a part that loads by itself", () => {
+  const once = () => vi.fn(async () => "part").mockRejectedValueOnce(new TypeError("Importing a module script failed."));
+
+  /** Also tells the page of the failure, as Vite does before the import rejects. */
+  const told = (error: Error) => async () => {
+    window.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: error }));
+    throw error;
+  };
+
+  it("says nothing while the server is away, and comes when it is back", async () => {
+    await freshPage();
+    const { getTrouble, quietly } = await import("./staleChunks.ts");
+    answer = null;
+    const got = vi.fn();
+    void quietly(once()).then(got);
+    await pass(5_000);
+    expect(getTrouble()).toBeNull();
+    answer = page(ENTRY);
+    await pass(15_000);
+    expect(got).toHaveBeenCalledWith("part");
+  });
+
+  it("doesn't hide that something somebody opened waits", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble, quietly } = await import("./staleChunks.ts");
+    answer = null;
+    void quietly(once());
+    await pass(500);
+    const got = vi.fn();
+    void untilLoaded(once()).then(got);
+    await pass(0);
+    expect(getTrouble()).toBe("away");
+    answer = page(ENTRY);
+    await pass(15_000);
+    expect(got).toHaveBeenCalledWith("part");
+    expect(getTrouble()).toBeNull();
+  });
+
+  it.each([true, false])("neither reloads nor asks for it when a deploy took its file, before somebody asks (typed: %s)", async (typed) => {
+    const untilLoaded = await freshPage();
+    const { byItself, getTrouble } = await import("./staleChunks.ts");
+    answer = page("/assets/index-two.js");
+    if (typed) window.dispatchEvent(new Event("input"));
+    const part = byItself();
+    void untilLoaded(told(new TypeError("Failed to fetch dynamically imported module")), part).catch(() => undefined);
+    await pass(5_000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(getTrouble()).toBeNull();
+    part.ask();
+    await pass(0);
+    expect(reload).toHaveBeenCalledTimes(typed ? 0 : 1);
+    expect(getTrouble()).toBe(typed ? "reload" : null);
+  });
+});

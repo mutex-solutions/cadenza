@@ -66,11 +66,12 @@ export function keepFocus(): () => void {
     timer = setTimeout(settle, SETTLE_MS);
   });
 
-  const onFocus = (e: FocusEvent) => {
+  const has = (target: EventTarget | null) => {
     was = [];
-    for (let el = e.target instanceof HTMLElement ? e.target : null; el; el = el.parentElement) was.push(el);
+    for (let el = target instanceof HTMLElement ? target : null; el; el = el.parentElement) was.push(el);
     where = location.pathname;
   };
+  const onFocus = (e: FocusEvent) => has(e.target);
   const onBlur = (e: FocusEvent) => {
     const el = was[0];
     // Left on purpose, unless the control is about to be gone or is switched off: known once this change is done.
@@ -79,6 +80,11 @@ export function keepFocus(): () => void {
   const onKey = () => (keyboard = true);
   const onPointer = () => (keyboard = false);
 
+  // It has a file of its own: something may have focus by then, and the ring shows whether the keyboard put it there.
+  if (!lost()) {
+    has(document.activeElement);
+    keyboard = !!document.activeElement?.matches(":focus-visible");
+  }
   document.addEventListener("focusin", onFocus);
   document.addEventListener("focusout", onBlur);
   document.addEventListener("keydown", onKey, true);

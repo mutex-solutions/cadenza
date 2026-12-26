@@ -47,19 +47,46 @@ func (s *Service) wireOf(ctx context.Context, sent *sharingdomain.Sent, err erro
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return s.sentWire(ctx, sent, "")
+	out, err := s.sentWire(ctx, sent, "")
+	if err == nil && sent.To != "" {
+		out.NoMail = s.noMailAt(ctx, sent)
+	}
+	return out, err
+}
+
+// noMailAt reports whether the server that holds sent sends no email. A host
+// that can't be asked now says nothing: the copy is there either way.
+func (s *Service) noMailAt(ctx context.Context, sent *sharingdomain.Sent) bool {
+	if sent.HostID == "" {
+		return s.noMail()
+	}
+	can, err := s.HostCan(ctx, sent.Owner, sent.HostID)
+	if err != nil {
+		s.log.Warn("asking a source whether it sends email failed", "copy", sent.ID, "error", err)
+	}
+	return can.NoMail
+}
+
+// sentThisHour counts what owner sent to people here in the last hour: copies,
+// and public pages they told somebody about.
+func sentThisHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) (int, error) {
+	copies, err := r.CountPersonCopiesSince(ctx, owner, now.Add(-time.Hour))
+	if err != nil {
+		return 0, err
+	}
+	told, err := r.CountToldSince(ctx, owner, now.Add(-time.Hour))
+	return copies + told, err
 }
 
 // sendsLeft is what owner may still send to people here, by the counts deliver
-// and invite check; nil on a Local server, which has nobody to send to. It
-// says no more about an address than its copy's state does: only one listed
-// as invited took an invite.
+// and invite check; nil on a Local server, which has nobody to send to. Every
+// email address takes one of the invites, whether or not it has an account.
 func (s *Service) sendsLeft(ctx context.Context, owner kernel.OwnerID) (*SendsLeft, error) {
 	if !s.publicMode() {
 		return nil, nil
 	}
 	now := s.d.Clock.Now()
-	copies, err := s.d.Store.CountPersonCopiesSince(ctx, owner, now.Add(-time.Hour))
+	copies, err := sentThisHour(ctx, s.d.Store, owner, now)
 	if err != nil {
 		return nil, err
 	}

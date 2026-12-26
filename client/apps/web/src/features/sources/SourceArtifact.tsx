@@ -7,6 +7,7 @@ import { usePath } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
 import { useSources } from "./useSources.ts";
+import "./registry.ts";
 
 const Editor = lazy(() => import("../artifact/note/EditScreen.tsx"));
 const ArtifactPage = lazy(() => import("../artifact/ArtifactPage.tsx"));
@@ -29,7 +30,7 @@ export default function SourceArtifact({ params }: RouteProps) {
     return (
       <div className="lib-msg">
         <p>Sign in to {view.source.name} to open this.</p>
-        <Button onClick={() => void sources.signIn(id)}>Sign in again</Button>
+        <Button onClick={() => void sources.full.signIn(id)}>Sign in again</Button>
       </div>
     );
   return (

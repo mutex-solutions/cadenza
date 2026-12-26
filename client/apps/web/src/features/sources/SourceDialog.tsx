@@ -6,6 +6,7 @@ import { useServices } from "../../app/services.tsx";
 import { useAskSignOut, useLost } from "../../app/useAskSignOut.tsx";
 import type { SourceStatus } from "./sourceModel.ts";
 import { modeName, statusWord } from "./wording.ts";
+import "./registry.ts";
 
 interface Props {
   id: string;
@@ -21,7 +22,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
   const [value, setValue] = useState(name);
   const [error, setError] = useState<string>();
   const [confirm, setConfirm] = useState(false);
-  const signOut = useAskSignOut(() => sources.signOut(id).then(() => toaster.show(`Signed out of ${name}`)), { source: id, name });
+  const signOut = useAskSignOut(() => sources.full.signOut(id).then(() => toaster.show(`Signed out of ${name}`)), { source: id, name });
   const removing = useLost("Removing it", id);
   const local = id === "home";
   const out = status === "signed-out";
@@ -38,7 +39,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
         onClose={() => setConfirm(false)}
         onConfirm={async () => {
           removing.check();
-          await sources.remove(id);
+          await sources.full.remove(id);
           forgetSource(recent, id);
           toaster.show(`Removed ${name} from this device`);
           onClose();
@@ -53,7 +54,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
         className="set-row"
         onSubmit={(e) => {
           e.preventDefault();
-          const message = sources.rename(id, value);
+          const message = sources.full.rename(id, value);
           setError(message);
           if (!message) toaster.show(`Renamed to ${value.trim()}`);
         }}
@@ -92,7 +93,7 @@ export function SourceDialog({ id, host, name, mode, status, onClose }: Props) {
               {out && <small>Sign in to see what's on it</small>}
             </span>
             {out ? (
-              <Button variant="link" onClick={() => void sources.signIn(id)}>
+              <Button variant="link" onClick={() => void sources.full.signIn(id)}>
                 Sign in again
               </Button>
             ) : (

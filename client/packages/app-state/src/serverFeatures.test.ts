@@ -1,6 +1,6 @@
 import type { Client } from "@cadenza/app-transport";
 import { describe, expect, it, vi } from "vitest";
-import { askServerHas, serverHas } from "./serverFeatures.ts";
+import { askServerHas, serverHas, whenServerSays } from "./serverFeatures.ts";
 
 const server = (version: () => Promise<unknown>) => ({ call: vi.fn(version) }) as unknown as Pick<Client, "call">;
 
@@ -35,5 +35,30 @@ describe("what a server can do", () => {
     const c = server(async () => answers.shift());
     expect(await askServerHas(c, "notes")).toBe(true);
     expect(await askServerHas(c, "notes", true)).toBe(false);
+  });
+
+  it("is told to a screen once the server says it, also after it could not be asked", async () => {
+    vi.useFakeTimers();
+    const answers = [() => Promise.reject(new Error("starting")), async () => ({ features: ["put-back"] })];
+    const c = server(() => answers.shift()!());
+    const tell = vi.fn();
+    const stop = whenServerSays(c, "put-back", tell);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tell).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(tell.mock.calls).toEqual([[true]]);
+    stop();
+    vi.useRealTimers();
+  });
+
+  it("asks nothing more once the screen is gone", async () => {
+    vi.useFakeTimers();
+    const c = server(() => Promise.reject(new Error("offline")));
+    const stop = whenServerSays(c, "put-back", vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(c.call).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

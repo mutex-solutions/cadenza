@@ -78,7 +78,7 @@ for (const width of [1280, 412]) {
           .first()
           .waitFor();
         await page
-          .getByText(/Alex Le wants/)
+          .getByText(/Alex Le sent you/)
           .first()
           .waitFor();
         await capture(page, "library");
@@ -109,12 +109,15 @@ for (const width of [1280, 412]) {
         await page.goto(`${url}/a/${ids.a8}`);
         await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
         await page.getByRole("menuitem", { name: /^Share/ }).click();
-        const dialog = page.getByRole("dialog");
-        const copy = dialog.locator('[value*="/p/"], [href*="/p/"]').or(dialog.getByText(/\/p\//));
-        await copy.first().waitFor();
+        await page.getByRole("combobox", { name: "Email or @name" }).waitFor();
         await capture(page, "share");
-        await copy.first().scrollIntoViewIfNeeded();
-        await capture(page, "share-copy");
+        await page.getByRole("radio", { name: "Publish" }).click();
+        await page.getByText(/^Version \d+ is public$/).waitFor();
+        await capture(page, "share-publish");
+        await page.getByRole("button", { name: /^Public pages/ }).click();
+        await page.locator(".share-page .cell").first().click();
+        await page.getByRole("textbox", { name: "Address" }).waitFor();
+        await capture(page, "share-page");
 
         await settings(page, url, false);
         for (const [section, ready] of Object.entries(admin)) {

@@ -81,6 +81,27 @@ describe("SettingsScreen", () => {
     open.mockRestore();
   });
 
+  it("opens the open-source licences from About", async () => {
+    const { shell, Wrapper } = shellOf([HOME]);
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByRole("button", { name: /^Open-source licences/ }));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "licences" } });
+  });
+
+  it("keeps the place for Back when a row leads on, and spells Licence one way", async () => {
+    const { shell, Wrapper } = shellOf([HOME]);
+    await render(<SettingsScreen at={420} />, { wrapper: Wrapper });
+    const list = screen.getByTestId("settings");
+    expect(list.props.contentOffset).toEqual({ x: 0, y: 420 });
+    expect(screen.getByText("Licence")).toBeTruthy();
+    await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: 610 } } });
+    await fireEvent.press(screen.getByRole("button", { name: /^Open-source licences/ }));
+    expect(jest.mocked(shell.nav).mock.calls.map(([a]) => a)).toEqual([
+      { type: "replace", screen: { name: "settings", at: 610 } },
+      { type: "push", screen: { name: "licences" } },
+    ]);
+  });
+
   it("picks a Style, and shows Colours only under Terminal", async () => {
     const { shell, Wrapper } = shellOf([HOME]);
     const { rerender } = await render(<SettingsScreen />, { wrapper: Wrapper });

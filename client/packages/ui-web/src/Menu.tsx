@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { menuItems, moveFocus } from "./focus.ts";
+import { MenuButton, type MenuParts } from "./MenuButton.tsx";
 import { useOpeningClick } from "./useOpeningClick.ts";
 
 /** What a menu keeps free between itself, its button and the window's edge, in px. */
@@ -53,6 +54,26 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
   const open = openProp ?? own;
   const id = useId();
   const btn = useRef<HTMLButtonElement>(null);
+  const setOpen = useCallback(
+    (v: boolean) => {
+      setOwn(v);
+      onOpenChange?.(v);
+    },
+    [onOpenChange],
+  );
+  const parts: MenuParts = { label, id, button: btn, open, setOpen };
+  return (
+    <span className="menu-wrap">
+      <MenuButton {...parts} className={buttonClass} title={title} tabIndex={tabIndex}>
+        {button}
+      </MenuButton>
+      <MenuPopup {...parts}>{children}</MenuPopup>
+    </span>
+  );
+}
+
+/** What a menu's button opens; nothing while it is closed. Beside the button, in a .menu-wrap. */
+export function MenuPopup({ label, id, button: btn, open, setOpen, children }: MenuParts & Pick<MenuProps, "children">) {
   const pop = useRef<HTMLDivElement>(null);
   const scrim = useRef<HTMLSpanElement>(null);
   const [flip, setFlip] = useState(false);
@@ -61,17 +82,10 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
   const sheet = useSyncExternalStore(onSheetChange, isSheet);
 
   useOpeningClick(open);
-  const setOpen = useCallback(
-    (v: boolean) => {
-      setOwn(v);
-      onOpenChange?.(v);
-    },
-    [onOpenChange],
-  );
   const close = useCallback(() => {
     setOpen(false);
     btn.current?.focus();
-  }, [setOpen]);
+  }, [btn, setOpen]);
 
   useLayoutEffect(() => {
     if (!open || !pop.current) return;
@@ -89,7 +103,7 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
       setUp(false);
       setRoom(undefined);
     };
-  }, [open, sheet]);
+  }, [btn, open, sheet]);
 
   // On opening, and when the content changes under focus (a sub-page), focus the first item.
   useLayoutEffect(() => {
@@ -107,7 +121,7 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
-  }, [open, setOpen]);
+  }, [btn, open, setOpen]);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!pop.current) return;
@@ -148,25 +162,7 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
     </>
   );
 
-  return (
-    <span className="menu-wrap">
-      <button
-        ref={btn}
-        type="button"
-        className={buttonClass ?? "ibtn"}
-        aria-label={label}
-        title={title}
-        tabIndex={tabIndex}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        {button}
-      </button>
-      {open && (sheet ? createPortal(popup, document.body) : popup)}
-    </span>
-  );
+  return open && (sheet ? createPortal(popup, document.body) : popup);
 }
 
 export interface MenuItemProps {

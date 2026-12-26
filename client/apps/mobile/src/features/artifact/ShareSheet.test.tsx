@@ -77,8 +77,9 @@ describe("ShareSheet", () => {
   it("asks where the link should live and offers the private link on this source by name", async () => {
     const s = setup([HOSTED]);
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
-    expect(screen.getByRole("header", { name: "Share “Plan”" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Where should the link live?" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Share “Plan”" })).toBeTruthy();
+    // The private link is among them.
+    expect(screen.getByRole("header", { name: "Links" })).toBeTruthy();
     expect(screen.getByText("Link on Home")).toBeTruthy();
     expect(screen.getByText("Only you can open it, signed in to Home. No copy is made.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Copy: Link on Home" }));
@@ -87,30 +88,44 @@ describe("ShareSheet", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("says that it loads, with the private link and no Publish over it", async () => {
+    const s = setup([HOSTED]);
+    const { client } = s;
+    const answer = client.call.getMockImplementation();
+    client.call.mockImplementation((name, o) => (name === "artifact-copies" ? new Promise(() => undefined) : answer!(name, o)));
+    await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.queryByText("Publish")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Copy: Link for yourself" }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(expect.stringContaining("/a/t1"));
+  });
+
   it("names Cadenza Hosted with its address and creates the public link there", async () => {
     const s = setup([HOSTED]);
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
-    expect(await screen.findByText("Public link on Cadenza Hosted")).toBeTruthy();
+    expect(await screen.findByText("Publish on Cadenza Hosted")).toBeTruthy();
     expect(screen.getByText("cadenza.mutex.solutions")).toBeTruthy();
     expect(screen.queryByText(/This server|Mutex/)).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Create link on Cadenza Hosted" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Publish on Cadenza Hosted" }));
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("copy-publish", { params: { id: "t1" }, body: { host_id: "h1", sync: false } }),
     );
   });
 
-  it("shows one card for a link: where the copy lives, one Keep up to date, Update to version and Remove link", async () => {
+  it("shows one card for a link: where the copy lives, one Keep up to date, Update to version and Unpublish", async () => {
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, setup([HOSTED], [COPY]));
     expect(
-      await screen.findByText("A copy lives on Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can read it."),
+      await screen.findByText(
+        "A public page is on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
+      ),
     ).toBeTruthy();
     expect(screen.getByText("cadenza.mutex.solutions/p/plan")).toBeTruthy();
     expect(screen.getByText("version 1 · 2 versions behind")).toBeTruthy();
     expect(screen.getAllByText("Keep up to date")).toHaveLength(1);
     expect(screen.getAllByRole("switch")).toHaveLength(1);
     expect(screen.getByText("Update to version 3")).toBeTruthy();
-    expect(screen.getByText("Remove link")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Create link/ })).toBeNull();
+    expect(screen.getByText("Unpublish")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Publish on/ })).toBeNull();
   });
 
   it("refreshes an open Share sheet when a copy is removed elsewhere", async () => {
@@ -118,49 +133,49 @@ describe("ShareSheet", () => {
     const s = setup([HOSTED], copies);
     const sync = fakeSync();
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, { ...s, sync });
-    expect(await screen.findByText("Remove link")).toBeTruthy();
+    expect(await screen.findByText("Unpublish")).toBeTruthy();
     copies[0] = { ...COPY, state: "removed" };
     await act(async () => sync.onChange.mock.calls[0]?.[0]({ seq: 1, at: 1, kind: "copy.changed", thread: "t1" }));
     expect(s.client.call.mock.calls.filter(([name]) => name === "artifact-copies")).toHaveLength(2);
-    expect(await screen.findByRole("button", { name: "Create link on Cadenza Hosted" })).toBeTruthy();
-    expect(screen.queryByText("Remove link")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Publish on Cadenza Hosted" })).toBeTruthy();
+    expect(screen.queryByText("Unpublish")).toBeNull();
   });
 
   it("starts on the place used last on this phone, and remembers where the next link is made", async () => {
     const s = setup([HOSTED]);
     const first = await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
-    await screen.findByText("Public link on Cadenza Hosted");
+    await screen.findByText("Publish on Cadenza Hosted");
     expect(screen.queryByText("Last used")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Copy: Link on Home" }));
     await waitFor(() => expect(secureStore.setItemAsync).toHaveBeenCalledWith(shareDestKey("src1"), "private"));
     await first.unmount();
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
     expect(await screen.findByText("Last used")).toBeTruthy();
-    await fireEvent.press(await screen.findByRole("button", { name: "Create link on Cadenza Hosted" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Publish on Cadenza Hosted" }));
     await waitFor(() => expect(secureStore.setItemAsync).toHaveBeenCalledWith(shareDestKey("src1"), "cadenza.mutex.solutions"));
   });
 
   it("with nowhere public, connects Cadenza Hosted from the sheet and then offers the link there", async () => {
     const s = setup([]);
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} pollMs={5} />, s);
-    await fireEvent.press(await screen.findByRole("button", { name: "Make public links: Connect Cadenza Hosted" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Publish: Connect Cadenza Hosted" }));
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cadenza.mutex.solutions" } }),
     );
-    expect(await screen.findByText("Public link on Cadenza Hosted")).toBeTruthy();
+    expect(await screen.findByText("Publish on Cadenza Hosted")).toBeTruthy();
     expect(s.shell.toast).toHaveBeenCalledWith("Connected");
   });
 
   it("never offers Cadenza Hosted where the operator turned it off", async () => {
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, setup([], [], { mode: "local", hosted_off: true }));
-    expect(await screen.findByRole("button", { name: "Make public links: Connect a source" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Publish: Connect a source" })).toBeTruthy();
     expect(screen.queryByText(/Cadenza Hosted/)).toBeNull();
   });
 
   it("makes the first public link on a Public source on the source itself", async () => {
     const s = setup([], [], { mode: "public" });
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
-    await fireEvent.press(await screen.findByRole("button", { name: "Create link on Home" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Publish on Home" }));
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("copy-publish", { params: { id: "t1" }, body: { host_id: "h9", sync: false } }),
     );
@@ -181,7 +196,9 @@ describe("ShareSheet", () => {
     const client = fakeClient({});
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: homeShell() });
     expect(await screen.findByTestId("share-load-error")).toBeTruthy();
-    expect(screen.getByText("Link on Home")).toBeTruthy();
+    // As while it loads: nothing turns into the older sheet.
+    expect(screen.getByText("Link for yourself")).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Links" })).toBeNull();
   });
 
   it("renders nothing without an artifact", async () => {
@@ -211,8 +228,8 @@ describe("ShareSheet for a version with pages", () => {
   it("shares the version it was opened on, and doesn't keep an older one up to date", async () => {
     const s = setup([HOSTED]);
     await renderInApp(<ShareSheet id="t1" title="Plan" version={1} latest={2} onClose={jest.fn()} />, s);
-    expect(screen.getByText("Sharing version 1 of 2")).toBeTruthy();
-    await fireEvent.press(await screen.findByRole("button", { name: /^Create link on/ }));
+    expect(screen.getByText("Version 1 of 2")).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: /^Publish on/ }));
     expect(s.client.call).toHaveBeenCalledWith("copy-publish", {
       params: { id: "t1" },
       body: expect.objectContaining({ version: 1, sync: false }),

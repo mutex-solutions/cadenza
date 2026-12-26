@@ -8,6 +8,7 @@ hook, and focus helpers. React, no app logic.
 
 - `src/Menu.tsx`, `src/Dialog.tsx`, `src/ToastView.tsx`, `src/Icon.tsx`,
   `src/ErrorText.tsx`: one component each.
+- `src/MenuButton.tsx`: a menu's button alone, for a menu that loads after it (the web app's `LateMenu`).
 - `src/useAction.ts`: runs an action, tracking busy state and the last error.
 - `src/toaster.ts`: the toast queue (timing, undo).
 - `src/focus.ts`: focus trap and roving focus used by Menu and Dialog.

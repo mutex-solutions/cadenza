@@ -1,0 +1,4 @@
+Android Software Development Kit License
+
+This library is Google's and is under the terms of the Android Software
+Development Kit License Agreement: https://developer.android.com/studio/terms.html

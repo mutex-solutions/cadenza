@@ -26,6 +26,8 @@ export class ApiError extends Error {
   readonly reason: string | undefined;
   /** @names that are free, when the one asked for is not. */
   readonly free: readonly string[];
+  /** A "not signed in" to a request from before the sign-in there is now: it says nothing about that one. */
+  earlier = false;
 
   constructor(
     kind: string,

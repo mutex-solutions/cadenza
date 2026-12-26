@@ -35,6 +35,13 @@ type Sent struct {
 	// TakenDown is what the source last said of a copy it holds: an
 	// admin there took it down after a report.
 	TakenDown bool
+	// Name is what the owner calls a public page. Nobody else sees it.
+	Name string
+	// Page is the end and the switch of a public page, as its host has them.
+	Page Page
+	// Pressed says while the page is made that its id names a press of
+	// Publish: asked again it is this page, and no other press goes on with it.
+	Pressed   bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	RemovedAt *time.Time
@@ -121,8 +128,7 @@ func (s *Sent) Behind(latest int) int {
 
 // Seen is what a sender may learn of a copy sent to a person here.
 type Seen struct {
-	Invited bool // an invite is open: the person has no account yet
-	Opened  bool // they opened it while they always accepted from the sender
+	Opened bool // they opened it while they always accepted from the sender
 	// Pending is a copy held here that arrived as a request. It stays set
 	// whether they accept this once, decline or block, so the sender never
 	// learns which; only Always accept ends it, for good.
@@ -131,6 +137,7 @@ type Seen struct {
 
 // State is what the sender sees: never a decline or a block, "Opened" only
 // from someone who always accepted from them, and "Pending" for anyone else.
+// A copy to an email address is "Invited" until then, whoever has the address.
 func (s *Sent) State(seen Seen) string {
 	switch {
 	case s.Removed():
@@ -141,7 +148,7 @@ func (s *Sent) State(seen Seen) string {
 		return CopyTakenDown
 	case s.Audience == AudiencePublic:
 		return CopyPublic
-	case seen.Invited:
+	case ByEmail(s.To) && (seen.Pending || !seen.Opened):
 		return CopyInvited
 	case seen.Pending:
 		return CopyPending

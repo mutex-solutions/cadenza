@@ -4,6 +4,7 @@ import { Button } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useFolded } from "../library/useFolded.ts";
 import { bandLine, type SourceLine } from "./wording.ts";
+import "./registry.ts";
 
 interface SourceBandProps {
   id: string;
@@ -33,13 +34,13 @@ export function SourceBand({ id, name, line, children }: SourceBandProps) {
         </h2>
         <span className="src-line">{bandLine(line, Date.now())}</span>
         {line.status === "ok" && <span className="src-online">Online</span>}
-        {out && !sources.noSignIn && (
-          <Button small className="src-in" onClick={() => void sources.signIn(id)}>
+        {out && !sources.full.noSignIn && (
+          <Button small className="src-in" onClick={() => void sources.full.signIn(id)}>
             Sign in
           </Button>
         )}
       </div>
-      {out && sources.noSignIn && <p className="src-why">{sources.noSignIn}</p>}
+      {out && sources.full.noSignIn && <p className="src-why">{sources.full.noSignIn}</p>}
       {!out && children(folded)}
     </section>
   );

@@ -175,6 +175,27 @@ describe("another sign-in while a request is on its way", () => {
     expect(c.out).toEqual([]);
   });
 
+  it.each([
+    ["signs nobody out who signed in since", next, []],
+    ["counts while nobody has signed in", null, ["signed out"]],
+  ] as const)("a refusal of a request made signed out %s", async (_, then, expected) => {
+    let token: SourceToken | null = null;
+    const out: string[] = [];
+    const auth = sourceAuth({
+      origin: "https://a.example.com",
+      get: () => token,
+      now: () => 1000,
+      save: async () => undefined,
+      async fetch() {
+        token = then;
+        return json({ error: { kind: "unauthorized", message: "sign in" } }, 401);
+      },
+    });
+    const client = createClient({ token: auth.token, session: auth.session, onUnauthorized: () => out.push("signed out") });
+    await expect(client.call("me")).rejects.toMatchObject({ status: 401 });
+    expect(out).toEqual(expected);
+  });
+
   it("doesn't take a refresh by another connection of the same sign-in for somebody else", async () => {
     let token: SourceToken = first;
     const sent: string[] = [];

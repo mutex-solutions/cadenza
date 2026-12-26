@@ -144,26 +144,28 @@ check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md
 
 ## Publishing and sharing
 
-When you connect a source to your account on a share host, that source can publish public copies and send copies
+When you connect a source to your account on a share host, that source can publish pages and send copies
 to people under your name. The connection does not let it read your library.
 
-When you publish a public copy or send a copy to a person, your server sends that frozen copy to the share host you
+When you publish a page or send a copy to a person, your server sends that frozen copy to the share host you
 chose: the artifact's title, text/content, files and metadata (version, sender name, and your server's address).
 The host can be a server you run, your company's, or a third-party server (including cadenza.mutex.solutions if you
-add it). The host stores the copy to serve its `/p/` or `/s/` link until you remove it or take it back; if **Keep in
-sync** is on, your server sends each new version to that host automatically. When you remove a copy, its link stops
+add it). The host stores the copy to serve its `/p/` or `/s/` link until you remove it or take it back; if **Keep up
+to date** is on, your server sends each new version to that host automatically. When you remove a copy, its link stops
 working at once. A host on v0.3.4 or later deletes the copy's text, and its files that nothing else there uses, after
 7 days; copies removed before the host was upgraded can take longer. It keeps them longer while a report about the copy
 is open or an admin can still undo its takedown. The host keeps a record that the copy existed, without its text, and
 what a report recorded. Notifications about the copy that show titles (see Notifications) can still hold its title;
 the host keeps them until the account they were sent to is deleted. A file that only an earlier version of the copy
-had can stay in the host's storage. A copy already seen cannot be taken back. `.cadenza`
-files leave your server only when you send them yourself.
+had can stay in the host's storage. A copy already seen cannot be taken back. The host also
+gets a page's end and whether it is switched off, because it decides who gets in. The name you give a page stays on
+your server. `.cadenza` files leave your server only when you send them yourself.
 
 For remote person-to-person sharing, the recipient identifier you type — an email address or an `@handle` — is also
 sent to that share host along with the copy, so the host can find the person or send them an invite; if you send
-from your own server instead, the identifier stays on your server. When the recipient has no account, the server or
-host emails them an invite containing the copy link through its configured mail service (SMTP or its own provider).
+from your own server instead, the identifier stays on your server. The same goes for people you tell about a
+public page. The server or host emails them the link through its configured mail service (SMTP or its own provider),
+with an invite when they have no account. The email names you, never the title or the content.
 The host stores the recipient identifier and the delivery/consent state (accepted, declined, blocked) to deliver
 the copy and honour their choices.
 

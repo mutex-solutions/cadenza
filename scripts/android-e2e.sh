@@ -130,11 +130,5 @@ PY
 step "Quick swipes across a row of pictures"
 "$maestro" test "$root/client/apps/mobile/e2e/swipe-pictures.yaml" \
   -e SERVER_URL="$device_url" -e PASSWORD="$password" -e PICTURES_TITLE="$pictures_title"
-in_front() {
-  adb exec-out screencap >"$work/screen.raw"
-  python3 "$root/client/apps/mobile/e2e/steps/pictures.py" check "$1" "$work/screen.raw"
-}
-in_front 2
-"$maestro" test "$root/client/apps/mobile/e2e/steps/swipe-on.yaml"
-in_front 3
+python3 "$root/client/apps/mobile/e2e/steps/pictures.py" swipe
 echo "\nPASS: the owner answered in the Android app and the agent received it."

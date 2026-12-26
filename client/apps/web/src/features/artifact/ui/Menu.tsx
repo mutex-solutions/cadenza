@@ -1,7 +1,8 @@
-import { Icon, useOpeningClick } from "@cadenza/ui-web";
+import { Icon, MenuButton, useOpeningClick, type MenuParts } from "@cadenza/ui-web";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useKeys } from "../../../app/keys.tsx";
 import { inReadingPane } from "../keys.ts";
+import "./iconButton.css";
 import "./ui.css";
 
 export interface MenuItem {
@@ -16,11 +17,23 @@ export interface MenuItem {
 }
 
 /** A button that drops a menu down under itself, never leaving the screen. */
-export function Menu({ label, items, text = "⋯" }: { label: string; items: MenuItem[]; text?: string }) {
+export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const parts: MenuParts = { label, id: useId(), button, open, setOpen };
+  return (
+    <span className="cz-menu-wrap">
+      <MenuButton {...parts} className="cz-icon-btn">
+        <Icon name="more" size={20} />
+      </MenuButton>
+      <MenuList {...parts} items={items} />
+    </span>
+  );
+}
+
+/** What a menu's button opens; nothing while it is closed. Beside the button, in a .cz-menu-wrap. */
+function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { items: MenuItem[] }) {
   const list = useRef<HTMLDivElement>(null);
-  const id = useId();
   useOpeningClick(open);
   useKeys({
     menu: (e) => {
@@ -37,7 +50,7 @@ export function Menu({ label, items, text = "⋯" }: { label: string; items: Men
     };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
-  }, [open]);
+  }, [button, open, setOpen]);
 
   const close = () => {
     setOpen(false);
@@ -67,46 +80,31 @@ export function Menu({ label, items, text = "⋯" }: { label: string; items: Men
     }
   };
 
+  if (!open) return null;
   return (
-    <div className="cz-menu-wrap">
-      <button
-        ref={button}
-        type="button"
-        className="cz-icon-btn"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        {text === "⋯" ? <Icon name="more" size={20} /> : text}
-      </button>
-      {open && (
-        <div className="cz-menu" role="menu" id={id} aria-label={label} ref={list} onKeyDown={onKey} tabIndex={-1}>
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              aria-disabled={item.disabled}
-              tabIndex={-1}
-              className={item.danger ? "cz-menu-item danger" : "cz-menu-item"}
-              aria-keyshortcuts={item.hint}
-              onClick={() => pick(item)}
-            >
-              <span className="cz-menu-text">
-                {item.label}
-                {item.sub && <small>{item.sub}</small>}
-              </span>
-              {item.hint && (
-                <kbd className="cz-key" aria-hidden="true">
-                  {item.hint}
-                </kbd>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="cz-menu" role="menu" id={id} aria-label={label} ref={list} onKeyDown={onKey} tabIndex={-1}>
+      {items.map((item) => (
+        <button
+          key={item.label}
+          type="button"
+          role="menuitem"
+          aria-disabled={item.disabled}
+          tabIndex={-1}
+          className={item.danger ? "cz-menu-item danger" : "cz-menu-item"}
+          aria-keyshortcuts={item.hint}
+          onClick={() => pick(item)}
+        >
+          <span className="cz-menu-text">
+            {item.label}
+            {item.sub && <small>{item.sub}</small>}
+          </span>
+          {item.hint && (
+            <kbd className="cz-key" aria-hidden="true">
+              {item.hint}
+            </kbd>
+          )}
+        </button>
+      ))}
     </div>
   );
 }

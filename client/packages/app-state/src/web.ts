@@ -7,7 +7,8 @@ export { needsYouNews } from "./library/needsYouNews.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
 export { SourceTokens } from "./sources/sourceTokens.ts";
-export type { TokenShelf } from "./sources/sourceTokens.ts";
+export { dropToken, keptTokens, TOKEN_PREFIX } from "./sources/tokenShelf.ts";
+export type { TokenShelf } from "./sources/tokenShelf.ts";
 export {
   accountActions,
   accountName,
@@ -34,3 +35,4 @@ export {
 export type { AdminSection, AdminUser } from "./accounts/admin.ts";
 export { updateCheckFixed, updateCheckHint, updateCheckNews, updateCheckStaleIn, updateCheckText } from "./accounts/updateCheck.ts";
 export { appRequest } from "./signin/appRequest.ts";
+export { heardFeatures } from "./serverFeatures.ts";

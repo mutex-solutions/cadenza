@@ -3,6 +3,72 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.9
+
+### What you notice
+
+- **Share has two parts now: Send a copy and Publish.** Web, Phone: a copy goes to the people you name and needs their sign-in. A public page can be read by anybody with its address.
+- **Several public pages for one artifact.** Web, Phone: each has a name only you see, an end (after 1, 7 or 30 days, or never) and a switch. A page you switch off keeps its address and opens again when you switch it on. **New address** stops the old one for good, **Unpublish** takes the page down.
+- **Tell people about a public page**, by @name or email address. They get an email with the link, and find the page under Shared with you and in the requests at the top of the library, where they accept, decline or block as with a copy. You are not told how they answered.
+- Web, Phone: when the server didn't answer while you told somebody about a page, Share says that it may have reached them, not "Not sent". Send again tells nobody twice.
+- Server: people with an account now also get an email when somebody sends them a copy, if the server sends email. The email never says what it is about. Where a server sends none, Share says so.
+- Server: an invite by email opens only for the account with that confirmed address, so a forwarded invite opens nothing. Invites sent before the update still open for whoever has the link.
+- Web, Phone: new words: "Public page" instead of "Public link", "Publish" and "Unpublish" instead of making and deleting a link, "Take back" instead of "Remove copy".
+- Phone: Back goes one step back inside Share instead of closing it. A note no longer says "Published" while its page is off or has ended.
+- Server: a public page that is off or has ended shows no title and no address in the lists of the people who were told about it. Web, Phone: the row says "not open now".
+- Server: a page keeps its address while the page or one of its files is taken down after a report.
+- Web, Phone: a page or a copy you give to an email address reads "Invited", whether or not the address has an account. Every email address counts as one of the 20 invites a day, and `CADENZA_INVITE_DOMAINS` holds for all of them. @names are not limited by either.
+- Server: telling the same people about a page again has a limit of 60 an hour.
+- Server: the email about something shared has a link that stops such emails, also for people with an account.
+- Web, Phone: in the list of people a long display name takes one line, with the whole @name under it. Somebody without a display name is shown by their @name, as large as the other names.
+- Web, Phone: when your own @name is refused while you send a copy or tell people about a page, Share says so once, at the name.
+- Web, Phone: the library says "Claude Code wants to share" when an agent asks to publish or to send something. It said "wants to publish" also for a private copy.
+- Web, Phone: the empty field for people says "@name or email".
+- Phone: **Change** beside "They will see you as @…" stays at the right, however long the name is. With large text it stands under the words.
+- Phone: free @names offered in place of a taken one start at one edge.
+- Phone: **New page** can tell people about the page it makes, as on the web. If somebody could not be told, their name stays beside the new page, so you can try again without making another one.
+- Web: signing out in one tab no longer signs you out of other servers you signed in to since in another tab.
+- Phone: **Shared with you** drops everything a server sent the moment you are signed out of it, and closes what was open about it.
+- Phone: a copy that is taken back, or a page that is unpublished, leaves **Shared with you** at once.
+- Phone and web: a server that restarts no longer makes **Shared with you** look empty or hides what it can do; the apps ask it again.
+- Web: if you added other servers, their list in the library shows much sooner on a slow connection.
+- Web, Phone: Settings → About → Open-source licences shows the licences of the software and fonts in Cadenza. On the phone it opens without a network.
+- Phone: Settings → About → Open-source licences names everything of others that is in the phone app itself: the packages in its code, the Android and iPhone libraries, the fonts and the icons.
+- Web, Phone: Back from the open-source licences returns to the row you pressed in Settings. On the web, Back from Server admin does too.
+- Web: with large text on a phone, the top bar no longer shows a cut-off page name, and "Can't reach the server" keeps its words together with Reload below.
+- Web: **+** and **⋯** at the top of the library work from the moment you see them. A press while their menu is still loading opens it as soon as it is there, and + no longer changes its look when it arrives.
+- Phone: the note editor's page is 13 KB smaller: it holds only its own words.
+- Web: the library opens about a quarter faster on a slow computer or phone, after it had become slower in v0.3.8. The list is asked for while the app still loads, and menus and notices load after the rows.
+- Phone: the field for people and the address of a page in Share are white with a line, as on the web, and no longer look like the grey **Send**.
+- Web on a phone: **+** in the library opens the same sheet from the bottom as **⋯**. With large text its words are no longer cut off.
+- A share request says whether somebody sent you a copy or a public page. On the web every request is laid out the same way; on the phone it no longer says the same thing twice.
+- Web: **Link for yourself** shows only under **Send a copy**, and on a phone the two buttons of **Publish** stay in their place after the first page.
+- Under "Version 3 is public" stands the name of the page. Who can read it is said there only when the page has no name.
+- A send to one person whose answer was lost says so once, beside the name.
+- When Share can't be loaded, the error stands above your private link, in the same sheet.
+- Whoever opens a page you closed reads **This page is closed**, and to ask the person who gave them the address. In Shared with you it is called **Public page closed**, no longer "Untitled".
+- Phone: a page without an end has **Never** chosen in **Change**. Shared with you counts what it lists, and says "Nothing shared with you yet." when there is nothing.
+- The open-source licences are paragraphs that fit the screen, without the developers' notes.
+- Phone: the app's code is about 77 KB smaller. Expo's web streams, which the app never read from, are no longer in it.
+- Web: the app's first download is 8 KB smaller.
+- Web: a tab that was still opening while you signed in in another tab no longer signs you out there. It follows the sign-in instead.
+- Web: signing in right after a session ended no longer throws you back to the sign-in page when the browser is slow to drop the last person's saved copy.
+- Phone: a late "not signed in" answer to a request made while a source was signed out no longer signs out whoever signed in there since.
+- Web: with the API on its own address, a tab that was still opening no longer signs you out in the tab where you just signed in.
+
+### For agents
+
+- CLI and agent guide: `cadenza share` says what it does in the words of the apps: publish a public page, or send a copy. The command and its flags work as before.
+- Server: an agent makes no new public page in place of one you switched off.
+
+### For who runs a server
+
+- One migration (0069).
+- A page on another Cadenza server needs v0.3.9 there too for an end, a switch, a new address and telling people. An older one is refused with a clear message, never published without its end. On a server older than v0.3.9 the apps keep the Share they had, with the new words.
+- `cadenza-server host-copies <backup>` lists what was shared, changed or removed on other servers since a backup. Run it before you restore that backup.
+- Going back to an older version means restoring the backup from before the upgrade, and other servers are not restored with it. Restore while the server is closed to the outside. Before you open it again, go through each server you publish on: remove again what you removed since the backup, and see to the pages made since. On your own server, pages that were removed, switched off or ended since are open again.
+- Docs: a new guide for public pages, a new one for sending a copy, and how to go back a version without leaving pages open that were closed since.
+
 ## v0.3.8
 
 ### What you notice

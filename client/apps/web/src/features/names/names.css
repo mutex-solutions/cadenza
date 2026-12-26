@@ -153,6 +153,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.offer-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .offers small {
   display: block;
   color: var(--text2);

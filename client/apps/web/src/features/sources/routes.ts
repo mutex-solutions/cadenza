@@ -1,6 +1,6 @@
 import { lazy } from "../../app/lazy.ts";
 import type { FeatureRoutes } from "../../app/registry.ts";
-import { CALLBACK_PATH } from "./registry.ts";
+import { CALLBACK_PATH } from "./sourcesStart.ts";
 
 const SourceArtifact = lazy(() => import("./SourceArtifact.tsx"));
 const SourceCallback = lazy(() => import("./SourceCallback.tsx"));

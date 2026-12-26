@@ -67,8 +67,12 @@ func newReport(row *Shared, kind, reason, why string) account.NewReport {
 	if why != "" {
 		reason += ": " + why
 	}
+	title := "A copy sent to a person"
+	if row.Recipient.Page {
+		title = "A public page a person was told about"
+	}
 	return account.NewReport{Kind: kind, AccountID: row.Copy.Owner,
-		TargetRef: row.Copy.ID, Title: "A copy sent to a person", Reason: reason, NoWords: why == "",
+		TargetRef: row.Copy.ID, Title: title, Reason: reason, NoWords: why == "",
 		By: row.Recipient.Person, Snapshot: snapshotOf(row.Copy.Content), ShownAt: row.Copy.UpdatedAt}
 }
 

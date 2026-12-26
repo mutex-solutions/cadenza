@@ -9,13 +9,14 @@ import (
 )
 
 // An agent never hears "published" with a link nobody can open: a page that
-// an admin took down, or that its source says is gone.
+// an admin took down, that its source says is gone, or that the owner
+// switched off or let end.
 
 // pageCheck bounds how long an agent waits for a source to say so.
 const pageCheck = 10 * time.Second
 
-// closedPages are the copies nobody can open, by id, with why: LinkGone or
-// LinkTakenDown.
+// closedPages are the copies nobody can open, by id, with why: LinkGone,
+// LinkTakenDown or LinkShut.
 type closedPages map[string]LinkState
 
 // closedPages looks at the public links that could answer req. It may ask
@@ -34,6 +35,10 @@ func (s *Service) closedPages(ctx context.Context, req *sharingdomain.PublishReq
 	for i := range sent {
 		c := &sent[i]
 		if !c.PublicOn(req.HostID) || c.Unfinished() {
+			continue
+		}
+		if c.Page.Shut(s.d.Clock.Now()) {
+			closed[c.ID] = LinkShut
 			continue
 		}
 		if state := s.pageState(ctx, c); state == LinkGone || state == LinkTakenDown {

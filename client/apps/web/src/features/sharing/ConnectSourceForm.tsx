@@ -77,7 +77,7 @@ export function ConnectSourceForm({
             <Icon name="plus" size={18} />
             <span className="set-tx">
               Connect Cadenza Hosted
-              <span className="set-sub">Publish public links from {here} through cadenza.mutex.solutions</span>
+              <span className="set-sub">Publish from {here} through cadenza.mutex.solutions</span>
             </span>
           </button>
         </li>

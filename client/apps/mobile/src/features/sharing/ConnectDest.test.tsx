@@ -10,7 +10,7 @@ const PENDING = { id: "cs_1", code: "KQ7-4XM", confirm_url: "https://cz.work.tes
 const HOSTED = {
   kind: "connect" as const,
   hosted: true,
-  lead: "Make public links",
+  lead: "Publish",
   title: "Connect Cadenza Hosted",
   address: "cadenza.mutex.solutions",
   line: "Home is private. A link anyone can open lives on Cadenza Hosted.",
@@ -39,7 +39,7 @@ describe("ConnectDest", () => {
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cadenza.mutex.solutions" } }),
     );
-    const done = await screen.findByText("Connected. Public links from this source can now go to Cadenza Hosted.");
+    const done = await screen.findByText("Connected. This source can now publish on Cadenza Hosted.");
     expect(done.props.accessibilityLiveRegion).toBe("polite");
     expect(s.onConnected).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByText("Done"));

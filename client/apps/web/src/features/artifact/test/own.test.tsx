@@ -236,11 +236,11 @@ describe("routes and menus", () => {
     expect(acts.open).toHaveBeenCalledWith("delete");
   });
 
-  it("the + menu starts a canvas", () => {
+  it("the + menu starts a canvas", async () => {
     const { services } = makeServices({});
     renderWith(<AddMenu />, services);
     fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /New canvas/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /New canvas/ }));
     expect(location.pathname).toBe("/new");
     expect(screen.queryByRole("menu")).toBeNull();
   });

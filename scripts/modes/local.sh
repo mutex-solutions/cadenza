@@ -30,7 +30,7 @@ start() {
   printf 'http://127.0.0.1:%s' "$port" >"$state/api_url"
   printf 'http://127.0.0.1:%s' "$port" >"$state/web_url"
   CADENZA_MODE=local CADENZA_ADDR="0.0.0.0:$port" CADENZA_PUBLIC_URL="http://127.0.0.1:$port" \
-    CADENZA_DATA_DIR="$state/data" CADENZA_DATABASE="sqlite:$state/data/cadenza.db" \
+    CADENZA_DATA_DIR="$state/data" CADENZA_DATABASE="sqlite:$state/data/cadenza.db" CADENZA_SHARE_HOSTS_LOOPBACK=1 \
     start_server "$state" "$port"
 }
 

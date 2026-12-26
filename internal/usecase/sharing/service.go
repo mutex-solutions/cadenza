@@ -42,6 +42,10 @@ type Service struct {
 	// notFree and nobody count handles tried that aren't free, and sends to
 	// handles nobody has: many are a search for who is here.
 	notFree, nobody *hourly
+	// toldAgain counts tellings of an address used for the same page before.
+	toldAgain *hourly
+	// mails are the emails going out behind an answer.
+	mails sync.WaitGroup
 }
 
 // Deps are the Service's collaborators.
@@ -102,7 +106,7 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(),
 		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
-		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour)}
+		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), toldAgain: newHourly(d.Clock, sharingdomain.TellAgainPerHour)}
 }
 
 // server is this server's host name, shown with every handle.

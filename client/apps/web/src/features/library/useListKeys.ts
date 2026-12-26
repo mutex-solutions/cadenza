@@ -1,20 +1,10 @@
 import { useContext, useEffect, useRef, useState, type RefObject } from "react";
-import { rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import { S } from "@cadenza/strings";
-import { artifactAction } from "../../app/actions.ts";
-import { copyText } from "../../app/clipboard.ts";
-import { useKeys } from "../../app/keys.tsx";
-import { navigate, PathBase } from "../../app/router.tsx";
+import { useLateKeys } from "../../app/keys.tsx";
+import { PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
-import { rowLink } from "./rowLink.ts";
+import { rowEl } from "./rowEl.ts";
 import { useStar } from "./useLibrary.ts";
-
-const PAGE_ROWS = 10;
-
-function rowEl(list: HTMLElement | null, id: string | undefined): HTMLElement | null {
-  return id ? (list?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`) ?? null) : null;
-}
 
 /**
  * Moving through the library with keys: the list is one Tab stop; j k (↓ ↑), gg G (home end) and ctrl D U (pgdn pgup)
@@ -25,7 +15,7 @@ export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryIt
   const [focused, setFocused] = useState<string | undefined>();
   const last = useRef<{ id: string; at: number; el: HTMLElement }>(undefined);
   const star = useStar();
-  const { toaster, source } = useServices();
+  const services = useServices();
   const base = useContext(PathBase);
   const fallback = rows.find((r) => r.id === currentId)?.id ?? rows[0]?.id;
   const tabbable = rows.some((r) => r.id === focused) ? focused : fallback;
@@ -60,39 +50,6 @@ export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryIt
     };
   }, [list, rows.length]);
 
-  const inList = () => !!list.current?.contains(document.activeElement);
-  const at = () => rows.findIndex((r) => r.id === tabbable);
-  // Moving goes by the rows the list shows, so a draft (a row that is no artifact) is reached like any other.
-  const go = (to: (at: number, last: number) => number) => {
-    const shown = [...(list.current?.querySelectorAll<HTMLElement>("a.row") ?? [])];
-    if (!inList() || !shown.length) return false;
-    const here = shown.findIndex((el) => el.parentElement?.contains(document.activeElement));
-    const from = here >= 0 ? here : shown.findIndex((el) => el.dataset.row === tabbable);
-    shown[Math.max(0, Math.min(shown.length - 1, to(from, shown.length - 1)))]?.focus();
-  };
-  const onRow = (f: (row: LibraryItem) => boolean | void) => () => {
-    const row = inList() ? rows[at()] : undefined;
-    return row ? f(row) : false;
-  };
-
-  useKeys({
-    "list-next": () => go((i) => i + 1),
-    "list-prev": () => go((i) => i - 1),
-    "list-first": () => go(() => 0),
-    "list-last": () => go((_, last) => last),
-    "list-page-down": () => go((i) => i + PAGE_ROWS),
-    "list-page-up": () => go((i) => i - PAGE_ROWS),
-    star: onRow(star),
-    share: onRow((r) => {
-      // As in the row's menu: what was shared with you has no Share.
-      if (r.author === "shared") return false;
-      if (rowHoldsOnlyAQuestion(r)) toaster.show(S.menu.nothingToShare);
-      else navigate(base + artifactAction(r.id, "share"));
-    }),
-    "copy-link": onRow(
-      (r) => void copyText(rowLink(r.id, source?.url)).then((ok) => toaster.show(ok ? S.toast.linkCopied : S.toast.copyBlocked)),
-    ),
-    menu: onRow((r) => rowEl(list.current, r.id)?.parentElement?.querySelector<HTMLButtonElement>(".row-more")?.click()),
-  });
+  useLateKeys((late) => late.rowKeys({ list: list.current, rows, tabbable, base, star, services }));
   return tabbable;
 }

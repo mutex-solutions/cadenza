@@ -4,7 +4,7 @@ import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { isFiltering, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import type { LibraryItem, SharedItem } from "@cadenza/app-transport/api";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
@@ -15,7 +15,7 @@ import { EmptyState } from "./EmptyState";
 import { FilterLine } from "./FilterLine";
 import { FilterSheet } from "./FilterSheet";
 import { GroupSheet } from "./GroupSheet";
-import { emptyMessage, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
+import { emptyMessage, listedPages, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
 import { loadAtEnd } from "./loadAtEnd";
 import { LibraryHeader } from "./LibraryHeader";
 import { NoSources } from "./NoSources";
@@ -27,6 +27,7 @@ import { SearchBox } from "./SearchBox";
 import { ShareRequestCard } from "./ShareRequestCard";
 import { ShareRequestsHead } from "./ShareRequestsHead";
 import { ShareRequestRow } from "./ShareRequestRow";
+import { SharedPages } from "./SharedPages";
 import { SignedOut } from "./SignedOut";
 import { StillReading } from "./StillReading";
 import { useAlwaysShown } from "./useAlwaysShown";
@@ -35,10 +36,11 @@ import { useFolded } from "./useFolded";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useListPlace } from "./useListPlace";
+import { useOpenOn } from "./useOpenOn";
 import { NEAR_END } from "./useLoadOn";
 import { useRowMenu, type RowMenuLinks } from "./useRowMenu";
 import { useRowRenderer } from "./useRowRenderer";
-import { useShareRequests } from "./useShareRequests";
+import { useShareRequests, type ReceivedShare } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
 import { NewPill } from "./NewPill";
@@ -83,7 +85,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const opened = useRecent();
   const [groupBy, setGroupBy] = useGroupByPref(sources.library);
   const [sheet, setSheet] = useState<"filter" | "group" | null>(null);
-  const [menuItem, setMenuItem] = useState<{ source: string; item: LibraryItem } | null>(null);
+  const [menuItem, setMenuItem] = useOpenOn<{ source: string; item: LibraryItem }>((m) => m.source);
   const setFilter = useCallback((f: LibraryFilter) => void sources.library.setFilter(f), [sources.library]);
   // Any other chip, a removed tag or Clear goes back to the library from Recently viewed.
   const changeFilter = useCallback(
@@ -115,8 +117,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
     loadMore: loadNext,
   });
   const boxes = useBoxActions(fold, props);
-  const [managed, setManaged] = useState<Managed | null>(null);
-  const [shareOpen, setShareOpen] = useState<{ sourceId: string; item: SharedItem; sourceName: string } | null>(null);
+  const [managed, setManaged] = useOpenOn<Managed>((m) => m.source);
+  const [shareOpen, setShareOpen] = useOpenOn<ReceivedShare>((r) => r.sourceId);
 
   const renderRow = useRowRenderer(
     { rows, now: view.now, libs: state.libs, foldable: !isFiltering(state.filter) },
@@ -146,12 +148,14 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const showingRecent = opened.showing;
   const archived = state.filter.also.includes("archived");
   const requests = view.query.trim() || showingRecent || archived || signedOut.length ? [] : shares.requests;
+  // The library's own counts are of artifacts and copies: a list that shows pages counts them too.
+  const pages = showingRecent || signedOut.length ? [] : listedPages(shares.pages, state.filter);
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
   // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
   // Until a source you are signed in to has loaded, a count of 0 would be wrong.
-  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
+  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total + pages.length;
   const offline = cantReach(state.libs);
   const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged, menuItem?.item.author === "shared");
   const loadMore = () => state.libs.forEach((l) => loadNext(l.source.id));
@@ -181,7 +185,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
               filter={state.filter}
               needsYou={view.totals.needsYou}
               starred={view.totals.starred}
-              shown={view.totals.shown}
+              shown={view.totals.shown + pages.length}
               total={total}
               names={view.names}
               onChange={changeFilter}
@@ -234,6 +238,12 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 onOpen={() => setShareOpen(r)}
               />
             ))}
+            <SharedPages
+              pages={pages}
+              sources={state.libs.length > 1}
+              onOpenLink={props.onOpenLink}
+              onChange={(id) => void shares.load(id)}
+            />
           </View>
         }
         ListEmptyComponent={
@@ -243,7 +253,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
             <SignedOut sources={signedOut} onSignIn={props.onSignIn} />
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
-          ) : draftsShown && empty.tone !== "offline" ? undefined : (
+          ) : (draftsShown || pages.length) && empty.tone !== "offline" ? undefined : (
             <EmptyState testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />
           )
         }

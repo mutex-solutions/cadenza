@@ -142,10 +142,10 @@ func (a OpenArgs) Wait() time.Duration {
 // ShareArgs is the share tool's input.
 type ShareArgs struct {
 	Artifact string `json:"artifact" jsonschema:"the artifact's id"`
-	To       string `json:"to,omitempty" jsonschema:"publish to this share host (its name from hosts)"`
-	ToPerson string `json:"to_person,omitempty" jsonschema:"send to this person: email or @handle; always waits for your human's OK"`
-	Host     string `json:"host,omitempty" jsonschema:"send to the person through this share host"`
-	Sync     bool   `json:"sync,omitempty" jsonschema:"keep the copy up to date with new versions"`
+	To       string `json:"to,omitempty" jsonschema:"publish a public page on this share host (its name from hosts)"`
+	ToPerson string `json:"to_person,omitempty" jsonschema:"send a copy to this person: email or @handle; always waits for your human's OK"`
+	Host     string `json:"host,omitempty" jsonschema:"send the copy through this share host"`
+	Sync     bool   `json:"sync,omitempty" jsonschema:"keep the page or the copy up to date with new versions"`
 	Reason   string `json:"reason,omitempty" jsonschema:"why, shown to your human if they must OK it"`
 }
 

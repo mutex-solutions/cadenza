@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createClient } from "@cadenza/app-transport";
-import { SourceTokens, type TokenShelf } from "./sourceTokens.ts";
+import { SourceTokens } from "./sourceTokens.ts";
+import type { TokenShelf } from "./tokenShelf.ts";
 
 interface Sent {
   url: string;

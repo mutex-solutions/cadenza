@@ -52,6 +52,10 @@ jobs:
           CI: "1"
         run: npx expo prebuild --platform ios
 
+      - name: The app shows the licences of the pods in it
+        working-directory: client/apps/mobile
+        run: node licences/pods.mjs ios/Podfile.lock
+
       - name: Build (simulator, unsigned)
         working-directory: client/apps/mobile/ios
         run: |

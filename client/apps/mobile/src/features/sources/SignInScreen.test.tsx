@@ -665,7 +665,7 @@ describe("SignInScreen: open sign-up", () => {
 });
 
 describe("SignInScreen: what else to use the source for", () => {
-  it("offers settings sync and public links on a Public source, off until chosen, and hands the choice over", async () => {
+  it("offers settings sync and publishing on a Public source, off until chosen, and hands the choice over", async () => {
     mockFake.current = fakeClient(PUBLIC);
     browser.mockResolvedValue(APP_TOKEN);
     const onDone = jest.fn(async (_u: string, _t: unknown, _also: unknown) => undefined);
@@ -675,7 +675,7 @@ describe("SignInScreen: what else to use the source for", () => {
     expect(screen.getByText(/Keep this phone's settings on cadenza\.example\.com.*Sign-ins never sync\./)).toBeTruthy();
     expect(screen.getByText(connectionLine("Home"))).toBeTruthy();
     expect(screen.getByRole("switch", { name: /^Settings sync/ }).props.accessibilityState.checked).toBe(false);
-    expect(screen.getByRole("switch", { name: /^Public links/ }).props.accessibilityState.checked).toBe(false);
+    expect(screen.getByRole("switch", { name: /^Publish there/ }).props.accessibilityState.checked).toBe(false);
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByTestId("also-sync"));
     await fireEvent.press(screen.getByTestId("also-publish"));
@@ -703,12 +703,12 @@ describe("SignInScreen: what else to use the source for", () => {
     );
   });
 
-  it("offers public links only when a Local source can publish them", async () => {
+  it("offers publishing only when a Local source can publish them", async () => {
     mockFake.current = fakeClient(PUBLIC);
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     await connectWith("cadenza.example.com");
     expect(await screen.findByRole("switch", { name: /^Settings sync/ })).toBeTruthy();
-    expect(screen.queryByRole("switch", { name: /^Public links/ })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /^Publish there/ })).toBeNull();
   });
 
   it("offers a Local source for settings sync only, and starts over for another address", async () => {
@@ -717,7 +717,7 @@ describe("SignInScreen: what else to use the source for", () => {
     await connectWith("http://192.168.1.5:8080");
     await fireEvent.press(await screen.findByTestId("also-sync"));
     expect(screen.getByRole("switch", { name: /^Settings sync/ }).props.accessibilityState.checked).toBe(true);
-    expect(screen.queryByRole("switch", { name: /^Public links/ })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /^Publish there/ })).toBeNull();
     await fireEvent.press(screen.getByTestId("device-cancel"));
     await connectWith("http://192.168.1.5:8080");
     expect((await screen.findByRole("switch", { name: /^Settings sync/ })).props.accessibilityState.checked).toBe(false);

@@ -47,8 +47,8 @@ func TestUpdateIsExportedWithoutKeys(t *testing.T) {
 }
 
 func TestReleaseToolsAreLocked(t *testing.T) {
-	for _, name := range []string{"ios-testflight.yml", "android-play.yml"} {
-		upload := workflowJobs(t, name)["upload"]
+	for name, job := range map[string]string{"ios-testflight.yml": "upload", "android-play.yml": "upload", "phone-release.yml": "submit"} {
+		upload := workflowJobs(t, name)[job]
 		if strings.Count(upload, `BUNDLE_FROZEN: "true"`) != strings.Count(upload, "run: bundle ") || !strings.Contains(upload, "run: bundle install") {
 			t.Errorf("%s: every bundle command must take exactly Gemfile.lock", name)
 		}
@@ -96,6 +96,9 @@ func TestPackagedLicencesAreChecked(t *testing.T) {
 	requireAll(t, "ci.yml docker", ci["docker"], "docker export", "cadenza-check contents")
 	requireAll(t, "ci.yml web-image", ci["web-image"], "docker export", "cadenza-check contents")
 	requireAll(t, "ci.yml lint-repo", ci["lint-repo"], "cadenza-check notices")
+	requireAll(t, "android.yml apk", workflowJobs(t, "android.yml")["apk"],
+		"--init-script ../licences/android-parts.gradle", " :app:licenceParts ", "git diff --exit-code -- client/apps/mobile/licences/android.txt")
+	requireAll(t, "ios.yml simulator", workflowJobs(t, "ios.yml")["simulator"], "node licences/pods.mjs ios/Podfile.lock")
 	builder := workflowJobs(t, "release.yml")["goreleaser"]
 	pack, check, upload := strings.Index(builder, "goreleaser-action@"), strings.Index(builder, archives), strings.Index(builder, "name: checksums")
 	if pack < 0 || check < pack || upload < check {

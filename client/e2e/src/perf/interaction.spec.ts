@@ -42,7 +42,7 @@ async function visit(page: Page, url: string, id: string) {
   const version = await duration(page, "version");
 
   await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
-  await page.evaluate(measureRender, { name: "share", selector: "#share-where + ul > li:nth-child(2)" });
+  await page.evaluate(measureRender, { name: "share", selector: ".share-sheet .people-box" });
   await page.getByRole("menuitem", { name: /^Share/ }).click();
   const share = await duration(page, "share");
 

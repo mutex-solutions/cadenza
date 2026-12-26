@@ -9,9 +9,11 @@
 #
 # iOS: uploads the signed .ipa to TestFlight. scripts/sign-ios.sh makes it.
 #   bundle exec fastlane ios testflight ipa:path/to/Cadenza.ipa
+# and submits a build that TestFlight has to App Review (phone-release.yml).
+#   bundle exec fastlane ios submit version:0.4.0 build:1000050 notes:/path/to/whats-new.txt
 #
 # Environment:
-#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64, ASC_APP_APPLE_ID
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64, and ASC_APP_APPLE_ID for TestFlight
 default_platform(:android)
 
 platform :android do
@@ -37,18 +39,23 @@ platform :android do
 end
 
 platform :ios do
+  # Also signs in for the calls to Spaceship::ConnectAPI.
+  private_lane :app_store_key do
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_P8_BASE64"),
+      is_key_content_base64: true,
+      in_house: false,
+    )
+  end
+
   desc "Upload the signed .ipa to TestFlight"
   lane :testflight do |options|
     ipa = options[:ipa] || UI.user_error!("pass ipa:path/to/Cadenza.ipa")
 
     upload_to_testflight(
-      api_key: app_store_connect_api_key(
-        key_id: ENV.fetch("ASC_KEY_ID"),
-        issuer_id: ENV.fetch("ASC_ISSUER_ID"),
-        key_content: ENV.fetch("ASC_KEY_P8_BASE64"),
-        is_key_content_base64: true,
-        in_house: false,
-      ),
+      api_key: app_store_key,
       app_identifier: "solutions.mutex.cadenza",
       apple_id: ENV.fetch("ASC_APP_APPLE_ID"),
       ipa: ipa,
@@ -56,5 +63,78 @@ platform :ios do
       distribute_external: false,
       notify_external_testers: false,
     )
+  end
+
+  # Everything is checked before anything is changed. upload_to_app_store only submits: left to make the version, it
+  # would rename one that waits for review, and delete the files attached for the reviewer. Apple copies the rest of
+  # the store page, with the reviewer's sign-in, from the version before.
+  desc "Submit a build that TestFlight has to App Review. Apple releases it by itself once it has approved it"
+  lane :submit do |options|
+    version, build, notes = %i[version build notes].map { |name| (options[name] || UI.user_error!("pass #{name}:")).to_s }
+    text = File.read(notes).strip
+    ios = Spaceship::ConnectAPI::Platform::IOS
+    key = app_store_key
+    app = Spaceship::ConnectAPI::App.find("solutions.mutex.cadenza") || UI.user_error!("The key does not see the app")
+
+    unfinished = app.get_app_store_versions(filter: { platform: ios })
+                    .reject { |v| %w[READY_FOR_DISTRIBUTION REPLACED_WITH_NEW_VERSION].include?(v.app_version_state) }
+    page = unfinished.find { |v| v.version_string == version }
+    # What a run that stopped half-way left behind: the same build with the same text.
+    ours = page && page.build&.version == build &&
+           page.get_app_store_version_localizations.all? { |language| language.whats_new.to_s.strip == text }
+    if ours && %w[WAITING_FOR_REVIEW IN_REVIEW].include?(page.app_version_state)
+      UI.success("#{version} (#{build}) is with App Review already")
+      next
+    end
+    if ours && page.app_version_state == "READY_FOR_REVIEW"
+      draft = app.get_ready_review_submission(platform: ios, includes: "items")
+      if draft&.items&.size == 1
+        draft.submit_for_review
+        UI.user_error!("Apple has no submission under review. Look in App Store Connect") unless app.get_in_progress_review_submission(platform: ios)
+        UI.success("#{version} (#{build}) waits for App Review")
+        next
+      end
+    end
+    others = unfinished.reject { |v| v == page && v.app_version_state == "PREPARE_FOR_SUBMISSION" }
+    unless others.empty?
+      UI.user_error!("App Store Connect still has #{others.map { |v| "#{v.version_string} (#{v.app_version_state})" }.join(", ")}. Finish it there first (RELEASING.md, Store builds)")
+    end
+    UI.user_error!("App Store Connect has an open submission. Finish or cancel it there first") if app.get_in_progress_review_submission(platform: ios)
+    found = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version, build_number: build, platform: ios).first
+    UI.user_error!("TestFlight has no build #{version} (#{build}). Wait for its upload") unless found
+    UI.user_error!("Build #{version} (#{build}) is #{found.processing_state}, not ready") unless found.processing_state == "VALID"
+
+    by_itself = Spaceship::ConnectAPI::AppStoreVersion::ReleaseType::AFTER_APPROVAL
+    page ||= Spaceship::ConnectAPI.post_app_store_version(
+      app_id: app.id, attributes: { versionString: version, platform: ios, releaseType: by_itself }
+    ).to_models.first
+    page.update(attributes: { release_type: by_itself }) unless page.release_type == by_itself
+    languages = page.get_app_store_version_localizations
+    UI.user_error!("Version #{version} has no language yet, so nothing can hold its What's New. Run this again") if languages.empty?
+    languages.each { |language| language.update(attributes: { whats_new: text }) }
+    reviewer = begin
+      page.fetch_app_store_review_detail
+    rescue StandardError # there is none
+      nil
+    end
+    unless reviewer&.demo_account_required && !reviewer.demo_account_name.to_s.empty?
+      UI.user_error!("Version #{version} has no sign-in for the reviewer. Fill it in in App Store Connect, then run this again")
+    end
+
+    upload_to_app_store(
+      api_key: key,
+      app_identifier: app.bundle_id,
+      app_version: version,
+      build_number: build,
+      submit_for_review: true,
+      force: true, # nobody is there to answer
+      skip_app_version_update: true,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      run_precheck_before_submit: false, # it can end the action without a submission and without an error
+    )
+    UI.user_error!("Apple has no submission under review. Look in App Store Connect") unless app.get_in_progress_review_submission(platform: ios)
+    UI.success("#{version} (#{build}) waits for App Review")
   end
 end

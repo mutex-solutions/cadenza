@@ -85,9 +85,10 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 }
 
 // begin records sent before its source is asked, and reports whether it is
-// new. A copy of the same artifact for the same place that was never
+// new. A copy of the same artifact for the same place and name that was never
 // confirmed is taken up again instead, whoever sent it: the source may hold
-// it already.
+// it already. A page whose press has an id (Pressed) goes on only with its
+// own: another press makes another page.
 func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharingdomain.Sent, ownWork bool) (fresh bool, err error) {
 	err = s.tx(ctx, func(r Repo, _ *recorder) error {
 		if err := r.LockOwner(ctx, sent.Owner); err != nil {
@@ -108,7 +109,7 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 		}
 		for i := range active {
 			x := &active[i]
-			if x.Unfinished() && x.HostID == sent.HostID && x.Audience == sent.Audience && sharingdomain.Address(x.To) == sharingdomain.Address(sent.To) {
+			if goesOn(sent, x) {
 				return takeUp(ctx, r, x, sent, ownWork)
 			}
 		}
@@ -116,6 +117,13 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 		return r.CreateSent(ctx, sent)
 	})
 	return fresh, err
+}
+
+// goesOn reports whether making sent goes on with x, which was never confirmed.
+func goesOn(sent, x *sharingdomain.Sent) bool {
+	return x.Unfinished() && x.HostID == sent.HostID && x.Audience == sent.Audience &&
+		sharingdomain.Address(x.To) == sharingdomain.Address(sent.To) && x.Name == sent.Name &&
+		(!sent.Pressed || x.ID == sent.ID)
 }
 
 // takeUp makes sent go on with x, which was never confirmed, and keeps that it

@@ -118,6 +118,8 @@ type inviteClaim struct {
 	*testkit.Env
 	pages    *Pages
 	token    string
+	ana      kernel.OwnerID
+	thread   string
 	dan      kernel.OwnerID
 	danToken string
 	csrf     string
@@ -140,11 +142,12 @@ func newInviteClaim(t *testing.T) *inviteClaim {
 	if _, err := e.Sharing.Send(ctx, ana, out.ThreadID, sharing.SendInput{To: "new@acme.dev"}); err != nil {
 		t.Fatal(err)
 	}
+	e.Sharing.FinishMail()
 	_, rest, ok := strings.Cut(e.Mail.Last().Text, "/invites/")
 	if !ok {
 		t.Fatalf("no invite link in %q", e.Mail.Last().Text)
 	}
-	c := &inviteClaim{Env: e, token: strings.Fields(rest)[0], pages: New(Deps{Sharing: e.Sharing, Access: e.Access,
+	c := &inviteClaim{Env: e, ana: ana, thread: out.ThreadID, token: strings.Fields(rest)[0], pages: New(Deps{Sharing: e.Sharing, Access: e.Access,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session", SecureCookies: true})}
 	c.dan, c.danToken = e.Member(t, "new@acme.dev", account.RoleMember)
 	w := httptest.NewRecorder()
@@ -192,10 +195,47 @@ func TestInviteClaimNeedsItsFormToken(t *testing.T) {
 		t.Fatalf("refused claims changed nothing: %+v %v", items, err)
 	}
 	w := c.post("https://cadenza.test", c.csrf)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/shared" {
 		t.Fatalf("claim with its CSRF token: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	if items, err := c.Sharing.Shared(ctx, c.dan, ""); err != nil || len(items.Items) != 1 {
 		t.Fatalf("the claimed item: %+v %v", items, err)
+	}
+}
+
+// Somebody signed in to another account hears why the invite doesn't open and
+// what to do, not that something broke here.
+func TestAnInviteToAnotherAddressSaysSo(t *testing.T) {
+	c := newInviteClaim(t)
+	_, c.danToken = c.Member(t, "other@acme.dev", account.RoleMember)
+	w := c.post("https://cadenza.test", c.csrf)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "another address") {
+		t.Errorf("claimed by another account: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Who collects an invite to a public page lands where the page is: the library
+// lists copies only.
+func TestCollectingAPageLeadsToWhereItIs(t *testing.T) {
+	c := newInviteClaim(t)
+	ctx := context.Background()
+	host, err := c.Sharing.PublishHere(ctx, c.ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := c.Sharing.Publish(ctx, c.ana, c.thread, sharing.PublishInput{HostID: host.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The address is told while it has no account, so it gets an invite.
+	if _, err := c.Sharing.TellPage(ctx, c.ana, page.ID, sharing.PageTellInput{To: "later@acme.dev"}); err != nil {
+		t.Fatal(err)
+	}
+	c.Sharing.FinishMail()
+	_, rest, _ := strings.Cut(c.Mail.Last().Text, "/invites/")
+	c.token = strings.Fields(rest)[0]
+	_, c.danToken = c.Member(t, "later@acme.dev", account.RoleMember)
+	if w := c.post("https://cadenza.test", c.csrf); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/shared" {
+		t.Errorf("collected: %d %q", w.Code, w.Header().Get("Location"))
 	}
 }

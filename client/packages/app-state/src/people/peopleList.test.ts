@@ -11,7 +11,7 @@ it("makes a box of what is typed at a comma, a semicolon and Enter, and tells wh
   const p = list();
   const heard = vi.fn();
   const stop = p.subscribe(heard);
-  expect(peoplePlaceholder(p.getState())).toBe("Add @names or emails");
+  expect(peoplePlaceholder(p.getState())).toBe("@name or email");
   write(p, "mai,bao; chi");
   expect([names(p), p.getState().typed]).toEqual([["mai", "bao"], "chi"]);
   p.add();
@@ -254,4 +254,23 @@ it("puts somebody who was offered in place of what was typed to find them", () =
   p.type("@mai");
   p.choose("@mai.tran");
   expect(p.getState()).toMatchObject({ typed: "", boxes: [{ name: "@bao" }, { name: "@mai.tran" }] });
+});
+
+it("adds somebody chosen beside the field once, and keeps what is typed", () => {
+  const p = list();
+  p.type("ch");
+  p.put("@mai");
+  p.put("@mai");
+  expect([names(p), p.getState().typed]).toEqual([["@mai"], "ch"]);
+});
+
+it("marks every @name to be looked at again, and takes it back once it was", () => {
+  const p = list();
+  p.type("@mai, bao@x.com, ");
+  p.doubtHandles("Somebody else?");
+  expect(p.getState().boxes.map((b) => b.wrong)).toEqual(["Somebody else?", undefined]);
+  expect(p.ready().map((b) => b.name)).toEqual(["bao@x.com"]);
+  p.change(p.getState().boxes[0]!.id);
+  p.add();
+  expect(p.ready().map((b) => b.name)).toEqual(["bao@x.com", "@mai"]);
 });

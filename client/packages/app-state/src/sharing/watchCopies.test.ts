@@ -8,7 +8,7 @@ function setup() {
   const client = {
     call: (name: string) => {
       if (name === "share-hosts") return Promise.resolve({ hosts: [] });
-      if (name === "version") return Promise.reject(new Error("older server"));
+      if (name === "version") return Promise.resolve({ server: "0.3.1" });
       return new Promise<SentCopyList>((resolve, reject) => waiting.push({ resolve, reject }));
     },
   } as unknown as Pick<Client, "call">;
@@ -49,6 +49,18 @@ describe("watchShareCopies", () => {
     expect(s.unsubscribe).toHaveBeenCalledOnce();
   });
 
+  it("says which of the new parts the server names", async () => {
+    const loaded = vi.fn();
+    const answers: Record<string, unknown> = {
+      "share-hosts": { hosts: [] },
+      "artifact-copies": { copies: [] },
+      version: { mode: "public", features: ["several-links"] },
+    };
+    const client = { call: (name: string) => Promise.resolve(answers[name]) } as unknown as Pick<Client, "call">;
+    watchShareCopies({ client, id: "t1", onChange: () => () => undefined }, { loaded, failed: vi.fn() });
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalledWith(expect.objectContaining({ pages: true, give: false })));
+  });
+
   it("ignores the initial read if it arrives after the removal and ignores answers after closing", async () => {
     const s = setup();
     const liveLink = { id: "sc1", state: "public", link: "https://team.test/p/old" } as SentCopyList["copies"][number];
@@ -83,5 +95,54 @@ describe("watchShareCopies", () => {
     await recovered;
     expect(s.visibleError()).toBeUndefined();
     s.watch.stop();
+  });
+
+  it("does not take a server that restarts for an older one, and asks again", async () => {
+    vi.useFakeTimers();
+    let up = false;
+    const call = async (name: string) => {
+      if (name !== "version") return name === "share-hosts" ? { hosts: [] } : { copies: [] };
+      if (!up) throw new Error("starting");
+      return { mode: "public", features: ["several-links", "give"] };
+    };
+    const [loaded, failed] = [vi.fn(), vi.fn()];
+    const watch = watchShareCopies({ client: { call } as never, id: "t1", onChange: () => () => undefined }, { loaded, failed });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loaded).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledOnce();
+    up = true;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(loaded).toHaveBeenCalledWith(expect.objectContaining({ pages: true, give: true }));
+    watch.stop();
+    vi.useRealTimers();
+  });
+
+  it("keeps what the server can do when a later question for it fails", async () => {
+    const loaded = vi.fn();
+    let fails = false;
+    const call = async (name: string) => {
+      if (name !== "version") return name === "share-hosts" ? { hosts: [] } : { copies: [] };
+      if (fails) throw new Error("no answer");
+      return { mode: "public", features: ["several-links", "give"] };
+    };
+    const watch = watchShareCopies({ client: { call } as never, id: "t1", onChange: () => () => undefined }, { loaded, failed: vi.fn() });
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalledOnce());
+    fails = true;
+    await watch.reload();
+    expect(loaded).toHaveBeenCalledTimes(2);
+    expect(loaded).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "public", pages: true, give: true }));
+  });
+
+  it("shows a changed copy at once, also over the answer to a question asked before", async () => {
+    const s = setup();
+    const page = (link: string) => ({ id: "sc1", link }) as SentCopyList["copies"][number];
+    s.waiting[0]?.resolve({ copies: [page("/p/old")] });
+    await vi.waitFor(() => expect(s.loaded).toHaveBeenCalledOnce());
+    const before = s.watch.reload();
+    s.watch.put(page("/p/new"));
+    expect(s.loaded).toHaveBeenLastCalledWith(expect.objectContaining({ copies: [page("/p/new")] }));
+    s.waiting[1]?.resolve({ copies: [page("/p/old")] });
+    await before;
+    expect(s.loaded).toHaveBeenCalledTimes(2);
   });
 });

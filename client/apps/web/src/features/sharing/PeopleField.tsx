@@ -3,19 +3,23 @@
  * they are chosen for, is up to the PeopleList it is given.
  */
 import { useLayoutEffect, useRef, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
-import { fullLine, peoplePlaceholder, type PeopleList, type PersonBox } from "@cadenza/app-state";
+import { fullLine, peoplePlaceholder, TELL_PEOPLE, type PeopleList, type PersonBox } from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
+import { inView, sendButton } from "../../app/inView.ts";
 import type { useOffers } from "../names/useOffers.tsx";
 
 export function PeopleField({
   people,
   label,
+  tell,
   input,
   offers,
 }: {
   people: PeopleList;
   /** What the field takes, for a screen reader. */
   label: string;
+  /** They are told about something, and get nothing of their own. */
+  tell?: boolean;
   input: RefObject<HTMLInputElement | null>;
   /** Whom the server offers for what is typed. */
   offers?: Pick<ReturnType<typeof useOffers>, "input" | "onKey" | "ask" | "close">;
@@ -25,7 +29,7 @@ export function PeopleField({
   const shown = useRef(0);
   const n = state.boxes.length;
   useLayoutEffect(() => {
-    if (n > shown.current) input.current?.scrollIntoView?.({ block: "nearest" });
+    if (n > shown.current) inView(sendButton(input.current), input.current);
     shown.current = n;
   }, [n, input]);
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -53,8 +57,13 @@ export function PeopleField({
     offers?.ask(people.getState().typed);
   };
   const full = fullLine(state);
+  const hint = peoplePlaceholder(state, tell ? TELL_PEOPLE : undefined);
   return (
     <div className="people">
+      {/* In place of the placeholder where the field is too narrow for it: a placeholder is cut, this wraps. */}
+      <span className="people-hint" aria-hidden="true">
+        {hint}
+      </span>
       <div className="people-box">
         {state.boxes.length > 0 && (
           <ul aria-label="People added">
@@ -79,7 +88,7 @@ export function PeopleField({
           }}
           onKeyDown={onKey}
           onPaste={onPaste}
-          placeholder={peoplePlaceholder(state)}
+          placeholder={hint}
           aria-label={label}
           autoCapitalize="none"
           autoComplete="off"

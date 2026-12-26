@@ -19,11 +19,12 @@ import { Icon } from "@cadenza/ui-web";
 import { foundPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { lazy } from "../../app/lazy.ts";
+import { byItself } from "../../app/staleChunks.ts";
 import { RowMenu } from "./lazy.tsx";
 import { useRecent } from "./useRecent.ts";
 
 // Only Archived shows it, so it loads there.
-const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"));
+const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"), byItself());
 
 export interface LibraryRowProps {
   item: RowItem;
@@ -54,7 +55,7 @@ function onlyFirst(e: MouseEvent): boolean {
   return e.detail <= 1;
 }
 
-const NEED_ICONS = { needs: "needs", key: "key", globe: "globe", users: "people" } as const;
+const NEED_ICONS = { needs: "needs", key: "key", share: "send", users: "people" } as const;
 
 function Thumb({ item }: { item: RowItem }) {
   // A picture's link runs out: then the row shows the file's type instead of a broken image.

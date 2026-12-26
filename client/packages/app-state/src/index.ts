@@ -13,6 +13,7 @@ export {
   withExtension,
 } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
+export { licenceParts } from "./licenceParts.ts";
 export { agentLabel, agoText, clock, dayText, fileSize, momentText, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
 export {
   LEVEL_NAMES,
@@ -51,7 +52,7 @@ export type { AttachPlace, PickedFile } from "./artifact/attaching.ts";
 export { attachNote, attachWords, fileState, spokenFiles, whyFailed } from "./artifact/attachWords.ts";
 export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, queuedOf } from "./artifact/keptFiles.ts";
 export type { AttachedFile, KeptFile, QueuedFile } from "./artifact/keptFiles.ts";
-export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
+export { DELETE_TEXT, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
@@ -77,7 +78,7 @@ export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
-export { askServer, askServerHas, serverHas } from "./serverFeatures.ts";
+export { askServer, askServerHas, serverHas, whenServerSays } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart } from "./artifact/spots.ts";
@@ -254,19 +255,8 @@ export {
 export type { GroupBy, LibraryFilters } from "./library/filters.ts";
 export { buildSections, rowOrder } from "./library/sections.ts";
 export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
-export {
-  agentInitials,
-  emptyText,
-  filterTags,
-  removeTag,
-  resultCount,
-  rowLabel,
-  rowWhat,
-  shortAgo,
-  shortSession,
-  signedOutOf,
-  tabTitle,
-} from "./library/wording.ts";
+export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
+export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
 export { accessLabel, foundVersion, isOwn, rowLine, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { endsRecent, stillReading } from "./library/view.ts";
@@ -289,11 +279,9 @@ export { noAnswerText } from "./library/starTaps.ts";
 export type { StarEnd } from "./library/starTaps.ts";
 export type { SourcesLibraryState } from "./library/sourcesState.ts";
 export type { KeptLibraries, KeptLibrary } from "./library/sourceLibrary.ts";
+export { HOSTED_LINK_HOST, HOSTED_URL, isHostedAddress, sourceId } from "./sources/address.ts";
 export {
-  HOSTED_LINK_HOST,
-  HOSTED_URL,
   addSource,
-  isHostedAddress,
   orderSources,
   parseSources,
   markRemovedElsewhere,
@@ -302,7 +290,6 @@ export {
   serializeSources,
   sourceForUrl,
   sourceHint,
-  sourceId,
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
@@ -337,11 +324,21 @@ export {
   securityEntryText,
   signinButtons,
 } from "./signin/wording.ts";
-export { addressOf, newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice } from "./sharing/destinations.ts";
+export {
+  addressOf,
+  newCopySync,
+  ownLink,
+  personCopies,
+  personCopy,
+  sendVia,
+  shareRows,
+  shareVersions,
+  viaChoice,
+} from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
-export { arrivals, canRemoveReceived, removeReceived } from "./sharing/received.ts";
+export { arrivals, removeReceived } from "./sharing/received.ts";
 export {
   agentLinkLine,
   agentLinks,
@@ -354,14 +351,48 @@ export {
 } from "./sharing/agentPublishing.ts";
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
 export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
-export { shareAgain } from "./sharing/shareAgain.ts";
+export {
+  endLine,
+  hostCan,
+  type HostCan,
+  newAddressAsk,
+  OLD_HOST,
+  pageLine,
+  pagePlace,
+  pagesCount,
+  pageState,
+  pageStateLabels,
+  pageStateLine,
+  inForceLine,
+  pageTitle,
+  publicPages,
+  renewPage,
+  setPage,
+  unanswered,
+  unpublishWords,
+} from "./sharing/publicPages.ts";
+export { choicesLine, endsAfter, holdsLine, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
+export { FINISH_FIRST, finishFirst, shareAgain } from "./sharing/shareAgain.ts";
 export { dayOf, keptName, knowsNames, madeFrom, NAME_RULE, usedBeforeLine, wasLine } from "./names/names.ts";
 export { NameChoice, type NameChoiceState } from "./names/nameChoice.ts";
 export { NameLine } from "./names/nameLine.ts";
 export { offerLine, PeopleOffers } from "./names/offers.ts";
 export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";
-export { copiesNotSentLine, copiesSentLine, limitLine, sendCopies, sendLabel } from "./sharing/sendCopies.ts";
-export { fullLine, PeopleList, peoplePlaceholder, type PersonBox, type Selected } from "./people/peopleList.ts";
+export {
+  copiesNotSentLine,
+  copiesSentCount,
+  copiesSentLine,
+  hasEmails,
+  latelyGivenTo,
+  limitLine,
+  sendCopies,
+  openInviteLine,
+  sendLabel,
+  tellPeople,
+  type SendResult,
+} from "./sharing/sendCopies.ts";
+export { fullLine, PeopleList, peoplePlaceholder, TELL_PEOPLE, type PersonBox, type Selected } from "./people/peopleList.ts";
 export {
   NO_TOLD_AFTER_MS,
   connectionLine,
@@ -371,13 +402,15 @@ export {
   agentReasonNote,
   publishAnswerLine,
   publishRequestLine,
+  receivedLine,
   removeCopyAsk,
   removeHostAsk,
-  receivedLine,
   sharedLine,
+  receivedTitle,
   undoneLateLine,
 } from "./sharing/wording.ts";
-export { publishDecision, publishPages, publishScope, shareAnswerLine, shareEvent, shareRequests } from "./sharing/requests.ts";
+export { publishDecision, publishPages, publishScope, shareAnswerLine } from "./sharing/requests.ts";
+export { receivedItems, shareEvent, shareRequests } from "./sharing/waiting.ts";
 export {
   SYNC_OFF,
   asksWhose,
@@ -397,9 +430,11 @@ export {
 export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
 export { forgetSource } from "./recent/forgetSource.ts";
 export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";
-export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen, rowNewLabel } from "./recent/wording.ts";
+export { recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/listWords.ts";
+export { recentItem, rowNewLabel } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
 export type { RecentState } from "./recent/store.ts";
 export { retryDelay } from "./retry.ts";
+export { ofSignedIn } from "./sources/signedIn.ts";

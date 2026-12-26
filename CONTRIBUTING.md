@@ -95,7 +95,9 @@ quietly breaking it.
 - Dependencies: exact versions, at least 14 days old, with an Apache-2.0-compatible licence
   ([scripts/licenses.txt](scripts/licenses.txt)). A new dependency's PR says why it is needed, its licence and its size.
   After any change of dependencies run `make notices`: it writes `THIRD_PARTY_LICENSES`, which every archive and
-  image carries. CI checks the file, and what the packed archives and images hold.
+  image carries, and `client/apps/mobile/assets/licences.txt`, which the phone app shows. CI checks both files, and what the
+  packed archives and images hold. What else a change of the phone app needs is in
+  [its notes](client/apps/mobile/licences/README.md).
 
 ### Rules review checks
 

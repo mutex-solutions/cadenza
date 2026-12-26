@@ -1,5 +1,6 @@
 // What a server says it can do. The apps talk to servers older than themselves, so what only newer ones do is asked first.
 import type { Client } from "@cadenza/app-transport";
+import { retryDelay } from "./retry.ts";
 
 type Feature =
   | "delete-with-copies"
@@ -13,9 +14,16 @@ type Feature =
   | "remove-received"
   | "send-once"
   /** Files with answers and comments that are sent together. */
-  | "queued-files";
+  | "queued-files"
+  | "several-links"
+  | "give";
 
 const known = new WeakMap<object, readonly string[]>();
+
+/** The server just said what it can do, as an answer to something else. */
+export function heardFeatures(client: object, features: readonly string[] = []): void {
+  known.set(client, features);
+}
 
 /**
  * Whether the server names the feature. Throws when it can't be asked: for what is only safe once that is known.
@@ -25,7 +33,7 @@ export async function askServerHas(client: Pick<Client, "call">, feature: Featur
   if (!again && known.get(client)?.includes(feature)) return true;
   const features = (await client.call("version")).features ?? [];
   // A no is asked again: the server may be updated while the app is open.
-  known.set(client, features);
+  heardFeatures(client, features);
   return features.includes(feature);
 }
 
@@ -36,6 +44,26 @@ export async function askServer(client: Pick<Client, "call">, feature: Feature, 
   } catch {
     return undefined;
   }
+}
+
+/**
+ * For what a screen offers: tells whether the server names the feature once it has said so, and asks again while it
+ * can't be asked, so a server that restarts is never taken for an older one. Returns how to stop.
+ */
+export function whenServerSays(client: Pick<Client, "call">, feature: Feature, tell: (yes: boolean) => void): () => void {
+  let live = true;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  const ask = async (tries: number) => {
+    const yes = await askServer(client, feature);
+    if (!live) return;
+    if (yes === undefined) later = setTimeout(() => void ask(tries + 1), retryDelay(tries));
+    else tell(yes);
+  };
+  void ask(0);
+  return () => {
+    live = false;
+    clearTimeout(later);
+  };
 }
 
 /** Whether the server names the feature. One that can't be asked counts as no, and is asked again the next time. */

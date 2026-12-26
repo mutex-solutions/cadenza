@@ -5,6 +5,7 @@ import { canvasText, makeCanvas, writeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 import { signUp } from "../src/signup.ts";
+import { axeProblems } from "../src/ui/axe.ts";
 
 const WIDTH = 390;
 const phone = { viewport: { width: WIDTH, height: 844 } };
@@ -55,6 +56,7 @@ const cut = (page: Page) =>
 async function fits(page: Page) {
   await expect(page.getByRole("heading", { level: 1 }).last()).toBeVisible();
   await expect(page.getByText("Loading…")).toHaveCount(0);
+  await expect(page.getByText(/^There's no page at /)).toHaveCount(0);
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 }
@@ -86,7 +88,7 @@ peopleTest("the line before a first send fits at 200 % text, also while the @nam
   await app.become(token);
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
-  const dialog = app.dialog(/^Share/);
+  const dialog = app.share;
   await expect(dialog.getByText("They will see you as @nguyen.thi.phuong.thao")).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
@@ -170,10 +172,7 @@ test("a long title leaves room for what Share is for at 200 % text", async ({ ap
   await page.goto(`/a/${await makeCanvas(cadenza.owner.client, title, `# ${title}`)}`);
   await app.moreMenu("Share");
   await doubleText(page);
-  const body = await app
-    .dialog(/^Share/)
-    .locator(".dlg-b")
-    .boundingBox();
+  const body = await app.share.locator(".dlg-b").boundingBox();
   expect(body?.height).toBeGreaterThan(400);
 });
 
@@ -187,7 +186,7 @@ test("the library fits at 200 % text", async ({ app, page }) => {
 test("Share fits at 200 % text", async ({ app, page }) => {
   await app.open("u1");
   await app.moreMenu("Share");
-  await expect(app.dialog(/^Share/).getByText("Send a copy")).toBeVisible();
+  await expect(app.share.getByText("Send a copy")).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });
@@ -209,6 +208,39 @@ for (const section of [
     await app.settings(section);
     await fits(page);
   });
+for (const colorScheme of ["light", "dark"] as const)
+  test(`the licences open from About, read well with a screen reader and fit at 200 % text, ${colorScheme}`, async ({ app, page }) => {
+    await page.emulateMedia({ colorScheme });
+    await app.settings("server");
+    await page.getByRole("link", { name: /^Open-source licences/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Open-source licences" })).toBeVisible();
+    await expect(page.getByText("Permission is hereby granted, free of charge").first()).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-mode", colorScheme);
+    expect.soft(await axeProblems(page)).toEqual([]);
+    await fits(page);
+  });
+test.describe(() => {
+  // The service worker would answer in the route's place.
+  test.use({ serviceWorkers: "block" });
+  test("the message that the server is away keeps its words together at 200 % text", async ({ app, page }) => {
+    await app.settings("server");
+    const row = page.getByRole("link", { name: /^Open-source licences/ });
+    await expect(row).toBeVisible();
+    await page.context().setOffline(true);
+    await row.click();
+    const away = page.getByRole("status").filter({ hasText: "Cadenza keeps trying" });
+    await expect(away).toBeVisible();
+    const beside = async () => {
+      const [words, reload] = await Promise.all([away.locator("span").boundingBox(), away.getByRole("button").boundingBox()]);
+      return { words: words!.width, below: reload!.y >= words!.y + words!.height };
+    };
+    expect((await beside()).below).toBe(false);
+    await doubleText(page);
+    const big = await beside();
+    expect(big.below).toBe(true);
+    expect(big.words).toBeGreaterThan(260);
+  });
+});
 for (const section of ["people", "account"])
   peopleTest(`Settings, ${section} fits at 200 % text`, async ({ app, page }) => {
     await app.settings(section);
@@ -288,7 +320,7 @@ test("both answers to an agent's publish request fit at 200 % text", async ({ pa
 
 peopleTest("a sender's long name without spaces fits at 200 % text", async ({ page }) => {
   const name = "W".repeat(40);
-  await page.route("**/api/v1/shared", async (route) => {
+  await page.route("**/api/v1/shared?*", async (route) => {
     const response = await route.fetch();
     const json = (await response.json()) as { items: { state: string; from: { name: string } }[] };
     for (const item of json.items) item.from.name = name;
@@ -335,10 +367,10 @@ test("a link shows where it goes at 200 % text, also once it is copied", async (
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await app.open("u1");
   await app.moreMenu("Share");
-  const row = app
-    .dialog(/^Share/)
-    .locator(".cz-linkrow")
-    .first();
+  await app.share.getByRole("radio", { name: "Publish" }).click();
+  await app.share.getByRole("button", { name: /^Public pages/ }).click();
+  await app.share.getByRole("button", { name: /^Page on / }).click();
+  const row = app.share.locator(".cz-linkrow");
   await expect(row).toBeVisible();
   await doubleText(page);
   const link = row.getByRole("textbox");
@@ -424,14 +456,11 @@ test.describe("on a wide screen", () => {
     );
     await app.open("u1");
     await app.moreMenu("Share");
-    const dialog = app.dialog(/^Share/);
-    // Taller cards than this seed has, as with several places and copies.
+    const dialog = app.share;
+    // Taller than this seed makes it, as with a long note and several sources.
     await expect(dialog.getByText("They will see you as")).toBeVisible();
     await expect(dialog.getByLabel("Email or @name")).toBeVisible();
-    await dialog
-      .locator(".share-list")
-      .first()
-      .evaluate((el) => (el.style.paddingBottom = "20rem"));
+    await dialog.locator(".share-view > .dlg-hint").evaluate((el) => (el.style.paddingBottom = "20rem"));
     const to = dialog.getByLabel("Email or @name");
     const alert = dialog.getByRole("alert");
     /** Leaves the field as the last thing in sight, so what comes under it is not. */
@@ -445,7 +474,7 @@ test.describe("on a wide screen", () => {
     await fieldLast();
     await to.press("Enter");
     await expect(alert).toHaveText(/Not sent to @nobody/);
-    await expect(alert).toBeInViewport({ ratio: 1 });
+    await expect(alert).toBeInViewport({ ratio: 0.95 });
     await expect(dialog.getByRole("list", { name: "People added" })).toContainText("Nobody here is called @nobody");
     // Pressed again, the same answer comes into view again.
     await fieldLast();

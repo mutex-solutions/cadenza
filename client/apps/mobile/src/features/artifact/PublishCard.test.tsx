@@ -257,7 +257,7 @@ describe("PublishCard", () => {
       const client = fakeClient({ people, "publish-request-decide": () => ({}) });
       const onDone = jest.fn();
       await renderInApp(<PublishCard req={SEND} onDone={onDone} />, { client, shell: fakeShell() });
-      expect(await screen.findByText("It goes out as @long.dinh.")).toBeTruthy();
+      expect(await screen.findByText("It goes out as @long.dinh")).toBeTruthy();
       await allow();
       await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
       expect(client.call).toHaveBeenCalledWith("publish-request-decide", {
@@ -273,14 +273,14 @@ describe("PublishCard", () => {
       await allowable();
       settle.ms = 60_000;
       await act(async () => answer(people()));
-      expect(screen.getByText("It goes out as @long.dinh.")).toBeTruthy();
+      expect(screen.getByText("It goes out as @long.dinh")).toBeTruthy();
       expect(screen.getByTestId("publish-allow")).toBeDisabled();
     });
 
     it("asks the source a send goes through", async () => {
       const client = fakeClient({ "share-host-handle": () => ({ suggested: "long", server: "work.test" }) });
       await renderInApp(<PublishCard req={{ ...SEND, host_id: "h1", host: "work.test" }} onDone={jest.fn()} />, { client });
-      expect(await screen.findByText("It goes out as @long on work.test.")).toBeTruthy();
+      expect(await screen.findByText("It goes out as @long on work.test")).toBeTruthy();
       expect(client.call).toHaveBeenCalledWith("share-host-handle", { params: { id: "h1" } });
     });
 

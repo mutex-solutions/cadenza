@@ -4,7 +4,7 @@ import { agentInitials, type LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { agentColor, MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
-import { useLargeText } from "./useLargeText";
+import { useLargeText } from "../../ui/useLargeText";
 import { FoldHeading } from "./FoldHeading";
 import { WaitsText, waitsLabel } from "./WaitsText";
 

@@ -34,7 +34,7 @@ export function HostRow({
           <span className="set-tx">
             {here}
             <small>
-              Public links can live on {here} itself · {copies}
+              Public pages can live on {here} itself · {copies}
             </small>
           </span>
         </div>

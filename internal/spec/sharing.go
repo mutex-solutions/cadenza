@@ -22,7 +22,7 @@ const (
 	CopySent    = "sent"    // sent to someone who always accepts from you, or through a share host
 	CopyPending = "pending" // sent to someone who hasn't accepted you: it shows only once they accept; a decline looks the same
 	CopyOpened  = "opened"  // a contact opened it
-	CopyInvited = "invited" // no account yet: an invite went out
+	CopyInvited = "invited" // sent to an email address, whether or not it has an account
 	CopyRemoved = "removed" // removed from the host, or taken back
 	// CopyUnconfirmed is a copy sent to another source whose answer never
 	// arrived: it may be there or not. Sending it again or removing it settles it.
@@ -131,6 +131,16 @@ type SentCopy struct {
 	// WaitsUntil is when a copy of a canvas that keeps up to date takes the
 	// latest text, unless the canvas changes again before; 0 when it doesn't wait.
 	WaitsUntil int64 `json:"waits_until,omitempty"`
+	// Name is what you call a public page; nobody else sees it. EndsAt is when
+	// it stops opening (0 is never), and Ended says that this has passed. Off
+	// says you switched it off. State stays "public" through all of them.
+	Name   string `json:"name,omitempty"`
+	EndsAt int64  `json:"ends_at,omitempty"`
+	Ended  bool   `json:"ended,omitempty"`
+	Off    bool   `json:"off,omitempty"`
+	// NoMail is true in the answer to a send when the server the copy is on
+	// sends no email: the person sees it in Cadenza only.
+	NoMail bool `json:"no_mail,omitempty"`
 }
 
 // SentCopyList is the copies of one artifact.
@@ -154,6 +164,14 @@ type PublishInput struct {
 	HostID  string `json:"host_id"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	// Name and EndsAt are SentCopy's. An end needs a host that knows ends: an
+	// older one is a conflict with the reason "old_host", and no page is made.
+	Name   string `json:"name,omitempty"`
+	EndsAt int64  `json:"ends_at,omitempty"`
+	// SendID names this press of Publish, made by the app: 8 to 64 letters,
+	// digits, dashes or underscores. The same call again with it makes no
+	// second page and returns the first.
+	SendID string `json:"send_id,omitempty"`
 }
 
 // SendInput sends a copy to a person: @handle or email. With a
@@ -240,6 +258,9 @@ type IncomingCopy struct {
 	Origin   CopyOrigin  `json:"origin"`
 	// As is SendInput.As, for the account of the host key.
 	As string `json:"as,omitempty"`
+	// EndsAt is when a public copy stops opening; 0 is never. Only a server
+	// that says SetsPages (incoming-upload) heeds it.
+	EndsAt int64 `json:"ends_at,omitempty"`
 }
 
 // IncomingCopyOutput is where the copy now lives.
@@ -249,6 +270,12 @@ type IncomingCopyOutput struct {
 	State string `json:"state"`
 	// To is the @handle the person has now, of a copy sent by handle.
 	To string `json:"to,omitempty"`
+	// EndsAt and OffAt are what a public copy is set to, answered to
+	// incoming-copy-set: 0 is never, and not switched off.
+	EndsAt int64 `json:"ends_at,omitempty"`
+	OffAt  int64 `json:"off_at,omitempty"`
+	// NoMail is SentCopy's, for a copy to a person.
+	NoMail bool `json:"no_mail,omitempty"`
 }
 
 // Person is someone who can send to you or receive from you, always with
@@ -270,62 +297,6 @@ type Person struct {
 	// UsedBeforeUntil: this is not them.
 	UsedBefore      string `json:"used_before,omitempty"`
 	UsedBeforeUntil int64  `json:"used_before_until,omitempty"`
-}
-
-// SharedItem is a copy sent to you. A request shows only who sent it and
-// what kind of thing it is.
-type SharedItem struct {
-	ID    string `json:"id"`
-	From  Person `json:"from"`
-	State string `json:"state"`
-	Kind  string `json:"kind"`
-	// Title is empty on a request until you ask for it (Show title).
-	Title     string `json:"title,omitempty"`
-	Version   int    `json:"version,omitempty"`
-	Link      string `json:"link,omitempty"`
-	CreatedAt int64  `json:"created_at"`
-	UpdatedAt int64  `json:"updated_at"`
-}
-
-// SharedQuery narrows Shared with you to one sender (Filter → From).
-type SharedQuery struct {
-	From string `json:"from,omitempty"`
-}
-
-// SharedList is Shared with you and the share requests.
-type SharedList struct {
-	Items []SharedItem `json:"items"`
-}
-
-// SharedCopy is an accepted copy with its content.
-type SharedCopy struct {
-	Item    SharedItem  `json:"item"`
-	Content CopyContent `json:"content"`
-	Origin  CopyOrigin  `json:"origin"`
-}
-
-// ShareTitle is a request's title, shown only when you ask (Show title).
-type ShareTitle struct {
-	Title string `json:"title"`
-}
-
-// ShareDecisionInput answers a share request.
-type ShareDecisionInput struct {
-	Decision string `json:"decision"`
-	// Reason is why, for Block and report: the admins read it with the
-	// report. Optional; ignored for the other answers.
-	Reason string `json:"reason,omitempty"`
-	// As is the handle the app showed ("The others there will see you as"),
-	// for the two accepts: see SendInput.As.
-	As string `json:"as,omitempty"`
-}
-
-// ShareReportInput is why a person reports a copy sent to them: the admins
-// read it with the report. Optional.
-type ShareReportInput struct {
-	Reason string `json:"reason,omitempty"`
-	// Version is the version of the copy the person had open.
-	Version int `json:"version,omitempty"`
 }
 
 // PeopleSettings is Settings → People.

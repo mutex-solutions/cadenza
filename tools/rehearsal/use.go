@@ -39,10 +39,13 @@ func (r *run) use(ctx context.Context) {
 	r.useNotes(ctx)
 	r.followLinks(ctx)
 	r.closeLinks(ctx)
+	r.nobodyTold(ctx)
 	r.decideShares(ctx)
 	r.staysBlocked(ctx)
 	r.finishSends(ctx)
+	r.claimInvites(ctx, r.invited)
 	r.pushes(ctx)
+	r.useTeam(ctx)
 	r.report.section("The CLI of the old release on the new server (%s)", r.site.engine())
 	r.useCLI(ctx, r.oldCLI, "old")
 	r.report.section("The CLI of this commit on the same computer (%s)", r.site.engine())
@@ -176,7 +179,7 @@ func (r *run) followLinks(ctx context.Context) {
 }
 
 // closeLinks takes a public link back, as somebody does who shared too much,
-// and an admin takes down another one after a report.
+// an admin takes down another one after a report, and a third is switched off.
 func (r *run) closeLinks(ctx context.Context) {
 	for i, who := range r.people[1:3] {
 		at := slices.IndexFunc(r.links, func(l publicLink) bool { return l.live && l.owner == who })
@@ -192,8 +195,14 @@ func (r *run) closeLinks(ctx context.Context) {
 		rep := r.do(ctx, "", "POST", "/reports", obj{"url": l.url, "reason": "other", "name": "Ann", "email": "ann@rehearsal.test", "details": "Lộ thông tin"})
 		r.do(ctx, r.people[0].token, "POST", "/reports/"+rep.str("id")+"/decide", obj{"action": "disable", "note": "lộ"})
 	}
-	r.report.check(len(r.closed) == 2 && r.answering(ctx, r.closed[:1], http.StatusNotFound) == 1 &&
-		r.answering(ctx, r.closed[1:], http.StatusUnavailableForLegalReasons) == 1, "of two public links from before, one removed and one taken down now, both say so")
+	open := r.stillOpen()
+	if at := slices.IndexFunc(open, func(l publicLink) bool { return l.id != "" }); at >= 0 {
+		r.closed = append(r.closed, open[at])
+		r.do(ctx, open[at].owner.token, "POST", "/copies/"+open[at].id, obj{"on": false})
+	}
+	r.report.check(len(r.closed) == 3 && r.answering(ctx, r.closed[:1], http.StatusNotFound) == 1 &&
+		r.answering(ctx, r.closed[1:2], http.StatusUnavailableForLegalReasons) == 1 && r.answering(ctx, r.closed[2:], http.StatusForbidden) == 1,
+		"of three public links from before, one removed, one taken down and one switched off now, each says so")
 }
 
 // decideShares answers what waited for a yes: copies from people and an agent's wish to publish.

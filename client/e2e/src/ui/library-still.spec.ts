@@ -18,7 +18,7 @@ const top = (page: Page) =>
     .locator(".lib-main .lrow")
     .first()
     .evaluate((el) => el.getBoundingClientRect().top);
-const request = (page: Page) => page.getByText(/Alex Le wants/).first();
+const request = (page: Page) => page.getByText(/Alex Le sent you/).first();
 
 /** Runs in the page: looks at every frame until a row, or what else is asked for, can be seen. */
 function watchFirstRow(what: string | undefined) {
@@ -31,11 +31,24 @@ function watchFirstRow(what: string | undefined) {
   look();
 }
 
+/** The answer about share requests, whatever the app asks for with it. */
+const SHARED = "**/api/v1/shared*";
+
+/** What a test holds back, and whether the page asked for it: a test that held nothing proves nothing. */
+const held = new Map<string | RegExp, boolean>();
+test.beforeEach(() => held.clear());
+test.afterEach(({}, info) => {
+  if (info.status !== "passed") return;
+  expect([...held].filter(([, asked]) => !asked).map(([what]) => String(what))).toEqual([]);
+});
+
 /** Holds back an answer, by default the one about share requests, until the returned function is called. */
-async function hold(page: Page, what: string | RegExp = "**/api/v1/shared") {
+async function hold(page: Page, what: string | RegExp = SHARED) {
   let open = () => {};
   const gate = new Promise<void>((done) => (open = done));
+  held.set(what, false);
   await page.route(what, async (route) => {
+    held.set(what, true);
     await gate;
     await route.continue();
   });
@@ -142,7 +155,7 @@ test("the rows don't move when you come back in a narrower window", async ({ pag
   await page.evaluate(watchFirstRow, undefined);
   await page.goBack();
   await page.waitForFunction(() => window.firstTop !== undefined);
-  await Promise.all([page.waitForResponse("**/api/v1/shared"), answer()]);
+  await Promise.all([page.waitForResponse(SHARED), answer()]);
   await frames(page);
   expect(await page.evaluate(() => window.firstTop)).toBeCloseTo(await top(page), 0);
 });
@@ -154,7 +167,7 @@ test("the rows of a big library don't move when starred ones from further down c
   await page.addInitScript(watchFirstRow, group);
   const lower = /\/api\/v1\/library\?.*(star|need)=/;
   const answer = await hold(page, lower);
-  await Promise.all([page.waitForRequest(lower), page.waitForResponse("**/api/v1/shared"), page.goto(dense.url)]);
+  await Promise.all([page.waitForRequest(lower), page.waitForResponse(SHARED), page.goto(dense.url)]);
   await frames(page);
   await Promise.all([page.waitForResponse(/\/api\/v1\/library\?.*star=/), answer()]);
   await page.waitForFunction(() => window.firstTop !== undefined);
@@ -163,4 +176,34 @@ test("the rows of a big library don't move when starred ones from further down c
     await page.locator(group).evaluate((el) => el.getBoundingClientRect().top),
     0,
   );
+});
+
+test("+ and ⋯ look the same before their menus have loaded, and a press then opens the menu", async ({ page, world }) => {
+  await signIn(page, world);
+  // Their code; they need no styles of their own.
+  const arrives = await hold(page, "**/assets/*Menu*.js");
+  await page.goto(world.url);
+  await page.locator(".lib-main .lrow").first().waitFor();
+  const buttons = ["Add a canvas or files", "More"].map((name) => page.locator(".lib-top").getByRole("button", { name, exact: true }));
+  const looks = () =>
+    Promise.all(
+      buttons.map((b) =>
+        b.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          const { color, backgroundColor, fontSize } = getComputedStyle(el);
+          return { x, y, width, height, color, backgroundColor, fontSize };
+        }),
+      ),
+    );
+  const before = await looks();
+  await buttons[0]!.click();
+  arrives();
+  await page.getByRole("menuitem", { name: /New canvas/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await buttons[1]!.click();
+  await page.getByRole("menuitem", { name: /Settings/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await buttons[1]!.blur();
+  await page.mouse.move(0, 400);
+  expect(await looks()).toEqual(before);
 });

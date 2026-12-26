@@ -2,7 +2,8 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { LibraryCounts, LibraryItem, Machine } from "@cadenza/app-transport/api";
 import { timeAgo } from "../format.ts";
-import { HOSTED_URL, sourceId, type Source } from "../sources/sources.ts";
+import { HOSTED_URL, sourceId } from "../sources/address.ts";
+import type { Source } from "../sources/sources.ts";
 import type { LibraryMachine, SourceLibrary } from "./rows.ts";
 import { EMPTY_VIEW, type LibraryView } from "./view.ts";
 

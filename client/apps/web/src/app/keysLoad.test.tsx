@@ -47,7 +47,7 @@ it("loads the key list by itself once the server is back, and runs no key presse
   const untilLoaded = vi.fn(<T,>(load: () => Promise<T>) => answers.then(load));
   // The setup has loaded keys.tsx with the real wait: only a new copy takes this one.
   vi.resetModules();
-  vi.doMock("./staleChunks.ts", () => ({ untilLoaded }));
+  vi.doMock("./staleChunks.ts", async (real) => ({ ...(await real<object>()), untilLoaded }));
   const keys = await import("./keys.tsx");
   // Read from the disk now, so a busy machine can't make the new key old.
   await import("./lateKeys.ts");
@@ -61,7 +61,7 @@ it("loads the key list by itself once the server is back, and runs no key presse
       <Demo />
     </keys.KeyProvider>,
   );
-  expect(untilLoaded).toHaveBeenCalledExactlyOnceWith(keys.loadKeys);
+  expect(untilLoaded).toHaveBeenCalledExactlyOnceWith(keys.loadKeys, expect.anything());
   press(-60_000);
   press();
   expect(ran).toEqual([]);

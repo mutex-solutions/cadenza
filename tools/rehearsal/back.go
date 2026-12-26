@@ -54,7 +54,7 @@ func (r *run) lookAtRestored(ctx context.Context, b before, s site) {
 		return
 	}
 	r.report.say("ok: the old release restores its backup in place and starts on it (%s)", took.Round(1e6))
-	r.report.check(r.showing(ctx, r.closed) == len(r.closed), "without open-links all %d public links that were removed or taken down after the backup would be open again", len(r.closed))
+	r.report.check(r.showing(ctx, r.closed) == len(r.closed), "without open-links all %d public links that were removed, taken down or switched off after the backup would be open again", len(r.closed))
 	r.signedOut(ctx)
 	r.notes = b.notes
 	seen := r.look(ctx)

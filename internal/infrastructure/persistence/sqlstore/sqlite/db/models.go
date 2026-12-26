@@ -144,6 +144,8 @@ type Copy struct {
 	CreatedAt int64
 	UpdatedAt int64
 	RemovedAt sql.NullInt64
+	EndsAt    int64
+	OffAt     int64
 }
 
 type CopyHead struct {
@@ -636,6 +638,10 @@ type SentCopy struct {
 	MachineID   string
 	SyncSet     int64
 	TakenDown   int64
+	Name        string
+	EndsAt      int64
+	OffAt       int64
+	SyncPaused  int64
 }
 
 type SentTookUp struct {
@@ -687,6 +693,7 @@ type ShareInvite struct {
 	CreatedAt int64
 	ExpiresAt int64
 	ClaimedAt sql.NullInt64
+	EmailOnly int64
 }
 
 type ShareOldHandle struct {
@@ -711,6 +718,17 @@ type ShareProfile struct {
 	Asked      bool
 	ChangedAt  int64
 	Taken      string
+}
+
+type SharedPage struct {
+	CopyID    string
+	PersonID  string
+	FromID    string
+	State     string
+	PrevState string
+	CreatedAt int64
+	UpdatedAt int64
+	ToldAt    int64
 }
 
 type SigninDevice struct {

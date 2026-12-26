@@ -41,6 +41,7 @@ module.exports = {
           "^packages/app-transport/src/api\\.gen\\.ts$",
           "^packages/app-transport/src/test/fakes\\.ts$",
           "^packages/tokens/src/look\\.ts$",
+          "^packages/strings/src/screens/noteEditor\\.ts$",
           "^packages/app-state/src/web\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
@@ -120,8 +121,8 @@ module.exports = {
       comment: "This import doesn't resolve: a typo, or a dependency missing from package.json.",
       severity: "error",
       from: {},
-      // A package's stylesheet as text ("?inline") is Vite's to resolve: a wrong name fails its test.
-      to: { couldNotResolve: true, pathNot: "\\.css\\?inline$" },
+      // A file as text ("?inline", "?raw") is Vite's to resolve: a wrong name fails its test.
+      to: { couldNotResolve: true, pathNot: "(\\.css\\?inline|/THIRD_PARTY_LICENSES\\?raw)$" },
     },
   ],
   options: {

@@ -83,7 +83,7 @@ guideCase(
     await page.reload();
     await expect(keep.getByRole("radio", { name: "90 days" })).toBeChecked();
     await app.choose(keep.getByRole("radio", { name: "Forever" }));
-    await expect(page.getByText("Public copies on other sources stay.")).toBeVisible();
+    await expect(page.getByText("Public pages on other sources stay.")).toBeVisible();
     await page.getByRole("button", { name: "Delete account" }).click();
     const dialog = app.dialog("Delete your account?");
     const remove = dialog.getByRole("button", { name: "Delete account" });

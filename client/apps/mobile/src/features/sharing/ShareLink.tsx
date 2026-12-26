@@ -1,16 +1,15 @@
 /** A link on one line with Copy beside it. */
-import * as Clipboard from "expo-clipboard";
 import { StyleSheet, View } from "react-native";
-import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
+import { useCopyLink } from "./useCopyLink";
 
 export function ShareLink(props: { link: string; label: string; onCopied?: () => void; testID?: string }) {
   const { colors } = useTheme();
-  const { toast } = useShell();
+  const copyLink = useCopyLink();
   return (
-    <View style={[styles.link, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+    <View testID="share-link" style={[styles.link, { backgroundColor: colors.sheet, borderColor: colors.edge }]}>
       <Text numberOfLines={1} ellipsizeMode="middle" style={[styles.mono, { color: colors.text2 }]}>
         {props.link.replace(/^https?:\/\//, "")}
       </Text>
@@ -18,12 +17,7 @@ export function ShareLink(props: { link: string; label: string; onCopied?: () =>
         label="Copy"
         accessibilityLabel={`Copy: ${props.label}`}
         testID={props.testID}
-        onPress={() =>
-          void Clipboard.setStringAsync(props.link).then(() => {
-            toast("Link copied");
-            props.onCopied?.();
-          })
-        }
+        onPress={() => void copyLink(props.link).then(() => props.onCopied?.())}
       />
     </View>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ShareSource } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
@@ -57,7 +57,7 @@ describe("SendToPerson", () => {
     await renderInApp(s.ui, s);
     const field = StyleSheet.flatten(screen.getByTestId("share-to").props.style);
     expect([field.height, field.minHeight]).toEqual([undefined, 44]);
-    expect(screen.getByTestId("share-to").props.placeholderTextColor).toBe(colorsFor("light", null).colors.mutedOnFill);
+    expect(screen.getByTestId("share-to").props.placeholderTextColor).toBe(colorsFor("light", null).colors.muted);
   });
   it("shows a local error for an invalid recipient without sending", async () => {
     const s = setup([]);
@@ -142,6 +142,7 @@ describe("SendToPerson", () => {
   });
 
   it("says that a copy may have arrived when its answer was lost, also once Share is closed", async () => {
+    const spoken = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
     const s = setup([]);
     const answer = s.client.call.getMockImplementation()!;
     let gate = Promise.resolve();
@@ -152,9 +153,10 @@ describe("SendToPerson", () => {
     const { unmount } = await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
     await fireEvent.press(screen.getByTestId("share-send"));
-    await waitFor(() =>
-      expect(screen.getByTestId("share-error")).toHaveTextContent("It may have reached @mai. Press Send again: nobody gets it twice."),
-    );
+    await waitFor(() => expect(spoken).toHaveBeenCalledWith("It may have reached @mai. Press Send again: nobody gets it twice."));
+    // Seen once, in the box of the person.
+    expect(screen.getByText(/^The server didn't answer, so it may have arrived\./)).toBeTruthy();
+    expect(screen.queryByTestId("share-error")).toBeNull();
     let lose = () => {};
     gate = new Promise<void>((r) => (lose = r));
     await fireEvent.press(screen.getByTestId("share-send"));
@@ -251,8 +253,10 @@ describe("SendToPerson", () => {
       const s = setup([]);
       const client = fakeClient({ people: () => KEPT, "copy-send": () => ({}) });
       await renderInApp(s.ui, { ...s, client });
-      expect(await screen.findByText("They will see you as @long.dinh.")).toBeTruthy();
-      expect(screen.getByLabelText("Email or @name").props.placeholder).toBe("Add @names or emails");
+      expect(await screen.findByText("They will see you as @long.dinh")).toBeTruthy();
+      expect(screen.getByLabelText("Email or @name")).toBeTruthy();
+      // Above the field: the tests draw at 200 %, where a placeholder is cut.
+      expect(screen.getByText("@name or email", { includeHiddenElements: true })).toBeTruthy();
       await fireEvent.changeText(screen.getByTestId("share-to"), "@thu.le");
       await press("Send");
       await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Sent to @thu.le"));
@@ -277,7 +281,8 @@ describe("SendToPerson", () => {
       await press("Send");
       expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
       expect(screen.getByRole("button", { name: "@long.47" })).toBeTruthy();
-      expect(screen.getByTestId("share-error")).toHaveTextContent("Not sent to @thu.le.");
+      // Said once, at the name.
+      expect(screen.queryByTestId("share-error")).toBeNull();
       expect(s.shell.toast).not.toHaveBeenCalled();
       // Without an error on the person: it is about the name.
       expect(screen.getByLabelText("@thu.le")).toBeTruthy();
@@ -328,14 +333,14 @@ describe("SendToPerson", () => {
       }
       const sends = () => client.call.mock.calls.filter(([r]) => r === "copy-send").map(([, o]) => (o as { body: object }).body);
       await renderInApp(<Share />, { client, shell: fakeShell() });
-      await screen.findByText("They will see you as @private on cz.work.test.");
+      await screen.findByText("They will see you as @private on cz.work.test");
       await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
       await press("Send");
       await waitFor(() => expect(sends()).toHaveLength(1));
       await act(async () => leave());
-      await screen.findByText("They will see you as @club.mai on club.test.");
+      await screen.findByText("They will see you as @club.mai on club.test");
       await act(async () => answer());
-      expect(screen.getByText("They will see you as @club.mai on club.test.")).toBeTruthy();
+      expect(screen.getByText("They will see you as @club.mai on club.test")).toBeTruthy();
       await fireEvent.changeText(screen.getByTestId("share-to"), "@bao");
       await press("Send");
       await waitFor(() => expect(sends()).toHaveLength(2));
@@ -358,7 +363,7 @@ describe("SendToPerson", () => {
       const shell = fakeShell({ sources: { ...s.shell.sources, conns } as unknown as Shell["sources"] });
       await renderInApp(s.ui, { client, shell });
       await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
-      expect(await screen.findByText("They will see you as @long on cz.work.test.")).toBeTruthy();
+      expect(await screen.findByText("They will see you as @long on cz.work.test")).toBeTruthy();
       await fireEvent(screen.getByTestId("share-to"), "focus");
       await fireEvent.press(await screen.findByRole("button", { name: "Mai Tran, @mai.tran on Work" }));
       await press("Send");
