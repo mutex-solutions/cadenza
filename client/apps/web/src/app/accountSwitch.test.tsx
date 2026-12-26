@@ -7,6 +7,7 @@ import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.t
 import { made, type FakeEditor } from "../features/artifact/note/test/fakeEditor.ts";
 import { shared } from "../features/sharing/fixtures.ts";
 import { App } from "./App.tsx";
+import { afterFirstScreen, firstScreenShows } from "./firstScreen.ts";
 import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
 import { shareDestPref } from "./prefs.ts";
 import { setSyncChoice } from "./settingsSync.ts";
@@ -435,6 +436,19 @@ describe("an emailed link while someone is signed in", () => {
     expect(at.account).toBe("ana");
     expect(localStorage.getItem("cadenza.signout-owed")).toBeNull();
   });
+
+  it("goes on saying so when what loads later has come", async () => {
+    history.replaceState(null, "", "/signin/email");
+    const { services } = makeServices(world("").routes);
+    renderWith(<App />, services);
+    const words = await screen.findByText(/This link has no sign-in code/);
+    // The link is out of the address by now, and the app draws again.
+    expect(location.pathname).toBe("/");
+    const later = new Promise<void>((ok) => afterFirstScreen(ok));
+    firstScreenShows();
+    await act(() => later);
+    expect(words.isConnected).toBe(true);
+  });
 });
 
 describe("another tab", () => {
@@ -480,11 +494,18 @@ describe("another tab", () => {
   });
 
   it("signing in leaves this one's page alone when it is signed in already", async () => {
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
     const { f } = start();
-    await screen.findByText(/Nothing here yet/);
-    const asked = f.of("GET", "/api/v1/me").length;
+    const page = await screen.findByText(/Nothing here yet/);
+    // The app as it opens, then its menu and the passkey note, which load after the first screen and ask once each.
+    const asked = () => f.of("GET", "/api/v1/me").length;
+    await waitFor(() => expect(asked()).toBe(3));
     await tell("cadenza.signedIn", null, "1");
-    expect(f.of("GET", "/api/v1/me")).toHaveLength(asked);
+    // What follows other tabs has its own file: it has heard of it by now.
+    await act(() => import("./signedOut.ts").then(() => new Promise((ok) => setTimeout(ok))));
+    expect(screen.getByText(/Nothing here yet/)).toBe(page);
+    expect(asked()).toBe(3);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("letting someone else in starts this one over, without the offline copy or half-written answers", async () => {
