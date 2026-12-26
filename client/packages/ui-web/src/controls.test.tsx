@@ -98,6 +98,19 @@ function SizeDemo() {
 }
 
 describe("Segmented", () => {
+  it("lets Tab in on the first one while none is chosen, and chooses nothing by it", () => {
+    const change = vi.fn();
+    const options = [
+      { value: "1", label: "1 day" },
+      { value: "0", label: "Never" },
+    ];
+    render(<Segmented label="Ends" value="" onChange={change} options={options} />);
+    expect(screen.getAllByRole("radio").map((r) => r.tabIndex)).toEqual([0, -1]);
+    screen.getByRole("radio", { name: "1 day" }).focus();
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    expect(change).not.toHaveBeenCalled();
+  });
+
   it("is a radio group: one chosen, in the Tab order alone; arrows move and choose", () => {
     render(<SizeDemo />);
     expect(screen.getByRole("radiogroup", { name: "Text size" })).toBeTruthy();

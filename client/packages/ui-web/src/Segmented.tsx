@@ -34,15 +34,17 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
     onChange(next.value);
     box.current?.querySelectorAll<HTMLButtonElement>("button")[options.indexOf(next)]?.focus();
   };
+  // With none chosen Tab enters on the first one, and chooses nothing.
+  const chosen = options.some((o) => o.value === value);
   return (
     <div ref={box} className={`seg${small ? " sm" : ""}`} role="radiogroup" aria-label={label} aria-busy={busy || undefined}>
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={o.value === value}
-          tabIndex={o.value === value ? 0 : -1}
+          tabIndex={o.value === value || (i === 0 && !chosen) ? 0 : -1}
           disabled={disabled}
           onKeyDown={onKey}
           onClick={() => !busy && o.value !== value && onChange(o.value)}
