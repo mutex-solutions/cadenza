@@ -326,7 +326,8 @@ describe("sending a copy", () => {
     open({ [CAN]: () => gate.promise });
     const field = await send();
     type(field, "@mai");
-    expect((button("Send") as HTMLButtonElement).disabled).toBe(false);
+    // Not at once: the line that says how they will see you comes first.
+    await waitFor(() => expect((button("Send") as HTMLButtonElement).disabled).toBe(false));
     type(field, "mai@example.com");
     expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => gate.resolve(can({ match_email: false })));
