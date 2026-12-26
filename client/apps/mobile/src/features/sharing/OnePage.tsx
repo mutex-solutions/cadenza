@@ -5,6 +5,8 @@ import {
   copyWaitLine,
   endLine,
   endsAfter,
+  FINISH_FIRST,
+  finishFirst,
   newAddressAsk,
   OLD_HOST,
   pagePlace,
@@ -29,6 +31,7 @@ import { Sheet } from "../../ui/Sheet";
 import { SwitchCell } from "../../ui/SwitchCell";
 import { Text } from "../../ui/Text";
 import type { GiveProps } from "./give";
+import { HostCanError } from "./HostCanError";
 import { PageForm, type PageFormValue } from "./PageForm";
 import { ShareLink } from "./ShareLink";
 import { useSay } from "./said";
@@ -49,17 +52,20 @@ export function OnePage(
   const { colors } = useTheme();
   const { client } = useApp();
   const say = useSay();
-  const { page, sheet, here, data, onChanged } = props;
-  const act = useAct(onChanged);
+  const { page, sheet, here, data, onPut, onChanged } = props;
+  // A part may be saved, or all of it with the answer lost: it is read again after a failure too.
+  const act = useAct(onChanged, onChanged);
   const [asking, setAsking] = useState<Asking | undefined>(props.changing ? "change" : undefined);
   const [form, setForm] = useState<PageFormValue>({ name: page.name ?? "", sync: page.sync === "auto" });
   const place = pagePlace(page, here, data.hosts);
-  const can = useHostCan(place.disconnected ? undefined : page.host_id);
   const title = pageTitle(page, place);
   const named = page.name ? `“${page.name}”` : "this page";
   const state = pageState(page);
   const stands = !place.disconnected && (state === "active" || state === "off" || state === "ended");
-  const sets = stands && can?.setPages !== false;
+  const host = useHostCan(stands ? page.host_id : undefined);
+  const { can } = host;
+  const sets = stands && !!can?.setPages;
+  const notYet = !!finishFirst(page, data.copies);
   const params = { id: page.id };
   const newest = page.version + page.behind;
   const waits = page.sync === "auto" && copyWaitLine(page).updateNow;
@@ -97,13 +103,17 @@ export function OnePage(
       title: `New address for ${named}?`,
       message: newAddressAsk,
       action: "Make a new address",
-      go: () => run(() => renewPage(client, page), "New address made"),
+      go: () => run(async () => onPut(await renewPage(client, page)), "New address made"),
     },
     unpublish: {
       title: `Unpublish ${named}?`,
       message: unpublishAsk(place, here),
       action: "Unpublish",
-      go: () => run(() => client.call("copy-remove", { params }), "Unpublished"),
+      go: () =>
+        run(async () => {
+          await client.call("copy-remove", { params });
+          onPut({ ...page, state: "removed" });
+        }, "Unpublished"),
     },
   };
   const error = act.error ? (
@@ -111,14 +121,14 @@ export function OnePage(
       {act.error}
     </Note>
   ) : null;
-  const shell = { ...sheet, step: `${sheet.step ?? ""} ${asking ?? ""}`, onBack: asking ? close : sheet.onBack };
+  const shell = { ...sheet, step: `${sheet.step ?? ""} ${asking ?? ""}`, screen: asking ?? "page", onBack: asking ? close : sheet.onBack };
   if (asking === "change") {
     return (
       <Sheet {...shell} title={steps.change.title}>
         <PageForm
           value={form}
           onChange={setForm}
-          oldHost={can?.setPages === false}
+          canEnd={can?.setPages}
           endNow={endLine(page.ends_at)}
           syncLine={
             page.behind > 0 && form.sync && page.sync !== "auto"
@@ -126,6 +136,7 @@ export function OnePage(
               : "New versions go to the page on their own."
           }
         />
+        <HostCanError of={host} />
         {error}
         <Button title="Done" kind="primary" busy={act.busy} onPress={save} testID="page-save" />
       </Sheet>
@@ -195,9 +206,11 @@ export function OnePage(
           }
         />
       </CellGroup>
-      {stands && !sets ? <Note>{OLD_HOST}</Note> : null}
+      {can?.setPages === false ? <Note>{OLD_HOST}</Note> : null}
+      <HostCanError of={host} />
+      {notYet ? <Note>{FINISH_FIRST}</Note> : null}
       <CellGroup>
-        {state === "unconfirmed" && !place.disconnected ? (
+        {state === "unconfirmed" && !place.disconnected && !notYet ? (
           <Cell
             title="Try again"
             sub="Finishes it. No second page is made."

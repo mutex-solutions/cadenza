@@ -42,7 +42,7 @@ export function Segmented<T extends string>(props: {
           >
             <Text
               numberOfLines={round ? 1 : undefined}
-              style={[round ? styles.roundText : styles.text, { color: on ? colors.text : colors.text2 }]}
+              style={[round ? styles.roundText : styles.text, { color: on ? colors.text : props.disabled ? colors.muted : colors.text2 }]}
             >
               {o.label}
             </Text>

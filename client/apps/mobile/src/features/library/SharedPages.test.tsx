@@ -59,6 +59,12 @@ describe("Public pages in Shared with you", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("counts the page among what is shown", async () => {
+    await open(received);
+    await screen.findByTestId("shared-page-cp1");
+    expect(screen.getByText("1 of 1")).toBeTruthy();
+  });
+
   it("asks an older server for copies only", async () => {
     const { call } = await open(received, [], ["several-links"]);
     await waitFor(() => expect(call).toHaveBeenCalledWith("shared", { query: {} }));

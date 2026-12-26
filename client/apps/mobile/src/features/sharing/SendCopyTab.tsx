@@ -1,7 +1,15 @@
 /** Share → Send a copy: to people, by @handle or email. Where it goes through shows only with a choice. */
-import { useState } from "react";
 import { StyleSheet } from "react-native";
-import { copiesSentCount, limitLine, personCopies, sendCopies, sendLabel, sendVia, viaChoice, type PeopleList } from "@cadenza/app-state";
+import {
+  copiesSentCount,
+  hasEmails,
+  limitLine,
+  openInviteLine,
+  personCopies,
+  sendCopies,
+  sendLabel,
+  type PeopleList,
+} from "@cadenza/app-state";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -11,41 +19,54 @@ import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
-import type { GiveProps } from "./give";
+import { versionWords, type GiveProps } from "./give";
+import { HostCanError } from "./HostCanError";
 import { Lately } from "./Lately";
 import { PeopleField } from "./PeopleField";
+import { useHostCan } from "./useHostCan";
 import { usePeopleSend } from "./usePeopleSend";
+import type { Via } from "./useVia";
 
-export function SendCopyTab(props: GiveProps & { people: PeopleList; onCopies: () => void }) {
+export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; onCopies: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
-  const { id, here, data, version, latest, people } = props;
-  const [chosen, setHostId] = useState("");
-  const via = sendVia(here, data.hosts);
-  const { hostId, pick } = viaChoice(via, chosen);
-  const { busy, empty, failed, send } = usePeopleSend(people, () => sendCopies(client, people, { id, hostId, version }), props.onChanged);
-  const limit = limitLine(people, hostId, data.left);
+  const { id, here, data, version, latest, people, via } = props;
+  const { hostId } = via;
+  // An email address can become an invite, so it waits for what the other server does with those.
+  const host = useHostCan(via.gone || !hostId ? undefined : hostId);
+  const invites = !!hostId && hasEmails(people);
+  const waits = () => via.gone || (!!hostId && !host.can && hasEmails(people));
+  const { busy, empty, failed, send } = usePeopleSend(
+    people,
+    async () => (waits() ? undefined : sendCopies(client, people, { id, hostId, version })),
+    props.onChanged,
+  );
+  const limits = [limitLine(people, hostId, data.left), invites && host.can && !host.can.matchEmail && openInviteLine(via.name)];
+  const limit = limits.filter(Boolean).join(" ");
   const sent = personCopies(data.copies);
-  const shown = version ?? latest;
   return (
     <>
       <Text testID="share-version" style={[styles.line, { color: colors.text2 }]}>
-        {`A private copy of ${shown ? `version ${shown}` : "the newest version"}, as it is now. It does not change when you write on.`}
+        {`A private copy of ${versionWords(version, latest)}, as it is now. It does not change when you write on.`}
       </Text>
       <PeopleField people={people} label="@handle or email" onSubmit={() => void send()} />
       {!hostId && here.mode === "public" ? <Lately people={people} /> : null}
       {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
       <Text style={[styles.small, { color: colors.muted }]}>
         {/* One place is nothing to choose, but whoever sends should know where the copy goes. */}
-        {pick && via.length === 1 && via[0] ? `Sent through ${via[0].label}. ` : ""}
+        {via.pick && via.options.length === 1 && !via.gone ? `Sent through ${via.name}. ` : ""}
         Someone new sees who sends it and what kind of thing it is, and accepts it first.
       </Text>
-      {via.length > 1 ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} testID="share-via" /> : null}
+      {via.options.length > 1 || via.gone ? (
+        <Segmented label="Via" options={via.options} value={hostId} onChange={via.setHostId} testID="share-via" />
+      ) : null}
+      {via.gone ? <Note tone="error">The server you chose is not connected any more. Choose another one.</Note> : null}
+      {invites ? <HostCanError of={host} /> : null}
       <Button
         title={sendLabel(people.count())}
         kind="primary"
         busy={busy}
-        disabled={empty}
+        disabled={empty || waits()}
         onPress={() => void send()}
         testID="share-send"
       />

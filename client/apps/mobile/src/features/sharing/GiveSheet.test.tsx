@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { ApiError } from "@cadenza/app-transport";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
-import type { Shell } from "../../app/shell";
 import { screenReaderProblems } from "../../test/a11y";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
-import { ShareSheet } from "../artifact/ShareSheet";
+import { held, HOST, openShare as open, PAGE, press, SENT, tab } from "../../test/share";
 
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 const mockStore = new Map<string, string>();
@@ -23,102 +21,6 @@ beforeEach(() => {
 
 const DAY = 86_400_000;
 const ID = expect.any(String);
-const HOST: ShareHost = {
-  id: "h1",
-  name: "Work",
-  url: "https://cz.work.test",
-  agents_may_publish: false,
-  publishes: true,
-  copies: [],
-  created_at: 0,
-};
-const PAGE: SentCopy = {
-  id: "c1",
-  artifact_id: "t1",
-  title: "Offer",
-  audience: "public",
-  host_id: "h1",
-  host: "Work",
-  link: "https://cz.work.test/p/offer",
-  version: 3,
-  behind: 0,
-  sync: "manual",
-  state: "public",
-  created_at: 5,
-  updated_at: 5,
-};
-const SENT: SentCopy = {
-  ...PAGE,
-  id: "c9",
-  audience: "person",
-  to: "@thu",
-  link: undefined,
-  host_id: undefined,
-  host: undefined,
-  state: "opened",
-};
-
-interface World {
-  hosts?: ShareHost[];
-  copies?: SentCopy[];
-  can?: { set_pages: boolean; tell: boolean; match_email: boolean };
-  features?: string[];
-  mode?: string;
-  over?: Record<string, (o: unknown) => unknown>;
-}
-
-/** Share on a server that keeps what is published and set. */
-async function open({ hosts = [HOST], copies = [], can, features = ["several-links", "give"], mode = "local", over = {} }: World = {}) {
-  const state = { copies };
-  const id = (o: unknown) => (o as { params: { id: string } }).params.id;
-  const body = (o: unknown) => (o as { body: Record<string, unknown> }).body;
-  const change = (o: unknown, to: Partial<SentCopy>) => {
-    state.copies = state.copies.map((c) => (c.id === id(o) ? { ...c, ...to } : c));
-    return state.copies.find((c) => c.id === id(o));
-  };
-  const client = fakeClient({
-    "share-hosts": () => ({ hosts }),
-    "artifact-copies": () => ({ copies: state.copies }),
-    version: () => ({ mode, features }),
-    "share-host-can": () => can ?? { set_pages: true, tell: true, match_email: true },
-    people: () => ({ sent_to: [{ id: "p1", handle: "mai", name: "Mai", server: "" }], contacts: [], blocked: [] }),
-    "copy-publish": (o) => {
-      const { name, ends_at, sync } = body(o) as { name?: string; ends_at?: number; sync: boolean };
-      const page = {
-        ...PAGE,
-        id: `n${state.copies.length}`,
-        created_at: 100,
-        name,
-        ends_at,
-        sync: sync ? "auto" : "manual",
-        link: "https://cz.work.test/p/new",
-      };
-      state.copies = [page, ...state.copies];
-      return page;
-    },
-    "copy-set": (o) => {
-      const { on, ...rest } = body(o) as { on?: boolean };
-      return change(o, { ...rest, ...(on === undefined ? {} : { off: !on }) });
-    },
-    "copy-sync": (o) => change(o, { sync: body(o).sync ? "auto" : "manual" }),
-    "copy-renew": (o) => change(o, { link: "https://cz.work.test/p/other" }),
-    "copy-remove": (o) => change(o, { state: "removed" }),
-    "copy-update": (o) => change(o, { version: 4, behind: 0 }),
-    "copy-send": () => ({}),
-    "publish-tell": (o) => ({ to: body(o).to, state: "sent" }),
-    ...over,
-  });
-  const shell = fakeShell();
-  const list = [{ id: "src1", name: "Home", url: "https://cadenza.test", addedAt: 0 }];
-  const home = { ...shell, sources: { ...shell.sources, list } as Shell["sources"] };
-  const onClose = jest.fn();
-  await renderInApp(<ShareSheet id="t1" title="Offer for Lan" version={3} latest={3} onClose={onClose} />, { client, shell: home });
-  await screen.findByRole("tab", { name: "Publish" });
-  const calls = (name: string) => client.call.mock.calls.filter(([n]) => n === name).map(([, o]) => o);
-  return { client, shell: home, calls, onClose };
-}
-const tab = (name: string) => fireEvent.press(screen.getByRole("tab", { name }));
-const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
 
 describe("Share, Send a copy", () => {
   it("has Send a copy and Publish, no Share, and says that the copy does not change", async () => {
@@ -248,9 +150,14 @@ describe("Share, Publish", () => {
   });
 
   it("does not offer to tell people where the page's server can't", async () => {
-    await open({ can: { set_pages: true, tell: false, match_email: false } });
+    const answer = held<object>();
+    await open({ over: { "share-host-can": () => answer.promise } });
     await tab("Publish");
-    await waitFor(() => expect(screen.queryByTestId("page-tell")).toBeNull());
+    // Not before it is known either.
+    expect(screen.queryByTestId("page-tell")).toBeNull();
+    expect(screen.queryByTestId("share-to")).toBeNull();
+    await act(async () => answer.resolve({ set_pages: true, tell: false, match_email: false }));
+    expect(screen.queryByTestId("page-tell")).toBeNull();
     expect(screen.getByTestId("page-copy")).toBeTruthy();
   });
 });

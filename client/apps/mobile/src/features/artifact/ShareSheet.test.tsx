@@ -102,7 +102,7 @@ describe("ShareSheet", () => {
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, setup([HOSTED], [COPY]));
     expect(
       await screen.findByText(
-        "A public copy lives on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
+        "A public page is on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("cadenza.mutex.solutions/p/plan")).toBeTruthy();

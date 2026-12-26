@@ -27,8 +27,12 @@ import { OnePage } from "./OnePage";
 import { OwnLink } from "./OwnLink";
 import { PublicPages } from "./PublicPages";
 import { PublishTab } from "./PublishTab";
-import { SaidContext, useSaid } from "./said";
+import { SaidLine } from "./SaidLine";
 import { SendCopyTab } from "./SendCopyTab";
+import { useDoubtHandles } from "./useDoubtHandles";
+import { useMade } from "./useMade";
+import { useNextEnd } from "./useNextEnd";
+import { useVia } from "./useVia";
 
 const TABS = [
   { value: "copy", label: "Send a copy" },
@@ -48,22 +52,18 @@ interface GiveSheetProps extends GiveProps {
   note?: string;
   linkQuery?: string;
   error: string;
+  /** What the last press did. */
+  said: string;
   onConnected: () => void;
   onClose: () => void;
   pollMs: number;
 }
 
 export function GiveSheet(props: GiveSheetProps) {
-  const [said, show] = useSaid();
-  return (
-    <SaidContext.Provider value={show}>
-      <GiveSteps {...props} said={said} />
-    </SaidContext.Provider>
-  );
-}
-
-function GiveSteps(props: GiveSheetProps & { said: string }) {
-  const { id, here, data, version, latest, onChanged, onConnected, pollMs } = props;
+  const { id, here, version, latest, onChanged, onConnected, pollMs } = props;
+  const { data, put, setMade } = useMade(props.data, props.onPut);
+  const redraw = useNextEnd(data.copies);
+  const via = useVia(here, data.hosts);
   const [tab, setTab] = useState<(typeof TABS)[number]["value"]>("copy");
   const [step, setStep] = useState<Step>({ at: "give" });
   // Whoever is in a field stays there while you look at a step or the other tab.
@@ -85,36 +85,39 @@ function GiveSteps(props: GiveSheetProps & { said: string }) {
   };
   // A page on a server that is not connected any more can't be changed from here.
   const inForce = publicPages(data.copies).active.find((c) => !pagePlace(c, here, data.hosts).disconnected);
-  const give: GiveProps = { id, here, data, version, latest, onChanged };
+  const place = places.find((p) => p.hostId === choices.hostId) ?? places[0];
+  // The server that knows the @handles of each field.
+  const at = inForce ? pagePlace(inForce, here, data.hosts) : place;
+  useDoubtHandles(toSend, via.gone ? undefined : { at: via.hostId, name: via.name });
+  useDoubtHandles(toTell, at && { at: at.here ? "" : at.address, name: at.name });
+  const give: GiveProps = { id, here, data, version, latest, onPut: put, onChanged };
   const page = step.at === "page" ? data.copies.find((c) => c.id === step.id && c.state !== "removed") : undefined;
   // The page on screen was unpublished, here or elsewhere: its step has nothing to show.
-  const at = step.at === "page" && !page ? "pages" : step.at;
+  const on = step.at === "page" && !page ? "pages" : step.at;
   const back = () => {
     if (step.at === "choices") setStep({ at: step.from });
     else if (step.at === "page" && step.changing) setStep({ at: "give" });
-    else setStep(at === "page" || at === "new" ? { at: "pages" } : { at: "give" });
+    else setStep(on === "page" || on === "new" ? { at: "pages" } : { at: "give" });
   };
   const openPage = (pageId: string) => setStep({ at: "page", id: pageId });
   const shell = {
     visible: true,
     onClose: props.onClose,
-    onBack: at === "give" ? undefined : back,
-    step: `${at} ${page?.id ?? ""}`,
+    onBack: on === "give" ? undefined : back,
+    step: `${on} ${page?.id ?? ""}`,
+    screen: on,
     testID: "share-sheet",
-    footer: props.said ? (
-      <Note tone="strong" testID="share-said">
-        {props.said}
-      </Note>
-    ) : null,
+    footer: <SaidLine said={props.said} />,
   };
   if (page) return <OnePage key={page.id} sheet={shell} page={page} changing={step.at === "page" && !!step.changing} {...give} />;
   const made = (it: SentCopy) => {
+    setMade(it);
     remember(places.find((p) => p.hostId === choices.hostId)?.address ?? "");
     // The name was for that page.
     setPicked(({ name: _, ...rest }) => rest);
     if (step.at === "new") openPage(it.id);
   };
-  const publish = { ...give, people: toTell, publisher, choices, places, connect, onConnected, pollMs, onMade: made };
+  const publish = { ...give, people: toTell, publisher, choices, places, at, connect, onConnected, pollMs, onMade: made, onEnded: redraw };
   const titles = {
     choices: "Change",
     give: props.title,
@@ -124,11 +127,11 @@ function GiveSteps(props: GiveSheetProps & { said: string }) {
     page: "",
   };
   return (
-    <Sheet {...shell} title={titles[at]}>
-      {at === "copies" ? <CopiesSent {...give} /> : null}
-      {at === "pages" ? <PublicPages {...give} onOpen={openPage} onNew={() => setStep({ at: "new" })} /> : null}
-      {at === "new" ? <PublishTab {...publish} onChoose={() => setStep({ at: "choices", from: "new" })} /> : null}
-      {at === "choices" ? (
+    <Sheet {...shell} title={titles[on]}>
+      {on === "copies" ? <CopiesSent {...give} /> : null}
+      {on === "pages" ? <PublicPages {...give} onOpen={openPage} onNew={() => setStep({ at: "new" })} /> : null}
+      {on === "new" ? <PublishTab {...publish} onChoose={() => setStep({ at: "choices", from: "new" })} /> : null}
+      {on === "choices" ? (
         <NewPageChoices
           choices={choices}
           onChange={setPicked}
@@ -140,12 +143,12 @@ function GiveSteps(props: GiveSheetProps & { said: string }) {
           noSync={!newCopySync(true, version, latest)}
         />
       ) : null}
-      {at === "give" ? (
+      {on === "give" ? (
         <>
           <Segmented label="How to give it" options={TABS} value={tab} onChange={setTab} testID="give-tabs" />
           {props.note ? <Note testID="share-note">{props.note}</Note> : null}
           {tab === "copy" ? (
-            <SendCopyTab {...give} people={toSend} onCopies={() => setStep({ at: "copies" })} />
+            <SendCopyTab {...give} people={toSend} via={via} onCopies={() => setStep({ at: "copies" })} />
           ) : (
             <PublishTab
               {...publish}

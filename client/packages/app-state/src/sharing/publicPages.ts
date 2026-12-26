@@ -50,10 +50,11 @@ export function endLine(endsAt: number | undefined, now: number = Date.now()): s
 /** What a page is called: the name its owner gave it, else where it is. */
 export const pageTitle = (c: SentCopy, place: { name: string }): string => c.name || `Page on ${place.name}`;
 
-/** The line under a page in the list: "version 3 · 1 version behind · ends in 6 days". */
+/** The line under a page in the list: "version 3 · 1 version behind · ends in 6 days". One without a name also says its day. */
 export function pageLine(c: SentCopy, now: number = Date.now()): string {
   const end = c.ends_at ? endLine(c.ends_at, now) : "";
-  return [`version ${c.version}`, behindLabel(c), end.toLowerCase().replace(/^ended .*/, ""), c.sent_by && `by ${c.sent_by}`]
+  const day = c.name ? "" : `made ${dayText(c.created_at)}`;
+  return [`version ${c.version}`, day, behindLabel(c), end.toLowerCase().replace(/^ended .*/, ""), c.sent_by && `by ${c.sent_by}`]
     .filter(Boolean)
     .join(" · ");
 }

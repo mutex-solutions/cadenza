@@ -5,6 +5,7 @@ import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { ConnectDest } from "./ConnectDest";
+import { HostCanError } from "./HostCanError";
 import { PageForm } from "./PageForm";
 import { useHostCan } from "./useHostCan";
 
@@ -19,16 +20,17 @@ export function NewPageChoices(props: {
   noSync: boolean;
 }) {
   const { choices, onChange, places } = props;
-  const can = useHostCan(choices.hostId);
+  const host = useHostCan(choices.hostId);
   return (
     <>
       <PageForm
         value={choices}
         onChange={(v) => onChange({ ...choices, ...v, days: v.days ?? 0 })}
-        oldHost={can?.setPages === false}
+        canEnd={host.can?.setPages}
         syncLine="New versions go to the page on their own."
         noSync={props.noSync}
       />
+      <HostCanError of={host} />
       <SectionLabel inSheet>Where the page lives</SectionLabel>
       <CellGroup testID="page-places">
         {places.map((p) => (

@@ -1,11 +1,15 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { useEffect } from "react";
 import { Text } from "./Text";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Keyboard, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { SafeArea } from "../test/safeArea";
 import { Sheet } from "./Sheet";
 import { screenReaderProblems } from "../test/a11y";
 import { tap, withClock } from "../test/tap";
+
+afterEach(() => void jest.restoreAllMocks());
 
 describe("Sheet", () => {
   it("shows its title as a header and its children when visible", async () => {
@@ -120,5 +124,42 @@ describe("Sheet", () => {
     await act(() => hide!({} as KeyboardEvent));
     expect(pad()).toBe(0);
     spy.mockRestore();
+  });
+
+  it.each([
+    // iOS counts the bar at the bottom as part of the keyboard, Android doesn't, and the sheet's window reaches below it.
+    ["ios", 336],
+    ["android", 360],
+  ] as const)("keeps its last line above the keyboard and the bar under it on %s", async (os, above) => {
+    jest.replaceProperty(Platform, "OS", os);
+    jest.spyOn(Keyboard, "metrics").mockReturnValue({ height: 336, screenX: 0, screenY: 508, width: 390 });
+    await render(
+      <SafeAreaProvider
+        initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 24 } }}
+      >
+        <Sheet visible title="Share" onClose={() => undefined} testID="sheet">
+          <Text>Body</Text>
+        </Sheet>
+      </SafeAreaProvider>,
+    );
+    expect(StyleSheet.flatten(screen.getByTestId("sheet-root").props.style).paddingBottom).toBe(above);
+  });
+
+  it("starts at its top with another screen in it, and keeps place and fields when only its buttons changed", async () => {
+    const mounted = jest.fn();
+    const Body = () => {
+      useEffect(() => void mounted(), []);
+      return <Text>Body</Text>;
+    };
+    const sheet = (screenName: string, step: string) => (
+      <Sheet visible title="Share" onClose={() => undefined} screen={screenName} step={step}>
+        <Body />
+      </Sheet>
+    );
+    await render(sheet("give", "1"), { wrapper: SafeArea });
+    await screen.rerender(sheet("give", "2"));
+    expect(mounted).toHaveBeenCalledTimes(1);
+    await screen.rerender(sheet("choices", "2"));
+    expect(mounted).toHaveBeenCalledTimes(2);
   });
 });

@@ -145,6 +145,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   };
   const showingRecent = opened.showing;
   const requests = view.query.trim() || showingRecent || signedOut.length ? [] : shares.requests;
+  // The library's own counts are of artifacts and copies: a list that shows pages counts them too.
   const pages = showingRecent || signedOut.length ? [] : listedPages(shares.pages, state.filter);
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
@@ -181,8 +182,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
               filter={state.filter}
               needsYou={view.totals.needsYou}
               starred={view.totals.starred}
-              shown={view.totals.shown}
-              total={total}
+              shown={view.totals.shown + pages.length}
+              total={total === undefined ? undefined : total + pages.length}
               names={view.names}
               onChange={changeFilter}
               onOpenFilter={() => setSheet("filter")}

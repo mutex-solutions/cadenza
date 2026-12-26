@@ -25,6 +25,8 @@ export function Sheet(props: {
   onBack?: () => void;
   /** Names what the sheet shows now, when a press in it puts other buttons in the place of the one pressed. */
   step?: string;
+  /** Names the screen in the sheet: another one starts at its top, wherever the one before was scrolled to. */
+  screen?: string;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -33,7 +35,9 @@ export function Sheet(props: {
   // so a tall sheet stops below the status bar.
   const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
   // A Modal doesn't resize for the keyboard: ride above it so fields and buttons stay in sight.
-  const keyboard = useKeyboardHeight();
+  const height = useKeyboardHeight();
+  // Android leaves the bar at the bottom out of the keyboard's height, and the Modal reaches below that bar.
+  const keyboard = height && Platform.OS === "android" ? height + insets.bottom : height;
   useSheetOpen(props.visible);
   const opening = useOpeningTap(props.visible && (props.step ?? true));
   return (
@@ -85,6 +89,7 @@ export function Sheet(props: {
             </Pressable>
           </View>
           <ScrollView
+            key={props.screen}
             testID={props.testID ? `${props.testID}-scroll` : undefined}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.body}

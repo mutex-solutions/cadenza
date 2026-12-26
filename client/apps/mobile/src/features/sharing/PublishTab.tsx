@@ -2,15 +2,16 @@
  * Share → Publish: a page anybody can open. With an active page it is about the newest one; without one the first press
  * makes it. Another page is only made from the list of pages.
  */
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   choicesLine,
   copyWaitLine,
   endLine,
+  limitLine,
   OLD_HOST,
   pagePlace,
   pagesCount,
+  pageState,
   pageStateLine,
   publicPages,
   sendLabel,
@@ -19,6 +20,7 @@ import {
   type PublishPlace,
   type PeopleList,
   type Publisher,
+  type SendResult,
   type ShareRow,
 } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
@@ -29,9 +31,11 @@ import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
+import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { ConnectDest } from "./ConnectDest";
-import type { GiveProps } from "./give";
+import { useOpeningTap } from "../../ui/useOpeningTap";
+import { versionWords, type GiveProps } from "./give";
 import { Lately } from "./Lately";
 import { PeopleField } from "./PeopleField";
 import { useAct } from "./useAct";
@@ -44,6 +48,8 @@ export interface PublishProps extends GiveProps {
   publisher: Publisher;
   choices: PageChoices;
   places: PublishPlace[];
+  /** Where the page is, or will be. */
+  at?: { name: string; address: string; here?: boolean };
   connect: (ShareRow & { kind: "connect" })[];
   onConnected: () => void;
   /** Change what holds for the page to come. */
@@ -56,6 +62,8 @@ export function PublishTab(
     /** The page this is about; none yet, or another one is wanted. */
     inForce?: SentCopy;
     onMade: (page: SentCopy) => void;
+    /** The page in force ended since it was drawn. */
+    onEnded: () => void;
     /** Change the page in force. */
     onChangePage?: (id: string) => void;
     /** To the list of pages; missing where this is a step of it. */
@@ -65,22 +73,26 @@ export function PublishTab(
   const { colors } = useTheme();
   const { client } = useApp();
   const copyLink = useCopyLink();
-  const act = useAct(props.onChanged);
-  // Until the list is read again: a second press must not make a second page.
-  const [made, setMade] = useState<SentCopy>();
-  const { data, places, version, latest, people, onPages } = props;
-  const page = props.inForce ?? (data.copies.some((c) => c.id === made?.id) ? undefined : made);
+  // A page whose answer got lost may be there: it is read again after a failure too.
+  const act = useAct(props.onChanged, props.onChanged);
+  const { data, places, version, latest, people, onPages, at, inForce: page } = props;
   const place = places.find((p) => p.hostId === props.choices.hostId) ?? places[0];
-  const can = useHostCan(page ? page.host_id : place?.hostId);
+  const { can } = useHostCan(page ? page.host_id : place?.hostId);
   // An end only where it holds: a server that can't end a page would leave it open.
   const choices = can?.setPages === false ? { ...props.choices, days: 0 as const } : props.choices;
   const publish = async () => {
     const it = await props.publisher.publish(props.id, choices, version, latest);
-    setMade(it);
     props.onMade(it);
     return it;
   };
+  // The phone slept through the page's end: it is drawn again, and the next press is for what is there then.
+  const over = () => {
+    if (!page || pageState(page) === "active") return false;
+    props.onEnded();
+    return true;
+  };
   const copy = async () => {
+    if (over()) return;
     const it = page ?? (await publish());
     if (it.link) await copyLink(it.link, page ? undefined : "Published. Link copied");
   };
@@ -88,14 +100,14 @@ export function PublishTab(
   const tell = usePeopleSend(
     people,
     async () => {
-      people.add();
-      if (!people.ready().length) return undefined;
-      let it = page;
-      if (!it && !(await act.run(async () => (it = await publish())))) return undefined;
-      return it && tellPeople(client, people, it.id);
+      if (over()) return undefined;
+      let done: SendResult | undefined;
+      await act.run(async () => (done = await tellPeople(client, people, async () => (page ?? (await publish())).id)));
+      return done;
     },
     props.onChanged,
   );
+  const opening = useOpeningTap(page?.id);
   const pages = publicPages(data.copies);
   const list =
     onPages && pages.active.length + pages.shut.length > 0 ? (
@@ -120,7 +132,7 @@ export function PublishTab(
     );
   }
   const busy = act.busy || tell.busy;
-  const shown = version ?? latest;
+  const limit = tells ? limitLine(people, at?.here ? "" : (at?.address ?? ""), data.left) : "";
   // A page that follows a note takes new text once it was quiet for a while.
   const waits = page?.sync === "auto" && copyWaitLine(page).updateNow;
   return (
@@ -147,11 +159,12 @@ export function PublishTab(
         </CellGroup>
       ) : (
         <Text testID="publish-hint" style={[styles.line, { color: colors.text2 }]}>
-          {`A public page of ${shown ? `version ${shown}` : "the newest version"}. Anybody with the address reads it, without an account.`}
+          {`A public page of ${versionWords(version, latest)}. Anybody with the address reads it, without an account.`}
         </Text>
       )}
       {tells ? <PeopleField people={people} label="Tell people: @handle or email" tell onSubmit={() => void tell.send()} /> : null}
-      {tells && props.here.mode === "public" ? <Lately people={people} /> : null}
+      {tells && props.here.mode === "public" && at?.here ? <Lately people={people} /> : null}
+      {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
       <CellGroup>
         <Cell
           title={words.line}
@@ -168,7 +181,7 @@ export function PublishTab(
         />
       </CellGroup>
       {can?.setPages === false ? <Note>{OLD_HOST}</Note> : null}
-      <View style={page ? styles.two : styles.under}>
+      <View testID="page-buttons" {...opening} style={page ? styles.two : styles.under}>
         {tells ? (
           <Button
             title={page ? sendLabel(people.count()) : "Publish and send"}
@@ -186,7 +199,7 @@ export function PublishTab(
           kind={tells ? "secondary" : "primary"}
           grow={!!page}
           style={page && styles.half}
-          busy={act.busy}
+          busy={act.busy && !tell.busy}
           disabled={tell.busy}
           onPress={() => void act.run(copy)}
           testID="page-copy"
@@ -205,6 +218,7 @@ export function PublishTab(
 const styles = StyleSheet.create({
   line: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
   two: { flexDirection: "row", gap: 10 },
+  small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
   // Longer words, one under the other.
   under: { gap: 10 },
   half: { flexBasis: 0 },

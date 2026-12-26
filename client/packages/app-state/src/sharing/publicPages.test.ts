@@ -90,9 +90,11 @@ describe("a public page's words", () => {
     expect(pageTitle(page({ name: "Customer" }), { name: "Acme" })).toBe("Customer");
     expect(pageTitle(page(), { name: "Acme" })).toBe("Page on Acme");
     expect(pageLine(page({ behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe(
-      "version 3 · 1 version behind · ends in 6 days · by Codex",
+      "version 3 · made 1 Jan 1970 · 1 version behind · ends in 6 days · by Codex",
     );
-    expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3");
+    expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3 · made 1 Jan 1970");
+    // A name tells it from the others by itself.
+    expect(pageLine(page({ name: "Customer" }), NOW)).toBe("version 3");
   });
 
   it("says that nobody opens a page that is off or ended", () => {

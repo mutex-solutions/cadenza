@@ -19,8 +19,8 @@ export interface PageFormValue {
 export function PageForm(props: {
   value: PageFormValue;
   onChange: (value: PageFormValue) => void;
-  /** Its server can't end or switch off a page. */
-  oldHost: boolean;
+  /** Whether its server can end a page; undefined until it is known. */
+  canEnd?: boolean;
   /** The end the page has, said while no other is chosen. */
   endNow?: string;
   /** Said under Keep up to date. */
@@ -32,7 +32,7 @@ export function PageForm(props: {
   const { value, onChange } = props;
   return (
     <>
-      {props.oldHost ? (
+      {props.canEnd === false ? (
         <Note>{OLD_HOST}</Note>
       ) : (
         <View style={styles.field}>
@@ -42,6 +42,7 @@ export function PageForm(props: {
             options={PAGE_ENDS.map((e) => ({ value: String(e.days), label: e.label }))}
             value={value.days === undefined ? "" : String(value.days)}
             onChange={(days) => onChange({ ...value, days: Number(days) as PageDays })}
+            disabled={!props.canEnd}
             testID="page-ends"
           />
           <Text style={[styles.label, { color: colors.muted }]}>

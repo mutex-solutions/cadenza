@@ -27,6 +27,8 @@ import { ConnectDest } from "../sharing/ConnectDest";
 import { CopyActions } from "../sharing/CopyActions";
 import { CreateLink } from "../sharing/CreateLink";
 import { GiveSheet } from "../sharing/GiveSheet";
+import { SaidContext, useSaid } from "../sharing/said";
+import { SaidLine } from "../sharing/SaidLine";
 import { SendToPerson } from "../sharing/SendToPerson";
 import { ShareDest } from "../sharing/ShareDest";
 import { ShareLink } from "../sharing/ShareLink";
@@ -50,6 +52,7 @@ export function ShareSheet(props: {
   const { sources, toast } = useShell();
   const [data, setData] = useState<ShareCopies>();
   const [error, setError] = useState("");
+  const [said, say] = useSaid();
   const [lastUsed, remember] = useShareDest(sourceId);
   const id = props.id;
   const watch = useRef<ShareCopiesWatch>(undefined);
@@ -73,8 +76,9 @@ export function ShareSheet(props: {
   }, [client, id, sync]);
   const onConnected = useCallback(() => {
     toast("Connected");
+    say("Connected");
     load();
-  }, [toast, load]);
+  }, [toast, say, load]);
 
   if (!id) return null;
   const here: ShareSource = {
@@ -85,22 +89,26 @@ export function ShareSheet(props: {
   };
   if (data?.pages) {
     return (
-      <GiveSheet
-        key={id}
-        id={id}
-        title={props.title}
-        note={props.note}
-        linkQuery={props.linkQuery}
-        version={props.version}
-        latest={props.latest}
-        here={here}
-        data={data}
-        error={error}
-        onChanged={load}
-        onConnected={onConnected}
-        onClose={props.onClose}
-        pollMs={props.pollMs ?? 2000}
-      />
+      <SaidContext.Provider value={say}>
+        <GiveSheet
+          key={id}
+          id={id}
+          title={props.title}
+          note={props.note}
+          linkQuery={props.linkQuery}
+          version={props.version}
+          latest={props.latest}
+          here={here}
+          data={data}
+          error={error}
+          said={said}
+          onPut={(copy) => watch.current?.put(copy)}
+          onChanged={load}
+          onConnected={onConnected}
+          onClose={props.onClose}
+          pollMs={props.pollMs ?? 2000}
+        />
+      </SaidContext.Provider>
     );
   }
   // Until the answers arrive only the private link shows: it needs none of them.
@@ -146,26 +154,28 @@ export function ShareSheet(props: {
     }
   };
   return (
-    <Sheet visible title={`Share “${props.title}”`} onClose={props.onClose} testID="share-sheet">
-      {props.version !== undefined && props.latest !== undefined && props.latest > 1 ? (
-        <Text testID="share-version" style={[styles.line, styles.note, { color: colors.text2 }]}>
-          Version {props.version} of {props.latest}
-        </Text>
-      ) : null}
-      {props.note ? (
-        <Text testID="share-note" style={[styles.line, styles.note, { color: colors.text2 }]}>
-          {props.note}
-        </Text>
-      ) : null}
-      <SectionLabel inSheet>Publish</SectionLabel>
-      {rows.map(card)}
-      {error ? (
-        <Note tone="error" testID="share-load-error">
-          {error}
-        </Note>
-      ) : null}
-      {data ? <SendToPerson id={id} version={props.version} here={here} data={data} onDone={load} /> : null}
-    </Sheet>
+    <SaidContext.Provider value={say}>
+      <Sheet visible title={`Share “${props.title}”`} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
+        {props.version !== undefined && props.latest !== undefined && props.latest > 1 ? (
+          <Text testID="share-version" style={[styles.line, styles.note, { color: colors.text2 }]}>
+            Version {props.version} of {props.latest}
+          </Text>
+        ) : null}
+        {props.note ? (
+          <Text testID="share-note" style={[styles.line, styles.note, { color: colors.text2 }]}>
+            {props.note}
+          </Text>
+        ) : null}
+        <SectionLabel inSheet>Publish</SectionLabel>
+        {rows.map(card)}
+        {error ? (
+          <Note tone="error" testID="share-load-error">
+            {error}
+          </Note>
+        ) : null}
+        {data ? <SendToPerson id={id} version={props.version} here={here} data={data} onDone={load} /> : null}
+      </Sheet>
+    </SaidContext.Provider>
   );
 }
 

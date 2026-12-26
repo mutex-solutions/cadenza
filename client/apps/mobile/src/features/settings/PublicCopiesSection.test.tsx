@@ -36,9 +36,9 @@ describe("PublicCopiesSection", () => {
       </Wrapper>,
     );
     const keeps = () =>
-      screen.getByRole("switch", { name: /^Keep new public copies up to date/ }).props.accessibilityState.checked as boolean;
+      screen.getByRole("switch", { name: /^Keep new public pages up to date/ }).props.accessibilityState.checked as boolean;
     const before = keeps();
-    await fireEvent.press(screen.getByText("Keep new public copies up to date"));
+    await fireEvent.press(screen.getByText("Keep new public pages up to date"));
     expect(keeps()).toBe(!before);
     expect(screen.getByText("Home publishes to")).toBeTruthy();
     expect(screen.getByText(/so Home stays private/)).toBeTruthy();
