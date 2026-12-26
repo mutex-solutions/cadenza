@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { hostCan, type HostCan } from "@cadenza/app-state";
+import { hostCan, retryDelay, type HostCan } from "@cadenza/app-state";
 import { errorText, useApp } from "../../context";
 
 export interface HostAnswer {
-  /** Undefined until it answered, and when it can't be asked: nothing is offered then. */
+  /** Undefined until it answered: nothing is offered then. It is asked again while it can't be reached. */
   can?: HostCan;
   error: string;
   again: () => void;
@@ -20,14 +20,22 @@ export function useHostCan(hostId: string | undefined): HostAnswer {
   useEffect(() => {
     if (hostId === undefined) return;
     let live = true;
+    let later: ReturnType<typeof setTimeout> | undefined;
     hostCan(client, hostId).then(
       (can) => {
         said.set(client, new Map(said.get(client)).set(hostId, can));
         if (live) setGot({ of: hostId, can });
       },
-      (e: unknown) => live && setGot({ of: hostId, error: errorText(e) }),
+      (e: unknown) => {
+        if (!live) return;
+        setGot({ of: hostId, error: errorText(e) });
+        later = setTimeout(() => setTries((n) => n + 1), retryDelay(tries));
+      },
     );
-    return () => void (live = false);
+    return () => {
+      live = false;
+      clearTimeout(later);
+    };
   }, [client, hostId, tries]);
   const mine = got.of === hostId ? got : {};
   const can = mine.can ?? said.get(client)?.get(hostId ?? "none");

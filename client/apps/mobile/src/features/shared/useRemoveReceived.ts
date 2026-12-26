@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { canRemoveReceived, removeReceived, showDeleted } from "@cadenza/app-state";
+import { removeReceived, showDeleted, whenServerSays } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -12,12 +12,8 @@ export function useRemoveReceived(client: Client | undefined, source: string, on
   const { sources, toast } = useShell();
   const [can, setCan] = useState(false);
   useEffect(() => {
-    let live = true;
     setCan(false);
-    if (client) void canRemoveReceived(client).then((yes) => live && setCan(yes));
-    return () => {
-      live = false;
-    };
+    return client && whenServerSays(client, "remove-received", setCan);
   }, [client]);
   if (!client || !can) return undefined;
   return async (id: string, title: string): Promise<boolean> => {

@@ -1,6 +1,7 @@
 // The data in Share, refreshed when this artifact's copies change.
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { SendsLeft, SentCopy, ShareHost, Version } from "@cadenza/app-transport/api";
+import { retryDelay } from "../retry.ts";
 
 export interface ShareCopies {
   hosts: ShareHost[];
@@ -33,6 +34,8 @@ export function watchShareCopies(
   let data: ShareCopies | undefined;
   // What the server can do, from its last answer: a read of it that fails later takes nothing away.
   let known: Version | undefined;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  let tries = 0;
   let failure: { request: number; error: unknown } | undefined;
   const reload = async () => {
     const request = ++latest;
@@ -40,7 +43,11 @@ export function watchShareCopies(
       const [hosts, copies, version] = await Promise.all([
         client.call("share-hosts"),
         client.call("artifact-copies", { params: { id } }),
-        client.call("version").catch(() => known),
+        // Without an answer yet it is not known to be an older server, whose Share is another one.
+        client.call("version").catch((error: unknown) => {
+          if (known) return known;
+          throw error;
+        }),
       ]);
       if (live && request > shown) {
         shown = request;
@@ -62,6 +69,9 @@ export function watchShareCopies(
       if (live && request === latest) {
         failure = { request, error };
         failed(error);
+        // Nothing shows yet, so nobody can press for it.
+        clearTimeout(later);
+        if (!data) later = setTimeout(() => void reload(), retryDelay(tries++));
       }
     }
   };
@@ -79,6 +89,7 @@ export function watchShareCopies(
     },
     stop: () => {
       live = false;
+      clearTimeout(later);
       unsubscribe();
     },
   };

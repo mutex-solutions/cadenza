@@ -2,10 +2,6 @@
 import { isHostedAddress } from "@cadenza/app-state";
 import type { SourcesState } from "./sourceModel.ts";
 
-export const LIST_KEY = "cadenza.sources";
-export const HOME_NAME_KEY = "cadenza.source-home";
-/** Sign-outs the other servers have not heard of (owedSignOuts.ts). */
-export const OWED_KEY = "cadenza.source-signouts";
 export const CALLBACK_PATH = "/sources/callback";
 
 /** What this server is called until it is renamed here: the hosted service by its own name. */
@@ -17,6 +13,9 @@ export function homeNameOf(origin: string): string {
 export function emptySources(homeName: string): SourcesState {
   return { enabled: false, sources: [], homeMode: "", homeName, hostedOff: false, session: "", only: null, adding: false, addingUrl: "" };
 }
+
+/** What was said before registry.ts was there, and what it starts with. */
+export type Known = Pick<SourcesState, "enabled" | "homeMode" | "hostedOff"> & { account: string };
 
 /** The SourceRegistry class once registry.ts has loaded; its type would lead back there. */
 let registry: unknown;

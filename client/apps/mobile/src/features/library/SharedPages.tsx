@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { receivedLine, shortAgo } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
@@ -13,6 +12,7 @@ import { SheetItem } from "../../ui/SheetItem";
 import { Text } from "../../ui/Text";
 import { ReportSheet } from "../shared/ReportSheet";
 import { useRemoveReceived } from "../shared/useRemoveReceived";
+import { useOpenOn } from "./useOpenOn";
 import type { ReceivedShare } from "./useShareRequests";
 
 const nameOf = (item: SharedItem) => item.title || "Untitled";
@@ -31,8 +31,8 @@ export function SharedPages(props: {
 }) {
   const { colors } = useTheme();
   const { conns } = useShell().sources;
-  const [menu, setMenu] = useState<ReceivedShare | null>(null);
-  const [report, setReport] = useState<ReceivedShare | null>(null);
+  const [menu, setMenu] = useOpenOn<ReceivedShare>((r) => r.sourceId);
+  const [report, setReport] = useOpenOn<ReceivedShare>((r) => r.sourceId);
   const client = menu ? conns[menu.sourceId]?.client : undefined;
   const remove = useRemoveReceived(client, menu?.sourceId ?? "", props.onChange);
   if (!props.pages.length && !report) return null;

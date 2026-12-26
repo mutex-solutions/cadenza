@@ -1,8 +1,10 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { EMPTY_FILTER, type LibraryFilter } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { screenReaderProblems } from "../../test/a11y";
+import { held } from "../../test/share";
 import { fakeLibrary, libItem, shellWith, sourceLib } from "../../test/library";
 import { fakeClient } from "../../test/source";
 import { LibraryScreen } from "./LibraryScreen";
@@ -21,6 +23,7 @@ const page: SharedItem = {
   updated_at: 0,
 };
 const received: LibraryFilter = { ...EMPTY_FILTER, who: "shared" };
+const NOTHING = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
 const FEATURES = ["several-links", "give", "remove-received"];
 
 async function open(filter: LibraryFilter, items: SharedItem[] = [page], features = FEATURES) {
@@ -39,13 +42,14 @@ async function open(filter: LibraryFilter, items: SharedItem[] = [page], feature
     },
     "shared-report": () => ({}),
   });
-  const { Wrapper, toast } = shellWith(library, undefined, { home: { signedIn: true, client: fake.client } });
+  const { Wrapper, toast, change } = shellWith(library, undefined, { home: { signedIn: true, client: fake.client } });
   const onOpenLink = jest.fn();
   await render(
     <LibraryScreen onOpen={jest.fn()} onOpenLink={onOpenLink} onSignIn={jest.fn()} menu={{ copyLink: jest.fn(), access: jest.fn() }} />,
     { wrapper: Wrapper },
   );
-  return { ...fake, toast, onOpenLink, library };
+  const listOnServer = (now: SharedItem[]) => void (listed = now);
+  return { ...fake, toast, onOpenLink, library, change, listOnServer };
 }
 
 describe("Public pages in Shared with you", () => {
@@ -111,5 +115,95 @@ describe("Public pages in Shared with you", () => {
     await fireEvent.press(await screen.findByTestId("shared-page-report"));
     await fireEvent.press(await screen.findByTestId("report-send"));
     await waitFor(() => expect(call).toHaveBeenCalledWith("shared-report", { params: { id: "cp1" }, body: { reason: "", version: 3 } }));
+  });
+
+  it("lets go of a page the moment it is unpublished", async () => {
+    const { change, listOnServer } = await open(received);
+    await screen.findByTestId("shared-page-cp1");
+    listOnServer([]);
+    await act(async () => change("home", "copy.taken_back"));
+    expect(screen.queryByTestId("shared-page-cp1")).toBeNull();
+  });
+
+  it("asks again for the list of a server that restarts, and does not call it empty", async () => {
+    let up = false;
+    const library = fakeLibrary({ libs: [sourceLib("home", [])], filter: received });
+    const { client } = fakeClient({
+      version: () => {
+        if (!up) throw new ApiError("unavailable", "starting", 503);
+        return { features: FEATURES };
+      },
+      shared: (o: unknown) => ({ items: (o as { query: { pages?: boolean } }).query.pages ? [page] : [] }),
+    });
+    const { Wrapper } = shellWith(library, undefined, { home: { signedIn: true, client } });
+    jest.useFakeTimers();
+    await render(<LibraryScreen {...NOTHING} />, { wrapper: Wrapper });
+    await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+    expect(screen.getByText("Starting.")).toBeTruthy();
+    up = true;
+    await act(async () => void (await jest.advanceTimersByTimeAsync(2000)));
+    jest.useRealTimers();
+    expect(screen.getByTestId("shared-page-cp1")).toBeTruthy();
+  });
+});
+
+describe("Shared with you, when one of two sources is signed out", () => {
+  async function two() {
+    const libs = [sourceLib("work", []), sourceLib("club", [])];
+    const library = fakeLibrary({ libs, filter: received });
+    const answer: { next?: Promise<{ items: SharedItem[] }> } = {};
+    const { client: work } = fakeClient({
+      version: () => ({ features: FEATURES }),
+      shared: () => answer.next ?? { items: [page, { ...page, id: "cp2", state: "request", title: undefined }] },
+    });
+    const { client: club } = fakeClient({ version: () => ({ features: FEATURES }), shared: () => ({ items: [] }) });
+    const s = shellWith(library, undefined, { work: { signedIn: true, client: work }, club: { signedIn: true, client: club } });
+    await render(<LibraryScreen {...NOTHING} />, { wrapper: s.Wrapper });
+    await screen.findByTestId("shared-page-cp1");
+    const signOut = async () => {
+      s.reconnect("work", { signedIn: false });
+      await act(() => library.emit({ libs: [{ ...libs[0]!, signedIn: false }, libs[1]!] }));
+    };
+    const signIn = async (client: unknown) => {
+      s.reconnect("work", { signedIn: true, client });
+      await act(async () => library.emit({ libs: [...libs] }));
+    };
+    return { ...s, answer, signOut, signIn };
+  }
+
+  it("shows nothing that source sent, also when an answer comes after it", async () => {
+    const s = await two();
+    const late = held<{ items: SharedItem[] }>();
+    s.answer.next = late.promise;
+    await act(async () => s.change("work", "shared.changed"));
+    await s.signOut();
+    expect(screen.queryByTestId("shared-page-cp1")).toBeNull();
+    expect(screen.queryByTestId("share-row-cp2")).toBeNull();
+    await act(async () => late.resolve({ items: [page] }));
+    expect(screen.queryByTestId("shared-page-cp1")).toBeNull();
+  });
+
+  it("shows whoever signs in there next nothing of the person before", async () => {
+    const s = await two();
+    const late = held<{ items: SharedItem[] }>();
+    s.answer.next = late.promise;
+    await act(async () => s.change("work", "shared.changed"));
+    await s.signOut();
+    // Their own list is not there yet.
+    const { client } = fakeClient({ version: () => ({ features: FEATURES }), shared: () => new Promise(() => undefined) });
+    await s.signIn(client);
+    expect(screen.queryByTestId("shared-page-cp1")).toBeNull();
+    await act(async () => late.resolve({ items: [page] }));
+    expect(screen.queryByTestId("shared-page-cp1")).toBeNull();
+  });
+
+  it("closes what was open about it", async () => {
+    const s = await two();
+    await fireEvent.press(screen.getByTestId("shared-page-menu-cp1"));
+    expect(screen.getByTestId("shared-page-report")).toBeTruthy();
+    await s.signOut();
+    expect(screen.queryByTestId("shared-page-report")).toBeNull();
+    await s.signIn(fakeClient({ version: () => ({ features: FEATURES }), shared: () => ({ items: [] }) }).client);
+    expect(screen.queryByTestId("shared-page-report")).toBeNull();
   });
 });

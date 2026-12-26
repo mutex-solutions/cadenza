@@ -201,6 +201,43 @@ func TestToldPeopleFollowThePage(t *testing.T) {
 	})
 }
 
+// Their apps hear of it, so an open list doesn't keep an address that stopped.
+func TestReadersHearOfANewAddressAndOfTheSwitch(t *testing.T) {
+	eachPlace(t, func(t *testing.T, p published) {
+		must(t, p.Sharing.Always(ctx, p.bao, string(p.ana), true))
+		c := p.make(t, sharing.PublishInput{})
+		p.tell(t, c.ID, "@bao")
+		id := p.pages(t, p.bao)[0].ID
+		heard := func() int {
+			evs, err := p.Store.Events().ListEvents(ctx, p.bao, 0, 1000)
+			must(t, err)
+			n := 0
+			for _, e := range evs {
+				if e.Kind == sharingdomain.EventSharedChanged && e.RefID == id {
+					n++
+				}
+			}
+			return n
+		}
+		before := heard()
+		_, err := p.svc.RenewPage(ctx, p.ana, c.ID, c.Link)
+		must(t, err)
+		if got := heard(); got != before+1 {
+			t.Errorf("after a new address they were told %d times, want once", got-before)
+		}
+		for i, step := range []struct {
+			on   bool
+			want int
+		}{{false, 1}, {false, 0}, {true, 1}} {
+			before = heard()
+			p.set(t, c.ID, sharing.CopySetInput{On: new(step.on)})
+			if got := heard() - before; got != step.want {
+				t.Errorf("step %d, on %v: told %d times, want %d", i, step.on, got, step.want)
+			}
+		}
+	})
+}
+
 func TestAnEmailWithoutAnAccountGetsThePageAndAnInvite(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.make(t, sharing.PublishInput{})

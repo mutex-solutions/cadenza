@@ -1,18 +1,21 @@
 // The other servers this web app shows, as the rest of the app sees them. Most people have none, so what talks to them
 // (registry.ts) isn't in the first load: it comes with the page when this browser has other servers, and otherwise once
-// somebody is signed in. What was asked for before it was there is done in the same order when it is.
+// somebody is signed in. What was asked for before it was there is done in the same order when it is, but for what ends
+// sign-ins or forgets: that is done at once (sourcesKept.ts), as those it would find later are somebody else's.
 import type { GroupBy, LibraryFilters } from "@cadenza/app-state";
 import { untilLoaded } from "../../app/staleChunks.ts";
 import type { SourceRegistry } from "./registry.ts";
 import type { RegistryDeps, SourceScope, SourcesState } from "./sourceModel.ts";
-import { emptySources, HOME_NAME_KEY, homeNameOf, LIST_KEY, OWED_KEY, whenRegistryLoads } from "./sourcesStart.ts";
+import { closeKept, endKept, forgetKept, HOME_NAME_KEY, LIST_KEY, OWED_KEY, read, takeList } from "./sourcesKept.ts";
+import { emptySources, homeNameOf, whenRegistryLoads, type Known } from "./sourcesStart.ts";
 
 type Registry = typeof SourceRegistry;
 
 export class Sources {
   private readonly d: RegistryDeps;
   private real?: SourceRegistry;
-  private readonly asked: ((r: SourceRegistry) => void)[] = [];
+  private known: Known = { enabled: false, homeMode: "", hostedOff: false, account: "" };
+  private asked: ((r: SourceRegistry) => void)[] = [];
   private followed?: [LibraryFilters, GroupBy];
   private loading?: Promise<void>;
   private readonly listeners = new Set<() => void>();
@@ -26,16 +29,13 @@ export class Sources {
   }
 
   private kept(key: string): string {
-    try {
-      return this.d.shelf.getItem(key) ?? "";
-    } catch {
-      return "";
-    }
+    return read(this.d.shelf, key) ?? "";
   }
 
   private use(R: Registry): void {
     const r = new R(this.d);
     this.real = r;
+    r.begin(this.known);
     for (const f of this.asked.splice(0)) f(r);
     if (this.followed) r.follow(...this.followed);
     r.subscribe(this.tell);
@@ -73,8 +73,11 @@ export class Sources {
   private ask(f: (r: SourceRegistry) => void, meanwhile?: Partial<SourcesState>): void {
     if (this.real) return f(this.real);
     this.asked.push(f);
-    if (!meanwhile) return;
-    this.state = { ...this.state, ...meanwhile };
+    if (meanwhile) this.show(meanwhile);
+  }
+
+  private show(now: Partial<SourcesState>): void {
+    this.state = { ...this.state, ...now };
     this.tell();
   }
 
@@ -96,19 +99,37 @@ export class Sources {
   }
 
   setEnabled(on: boolean, homeMode = "", hostedOff = false): void {
-    this.ask((r) => r.setEnabled(on, homeMode, hostedOff), { enabled: on, homeMode, hostedOff });
+    if (this.real) return this.real.setEnabled(on, homeMode, hostedOff);
+    this.known = { ...this.known, enabled: on, homeMode, hostedOff };
+    if (!on) {
+      closeKept(this.d);
+      this.setAdding(false);
+      this.setOnly(null);
+    }
+    this.show({ enabled: on, homeMode, hostedOff });
   }
 
   setAccount(account: string): void {
-    this.ask((r) => r.setAccount(account));
+    if (this.real) return this.real.setAccount(account);
+    if (!account) return;
+    if (takeList(this.d, account)) this.forgetDevice();
+    this.known = { ...this.known, account };
   }
 
   forgetDevice(): void {
-    this.ask((r) => r.forgetDevice());
+    if (this.real) return this.real.forgetDevice();
+    forgetKept(this.d);
+    this.setOnly(null);
+    this.show({ homeName: homeNameOf(this.d.origin) });
   }
 
   resetSession(): void {
-    this.ask((r) => r.resetSession(), { adding: false });
+    if (this.real) return this.real.resetSession();
+    endKept(this.d, (this.d.now ?? Date.now)());
+    this.known = { ...this.known, account: "" };
+    this.asked = [(r) => r.tellEnded()];
+    this.show({ adding: false });
+    this.loadIfAny();
   }
 
   start(): void {
@@ -121,8 +142,8 @@ export class Sources {
   }
 
   signedInElsewhere(): void {
-    this.ask((r) => r.signedInElsewhere());
-    this.loadIfAny();
+    if (this.real) this.real.signedInElsewhere();
+    else this.loadIfAny();
   }
 
   retrySignOuts(): void {

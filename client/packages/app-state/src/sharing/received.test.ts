@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
-import { arrivals, canRemoveReceived, GATHER_MS, receivedItems, removeReceived, type Arrival } from "./received.ts";
+import { arrivals, GATHER_MS, receivedItems, removeReceived, type Arrival } from "./received.ts";
 
 const mai = { id: "o_mai", handle: "mai", name: "Mai Tran", server: "c.test" };
 const bao = { id: "o_bao", handle: "bao", name: "", server: "c.test" };
@@ -30,6 +30,20 @@ describe("the list of what people sent you", () => {
     const { fn, client } = fake(() => ({ items: [copy("c1")] }), features);
     expect(await receivedItems(client, "o_mai")).toEqual([copy("c1")]);
     expect(fn).toHaveBeenLastCalledWith("shared", { query });
+  });
+
+  it("does not read as empty while the server can't say whether it has pages", async () => {
+    const page = copy("p1", { what: "page" });
+    let up = false;
+    const call = vi.fn(async (name: string, input?: { query?: { pages?: boolean } }) => {
+      if (name !== "version") return { items: input?.query?.pages ? [page] : [] };
+      if (!up) throw new Error("starting");
+      return { features: ["give"] };
+    });
+    const client = { call } as unknown as Client;
+    await expect(receivedItems(client)).rejects.toThrow("starting");
+    up = true;
+    expect(await receivedItems(client)).toEqual([page]);
   });
 
   it("gives the message of a public page somebody told you about", async () => {
@@ -118,10 +132,5 @@ describe("removing a copy from your library", () => {
     expect(out.message).toBe("Removed “Plan” from your library");
     expect(await out.undo?.()).toBe("“Plan” is back");
     expect(fn).toHaveBeenLastCalledWith("shared-undo", { params: { id: "c1" } });
-  });
-
-  it("is offered only by a server that names it", async () => {
-    expect(await canRemoveReceived(fake(() => ({ features: ["remove-received"] })).client)).toBe(true);
-    expect(await canRemoveReceived(fake(() => ({})).client)).toBe(false);
   });
 });

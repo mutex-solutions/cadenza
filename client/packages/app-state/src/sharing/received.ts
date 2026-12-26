@@ -2,15 +2,15 @@
 import type { Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, SharedItem } from "@cadenza/app-transport/api";
 import type { Deleted } from "../artifact/remove.ts";
-import { serverHas } from "../serverFeatures.ts";
+import { askServerHas } from "../serverFeatures.ts";
 import { personLabel } from "./wording.ts";
 
 /**
  * What people sent you, also the public pages they told you about. Pages only from a server that has all of it: there
- * each row can be reported and removed as a copy can.
+ * each row can be reported and removed as a copy can. Fails when the server can't say, or its pages would seem gone.
  */
 export async function receivedItems(client: Pick<Client, "call">, from = ""): Promise<SharedItem[]> {
-  const pages = await serverHas(client, "give");
+  const pages = await askServerHas(client, "give");
   return (await client.call("shared", { query: { ...(from ? { from } : {}), ...(pages ? { pages } : {}) } })).items;
 }
 
@@ -66,9 +66,6 @@ export function arrivals(client: Pick<Client, "call">, show: (a: Arrival) => voi
     if (waiting.size === 1) setTimeout(() => void tell().catch(() => undefined), GATHER_MS);
   };
 }
-
-/** Whether the server can take a copy out of your library. */
-export const canRemoveReceived = (client: Pick<Client, "call">): Promise<boolean> => serverHas(client, "remove-received");
 
 /** Takes a copy someone sent you out of your library. Undo brings it back; the sender hears of neither. */
 export async function removeReceived(client: Client, id: string, title = ""): Promise<Deleted> {

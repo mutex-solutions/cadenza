@@ -1,10 +1,10 @@
 /** What the server that would hold a page can do with it, asked before any of it is offered. */
 import { useEffect, useState } from "react";
-import { hostCan, type HostCan } from "@cadenza/app-state";
+import { hostCan, retryDelay, type HostCan } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
 interface Answer {
-  /** Undefined until it answered, and when it can't be asked. */
+  /** Undefined until it answered; asked again while it can't be reached. */
   can?: HostCan;
   error?: unknown;
 }
@@ -17,12 +17,18 @@ export function useHostCan(hostId: string | undefined): Answer & { retry: () => 
   useEffect(() => {
     if (hostId === undefined) return;
     let live = true;
+    let later: ReturnType<typeof setTimeout> | undefined;
     hostCan(client, hostId).then(
       (can) => live && setGot({ of: hostId, can }),
-      (error: unknown) => live && setGot({ of: hostId, error }),
+      (error: unknown) => {
+        if (!live) return;
+        setGot({ of: hostId, error });
+        later = setTimeout(() => setAgain((n) => n + 1), retryDelay(again));
+      },
     );
     return () => {
       live = false;
+      clearTimeout(later);
     };
   }, [client, hostId, again]);
   const answer = got.of === hostId ? got : {};

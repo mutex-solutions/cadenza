@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { agentPublishing, agentPublishWords, isHostedAddress, removeHostAsk, serverHas } from "@cadenza/app-state";
+import { agentPublishing, agentPublishWords, isHostedAddress, removeHostAsk, whenServerSays } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -58,7 +58,7 @@ export function PublicCopiesSection({
     );
   }, [client]);
   useEffect(load, [load]);
-  useEffect(() => void serverHas(client, "agent-publishing").then(setAnything), [client]);
+  useEffect(() => whenServerSays(client, "agent-publishing", setAnything), [client]);
 
   async function act(f: () => Promise<unknown>, done: string) {
     setBusy(true);
