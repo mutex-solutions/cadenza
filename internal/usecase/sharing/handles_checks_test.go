@@ -89,3 +89,18 @@ func TestOfferedHandlesDontPileUpDigits(t *testing.T) {
 		}
 	}
 }
+
+// Nobody is asked to accept something from a person without a handle: a
+// request waits while its sender has none, and comes back with the next.
+func TestARequestAlwaysSaysWhoSentIt(t *testing.T) {
+	f := setup(t)
+	f.send(t, "@bao")
+	f.taken(t, f.ana, "ana")
+	if got := f.shared(t, f.bao); len(got) != 0 {
+		t.Fatalf("a request from nobody: %+v", got[0].From)
+	}
+	must(t, f.choose(f.ana, "ana.new"))
+	if got := f.shared(t, f.bao); len(got) != 1 || got[0].From.Handle != "ana.new" {
+		t.Fatalf("with the next handle: %+v", got)
+	}
+}

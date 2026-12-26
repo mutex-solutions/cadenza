@@ -12,7 +12,8 @@ import (
 
 // Shared is Shared with you and the share requests, from one person or
 // everyone. A request shows who sent it and what kind of
-// thing it is, never its title or content.
+// thing it is, never its title or content. One whose sender has no handle,
+// since an admin took it away, waits until they have another.
 func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string) (SharedList, error) {
 	rows, err := s.inbox(ctx, owner, kernel.OwnerID(from))
 	if err != nil {
@@ -27,6 +28,9 @@ func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string)
 		item, err := s.item(ctx, &rows[i], v)
 		if err != nil {
 			return SharedList{}, err
+		}
+		if item.State == sharingdomain.ShareRequest && item.From.Handle == "" && s.publicMode() {
+			continue
 		}
 		out.Items = append(out.Items, item)
 	}

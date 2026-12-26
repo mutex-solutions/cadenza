@@ -67,7 +67,9 @@ func TestNothingGoesOutUnderAHandleNotShown(t *testing.T) {
 			changed(t, send("ana"), now[f.ana])
 			changed(t, accept("bao"), now[f.bao])
 			changed(t, allow("ana"), now[f.ana])
-			if len(f.Mail.Sent) != mails || len(f.shared(t, f.chi)) != 0 || f.shared(t, f.bao)[0].State != sharingdomain.ShareRequest {
+			rcs, err := f.Store.Sharing().ListRecipients(ctx, got)
+			must(t, err)
+			if len(f.Mail.Sent) != mails || len(f.shared(t, f.chi)) != 0 || rcs[0].State != sharingdomain.ShareRequest {
 				t.Fatal("something went out")
 			}
 			for who, handle := range now {
