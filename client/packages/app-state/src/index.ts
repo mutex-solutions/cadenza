@@ -254,19 +254,8 @@ export {
 export type { GroupBy, LibraryFilters } from "./library/filters.ts";
 export { buildSections, rowOrder } from "./library/sections.ts";
 export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
-export {
-  agentInitials,
-  emptyText,
-  filterTags,
-  removeTag,
-  resultCount,
-  rowLabel,
-  rowWhat,
-  shortAgo,
-  shortSession,
-  signedOutOf,
-  tabTitle,
-} from "./library/wording.ts";
+export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
+export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
 export { accessLabel, foundVersion, isOwn, rowLine, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { endsRecent, stillReading } from "./library/view.ts";
@@ -289,11 +278,9 @@ export { noAnswerText } from "./library/starTaps.ts";
 export type { StarEnd } from "./library/starTaps.ts";
 export type { SourcesLibraryState } from "./library/sourcesState.ts";
 export type { KeptLibraries, KeptLibrary } from "./library/sourceLibrary.ts";
+export { HOSTED_LINK_HOST, HOSTED_URL, isHostedAddress, sourceId } from "./sources/address.ts";
 export {
-  HOSTED_LINK_HOST,
-  HOSTED_URL,
   addSource,
-  isHostedAddress,
   orderSources,
   parseSources,
   markRemovedElsewhere,
@@ -302,7 +289,6 @@ export {
   serializeSources,
   sourceForUrl,
   sourceHint,
-  sourceId,
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
@@ -397,7 +383,8 @@ export {
 export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
 export { forgetSource } from "./recent/forgetSource.ts";
 export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";
-export { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen, rowNewLabel } from "./recent/wording.ts";
+export { recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/listWords.ts";
+export { recentItem, rowNewLabel } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";

@@ -272,7 +272,7 @@ describe("SettingsSyncSection: the source to sync through", () => {
 
   it("offers Cadenza Hosted in one press: adds it, signs in there, and syncs through it after", () => {
     const made = withWork();
-    const signIn = vi.spyOn(made.services.sources, "signIn").mockResolvedValue();
+    const signIn = vi.spyOn(made.services.sources.full, "signIn").mockResolvedValue();
     renderWith(<SettingsSyncSection say={() => {}} />, made.services);
     fireEvent.click(screen.getByRole("button", { name: "Sync through Cadenza Hosted" }));
     const id = sourceId(HOSTED_URL);

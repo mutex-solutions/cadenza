@@ -1,10 +1,7 @@
 // The servers the phone app uses at once. Tokens are not kept here; they live in the phone's secure storage.
+import { HOSTED_LINK_HOST, HOSTED_URL, sourceId } from "./address.ts";
 import { checkServerUrl } from "./url.ts";
 
-/** The hosted service's host: its web app, API, links and passkeys. */
-export const HOSTED_LINK_HOST = "cadenza.mutex.solutions";
-/** The hosted service's web address: what the app shows, stores and matches links against. */
-export const HOSTED_URL = `https://${HOSTED_LINK_HOST}`;
 /** One account on one server. */
 export interface Source {
   /** Stable id from the address: the host, with the port when there is one. */
@@ -17,26 +14,6 @@ export interface Source {
   addedAt: number;
   /** Another device removed it, and it stays on this one while something written for it was not sent. */
   removedElsewhere?: true;
-}
-
-/** The stable id for a server address: its host (and port), lowercase. */
-export function sourceId(url: string): string {
-  let host: string;
-  try {
-    host = new URL(url).host.toLowerCase();
-  } catch {
-    return url.trim().toLowerCase();
-  }
-  return host;
-}
-
-/** Whether an address is the hosted service itself, on any port. */
-export function isHostedAddress(url: string): boolean {
-  try {
-    return new URL(url).hostname.toLowerCase() === HOSTED_LINK_HOST;
-  } catch {
-    return false;
-  }
 }
 
 /**

@@ -5,6 +5,7 @@ import { useServices } from "../../app/services.tsx";
 import { rememberAlso } from "./also.ts";
 import { useSources } from "./useSources.ts";
 import { modeName } from "./wording.ts";
+import "./registry.ts";
 
 /**
  * Add a source: another Cadenza server's address, what else to use it for (settings sync, and public links when it
@@ -35,7 +36,7 @@ export function AddSourceDialog() {
   const check = async (e: FormEvent) => {
     e.preventDefault();
     setChecking(true);
-    const r = await sources.check(url);
+    const r = await sources.full.check(url);
     setChecking(false);
     if ("error" in r) return setError(r.error);
     const checked = checkServerUrl(url);
@@ -43,7 +44,7 @@ export function AddSourceDialog() {
   };
   const add = (e: FormEvent) => {
     e.preventDefault();
-    const r = sources.add(url);
+    const r = sources.full.add(url);
     if (!r.ok) {
       back();
       return setError(r.error);
@@ -51,7 +52,7 @@ export function AddSourceDialog() {
     rememberAlso(r.source.id, { sync, publish });
     close();
     toaster.show(`Added ${r.source.name}`);
-    void sources.signIn(r.source.id);
+    void sources.full.signIn(r.source.id);
   };
   if (found)
     return (
@@ -80,10 +81,10 @@ export function AddSourceDialog() {
         </form>
       </Dialog>
     );
-  if (sources.noSignIn)
+  if (sources.full.noSignIn)
     return (
       <Dialog title="Add a source" onClose={close} className="src-dlg">
-        <p role="alert">{sources.noSignIn}</p>
+        <p role="alert">{sources.full.noSignIn}</p>
         <Button variant="pri" block onClick={close}>
           OK
         </Button>

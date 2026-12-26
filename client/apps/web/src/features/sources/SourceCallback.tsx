@@ -4,6 +4,7 @@ import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { applyAlso, takeAlso } from "./also.ts";
 import { finishSignIn } from "./finish.ts";
+import "./registry.ts";
 
 /** The name this browser gets in the other server's list of devices. */
 function deviceName(): string {
@@ -25,7 +26,7 @@ export default function SourceCallback() {
     // Only for the home account signed in now (this page shows only once that is known).
     once.current ??= client
       .call("me")
-      .then((me) => finishSignIn(sources, href, deviceName(), me.owner_id))
+      .then((me) => finishSignIn(sources.full, href, deviceName(), me.owner_id))
       .then(async (id) => {
         const also = takeAlso(id);
         const sc = sources.scope(id);

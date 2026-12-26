@@ -5,6 +5,7 @@ import type { FileOrigin } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { artifactPath } from "./paths.ts";
+import "../sources/registry.ts";
 
 export function OriginLine({ origin }: { origin: FileOrigin }) {
   if (isSavedCopy(origin)) return <CopyLine origin={origin} source={origin.source} id={origin.artifact_id} />;
@@ -19,7 +20,7 @@ function CopyLine({ origin, source, id }: { origin: FileOrigin; source: string; 
   const services = useServices();
   const { sources } = services;
   const st = useSyncExternalStore(sources.subscribe, sources.getState);
-  const home = sources.homeIds().includes(sourceId(source));
+  const home = sources.full.homeIds().includes(sourceId(source));
   const other = home ? undefined : st.sources.find((v) => v.source.id === sourceId(source));
   // Each source is asked with its own client, so only sources you are signed in to are asked, each with its own sign-in.
   const client = home ? (services.home ?? services).client : other && sources.scope(other.source.id)?.client;
@@ -31,8 +32,8 @@ function CopyLine({ origin, source, id }: { origin: FileOrigin; source: string; 
   return (
     <div className="cz-origin copy">
       <span>{copyLine(origin, name, original)}</span>
-      {signedOut && !sources.noSignIn ? (
-        <button type="button" className="cz-link" onClick={() => void sources.signIn(other.source.id)}>
+      {signedOut && !sources.full.noSignIn ? (
+        <button type="button" className="cz-link" onClick={() => void sources.full.signIn(other.source.id)}>
           Sign in to {name} to open the original
         </button>
       ) : client && original.is !== "gone" ? (

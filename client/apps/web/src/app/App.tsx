@@ -153,6 +153,7 @@ function SignedIn() {
       setSetupByEmail(v.setup_by_email ?? false);
       setSetupTokenNeeded(v.setup_token_needed ?? false);
       setLocal(v.mode === "local");
+      await services.sources.ready();
       services.sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);
       if (v.setup_needed) return setAuth("setup");
       if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, csrfFromCookies(document.cookie))))

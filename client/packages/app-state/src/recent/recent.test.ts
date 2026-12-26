@@ -11,7 +11,8 @@ import {
   serializeRecent,
   type RecentEntry,
 } from "./recent.ts";
-import { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen, rowNewLabel } from "./wording.ts";
+import { recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./listWords.ts";
+import { recentItem, rowNewLabel } from "./wording.ts";
 import { RecentStore } from "./store.ts";
 
 const HOUR = 3600_000;

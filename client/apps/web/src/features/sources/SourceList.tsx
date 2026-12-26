@@ -3,6 +3,7 @@ import { useServices } from "../../app/services.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
 import { statusWord } from "./wording.ts";
 import { useSources } from "./useSources.ts";
+import "./registry.ts";
 
 function Count({ n, label }: { n: number; label: string }) {
   return n > 0 ? (
@@ -48,7 +49,7 @@ export function SourceList() {
             type="button"
             className="src-row"
             aria-pressed={st.only === v.source.id}
-            onClick={() => (v.status === "signed-out" ? void sources.signIn(v.source.id) : pick(v.source.id))}
+            onClick={() => (v.status === "signed-out" ? void sources.full.signIn(v.source.id) : pick(v.source.id))}
           >
             <i className={`src-dot${v.status === "ok" ? "" : " off"}`} aria-hidden="true" />
             <span className="src-name">{v.source.name}</span>

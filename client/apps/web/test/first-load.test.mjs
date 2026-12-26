@@ -26,4 +26,29 @@ describe("the first load", () => {
     expect(tokens).toContain("ids.ts");
     for (const table of ["schemes.ts", "styles.ts", "fonts.ts", "fallbacks.ts"]) expect(tokens).not.toContain(table);
   });
+
+  it("leaves out what only other servers and later screens need", () => {
+    const used = startup.flatMap((c) => Object.entries(c.modules).filter(([, m]) => m.renderedLength > 0)).map(([id]) => id);
+    const has = (file) => used.some((id) => id.endsWith(file));
+    // What the first load has, so a renamed folder can't make the rest of this pass.
+    for (const file of ["/features/sources/sources.ts", "/strings/src/screens/library.ts"]) expect(has(file), file).toBe(true);
+    const later = [
+      "/features/sources/registry.ts",
+      "/features/sources/owedSignOuts.ts",
+      "/features/sources/reachSource.ts",
+      "/features/sources/refuseAddress.ts",
+      "/features/sources/sourceModel.ts",
+      "/app-state/src/sources/sources.ts",
+      "/app-state/src/sources/url.ts",
+      "/app-state/src/sources/sourceTokens.ts",
+      "/app-state/src/signin/appSignIn.ts",
+      "/app-state/src/library/filterWords.ts",
+      "/app-state/src/recent/listWords.ts",
+      "/src/app/rowKeys.ts",
+      ...["onboarding", "names", "noteEditor", "sharing", "accountEmail", "settings", "people", "sources", "notifications"].map(
+        (screen) => `/strings/src/screens/${screen}.ts`,
+      ),
+    ];
+    expect(later.filter(has)).toEqual([]);
+  });
 });

@@ -10,6 +10,7 @@ import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { welcomePref } from "../../app/prefs.ts";
 import { useSources } from "./useSources.ts";
+import "./registry.ts";
 
 export default function WelcomeDialog() {
   const { sources } = useServices();
@@ -29,10 +30,10 @@ export default function WelcomeDialog() {
       window.open(`https://${HOSTED_LINK_HOST}`, "_blank", "noopener");
       return;
     }
-    const r = sources.add(`https://${HOSTED_LINK_HOST}`);
+    const r = sources.full.add(`https://${HOSTED_LINK_HOST}`);
     if (!r.ok) return setError(r.error);
     close();
-    void sources.signIn(r.source.id);
+    void sources.full.signIn(r.source.id);
   };
   return (
     <Dialog title="Welcome to Cadenza" onClose={close}>

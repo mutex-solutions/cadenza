@@ -316,3 +316,42 @@ sourcesTest("pictures load from an added server and where its files are, and fro
   await expect(shot).toHaveAttribute("src", /^http:\/\/127\.0\.0\.1:/);
   expect(outside).toEqual([]);
 });
+
+// What talks to other servers loads apart from the app's first file (features/sources/sources.ts).
+const REGISTRY = "**/assets/registry-*.js";
+
+sourcesTest("the library waits for what talks to the other servers in this browser", async ({ app, page }) => {
+  await app.signInToMutex();
+  let arrive = () => {};
+  const held = new Promise<void>((ok) => (arrive = ok));
+  await page.route(REGISTRY, async (r) => {
+    await held;
+    await r.continue();
+  });
+  const asked = page.waitForRequest(REGISTRY);
+  const known = page.waitForResponse("**/api/v1/version");
+  await page.reload({ waitUntil: "commit" });
+  await Promise.all([asked, known]);
+  await expect(page.getByText("Loading…")).toBeVisible();
+  await expect(page.locator(".lrow")).toHaveCount(0);
+  arrive();
+  await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();
+});
+
+sourcesTest("a page from before an update, which took that file away, reloads once and shows them", async ({ app, page, cadenza }) => {
+  await app.signInToMutex();
+  let loads = 0;
+  page.on("request", (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads++;
+  });
+  await page.route(REGISTRY, (r) => (loads > 1 ? r.continue() : r.fulfill({ status: 404 })));
+  // What the page asks for to learn whether the server has another build; its own reload gets the real page.
+  await page.route(`${cadenza.server.url}/`, async (r) => {
+    if (r.request().isNavigationRequest()) return r.continue();
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: (await res.text()).replace(/assets\/index-[^"]+\.js/, "assets/index-next.js") });
+  });
+  await page.reload();
+  await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();
+  expect(loads).toBe(2);
+});
