@@ -248,8 +248,8 @@ fails, no backup file is left.
 Replaces this server's database (and files on disk) with a backup. Stop the
 server first. --force restores over a database that already has data.
 
-A stored file that is already there is checked: a damaged one is replaced with
-the backup's. The backup may be of any size that fits on the disk.
+A stored file that is already there and also in the backup is checked: a damaged
+one is replaced with the backup's. The backup may be of any size that fits on the disk.
 
 Links and accounts closed after the backup are open again: see
 cadenza-server open-links --help before you let people in.
