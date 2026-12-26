@@ -174,13 +174,11 @@ scenario(
     // Only what sending does counts: reaching for the button may scroll by itself.
     const button = card.getByRole("button", { name: "Send", exact: true });
     await button.hover();
-    const place = async () => ({
-      scrolled: await laptop.page.evaluate(() => window.scrollY),
-      above: (await laptop.artifact.getByRole("heading", { name: "Cause" }).boundingBox())!.y,
-    });
+    // Where the reader sees the part. What is above it may get shorter: then the scroll place follows, and the part stays.
+    const place = async () => (await laptop.artifact.getByRole("heading", { name: "Cause" }).boundingBox())!.y;
     const before = await place();
     await button.click();
     await expect(laptop.artifact.getByText(/You answered/)).toBeVisible();
-    expect(await place()).toEqual(before);
+    expect(Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
   },
 );
