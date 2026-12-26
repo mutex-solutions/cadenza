@@ -238,10 +238,8 @@ const (
 	FeatureSearchText = "search-text"
 	// FeatureSeveralLinks: several public pages of an artifact on one host,
 	// each with a name, an end and a switch (copy-set, copy-renew).
-	// ServerFeatures names it once all of it is built.
 	FeatureSeveralLinks = "several-links"
-	// FeatureGive: publish-tell, and public pages in shared. ServerFeatures
-	// names it once all of it is built.
+	// FeatureGive: publish-tell, and public pages in shared.
 	FeatureGive = "give"
 	// FeatureQueuedFiles: answers, comments and a review sent together
 	// (send-answers) may have files; an older server drops them silently.
@@ -258,7 +256,8 @@ const (
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
-		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt}
+		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
+		FeatureSeveralLinks, FeatureGive}
 }
 
 // Discovery is whether the server announces itself on the local network.
