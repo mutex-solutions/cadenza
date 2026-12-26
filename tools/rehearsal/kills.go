@@ -276,7 +276,7 @@ func (r *run) killBetween(ctx context.Context, s site, version, previous int64) 
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback() //nolint:errcheck // only its lock mattered
+	defer tx.Rollback()
 	go func() {
 		_, err := tx.ExecContext(ctx, `LOCK TABLE schema_migrations IN ACCESS EXCLUSIVE MODE`)
 		locked <- err

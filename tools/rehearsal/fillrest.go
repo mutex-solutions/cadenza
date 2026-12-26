@@ -35,14 +35,18 @@ func (s site) fillRest(ctx context.Context) error {
 		if len(t.rows) > 0 {
 			continue
 		}
-		if err := fillTable(ctx, db, s.engine(), name); err != nil {
+		err = fillTable(ctx, db, s.engine(), name, restRows)
+		if err != nil {
+			err = fillTable(ctx, db, s.engine(), name, 1) // the settings of a server are one row
+		}
+		if err != nil {
 			return fmt.Errorf("fill %s: %w", name, err)
 		}
 	}
 	return nil
 }
 
-func fillTable(ctx context.Context, db *sql.DB, engine, name string) error {
+func fillTable(ctx context.Context, db *sql.DB, engine, name string, count int) error {
 	q := `SELECT name || ' ' || type FROM pragma_table_info('` + name + `')`
 	if engine == enginePostgres {
 		q = `SELECT column_name || ' ' || data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '` + name + `' ORDER BY ordinal_position`
@@ -55,8 +59,8 @@ func fillTable(ctx context.Context, db *sql.DB, engine, name string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback() //nolint:errcheck // after a commit there is nothing to undo
-	for i := range restRows {
+	defer tx.Rollback()
+	for i := 1; i <= count; i++ {
 		into, values := make([]string, len(columns)), make([]string, len(columns))
 		for c, col := range columns {
 			n, kind, _ := strings.Cut(col, " ")
