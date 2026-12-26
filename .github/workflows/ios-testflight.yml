@@ -99,7 +99,9 @@ jobs:
     name: Build the unsigned app
     needs: prepare
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.build == 'true' }}
-    runs-on: xcode-27  # iOS 27 SDK: App Store Connect requires it from April 2027 (90725)
+    # Our own Macs (a new VM for each job) while the variable CI_OWN_MACS is "on", else GitHub's.
+    # iOS 27 SDK: App Store Connect requires it from April 2027 (90725).
+    runs-on: ${{ fromJSON(vars.CI_OWN_MACS == 'on' && '{"group":"macos","labels":["self-hosted","macOS"]}' || '"xcode-27"') }}
     timeout-minutes: 90
     env:
       RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
@@ -204,7 +206,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     environment: distribution
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(vars.CI_OWN_MACS == 'on' && '{"group":"macos","labels":["self-hosted","macOS"]}' || '"xcode-27"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -240,7 +242,7 @@ jobs:
     needs: sign
     if: ${{ !cancelled() && needs.sign.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.upload) }}
     environment: distribution
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(vars.CI_OWN_MACS == 'on' && '{"group":"macos","labels":["self-hosted","macOS"]}' || '"xcode-27"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
