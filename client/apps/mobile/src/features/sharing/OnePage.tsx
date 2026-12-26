@@ -18,7 +18,6 @@ import {
   unpublishAsk,
 } from "@cadenza/app-state";
 import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
-import { useShell } from "../../app/shell";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -32,6 +31,7 @@ import { Text } from "../../ui/Text";
 import type { GiveProps } from "./give";
 import { PageForm, type PageFormValue } from "./PageForm";
 import { ShareLink } from "./ShareLink";
+import { useSay } from "./said";
 import { StateWord } from "./StateWord";
 import { useAct } from "./useAct";
 import { useHostCan } from "./useHostCan";
@@ -48,7 +48,7 @@ export function OnePage(
 ) {
   const { colors } = useTheme();
   const { client } = useApp();
-  const { toast } = useShell();
+  const say = useSay();
   const { page, sheet, here, data, onChanged } = props;
   const act = useAct(onChanged);
   const [asking, setAsking] = useState<Asking | undefined>(props.changing ? "change" : undefined);
@@ -75,7 +75,7 @@ export function OnePage(
   };
   const run = async (f: () => Promise<unknown>, said: string) => {
     if (!(await act.run(f))) return;
-    toast(said);
+    say(said);
     close();
   };
   const save = () => {

@@ -168,13 +168,13 @@ export function PublishTab(
         />
       </CellGroup>
       {can?.setPages === false ? <Note>{OLD_HOST}</Note> : null}
-      <View style={styles.two}>
+      <View style={page ? styles.two : styles.under}>
         {tells ? (
           <Button
             title={page ? sendLabel(people.count()) : "Publish and send"}
             kind="primary"
-            grow
-            style={styles.half}
+            grow={!!page}
+            style={page && styles.half}
             busy={tell.busy}
             disabled={tell.empty || busy}
             onPress={() => void tell.send()}
@@ -184,8 +184,8 @@ export function PublishTab(
         <Button
           title={page ? "Copy link" : "Publish and copy link"}
           kind={tells ? "secondary" : "primary"}
-          grow
-          style={styles.half}
+          grow={!!page}
+          style={page && styles.half}
           busy={act.busy}
           disabled={tell.busy}
           onPress={() => void act.run(copy)}
@@ -204,6 +204,8 @@ export function PublishTab(
 
 const styles = StyleSheet.create({
   line: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
-  two: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  half: { flexBasis: 120 },
+  two: { flexDirection: "row", gap: 10 },
+  // Longer words, one under the other.
+  under: { gap: 10 },
+  half: { flexBasis: 0 },
 });

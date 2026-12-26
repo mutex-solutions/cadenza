@@ -27,6 +27,7 @@ import { OnePage } from "./OnePage";
 import { OwnLink } from "./OwnLink";
 import { PublicPages } from "./PublicPages";
 import { PublishTab } from "./PublishTab";
+import { SaidContext, useSaid } from "./said";
 import { SendCopyTab } from "./SendCopyTab";
 
 const TABS = [
@@ -42,17 +43,26 @@ type Step =
   | { at: "choices"; from: "give" | "new" }
   | { at: "page"; id: string; changing?: boolean };
 
-export function GiveSheet(
-  props: GiveProps & {
-    title: string;
-    note?: string;
-    linkQuery?: string;
-    error: string;
-    onConnected: () => void;
-    onClose: () => void;
-    pollMs: number;
-  },
-) {
+interface GiveSheetProps extends GiveProps {
+  title: string;
+  note?: string;
+  linkQuery?: string;
+  error: string;
+  onConnected: () => void;
+  onClose: () => void;
+  pollMs: number;
+}
+
+export function GiveSheet(props: GiveSheetProps) {
+  const [said, show] = useSaid();
+  return (
+    <SaidContext.Provider value={show}>
+      <GiveSteps {...props} said={said} />
+    </SaidContext.Provider>
+  );
+}
+
+function GiveSteps(props: GiveSheetProps & { said: string }) {
   const { id, here, data, version, latest, onChanged, onConnected, pollMs } = props;
   const [tab, setTab] = useState<(typeof TABS)[number]["value"]>("copy");
   const [step, setStep] = useState<Step>({ at: "give" });
@@ -91,6 +101,11 @@ export function GiveSheet(
     onBack: at === "give" ? undefined : back,
     step: `${at} ${page?.id ?? ""}`,
     testID: "share-sheet",
+    footer: props.said ? (
+      <Note tone="strong" testID="share-said">
+        {props.said}
+      </Note>
+    ) : null,
   };
   if (page) return <OnePage key={page.id} sheet={shell} page={page} changing={step.at === "page" && !!step.changing} {...give} />;
   const made = (it: SentCopy) => {

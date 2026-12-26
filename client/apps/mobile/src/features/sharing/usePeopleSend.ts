@@ -1,10 +1,10 @@
 /** A field for several people and its Send, wherever it goes: what is typed, whether it sends now, and who didn't get it. */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { copiesNotSentLine, copiesSentLine, type PeopleList, type SendResult } from "@cadenza/app-state";
-import { useShell } from "../../app/shell";
+import { useSay } from "./said";
 
 export function usePeopleSend(people: PeopleList, sendAll: () => Promise<SendResult | undefined>, onDone: () => void) {
-  const { toast } = useShell();
+  const say = useSay();
   const { busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
   const [failed, setFailed] = useState({ line: "", typed: "" });
   const open = useRef(false);
@@ -17,8 +17,8 @@ export function usePeopleSend(people: PeopleList, sendAll: () => Promise<SendRes
     if (!done) return;
     onDone();
     setFailed({ line: copiesNotSentLine(done), typed: people.getState().typed });
-    if (!done.failed.length) toast(copiesSentLine(done));
-    else if (!open.current) toast(copiesNotSentLine(done, true));
+    if (!done.failed.length) say(copiesSentLine(done));
+    else if (!open.current) say(copiesNotSentLine(done, true));
   }
   return {
     busy,

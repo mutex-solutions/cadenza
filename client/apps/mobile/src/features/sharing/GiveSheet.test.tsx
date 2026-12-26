@@ -274,6 +274,24 @@ describe("Share, the public pages", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("says in the sheet what a press did: the app's own message lies under it", async () => {
+    await open({ copies: [PAGE], over: { "publish-tell": () => ({ to: "@mai", state: "sent", no_mail: true }) } });
+    await fireEvent.press(await screen.findByText("Publish"));
+    await fireEvent.press(await screen.findByTestId("page-copy"));
+    expect(await screen.findByTestId("share-said")).toHaveTextContent("Link copied");
+    await fireEvent.changeText(await screen.findByTestId("share-to"), "@mai");
+    await fireEvent.press(screen.getByTestId("page-tell"));
+    await waitFor(() =>
+      expect(screen.getByTestId("share-said")).toHaveTextContent("Sent to @mai. No email went out: this server sends none"),
+    );
+    // On one page too, which is a step with a sheet of its own.
+    await fireEvent.press(screen.getByTestId("public-pages"));
+    await fireEvent.press(await screen.findByTestId("page-c1"));
+    await fireEvent.press(await screen.findByTestId("page-switch"));
+    await fireEvent.press(screen.getByRole("button", { name: /^Copy: Page on Work/ }));
+    await waitFor(() => expect(screen.getByTestId("share-said")).toHaveTextContent("Link copied"));
+  });
+
   it("says which place a copy goes through, and asks only when there are several", async () => {
     await open();
     expect(await screen.findByText(/^Sent through Work\. Someone new/)).toBeTruthy();
