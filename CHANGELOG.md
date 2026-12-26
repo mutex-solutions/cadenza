@@ -123,10 +123,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `cadenza-server backup` reads the finished archive back before it says it succeeded. If a restore could not read it, the command fails and leaves no file. A backup takes a little longer for it.
 - Server: backups of large servers can be restored, also ones made by older versions. A restore used to stop at about 320,000 stored files or 1 TiB; now only free disk space limits it.
 - Server: `cadenza-server restore --force` checks the stored files that the backup has too, and replaces damaged ones. It used to keep them.
+- Server: going back to a backup no longer has to publish removed pages again. `cadenza-server open-links` saves which links are open before the restore, and afterwards lists and closes the links and accounts that were closed since the backup. The steps are in "Go back to an earlier version" in the server commands reference.
+- Server: `restore`, and an update that failed, now say that a restored backup opens closed links again.
 - Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
 - Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
 - Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
 - Every download and image now has the licences of the software and fonts in it (`THIRD_PARTY_LICENSES`), and the Docker Compose archive has Cadenza's own (`LICENSE`, `NOTICE`). In the images they are in `/licenses`.
+- PRIVACY.md says more exactly what is kept about a sign-in, what an emailed sign-in code and a counter-notice hold, and what an admin sees of a reported copy.
 - PRIVACY.md says what an alert shows with private titles on: through the relay only "An agent asks a question"; direct alerts may name the agent and the computer.
 - Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
 - Server: four migrations (0065 to 0068) build the search index anew, add a small table for repeated sends, and give every account an @name of its own to keep. @names from before stay as they are. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
