@@ -34,6 +34,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: if you added other servers, their list in the library shows much sooner on a slow connection.
 - Web, Phone: Settings → About → Open-source licences shows the licences of the software and fonts in Cadenza. On the phone it opens without a network.
 - Phone: Settings → About → Open-source licences names everything of others that is in the phone app itself: the packages in its code, the Android and iPhone libraries, the fonts and the icons.
+- Phone: Settings → About also names the commit the app was built from and the update it runs. Tap Version to copy them for a bug report.
 - Web, Phone: Back from the open-source licences returns to the row you pressed in Settings. On the web, Back from Server admin does too.
 - Web: with large text on a phone, the top bar no longer shows a cut-off page name, and "Can't reach the server" keeps its words together with Reload below.
 - Web: **+** and **⋯** at the top of the library work from the moment you see them. A press while their menu is still loading opens it as soon as it is there, and + no longer changes its look when it arrives.
