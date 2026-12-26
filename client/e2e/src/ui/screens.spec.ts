@@ -78,7 +78,7 @@ for (const width of [1280, 412]) {
           .first()
           .waitFor();
         await page
-          .getByText(/Alex Le wants/)
+          .getByText(/Alex Le sent you/)
           .first()
           .waitFor();
         await capture(page, "library");

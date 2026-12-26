@@ -18,7 +18,7 @@ const top = (page: Page) =>
     .locator(".lib-main .lrow")
     .first()
     .evaluate((el) => el.getBoundingClientRect().top);
-const request = (page: Page) => page.getByText(/Alex Le wants/).first();
+const request = (page: Page) => page.getByText(/Alex Le sent you/).first();
 
 /** Runs in the page: looks at every frame until a row, or what else is asked for, can be seen. */
 function watchFirstRow(what: string | undefined) {
@@ -180,8 +180,8 @@ test("the rows of a big library don't move when starred ones from further down c
 
 test("+ and ⋯ look the same before their menus have loaded, and a press then opens the menu", async ({ page, world }) => {
   await signIn(page, world);
-  // Their code, and the styles of what loads later.
-  const late = [await hold(page, "**/assets/*Menu*.js"), await hold(page, "**/assets/ui*.css")];
+  // Their code; they need no styles of their own.
+  const arrives = await hold(page, "**/assets/*Menu*.js");
   await page.goto(world.url);
   await page.locator(".lib-main .lrow").first().waitFor();
   const buttons = ["Add a canvas or files", "More"].map((name) => page.locator(".lib-top").getByRole("button", { name, exact: true }));
@@ -197,7 +197,7 @@ test("+ and ⋯ look the same before their menus have loaded, and a press then o
     );
   const before = await looks();
   await buttons[0]!.click();
-  late.forEach((arrives) => arrives());
+  arrives();
   await page.getByRole("menuitem", { name: /New canvas/ }).waitFor();
   await page.keyboard.press("Escape");
   await buttons[1]!.click();
