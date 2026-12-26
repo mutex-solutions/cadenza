@@ -97,12 +97,16 @@ describe("sizedToContainer", () => {
     const drawnIn = (width: number, text: string) => {
       Object.defineProperty(el, "clientWidth", { value: width, configurable: true });
       document.documentElement.style.fontSize = text;
-      const c = themedConfig(el) as { axis: { labelFontSize: number }; legend: { labelFontSize: number; orient?: string } };
-      return [c.axis.labelFontSize, c.legend.labelFontSize, c.legend.orient];
+      const c = themedConfig(el) as {
+        axis: { labelFontSize: number };
+        axisX: { labelAngle: number };
+        legend: { labelFontSize: number; orient?: string };
+      };
+      return [c.axis.labelFontSize, c.legend.labelFontSize, c.legend.orient, c.axisX.labelAngle];
     };
-    expect(drawnIn(700, "16px")).toEqual([11, 11, undefined]);
-    expect(drawnIn(350, "16px")).toEqual([11, 11, "bottom"]);
-    expect(drawnIn(700, "34px")).toEqual([22, 22, "bottom"]);
+    expect(drawnIn(700, "16px")).toEqual([11, 11, undefined, 0]);
+    expect(drawnIn(350, "16px")).toEqual([11, 11, "bottom", 0]);
+    expect(drawnIn(700, "34px")).toEqual([22, 22, "bottom", -45]);
     document.documentElement.style.fontSize = "";
     el.remove();
   });

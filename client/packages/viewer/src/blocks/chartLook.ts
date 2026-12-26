@@ -44,7 +44,8 @@ export function themedConfig(el: HTMLElement): Record<string, unknown> {
     area: { color: ink, opacity: 0.25 },
     arc: { stroke: colors.bg },
     axis,
-    axisX: { labelAngle: 0, domain: true, ticks: false, grid: false },
+    // Large names side by side would run into one another in a narrow place.
+    axisX: { labelAngle: narrow && scale > 1.3 ? -45 : 0, domain: true, ticks: false, grid: false },
     axisY: { domain: false, ticks: false, labelPadding: 6 },
     legend: {
       labelColor: muted,
