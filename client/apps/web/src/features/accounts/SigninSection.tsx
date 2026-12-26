@@ -24,7 +24,7 @@ export function SigninSection() {
                 <span className="set-tx">
                   {version.mode === "local" ? (
                     <>
-                      <span className="set-ink">Only you: this server is in Local mode</span>
+                      <span className="set-ink">Only you (Local mode)</span>
                       <small>
                         To add other people, switch it to Public under <Link to="/admin/server">Server</Link>, then invite them.
                       </small>

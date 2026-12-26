@@ -102,7 +102,7 @@ describe("/admin", () => {
   it("says in Local mode where other people are added, not that they join from an invite", async () => {
     screenWidth(true);
     open("signin", { ...meOwner, mode: "local" }, { ...current, mode: "local" });
-    expect(await screen.findByText(/Only you: this server is in Local mode/)).toBeTruthy();
+    expect(await screen.findByText(/Only you \(Local mode\)/)).toBeTruthy();
     expect(screen.queryByText(/Invite only/)).toBeNull();
     expect(
       screen

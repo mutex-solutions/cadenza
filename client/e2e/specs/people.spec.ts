@@ -278,6 +278,45 @@ guideCase(
   sourcesTest,
 );
 
+// The line that shows a button works is drawn by the style sheet alone, so only a browser sees it.
+for (const motion of ["no-preference", "reduce"] as const) {
+  bareTest(`a button that waits for the server shows a line along it, with motion ${motion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((done) => (answer = done));
+    await page.route("**/api/v1/server/mode", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await held;
+      await route.abort();
+    });
+    await page.goto("/admin/server");
+    await page.getByRole("radiogroup", { name: "Server mode" }).getByRole("radio", { name: "Public" }).click();
+    const button = page.getByRole("dialog", { name: "Switch to Public mode?" }).getByRole("button", { name: "Switch to Public" });
+    const line = () =>
+      button.evaluate((el) => {
+        const busy = el.querySelector(".btn-busy");
+        if (!busy) return null;
+        // Half way along, whatever the time: nothing here waits for a frame.
+        for (const a of busy.getAnimations({ subtree: true })) {
+          a.pause();
+          a.currentTime = 750;
+        }
+        const s = getComputedStyle(busy, "::after");
+        const at = s.transform === "none" ? 0 : new DOMMatrix(s.transform).m41;
+        return { seen: s.opacity === "1" && parseFloat(s.height) > 0, wide: parseFloat(s.width) / el.clientWidth, moved: at > 0 };
+      });
+    expect(await line()).toBeNull();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-busy", "true");
+    const shown = await line();
+    expect(shown?.seen).toBe(true);
+    expect(shown?.moved).toBe(motion === "no-preference");
+    if (motion === "reduce") expect(shown?.wide).toBeCloseTo(1, 1);
+    else expect(shown?.wide).toBeCloseTo(0.4, 1);
+    answer();
+  });
+}
+
 guideCase(
   "pl-mode",
   "Server mode",
