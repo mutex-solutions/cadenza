@@ -297,7 +297,7 @@ sourcesTest("pictures load from an added server and where its files are, and fro
     outside.push(route.request().url());
     return route.abort();
   });
-  const shot = app.artifact.getByRole("img", { name: "a shot" });
+  const shot = app.artifact.getByRole("button", { name: "Open picture: a shot" });
   // Asked again through a reload: the page loads once more when it learns a new address.
   const drawn = () => expect(shot).toHaveJSProperty("naturalWidth", 1);
 

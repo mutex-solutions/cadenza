@@ -65,7 +65,7 @@ test.beforeAll(async () => {
   host = await startShareHost();
   owner = await signInOwner(server.url);
   await owner.client.call("server-mode-set", { body: { mode: "public" } });
-  await owner.client.call("people-set", { body: { handle: "you", name: "You" } });
+  await owner.client.call("people-set", { body: { handle: "yuki", name: "You" } });
   const hostOwner = await signInOwner(host.url, host.log());
   const key = await hostOwner.client.call("host-key-add", { body: { label: "e2e share host" } });
   hostId = (await owner.client.call("share-host-add", { body: { name: "Share host", url: host.url, key: key.key } })).id;
@@ -288,13 +288,13 @@ test("a picture in the text of a public page is drawn in its own size, and one b
     await route.fallback();
   });
   await page.goto(new URL(published.link!, host.url).href, { waitUntil: "domcontentloaded" });
-  const right = page.locator("#cz-view").getByRole("img", { name: "right.png" });
+  const right = page.locator("#cz-view").getByRole("button", { name: "Open picture: right.png" });
   await right.scrollIntoViewIfNeeded();
   const height = () => right.evaluate((i) => Math.round(i.getBoundingClientRect().height));
   await expect.poll(height).toBeGreaterThan(1300);
   const before = await height();
   come();
-  const wrong = page.getByRole("img", { name: "Wrong" });
+  const wrong = page.getByRole("button", { name: "Open picture: Wrong" });
   await expect.poll(() => wrong.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.clientWidth])).toEqual([60, 60]);
   await expect.poll(() => right.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.getAttribute("width")])).toEqual([400, null]);
   expect(await height()).toBe(before);

@@ -3,8 +3,11 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -16,7 +19,8 @@ import (
 )
 
 // cmdMCP serves the tools on stdin/stdout. The session key is resolved per
-// call, so a session id that changes (e.g. after /clear) is picked up.
+// call, so a session id that changes (e.g. after /clear) is picked up. A
+// client that names no session gets one for as long as this process runs.
 func cmdMCP(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("mcp", args)
 	if err != nil {
@@ -27,8 +31,23 @@ func cmdMCP(ctx context.Context, a *App, args []string) error {
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: a.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
 	mcptools.Register(s, &localBackend{a: a, f: f}, false)
-	return s.Run(ctx, mcptools.Stdio(os.Stdin, os.Stdout))
+	// Many clients end the program with a signal, not by closing its input.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	s.AddReceivingMiddleware(a.ownSession, stopWith(ctx))
+	err = s.Run(ctx, mcptools.Stdio(io.NopCloser(a.Stdin), nopWriteCloser{a.Stdout}))
+	if ctx.Err() != nil {
+		err = nil // told to stop, and it did
+	}
+	stop() // a second signal ends it at once
+	a.endOwnSession(context.WithoutCancel(ctx))
+	return err
 }
+
+// nopWriteCloser leaves stdout open when the transport closes.
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
 
 // remoteMCP is what a client needs to reach the server's /api/mcp as this
 // agent session.
@@ -110,11 +129,12 @@ func (b *localBackend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 	return out, c.call(ctx, "ask", nil, nil, in, &out)
 }
 
-func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (any, error) {
+func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration, ready mcptools.Ready) (any, error) {
 	c, d, err := b.a.waitClient(ctx, b.f, d, false)
 	if err != nil {
 		return nil, err
 	}
+	c.ready = ready
 	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
 		return c.waitShare(ctx, id, d, false)
 	}
@@ -124,11 +144,12 @@ func (b *localBackend) Wait(ctx context.Context, id string, d time.Duration) (an
 	return c.waitAnswer(ctx, id, d, false)
 }
 
-func (b *localBackend) Responses(ctx context.Context) (any, error) {
+func (b *localBackend) Responses(ctx context.Context, ready mcptools.Ready) (any, error) {
 	c, err := b.client(ctx)
 	if err != nil {
 		return nil, err
 	}
+	c.ready = ready
 	return c.responses(ctx, true)
 }
 

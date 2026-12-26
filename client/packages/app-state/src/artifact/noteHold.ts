@@ -12,7 +12,8 @@
 import type { Client } from "@cadenza/app-transport";
 import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
-import { NoteWaits, type Ahead, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
+import { canvasLeft, discardDraft, dropDraft, type Left } from "./discardDraft.ts";
+import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { isUnkept, madeBy, readNote, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
 import { showAhead, withAhead, type NoteEditorText } from "./noteShow.ts";
@@ -24,12 +25,6 @@ const EMPTY: DraftText = { title: "", body: "", files: [] };
 const TRIES = 6;
 
 const CHOOSE_AGAIN = "This canvas changed while you chose. Look at it, then choose again.";
-
-/** The editor's text with everything of the other side in it, and what is to be known of that until it is shown. */
-type Full = Omit<Ahead, "from">;
-
-/** same: it is the server's text. */
-type Met = Full & { same: boolean };
 
 export class NoteHold {
   private id: string | undefined;
@@ -290,16 +285,24 @@ export class NoteHold {
   async deleteNew(): Promise<boolean> {
     if (!this.canvas) await this.findUnanswered();
     if (this.canvas) return false;
-    if (this.id) {
-      try {
-        await this.client.call("draft-discard", { params: { id: this.id }, query: { revision: this.revision } });
-      } catch (e) {
-        if (!isGone(e)) throw e;
-      }
-    }
+    if (this.id) await dropDraft(this.client, this.id, this.revision);
     this.startAnew(true);
     return true;
   }
+
+  /** Deletes what this hold sent, and says what is left on the server. A text somebody else wrote there stays. */
+  async takeBack(): Promise<Left> {
+    if (this.canvas) return (await canvasLeft(this.readNow())).left;
+    const there = await this.findUnanswered();
+    if (there && (there.artifact_id || !this.isOwn(there))) return "something";
+    if (!this.id) return "unknown";
+    const { left, canvas } = await discardDraft(this.client, this.id, this.revision);
+    this.canvas = canvas;
+    return left;
+  }
+
+  /** What to store before text is sent, for a later hold to know it as its own, beside those of earlier tries. */
+  sending = (text: DraftText): NoteHoldState => ({ ...this.snapshot(), ...this.trying(this.full(text).text) });
 
   /**
    * "Use this text": the earlier draft goes on as the note's text, with what was typed here since. When the note or the
@@ -356,16 +359,18 @@ export class NoteHold {
     return met.text;
   }
 
-  /** A first save without an answer may have made the note: then this is its draft, or its canvas. */
-  private async findUnanswered(): Promise<void> {
-    if (this.id || !this.unanswered) return;
+  /** A first save without an answer may have made the note: then this is its draft, or its canvas. Gives what it reads. */
+  private async findUnanswered(): Promise<Draft | undefined> {
+    if (this.id || !this.unanswered) return undefined;
     try {
       const d = await this.client.call("draft", { params: { id: this.newId } });
       this.id = d.id;
       this.revision = d.revision;
       if (d.artifact_id) this.canvas = d.artifact_id;
+      return d;
     } catch (e) {
       if (!isGone(e)) throw e;
+      return undefined;
     }
   }
 
@@ -490,9 +495,4 @@ export class NoteHold {
   private readNow(): Promise<NoteNow> {
     return readNote(this.client, this.canvas ?? "", this.base, (now) => this.isHere(now));
   }
-}
-
-/** A merge after an earlier one: what isn't shown of either stays known. */
-function both(full: Full, met: Met): Full {
-  return { text: met.text, strip: met.strip ?? full.strip, other: met.other ?? full.other, unkept: full.unkept || met.unkept };
 }

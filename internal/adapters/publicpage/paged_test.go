@@ -2,6 +2,7 @@ package publicpage
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -40,6 +41,22 @@ func TestPagesDrawOneAfterTheOther(t *testing.T) {
 	}
 }
 
+// The names of choices come one level under what they stand in: a part's
+// heading, or the page's title when the part has none or is folded.
+func TestChoicesComeUnderTheirPart(t *testing.T) {
+	ways := `"block":"choices","value":[{"title":"First"}]`
+	raw := `{"slots":[{"name":"a","label":"A","heading":"Which",` + ways + `},{"name":"b","label":"B",` + ways + `}],"pages":[{"id":"plan","title":"Plan","slots":["a","b"]}]}`
+	headings := regexp.MustCompile(`<h\d>[^<]*`)
+	for raw, want := range map[string]string{
+		raw: "<h2>Plan <h3>Which <h4>First <h3>First",
+		`{"slots":[{"name":"a","label":"Ways",` + ways + `}]}`: "<h2>Ways <h3>First",
+	} {
+		if got := strings.Join(headings.FindAllString(string(slotsHTML(json.RawMessage(raw), "/p/s")), -1), " "); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+}
+
 // A page map that doesn't fit the slots is not trusted: every part still
 // shows, as one list under its label.
 func TestPagesThatDontFitDrawFlat(t *testing.T) {
@@ -55,7 +72,7 @@ func TestPagesThatDontFitDrawFlat(t *testing.T) {
 		if strings.Contains(got, `class="page"`) || strings.Contains(got, "onclick") {
 			t.Errorf("%s: drew pages:\n%s", name, got)
 		}
-		for _, want := range []string{"<h3>Review</h3>", "<h3>Plan / Build order</h3>", "<h3>Plan / How we check</h3>", "Change a plan"} {
+		for _, want := range []string{"<h2>Review</h2>", "<h2>Plan / Build order</h2>", "<h2>Plan / How we check</h2>", "Change a plan"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: missing %q in:\n%s", name, want, got)
 			}

@@ -192,14 +192,14 @@ func asks() []ask {
 		{"undo a denied share", func(t *testing.T, x askWorld, w agentWork) []string {
 			t.Helper()
 			ids := shareRequest(t, x, w)
-			_, err := x.share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishDeny, 0)
+			_, err := x.share.DecidePublish(ctx, owner, ids[0], sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 			must(t, err)
 			return ids
 		}, func(x askWorld, _ agentWork, ids []string) error {
 			return x.share.UndoPublishDecision(ctx, owner, ids[0])
 		}, closed},
 		{"allow a share that fails", shareRequest, func(x askWorld, _ agentWork, ids []string) error {
-			_, err := x.share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishAllow, 1)
+			_, err := x.share.DecidePublish(ctx, owner, ids[0], sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 			return err
 		}, []kernel.Kind{kernel.KindUnavailable, kernel.KindConflict}},
 		{"undo a denied read", accessRequest(permissiondomain.DecisionDeny), undoAccess, closed},
@@ -402,7 +402,7 @@ func failInsideEnd(t *testing.T, x askWorld, wait func()) {
 		go func() { ended <- ends.RemoveMachine(ctx, owner, w.a.MachineID) }()
 		<-removing
 	}})
-	_, err := share.DecidePublish(ctx, owner, ids[0], sharingdomain.PublishAllow, 1)
+	_, err := share.DecidePublish(ctx, owner, ids[0], sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, <-ended)
 	if !kernel.Is(err, kernel.KindUnavailable) || deadlocked(err) {
 		t.Fatalf("the allow: %v", err)

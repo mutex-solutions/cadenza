@@ -74,7 +74,10 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
       <Text style={[styles.hint, { color: colors.text2 }]}>
         Everything in your account is removed: artifacts, files, devices, permissions and contacts. Agents lose access at once.
       </Text>
-      <Button title="Export everything first" onPress={props.onExport} testID="delete-export" />
+      <Button title="Open export in browser" onPress={props.onExport} testID="delete-export" />
+      <Text style={[styles.hint, { color: colors.text2 }]}>
+        Export this source there first. Notes on this phone only aren&apos;t included.
+      </Text>
       <Field
         label={email ? `Type ${email} to confirm` : "Type your email to confirm"}
         value={typed}

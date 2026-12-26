@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { act, render } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
+import type { PeopleSettings } from "@cadenza/app-transport/api";
+import type { NavAction, Screen } from "../lib/nav";
+import type { SourceToken } from "../lib/sourceStore";
+import { NAME_WAIT_MS } from "./nameToAsk";
+import { ShellContext, type Shell } from "./shell";
+import { NO_ALSO } from "./useAlso";
+import { useAddSource } from "./useAddSource";
+
+const mockAnswers: Record<string, unknown> = {};
+const mockCall = jest.fn(async (name: string, _opts?: unknown) => {
+  const a = await mockAnswers[name];
+  if (a instanceof Error) throw a;
+  return a;
+});
+jest.mock("@cadenza/app-transport", () => ({
+  ...jest.requireActual<object>("@cadenza/app-transport"),
+  createClient: () => ({ call: mockCall }),
+}));
+
+const URL_ = "https://cz.test";
+const TOKEN: SourceToken = { kind: "password", token: "t" };
+const NEW: PeopleSettings = {
+  handle: "",
+  name: "Mai Tran",
+  who_can_send: "approve",
+  contacts: [],
+  blocked: [],
+  sent_to: [],
+  people_field: "everybody",
+  suggested: "mai.tran",
+  suggested_from: "email",
+  ask_handle: true,
+};
+
+/** Signs in from a screen, and gives what the app was told to show, in order. */
+async function signIn(top: Screen, add: () => Promise<object> = async () => ({ id: "cz.test", name: "Work" })) {
+  const nav = jest.fn<(a: NavAction) => void>();
+  const toast = jest.fn();
+  const ref: { current?: ReturnType<typeof useAddSource> } = {};
+  function Probe() {
+    ref.current = useAddSource(top);
+    return null;
+  }
+  const here = { signedIn: true };
+  const shell = { nav, toast, sources: { add, isSignedIn: () => here.signedIn, conns: {}, modes: {} } } as unknown as Shell;
+  await render(
+    <ShellContext.Provider value={shell}>
+      <Probe />
+    </ShellContext.Provider>,
+  );
+  const done = ref.current!(URL_, TOKEN, NO_ALSO);
+  done.catch(() => undefined);
+  await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+  return { nav, toast, done, here, shown: () => nav.mock.calls.map(([a]) => a) };
+}
+
+const library = { type: "reset", screen: { name: "library" } };
+const nameScreen = (owner = false) => ({ type: "offer", screen: { name: "your-name", source: "cz.test", people: NEW, owner } });
+
+describe("useAddSource", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    for (const k of Object.keys(mockAnswers)) delete mockAnswers[k];
+    Object.assign(mockAnswers, { people: NEW, me: { role: "member" }, "people-set": NEW });
+    mockCall.mockClear();
+  });
+  afterEach(() => void jest.useRealTimers());
+
+  it("shows a new account its name, over the library, after the first sign-in", async () => {
+    const s = await signIn({ name: "library" });
+    expect(s.shown()).toEqual([library, nameScreen()]);
+    expect(s.toast).toHaveBeenCalledWith("Signed in to Work");
+  });
+
+  it("goes back to where a source was added from first, so that Back never leads to the code", async () => {
+    expect((await signIn({ name: "add-source" })).shown()).toEqual([{ type: "pop" }, nameScreen()]);
+    expect((await signIn({ name: "welcome" })).shown()).toEqual([{ type: "pop" }, nameScreen()]);
+  });
+
+  it("knows the owner of the server, and shows the screen also when it can't tell", async () => {
+    mockAnswers.me = { role: "owner" };
+    expect((await signIn({ name: "library" })).shown()).toEqual([library, nameScreen(true)]);
+    mockAnswers.me = new Error("no");
+    expect((await signIn({ name: "library" })).shown()).toEqual([library, nameScreen()]);
+  });
+
+  it("shows nothing to somebody on the way to what a link names, and tells the server so", async () => {
+    const s = await signIn({ name: "add-source", url: URL_, toOpen: true });
+    expect(s.shown()).toEqual([{ type: "pop" }]);
+    expect(mockCall).toHaveBeenCalledWith("people-set", { body: { handle_seen: true } });
+  });
+
+  it.each([
+    ["a server before v0.3.8, or Local", { ...NEW, people_field: undefined, suggested: undefined, ask_handle: undefined }],
+    ["a server that names nobody but says to ask", { ...NEW, people_field: undefined }],
+    ["an account from before", { ...NEW, ask_handle: false }],
+    ["a name that is live", { ...NEW, handle: "mai", suggested: undefined }],
+    ["no connection", new ApiError("offline", "no answer", 0)],
+    ["an error of the server", new ApiError("internal", "broken", 500)],
+  ])("shows nothing with %s, and the person is signed in", async (_, people) => {
+    mockAnswers.people = people;
+    const s = await signIn({ name: "library" });
+    await expect(s.done).resolves.toBeUndefined();
+    expect(s.shown()).toEqual([library]);
+    expect(mockCall).not.toHaveBeenCalledWith("people-set", expect.anything());
+  });
+
+  it("doesn't hold the sign-in up for the answer, and one that comes late shows nothing", async () => {
+    let answer = (_: unknown) => {};
+    mockAnswers.people = new Promise((r) => (answer = r));
+    const s = await signIn({ name: "library" });
+    await expect(s.done).resolves.toBeUndefined();
+    expect(s.shown()).toEqual([library]);
+    await act(async () => void (await jest.advanceTimersByTimeAsync(NAME_WAIT_MS)));
+    answer(NEW);
+    await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+    expect(s.shown()).toEqual([library]);
+  });
+
+  it("shows nothing for a source that was signed out or removed before the answer", async () => {
+    let answer = (_: unknown) => {};
+    mockAnswers.people = new Promise((r) => (answer = r));
+    const s = await signIn({ name: "library" });
+    s.here.signedIn = false;
+    answer(NEW);
+    await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+    expect(s.shown()).toEqual([library]);
+  });
+
+  it("shows nothing when the sign-in could not be kept", async () => {
+    const s = await signIn({ name: "add-source" }, () => Promise.reject(new Error("The phone is full")));
+    await expect(s.done).rejects.toThrow("The phone is full");
+    expect(s.shown()).toEqual([]);
+  });
+});

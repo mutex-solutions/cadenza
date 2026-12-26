@@ -38,6 +38,7 @@ type Store interface {
 	Settings() sqlstore.Settings
 	Legal() legal.Repo
 	Sharing() sharing.Store
+	SearchFill() *sqlstore.SearchFill
 }
 
 // Run runs every test against stores made by open. Each call to open must
@@ -48,7 +49,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		fileLossTests, exportFileTests, askEndTests, agentArchiveTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, sharingTests, clientTests,
-		unconfirmedSentTests, signinTests, noteTests,
+		unconfirmedSentTests, signinTests, noteTests, handleTests,
 	}
 	for _, tests := range groups {
 		for name, fn := range tests() {
@@ -165,6 +166,9 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// discarded is the error alone of a DiscardDraft.
+func discarded(_ string, err error) error { return err }
 
 func wantNotFound(t *testing.T, err error) {
 	t.Helper()

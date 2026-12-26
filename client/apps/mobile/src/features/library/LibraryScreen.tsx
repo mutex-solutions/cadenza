@@ -28,6 +28,7 @@ import { ShareRequestCard } from "./ShareRequestCard";
 import { ShareRequestsHead } from "./ShareRequestsHead";
 import { ShareRequestRow } from "./ShareRequestRow";
 import { SignedOut } from "./SignedOut";
+import { StillReading } from "./StillReading";
 import { useAlwaysShown } from "./useAlwaysShown";
 import { useArchived } from "./useArchived";
 import { useFolded } from "./useFolded";
@@ -51,7 +52,8 @@ export interface LibraryScreenProps {
   sidebar?: boolean;
   /** Where the list was scrolled, kept while an artifact is open so Back returns there. */
   scroll?: ScrollKeep;
-  onOpen: (source: string, id: string) => void;
+  /** post: the version a search found its words in. */
+  onOpen: (source: string, id: string, post?: string) => void;
   onOpenLink: (text: string) => void;
   onSignIn: (sourceId: string) => void;
   /** Copy link and Who can read from a row's menu. */
@@ -96,6 +98,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const { always, fold, showNew, forget } = useAlwaysShown(state, selected, toggle);
   const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
   const [pulls, setPulls] = useState(0);
+  const [covered, setCovered] = useState(0);
   const [draftsShown, setDraftsShown] = useState(false);
   const shares = useShareRequests();
   const { restore, list: seen } = useArchived();
@@ -141,7 +144,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
     toast(text, () => recent.restore(before));
   };
   const showingRecent = opened.showing;
-  const requests = view.query.trim() || showingRecent || signedOut.length ? [] : shares.requests;
+  const archived = state.filter.also.includes("archived");
+  const requests = view.query.trim() || showingRecent || archived || signedOut.length ? [] : shares.requests;
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
   // No source has given its saved library or the server's yet.
@@ -210,11 +214,11 @@ export function LibraryScreen(props: LibraryScreenProps) {
             {props.sidebar || showingRecent || isFiltering({ ...state.filter, q: "" }) ? null : (
               <DraftRows now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
             )}
-            {view.query.trim() || showingRecent ? null : <AgentPublishNotices />}
             {requests.length ? <ShareRequestsHead /> : null}
             {!view.query.trim() && shares.error && !offline ? (
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
             ) : null}
+            {showingRecent ? null : <StillReading state={state} />}
             {rows.length && !showingRecent && nothingNeedsYou(state.libs, state.filter) ? (
               <LiveText testID="nothing-needs-you" style={[styles.note, { color: colors.text }]}>
                 {S.library.nothingNeedsYou}
@@ -260,7 +264,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         onEndReachedThreshold={NEAR_END}
         {...loadAtEnd(() => !showingRecent && loadMore(), stoppedAt)}
         ListFooterComponent={
-          <View style={styles.foot}>
+          <View testID="library-end" style={[styles.foot, { paddingBottom: covered }]}>
             {/* Folded rows add no height, so the end may never be reached by scrolling. */}
             {!showingRecent && state.libs.some((l) => l.reachable && l.view?.next) ? (
               <LinkButton testID="load-more" label={S.library.loadMore} onPress={loadMore} />
@@ -268,8 +272,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
           </View>
         }
       />
+      {view.query.trim() || showingRecent ? null : <AgentPublishNotices onHeight={setCovered} />}
       <NewPill
         count={showingRecent ? 0 : view.waiting}
+        above={covered}
         onPress={() => {
           const row = showNew();
           if (row) bring(row);

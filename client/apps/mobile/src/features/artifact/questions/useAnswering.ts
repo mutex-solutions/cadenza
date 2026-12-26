@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import {
   answerBody,
   answerWords,
   askServer,
+  canSend,
+  filesMayWait,
+  keptFiles,
   changeWaiting,
   keepWhileSending,
   questionWords,
@@ -10,13 +13,18 @@ import {
   sendQueue,
   sendWords,
   namesOf,
+  notSentLine,
   sentLine,
   takeOut,
+  waitingNow,
   wordsKey,
   type Asked,
+  type AttachPlace,
   type Goes,
+  type Pressed,
   type QueuedComment,
   type ReviewDecision,
+  type Words,
   type WordsStore,
 } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
@@ -26,6 +34,7 @@ import { errorText, useApp, useSync } from "../../../context";
 import type { QuestionAct } from "../../../lib/hostQuestions";
 import { choose } from "../../../lib/questionCard";
 import { haptics } from "../../../native/haptics";
+import { attachingOf, wordsPlace } from "../attach/attaching";
 import type { useAsked } from "./useAsked";
 
 /** What is open over the artifact: the list of questions, or the sheet to write one answer in. */
@@ -90,8 +99,10 @@ function useOneSend() {
       setBusy("");
     }
   }
-  const errors: Record<string, string> = failed ? { [failed.id]: errorText(failed.error) } : {};
-  return { busy, errors, run };
+  const errors: Record<string, string> = failed
+    ? { [failed.id]: (failed.id === ALL && notSentLine(failed.error)) || errorText(failed.error) }
+    : {};
+  return { busy, errors, run, clear: () => setFailed(undefined) };
 }
 
 /** What you had written before you skipped is there again when you answer after all. */
@@ -133,22 +144,58 @@ function useTakeBack(threadId: string) {
   return { refresh, takeBack, undo };
 }
 
-/** What you can do with the questions of a version, and which of it is under way or went wrong. */
-export function useAnswering(at: Omit<ReturnType<typeof useAsked>, "setCurrent"> & { setCurrent: (id: string) => void }, o: Answering) {
+/** The files attached to answers: which answers still have some going up, and how they are brought up before a send. */
+function useAnswerFiles(asked: readonly Asked[], store: WordsStore) {
+  const { client, sourceId } = useApp();
+  const all = attachingOf(client, sourceId);
+  const goesUp = (id: string) => all.list(wordsPlace(store, wordsKey.answer(id))).some((f) => f.state === "up");
+  useSyncExternalStore(all.subscribe, () =>
+    asked
+      .filter((a) => goesUp(a.q.id))
+      .map((a) => a.q.id)
+      .join(),
+  );
+  return {
+    goesUp,
+    /** Runs a send once its files are up; the phone needs them no more after it. */
+    async with(place: AttachPlace, send: () => Promise<void>) {
+      const files = keptFiles(place.read());
+      if (files.length) await all.settle(place);
+      await send();
+      all.sent(place, files);
+    },
+    /** Brings the files up for an answer that is to wait; fails where the server can't take them that way. */
+    async toWait(place: AttachPlace) {
+      await all.settle(place);
+      await filesMayWait(client, { files: place.read() });
+    },
+  };
+}
+
+type At = Omit<ReturnType<typeof useAsked>, "setCurrent"> & { setCurrent: (id: string) => void };
+
+interface Sending {
+  run: ReturnType<typeof useOneSend>["run"];
+  attached: ReturnType<typeof useAnswerFiles>;
+  taking: ReturnType<typeof useTakeBack>;
+}
+
+/** Sending one answer, or a skip. */
+function useSendOne({ store, asked }: At, o: Answering, { run, attached, taking: { refresh, undo } }: Sending) {
   const { client } = useApp();
   const { toast } = useShell();
-  const { store, asked } = at;
-  const { together, unreached, canQueue } = useTogether(
-    at.comments.length > 0 || !!o.view?.questions.some((q) => q.status === "open" || store.read(wordsKey.answer(q.id)).queued),
-  );
-  const { busy, errors, run } = useOneSend();
-  const { refresh, takeBack, undo } = useTakeBack(o.view?.thread.id ?? "");
-
-  async function answer({ q, state }: Asked, body: object, key: string, done: (open: number) => string) {
-    const ok = await run(q.id, async () => {
+  return async function answer(
+    { q, state }: Asked,
+    bodyOf: (words: Words) => object,
+    key: string,
+    done: (open: number) => string,
+    withFiles = true,
+  ) {
+    const send = async () => {
+      const words = store.read(key);
+      const body = bodyOf(words);
       const post = () => client.call("answer", { params: { id: q.id }, body });
       // What you wrote stays when you skip, for Answer after all.
-      const words = store.read(key);
       const keep = keepWhileSending(
         () => store.read(key),
         (w) => store.keep(key, w),
@@ -156,14 +203,65 @@ export function useAnswering(at: Omit<ReturnType<typeof useAsked>, "setCurrent">
       );
       const out = "skip" in body ? await post() : await sendWords(keep, words, post);
       toast(done(asked.filter((a) => a.state === "open").length - (state === "open" ? 1 : 0)), undo(out));
-    });
+    };
+    const ok = await run(q.id, () => (withFiles ? attached.with(wordsPlace(store, key), send) : send()));
     // Refused may mean that agent can't get it any more: the ones that can are offered.
     if (!ok) o.reload();
     // Another sheet you opened meanwhile stays.
     if (ok) o.setSheet((s) => (s?.name === "answer" && s.id === q.id ? null : s));
     // An answer that lost a race shows as what the question is now.
     await refresh().catch(() => undefined);
-  }
+  };
+}
+
+/** Sending what waits, all at once. */
+function useSendAll({ store, asked }: At, o: Answering, { run, taking: { refresh } }: Sending) {
+  const { client, sourceId } = useApp();
+  const { toast } = useShell();
+
+  /** What waits now, for a send that brings its files up first. */
+  const pressed = () => (o.view && o.postId ? waitingNow({ store, view: o.view, postId: o.postId }) : undefined);
+
+  /** Sends what waits, or waited at the press, with your decision on the version when there is one. */
+  const sendAll = (review?: ReviewDecision, waited?: Pressed): Promise<boolean> => {
+    const { view, postId } = o;
+    if (!view || !postId) return Promise.resolve(false);
+    return run(ALL, async () => {
+      const sessionFor = sessionsFor(asked, o);
+      const files = attachingOf(client, sourceId);
+      const out = await sendQueue({
+        client,
+        store,
+        view,
+        postId,
+        refresh,
+        sessionFor,
+        files,
+        pressed: waited,
+        ...(review ? { review } : {}),
+      });
+      if (out) toast(sentLine(namesOf(out.to, o.agent), out.open));
+      await refresh().catch(() => undefined);
+    }).then((ok) => {
+      if (!ok) o.reload();
+      return ok;
+    });
+  };
+  return { pressed, sendAll };
+}
+
+/** What you can do with the questions of a version, and which of it is under way or went wrong. */
+export function useAnswering(at: At, o: Answering) {
+  const { store, asked } = at;
+  const { together, unreached, canQueue } = useTogether(
+    at.comments.length > 0 || !!o.view?.questions.some((q) => q.status === "open" || store.read(wordsKey.answer(q.id)).queued),
+  );
+  const { busy, errors, run, clear } = useOneSend();
+  const attached = useAnswerFiles(asked, store);
+  const taking = useTakeBack(o.view?.thread.id ?? "");
+  const { refresh, takeBack } = taking;
+  const sending = { run, attached, taking };
+  const answer = useSendOne(at, o, sending);
 
   function act(id: string, what: QuestionAct, choice?: number, again = false): void {
     if (what === "list") return o.setSheet({ name: "list" });
@@ -183,32 +281,34 @@ export function useAnswering(at: Omit<ReturnType<typeof useAsked>, "setCurrent">
     else if (what === "again") {
       if (reply?.skipped) bringBack(store, id);
       o.setSheet({ name: "answer", id, again: true });
-    } else if (what === "send") void answer(a, { ...answerBody(q, words), ...(again ? { again: true } : {}), ...to }, key, sent);
-    else if (what === "skip") void answer(a, { skip: true, ...to }, key, () => questionWords.skipped);
+    } else if (what === "send") void answer(a, (now) => ({ ...answerBody(q, now), ...(again ? { again: true } : {}), ...to }), key, sent);
+    else if (what === "skip")
+      void answer(
+        a,
+        () => ({ skip: true, ...to }),
+        key,
+        () => questionWords.skipped,
+        false,
+      );
     else if (what === "queue") {
-      queueAnswer(store, q, words);
-      o.setSheet(null);
+      const wait = () => {
+        // What was changed while a file went up counts; without enough left to say it stays in the form.
+        const now = store.read(key);
+        if (!canSend(q, now)) return;
+        queueAnswer(store, q, now);
+        o.setSheet(null);
+      };
+      if (!words.files) return wait();
+      void run(id, async () => {
+        await attached.toWait(wordsPlace(store, key));
+        wait();
+      });
     } else if (what === "change") changeWaiting(store, q);
     else if (what === "take-out") takeOut(store, q);
     else if (what === "take-back" && reply) void run(id, () => takeBack(reply.id).then(refresh));
   }
 
-  /** Sends what waits, with your decision on the version when there is one. */
-  const sendAll = (review?: ReviewDecision): Promise<boolean> => {
-    const { view, postId } = o;
-    if (!view || !postId) return Promise.resolve(false);
-    return run(ALL, async () => {
-      const sessionFor = sessionsFor(asked, o);
-      const out = await sendQueue({ client, store, view, postId, refresh, sessionFor, ...(review ? { review } : {}) });
-      if (out) toast(sentLine(namesOf(out.to, o.agent), out.open));
-      await refresh().catch(() => undefined);
-    }).then((ok) => {
-      if (!ok) o.reload();
-      return ok;
-    });
-  };
-
-  return { together, unreached, canQueue, busy, errors, act, sendAll };
+  return { together, unreached, canQueue, busy, errors, clearError: clear, goesUp: attached.goesUp, act, ...useSendAll(at, o, sending) };
 }
 
 /** The key of Send all among busy and errors. */

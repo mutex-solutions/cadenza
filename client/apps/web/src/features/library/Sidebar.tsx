@@ -6,6 +6,7 @@ import { LazyAddMenu as AddMenu } from "../artifact/LazyAddMenu.tsx";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { LibraryList } from "./LibraryList.tsx";
+import { NeedsYouNews } from "./NeedsYouNews.tsx";
 import { LazyLibraryMenu as LibraryMenu } from "./LazyLibraryMenu.tsx";
 import { GroupByMenu, NewPill, RecentList } from "./lazy.tsx";
 import { ResultLine } from "./ResultLine.tsx";
@@ -17,6 +18,7 @@ import { LazySourceBands as SourceBands, LazySourceList as SourceList } from "..
 /** The sidebar beside an artifact: compact rows with the same search and filters as the full page. */
 export function Sidebar({ currentId, currentSource }: { currentId?: string; currentSource?: string }) {
   const state = useLibrary();
+  const homeId = currentSource ? undefined : currentId;
   const need = state.counts?.needs_you ?? 0;
   const recent = useRecent();
   return (
@@ -64,7 +66,12 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
               homeState={state}
               currentId={currentId}
               currentSource={currentSource}
-              home={(shut) => <LibraryList state={state} compact currentId={currentSource ? undefined : currentId} shut={shut} />}
+              home={(shut) => (
+                <>
+                  <LibraryList state={state} compact currentId={homeId} shut={shut} />
+                  <NeedsYouNews state={state} currentId={homeId} />
+                </>
+              )}
             />
           </>
         )}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -243,6 +244,10 @@ func (r *repo) RestoreThread(ctx context.Context, t *library.Thread, blockNames 
 		ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title), BlockNames: blockNames,
 		BlockWords: searchtext.Index(blockNames)}); err != nil {
 		return wrap(err, "restore the artifact")
+	}
+	// Its words left the search index with its row.
+	if err := sqlstore.IndexThread(ctx, r.write, dialect, t.Owner, t.ID); err != nil {
+		return wrap(err, "index the artifact")
 	}
 	return wrap(r.q.PurgeDeletedArtifact(ctx, db.PurgeDeletedArtifactParams{OwnerID: o, ArtifactID: t.ID}), "drop the deleted mark")
 }

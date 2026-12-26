@@ -10,7 +10,7 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   /** As wide as its column (sign-in, sheets). */
   block?: boolean;
   icon?: ReactNode;
-  /** While the action runs: the button reads as busy and ignores clicks, without looking disabled. */
+  /** While the action runs: a line moves along the button, it reads as busy and ignores clicks, without looking disabled. */
   busy?: boolean;
   className?: string;
 }
@@ -30,6 +30,7 @@ export function Button({ variant = "sec", small, block, icon, busy, className, c
     >
       {icon}
       {children}
+      {busy && <span className="btn-busy" aria-hidden="true" />}
     </button>
   );
 }

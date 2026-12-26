@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -159,6 +160,18 @@ func ValidName(name string) error {
 			WithFix("shorten it to %d bytes; a letter with an accent takes two or three", maxNameBytes)
 	}
 	return nil
+}
+
+// NameOnOneLine is name with "_" for each character that breaks a line or
+// controls a terminal. A name is shown among other words, where a line of its
+// own would read as somebody else's.
+func NameOnOneLine(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) {
+			return '_'
+		}
+		return r
+	}, name)
 }
 
 // ObjectKey is where the bytes live in object storage. Content addressing

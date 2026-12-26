@@ -6,6 +6,11 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
+// Expo's own reader of code: it tells an import from a line of text that looks like one.
+const expo = path.dirname(require.resolve("expo/package.json"));
+const metroConfig = path.dirname(require.resolve("@expo/metro-config/package.json", { paths: [expo] }));
+const { parseSync } = require(require.resolve("@babel/core", { paths: [metroConfig] }));
+
 const PACKAGE = "@cadenza/app-state";
 const src = path.join(__dirname, "../../../packages/app-state/src");
 
@@ -33,9 +38,19 @@ function homes(index = fs.readFileSync(path.join(src, "index.ts"), "utf8")) {
   return found;
 }
 
+/** Where the file's own imports of the package begin. A line of a text or a comment is none of them. */
+function importStarts(code, filename) {
+  const plugins = filename.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"];
+  const { program } = parseSync(code, { filename, babelrc: false, configFile: false, parserOpts: { plugins } });
+  return new Set(program.body.filter((s) => s.type === "ImportDeclaration" && s.source.value === PACKAGE).map((s) => s.start));
+}
+
 /** direct: the code of one file with its imports pointed at the files that hold the names. */
 function direct(code, filename, known) {
-  return code.replace(IMPORTS, (whole, list) => {
+  let starts;
+  return code.replace(IMPORTS, (whole, list, at) => {
+    starts ??= importStarts(code, filename);
+    if (!starts.has(at)) return whole;
     const byFile = new Map();
     for (const { there, here } of names(list)) {
       const home = known.get(there);

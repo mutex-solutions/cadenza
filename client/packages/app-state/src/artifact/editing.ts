@@ -131,18 +131,20 @@ export function surelyOut(sessionId: string, access: EditAccess, level: number |
   return access.rule !== "follow" || access.hidden || (level !== undefined && (level < 2 || !!access.maker));
 }
 
-/** Who made a version: "v5 · Codex on vm-03" or "v5 · you". Nothing for a question, or on a server that doesn't say. */
+/**
+ * Who made a version: "By Codex on vm-03" or "By you". Nothing for a question, for your own work with one version, or on a
+ * server that doesn't say.
+ */
 export function versionBy(
   posts: readonly (Pick<PostView, "id"> & { made_by?: AgentRef & { kind: string } })[],
   postId: string | undefined,
   thread: Thread,
 ): string | undefined {
   const by = posts.find((p) => p.id === postId)?.made_by;
-  const n = workVersion(posts, postId);
-  if (!by || !n) return undefined;
-  if (by.kind === "owner") return `v${n} · you`;
+  if (!by || !workVersion(posts, postId)) return undefined;
+  if (by.kind === "owner") return posts.length > 1 ? "By you" : undefined;
   // A version from before names were kept is by the artifact's agent.
-  return `v${n} · ${agentOn(by.agent ? by : { agent: thread.agent, machine: thread.machine })}`;
+  return `By ${agentOn(by.agent ? by : { agent: thread.agent, machine: thread.machine })}`;
 }
 
 /** Whether a version of your canvas was made by an agent. */

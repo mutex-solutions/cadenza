@@ -193,7 +193,7 @@ func testLeftoversWait(t *testing.T, w *leftoverWorld) {
 	ref := w.stored(t, "dropped")
 	d, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "x", Files: []media.FileRef{ref}})
 	must(t, err)
-	must(t, w.lib.DiscardDraft(ctx, owner, d.ID, 0))
+	must(t, discarded(w.lib.DiscardDraft(ctx, owner, d.ID, 0)))
 	never := w.uploaded(t, "never")
 	lost := picture("lost")
 	w.blobs.objs[lost.SHA256], w.blobs.written[lost.SHA256] = lost.Size, w.clock.Now()

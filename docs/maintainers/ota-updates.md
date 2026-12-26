@@ -14,7 +14,7 @@ Expo account or EAS is involved.
   in each store workflow, which applies the `expo-updates` config, so every store build has it.
 - **Runtime version.** `expo.runtimeVersion` names the native side of the app: the version of the first release that had
   it. An update reaches only builds with the same one. The releases of a minor share it (0.3.4 carries `0.3.3`) until one
-  changes the native side: that one is named after itself (0.3.5 and 0.3.6 each are). A new minor always gets a new one, so
+  changes the native side: that one is named after itself (0.3.5, 0.3.6 and 0.3.7 each are; 0.3.8 carries `0.3.7`). A new minor always gets a new one, so
   a build of 0.3 never gets an update made for 0.4. Up to v0.3.3 it was the app's own
   version. An Android build run by hand between releases is named like 0.3.2-dev.35 and gets that as its runtime, and
   so does a candidate of a minor's first release (0.4.0-rc.1), whose native side may still change. They get no updates;
@@ -98,10 +98,16 @@ is needed for:
   with native code;
 - anything in `app.json` or `app.config.js` that ends up in the native projects: permissions, plugins, icons,
   splash, the scheme, linked domains, `expo-font` fonts, the update settings themselves;
-- the files under `modules/` or `plugins/`;
+- the native code under `modules/`, and a change under `plugins/` that changes the generated projects, also when it is only
+  a flag for a compiler. A flag that doesn't change what the build can run is given to Gradle from outside instead, as
+  `client/apps/mobile/metro/function-names.gradle` does;
 - a change of `expo.runtimeVersion` (the new builds get only updates published for it).
 
-`cadenza-check patch` refuses these in a pull request to a release branch whose first release is out.
+`cadenza-check patch` refuses these in a pull request to a release branch whose first release is out, and a new
+`expo.runtimeVersion` when there is none of them. It runs `client/apps/mobile/scripts/native-side.mjs` for both sides:
+`expo prebuild` generates the official app's native projects, and `@expo/fingerprint` lists the native packages and
+modules linked into them. Not in it: the versions of Xcode, the Android tools and CocoaPods, and what the store workflows
+do after `expo prebuild`.
 
 An update that needs native code the build lacks crashes on start. expo-updates tries to fall back to the
 previous bundle, but do not rely on it: roll back at once.

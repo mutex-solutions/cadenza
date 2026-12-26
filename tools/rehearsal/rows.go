@@ -45,6 +45,9 @@ func (s site) read(ctx context.Context) (tables, error) {
 		if out[name], err = readTable(ctx, db, s.engine(), name); err != nil {
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
+		if name == searchParts {
+			out[name] = out[name].without("key")
+		}
 	}
 	return out, nil
 }
@@ -110,9 +113,30 @@ func readTable(ctx context.Context, db *sql.DB, engine, name string) (table, err
 		for i, c := range t.columns {
 			r[c] = plain(values[i])
 		}
-		t.rows[r.key(key)] = r
+		t.put(r.key(key), r)
 	}
 	return t, rows.Err()
+}
+
+// without is the table without a column that only numbers its rows, in the
+// order they were written.
+func (t table) without(number string) table {
+	out := table{columns: slices.DeleteFunc(t.columns, func(c string) bool { return c == number }), rows: map[string]row{}}
+	for _, r := range t.rows {
+		delete(r, number)
+		out.put(r.key(nil), r)
+	}
+	return out
+}
+
+// put adds a row. Equal rows of a table without a key are numbered, so one
+// that is there twice is not taken for one.
+func (t table) put(key string, r row) {
+	name := key
+	for n := 2; t.rows[name] != nil; n++ {
+		name = fmt.Sprintf("%s #%d", key, n)
+	}
+	t.rows[name] = r
 }
 
 // plain makes values of both engines comparable: bytes that are no text show as hex.
@@ -168,7 +192,7 @@ func compareRows(before, after tables) differences {
 		for key, was := range old.rows {
 			is, ok := now.rows[key]
 			if !ok {
-				out.add(difference{where: name, kind: lost, was: show(was)})
+				out.add(difference{where: name, kind: lost, was: show(was), row: was})
 				continue
 			}
 			for _, c := range old.columns {
@@ -179,7 +203,7 @@ func compareRows(before, after tables) differences {
 		}
 		for key, is := range now.rows {
 			if _, ok := old.rows[key]; !ok {
-				out.add(difference{where: name, kind: gained, is: show(is)})
+				out.add(difference{where: name, kind: gained, is: show(is), now: is})
 			}
 		}
 	}

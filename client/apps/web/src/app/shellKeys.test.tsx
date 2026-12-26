@@ -4,12 +4,14 @@ import { App } from "./App.tsx";
 import { sidebarPref, singleKeysPref } from "./prefs.ts";
 import { canGoBack, navigate } from "./router.tsx";
 import { libItem, libPage, makeServices, renderWith, thread, type Routes } from "./test/helpers.tsx";
+import "./test/screens.ts";
 
 vi.mock("@cadenza/viewer", () => ({
   loadThrough: () => undefined,
+  commentHeadings: () => ({ labels: [], show() {}, remove() {} }),
   renderPost: (el: HTMLElement) => {
     el.textContent = "viewer";
-    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} };
+    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, countHeadings() {}, show() {}, destroy() {} };
   },
 }));
 

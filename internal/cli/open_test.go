@@ -193,8 +193,12 @@ func TestAWaitingOpenNamesTheWayToWait(t *testing.T) {
 func TestAFlagBeforeTheCommandSaysWhereItGoes(t *testing.T) {
 	// A flag every command takes may come first; any other flag may not.
 	r := newFakeAPI(t).run("", "--title=Plan", "status")
-	if r.code != spec.ExitError || !strings.Contains(r.errOut.String(), "flags go after the command") {
-		t.Errorf("exit %d: %s", r.code, r.errOut.String())
+	if said := r.errOut.String(); r.code != spec.ExitError || !strings.Contains(said, "only the flags every command takes may, such as --json") ||
+		strings.Contains(said, "flags go after the command") {
+		t.Errorf("exit %d: %s", r.code, said)
+	}
+	if r = newFakeAPI(t).run("", "--json", "version"); r.code != spec.ExitOK {
+		t.Errorf("--json first: exit %d: %s", r.code, r.errOut.String())
 	}
 }
 

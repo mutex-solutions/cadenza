@@ -2,7 +2,7 @@
 // that is away never loses it. One entry per open editor, on the shelf for words that were not sent (unsentStore.ts): it
 // goes with them when the person signs out or someone else signs in.
 import { words } from "./unsentStore.ts";
-import { markOf } from "./unsentWords.ts";
+import { markOf, signInAt } from "./unsentWords.ts";
 
 /** What is stored: the text as JSON, opaque here: noteSession.ts knows it. */
 export interface UnsentNote<T = unknown> {
@@ -30,16 +30,22 @@ export function onNoteLeft(f: () => void): () => void {
 
 export const noteLeft = () => left.forEach((f) => f());
 
-/** Gives what is stored now; undefined when the browser refused: storage blocked or full. */
-export function keepUnsentNote(editor: string, entry: UnsentNote): string | undefined {
+/**
+ * Gives what is stored now; undefined when the browser refused: storage blocked or full. mark: the editor's, whose
+ * sign-in the text belongs to.
+ */
+export function keepUnsentNote(editor: string, entry: UnsentNote, mark = markOf(entry.scope)): string | undefined {
   const stored = JSON.stringify(entry);
-  return words.keep(entry.scope, "note", editor, stored) ? stored : undefined;
+  return words.keep(entry.scope, "note", editor, stored, signInAt(mark)) ? stored : undefined;
 }
 
-/** What is stored for one editor now, as it is there. */
+/** What is stored for one editor now, as it is there. @internal Exported for its tests. */
 export const storedNote = (scope: string, editor: string): string | undefined => words.read(scope, "note", editor) ?? undefined;
 
-/** Forgets a kept text while it is still `stored`: one written since is newer than what was sent. */
+/**
+ * Forgets a kept text while it is still `stored`: one written since is newer than what was sent. Another tab can write
+ * between the two steps, so without Web Locks each write has a name of its own (noteSession.ts).
+ */
 export function dropUnsentNote(scope: string, editor: string, stored: string | undefined): void {
   if (stored !== undefined && storedNote(scope, editor) === stored) words.drop(scope, "note", editor);
 }

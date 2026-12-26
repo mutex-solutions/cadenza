@@ -13,12 +13,12 @@ describe("Icon", () => {
     const svg = screen.getByRole("button", { name: "Add photo" }).querySelector("svg")!;
     expect(svg.getAttribute("aria-hidden")).toBe("true");
     expect(svg.querySelector("path")!.getAttribute("d")).toBeTruthy();
-    expect(svg.getAttribute("width")).toBe("16");
+    expect(svg.getAttribute("width")).toBe("1rem");
   });
 
-  it("takes a size", () => {
+  it("takes a size, in rem so it grows with the text", () => {
     const { container } = render(<Icon name="back" size={20} />);
-    expect(container.querySelector("svg")!.getAttribute("height")).toBe("20");
+    expect(container.querySelector("svg")!.getAttribute("height")).toBe("1.25rem");
   });
 });
 
@@ -29,6 +29,6 @@ describe("Logo", () => {
     expect(svg.getAttribute("aria-hidden")).toBe("true");
     expect(svg.querySelectorAll("path")).toHaveLength(1);
     expect(svg.querySelectorAll("circle")).toHaveLength(1);
-    expect(svg.getAttribute("width")).toBe("28");
+    expect(svg.getAttribute("width")).toBe("1.75rem");
   });
 });

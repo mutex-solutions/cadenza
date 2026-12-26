@@ -1,6 +1,6 @@
 // The filter line across several sources, where each source gets its own query; filters.ts has the one-source rules.
 import type { LibraryQuery } from "@cadenza/app-transport/api";
-import { ALSO_OPTIONS, WHO_OPTIONS, type Also, type Who } from "./filters.ts";
+import { ALSO_OPTIONS, cutSearch, WHO_OPTIONS, type Also, type Who } from "./filters.ts";
 
 /** A source, or one machine on it. */
 export type Where = { source: string; machine?: string };
@@ -51,7 +51,7 @@ export function isFiltering(f: LibraryFilter): boolean {
 export function toLibraryQuery(f: LibraryFilter, sourceId: string): LibraryQuery | null {
   if (f.where && f.where.source !== sourceId) return null;
   const q: LibraryQuery = {};
-  const text = f.q.trim();
+  const text = cutSearch(f.q);
   if (text) q.q = text;
   if (f.need) q.need = true;
   if (f.star) q.star = true;

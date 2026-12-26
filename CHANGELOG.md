@@ -3,6 +3,216 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.8
+
+### What you notice
+
+- **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
+- **Pictures and videos open over the artifact.** Tap one to see it large: go through the set, zoom, swipe, and close it with Back. Download, Share and Comment are right under it. It works on the web, on public links and on the phone, there also in a copy kept for offline.
+- **Answers and comments take files.** Web, Phone: attach them to an answer, a comment or a request for changes: up to 20, of any kind. On the web pick, paste or drop them; on the phone take a photo or video, or choose from your photos or files. Each shows how far it is, and Send waits until all are up.
+- **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
+- **Comment on any part.** Web, Phone: each block, file, web page, picture and heading of a text has a comment button at the end of its title line. It opens the comments on that part and a field for a new one, and says how many there are. A comment on a heading tells the agent which heading it is about, and one you began stays with its part until you send it.
+- **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
+- **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud, also when the same happens again. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
+- Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
+- Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
+- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. Such a copy is not called "Not sent": the field says that it may have arrived. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
+- Web, Phone: a copy meant for one source is never sent again through another by itself, where the same @name can be somebody else. When that source is gone, the box says so and waits until you add the name again.
+- Web, Phone: everybody in one Send gets the same version, also when you press Send again after a newer one came in.
+- Phone: a pasted list replaces exactly the text you had selected in the field.
+- Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
+- Everybody gets an @name, made from the company account, the email or the profile name. Sharing no longer fails for a missing one. Nobody else sees it before its owner sends, accepts or allows something, or takes it.
+- Web, Phone: a new account sees its @name once, right after sign-up, and can change it there or later. Continue, Not now and Back all lead on, also without a connection. Settings → People shows your @name, changes it, and takes an old one back.
+- Phone: a long @name wraps in its field, so you read all of it before others can see it. With large text the answers to an agent's request stand below each other, whole.
+- Web, Phone: before your first send, accept or allow, a line says how others will see you, "They will see you as @mai.tran", with **Change** beside it. Nothing goes out under a name you have not seen.
+- Web, Phone: the field for a person offers people while you type, by name or @name.
+- After a change of an @name or a deleted account, the old @name is kept from others for 90 days. People who know you see "was @…" for that time, and a new holder of the name is marked for a year. An @name can change once in 30 days.
+- Somebody you blocked goes on seeing your old @name when you change it after the block. When an account is deleted, those who sent to its @name read "Deleted account" in their list.
+- Sending to a person on another server: your list takes over their new @name with the next update, and they no longer get a second copy under it.
+- A request to accept something waits while its sender has no @name, instead of coming from nobody.
+- An @name that is taken, kept, reserved or looks like one of those gets one answer, "@mai is not free here", with two free ones. Ten such tries, or ten sends to @names nobody has, and you wait up to an hour. Emails still go, also those in the same Send.
+- Web: reloading the library keeps your search. It is in the address now.
+- Web: Back to a library without a search shows it without one. It took over the search you had typed since.
+- A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.
+- Web, Phone: a very long text pasted into the search is cut to 256 letters. It gave an error before.
+- Web: **Delete account** waits until the export you started there has ended, and says so. The server refuses to delete your account while its export runs, also from older apps. Deleting too early left files out of the export, and they were gone.
+- Web: signing out takes the page down at once. When the browser was slow to drop its saved copy, the old page could be used for a moment and load the library again.
+- Phone: pull to refresh without a connection ends after ten seconds and says which source it can't reach. It could say "Checking…" for much longer. If the answer comes later, it still shows.
+- Phone: a canvas that could not open or save because the server was away for a moment tries again by itself while it is open. It could stay empty, or say "Saved on this phone", until you typed or left it.
+- Phone: a second tap on **Skip** no longer undoes the skip.
+- Web, Phone: when an agent took all its questions back, the bar says "No questions left" instead of "All answered".
+- Phone: questions at the top of an artifact show bold, italic and code, and their links open.
+- Phone: "Agents can now make public links" is a card over the library now. It no longer pushes the rows down.
+- Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
+- Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there. If it can't tell for sure, it moves the canvas and asks you to look there.
+- Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web, Phone: when somebody else signs in on the same browser or phone, nothing the person before wrote or was just sending reaches the new account, even if both happen at the same moment.
+- Web: a late "not signed in" answer meant for the person before no longer signs out the next one.
+- Web: on a server without HTTPS, a browser whose storage is full now warns before you close a canvas that isn't saved yet.
+- Web: words left in a tab you closed while the server was away are sent by another open tab as soon as the connection is back.
+- Phone: a word you take back just after a save whose answer got lost is taken back on the source too.
+- Phone: a canvas moved to another source after a first try leaves no copy on the phone for the first one.
+- Web, Phone: an artifact says its version once, in the tabs. An older version says "version 1 of 3" and when it was made. Under the tabs stands only who made it.
+- Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
+- Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
+- Phone: the text of notes follows the phone's own text size, and on an iPhone so do artifacts, with their headings, tables and code.
+- Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
+- Web, Phone: in a canvas, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
+- Diagrams are drawn in the colours of your theme (Nord, Solarized and the others) on the web and the phone, and their words can be read in every theme. Shared pages use their own light or dark colours. A diagram that sets its own colours keeps them.
+- Charts with several series use your theme's accents. One series used to be nearly invisible.
+- Changing the theme redraws the charts and diagrams of an open artifact on the web too.
+- Words in a box that a diagram coloured itself are black or white, whichever can be read.
+- Drawings grow with your text size. Dates of a plan over time no longer run into one another on a phone, and the names in a chart stand below it there.
+- A diagram that names its own light or dark theme can be read in every theme.
+- Web, Phone: a CSV or text file shows its name and Download first, then its first rows in a box that scrolls.
+- Web, Phone: moving between attachments no longer slides if you ask your device for less motion. On the web, the link field of a share shows when the keyboard is in it.
+- Web, Phone: a long file name takes the whole width of its card, and a long path over code is shown whole.
+- Web: on a narrow screen, a part of the next version's tab always shows. The chosen tab is in view from the start.
+- Web: a long title in the path ends with "…". The hints in the ⋯ menu are shown whole.
+- Web: when an artifact can't be loaded, Try again and Back to the library stand below each other.
+- Web: an earlier version of a canvas reads like the page you write on: the same letters, sizes, tick boxes and left edge. Opening one starts at its top and no longer shrinks the text.
+- Web: the list of versions says when each was kept, and the whole row can be tapped.
+- Web, Phone: a checklist shows a clear tick box and no bullet beside it when you read it, and a finished item is struck through, as while writing.
+- Web: a canvas's text starts at the same left edge as the buttons above it, so a phone screen has more room for it.
+- Web: the line that says who can read a canvas is quieter, never cut off, and shows a globe when there is a public link.
+- Web, Phone: a picture in a canvas hides its line of code until you put the cursor there.
+- Web, Phone: Find has readable text, and its close button no longer lies over the field.
+- Web, Phone: with very large text a long title no longer fills a narrow screen, and the words on an empty canvas no longer overlap.
+- Web, Phone: a new, empty canvas no longer says "Saved".
+- Web, Phone: tick boxes grow with the size of your text.
+- Web: with text at 200 % no word breaks in Settings and in the choices of a question, a share link shows where it goes, and **Who can read this** stays on the screen.
+- Web, Phone: **1 new · Show** no longer covers the title of the library on a phone.
+- Web: an error on the sign-in page moves nothing above it.
+- Phone: a long web address in a canvas no longer runs off the screen.
+- Phone: the app's code is about 0.4 MB smaller. Nothing looks or works differently.
+- Phone: this version fits the app of v0.3.7, so it can come without a new install. The app then loads it in the background and runs it from the next start; **Settings → About** then says `0.3.8, on 0.3.7`. With an older app, install the new one from the store, TestFlight or the release's APK.
+- Web: with large text the bar above the questions takes two rows instead of four, and it scrolls away when only a few lines fit on the screen.
+- Web, Phone: a review asks "Approve version 2?" and no longer repeats the artifact's title right under it.
+- Web: a question looks the same at the top and at its part of the document, and an answered one keeps its check mark, your answer and **Change** on one line.
+- Web: a question without choices has a field of three lines, and every answer field grows with what you write.
+- Web: in the list of questions **Send all** is the one button, in the accent colour, and comments say that they are comments. Web, Phone: what waits to be sent is no longer listed twice.
+- Web, Phone: when **Send all** can't reach the server or the server fails, it says that your answers are kept, not a status number.
+- Phone: after a lost answer, Send all goes to the agent you picked since, not once more to the first one.
+- Phone: an answer that waits shows what you chose in one line instead of all the choices.
+- Web, Phone: the same names in both apps: **Change** for an answer the agent hasn't picked up, and "Add a note (optional)".
+- Web: a new server says where its password will work before you choose it: on a Local server only on the server's own computer, and with Docker usually nowhere. Other browsers join with a code you approve.
+- Web: **Connect this browser** shows the whole command that approves it on the server, also for Docker. The old hint for Docker did not work.
+- Web: the library of a Local server says when a phone or browser waits for your approval. Before, only Settings → Clients did.
+- Web: under your first questions one line says what **Add to queue** and **Skip** do. On the phone it is in the list of questions.
+- Web: a button shows that it works while it saves.
+- Phone: files you attached stay with your words when you are offline or close the app. They go when you press Send, and signing out deletes them.
+- Web: after a reload, files that were not fully up are named, so that you can add them again.
+- Web, Phone: files can wait in the queue with their answers. On an older server the app says that it can't take them together, instead of losing them.
+- Web, Phone: files that wait in the queue for more than a day go up again from your device when you press Send all. When they are not on the device any more, the app names them and sends nothing until you add them again or remove them.
+- Web, Phone: a file you add to a comment after a lost send stays, also when it has the same content as one that went.
+- Phone: closing a waiting comment while its change is still being kept leaves the comment and its files as they were.
+- Web: files sent with an answer can be opened from the answer, as from a comment.
+- Phone: photos alone could be sent as an answer, which the server refused. The app now asks for a few words first.
+- Web: the names of several files sent with an answer or a comment have space between them. They ran together.
+- Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
+- Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
+- Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
+- Web: over a library row, the ⋯ button takes the place of the small picture instead of covering half of it.
+- Web: the line that says what a filter shows is right under the chips. On a client's heading, an arrow shows that it folds.
+- Web: Shared with you lists what you received before what agents ask to publish.
+- Web, Phone: Delete and Report have a sign of their own in a row's menu. On the web, the menu on a phone names its artifact.
+- Web, Phone: on a share request, "Accept this time" is the filled button, not "Always accept". Archived shows no share requests.
+- Web: the words after a client's heading and the note above a share request have even spacing.
+- Web: **Shared with you** is calmer. A row is the title, who sent it and its version; Only from, Report and Remove from my library are in the row's **…** menu, as in the library.
+- Web: share requests on Shared with you have space between them. Where their buttons don't fit in one row they stand in even rows, with Block and report below.
+- Web: a long title takes two lines at most at the top of **Share**.
+- Web, Phone: the status of a public link no longer says "kept up to date" beside the switch that says it.
+- Web, Phone: when an agent asks to publish, its version stands small under the request, not as its loudest line. On the phone a request to send to a person has the people sign, not the globe.
+- Public pages: the links at the foot of a copy have space between them and are easier to hit.
+- Web: no stray line on Shared with you while it loads.
+- Web: in Settings and Admin, names and labels are shown in full on a phone and with large text. A button or a value that does not fit beside them goes below. In Settings → Notes the text no longer runs one syllable a line.
+- Web: in Admin → Users, screen readers now read the email too, so two people with the same name can be told apart.
+- Web: Admin looks like Settings: the same title row, menu and widths. On a phone, each person in Admin → Users takes less room.
+- Web: the sheet of a CLI on a phone no longer draws its handle through the name, and its sessions stay visible with large text.
+- Web: Settings → Clients no longer says that no CLI is paired when the list could not be loaded.
+- Web: sign-in, the first setup and Company SSO fit a phone's screen with large text and a long email address. The advice about the code is there once.
+- Web, Phone: one name for one thing: "Approve a phone or browser", "Agents' access" and "Computer name".
+- Web, Phone: Add a source says that "not a server" is no web address, in place of "Can't reach not%20a%20server".
+- The page of an invite has **Stop all invites to this address**, as the invite email always said. It asks first. It is there also when the invite has run out.
+- Web: in Settings, an agent's request to read has the same two buttons as elsewhere: **Allow on** and the computer's name, for all agents there, and **Only this session**. The first one was just "Allow".
+- Phone: **Open export in browser** says what it does (it was "Export everything") and that notes on "This phone only" are not in the export.
+- Web, Phone: **Send a test** has one name and says "Sent to at least one device", as it can't know which one showed it. With notifications off on this phone or browser, it says so.
+- Phone: the delivery log counts "2 entries", not "2 sent", as some may have failed.
+- When no device got a test, the message says what to do and where the phone app shows why.
+- Phone: when notifications can't be turned on, the message no longer says "handle", which sounded like your @name.
+- The email with a code no longer says that Cadenza never asks for it: "Enter the code only on the screen where you asked for it. Never send it to anyone."
+- Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
+- The artifact limit an admin sets now holds for your own new canvases, uploads and opened `.cadenza` files too, not only for what agents make. A canvas you have begun keeps its place, and what the limit refuses uses up no storage. The library says that the limit is the reason; it used to say "the server refused it".
+
+### Agents and the CLI
+
+- MCP: a client that names no session now works with nothing to set. Each start of `cadenza mcp` is a session of its own, shown under the client's name. `cadenza mcp --help` says how to keep one session over restarts.
+- MCP: when a client that names no session closes, its session ends on the server too. The app then lets you choose another agent, instead of sending your answer to a program that is gone.
+- API: `DELETE /api/v1/session` ends the calling agent session.
+- CLI: `cadenza templates web-page --start page.html` writes the start page to a file, so an agent need not type it again. It never writes over a file.
+- Files sent together with several answers now reach the agent. The server dropped them before.
+- Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
+- MCP: agents see the pictures you send as pictures, up to 4 at once and at most 1568 px on the longer side. The others stay links.
+- CLI: a file you send that is named like an agent's own settings, such as `CLAUDE.md` or `AGENTS.md`, is saved with `sent-` before its name.
+- A file that comes with an answer has a name on one line. One with a line break in its name is refused, with a hint to rename it.
+- MCP: the pictures of one account no longer hold up those of the others on the same server.
+- CLI, MCP: `cadenza files <reply id>` gives an agent the files of one of your replies again.
+- A text file an agent posts with `cadenza post notes.md` is searched, as it becomes a note.
+- **Agents can describe a picture.** A picture in a template can have `"alt"`, what it shows, for readers who can't see it. The CLI leaves it out for an older server.
+- API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
+- API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server. A server that knows a send by its id names the feature `send-once`.
+- API: an answer, a comment or a batch of answers that the server refuses costs no storage. Its files counted as stored before, although nothing showed them.
+- CLI: a mistyped command or flag gets one short error with the likely name, as JSON with `--json`, instead of the whole help.
+- `done` says when questions of yours still wait, and how to get or take back the answers.
+- Waiting for an artifact's id (t_…), or asking about one, says which id to pass instead of "not found".
+- A question without its context is refused once, naming everything it needs.
+- Steps of a plan may be plain text: they show as not done yet.
+- A question written as plain text in `--ask`, and a template name that doesn't exist, get an error that says what to write.
+- JSON output shows `<`, `>` and `&` as they are, so a page or command in it can be copied.
+- The agent guide says that `thread` in the output is the artifact, and that every command has `--help`.
+- CLI: `cadenza post` typed by hand gives an example of the session options it needs.
+- CLI: the example for `--ask`, in the help and after a wrong list, can be copied as it stands, and names the optional fields.
+- MCP: writes count towards the same limit as the API's, 600 a minute for one agent session. Asking for uploads counts on both. Past it, the agent reads when to go on.
+
+### For admins and self-hosters
+
+- **Upgrade: from this version a server asks the project once a day for the newest version, and the project counts servers by it.** The first request leaves after the first whole day of running with the new version. To send none at all, turn it off within that day under **Admin → Server → Updates**, which shows when it begins, or set `CADENZA_UPDATE_CHECK=off` (or `DO_NOT_TRACK=1`) in front of `sh` for `install-server.sh` and `install-docker.sh`, or in the server's settings. A server built from source never asks. [What is sent, and what the project keeps](docs/update-check.md).
+- **Upgrade with Docker Compose: to turn the update check off by the setting, run `install-docker.sh` with `CADENZA_UPDATE_CHECK=off`, not `./up.sh update`.** The stack file of an older folder does not pass the setting to the server, so `./up.sh update` starts v0.3.8 with the check on, even with `off` in `.env`. The switch in **Admin → Server** works on every server, and nothing is sent in the first day. [The command, and a way that keeps the old files](docs/update-check.md#a-compose-folder-from-before-v038).
+- Server, Web: the server's owner and admins see a line when a newer version is out, in the library's menu and under **Admin → Server → Updates**. The same place shows an example of the daily request with the server's id and when the first one leaves, and turns it off; the **Admin** item in the menu names the check once before it begins. Nothing is downloaded.
+- Server: `cadenza-server upgrade --check` names the backup command for your server before the command that updates it. With `--version` it names that version, not the latest.
+- Server: an admin can take an @name away. It goes in the admin log and in the person's security log, they get an email and another @name, and nobody can have the old one again. `CADENZA_RESERVED_NAMES` lists @names nobody can choose, on top of ours.
+- Server: the field for a person can offer people while you type: everybody on the server, or only people you know. `CADENZA_PEOPLE_FIELD` sets it; a server with open sign-up starts with people you know. It never shows an email, and agents don't get this list.
+- Server: an export carries your @name, and the server you import it on offers it to you. It names other people by the same @name as your lists do.
+- Server: when an agent asks a question on its own, the server makes 7 fewer database calls (about 27 before).
+- Server: a restored backup, a copy of the database and a check that is turned on again wait a whole day of running before a request leaves.
+- Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
+- Server: `cadenza-server backup` reads the finished archive back before it says it succeeded. If a restore could not read it, the command fails and leaves no file. A backup takes a little longer for it.
+- Server: backups of large servers can be restored, also ones made by older versions. A restore used to stop at about 320,000 stored files or 1 TiB; now only free disk space limits it.
+- Server: `cadenza-server restore --force` checks the stored files that are already there and replaces damaged ones with the backup's; it used to keep them. Damaged files that aren't in the backup are moved to `blobs/damaged-before-restore` and named, so the server can be backed up again. The output names the file in which the replaced database was kept (`replaced_database_kept_as`).
+- Server: with Postgres, `backup` is refused when Cadenza's schema has tables that aren't Cadenza's, and names them. Such a backup could never be restored. Keep your own tables in another schema.
+- Server: a restore refuses a backup that is cut off in its last bytes or counts its files wrong, and a file storage with linked folders inside. No server can start before the restored files are in place.
+- Server: stopping `backup` with Ctrl-C leaves no half-written file, and the same name works again.
+- Server: going back to a backup no longer has to publish removed pages again. `cadenza-server open-links` saves which links are open before the restore, and afterwards lists and closes the links and accounts that were closed since the backup. The steps are in "Go back to an earlier version" in the server commands reference.
+- Server: `restore`, and an update that failed, now say that a restored backup opens closed links again.
+- Web: **Admin → Invites** says before you type anything when the server can't send email, and which two settings it needs (`CADENZA_SMTP_URL`, `CADENZA_SMTP_FROM`) and where. In Local mode, Admin says where other people are added.
+- Web: switching a server to **Public** asks first.
+- `install-server.sh`: without a systemd user session (a container, some WSL) the server now starts in the background and the CLI is paired. Before, the script left you with commands to fill in. Running the script again updates that server, and `--uninstall` stops it.
+- `install-server.sh` no longer asks about Postgres and S3. It takes SQLite and files on disk, and names `--db postgres` and `--storage s3`.
+- `cadenza-server` prints its full data folder when it starts, and warns when starting it from another folder would begin a new, empty server.
+- Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
+- Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
+- Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
+- Every download and image now has the licences of the software and fonts in it (`THIRD_PARTY_LICENSES`), and the Docker Compose archive has Cadenza's own (`LICENSE`, `NOTICE`). In the images they are in `/licenses`.
+- PRIVACY.md says more exactly what is kept about a sign-in, what an emailed sign-in code and a counter-notice hold, and what an admin sees of a reported copy.
+- PRIVACY.md says what an alert shows with private titles on: through the relay only "An agent asks a question"; direct alerts may name the agent and the computer.
+- Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
+- Upgrade: with SQLite, have free disk of about four times the size of `cadenza.db` for the first start. With PostgreSQL the database grows by less than 10 MB for 5,000 artifacts.
+- Server: four migrations (0065 to 0068) build the search index anew, add a small table for repeated sends, and give every account an @name of its own to keep. @names from before stay as they are. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
+- With a storage limit set, uploads that were started and never finished have a limit too: the storage limit plus 1 GB a day for each account. Where S3 storage can't check hashes (`CADENZA_S3_CHECKSUM=none`), every upload asked for counts, also a second one of the same file.
+- An S3 store now refuses an upload that is larger or smaller than the size it was asked for.
+- Asking for many checks of a new email address at the same moment no longer sends more than 3 emails in 10 minutes.
+- The API reference says what 0 means in an account's limits: both 0 is the server's default, a single 0 is no limit for that one.
+
 ## v0.3.7
 
 ### What you notice

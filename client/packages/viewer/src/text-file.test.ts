@@ -12,7 +12,7 @@ describe("plain text files (phone QA F7)", () => {
     expect(["a.csv", "a.bin", "txt"].map(isTextName)).toEqual([false, false, false]);
   });
 
-  it("shows a .txt or .md upload's text above its card, as text", async () => {
+  it("shows a .txt or .md upload's text under its card, as text", async () => {
     const o = options({ fetchText: async () => "# Notes\n<b>not bold</b>" });
     const el = renderAttachment({ index: 0, file: ref("./notes.md", "application/octet-stream") }, o);
     document.body.append(el);

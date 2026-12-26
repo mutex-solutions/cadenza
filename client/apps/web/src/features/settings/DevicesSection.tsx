@@ -73,19 +73,23 @@ export function DevicesSection({ say }: { say: Say }) {
           ))}
         </ul>
       )}
-      <h2 className="set-lbl">Phones</h2>
-      <ul className="set-cells" aria-label="Phones">
-        {groups.phone.map((d) => (
-          <TrustedRow key={d.id} device={d} mine={d.id === mine} onRemoved={load} say={say} />
-        ))}
-        {devices !== null && groups.phone.length === 0 && (
-          <li className="set-cell">
-            <span className="set-tx">
-              <small>No phone yet</small>
-            </span>
-          </li>
-        )}
-      </ul>
+      {devices !== null && (
+        <>
+          <h2 className="set-lbl">Phones</h2>
+          <ul className="set-cells" aria-label="Phones">
+            {groups.phone.map((d) => (
+              <TrustedRow key={d.id} device={d} mine={d.id === mine} onRemoved={load} say={say} />
+            ))}
+            {groups.phone.length === 0 && (
+              <li className="set-cell">
+                <span className="set-tx">
+                  <small>No phone yet.</small>
+                </span>
+              </li>
+            )}
+          </ul>
+        </>
+      )}
       <h2 className="set-lbl">Browsers</h2>
       <ul className="set-cells" aria-label="Browsers">
         {/* A browser signed in with the password is on no list: it still shows, whatever else is approved. */}
@@ -103,7 +107,7 @@ export function DevicesSection({ say }: { say: Say }) {
         <li>
           <button type="button" className="set-cell set-add" onClick={() => setConnecting(true)}>
             <Icon name="plus" size={18} />
-            Connect a phone or browser
+            Approve a phone or browser
           </button>
         </li>
       </ul>

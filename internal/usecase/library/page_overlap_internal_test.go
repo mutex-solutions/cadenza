@@ -6,6 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -50,6 +51,59 @@ func TestFirstPageCountsWhileItsRowsAreRead(t *testing.T) {
 		}
 		if err != nil || page.Counts == nil || page.Counts.Total != 3 {
 			t.Fatalf("got %+v, %v", page.Counts, err)
+		}
+	})
+}
+
+// factsStore reads what the rows say only once it is read where the words are.
+type factsStore struct {
+	Store
+	finding chan struct{}
+}
+
+func (factsStore) LibraryPlaces(context.Context, kernel.OwnerID) (librarydomain.Places, error) {
+	return librarydomain.Places{}, nil
+}
+
+func (factsStore) SearchBehind(context.Context, kernel.OwnerID) (bool, error) { return false, nil }
+
+func (factsStore) LibraryCounts(context.Context, kernel.OwnerID, Filter) ([]CountRow, error) {
+	return nil, nil
+}
+
+func (factsStore) LibraryPage(context.Context, kernel.OwnerID, PageQuery) ([]PageRow, error) {
+	return []PageRow{{ThreadRow: ThreadRow{Thread: Thread{ID: "t"}}}}, nil
+}
+
+func (s factsStore) LibraryFound(context.Context, kernel.OwnerID, []string, []string) (map[string][]FoundPart, error) {
+	close(s.finding)
+	return map[string][]FoundPart{"t": {{Kind: librarydomain.FoundText, Matches: []bool{true}}}}, nil
+}
+
+func (s factsStore) LibraryRowFacts(context.Context, kernel.OwnerID, []string, time.Time) (map[string]RowFacts, error) {
+	<-s.finding
+	return map[string]RowFacts{}, nil
+}
+
+// A search reads where the words are while it reads what the rows say.
+func TestASearchReadsWhereItsWordsAreBesideItsRows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &Service{store: factsStore{finding: make(chan struct{})}, clock: kernel.NewFakeClock(time.Unix(1, 0)), pub: releasedAt{}}
+		done := make(chan struct{})
+		var page Page
+		var err error
+		go func() {
+			defer close(done)
+			page, err = s.Library(t.Context(), "o", Query{Q: "word"})
+		}()
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Fatal("where the words are was not read beside what the rows say")
+		}
+		if err != nil || len(page.Items) != 1 || page.Items[0].Found == nil {
+			t.Fatalf("got %+v, %v", page.Items, err)
 		}
 	})
 }

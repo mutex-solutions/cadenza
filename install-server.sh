@@ -8,7 +8,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh -s -- --yes
 #
-# Options (without --yes it asks for anything not given):
+# Options (without --yes it asks for what is not given, but never about the database and the file storage):
 #   --db sqlite|postgres     database (default sqlite, in the data folder)
 #   --postgres-url URL       the postgres:// URL (or set CADENZA_DATABASE)
 #   --storage disk|s3        where uploaded files live (default disk, in the data folder)
@@ -21,7 +21,9 @@
 #   --port N                 the port the server listens on (default: a free one, picked on the first
 #                            start and kept). Never asked. On an existing install it changes only the port.
 #   --data-dir DIR           where the server keeps its files
-#   --service / --no-service run it as a user service, started now and at login (default with --yes: yes)
+#   --service / --no-service run it as a user service, started now and at login (default with --yes: yes).
+#                            Without a systemd user session (a container, WSL) it runs in the background
+#                            until the computer or container stops.
 #   --cli / --no-cli         install the cadenza CLI if it is missing, pair it with this server (no
 #                            approval step: the server's console key never leaves this computer) and
 #                            run `cadenza setup` for your agents (default with --yes: yes). When no
@@ -37,6 +39,8 @@
 #   CADENZA_SKIP_CHECKSUM=1            install without verifying checksums.txt or its signature (not recommended)
 #   CADENZA_SKIP_SIGNATURE=1           install without checking who signed the release (not recommended)
 #   CADENZA_CONFIG_DIR                 where the settings file goes (default ~/.config/cadenza-server)
+#   CADENZA_UPDATE_CHECK=off           no daily question for the newest version; saved in the settings, like
+#                                      DO_NOT_TRACK=1 (https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)
 #
 # Everything runs inside main(), called on the last line, so a download cut off
 # mid-transfer executes nothing.
@@ -55,7 +59,7 @@ main() {
   unset pg_url s3_endpoint s3_bucket s3_region s3_access s3_secret public_url data_dir
   db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0
   set_db=0 set_storage=0 set_data=0 set_url=0
-  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 down=""
+  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 down="" unpaired="the server is not running."
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -87,6 +91,7 @@ main() {
   detect_platform
   config_dir=$(full_path "${CADENZA_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/cadenza-server}")
   env_file="$config_dir/env"
+  background="$config_dir/background"
   install_dir=$(pick_install_dir)
 
   if [ "$uninstall" = 1 ]; then
@@ -113,6 +118,8 @@ main() {
   fi
   [ "$set_db" = 0 ] || choose_database
   [ "$set_storage" = 0 ] || choose_storage
+  # Saved before the new server is in place: whatever fails from here on, it never starts without this.
+  [ ! -f "$env_file" ] || keep_update_check
   install_binary "$BINARY"
   # The CLI next to the server comes from the same release, so it is updated with it.
   if [ "$upgrading" = 1 ] && [ -e "$install_dir/cadenza" ]; then
@@ -125,8 +132,10 @@ main() {
   else
     write_env
   fi
+  keep_update_check
+  say_update_check
 
-  if [ -z "$service" ] && [ "$upgrading" = 1 ] && has_service; then
+  if [ -z "$service" ] && [ "$upgrading" = 1 ] && { has_service || has_background; }; then
     service=1
   fi
   if [ -z "$service" ]; then
@@ -144,7 +153,7 @@ main() {
       elif [ "$started" = 1 ]; then
         pair_later "the server did not come up in time (its logs say why)."
       else
-        pair_later "the server is not running."
+        pair_later "$unpaired"
       fi
     fi
     [ -z "$down" ] || err "$down"
@@ -398,8 +407,8 @@ choose_database() {
   pg_url=${pg_url-$(saved CADENZA_DATABASE "${CADENZA_DATABASE:-}")}
   if [ -z "$db" ]; then
     if [ -n "$pg_url" ]; then db=postgres; else
-      ans=$(ask "Database: 1) SQLite in the data folder (simple)  2) Postgres  [1]" "1")
-      case "$ans" in 2|p*|P*) db=postgres ;; *) db=sqlite ;; esac
+      db=sqlite
+      info "Database: SQLite, in the data folder. For Postgres, run this with --db postgres."
     fi
   fi
   case "$db" in
@@ -422,8 +431,8 @@ choose_storage() {
   s3_secret=${s3_secret-$(saved CADENZA_S3_SECRET_KEY "${CADENZA_S3_SECRET_KEY:-}")}
   if [ -z "$storage" ]; then
     if [ -n "$s3_bucket" ]; then storage=s3; else
-      ans=$(ask "Files: 1) on disk in the data folder (simple)  2) S3 object storage  [1]" "1")
-      case "$ans" in 2|s*|S*) storage=s3 ;; *) storage=disk ;; esac
+      storage=disk
+      info "Files: on disk, in the data folder. For S3 object storage, run this with --storage s3."
     fi
   fi
   case "$storage" in
@@ -493,6 +502,44 @@ write_env() {
   info "Wrote $env_file."
 }
 
+# keep_update_check saves what this shell says about the update check: the
+# service does not have the shell's variables.
+keep_update_check() {
+  for name in CADENZA_UPDATE_CHECK DO_NOT_TRACK; do
+    eval "value=\${$name:-}"
+    case "$value" in ""|"$(saved "$name")") continue ;; esac
+    old_umask=$(umask)
+    umask 077
+    {
+      grep -v "^$name=" "$env_file" || true
+      env_line "$name" "$value"
+    } >"$env_file.tmp"
+    umask "$old_umask"
+    mv "$env_file.tmp" "$env_file"
+    info "Saved $name=$value in $env_file."
+  done
+}
+
+# say_update_check tells once about the update check, before the first start
+# that has it on.
+say_update_check() {
+  if [ "$(update_check_mode "$(saved CADENZA_UPDATE_CHECK)" "$(saved DO_NOT_TRACK)")" != on ] || [ -e "$config_dir/.update-check-told" ]; then
+    return 0
+  fi
+  ! newer_than 0.3.8-0 "$version" || return 0
+  : >"$config_dir/.update-check-told"
+  info "Update check: once a day, after its first whole day of running, the server asks the Cadenza project for the newest version, and the project counts servers by it."
+  info "To turn it off before anything is sent, use Admin → Server within that day, or add the line CADENZA_UPDATE_CHECK=off to $env_file and restart the server. What is sent: https://github.com/$REPO/blob/main/docs/update-check.md"
+}
+
+# update_check_mode prints on, log or off for the values of
+# CADENZA_UPDATE_CHECK and DO_NOT_TRACK, as the server reads them.
+update_check_mode() {
+  case "$(plain "$2")" in ""|0|false) ;; *) echo off; return 0 ;; esac
+  case "$(plain "$1")" in ""|on) echo on ;; log) echo log ;; *) echo off ;; esac
+}
+plain() { printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+
 # service_data_dir is the saved data folder. An older installer kept a
 # relative one as given, which the service reads from where it starts: the
 # home folder for systemd, / for launchd. It fails for a relative one with no
@@ -549,12 +596,118 @@ install_service() {
   if [ "$os" = darwin ]; then
     install_launchd
   elif command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    stop_background # from an install before there was a session
     install_systemd
+  elif has_service; then
+    unpaired="its service was not restarted."
+    down="the systemd user service can't be reached from here (after su or in a cron job, for example), so it was not restarted: a server that still answers is the old version
+  Restart it in a login session of $(id -un): systemctl --user restart cadenza-server"
   else
-    info "No systemd user session here; start the server yourself:"
-    printf '    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
+    install_background
+  fi
+}
+
+# install_background runs the server without a service manager, where there is
+# no systemd user session: in a container, or WSL without systemd. It starts
+# nothing beside a server it does not know: what answers may be one started
+# by hand or another program, and /healthz does not tell.
+install_background() {
+  info "No systemd user session here, so the server runs in the background and does not start again by itself."
+  write_background
+  stop_background
+  if answers; then
+    unpaired="what answers at its address was not started by this script."
+    down="something else answers at this server's address already: a server started by hand, or another program. It was left alone, and $BINARY $version is installed but not started
+  Stop that one, or choose another port with --port, then run this script again"
     return 0
   fi
+  again="sh $(quoted "$background/server.sh") restart"
+  sh "$background/server.sh" restart || true
+  if wait_service "server in the background" background_pid "$background/log" "$again"; then
+    info "After a restart of this computer or container, or a change of the settings, start it again: $again"
+    show_address
+  fi
+}
+
+# The folder $background holds what a server without a service manager needs:
+# server.sh, which starts and stops it, its log, and process, which names the
+# process that runs. It is this script's only with that server.sh in it.
+BACKGROUND_MARK="# Written by install-server.sh for a cadenza-server without a service manager."
+has_background() { grep -qxF "$BACKGROUND_MARK" "$background/server.sh" 2>/dev/null; }
+background_pid() { ! has_background || sh "$background/server.sh" pid; }
+stop_background() { ! has_background || sh "$background/server.sh" stop || err "stop the server, then run this again"; }
+
+# quoted prints $1 as one word for sh.
+quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+write_background() {
+  if ! has_background; then
+    rmdir "$background" 2>/dev/null || true # an empty one
+    (umask 077 && mkdir "$background") 2>/dev/null \
+      || err "$background is there already and is not this script's; move it away, then run this again"
+  fi
+  {
+    printf '#!/bin/sh\n%s\n' "$BACKGROUND_MARK"
+    printf 'server=%s\nsettings=%s\nhere=%s\n' "$(quoted "$install_dir/$BINARY")" "$(quoted "$env_file")" "$(quoted "$background")"
+    cat <<'SCRIPT'
+#   sh server.sh restart   stops the server when it runs, and starts it
+#   sh server.sh stop
+#   sh server.sh pid       prints its process while it runs
+set -eu
+
+# started_at prints when process $1 started, as ticks since the start of the
+# computer and which start that was: another process that gets the same number
+# later has another time. It prints nothing for one that ended.
+started_at() {
+  ticks=$(sed -n 's/^.*) [^Z] //p' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f19)
+  [ -z "$ticks" ] || printf '%s/%s' "$ticks" "$(cat /proc/sys/kernel/random/boot_id)"
+}
+
+pid() {
+  number="" at=""
+  [ ! -f "$here/process" ] || read -r number at <"$here/process" || true
+  case "$number" in ""|0*|*[!0-9]*) return 0 ;; esac
+  if [ -n "$at" ] && [ "$at" = "$(started_at "$number")" ]; then printf '%s\n' "$number"; fi
+}
+
+# stop also waits until the server's database is free.
+stop() {
+  old=$(pid)
+  [ -n "$old" ] || return 0
+  kill "$old" 2>/dev/null || true
+  i=0
+  while [ -n "$(pid)" ] && [ $i -lt 40 ]; do
+    i=$((i + 1))
+    sleep 0.5 2>/dev/null || sleep 1
+  done
+  [ -z "$(pid)" ] || { echo "the server (process $old) does not stop" >&2; return 1; }
+}
+
+# start gives the server the settings in the file and no CADENZA_ variable of
+# this shell, which may be for another server.
+start() {
+  (umask 077 && : >>"$here/log")
+  (
+    # shellcheck disable=SC2046 # one word per name
+    unset _ $(env | sed -n 's/^\(CADENZA_[A-Z0-9_]*\)=.*/\1/p')
+    set -a
+    # shellcheck disable=SC1090 # the server's settings
+    . "$settings"
+    set +a
+    nohup "$server" serve >>"$here/log" 2>&1 </dev/null &
+    echo "$! $(started_at $!)" >"$here/process"
+  )
+}
+
+case "${1:-}" in
+  restart) stop; start ;;
+  stop) stop ;;
+  pid) pid ;;
+  *) echo "usage: sh server.sh restart|stop|pid" >&2; exit 2 ;;
+esac
+SCRIPT
+  } >"$background/server.sh.new"
+  mv "$background/server.sh.new" "$background/server.sh"
 }
 
 # wait_service says that the service $1 started only once the server answers.
@@ -837,6 +990,11 @@ do_uninstall() {
       systemctl --user daemon-reload >/dev/null 2>&1 || true
       info "Removed the systemd user service."
     fi
+    if [ -n "$(background_pid)" ]; then
+      stop_background
+      found=1
+      info "Stopped the server that ran in the background."
+    fi
   fi
   if [ -f "$install_dir/$BINARY" ]; then
     rm -f "$install_dir/$BINARY"
@@ -850,7 +1008,11 @@ do_uninstall() {
       ""|/|"$HOME"|"$HOME/") dir="" ;;
       *) delete_data; info "Deleted the server's data in $dir" ;;
     esac
-    rm -f "$env_file" "$env_file.bak" "$env_file.tmp"
+    rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told"
+    if has_background; then
+      rm -f "$background/log" "$background/process" "$background/server.sh.new" "$background/server.sh"
+      remove_empty "$background"
+    fi
     info "Deleted the settings in $config_dir"
     [ -z "$dir" ] || remove_empty "$dir"
     [ "$dir" = "$config_dir" ] || remove_empty "$config_dir"

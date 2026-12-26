@@ -5,6 +5,7 @@ import { bootPage, ownSizes, rememberPage, watchPage } from "./page.ts";
 import { setLazyLoaders } from "./lazy.ts";
 import { openPages } from "./lazy/pages.ts";
 import { pagedView } from "./test/fixtures.ts";
+import { file, installPictures } from "./test/pictures.ts";
 import { flush, installIO, options } from "./test/setup.ts";
 
 function page(post: unknown): void {
@@ -59,12 +60,69 @@ describe("bootPage", () => {
     expect(document.getElementById("cz-fallback")).toBeNull();
   });
 
+  it("opens a picture over the page, which Back closes, and offers no comment nobody would get", async () => {
+    installPictures();
+    page([{ index: 0, file: file("a.png") }]);
+    bootPage(document, renderPost);
+    await flush();
+    const push = vi.spyOn(history, "pushState");
+    document.querySelector<HTMLElement>('[aria-label="Open picture: a.png"]')!.click();
+    await flush();
+    const dialog = document.querySelector("[role=dialog]")!;
+    expect(dialog.getAttribute("aria-label")).toContain("a.png");
+    expect(push).toHaveBeenCalledTimes(1);
+    const names = [...dialog.querySelectorAll("button")]
+      .filter((b) => !b.closest("[hidden]"))
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names).toContain("Download picture");
+    expect(names).not.toContain("Comment");
+    history.back();
+    await flush();
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("has its parts right under the title, with no heading level left out", () => {
+    const slots = [
+      { name: "numbers", block: "metrics", label: "Numbers", value: [] },
+      { name: "ways", block: "choices", label: "Ways", value: [{ title: "A" }] },
+    ];
+    page([{ index: 0, template: "t", data: { template: "t", slots } }]);
+    bootPage(document, renderPost);
+    const levels = [...document.querySelectorAll("#cz-view :is(h2,h3,h4)")].map(
+      (el) => `${el.textContent} ${el.getAttribute("aria-level") ?? el.tagName.slice(1)}`,
+    );
+    expect(levels).toEqual(["Numbers 2", "Ways 2", "A 3"]);
+  });
+
+  it("has them so also beside an attachment with pages, whose parts stay under their page", async () => {
+    setLazyLoaders({ chart: () => Promise.reject(), diagram: () => Promise.reject(), pages: async () => ({ openPages }) });
+    const ways = { block: "choices", value: [{ title: "A" }] };
+    const slots = [
+      { name: "ways", label: "Ways", heading: "Ways", ...ways },
+      { name: "more", label: "More", ...ways },
+    ];
+    const pages = [{ id: "plan", title: "Plan", slots: ["ways", "more"] }];
+    page([
+      { index: 0, template: "t", data: { template: "t", slots: [{ name: "n", block: "metrics", label: "Numbers", value: [] }] } },
+      { index: 1, template: "@pages", data: { template: "@pages", slots, pages } },
+    ]);
+    bootPage(document, renderPost);
+    await new Promise((r) => setTimeout(r, 0));
+    const levels = [...document.querySelectorAll("#cz-view :is(h2,h3,h4)")]
+      .map((el) => `${el.textContent} ${el.getAttribute("aria-level") ?? el.tagName.slice(1)}`)
+      .filter((line) => !line.startsWith("Contents"));
+    expect(levels).toEqual(["Numbers 2", "Plan 2", "Ways 3", "A 4", "A 3"]);
+  });
+
   it("resolves files under the page's own path", async () => {
     page([{ index: 0, file: { sha256: "ab/c", name: "a.png", type: "image/png", size: 1 } }]);
     const spy = vi.fn(renderPost);
     bootPage(document, spy);
     const opts = spy.mock.calls[0]![2];
     await expect(opts.resolveFile("ab/c")).resolves.toBe("/p/abc/files/ab%2Fc");
+    // A copy's page changes with the device's light and dark.
+    expect(opts.followsLook).toBe(true);
   });
 
   it("shows a copy with pages as pages, on the page its address names", async () => {

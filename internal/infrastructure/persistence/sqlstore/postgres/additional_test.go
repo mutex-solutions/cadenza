@@ -22,6 +22,9 @@ import (
 type storedFiles struct{}
 
 func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
+func (storedFiles) ConfirmWith(_ context.Context, _ kernel.OwnerID, _ []media.FileRef, store func(files.RecordFiles) error) error {
+	return store(func(context.Context, files.Recorder) error { return nil })
+}
 func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string, string) (files.FileURL, error) {
 	return files.FileURL{}, nil
 }
@@ -290,7 +293,7 @@ func TestRestoreKeepsEventSequenceHighWater(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := Restore(ctx, url, RestoreInput{Dir: dir, Tables: tables, SchemaVersion: v, Force: true}); err != nil {
+	if _, err := Restore(ctx, url, RestoreInput{Dir: dir, Tables: tables, SchemaVersion: v, Force: true}); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := Open(ctx, url)

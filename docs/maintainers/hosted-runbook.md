@@ -185,6 +185,10 @@ file two accounts hold counts twice). Files deleted before the rise don't hide i
    their own.
 4. Many new accounts that each store a little: [close sign-up](#close-sign-up).
 
+Uploads that were started and never finished are not in this number: compare it with the bucket's own size now and then.
+One account can leave at most its storage limit and 1 GB of them a day, and without a storage limit any amount. An S3
+store holds each upload to the size it was asked for.
+
 `cadenza_stored_bytes` and `cadenza_accounts` are read once a minute. If the database can't answer in 2 seconds, both
 are missing from `/metrics` until it can, and the log says so once.
 
@@ -246,39 +250,94 @@ so make a database dump first ([deploying hosted](deploying-hosted.md)). The ser
 strategy: the old server stops before the new one starts. Never start a new server next to the old one: only one server may use
 the database (advisory lock), so the new one would refuse to start.
 
+**After the first start of v0.3.8** the server answers at once and reads older artifacts for search in the background,
+the last changed ones first. Until it is done, older artifacts are found by their titles, and the library says "Still
+reading older artifacts" under a search. With about 4,000 artifacts on Postgres it took 4 minutes. A restart, a restore or an import
+goes on where it stopped or starts again by itself, so there is nothing to run.
+
+| In the log | Meaning |
+|---|---|
+| `reading older artifacts for search; until then their titles are found` | It began. |
+| `reading older artifacts for search` with `read` and `left` | Once a minute. `left` falls to 0. |
+| `reading artifacts for search stopped; it goes on shortly` | A warning. One is no reason to act; when it repeats, look at the database. |
+
+An artifact that can't be read three times is named in the log and left out until the next start. Its title is found.
+
 ## Rollback
 
-Name exactly the previous release in the infrastructure repository, by a merge request, and let Argo CD sync.
+First try to fix forward: going back loses everything people did since the backup, and **opens every link that was
+removed or taken down since, and every account that was disabled or deleted**. A person who deleted their account or took
+back a page must not find it public again.
 
-**Do not assume migrations only add.** Migration 0020 moves account email addresses out of `email` into
-`pending_email`, so a previous release that reads `email` would see accounts without addresses. Before rolling
-back, confirm the previous release can run on the migrated schema (its release notes and migrations) or restore
-the database backup taken before the deploy; when in doubt, restore the pre-deployment backup.
+A release that brought no new files in `internal/infrastructure/persistence/sqlstore/schema/postgres` can be replaced by
+the one before it without a restore: name exactly that release in the infrastructure repository, by a merge request, and
+let Argo CD sync. Nothing opens again then. With new files there, the older release refuses the database, so follow the steps below.
+
+### Going back to the backup
+
+The same steps as for [everybody](../reference/server-commands.md#go-back-to-an-earlier-version), and the ones the
+upgrade rehearsal runs. `<new>` is the release that runs now, `<old>` the one to go back to. No server runs from step 1
+to step 7, so nobody can open anything early.
+
+1. Post on the status page. Stop Argo CD from syncing the application and scale the API to 0
+   (`kubectl -n <ns> scale deploy/<api> --replicas=0`). `kubectl -n <ns> get pods` must show no API pod.
+2. Take a backup of the database as it is now, and save which links are open, both with `<new>` and the API's settings.
+   The image runs as user 65532, so the folder has to be its own; `before.tar.gz` is the backup from before the deploy:
+   ```sh
+   mkdir going-back && cp before.tar.gz going-back/ && sudo chown -R 65532 going-back
+   docker run --rm --env-file <the API's settings> -v "$PWD/going-back:/out" ghcr.io/mutex-solutions/cadenza:<new> backup /out/after.tar.gz
+   docker run --rm --env-file <the API's settings> -v "$PWD/going-back:/out" ghcr.io/mutex-solutions/cadenza:<new> open-links save /out/open-links.json
+   ```
+3. Restore the backup from before the deploy with `<old>`: `restore /out/before.tar.gz --force`. The tables of `<new>` stay
+   in the schema `cadenza_before_restore`, or in the one with the highest number after that name when there are several. With a dump of the provider instead, load it into a new, empty database
+   and point the settings at that one.
+4. Bring back the R2 objects that were deleted since that backup, from the bucket's versions. Don't delete newer ones.
+5. `open-links check /out/open-links.json` with `<new>`. Compare `links` and `accounts` with the admin log and the reports of the
+   last days: a takedown you remember must be in the list.
+6. `open-links close /out/open-links.json` with `<new>`, then `check` again: `links` and `accounts` must be empty. Decide about
+   `older`, the links that show another text: when in doubt close them too (`close --older`).
+7. Name exactly `<old>` in the infrastructure repository, let Argo CD sync, and check `/healthz` and `/api/v1/version`.
+8. Open some links from step 5: each must say that it is gone. Then:
+   - Delete again, under **Admin → Users**, the accounts that were deleted before. Until then their data is back.
+   - Takedowns: `close` removes the page, so it answers as removed and not with `451`, and its owner can't send a
+     counter-notice. Reports that came in after the backup are gone from the list; they are in `after.tar.gz`. Tell their
+     senders and the owners.
+   - Signed-out devices, removed computers, share-host keys, permissions and blocks are back as well. Tell people to
+     look at **Settings → Clients**.
+   - Withdrawn invites work again and people have their earlier roles, admins too. Compare **Admin → Invites** and **Admin → Users** with
+     the admin log in `after.tar.gz`.
+9. Keep `after.tar.gz` only as long as you need it: it holds what people deleted.
+
+If the later version's database can't be read, there is no list. Keep the service closed and ask the owner: closing
+every link is then the only safe start.
 
 ## Restore drill (monthly)
 
 1. Take a backup with the release's server image and the API's database and R2 settings (`backup` is safe while
    the server runs). The image has no shell or `tar`, so `kubectl cp` cannot copy out of the API pod; run it as a
-   one-off job in the cluster writing to a volume you can read, or from a machine that reaches the database:
+   one-off job in the cluster writing to a volume you can read, or from a machine that reaches the database, into a
+   folder of the image's user:
    ```sh
-   docker run --rm --env-file <the API's settings> -v "$PWD:/out" \
+   mkdir drill && sudo chown 65532 drill
+   docker run --rm --env-file <the API's settings> -v "$PWD/drill:/out" \
      ghcr.io/mutex-solutions/cadenza:<tag> backup /out/drill.tar.gz
    ```
 2. Create a **new, empty scratch database** (never production or a second schema in it) and restore from the copied
    file with the same image and only scratch settings (clear `CADENZA_*` from the environment; pass an explicit
    scratch `CADENZA_DATABASE` and data dir):
    ```sh
-   docker run --rm -v "$PWD/drill.tar.gz:/drill.tar.gz:ro" \
+   docker run --rm -v "$PWD/drill/drill.tar.gz:/drill.tar.gz:ro" \
      -e CADENZA_DATABASE='<scratch url>' -e CADENZA_DATA_DIR=/tmp/cadenza-drill \
      ghcr.io/mutex-solutions/cadenza:<tag> restore /drill.tar.gz
    ```
 3. Restore the R2 snapshot matching that backup into a **separate scratch bucket** — never point the scratch server
    at the production R2 bucket, because a scratch server runs the sweep and can delete objects. Start a separate
    server on another port with a clean environment pointed only at the scratch database and scratch bucket, with
-   outbound integrations isolated (no SMTP, `CADENZA_PUSH_RELAY=off`, no Expo/FCM credentials, outbound network
-   blocked from share hosts), open a few artifacts and **check their attachments actually open** (download a file
-   and view an image), not just that the library lists them. Then drop the scratch database and bucket and delete
-   the drill file (it holds secrets).
+   outbound integrations isolated (no SMTP, `CADENZA_PUSH_RELAY=off`, `CADENZA_UPDATE_CHECK=off` because the restored
+   database has the production server's update check id, no Expo/FCM credentials, outbound network blocked from share
+   hosts), open a few artifacts and **check their attachments actually open** (download a file and view an image), not
+   just that the library lists them. Then drop the scratch database and bucket and delete the drill file (it holds
+   secrets).
 
 R2 files are not in the database backups, and they are not immortal: deleted artifacts are purged 7 days after
 deletion (archived artifacts after the owner's 30/90-day retention), the content of removed copies 7 days after their

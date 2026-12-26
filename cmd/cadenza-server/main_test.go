@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 )
@@ -19,6 +20,9 @@ func TestRunCommands(t *testing.T) {
 	if err := run([]string{"help"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := run([]string{"update-check"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := run([]string{"nope"}); err == nil || !strings.Contains(err.Error(), "unknown command") {
 		t.Fatalf("unknown command: %v", err)
 	}
@@ -27,7 +31,7 @@ func TestRunCommands(t *testing.T) {
 	}
 	// Each command's --help is help, not a usage error, even with a bad config.
 	t.Setenv("CADENZA_PUBLIC_URL", "not a url")
-	for _, cmd := range []string{"serve", "address", "backup", "restore", "owner", "export", "open", "health", "upgrade"} {
+	for _, cmd := range []string{"serve", "address", "backup", "restore", "open-links", "owner", "export", "open", "health", "upgrade"} {
 		if err := run([]string{cmd, "--help"}); err != nil {
 			t.Fatalf("%s --help: %v", cmd, err)
 		}
@@ -118,5 +122,42 @@ func TestConsoleCommandsAreQuiet(t *testing.T) {
 		if err != nil || cfg.LogLevel != c.want {
 			t.Errorf("%s with %q: level %q, %v; want %q", c.cmd, c.set, cfg.LogLevel, err, c.want)
 		}
+	}
+}
+
+func TestInstallMethod(t *testing.T) {
+	for _, c := range []struct {
+		exe       string
+		container bool
+		want      string
+	}{
+		{"/home/me/.local/bin/cadenza-server", false, "binary"},
+		{"/opt/homebrew/Cellar/cadenza-server/0.4.0/bin/cadenza-server", false, "homebrew"},
+		{"/home/linuxbrew/.linuxbrew/Cellar/cadenza-server/0.4.0/bin/cadenza-server", false, "homebrew"},
+		{"/nix/store/abc-cadenza/bin/cadenza-server", false, "unknown"},
+		{"/cadenza-server", true, "unknown"},
+		{"", false, "unknown"},
+	} {
+		if got := installMethod(c.exe, c.container); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}
+
+// A command told to stop learns it from its context, so it can clean up.
+func TestACommandToldToStopEndsItsContext(t *testing.T) {
+	ctx, stop := untilStopped()
+	defer stop()
+	self, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := self.Signal(os.Interrupt); err != nil {
+		t.Skipf("this system can't send itself an interrupt: %v", err)
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("still running after the interrupt")
 	}
 }

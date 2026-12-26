@@ -59,7 +59,7 @@ export function CodeEntry(props: {
         placeholder="123456"
         value={code}
         error={problem}
-        hint="It works once, for 10 minutes. No email? Check the address and your spam folder."
+        hint="It works once, for 10 minutes, on this screen. No email? Check the address and your spam folder."
         onChange={(e) => setCode(codeDigits(e.target.value))}
         // eslint-disable-next-line jsx-a11y/no-autofocus -- the code is the only thing to type here
         autoFocus

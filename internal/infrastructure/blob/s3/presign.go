@@ -78,6 +78,8 @@ func (s *Store) presignPut(ctx context.Context, key, uploadID string, ref media.
 		Key:         aws.String(key),
 		ContentType: aws.String(contentType(ref.Type)),
 		Metadata:    map[string]string{"upload-id": uploadID},
+		// Signed, so an upload can't be larger than the size it was allowed for.
+		ContentLength: aws.Int64(ref.Size),
 	}
 	if s.checksum == ChecksumSHA256 {
 		in.ChecksumSHA256 = aws.String(checksumHeader(ref.SHA256))
@@ -139,12 +141,13 @@ func checksumHeader(hexSHA string) string {
 	return base64.StdEncoding.EncodeToString(raw)
 }
 
-// clientHeaders is every signed header except Host, which the HTTP client
-// sets from the URL.
+// clientHeaders is every signed header except those the HTTP client sets
+// itself: Host from the URL, and Content-Length, which browsers refuse to take
+// from a caller, from the bytes.
 func clientHeaders(h http.Header) map[string]string {
 	out := make(map[string]string, len(h))
 	for k, v := range h {
-		if http.CanonicalHeaderKey(k) == "Host" || len(v) == 0 {
+		if name := http.CanonicalHeaderKey(k); name == "Host" || name == "Content-Length" || len(v) == 0 {
 			continue
 		}
 		out[http.CanonicalHeaderKey(k)] = v[0]

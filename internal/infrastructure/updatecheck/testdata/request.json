@@ -1,0 +1,40 @@
+{
+  "about": "Worked examples of the update check's request (docs/update-check.md). The master key is made up for the tests. key = HMAC-SHA256(master, version), X-Request-Token = HMAC-SHA256(the 32 bytes of key, message), in hexadecimal.",
+  "master": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "vectors": [
+    {
+      "version": "0.4.0",
+      "method": "compose",
+      "mode": "public",
+      "key": "15ff5b8d50d6bb047f1ef40fdc09297fab3f67c2554cd3cc4505ffcba487d49c",
+      "message": "3f2b8c1e-9d47-4a6b-8e21-5c0d7f9a1b34:1798000000:abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234",
+      "request": "GET https://updates.mutex.solutions/v1/cadenza/check?method=compose&mode=public",
+      "headers": {
+        "Accept": "application/json",
+        "User-Agent": "Cadenza",
+        "X-Client-Session": "3f2b8c1e-9d47-4a6b-8e21-5c0d7f9a1b34",
+        "X-Client-Version": "0.4.0",
+        "X-Request-Id": "abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234",
+        "X-Request-Time": "1798000000",
+        "X-Request-Token": "77836c4971c131307924d63b32aa5317c8dc89beb890dd2a0d4f2c3069e6a92a"
+      }
+    },
+    {
+      "version": "0.4.1-rc.1",
+      "method": "binary",
+      "mode": "local",
+      "key": "badfa76a6a057a120152f1108847befb08d2553fe9c04c1db87dc13b60504abd",
+      "message": "c0a8f6d2-51be-4e07-9b3c-2d94e7a1f058:1798086400:0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c",
+      "request": "GET https://updates.mutex.solutions/v1/cadenza/check?method=binary&mode=local",
+      "headers": {
+        "Accept": "application/json",
+        "User-Agent": "Cadenza",
+        "X-Client-Session": "c0a8f6d2-51be-4e07-9b3c-2d94e7a1f058",
+        "X-Client-Version": "0.4.1-rc.1",
+        "X-Request-Id": "0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c0f1e2d3c",
+        "X-Request-Time": "1798086400",
+        "X-Request-Token": "ec7e0d7a874978c7c10f568580810823ad45479e0720ce6900e3e5057711ec62"
+      }
+    }
+  ]
+}

@@ -192,7 +192,8 @@ func TestLoginErrors(t *testing.T) {
 func TestShowAskWaitResponses(t *testing.T) {
 	w := newWorld(t)
 	w.login()
-	w.writeFile("shots/before.png", pngBytes(t, 3000, 1600))
+	// Over the limit of 2,560 pixels, so it is made smaller; not high, as under -race every pixel costs time.
+	w.writeFile("shots/before.png", pngBytes(t, 3000, 200))
 	w.writeFile("shots/after.png", pngBytes(t, 400, 300))
 	data := `{"summary":"Promo field below total","before":{"file":"./shots/before.png"},"after":{"file":"./shots/after.png"},"changes":["Promo field moved"]}`
 	show := w.mustRun("post", "--title", "Checkout redesign", "--template", "ui-change", "--data", data)

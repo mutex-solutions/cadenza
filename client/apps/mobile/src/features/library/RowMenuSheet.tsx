@@ -60,7 +60,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
           ) : null}
           {!shared ? (
             <SheetItem
-              icon="globe"
+              icon="link"
               testID="row-copy-link"
               label={S.menu.copyLink}
               hint={S.menu.copyLinkHint}
@@ -77,7 +77,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
           />
           {shared && props.actions.report ? (
             <SheetItem
-              icon="x"
+              icon="flag"
               danger
               testID="row-report"
               label={S.sharing.report}
@@ -108,7 +108,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
             />
           ) : null}
           {!shared && props.actions.remove ? (
-            <SheetItem icon="x" danger testID="row-delete" label="Delete" onPress={run(() => props.actions.remove?.(x))} />
+            <SheetItem icon="bin" danger testID="row-delete" label="Delete" onPress={run(() => props.actions.remove?.(x))} />
           ) : null}
         </CellGroup>
       ) : null}

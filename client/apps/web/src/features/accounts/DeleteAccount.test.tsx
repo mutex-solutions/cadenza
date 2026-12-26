@@ -63,6 +63,34 @@ describe("Settings → Data → Delete account", () => {
     }
   });
 
+  it("waits with deleting until the export it started has ended", async () => {
+    vi.useFakeTimers();
+    try {
+      let state = "running";
+      const { services } = makeServices({
+        "GET /api/v1/account/export/status": () => ({ body: { state, files: 1, missing_files: 0 } }),
+      });
+      renderWith(<DeleteAccount me={member} onDeleted={() => {}} />, services);
+      const dlg = open();
+      const go = within(dlg).getByRole("button", { name: "Delete account" }) as HTMLButtonElement;
+      fireEvent.change(within(dlg).getByLabelText(/to confirm/), { target: { value: "Sam@acme.dev" } });
+      expect(go.disabled).toBe(false);
+      const link = within(dlg).getByRole("link", { name: "Export everything first" });
+      link.addEventListener("click", (e) => e.preventDefault()); // jsdom can't download
+      fireEvent.click(link);
+      expect(go.disabled).toBe(true);
+      expect(screen.getByRole("status").textContent).toContain("You can delete the account when the export has ended.");
+      await act(() => vi.advanceTimersByTimeAsync(EXPORT_POLL_MS));
+      expect(go.disabled).toBe(true);
+      state = "done";
+      await act(() => vi.advanceTimersByTimeAsync(EXPORT_POLL_MS));
+      expect(go.disabled).toBe(false);
+      expect(screen.getByRole("status").textContent).not.toContain("You can delete the account when");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("offers Sign in again when the sign-in is older than 10 minutes, and comes back to Settings → Data", async () => {
     const go = vi.fn();
     const onDeleted = vi.fn();

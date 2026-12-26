@@ -19,6 +19,8 @@ import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
+import { SeenAs } from "../names/SeenAs";
+import { sendAs, useNameLine, useNameLineState } from "../names/useNameLine";
 import { CardButton } from "./CardButton";
 import { req as reqStyle } from "./requestCard";
 import { useSettled } from "./useSettled";
@@ -44,17 +46,25 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { req, session } = props;
-  const settled = useSettled(JSON.stringify([req.id, req.version, props.above]));
   const agent = session ? agentLabel(session.agent) : agentLabel(req.agent) || "An agent";
   const machine = session?.machine ?? req.machine_id;
   const person = req.dest === "person" || (!!req.to && !req.host);
+  const line = useNameLine(client, req.host_id, !person);
+  const name = useNameLineState(line);
+  // The line moves the buttons when it comes or says something else, too.
+  const settled = useSettled(
+    JSON.stringify([req.id, req.version, props.above, name?.name, name?.open, name?.look, name?.error, name?.names]),
+  );
 
   async function decide(decision: "allow" | "deny") {
     setBusy(true);
     setError("");
     const pressed = Date.now();
     try {
-      await client.call("publish-request-decide", { params: { id: req.id }, body: publishDecision(req, decision) });
+      const answer = (as: { as?: string }) =>
+        client.call("publish-request-decide", { params: { id: req.id }, body: publishDecision(req, decision, as) });
+      if (decision === "deny") await answer({});
+      else if (!(await sendAs(line, answer))) return;
       // Only a no has Undo: an allowed copy is out already. An older server can't take a no back.
       const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen(pressed) : undefined;
       toast(
@@ -87,7 +97,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
   return (
     <View testID="publish-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <View style={styles.whoRow}>
-        <Icon name="globe" size={15} color={colors.accentInk} />
+        <Icon name={person ? "users" : "globe"} size={15} color={colors.accentInk} />
         <Text style={[styles.head, { color: colors.accentInk }]}>{person ? "Send request" : "Publish request"}</Text>
         <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{agoText(req.created_at)}</Text>
       </View>
@@ -105,26 +115,26 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
           <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{agentReasonNote}</Text>
         </View>
       ) : null}
-      <Text style={[reqStyle.body, { color: colors.text, fontWeight: "700" }]}>{publishScope(req)}</Text>
-      {publishPages(req) ? <Text style={[reqStyle.body, { color: colors.text }]}>{publishPages(req)}</Text> : null}
+      <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{publishScope(req)}</Text>
+      {publishPages(req) ? <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{publishPages(req)}</Text> : null}
       <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>
         {person
           ? "They get a read-only copy."
           : "Anyone with the link could read it. A public copy can't be taken back from people who already saw it."}
       </Text>
+      <SeenAs line={line} where="agent" busy={busy} />
       {error ? <LiveText style={[reqStyle.small, { color: colors.danger }]}>{error}</LiveText> : null}
       <View style={reqStyle.actions}>
-        <CardButton testID="publish-deny" label="Don't allow" onPress={() => void decide("deny")} disabled={busy} />
-        <View style={styles.fill}>
-          <CardButton
-            testID="publish-allow"
-            label={person ? "Allow sending" : "Allow publishing"}
-            primary
-            onPress={() => void decide("allow")}
-            disabled={!settled}
-            busy={busy}
-          />
-        </View>
+        <CardButton grow testID="publish-deny" label="Don't allow" onPress={() => void decide("deny")} disabled={busy} />
+        <CardButton
+          grow
+          testID="publish-allow"
+          label={person ? "Allow sending" : "Allow publishing"}
+          primary
+          onPress={() => void decide("allow")}
+          disabled={!settled}
+          busy={busy}
+        />
       </View>
     </View>
   );
@@ -134,5 +144,4 @@ const styles = StyleSheet.create({
   whoRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   head: { fontFamily: MONO, fontSize: 13, fontWeight: "600", flex: 1 },
   why: { borderLeftWidth: 2, paddingLeft: 10, gap: 4 },
-  fill: { flex: 1 },
 });

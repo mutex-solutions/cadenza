@@ -214,7 +214,7 @@ class NoteServer {
     if (call.method === "DELETE") {
       if (revision !== d.revision) return refuse(409, "conflict");
       this.drafts.delete(id);
-      return { body: {} };
+      return { body: { artifact_id: d.artifact_id ?? "" } };
     }
     const { kept, only_you, ...shown } = d;
     void only_you;

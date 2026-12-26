@@ -130,7 +130,9 @@ approve and undo, ask for changes, access requests, answer a question), a file s
 app, long-press, swipe back, quick swipes across a row of pictures, Settings (clients, notifications, text size, theme), a second source, sign out and remove,
 and the Fold's two panes. It boots the `pixel6a` AVD headless through `sg kvm`, installs the APK, has `vm0` and
 `macbook` post, ask and ask to read through the real CLI, starts a second empty Local server for "add a source" (port +
-1, `CADENZA_MODES_SECOND_PORT`), runs each flow and prints `PASS` or `FAIL` per flow, with its log and screenshots
+1, `CADENZA_MODES_SECOND_PORT`), and for the flows that make accounts (`sign-up-*`, `accept-first`, `share-first`) a
+Public server with open sign-up whose emailed codes `scripts/modes/mail-codes.py` catches (port + 2 to + 4,
+`CADENZA_MODES_PEOPLE_PORT`), runs each flow and prints `PASS` or `FAIL` per flow, with its log and screenshots
 under `<modes dir>/android/<flow>/`. Name flows to run only those (`scripts/modes/android.sh app.apk swipe-back
 fold-two-pane`); flows tagged `known-issue` (an app gap with an open issue) run only when named. `fold-*` flows run
 with the screen at 1768x2208, 320 dpi (884 dp, the Fold's inner screen) and reset it afterwards. `answer-question` also
@@ -149,6 +151,7 @@ network while they run, with test data and a random owner password.
 | Port | What |
 |---|---|
 | 18480 | Local server (`CADENZA_MODES_LOCAL_PORT`) |
+| 18481 to 18484 | `android.sh`: the second server, the Public one with open sign-up, and the mail it sends |
 | 18490 | Public server (fixed: the Keycloak client's redirect URI names it) |
 | 15490 | Public Postgres |
 | 18491, 18492 | Keycloak, and its health port |

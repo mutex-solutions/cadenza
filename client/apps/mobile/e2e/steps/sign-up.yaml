@@ -1,0 +1,46 @@
+# Sub-flow: a fresh app makes an account on the people server with a code sent to EMAIL, up to the screen that shows
+# the account's @name. Inputs: PEOPLE_URL, MAIL_URL, EMAIL.
+appId: solutions.mutex.cadenza
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "welcome-connect"
+    timeout: 60000
+- tapOn:
+    id: "welcome-connect"
+- tapOn:
+    id: "server-url"
+- inputText: ${PEOPLE_URL}
+- hideKeyboard
+- tapOn:
+    id: "connect-continue"
+# With large text the ways to sign in are below the screen.
+- scrollUntilVisible:
+    element:
+      id: "use-email"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "use-email"
+- tapOn:
+    id: "code-email"
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn:
+    id: "send-code"
+- extendedWaitUntil:
+    visible:
+      id: "email-code"
+    timeout: 20000
+- runScript: read-code.js
+- tapOn:
+    id: "email-code"
+- inputText: ${output.code}
+- hideKeyboard
+- tapOn:
+    id: "code-signin"
+- extendedWaitUntil:
+    visible: "Your @name"
+    timeout: 60000

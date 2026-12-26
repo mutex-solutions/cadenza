@@ -29,7 +29,7 @@ export interface Found {
 }
 
 // Not the reader's text: a chart's source, status lines, pins.
-const SKIP = ".cz-source,.cz-note,.cz-loading,.cz-marker,.cz-visually-hidden,script,style,iframe";
+const SKIP = ".cz-source,.cz-note,.cz-loading,.cz-marker,.cz-comment,.cz-visually-hidden,script,style,iframe";
 
 /** The text of a part as it reads, in one line. */
 function readable(el: Element): string {
@@ -51,7 +51,7 @@ export function indexPages(pages: readonly PageEntry[], slot: (name: string) => 
       if (!el) return [];
       const heading = readable(el.querySelector(":scope > h3") ?? el.ownerDocument.createElement("i"));
       const text = Array.from(el.children)
-        .filter((c) => c.tagName !== "H3")
+        .filter((c) => c.tagName !== "H3" && !c.matches(SKIP))
         .map(readable)
         .join(" ");
       return [{ name, heading, text, low: searchName(`${heading} ${text}`) }];

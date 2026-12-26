@@ -72,6 +72,7 @@ func openWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, 
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
 	s := &Store{p: pools, q: db.New(pools)}
+	s.fill = s.newSearchFill()
 	if path != ":memory:" {
 		lock := held
 		if lock == nil {

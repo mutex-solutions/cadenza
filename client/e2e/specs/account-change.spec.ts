@@ -3,9 +3,6 @@ import { canvasText, notSaved } from "../src/canvas.ts";
 import { expect, peopleTest } from "../src/fixtures.ts";
 import { sessionCookie } from "../src/owner.ts";
 
-const plain = (data: string) =>
-  data.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-
 peopleTest("words that weren't saved never reach the account of who signs in next", async ({ cadenza, context }) => {
   const { sink, join } = cadenza.people!;
   const ann = await join("ann", "Ann");
@@ -32,28 +29,23 @@ peopleTest("words that weren't saved never reach the account of who signs in nex
     const body = JSON.stringify({ email: "binh@acme.dev" });
     await fetch("/api/v1/auth/email", { method: "POST", headers: { "content-type": "application/json" }, body });
   });
-  let link = "";
-  await expect
-    .poll(
-      () => {
-        const mail = sink.mail.slice(from).findLast((m) => m.to.includes("binh@acme.dev"));
-        return (link = (mail && /http:\/\/\S+#token=\S+/.exec(plain(mail.data))?.[0]) ?? "");
-      },
-      { timeout: 15_000 },
-    )
-    .not.toBe("");
-  await editor.unroute("**/api/v1/drafts"); // the server is back
+  const link = await sink.linkFor("binh@acme.dev", "#token=", from);
   const reloaded = editor.waitForEvent("load");
   await tab.goto(link);
+  // A new account is asked for its @name first. The library after it is what sends words a closed tab left.
+  await expect(tab.getByRole("heading", { level: 1, name: "Your @name" })).toBeVisible({ timeout: 15_000 });
+  expect(await tab.evaluate(() => JSON.stringify(Object.entries(localStorage)))).not.toContain("Ann's private words");
+  // The server is back only now: before, the editor could still save the words for Ann, and none would be left to leak.
+  await editor.unroute("**/api/v1/drafts");
+  await tab.getByRole("button", { name: "Not now" }).click();
   await expect(tab.getByRole("link", { name: "Skip to content" })).toBeAttached({ timeout: 15_000 });
   await reloaded;
   await expect(canvasText(editor)).toBeVisible();
   await expect(canvasText(editor)).not.toContainText("Ann's");
+  // A canvas that saves itself is a version at once: words sent for Binh would be in the library, not in the drafts.
   const kept = await tab.evaluate(async () => {
-    const me = (await (await fetch("/api/v1/me")).json()) as { email?: string };
-    return { email: me.email, drafts: await (await fetch("/api/v1/drafts")).text() };
+    const get = async (path: string) => (await fetch(`/api/v1/${path}`)).json() as Promise<Record<string, unknown>>;
+    return { email: (await get("me")).email, drafts: (await get("drafts")).drafts, items: (await get("library")).items };
   });
-  expect(kept.email).toBe("binh@acme.dev");
-  const { drafts } = JSON.parse(kept.drafts) as { drafts?: unknown[] };
-  expect(drafts ?? [], kept.drafts).toEqual([]);
+  expect(kept).toEqual({ email: "binh@acme.dev", drafts: [], items: [] });
 });

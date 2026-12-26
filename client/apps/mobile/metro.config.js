@@ -2,6 +2,7 @@
 // A phone app has one file of code, so nothing here can be loaded later.
 const { getDefaultConfig } = require("expo/metro-config");
 const { directImports } = require("./metro/directImports.js");
+const { leaveNamesOut } = require("./metro/functionNames.js");
 const { leaveOut } = require("./metro/leaveOut.js");
 
-module.exports = directImports(leaveOut(getDefaultConfig(__dirname)));
+module.exports = leaveNamesOut(directImports(leaveOut(getDefaultConfig(__dirname))));

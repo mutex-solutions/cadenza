@@ -68,7 +68,7 @@ func TestADraftWithoutABaseIsNotPublishedOverANewerVersion(t *testing.T) {
 	mustOK(t, err)
 	_, err = f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID, Revision: d.Revision})
 	wantKind(t, "over an agent's version", err, kernel.KindConflict, "your draft is kept")
-	mustOK(t, f.Library.DiscardDraft(ctx, f.owner, d.ID, d.Revision))
+	mustOK(t, discarded(f.Library.DiscardDraft(ctx, f.owner, d.ID, d.Revision)))
 	f.Clock.Advance(1e9)
 	d = draft()
 	out, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID, Revision: d.Revision})

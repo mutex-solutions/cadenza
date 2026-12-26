@@ -4,12 +4,25 @@ import (
 	"context"
 	"hash/fnv"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // ownerLockClass namespaces per-account advisory locks apart from the
 // single-key writer claim (writerLockKey).
 const ownerLockClass int64 = 0x63616401 // "cad" + 1
+
+// LockHandles lets one transaction at a time change who has which handle, so
+// two can't both find one free. Take it last (sharing.Repo).
+func (r *repo) LockHandles(ctx context.Context) error {
+	if r.tx == nil {
+		return kernel.Internal(nil, "lock the handles outside a transaction")
+	}
+	if _, err := r.tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1::bigint)", sqlstore.HandlesLock); err != nil {
+		return kernel.Internal(err, "lock the handles")
+	}
+	return nil
+}
 
 // LockOwner takes a transaction-scoped advisory lock for owner, so two
 // concurrent transactions cannot both pass a count-then-insert limit (invite

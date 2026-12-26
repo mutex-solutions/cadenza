@@ -213,6 +213,35 @@ describe("SourceRegistry: a search goes only to the sources shown", () => {
   });
 });
 
+describe("SourceRegistry: how many match a search", () => {
+  it("says none until the source has answered this search", async () => {
+    const net = servers();
+    const slow: (() => void)[] = [];
+    const answer = net.fetch;
+    net.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("q=second")) await new Promise<void>((go) => slow.push(go));
+      const res = await answer(input, init);
+      if (!String(input).includes("/api/v1/library")) return res;
+      return new Response(
+        JSON.stringify({ items: [], counts: { total: 9, matching: 4, needs_you: 0, starred: 0, clients: [], authors: [] } }),
+      );
+    }) as typeof fetch;
+    const { r, opened } = registry(net);
+    r.setEnabled(true);
+    r.add(A);
+    await signIn(r, opened, "a.example");
+    r.start();
+    const matching = () => r.getState().sources[0]?.matching;
+    r.follow({ ...NO_FILTERS, q: "first" }, "client");
+    await vi.waitFor(() => expect(matching()).toBe(4));
+    r.follow({ ...NO_FILTERS, q: "second" }, "client");
+    await vi.waitFor(() => expect(slow.length).toBeGreaterThan(0));
+    expect(matching()).toBe(0);
+    slow.forEach((go) => go());
+    await vi.waitFor(() => expect(matching()).toBe(4));
+  });
+});
+
 describe("SourceRegistry", () => {
   it("calls this server Home, and Cadenza Hosted on the hosted service, until it is renamed", () => {
     expect(registry().r.getState().homeName).toBe("Home");

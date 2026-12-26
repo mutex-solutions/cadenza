@@ -1,3 +1,4 @@
 .env
 .stack-files
+.update-check-told
 compose.override.yml

@@ -14,6 +14,7 @@ import {
 } from "@cadenza/app-state/web";
 import type { Me } from "@cadenza/app-transport/api";
 import { Button, Confirm, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
+import { TakeNameDialog } from "./TakeNameDialog.tsx";
 import { QuotaDialog } from "./QuotaDialog.tsx";
 import { useServices } from "../../app/services.tsx";
 
@@ -39,7 +40,7 @@ export function UserSheet({
   const can = accountActions(me, u);
   const name = accountName(u);
   const disabled = isDisabled(u);
-  const [action, setAction] = useState<"quota" | "delete" | null>(null);
+  const [action, setAction] = useState<"quota" | "name" | "delete" | null>(null);
   const [typed, setTyped] = useState("");
   const [stale, setStale] = useState(false);
   const confirmWord = u.email || u.id;
@@ -63,6 +64,7 @@ export function UserSheet({
   };
   const busy = role.busy || toggle.busy;
   if (action === "quota") return <QuotaDialog user={u} onClose={() => setAction(null)} onChanged={onChanged} />;
+  if (action === "name") return <TakeNameDialog user={u} onClose={() => setAction(null)} onChanged={onChanged} />;
   if (action === "delete") {
     return (
       <Confirm
@@ -97,6 +99,12 @@ export function UserSheet({
       <dl className="set-details">
         <dt>Email</dt>
         <dd>{u.email || "None"}</dd>
+        {u.handle && (
+          <>
+            <dt>@name</dt>
+            <dd>@{u.handle}</dd>
+          </>
+        )}
         <dt>Role</dt>
         <dd>{roleLabel(u.role)}</dd>
         <dt>Status</dt>
@@ -137,6 +145,11 @@ export function UserSheet({
             <Button block disabled={busy} onClick={() => setAction("quota")}>
               Edit quota
             </Button>
+            {u.handle && (
+              <Button block disabled={busy} onClick={() => setAction("name")}>
+                Take @{u.handle} away
+              </Button>
+            )}
             <Button block disabled={busy} variant="danger" onClick={() => setAction("delete")}>
               Delete account
             </Button>

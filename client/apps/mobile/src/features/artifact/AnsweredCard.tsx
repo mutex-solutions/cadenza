@@ -21,6 +21,7 @@ import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Message } from "../../ui/Message";
+import { RichText } from "../../ui/RichText";
 import { LiveText } from "../../ui/spoken";
 import { ReviewCard } from "./ReviewCard";
 import { useWords } from "./useWords";
@@ -98,9 +99,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
           <LinkButton testID="asked-all" label={whole ? answerWords.showLess : answerWords.showAll} onPress={() => setWhole(!whole)} />
         ) : null}
         {question.proposal_html ? (
-          <Text testID="answered-proposal" style={[styles.asked, { color: colors.text2 }]}>
-            {htmlToText(question.proposal_html)}
-          </Text>
+          <RichText testID="answered-proposal" style={[styles.asked, { color: colors.text2 }]} html={question.proposal_html} />
         ) : null}
         <View style={styles.row}>
           <View style={[styles.ck, { backgroundColor: colors.good }]}>
@@ -109,8 +108,8 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
           <Text style={[styles.summary, { color: colors.text }]}>{answerSummary(reply, props.posts)}</Text>
           {canTakeBack ? (
             <LinkButton
-              label={reply.skipped ? questionWords.answerAfterAll : "Take back"}
-              accessibilityLabel={reply.skipped ? questionWords.answerAfterAll : "Take back your answer"}
+              label={reply.skipped ? questionWords.answerAfterAll : questionWords.change}
+              accessibilityLabel={reply.skipped ? questionWords.answerAfterAll : "Change your answer"}
               disabled={busy}
               onPress={() => void takeBack()}
             />

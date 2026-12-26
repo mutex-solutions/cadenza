@@ -42,6 +42,8 @@ type system struct {
 	dir    string
 	stderr *lockedBuffer
 	env    map[string]string
+	cfg    app.Config
+	stop   func()
 }
 
 type lockedBuffer struct {
@@ -74,8 +76,9 @@ func start(t *testing.T) *system {
 	}
 	ts.Config.Handler = s.Handler()
 	ts.Start()
-	t.Cleanup(func() { ts.Close(); s.Close() })
-	sys := &system{t: t, url: url, dir: dir, stderr: &lockedBuffer{}, env: map[string]string{"CLAUDE_CODE_SESSION_ID": "e2e-session"}}
+	stop := sync.OnceFunc(func() { ts.Close(); s.Close() })
+	t.Cleanup(stop)
+	sys := &system{t: t, cfg: cfg, stop: stop, url: url, dir: dir, stderr: &lockedBuffer{}, env: map[string]string{"CLAUDE_CODE_SESSION_ID": "e2e-session"}}
 	var login spec.LoginOutput
 	sys.api("POST", "/api/v1/auth/setup", spec.SetupInput{Password: "correct horse battery"}, &login)
 	sys.owner = login.Token

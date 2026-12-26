@@ -317,7 +317,7 @@ func TestDraftCap(t *testing.T) {
 	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: c.ArtifactID, Title: "Plan"}); err != nil {
 		t.Fatalf("a published canvas's draft past the cap: %v", err)
 	}
-	if err := f.Library.DiscardDraft(ctx, f.owner, ds.Drafts[1].ID, 0); err != nil {
+	if _, err := f.Library.DiscardDraft(ctx, f.owner, ds.Drafts[1].ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Room again"}); err != nil {
@@ -344,7 +344,7 @@ func TestDraftRules(t *testing.T) {
 	if len(ds.Drafts) != 2 || ds.Drafts[0].ID != d.ID || ds.Drafts[0].ArtifactID != c.ArtifactID {
 		t.Fatalf("drafts, newest first: %+v", ds)
 	}
-	if err := f.Library.DiscardDraft(ctx, f.owner, d.ID, 0); err != nil {
+	if _, err := f.Library.DiscardDraft(ctx, f.owner, d.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	if v, err := f.Library.ThreadView(ctx, f.owner, c.ArtifactID); err != nil || len(v.Posts) != 1 {

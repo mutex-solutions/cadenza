@@ -2,6 +2,7 @@ package dataset
 
 import (
 	"context"
+	"io"
 	"sync"
 	"time"
 
@@ -112,6 +113,11 @@ func (b *knownBlobs) PresignPut(_ context.Context, _ string, ref media.FileRef, 
 
 func (b *knownBlobs) PresignGet(_ context.Context, sha, _, name string, _ time.Duration) (files.FileURL, error) {
 	return files.FileURL{URL: "http://bench.invalid/get/" + sha + "/" + name}, nil
+}
+
+// ReadBlob: the benchmark keeps no bytes.
+func (b *knownBlobs) ReadBlob(_ context.Context, sha string) (io.ReadCloser, error) {
+	return nil, kernel.NotFound("file %s is not stored", sha)
 }
 
 func (b *knownBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {

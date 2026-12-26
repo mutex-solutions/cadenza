@@ -8,51 +8,125 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 )
 
-// wayBack goes back to the old release after people used the new one: the
-// database from the dump made before, the files as they are now.
+// wayBack goes back to the old release after people used the new one, with
+// the steps of docs/maintainers/hosted-runbook.md ("Going back").
 func (r *run) wayBack(ctx context.Context, b before, used site) {
 	r.refused(ctx, used)
-	s, err := newSite(ctx, r.dir, "rehearsal_back", r.pg)
-	if r.report.failed(err, "make a place to go back to") {
+	s, err := used.clone(ctx, "rehearsal_back")
+	if r.report.failed(err, "copy the used server") {
 		return
 	}
 	defer r.drop(ctx, s)
-	if r.report.failed(copyTree(used.data(), s.data()), "copy the files") {
+	r.goBack(ctx, b, s)
+	r.lostOnTheWayBack(ctx, b, used)
+}
+
+// goBack saves which links are open in s, restores the backup in place,
+// closes again what was closed since, and only then starts the server. What
+// it would show without the closing is looked at in a copy.
+func (r *run) goBack(ctx context.Context, b before, s site) {
+	saved := filepath.Join(s.dir, "open-links.json")
+	if _, err := r.host.command(ctx, r.newServer, s, "open-links", "save", saved); r.report.failed(err, "save which links are open") {
 		return
 	}
-	if s.pg != nil {
-		err = s.restore(ctx, b.dump)
-	} else {
-		err = replaceDatabase(b.site, s)
-	}
-	if r.report.failed(err, "restore the backup") {
+	if _, err := r.host.command(ctx, r.oldServer, s, "restore", b.archive, "--force"); r.report.failed(err, "restore the backup with the old release") {
 		return
 	}
+	open, err := s.clone(ctx, "rehearsal_open")
+	if !r.report.failed(err, "copy the restored server") {
+		defer r.drop(ctx, open)
+		r.lookAtRestored(ctx, b, open)
+	}
+	r.closeAgain(ctx, s, saved)
+}
+
+// lookAtRestored starts the old release on a restored backup nobody closed
+// anything in, and compares what everybody sees with what they saw before.
+func (r *run) lookAtRestored(ctx context.Context, b before, s site) {
 	srv, took, err := r.host.start(ctx, r.oldServer, s)
 	if r.report.failed(err, "start the old release on the restored backup") {
 		return
 	}
-	r.report.say("ok: the old release starts on the restored backup (%s)", took.Round(1e6))
-	if _, body := r.get(ctx, r.closed.url); strings.Contains(string(body), r.closed.text) {
-		r.report.say("lost on the way back: a public link removed after the upgrade is open again, until its owner removes it again")
-	}
+	r.report.say("ok: the old release restores its backup in place and starts on it (%s)", took.Round(1e6))
+	r.report.check(r.showing(ctx, r.closed) == len(r.closed), "without open-links all %d public links that were removed or taken down after the backup would be open again", len(r.closed))
 	r.signedOut(ctx)
 	r.notes = b.notes
 	seen := r.look(ctx)
-	r.report.differences(compareAnswers(b.seen, seen), backRules)
+	r.report.differences(compareAnswers(b.seen, seen), append([]rule{offerIsOver(r.signedIn)}, backRules...))
 	r.report.failed(srv.stop(), "stop the old release")
-	r.lostOnTheWayBack(ctx, b, used)
+}
+
+// closeAgain closes what the restore opened, with the new release's program
+// on the old release's database that never ran since the restore, starts it
+// and looks at every link.
+func (r *run) closeAgain(ctx context.Context, s site, saved string) {
+	listed, err := r.host.command(ctx, r.newServer, s, "open-links", "check", saved)
+	if r.report.failed(err, "list what the restore opened again") {
+		return
+	}
+	r.report.check(len(listed.list("links")) >= len(r.closed), "open-links check lists %d links that are open again, and %d that show an older text", len(listed.list("links")), len(listed.list("older")))
+	if _, err := r.host.command(ctx, r.newServer, s, "open-links", "close", saved); r.report.failed(err, "close them again") {
+		return
+	}
+	left, err := r.host.command(ctx, r.newServer, s, "open-links", "check", saved)
+	if r.report.failed(err, "list what is still open") {
+		return
+	}
+	r.report.check(len(left.list("links"))+len(left.list("accounts")) == 0, "after open-links close, check lists %d links and %d accounts", len(left.list("links")), len(left.list("accounts")))
+	srv, _, err := r.host.start(ctx, r.oldServer, s)
+	if r.report.failed(err, "start the old release after closing links") {
+		return
+	}
+	gone := r.answering(ctx, r.closed, http.StatusNotFound)
+	r.report.check(gone > 0 && gone == len(r.closed), "after open-links close %d of the %d links that were closed after the backup say that nothing is there", gone, len(r.closed))
+	open := r.stillOpen()
+	r.report.check(len(open) > 0 && r.showing(ctx, open) == len(open), "after open-links close all %d other public links are open", len(open))
+	r.report.failed(srv.stop(), "stop the old release")
+}
+
+// stillOpen are the public links that nobody closed, before the backup or after.
+func (r *run) stillOpen() []publicLink {
+	return slices.DeleteFunc(slices.Clone(r.links), func(l publicLink) bool {
+		return !l.live || slices.ContainsFunc(r.closed, func(c publicLink) bool { return c.url == l.url })
+	})
+}
+
+// showing counts the links whose page shows its text.
+func (r *run) showing(ctx context.Context, links []publicLink) int {
+	n := 0
+	for _, l := range links {
+		if status, body := r.get(ctx, l.url); status == http.StatusOK && strings.Contains(string(body), l.text) {
+			n++
+		}
+	}
+	return n
+}
+
+// answering counts the links closed with status: a server that fails, or
+// doesn't answer, closed nothing.
+func (r *run) answering(ctx context.Context, links []publicLink, status int) int {
+	n := 0
+	for _, l := range links {
+		if got, body := r.get(ctx, l.url); got == status && !strings.Contains(string(body), l.text) {
+			n++
+		}
+	}
+	return n
 }
 
 // signedOut counts the phone apps that must sign in again: they renewed their
-// key after the backup was made. From then on it uses the keys the backup knows.
+// key after the backup was made. From then on each has a key renewed with the
+// backup's: that one itself runs out after 15 minutes, which a slow run takes.
 func (r *run) signedOut(ctx context.Context) {
 	out, renewed := 0, 0
+	app := *r.client
+	app.app = true
 	for _, p := range r.people {
 		if p.backup == "" {
 			continue
@@ -61,7 +135,7 @@ func (r *run) signedOut(ctx context.Context) {
 		if status, _ := r.try(ctx, p.token, "GET", "/me", nil); status == http.StatusUnauthorized {
 			out++
 		}
-		p.token = p.backup
+		p.token = app.do(ctx, "", "POST", "/auth/app/token", obj{"grant": "refresh_token", "refresh_token": p.refresh}).str("access_token")
 	}
 	r.report.say("lost on the way back: %d of %d phone apps that were used after the upgrade must sign in again", out, renewed)
 }
@@ -78,15 +152,6 @@ func (r *run) refused(ctx context.Context, used site) {
 		return
 	}
 	r.report.check(strings.Contains(err.Error(), "newer than this cadenza-server supports"), "the old release refuses the upgraded database and says why")
-}
-
-func replaceDatabase(from, to site) error {
-	for _, end := range []string{"", "-wal", "-shm"} {
-		if err := os.Remove(to.file() + end); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-	}
-	return copyFile(from.file(), to.file())
 }
 
 // lostOnTheWayBack says what the old release no longer has.

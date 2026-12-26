@@ -39,10 +39,7 @@ export function photoSizes(width: number, height: number) {
   return { full: fitWithin(width, height, MAX_IMAGE_SIDE), preview: fitWithin(width, height, PREVIEW_SIDE) };
 }
 
-/**
- * A file name for the converted photo.
- * @internal Exported for its tests.
- */
+/** A file name for a photo, with the ending given. */
 export function photoName(p: PickedPhoto, index: number, now: number = Date.now(), ext = "webp"): string {
   const base = p.fileName?.trim() || `photo-${now}-${index + 1}.jpg`;
   return withExtension(base.replace(/[\\/:*?"<>|]/g, "_"), ext);

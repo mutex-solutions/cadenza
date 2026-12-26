@@ -36,7 +36,7 @@ export function copyWhere(c: SentCopy): string {
 
 /** A person as others see them: their name, or @handle on its server. */
 export function personLabel(p: Person): string {
-  return p.name || `@${p.handle}`;
+  return p.name || (p.handle ? `@${p.handle}` : `Someone on ${p.server}`);
 }
 
 /** The warning on someone whose name looks like one of your contacts', or "". */
@@ -44,14 +44,15 @@ export function looksLikeWarning(p: Person): string {
   return p.looks_like ? `Looks like @${p.looks_like}, who you know. Check before accepting.` : "";
 }
 
-/** A row in Shared with you: a request says who and what kind, never the title until asked. */
+/** Under the title of a copy someone sent you, in the list and on the copy itself, which adds that it is read-only. */
+export function receivedLine(from: Person, version?: number): string {
+  return `From ${personLabel(from)}${version ? ` · version ${version}` : ""}`;
+}
+
+/** What a share request says: who and what kind, never the title until asked. */
 export function sharedLine(it: SharedItem, shownTitle?: string): string {
   const who = personLabel(it.from);
-  if (it.state === "request")
-    return shownTitle
-      ? `${who} wants to share “${shownTitle}”`
-      : `${who} wants to share ${/^[aeiou]/.test(it.kind) ? "an" : "a"} ${it.kind}`;
-  return `${it.title ?? "Untitled"} · from ${who}`;
+  return shownTitle ? `${who} wants to share “${shownTitle}”` : `${who} wants to share ${/^[aeiou]/.test(it.kind) ? "an" : "a"} ${it.kind}`;
 }
 
 /** What the owner is asked about an agent's publish or send request, naming the artifact. */

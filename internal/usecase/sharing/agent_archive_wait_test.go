@@ -28,7 +28,7 @@ func TestAWaitingShareRequestStopsArchiving(t *testing.T) {
 				}
 			}
 			refused("while it waits")
-			_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
+			_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 			must(t, err)
 			refused("while the no can be undone")
 			f.Clock.Advance(sharingdomain.UndoWindow)
@@ -43,22 +43,7 @@ func TestAnAllowedRequestDoesNotStopArchiving(t *testing.T) {
 	_, svc, _ := f.asking(t)
 	out, err := svc.AgentShare(ctx, f.agent, f.artifact, toHost)
 	must(t, err)
-	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 1)
+	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, err)
 	must(t, f.Library.Archive(ctx, f.agent, f.artifact))
-}
-
-// What only the owner can do is said to the agent as something to ask for.
-func TestASendWithoutAHandleAsksTheHuman(t *testing.T) {
-	f := setup(t)
-	must(t, f.Store.Sharing().SaveProfile(ctx, sharingdomain.DefaultProfile(f.ana)))
-	_, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
-	wantKind(t, err, kernel.KindInvalid, "an agent's send without a handle")
-	if !strings.Contains(err.Error(), "your human has no handle yet") || !strings.HasPrefix(kernelFix(err), "ask your human to set Your handle") {
-		t.Fatalf("the agent hears %v", err)
-	}
-	_, err = f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@bao"})
-	if fix := kernelFix(err); !strings.HasPrefix(fix, "set Your handle") {
-		t.Fatalf("the owner reads %q", fix)
-	}
 }

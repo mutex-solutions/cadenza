@@ -6,7 +6,8 @@ import {
   artifactMeta,
   holdsOnlyQuestions,
   isOwnArtifact,
-  madeByAgent,
+  commenting,
+  hasReader,
   noAnswerText,
   ruleLabel,
   versionBy,
@@ -27,6 +28,7 @@ import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
 import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } from "./keys.ts";
+import type { OpenPlace } from "./comments/useBlockComments.tsx";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { OriginLine } from "./OriginLine.tsx";
@@ -40,6 +42,7 @@ import { useUnsentMark } from "./useArchiveMarks.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import { useKeepFocus } from "./useKeepFocus.ts";
+import { usePictures } from "./usePictures.tsx";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import { useShownPost } from "./useShownPost.ts";
 import { useRetryWhenBack } from "./useRetryWhenBack.ts";
@@ -128,8 +131,11 @@ export default function ArtifactPage({ id }: { id: string }) {
   useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: (keyboard?: boolean) => void, ms?: number) => toaster.show(text, undo, ms), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  // The part whose comments are open.
+  const [place, setPlace] = useState<OpenPlace | null>(null);
   useUnsentMark(id, view);
-  const shown = useShownPost(view, dialog !== null, saved);
+  const pictures = usePictures();
+  const shown = useShownPost(view, dialog !== null || place !== null || pictures.busy, saved);
   const { round, pick } = shown;
   const setRound = useVersionInAddress(view, round, pick);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -145,13 +151,13 @@ export default function ArtifactPage({ id }: { id: string }) {
   useKeepFocus(column, heading, loaded);
 
   const reloadAccess = access.reload;
+  const { redraw } = pictures;
   // Try again or back online: draw the body anew too, so its files are asked for again.
-  const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
     refresh();
     void reloadAccess();
-    setAttempt((n) => n + 1);
-  }, [refresh, reloadAccess]);
+    redraw();
+  }, [refresh, reloadAccess, redraw]);
   useRetryWhenBack(!!(error || access.error), retry);
   const notify: Notify = useMemo(() => {
     const changed = () => {
@@ -184,7 +190,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     {
       own,
       kind: t?.kind,
-      byAgent: madeByAgent(view?.posts[round]),
+      heard: !!view && hasReader(view, view.posts[round]),
       unpublished: t?.unpublished,
       access: accessText,
       id,
@@ -261,7 +267,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     contents: inPane(() => pressPageButton("Contents")),
     undo: (event) => toaster.undo(!!event.key),
   };
-  useKeys(view && !dialog ? handlers : {});
+  useKeys(view && !dialog && !place ? handlers : {});
 
   if (!view || !t) {
     return error ? (
@@ -289,6 +295,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   // Questions between are not versions, here as in the tabs.
   const newest = Math.max(1, versionOnScreen(view.posts));
   const shownVersion = Math.max(1, versionOnScreen(view.posts, view.posts[round]?.id));
+  const shownAt = (shownVersion < newest && view.posts[round]?.created_at) || t.updated_at;
   return (
     <div className="cz-art">
       <ArtifactHeader crumbs={crumbs} menu={menu} width={widen && <WidthButton width={width} said={said} onNext={widen} />} />
@@ -298,7 +305,11 @@ export default function ArtifactPage({ id }: { id: string }) {
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta({ ...t, posts: newest, template: listed?.template, files: listed?.files }, undefined, shownVersion)}
+          {artifactMeta(
+            { ...t, updated_at: shownAt, posts: newest, template: listed?.template, files: listed?.files },
+            undefined,
+            shownVersion,
+          )}
           {own && t.kind === "canvas" && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit
@@ -354,8 +365,11 @@ export default function ArtifactPage({ id }: { id: string }) {
           access={access}
           agent={agent}
           notify={notify}
-          keys={!dialog}
-          attempt={attempt}
+          keys={!dialog && !place}
+          attempt={pictures.attempt}
+          place={place}
+          onPlace={setPlace}
+          pictures={pictures.host(commenting(view, view.posts[round]) === "write")}
         />
       </div>
       <ArtifactDialogs
@@ -369,6 +383,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         agent={agent}
         notify={notify}
       />
+      {pictures.dialog({ posts: view.posts, access, agent, notify })}
     </div>
   );
 }

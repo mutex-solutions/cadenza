@@ -37,8 +37,9 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 			return err
 		})
 	})
-	if kernel.Is(err, kernel.KindConflict) {
-		// A concurrent retry with the same retry id won the unique index.
+	if kernel.Is(err, kernel.KindConflict) || kernel.Is(err, kernel.KindForbidden) {
+		// A concurrent retry with the same retry id won the unique index, or
+		// took the account's last place.
 		if prev, gerr := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
 			return s.showOutput(ctx, a, prev, in.Title)
 		}
@@ -63,6 +64,15 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	}
 	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
 		return nil, err
+	}
+	if in.ThreadID == "" && len(c.refs) > 0 {
+		made := func() error {
+			_, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID)
+			return err
+		}
+		if err := s.roomUnlessMade(ctx, a.Owner, made); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
 		return nil, err
@@ -135,18 +145,26 @@ func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) 
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
 func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
-	now, post := pl.post.CreatedAt, pl.post
 	to, err := s.postThread(ctx, r, a, pl)
 	if err != nil {
 		return ShowOutput{}, err
 	}
+	return s.postTo(ctx, r, rec, a, to, pl)
+}
+
+// postTo is postIn for a caller that has found and locked the thread, and
+// goes on with it: to.t is then the thread as the post left it.
+func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to placed, pl postPlan) (ShowOutput, error) {
+	now, post := pl.post.CreatedAt, pl.post
 	t, created := to.t, to.created
 	if err := s.checkVersion(ctx, r, a, to, &pl); err != nil {
 		return ShowOutput{}, err
 	}
-	if post.Seq, err = t.AddPost(now); err != nil {
+	seq, err := t.AddPost(now)
+	if err != nil {
 		return ShowOutput{}, err
 	}
+	post.Seq = seq
 	post.ThreadID = t.ID
 	post.Question = pl.onlyAsks()
 	post.ByGrant = to.hand == handEdit
@@ -312,14 +330,8 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 		return out, err
 	}
 	out.Correction = prev != nil
-	for _, f := range r.Files {
-		u, err := s.files.DownloadURL(ctx, owner, f.SHA256, f.Name)
-		if err != nil {
-			return out, err
-		}
-		out.Files = append(out.Files, ResponseFile{FileRef: f.Shown(), URL: u.URL})
-	}
-	return out, nil
+	out.Files, err = s.signedFiles(ctx, owner, r.Files)
+	return out, err
 }
 
 func firstLine(s string, limit int) string {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // PostAnswers is the state of every question the session asked on one
@@ -61,6 +62,13 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 		return PostAnswers{}, nil, kernel.NotFound("post %s has no question of this session", postID).
 			WithFix("wait on the post id `cadenza post --ask` printed, from the session that posted it")
 	}
+	files := 0
+	for _, it := range out.Items {
+		if it.Answer != nil {
+			files += len(it.Answer.Files)
+		}
+	}
+	out.NextStep = media.FilesStep(files)
 	if waiting != nil {
 		// Deleted: what is open stays open, and nobody can answer it.
 		if _, err := s.store.GetThread(ctx, a.Owner, out.ThreadID); err != nil {

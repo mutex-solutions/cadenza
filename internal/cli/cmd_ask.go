@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -229,6 +230,9 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 
 // waitable refuses an id wait can't take, saying what does wait for it.
 func waitable(id string) error {
+	if err := mcptools.NotAnArtifact(id); err != nil {
+		return err
+	}
 	if strings.HasPrefix(id, "ar_") {
 		return kernel.Invalid("%s is a request to read an artifact; wait takes a question (q_…) or a share request (pr_…)", id).
 			WithFix("run `cadenza open <artifact id> --wait`: it waits for your human, then prints the artifact")
@@ -294,7 +298,8 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			if out.Answer == nil {
 				return out, nil
 			}
-			err := c.deliverAnswer(ctx, out.Answer, &got)
+			out.NextStep = media.WithFilesStep(out.NextStep, len(out.Answer.Files)) // an older server doesn't say it
+			err := c.deliverAnswer(ctx, &out, &got)
 			if kernel.Is(err, kernel.KindUnavailable) {
 				// Not picked up, so the next poll gives the answer again.
 				if rerr := picking.fail(ctx, c.a, "picking up the answer", err, deadline, !forever); rerr != nil {
@@ -355,20 +360,30 @@ func (p *pickedUp) restore(ans *spec.Response) {
 // write failure is warned about and still acknowledged; a transient download
 // failure leaves the answer unacknowledged so it can be retried. got keeps
 // what is saved for that retry.
-func (c *client) deliverAnswer(ctx context.Context, ans *spec.Response, got *pickedUp) error {
+func (c *client) deliverAnswer(ctx context.Context, out *spec.WaitOutput, got *pickedUp) error {
+	ans := out.Answer
+	forgetPaths(ans)
 	got.restore(ans)
 	if !got.done {
-		err := c.a.saveResponseFiles(ctx, ans)
+		err := c.a.saveMissingFiles(ctx, ans)
 		got.files = ans.Files
 		if kernel.Is(err, kernel.KindUnavailable) {
 			return err
 		}
 		if err != nil {
-			c.a.warnResponseSave(err)
+			c.a.warnResponseSave(ans.ID, err)
 		}
 		got.done = true
 	}
+	c.isReady(ctx, *out)
 	return c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: []string{ans.ID}}, nil)
+}
+
+// isReady hands out to c.ready, if there is one.
+func (c *client) isReady(ctx context.Context, out any) {
+	if c.ready != nil {
+		c.ready(ctx, out)
+	}
 }
 
 func (a *App) sleep(ctx context.Context, d time.Duration) error {
@@ -378,8 +393,8 @@ func (a *App) sleep(ctx context.Context, d time.Duration) error {
 	return sleepCtx(ctx, d)
 }
 
-func (a *App) warnResponseSave(err error) {
-	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved\n", err)
+func (a *App) warnResponseSave(replyID string, err error) {
+	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved: `cadenza files %s` tries again\n", err, replyID)
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain

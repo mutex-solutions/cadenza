@@ -42,6 +42,13 @@ describe("Button", () => {
     fireEvent.click(b);
     expect(click).not.toHaveBeenCalled();
   });
+
+  it("shows that it works while its action runs, and only then", () => {
+    const { container, rerender } = render(<Button busy>Save password</Button>);
+    expect(container.querySelector(".btn-busy")).toBeTruthy();
+    rerender(<Button>Save password</Button>);
+    expect(container.querySelector(".btn-busy")).toBeNull();
+  });
 });
 
 describe("TextField", () => {
@@ -52,6 +59,25 @@ describe("TextField", () => {
     expect(box.getAttribute("aria-invalid")).toBe("true");
     const described = (box.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent);
     expect(described).toEqual(["We never share it.", "Enter an email like you@acme.dev"]);
+  });
+
+  it("says an error out loud as it comes", () => {
+    const { rerender } = render(<TextField label="Email" />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    rerender(<TextField label="Email" error="Enter an email like you@acme.dev" />);
+    expect(screen.getByRole("alert").textContent).toBe("Enter an email like you@acme.dev");
+  });
+
+  it("says the same error again at each press on the form's button", () => {
+    render(
+      <form onSubmit={(e) => e.preventDefault()}>
+        <TextField label="Email" error="Enter an email like you@acme.dev" />
+      </form>,
+    );
+    const before = screen.getByRole("alert");
+    fireEvent.submit(before.closest("form")!);
+    expect(screen.getByRole("alert")).not.toBe(before);
+    expect(screen.getByRole("alert").textContent).toBe("Enter an email like you@acme.dev");
   });
 
   it("can be monospace, for codes", () => {
@@ -157,5 +183,12 @@ describe("AuthPage", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeTruthy();
     expect(screen.getByText("cadenza.example.com")).toBeTruthy();
     expect(screen.getByText("Trouble signing in? Ask your admin.")).toBeTruthy();
+  });
+
+  it("names the browser tab after its screen, with the app's name once", () => {
+    const { rerender } = render(<AuthPage title="Set up Cadenza">form</AuthPage>);
+    expect(document.title).toBe("Set up Cadenza");
+    rerender(<AuthPage title="Two-step verification">form</AuthPage>);
+    expect(document.title).toBe("Two-step verification · Cadenza");
   });
 });

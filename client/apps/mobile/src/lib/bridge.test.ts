@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAX_MESSAGE, fromHost, jsCall, parseBridgeMessage, parseSpot, safeJson } from "./bridge";
 
 const SHA = "a".repeat(64);
@@ -59,6 +59,10 @@ describe("parseBridgeMessage", () => {
     expect(parseBridgeMessage(JSON.stringify({ type: "resolve", id: 3, sha256: SHA }))).toEqual({ type: "resolve", id: 3, sha256: SHA });
     expect(parseBridgeMessage(JSON.stringify({ type: "open", url: "https://go.dev" }))).toEqual({ type: "open", url: "https://go.dev" });
     expect(parseBridgeMessage(JSON.stringify({ type: "marker", id: "r_1" }))).toEqual({ type: "marker", id: "r_1" });
+    const comment = { type: "comment", postId: "p_1", label: "Checks" };
+    expect(parseBridgeMessage(JSON.stringify(comment))).toEqual(comment);
+    const onPart = { ...comment, spot: { attachment: 0, block: "checks" } };
+    expect(parseBridgeMessage(JSON.stringify({ ...onPart, more: 1 }))).toEqual(onPart);
     expect(parseBridgeMessage(JSON.stringify({ type: "spot", postId: "p_1", spot: null }))).toEqual({
       type: "spot",
       postId: "p_1",
@@ -81,6 +85,11 @@ describe("parseBridgeMessage", () => {
     expect(parseBridgeMessage(JSON.stringify({ type: "part", name: "chart" }))).toEqual({ type: "part", name: "chart" });
     expect(parseBridgeMessage(JSON.stringify({ type: "read", id: 3, sha256: SHA }))).toEqual({ type: "read", id: 3, sha256: SHA });
     expect(parseBridgeMessage(JSON.stringify({ type: "read", id: 3, sha256: "../library.json" }))).toBeNull();
+    for (const type of ["saveFile", "sendFile"]) {
+      expect(parseBridgeMessage(JSON.stringify({ type, id: 3, sha256: SHA, to: "/x" }))).toEqual({ type, id: 3, sha256: SHA });
+      expect(parseBridgeMessage(JSON.stringify({ type, id: 3, sha256: "../library.json" }))).toBeNull();
+      expect(parseBridgeMessage(JSON.stringify({ type, sha256: SHA }))).toBeNull();
+    }
     for (const name of ["../x", "Chart", "", 3, "a".repeat(40)])
       expect(parseBridgeMessage(JSON.stringify({ type: "part", name }))).toBeNull();
   });
@@ -101,6 +110,9 @@ describe("parseBridgeMessage", () => {
       JSON.stringify({ type: "open", url: "javascript:alert(1)" }),
       JSON.stringify({ type: "open", url: "intent://x" }),
       JSON.stringify({ type: "marker", id: "<script>" }),
+      JSON.stringify({ type: "comment", postId: "p 1", label: "x" }),
+      JSON.stringify({ type: "comment", postId: "p_1" }),
+      JSON.stringify({ type: "comment", postId: "p_1", label: "x", spot: { attachment: -1 } }),
       JSON.stringify({ type: "spot", postId: "p 1", spot: null }),
       JSON.stringify({ type: "spot", postId: "p_1", spot: { attachment: "0" } }),
       JSON.stringify({ type: "error", message: 5 }),
@@ -136,6 +148,12 @@ describe("safeJson and jsCall", () => {
   it("builds guarded calls that evaluate to true", () => {
     expect(jsCall("resolved", 3, null)).toBe("window.__cz&&window.__cz.resolved(3,null);true;");
     expect(jsCall("cancelPick")).toBe("window.__cz&&window.__cz.cancelPick();true;");
+    // Any heading can be a key, also one that means something in a literal.
+    const comments = vi.fn<(c: { counts: Record<string, number> }) => void>();
+    vi.stubGlobal("__cz", { comments });
+    new Function("window", jsCall("comments", { counts: Object.fromEntries([["__proto__", 1]]) }))(globalThis);
+    vi.unstubAllGlobals();
+    expect(Object.entries(comments.mock.calls[0]![0].counts)).toEqual([["__proto__", 1]]);
     const code = jsCall("render", [{ id: "p", title: "'); alert(1); ('" }]);
     // The argument is a JSON literal, so quotes in data can't break out.
     const calls: unknown[] = [];

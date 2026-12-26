@@ -73,18 +73,25 @@ describe("buildHostHtml", () => {
 
 describe("hostStyles", () => {
   const c = {
+    a1: "#F0A35E",
+    a2: "#59C48B",
+    a3: "#7DA7FF",
     bg: "#09090B",
     surface: "#1E1E21",
     line: "#2F2F33",
     text: "#E9E9EE",
     text2: "#A6A6B0",
     muted: "#7E7E89",
+    edge: "#6E6E77",
     mutedOnFill: "#B3B3BC",
     accent: "#A594FF",
     good: "#59C48B",
     bad: "#F2766E",
     warn: "#E3A84E",
   };
+  it("hands charts and diagrams the theme's three extra colours", () => {
+    expect(hostStyles(c, "dark")).toContain("--cz-a1:#F0A35E;--cz-a2:#59C48B;--cz-a3:#7DA7FF;");
+  });
   it("paints the page in the app's own colours, never the viewer's navy defaults (UP-7)", () => {
     const css = hostStyles(c, "dark");
     expect(css).toContain("background:#09090B");
@@ -96,6 +103,9 @@ describe("hostStyles", () => {
     const css = hostStyles(c, "dark");
     expect(css).toContain("--cz-muted-on-fill:#B3B3BC");
     expect(css).toContain("#posts .cz-q{--cz-muted:var(--cz-muted-on-fill);");
+  });
+  it("draws an edge you can see around the box for your own words", () => {
+    expect(hostStyles(c, "dark")).toMatch(/#posts \.cz-q-words\{[^}]*border:1px solid var\(--cz-edge\)/);
   });
   it("leaves picking instructions and Cancel to the native reader", () => {
     expect(hostStyles(c, "dark")).toContain("#posts .cz-pickbar{display:none}");
@@ -118,8 +128,10 @@ describe("hostStyles", () => {
     expect(css).toContain('font:19.1px/30.4px "IBM Plex Sans",system-ui');
     expect(css).toContain('--cz-mono:"IBM Plex Mono",ui-monospace');
     expect(css).toContain(".cz-md{font-size:19.1px;line-height:30.4px}");
-    // The headings of a template's parts too, like the screen around them.
-    expect(css).toContain('h3{font:600 15px/24px "IBM Plex Mono",ui-monospace');
+    // What the viewer draws, too: tables, code, numbers.
+    expect(css).toContain("--cz-u:1.1px;");
+    // The headings of a template's parts too, like the screen around them, and they grow with the text.
+    expect(css).toContain('h3{font:600 16.9px/27px "IBM Plex Mono",ui-monospace');
     expect(hostStyles(c, "dark", { scale: 0.875, sans: 'x";}body{', mono: "" })).toContain('font:14.9px/23.6px "xbody",system-ui');
   });
 });

@@ -35,7 +35,7 @@ describe("DataSection", () => {
 
   it("restores the previous selection when saving fails", async () => {
     const call = await show("member", new Error("retention not saved"));
-    await fireEvent.press(screen.getByRole("tab", { name: "Keep forever" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Forever" }));
     expect(call).toHaveBeenCalledWith("retention-set", { body: { archived_days: 0 } });
     expect(await screen.findByText("Retention not saved.")).toBeTruthy();
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("90 days");
@@ -66,7 +66,7 @@ describe("DataSection", () => {
   // Two saves on their way could arrive in one order and answer in the other.
   it.each([
     ["the switch", () => screen.getByRole("switch"), () => screen.getByRole("switch")],
-    ["the days", () => screen.getByRole("tab", { name: "30 days" }), () => screen.getByRole("tab", { name: "Keep forever" })],
+    ["the days", () => screen.getByRole("tab", { name: "30 days" }), () => screen.getByRole("tab", { name: "Forever" })],
   ])("saves one change of %s at a time", async (_what, first, second) => {
     const saves: ((v: object) => void)[] = [];
     const save = () => new Promise((resolve) => saves.push(resolve));
@@ -85,12 +85,16 @@ describe("DataSection", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("opens Export everything at the web app's origin", async () => {
+  it("opens the export page at the web app's origin, and says what that export leaves out", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await show("member");
     // The export holds no list of people, so the line does not promise one.
-    expect(screen.getByText("Artifacts, files, versions, permissions and settings in one file. Opens in your browser.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: /^Export everything/ }));
+    expect(
+      screen.getByText(
+        "Export this source there: artifacts, files, versions, permissions and settings in one file. Notes on this phone only aren't included.",
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Open export in browser/ }));
     expect(open).toHaveBeenCalledWith("https://work.example:8443/settings/data");
   });
 

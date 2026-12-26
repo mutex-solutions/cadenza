@@ -28,6 +28,8 @@ type BlobStore interface {
 	// wrote it ("" when the server wrote the bytes itself or the store cannot
 	// tell). exists is false when no object is stored.
 	UploadProof(ctx context.Context, sha256 string) (size int64, uploadID string, exists bool, err error)
+	// ReadBlob opens the object's bytes; a NotFound error when there are none.
+	ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error)
 	// Delete removes the object; deleting one that is not there succeeds.
 	Delete(ctx context.Context, sha256 string) error
 }
@@ -41,7 +43,6 @@ type UncheckedStore interface {
 	// PresignStagedPut is PresignPut to a spare key named by uploadID, never
 	// the file's own key.
 	PresignStagedPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (Upload, error)
-	ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error)
 	// ReadStaged opens the bytes put under uploadID's spare key; a NotFound
 	// error when there are none.
 	ReadStaged(ctx context.Context, uploadID string) (io.ReadCloser, error)
@@ -53,4 +54,6 @@ type UncheckedStore interface {
 // Quota refuses new files over an account's storage limit (package account).
 type Quota interface {
 	AllowBytes(ctx context.Context, owner kernel.OwnerID, add int64) error
+	// StorageLimit is the most bytes the account may store; 0 for no limit.
+	StorageLimit(owner kernel.OwnerID) int64
 }

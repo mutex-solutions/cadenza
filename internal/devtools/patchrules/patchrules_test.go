@@ -1,107 +1,37 @@
 package patchrules
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
 )
 
-func base() Version {
-	return Version{
-		AppJSON:     `{"expo": {"version": "0.3.4", "runtimeVersion": "0.3.3", "ios": {"supportsTablet": true}}}`,
-		PackageJSON: `{"dependencies": {"expo": "58.1.1"}, "devDependencies": {"jest": "30.5.2"}, "expo": {"autolinking": {"android": {"exclude": ["x"]}}}}`,
-		Lockfile: "---\nlockfileVersion: '9.0'\n\npackages:\n\n  '@pnpm/exe@12.0.0':\n\nsnapshots:\n\n---\n" +
-			"importers:\n\npackages:\n\n  expo@58.1.1:\n  exponential-backoff@3.0.0:\n  '@expo/cli@58.1.23':\n  left-pad@1.0.0:\n\nsnapshots:\n\n  expo@58.1.1:\n",
+func TestChanged(t *testing.T) {
+	before := Side{"android/app/build.gradle": "1", "package expo-camera": "1", "package react-native": "1"}
+	after := Side{"android/app/build.gradle": "2", "package expo-asset": "1", "package react-native": "1"}
+	want := []string{"android/app/build.gradle changed", "package expo-asset added", "package expo-camera removed"}
+	if got := Changed(before, after); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := Changed(before, before); len(got) != 0 {
+		t.Errorf("the same side differs: %q", got)
 	}
 }
 
-func TestBroken(t *testing.T) {
-	for name, c := range map[string]struct {
-		files []string
-		after func(Version)
-		want  []string // a part of each line
-	}{
-		"a fix with its version": {
-			files: []string{"internal/usecase/library/library.go", "client/apps/mobile/src/app/Home.tsx", AppJSON, "CHANGELOG.md"},
-			after: func(v Version) { v[AppJSON] = strings.Replace(v[AppJSON], "0.3.4", "0.3.5", 1) },
-		},
-		"a migration": {
-			files: []string{"internal/infrastructure/persistence/sqlstore/schema/sqlite/0039_x.sql", "internal/infrastructure/persistence/sqlstore/queries/x.sql"},
-		},
-		"native files": {
-			files: []string{"client/apps/mobile/modules/cadenza-share/index.ts", "client/apps/mobile/app.config.js", "client/apps/mobile/modules/cadenza-share/README.md"},
-			want:  []string{"modules/cadenza-share/index.ts: the phone", "app.config.js: the phone"},
-		},
-		"a permission under the old runtime version": {
-			files: []string{AppJSON},
-			after: func(v Version) {
-				v[AppJSON] = `{"expo": {"version": "0.3.5", "runtimeVersion": "0.3.3", "ios": {"supportsTablet": false}}}`
-			},
-			want: []string{"expo.ios"},
-		},
-		"a dependency of the app": {
-			after: func(v Version) {
-				v[PackageJSON] = `{"dependencies": {"expo": "58.1.1", "expo-camera": "1.0.0"}, "devDependencies": {"jest": "31.0.0"}, "expo": {"autolinking": {}}}`
-			},
-			want: []string{"dependency expo-camera", "expo.autolinking.android"},
-		},
-		"an Expo package through another one": {
-			after: func(v Version) {
-				v[Lockfile] = strings.Replace(v[Lockfile], "@expo/cli@58.1.23", "@expo/cli@58.1.24", 1)
-			},
-			want: []string{"@expo/cli@58.1.24 added", "@expo/cli@58.1.23 removed"},
-		},
-		"another package": {
-			after: func(v Version) { v[Lockfile] = strings.Replace(v[Lockfile], "left-pad@1.0.0", "left-pad@1.0.1", 1) },
-		},
-		"JavaScript with a similar name": {
-			after: func(v Version) { v[Lockfile] = strings.Replace(v[Lockfile], "backoff@3.0.0", "backoff@3.0.1", 1) },
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			after := base()
-			if c.after != nil {
-				c.after(after)
-			}
-			got, err := Broken(c.files, base(), after)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.EqualFunc(got, c.want, strings.Contains) {
-				t.Errorf("got %q, want %q", got, c.want)
-			}
-		})
+// Two sides that both lack the native projects would look the same and let
+// every change through.
+func TestReadSideNeedsTheNativeProjects(t *testing.T) {
+	const whole = `{"android/app/build.gradle": "1", "ios/Podfile": "2", "package react-native": "3"}`
+	if s, err := ReadSide([]byte(whole)); err != nil || len(s) != 3 {
+		t.Errorf("%v, %v", s, err)
 	}
-}
-
-func TestBrokenNeedsReadableFiles(t *testing.T) {
-	after := base()
-	after[AppJSON] = "{"
-	if _, err := Broken(nil, base(), after); err == nil || !strings.Contains(err.Error(), AppJSON) {
-		t.Errorf("error = %v", err)
-	}
-}
-
-// A lockfile the rules can't read would let everything through.
-func TestReadsTheRepositorysLockfile(t *testing.T) {
-	lock, err := os.ReadFile("../../../" + Lockfile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := 0
-	for p := range nativePackages(string(lock)) {
-		if strings.HasPrefix(p, "expo-modules-core@") || strings.HasPrefix(p, "react-native@") || strings.HasPrefix(p, "expo@") {
-			found++
+	for _, part := range []string{"android/app/build.gradle", "ios/Podfile", "package react-native"} {
+		if _, err := ReadSide([]byte(strings.Replace(whole, part, "other", 1))); err == nil || !strings.Contains(err.Error(), part) {
+			t.Errorf("without %s: error = %v", part, err)
 		}
 	}
-	if found != 3 {
-		t.Errorf("found %d of expo, expo-modules-core and react-native", found)
-	}
-	after := base()
-	after[Lockfile] = "packages:\n"
-	if _, err := Broken(nil, base(), after); err == nil {
-		t.Error("an unreadable lockfile passed")
+	if _, err := ReadSide([]byte("not JSON")); err == nil {
+		t.Error("text that is no JSON passed")
 	}
 }
 
@@ -113,6 +43,20 @@ func TestReadBuild(t *testing.T) {
 	for _, app := range []string{`{`, `{"expo": {"version": "0.3.5"}}`, `{"expo": {"runtimeVersion": "0.3.5"}}`, `{"expo": {"version": "0.3.3", "runtimeVersion": {"policy": "appVersion"}}}`} {
 		if _, err := ReadBuild(app); err == nil || !strings.Contains(err.Error(), AppJSON) {
 			t.Errorf("%s: error = %v", app, err)
+		}
+	}
+}
+
+func TestPreviousRelease(t *testing.T) {
+	tags := []string{"v0.2.11", "v0.3.9", "v0.3.10", "v0.3.11-rc.1", "v0.3.12", "v0.4.0", "nightly"}
+	for version, want := range map[string]string{
+		"0.3.11": "v0.3.10", // by number, not by letter, and no candidate
+		"0.3.9":  "",
+		"0.5.0":  "",
+		"0.4.1":  "v0.4.0",
+	} {
+		if got := PreviousRelease(tags, version); got != want {
+			t.Errorf("before %s: %q, want %q", version, got, want)
 		}
 	}
 }

@@ -48,7 +48,8 @@ export function selectText(el: HTMLElement): void {
   selection?.addRange(range);
 }
 
-/** What to press once the text is selected: "Press Ctrl+C to copy." (⌘ on Apple devices). */
+/** What to do once the text is selected: "Press Ctrl+C to copy." (⌘ on Apple devices), or by hand on a touch screen. */
 export function copyKeysHint(): string {
+  if (window.matchMedia?.("(hover: none) and (pointer: coarse)").matches) return "Touch and hold the selection, then tap Copy.";
   return `Press ${/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl+"}C to copy.`;
 }

@@ -19,6 +19,9 @@ import (
 type storedFiles struct{}
 
 func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
+func (storedFiles) ConfirmWith(_ context.Context, _ kernel.OwnerID, _ []media.FileRef, store func(files.RecordFiles) error) error {
+	return store(func(context.Context, files.Recorder) error { return nil })
+}
 func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string, string) (files.FileURL, error) {
 	return files.FileURL{}, nil
 }

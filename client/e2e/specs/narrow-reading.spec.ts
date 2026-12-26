@@ -134,6 +134,8 @@ test("Who can read this keeps ordinary words together", async ({ app, page }) =>
 });
 
 test("answer key hints have 4.5:1 contrast", async ({ app, page }) => {
+  // Narrower windows have no room for them.
+  await page.setViewportSize({ width: 768, height: 900 });
   await app.open("a1");
   const send = app.button("Send");
   const hints = page.locator(".cz-send button kbd");

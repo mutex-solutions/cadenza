@@ -112,14 +112,22 @@ func (a *answers) library(ctx context.Context, r *run, p *person) []string {
 	var mu sync.Mutex
 	found := map[string]bool{}
 	each(len(views), func(i int) {
-		cursor := ""
+		cursor, search := "", strings.HasPrefix(views[i], "q=")
+		var results [][]byte
+		if search {
+			defer func() { a.keep(p.key, "/library?"+views[i]+" every page", 200, mergePages(results)) }()
+		}
 		for page := 1; ; page++ {
 			q := fmt.Sprintf("/library?%s&limit=%d&cursor=%s", views[i], pageSize, url.QueryEscape(cursor))
 			status, body, err := r.call(ctx, p.token, "GET", q, nil)
 			if r.report.failed(err, "GET /library") {
 				return
 			}
-			a.keep(p.key, fmt.Sprintf("/library?%s page %d", views[i], page), status, body)
+			if search && status == 200 {
+				results = append(results, body)
+			} else {
+				a.keep(p.key, fmt.Sprintf("/library?%s page %d", views[i], page), status, body)
+			}
 			mu.Lock()
 			for _, id := range fields(body, "items") {
 				found[id] = true

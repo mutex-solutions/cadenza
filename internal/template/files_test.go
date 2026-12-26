@@ -85,3 +85,47 @@ func TestImageSlotsTakeWebPAndPNG(t *testing.T) {
 		t.Error("only image slots take PNG")
 	}
 }
+
+// A server from before pictures had descriptions gets the data without them,
+// in a template's slots and in a layout's blocks.
+func TestWithoutAlt(t *testing.T) {
+	d := testDef()
+	data := raw(`{"summary": "alt a < b", "after": {"file": "a.png", "alt": "One"}, "shots": [{"file": "a.png", "alt": "Two", "caption": "A"}, {"file": "b.png"}],
+		"cmp": {"before": {"file": "b.png", "alt": "Three"}, "after": {"file": "c.png"}}}`)
+	if _, err := d.Validate(data, Local); err != nil {
+		t.Fatal(err)
+	}
+	out, had, err := d.WithoutAlt(data)
+	if err != nil || !had {
+		t.Fatalf("had %v, %v", had, err)
+	}
+	want := `{"after":{"file":"a.png"},"cmp":{"after":{"file":"c.png"},"before":{"file":"b.png"}},"shots":[{"caption":"A","file":"a.png"},{"file":"b.png"}],"summary":"alt a < b"}`
+	if string(out) != want {
+		t.Errorf("got  %s\nwant %s", out, want)
+	}
+	if again, had, err := d.WithoutAlt(out); had || err != nil || string(again) != want {
+		t.Errorf("again: %s, %v, %v", again, had, err)
+	}
+	layout := `{"$pages": [{"id": "a", "title": "A", "blocks": [{"block": "image", "name": "x", "value": {"file": "a.png"%s}}]}]}`
+	out, had, err = Definition{}.WithoutAlt(raw(strings.Replace(layout, "%s", `, "alt": "One"`, 1)))
+	if err != nil || !had || strings.Contains(string(out), "alt") {
+		t.Errorf("layout: %s, %v, %v", out, had, err)
+	}
+}
+
+// The templates with pictures say how to describe one, and their examples stay
+// ones that an older CLI, which refuses "alt", can post.
+func TestTemplatesWithPicturesNameTheirDescription(t *testing.T) {
+	for _, d := range Builtins() {
+		pictures := false
+		for _, s := range d.Slots {
+			pictures = pictures || s.Block == BlockImage || s.Block == BlockGallery || s.Block == BlockCompare
+		}
+		if strings.Contains(d.Guide, `"alt"`) != pictures {
+			t.Errorf("%s: pictures %v, but its help says otherwise", d.Name, pictures)
+		}
+		if strings.Contains(string(d.Example), `"alt"`) {
+			t.Errorf("%s: the example has an alt", d.Name)
+		}
+	}
+}

@@ -1,0 +1,89 @@
+# The first send makes the sender's @name live: Send a copy says which name they will see, offers the people of the
+# server, and the line is gone the next time. Inputs: PEOPLE_URL, PEOPLE_API, PEOPLE_TOKEN, PEOPLE_OWNER, MAIL_URL, TAG.
+appId: solutions.mutex.cadenza
+env:
+  EMAIL: share.${TAG}@acme.dev
+  NAME: share.${TAG}
+---
+- runFlow: steps/sign-up.yaml
+- scrollUntilVisible:
+    element:
+      id: "name-later"
+    direction: DOWN
+- tapOn:
+    id: "name-later"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 10000
+- runFlow: steps/new-note.yaml
+- extendedWaitUntil:
+    visible:
+      id: "note-toolbar-on-keyboard"
+    timeout: 10000
+- inputText: "Share check"
+- extendedWaitUntil:
+    visible: "Saved"
+    timeout: 20000
+- tapOn:
+    id: "note-back"
+# The library, still: the title is also on the page that closes, and a press while it slides away meets nothing.
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Share check"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: share-first-0-row
+- longPressOn: "Share check"
+- extendedWaitUntil:
+    visible:
+      id: "row-menu"
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: "row-share"
+    direction: DOWN
+- tapOn:
+    id: "row-share"
+# With large text the field starts below the screen.
+- scrollUntilVisible:
+    element:
+      id: "share-send"
+    direction: DOWN
+    timeout: 60000
+- assertVisible: "They will see you as @${NAME}.*"
+- scrollUntilVisible:
+    element:
+      id: "share-to"
+    direction: UP
+- tapOn:
+    id: "share-to"
+# Not the whole name: with nobody left to find there is no list.
+- inputText: "host"
+- extendedWaitUntil:
+    visible:
+      id: "offer-${PEOPLE_OWNER}"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: share-first-1-offered
+- tapOn:
+    id: "offer-${PEOPLE_OWNER}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "share-send"
+    direction: DOWN
+- tapOn:
+    id: "share-send"
+- extendedWaitUntil:
+    notVisible:
+      id: "seen-as"
+    timeout: 20000
+- takeScreenshot: share-first-2-sent
+- runScript:
+    file: steps/find-person.js
+    env:
+      WANT: somebody

@@ -177,13 +177,17 @@ describe("who made a version", () => {
     { id: "p4" },
   ];
   it.each([
-    ["p1", "v1 · Claude Code on vm-01"], // from before names were kept
-    ["p2", "v2 · Codex on vm-03"],
-    ["p3", "v3 · you"],
+    ["p1", "By Claude Code on vm-01"], // from before names were kept
+    ["p2", "By Codex on vm-03"],
+    ["p3", "By you"],
     ["p4", undefined], // an older server
     ["ask", undefined],
   ])("%s: %s", (id, line) => {
     expect(versionBy(posts, id, theirs)).toBe(line);
+  });
+
+  it("isn't said of your own work with one version", () => {
+    expect(versionBy([posts[3]!], "p3", theirs)).toBeUndefined();
   });
 
   it("knows an agent's version of a canvas", () => {

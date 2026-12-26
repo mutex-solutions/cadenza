@@ -62,7 +62,7 @@ describe("where an opened artifact came from", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sign in to Studio to open the original" }));
     expect(shell.nav).toHaveBeenCalledWith({
       type: "push",
-      screen: { name: "add-source", url: "https://studio.test", trusted: true },
+      screen: { name: "add-source", url: "https://studio.test", trusted: true, toOpen: true },
     });
     expect(studio.call).not.toHaveBeenCalled();
   });

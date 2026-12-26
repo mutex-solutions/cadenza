@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"testing"
 
@@ -27,6 +28,13 @@ func TestSearchOnCLocale(t *testing.T) {
 
 // Artifacts from before the search words are found after the upgrade.
 func TestUpgradeSearch(t *testing.T) {
+	upgraded(t, storetest.SeedOldSearch, func(t *testing.T, s *Store) { storetest.CheckOldSearch(t, s) })
+}
+
+// upgraded seeds a database at an older schema, with UTF-8 and with the C
+// locale, then opens it with this version and checks it.
+func upgraded(t *testing.T, seed func(*testing.T, *sql.DB, string), check func(*testing.T, *Store)) {
+	t.Helper()
 	for _, c := range []struct {
 		name string
 		dsn  func(t *testing.T) string
@@ -45,13 +53,13 @@ func TestUpgradeSearch(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
-			storetest.SeedOldSearch(t, db, "postgres")
+			seed(t, db, "postgres")
 			s, err := Open(context.Background(), dsn)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer s.Close()
-			storetest.CheckOldSearch(t, s)
+			check(t, s)
 		})
 	}
 }

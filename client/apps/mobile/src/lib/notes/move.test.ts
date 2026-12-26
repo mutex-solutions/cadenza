@@ -22,6 +22,7 @@ function source() {
       const link = {
         artifactId: undefined as string | undefined,
         snapshot: () => ({ newId }),
+        sending: () => ({ newId }),
         async save(mine: DraftText) {
           there.set(newId, { text: mine, onlyYou: there.get(newId)?.onlyYou ?? to.onlyYou });
           await s.during();
@@ -32,10 +33,10 @@ function source() {
           there.get(newId)!.kept = true;
           link.artifactId = `art-${newId}`;
         },
-        async deleteNew() {
-          if (there.get(newId)?.kept) return false;
+        async takeBack() {
+          if (there.get(newId)?.kept) return "something" as const;
           there.delete(newId);
-          return true;
+          return "nothing" as const;
         },
       };
       return link;
@@ -57,7 +58,7 @@ async function phone() {
       { place, onlyYou },
       {
         from,
-        to,
+        at: (p) => (p === place ? to : new NoteStore(memoryDisk())),
         link: (at, state) => sources[at.place]?.link(at, state),
         nameOf: (p) => p.toUpperCase(),
         // What waits in the editor goes into the file, as the note's page does it.
@@ -73,7 +74,7 @@ async function phone() {
 describe("moving a note from this phone to a source", () => {
   it("puts it on the source, then takes it off the phone's own notes", async () => {
     const p = await phone();
-    expect(await p.move("a", true)).toEqual(text);
+    expect(await p.move("a", true)).toBeUndefined();
     expect([...p.a.there.values()]).toEqual([{ text, onlyYou: true, kept: true }]);
     expect(await p.from.list()).toEqual([]);
     const there = await p.to.get("n1");
@@ -127,7 +128,7 @@ describe("moving a note from this phone to a source", () => {
     p.a.fail = true;
     await expect(p.move("a", false)).rejects.toThrow("lost");
     delete p.sources.a;
-    await p.move("b", true);
+    expect(await p.move("b", true)).toBe("The note was sent. An earlier version may still be on A; look there.");
     expect(p.b.there.size).toBe(1);
   });
 
@@ -150,6 +151,22 @@ it("gives nothing to the next person on the source when this one signs out while
   await expect(p.move("a", true)).rejects.toThrow("signed out");
   expect(await p.to.list()).toEqual([]);
   expect((await p.from.get("n1"))?.text).toEqual(text);
+});
+
+it("begins nothing when somebody else signs in to the source before the note went out", async () => {
+  const p = await phone();
+  const settled = { text: { ...text, body: "thought, and more" } };
+  p.typed.push(settled.text);
+  const { put } = p.from;
+  p.from.put = async (r) => {
+    p.from.put = put;
+    await p.to.clear();
+    await p.from.put(r);
+  };
+  await expect(p.move("a", true)).rejects.toThrow("signed out");
+  expect(p.a.there.size).toBe(0);
+  expect(await p.from.get("n1")).toMatchObject(settled);
+  expect((await p.from.get("n1"))?.moving).toBeUndefined();
 });
 
 it("keeps words written while the note's new file is written", async () => {

@@ -80,7 +80,8 @@ describe("NotificationsSection", () => {
         <NotificationsSection title="Notifications" />
       </InSourceWithDevices>,
     );
-    await fireEvent.press(await screen.findByRole("button", { name: /^Delivery log/ }));
+    expect(await screen.findByText("3 entries · 1 device")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Delivery log/ }));
     expect(await screen.findByText(/Pixel 9 \(this phone\) · Phone app · added 1 d ago · nothing delivered yet/)).toBeTruthy();
     expect(screen.getByText(/Pick a colour · expo · sent/)).toBeTruthy();
     expect(screen.getByText(/Review · expo · failed: bad token/)).toBeTruthy();
@@ -134,20 +135,42 @@ describe("NotificationsSection", () => {
   });
 
   it("sends a test, and shows an error when it fails", async () => {
-    const { client, call } = fakeClient(answers([]));
+    const { client, call } = fakeClient(answers([PHONE]));
     await render(
-      <InSourceWithDevices client={client} devices={memDeviceIds()}>
+      <InSourceWithDevices client={client} devices={memDeviceIds("d1")}>
         <NotificationsSection title="Notifications" />
       </InSourceWithDevices>,
     );
     await fireEvent.press(await screen.findByRole("button", { name: /^Send a test/ }));
-    expect(await screen.findByText("Test sent. It should arrive in a few seconds.")).toBeTruthy();
+    expect(await screen.findByText("Sent to at least one device. Check this phone for the alert.")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("notification-test");
     call.mockImplementationOnce(async () => {
       throw new Error("No push route");
     });
     await fireEvent.press(screen.getByRole("button", { name: /^Send a test/ }));
     await waitFor(() => expect(screen.getByText("No push route.")).toBeTruthy());
+  });
+
+  it("doesn't promise a test on this phone while its notifications are off", async () => {
+    const { client } = fakeClient(answers([{ ...PHONE, id: "d2", name: "Chrome" }]));
+    await render(
+      <InSourceWithDevices client={client} devices={memDeviceIds()}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: /^Send a test/ }));
+    expect(await screen.findByText("Sent to your other devices. This phone has notifications off.")).toBeTruthy();
+  });
+
+  it("counts what is in the delivery log, not what arrived", async () => {
+    const failed = answers([PHONE]).notifications.items.slice(1, 2);
+    const { client } = fakeClient({ ...answers([PHONE]), notifications: { items: failed } });
+    await render(
+      <InSourceWithDevices client={client} devices={memDeviceIds("d1")}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    expect(await screen.findByText("1 entry · 1 device")).toBeTruthy();
   });
 
   it("says why, with no switch or test, when the server can't send to this phone", async () => {

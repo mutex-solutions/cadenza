@@ -10,10 +10,6 @@ import (
 	"strings"
 )
 
-// DefaultMaxBytes bounds what a restore unpacks when Target.MaxBytes is 0:
-// a damaged or hostile archive cannot fill the disk past it.
-const DefaultMaxBytes = 1 << 40
-
 // errSpaceUnknown means the platform cannot tell the free space; the
 // check is then skipped.
 var errSpaceUnknown = errors.New("free space unknown on this platform")
@@ -46,16 +42,10 @@ func measure(file string) (total, database int64, err error) {
 	}
 }
 
-// checkSpace refuses a restore larger than limit, or one that does not fit
-// in free bytes: the archive unpacks once, and the database is copied once
-// more into place.
-func checkSpace(total, database, limit int64, free uint64, freeErr error) error {
-	if limit <= 0 {
-		limit = DefaultMaxBytes
-	}
-	if total > limit {
-		return fmt.Errorf("the backup unpacks to %d bytes, more than the %d this restore allows", total, limit)
-	}
+// checkSpace refuses a restore that does not fit in free bytes: the archive
+// unpacks once, and the database is copied once more into place. Free space
+// is the only bound: a fixed one would refuse the backup of a large server.
+func checkSpace(total, database int64, free uint64, freeErr error) error {
 	if errors.Is(freeErr, errSpaceUnknown) {
 		return nil
 	}

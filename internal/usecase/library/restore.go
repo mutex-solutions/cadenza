@@ -74,11 +74,8 @@ func (s *Service) Restore(ctx context.Context, owner kernel.OwnerID, id string) 
 		if d.Thread == nil || !now.Before(d.At.Add(DeleteGrace)) {
 			return goneForGood(id)
 		}
-		// As when it was made: the limit is on agents' artifacts.
-		if !d.Thread.OwnerMade() {
-			if err := s.checkQuota(ctx, r, owner); err != nil {
-				return err
-			}
+		if err := s.checkQuota(ctx, r, owner); err != nil {
+			return err
 		}
 		return bringBack(ctx, r, rec, d, now)
 	})

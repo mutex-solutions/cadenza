@@ -99,7 +99,14 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
         placeholder="KQ7-4XM"
         testID="pair-code"
       />
-      <Field label="Name (optional)" value={name} onChangeText={setName} autoCapitalize="none" autoCorrect={false} placeholder="vm0" />
+      <Field
+        label="Computer name (optional)"
+        value={name}
+        onChangeText={setName}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="vm0"
+      />
     </Sheet>
   );
 }

@@ -2,21 +2,32 @@
 // killed and opened again.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
+import { forgetWords } from "../../../apps/web/src/app/unsentWords.ts";
 import { sendUnsentNotes } from "../../../apps/web/src/features/artifact/note/noteSending.ts";
 import { NoteSession, startNote } from "../../../apps/web/src/features/artifact/note/noteSession.ts";
 import { Page, Running, wordsStored, type Device, type News, type World } from "./world.ts";
 
 /** localStorage as the app uses it: its keys are the object's own. */
-function storage(world: World): Record<string, string> {
+function storage(world: World, shared: { between: () => void; atWrite?: () => void }): Record<string, string> {
   const items: Record<string, string> = {};
   const methods: Record<string, unknown> = {
     getItem: (k: string) => items[k] ?? null,
     setItem: (k: string, v: string) => {
       world.busy++;
+      if (k.includes("/note/")) {
+        // Another tab forgets everything after this one looked who is signed in and before it writes.
+        const { atWrite } = shared;
+        shared.atWrite = undefined;
+        atWrite?.();
+      }
       items[k] = v;
       wordsStored(v).forEach((w) => world.stored.add(w));
     },
-    removeItem: (k: string) => void delete items[k],
+    removeItem: (k: string) => {
+      // Tabs run side by side: another one may write after this one looked and before it removes.
+      shared.between();
+      delete items[k];
+    },
   };
   vi.stubGlobal("localStorage", new Proxy(items, { get: (_, k: string) => methods[k] ?? items[k] }));
   return items;
@@ -42,9 +53,13 @@ function locks(): Map<string, Running | undefined> {
   return held;
 }
 
-/** What the tabs of one browser share. */
-export function profile(world: World) {
-  return { items: storage(world), locks: locks() };
+/** What the tabs of one browser share. A page over plain HTTP has no locks. */
+export function profile(world: World, withLocks: boolean) {
+  const shared = { between: () => undefined as void, atWrite: undefined as (() => void) | undefined, others: false };
+  const items = storage(world, shared);
+  const held = locks();
+  if (!withLocks) vi.stubGlobal("navigator", {});
+  return Object.assign(shared, { items, locks: held });
 }
 
 let editors = 0;
@@ -64,7 +79,30 @@ export class Browser implements Device {
     private readonly shared: ReturnType<typeof profile>,
     readonly name = "web",
   ) {
-    this.run = new Running(world);
+    this.run = this.starts();
+  }
+
+  private starts(): Running {
+    return new Running(this.world, () => (this.others ? this.world.next : this.world.server));
+  }
+
+  get others(): boolean {
+    return this.shared.others;
+  }
+
+  /** The tab where they sign in forgets the words here. Pages that are open stay so until they are closed. */
+  signIn(others: boolean): void {
+    const now = () => {
+      forgetWords();
+      this.shared.others = others;
+    };
+    if (!others) return now();
+    // At the next moment this tab writes; if it has nothing to write, at once.
+    this.shared.atWrite = now;
+    this.store();
+    const waits = this.shared.atWrite;
+    this.shared.atWrite = undefined;
+    waits?.();
   }
 
   private get items() {
@@ -80,7 +118,7 @@ export class Browser implements Device {
   }
 
   private async load(): Promise<void> {
-    if (this.isOpen) return;
+    if (this.isOpen || this.others) return;
     this.isOpen = true;
     this.missed = false;
     const { run, world } = this;
@@ -156,18 +194,26 @@ export class Browser implements Device {
   kill(): void {
     this.run.dead = true;
     const items = { ...this.items };
+    const { between } = this.shared;
+    this.shared.between = () => undefined;
     this.session?.close();
+    this.shared.between = between;
     // What the tab would still have stored as it closed is not there: it was killed.
     for (const k of Object.keys(this.items)) delete this.items[k];
     Object.assign(this.items, items);
     for (const [name, tab] of this.shared.locks) if (tab === this.run) this.shared.locks.delete(name);
     this.closed();
-    this.run = new Running(this.world);
+    this.run = this.starts();
   }
 
   private closed(): void {
     this.page = this.session = undefined;
     this.isOpen = false;
+  }
+
+  /** Its storing pause ends just now. */
+  store(): void {
+    this.session?.store();
   }
 
   sendLeft(): Promise<unknown> {
@@ -179,7 +225,7 @@ export class Browser implements Device {
   }
 
   onDevice(): string[] {
-    return Object.entries(this.items).flatMap(([k, v]) => {
+    return Object.entries(this.items).flatMap(([k, v]): string[] => {
       if (!k.includes("/note/")) return [];
       const { text } = (JSON.parse(v) as { kept: { text: { title: string; body: string } } }).kept;
       return [`${text.title}\n${text.body}`];

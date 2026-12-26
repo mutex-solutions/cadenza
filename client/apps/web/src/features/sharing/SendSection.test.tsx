@@ -7,80 +7,161 @@ import { SendSection } from "./SendSection.tsx";
 const here = { name: "Home", url: "http://c.test" };
 const route = { "POST /api/v1/artifacts/t_1/send": () => ({ body: sent({ audience: "person" }) }) };
 
+const SEND = "/api/v1/artifacts/t_1/send";
+const refuse = () => ({ status: 404, body: { error: { kind: "not_found", message: "nobody is called @bao" } } });
+const refusing = { ["POST " + SEND]: refuse };
+const show = (services: Parameters<typeof renderWith>[1], data = {}, onDone = vi.fn()) =>
+  renderWith(<SendSection id="t_1" here={here} data={{ hosts: [], copies: [], ...data }} onDone={onDone} />, services);
+const type = (value: string) => fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value } });
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
 describe("SendSection", () => {
-  it.each(["hello world", "a@", "@bad!"])("shows a local error for %s without sending", (value) => {
+  it.each(["hello world", "a@", "@bad!"])("marks %s with the reason, without sending", async (value) => {
     const { services, f } = makeServices(route);
-    renderWith(<SendSection id="t_1" here={here} hosts={[]} copies={[]} onDone={vi.fn()} />, services);
-    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(f.of("POST", "/api/v1/artifacts/t_1/send")).toHaveLength(0);
-    expect(screen.getByRole("alert").textContent).toMatch(/@handle/);
+    show(services);
+    type(value);
+    press("Send");
+    expect((await screen.findByRole("listitem")).textContent).toMatch(/@name/);
+    expect(f.of("POST", SEND)).toHaveLength(0);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("brings its refusal into view at every press, and forgets the server's once the address changes", async () => {
+  it("brings what was not sent into view at every press, with the server's reason beside the name", async () => {
     const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
     try {
-      const { services } = makeServices({
-        "POST /api/v1/artifacts/t_1/send": () => ({
-          status: 404,
-          body: { error: { kind: "not_found", message: "nobody is called @bao" } },
-        }),
-      });
+      const { services } = makeServices(refusing);
       renderWith(
         <div role="dialog" aria-label="Share">
-          <SendSection id="t_1" here={here} hosts={[]} copies={[]} onDone={vi.fn()} />
+          <SendSection id="t_1" here={here} data={{ hosts: [], copies: [] }} onDone={vi.fn()} />
         </div>,
         services,
       );
-      const type = (value: string) => fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value } });
-      const press = () => fireEvent.click(screen.getByRole("button", { name: "Send" }));
       type("@bao");
-      press();
-      expect((await screen.findByRole("alert")).textContent).toBe("Nobody is called @bao.");
-      // The server's answer shows first; the effect that brings it into view runs a moment later.
-      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
-      type("@!");
+      press("Send");
+      expect((await screen.findByRole("alert")).textContent).toBe("Not sent to @bao.");
+      expect(screen.getByRole("listitem").textContent).toContain("Nobody is called @bao.");
+      const errors = () => scroll.mock.contexts.filter((e) => (e as Element).matches(".error"));
+      await waitFor(() => expect(errors()).toHaveLength(1));
+      type("@chi");
       expect(screen.queryByRole("alert")).toBeNull();
-      press();
-      expect(screen.getByRole("alert").textContent).toMatch(/^Enter an @handle/);
-      expect(scroll).toHaveBeenCalledTimes(2);
-      press();
-      expect(scroll).toHaveBeenCalledTimes(3);
+      type("");
+      press("Send");
+      await waitFor(() => expect(errors()).toHaveLength(2));
     } finally {
       scroll.mockRestore();
     }
   });
 
+  it("sends to several with one press, says how many, and keeps only who was refused", async () => {
+    const { services, f } = makeServices({
+      ["POST " + SEND]: ({ body }: { body: unknown }) => ((body as { to: string }).to === "@bao" ? refuse() : { body: sent() }),
+    });
+    const done = vi.fn();
+    show(services, {}, done);
+    type("mai@example.com, @bao, ");
+    type("@chi");
+    press("Send to 3");
+    expect((await screen.findByRole("alert")).textContent).toBe("Not sent to @bao.");
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain("Sent to 2 people");
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    press("Send");
+    await waitFor(() => expect(f.of("POST", SEND)).toHaveLength(4));
+    expect(f.of("POST", SEND).map((c) => (c.body as { to: string }).to)).toEqual(["mai@example.com", "@bao", "@chi", "@bao"]);
+  });
+
+  it("says who got it and who didn't, also when the next person is typed while it sends", async () => {
+    let answer = () => {};
+    const waits = new Promise<void>((r) => (answer = r));
+    const { services } = makeServices({
+      ["POST " + SEND]: (({ body }: { body: { to: string } }) =>
+        waits.then(() => (body.to === "@bao" ? refuse() : { body: sent() }))) as never,
+    });
+    show(services);
+    type("@mai, @bao,");
+    press("Send to 2");
+    type("chi");
+    answer();
+    expect((await screen.findByRole("alert")).textContent).toBe("Not sent to @bao.");
+    type("chin");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says before sending when the list is over what is left", () => {
+    const { services } = makeServices({});
+    show(services, { left: { copies: 1, invites: 20 } });
+    type("@mai");
+    expect(screen.queryByText(/can go out this hour/)).toBeNull();
+    type("@mai, @bao,");
+    expect(screen.getByText("Only 1 can go out this hour. The rest stay here.")).toBeTruthy();
+  });
+
+  it("goes on when Share is closed, and then says who didn't get it", async () => {
+    let answer = (_: unknown) => {};
+    const waits = new Promise((r) => (answer = r));
+    const { services, f } = makeServices({ ["POST " + SEND]: () => waits.then(() => refuse()) as never });
+    const { unmount } = show(services);
+    type("@mai, @bao,");
+    press("Send to 2");
+    expect(await screen.findByRole("button", { name: "Sending…" })).toBeTruthy();
+    unmount();
+    answer(undefined);
+    await waitFor(() => expect(services.toaster.getState()?.text).toBe("Not sent to @mai, @bao. Open Share to try again."));
+    expect(f.of("POST", SEND)).toHaveLength(2);
+  });
+
+  it("says that a copy may have arrived when its answer was lost", async () => {
+    const { services } = makeServices({
+      ["POST " + SEND]: () => Promise.reject(new TypeError("Failed to fetch")) as never,
+      "GET /api/v1/version": () => ({ body: { features: ["send-once"] } }),
+    });
+    show(services);
+    type("@mai");
+    press("Send");
+    expect((await screen.findByRole("alert")).textContent).toBe("It may have reached @mai. Press Send again: nobody gets it twice.");
+  });
+
   it("sends to a handle from this source, with no Via when there is one place", async () => {
     const { services, f } = makeServices(route);
     const done = vi.fn();
-    renderWith(<SendSection id="t_1" here={here} hosts={[]} copies={[]} onDone={done} />, services);
-    expect(screen.getByRole("heading", { name: "Send to a person" })).toBeTruthy();
+    renderWith(<SendSection id="t_1" here={here} data={{ hosts: [], copies: [] }} onDone={done} />, services);
+    expect(screen.getByRole("heading", { name: "Send a copy" })).toBeTruthy();
     expect(screen.queryByLabelText("Via")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: " @bao " } });
+    fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value: " @bao " } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
-    expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao" });
+    expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", send_id: expect.any(String) });
   });
   it("names each place to send through when there is more than one, and sends the version chosen", async () => {
     const { services, f } = makeServices(route);
     const hosts = [host({ name: "This server", url: "https://cadenza.mutex.solutions" })];
-    renderWith(<SendSection id="t_1" here={here} hosts={hosts} copies={[]} version={2} onDone={() => {}} />, services);
+    renderWith(<SendSection id="t_1" here={here} data={{ hosts, copies: [] }} version={2} onDone={() => {}} />, services);
     const via = screen.getByLabelText("Via") as HTMLSelectElement;
     expect([...via.options].map((o) => o.text)).toEqual(["Home", "Cadenza Hosted"]);
     fireEvent.change(via, { target: { value: "h1" } });
-    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: "@bao" } });
+    fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value: "@bao" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1", version: 2 }));
+    // The name on the line is that source's until it went out.
+    expect(via.disabled).toBe(true);
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({
+        to: "@bao",
+        host_id: "h1",
+        version: 2,
+        send_id: expect.any(String),
+      }),
+    );
   });
   it("starts on the connected source when this one is Local", async () => {
     const { services, f } = makeServices(route);
     const hosts = [host({ name: "Team", url: "https://team.test" })];
-    renderWith(<SendSection id="t_1" here={{ ...here, mode: "local" }} hosts={hosts} copies={[]} onDone={() => {}} />, services);
+    renderWith(<SendSection id="t_1" here={{ ...here, mode: "local" }} data={{ hosts, copies: [] }} onDone={() => {}} />, services);
     expect([...(screen.getByLabelText("Via") as HTMLSelectElement).options].map((o) => o.text)).toEqual(["Team"]);
-    fireEvent.change(screen.getByLabelText("Email or @handle"), { target: { value: "@bao" } });
+    fireEvent.change(screen.getByLabelText("Email or @name"), { target: { value: "@bao" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1" }));
+    await waitFor(() =>
+      expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toEqual({ to: "@bao", host_id: "h1", send_id: expect.any(String) }),
+    );
   });
   it("lists the copies people have, a request never shown as declined", () => {
     const { services } = makeServices({});
@@ -89,7 +170,7 @@ describe("SendSection", () => {
       sent({ id: "sc2", audience: "person", to: "@bao", state: "declined", link: undefined, host_id: undefined, host: undefined }),
       sent({ id: "sc3", audience: "person", to: "bob@acme.dev", state: "pending", link: undefined, host_id: undefined, host: undefined }),
     ];
-    renderWith(<SendSection id="t_1" here={here} hosts={[]} copies={copies} onDone={() => {}} />, services);
+    renderWith(<SendSection id="t_1" here={here} data={{ hosts: [], copies }} onDone={() => {}} />, services);
     expect(screen.getByText("@bao")).toBeTruthy();
     expect(screen.getByText("Sent · version 1")).toBeTruthy();
     expect(screen.getByText("Sent as a request · version 1")).toBeTruthy();

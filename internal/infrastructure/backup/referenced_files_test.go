@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -25,6 +26,7 @@ func blobTarget(t *testing.T) (Target, string, string, string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	db := filepath.Join(dir, "cadenza.db")
+	migrated.File(t, db)
 	st, err := sqlite.Open(context.Background(), db)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +61,7 @@ func blobTarget(t *testing.T) (Target, string, string, string, string) {
 func TestBackupFailsIfAReferencedFileDisappearsDuringBackup(t *testing.T) {
 	target, sha, blob, _, _ := blobTarget(t)
 	out := filepath.Join(t.TempDir(), "b.tar.gz")
-	_, err := create(context.Background(), target, out, "0.9.0", func() {
+	_, err := create(context.Background(), target, out, "0.9.0", defaultLimits, func() {
 		if err := os.Remove(blob); err != nil {
 			t.Fatal(err)
 		}
@@ -80,6 +82,7 @@ func TestBackupFailsWhenRetentionDeletesAReferencedFileDuringBackup(t *testing.T
 	ctx := context.Background()
 	dir := t.TempDir()
 	db := filepath.Join(dir, "cadenza.db")
+	migrated.File(t, db)
 	st, err := sqlite.Open(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +116,7 @@ func TestBackupFailsWhenRetentionDeletesAReferencedFileDuringBackup(t *testing.T
 	}
 	target := Target{Database: "sqlite:" + db, BlobDir: blobDir, WorkDir: dir}
 	backupPath := filepath.Join(t.TempDir(), "b.tar.gz")
-	_, err = create(ctx, target, backupPath, "0.9.0", func() {
+	_, err = create(ctx, target, backupPath, "0.9.0", defaultLimits, func() {
 		clock.Advance(library.DeleteGrace + time.Hour)
 		if _, err := lib.Sweep(ctx); err != nil {
 			t.Fatal(err)
@@ -158,7 +161,7 @@ func TestBackupMissingErrorListsHashesAndBothCases(t *testing.T) {
 func TestBackupIgnoresAnUnreferencedFileDisappearing(t *testing.T) {
 	target, sha, _, _, other := blobTarget(t)
 	out := filepath.Join(t.TempDir(), "b.tar.gz")
-	m, err := create(context.Background(), target, out, "0.9.0", func() {
+	m, err := create(context.Background(), target, out, "0.9.0", defaultLimits, func() {
 		if err := os.Remove(other); err != nil {
 			t.Fatal(err)
 		}

@@ -31,9 +31,16 @@ describe("security log wording", () => {
     [entry("device_ended", { detail: "everywhere else" }), "Signed out everywhere else"],
     [entry("passkey_added", { detail: "Laptop" }), "Passkey added: Laptop"],
     [entry("settings_changed"), "Sign-in settings changed"],
+    [entry("handle_removed", { detail: "@bad.word" }), "An admin took @bad.word away"],
+    [entry("handle_removed"), "An admin took your @name away"],
     [entry("something_new"), "something_new"],
   ])("%j reads %s", (e, want) => {
     expect(securityEntryText(e, "Acme SSO")).toBe(want);
+  });
+
+  it("says in words that an admin took the @name away", () => {
+    expect(securityEntryText(entry("handle_removed", { detail: "@bad.word" }))).toBe("An admin took @bad.word away");
+    expect(securityEntryText(entry("handle_removed"))).toBe("An admin took your @name away");
   });
 
   it.each(["passkey_removed", "settings_changed", "device_ended"])("%s says it was done on the server's command line", (kind) => {

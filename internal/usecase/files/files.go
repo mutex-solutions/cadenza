@@ -1,7 +1,6 @@
 package files
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -40,14 +39,15 @@ type Grant struct {
 	Size      int64
 	UploadID  string
 	SessionID string
+	// spare is set once the upload was found at the grant's spare key.
+	spare bool
 }
 
 // Repo stores file records.
 type Repo interface {
 	PictureSettings
+	Recorder
 	GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*Record, error)
-	// SaveFile inserts a record; an existing record is left as it is.
-	SaveFile(ctx context.Context, r *Record) error
 	// RecordUpload notes that the session posted a file first.
 	RecordUpload(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string, at time.Time) error
 	// FileUse is the stored file and whether RecordUpload noted the session for
@@ -72,9 +72,12 @@ type Repo interface {
 	// UploadGrants are the owner's upload grants for the file made at or
 	// after since, newest first.
 	UploadGrants(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) ([]Grant, error)
-	// ConsumeUploadGrant drops the owner's grant for the file when its id is
-	// uploadID, once the file is recorded.
-	ConsumeUploadGrant(ctx context.Context, owner kernel.OwnerID, sha256, uploadID string) error
+	// UnfinishedBytes is the size of the files the owner was handed an upload
+	// of at or after since and has no record of, each file once.
+	UnfinishedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error)
+	// GrantedBytes is the size of every upload the owner was handed at or
+	// after since and has not used up, also several of one file.
+	GrantedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error)
 }
 
 // Service decides which files need uploading, confirms uploads and signs
@@ -85,8 +88,9 @@ type Service struct {
 	clock   kernel.Clock
 	quota   Quota
 	dropper *Dropper
-	// quotaLocks serializes one owner's quota check with the record that
-	// charges it, so concurrent confirms cannot both fit under the limit.
+	// quotaLocks serializes one owner's quota check with the record or the
+	// upload grants that charge it, so concurrent calls cannot both fit under
+	// the limit. It is taken after the dropper's locks, never before.
 	// Other paths that add stored bytes (fileshare open/export, account
 	// import) check quota before their own writes and are not serialized by
 	// this lock.
@@ -193,7 +197,12 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID s
 		fresh, add = append(fresh, ref), add+ref.Size
 	}
 	if s.quota != nil && len(fresh) > 0 {
+		// Until the grants are stored: calls at once must not all fit.
+		defer s.quotaLocks.lock(string(owner))()
 		if err := s.quota.AllowBytes(ctx, owner, add); err != nil {
+			return UploadResponse{}, err
+		}
+		if err := s.allowUnfinished(ctx, owner, fresh, add); err != nil {
 			return UploadResponse{}, err
 		}
 	}
@@ -232,6 +241,9 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, sessionID
 	}
 	grant, matched, err := s.uploadMatchesGrant(ctx, ref, grants, sessionID)
 	if err != nil || !matched {
+		return false, false, err
+	}
+	if err := s.dropSpare(ctx, grant); err != nil {
 		return false, false, err
 	}
 	// Quota is checked again at the moment a record is committed, not only
@@ -334,6 +346,11 @@ func (s *Service) adopt(ctx context.Context, owner kernel.OwnerID, ref media.Fil
 }
 
 func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, size int64) (ok, created bool, err error) {
+	err = s.repo.SaveFile(ctx, s.newRecord(owner, ref, size))
+	return err == nil, err == nil, err
+}
+
+func (s *Service) newRecord(owner kernel.OwnerID, ref media.FileRef, size int64) *Record {
 	typ, name := ref.Type, ref.Name
 	if typ == "" {
 		typ = media.TypeOctetStream
@@ -341,8 +358,7 @@ func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.Fi
 	if name == "" {
 		name = ref.SHA256[:12]
 	}
-	err = s.repo.SaveFile(ctx, &Record{Owner: owner, SHA256: ref.SHA256, Size: size, Type: typ, Name: name, CreatedAt: s.clock.Now()})
-	return err == nil, err == nil, err
+	return &Record{Owner: owner, SHA256: ref.SHA256, Size: size, Type: typ, Name: name, CreatedAt: s.clock.Now()}
 }
 
 // Confirm checks every file is stored. A ref with Size 0 matches any size
@@ -429,36 +445,4 @@ func withKeptHint(err error, kept []string) error {
 		out.Fix += "; " + hint
 	}
 	return &out
-}
-
-// DownloadURL signs a link to a file the owner has, which downloads as name:
-// what the post, reply or copy being read calls it. The owner's record keeps
-// one name for the bytes, the first; it is used when name is empty, so a
-// caller who may not see it always gives one.
-func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (FileURL, error) {
-	if !media.ValidSHA256(sha256) {
-		return FileURL{}, kernel.Invalid("bad sha256")
-	}
-	rec, err := s.repo.GetFile(ctx, owner, sha256)
-	if err != nil {
-		return FileURL{}, err
-	}
-	u, err := s.blobs.PresignGet(ctx, rec.SHA256, rec.Type, cmp.Or(name, rec.Name), DownloadTTL)
-	if err != nil {
-		return FileURL{}, kernel.Unavailable("file storage is not reachable")
-	}
-	return u, nil
-}
-
-// RowURL signs a link to a file from its stored reference, with no read of
-// the owner's record: a library page signs one per row.
-func (s *Service) RowURL(ctx context.Context, ref media.FileRef) (FileURL, error) {
-	if !media.ValidSHA256(ref.SHA256) {
-		return FileURL{}, kernel.Invalid("bad sha256")
-	}
-	u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL)
-	if err != nil {
-		return FileURL{}, kernel.Unavailable("file storage is not reachable")
-	}
-	return u, nil
 }

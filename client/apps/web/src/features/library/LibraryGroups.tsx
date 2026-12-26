@@ -43,6 +43,7 @@ export function GroupHead({ section: sec, compact, machine, fold }: GroupHeadPro
     <h2 className="mach">
       {fold ? (
         <button type="button" className="fold" aria-expanded={!fold.shut} onClick={fold.toggle}>
+          <Icon name="chev" size={14} />
           {words}
         </button>
       ) : (

@@ -52,12 +52,13 @@ func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, gra
 		own := ownGrants(grants, sessionID)
 		for _, g := range own[:min(len(own), maxSpareKeys)] {
 			if ok, err := s.stagedMatchesGrant(ctx, u, ref, g); err != nil || ok {
+				g.spare = ok
 				return g, ok, err
 			}
 		}
 		return Grant{}, false, nil
 	}
-	same, err := hasHash(func() (io.ReadCloser, error) { return u.ReadBlob(ctx, ref.SHA256) }, ref.SHA256, grant.Size)
+	same, err := hasHash(func() (io.ReadCloser, error) { return s.blobs.ReadBlob(ctx, ref.SHA256) }, ref.SHA256, grant.Size)
 	if err != nil || same {
 		return grant, same, err
 	}
@@ -78,8 +79,9 @@ func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, gra
 const maxSpareKeys = 4
 
 // stagedMatchesGrant reports whether the grant's spare key holds the file's
-// bytes at the size granted while the file is still stored, and removes the
-// spare key: the stored copy already has those bytes.
+// bytes at the size granted while the file is still stored. A key with other
+// bytes is removed; one with the right ones is the proof of the upload, which
+// dropSpare removes once it is used.
 func (s *Service) stagedMatchesGrant(ctx context.Context, u UncheckedStore, ref media.FileRef, grant Grant) (bool, error) {
 	if grant.Size <= 0 || !sizeMatches(ref.Size, grant.Size) {
 		return false, nil
@@ -88,17 +90,30 @@ func (s *Service) stagedMatchesGrant(ctx context.Context, u UncheckedStore, ref 
 	if err != nil {
 		return false, err
 	}
-	if err := u.DeleteStaged(ctx, grant.UploadID); err != nil {
-		return false, kernel.Unavailable("file storage is not reachable")
-	}
 	if !same {
-		return false, nil
+		return false, s.dropSpare(ctx, Grant{UploadID: grant.UploadID, spare: true})
 	}
 	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
 	if err != nil {
 		return false, kernel.Unavailable("file storage is not reachable")
 	}
-	return exists && size == grant.Size, nil
+	if !exists || size != grant.Size {
+		return false, s.dropSpare(ctx, Grant{UploadID: grant.UploadID, spare: true})
+	}
+	return true, nil
+}
+
+// dropSpare removes the spare key a grant's upload is at, if it is at one: the
+// stored copy already has those bytes.
+func (s *Service) dropSpare(ctx context.Context, grant Grant) error {
+	u, ok := s.blobs.(UncheckedStore)
+	if !grant.spare || !ok {
+		return nil
+	}
+	if err := u.DeleteStaged(ctx, grant.UploadID); err != nil {
+		return kernel.Unavailable("file storage is not reachable")
+	}
+	return nil
 }
 
 // hasHash reports whether the bytes open returns are exactly size long and

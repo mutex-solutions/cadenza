@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -37,8 +38,10 @@ func (r *run) use(ctx context.Context) {
 	r.publishDrafts(ctx)
 	r.useNotes(ctx)
 	r.followLinks(ctx)
-	r.removeLink(ctx)
+	r.closeLinks(ctx)
 	r.decideShares(ctx)
+	r.staysBlocked(ctx)
+	r.finishSends(ctx)
 	r.pushes(ctx)
 	r.report.section("The CLI of the old release on the new server (%s)", r.site.engine())
 	r.useCLI(ctx, r.oldCLI, "old")
@@ -172,17 +175,25 @@ func (r *run) followLinks(ctx context.Context) {
 	r.report.check(kept == open, "%d of %d other public links still open with their text", kept, open)
 }
 
-// removeLink takes a public link back, as somebody does who shared too much.
-func (r *run) removeLink(ctx context.Context) {
-	for _, l := range r.links {
-		if l.live && l.owner == r.people[1] {
-			r.do(ctx, l.owner.token, "DELETE", "/copies/"+l.id, nil)
-			r.closed = l
-			break
+// closeLinks takes a public link back, as somebody does who shared too much,
+// and an admin takes down another one after a report.
+func (r *run) closeLinks(ctx context.Context) {
+	for i, who := range r.people[1:3] {
+		at := slices.IndexFunc(r.links, func(l publicLink) bool { return l.live && l.owner == who })
+		if at < 0 {
+			continue
 		}
+		l := r.links[at]
+		r.closed = append(r.closed, l)
+		if i == 0 {
+			r.do(ctx, who.token, "DELETE", "/copies/"+l.id, nil)
+			continue
+		}
+		rep := r.do(ctx, "", "POST", "/reports", obj{"url": l.url, "reason": "other", "name": "Ann", "email": "ann@rehearsal.test", "details": "Lộ thông tin"})
+		r.do(ctx, r.people[0].token, "POST", "/reports/"+rep.str("id")+"/decide", obj{"action": "disable", "note": "lộ"})
 	}
-	status, body := r.get(ctx, r.closed.url)
-	r.report.check(r.closed.url != "" && !strings.Contains(string(body), r.closed.text), "a public link from before that is removed now is closed (%d)", status)
+	r.report.check(len(r.closed) == 2 && r.answering(ctx, r.closed[:1], http.StatusNotFound) == 1 &&
+		r.answering(ctx, r.closed[1:], http.StatusUnavailableForLegalReasons) == 1, "of two public links from before, one removed and one taken down now, both say so")
 }
 
 // decideShares answers what waited for a yes: copies from people and an agent's wish to publish.

@@ -44,8 +44,22 @@ describe("Admin → Users", () => {
     expect(within(list).getByText(/Never signed in/)).toBeTruthy();
     expect(within(list).getAllByText("3 artifacts · 2 MB · 1 CLI")).toHaveLength(3);
     expect(within(list).getByText("bo@acme.dev")).toBeTruthy();
-    expect(within(list).getByText("Invited")).toBeTruthy();
+    expect(within(list).getByText(/^Member · invited /)).toBeTruthy();
     expect(screen.getByText(/Admins never see anyone's content/)).toBeTruthy();
+  });
+
+  it("names two members with the same name apart for a screen reader", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/accounts": () => ({
+        body: { accounts: [account("o_3", "Alex Le", "member"), account("o_4", "Alex Le", "member"), account("o_5", "", "member")] },
+      }),
+    });
+    renderWith(<UsersSection me={{ ...meOwner, mode: "local" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Alex Le, o_4@acme.dev, member" }));
+    expect(within(screen.getByRole("dialog")).getByText("o_4@acme.dev")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, member" })).toBeTruthy();
+    // Without a name the email is the name, and is said once.
+    expect(screen.getByRole("button", { name: "o_5@acme.dev, member" })).toBeTruthy();
   });
 
   it("searches by name, email or role", async () => {
@@ -61,19 +75,19 @@ describe("Admin → Users", () => {
 
   it("changes a role and disables a member from their sheet", async () => {
     const { f } = setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Alex Le, member" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Alex Le, o_3@acme.dev, member" }));
     let sheet = screen.getByRole("dialog", { name: "Alex Le" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Make admin" }));
     expect(await screen.findByText("Alex Le is now an admin")).toBeTruthy();
     expect(f.of("POST", "/api/v1/accounts/o_3/role")[0]?.body).toEqual({ role: "admin" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Alex Le, admin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, admin" }));
     sheet = screen.getByRole("dialog", { name: "Alex Le" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Disable Alex" }));
     expect(await screen.findByText(/Alex Le is disabled/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/accounts/o_3/suspend")[0]?.body).toEqual({ suspended: true });
     expect(await screen.findByText("Disabled")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Alex Le, admin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, admin" }));
     fireEvent.click(screen.getByRole("button", { name: "Enable Alex" }));
     expect(await screen.findByText("Alex Le can sign in again")).toBeTruthy();
     expect(f.of("POST", "/api/v1/accounts/o_3/suspend")[1]?.body).toEqual({ suspended: false });
@@ -86,14 +100,14 @@ describe("Admin → Users", () => {
       }),
     });
     renderWith(<UsersSection me={{ ...meOwner, mode: "local" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Long, owner" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Long, o_1@acme.dev, owner" }));
     expect(screen.queryByText(/Never signed in|Last active/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit quota" })).toBeNull();
   });
 
   it("checks limits and saves the quota in artifacts and bytes", async () => {
     const { f } = setup({ ...meOwner, owner_id: "o_2", role: "admin" });
-    fireEvent.click(await screen.findByRole("button", { name: "Alex Le, member" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Alex Le, o_3@acme.dev, member" }));
     fireEvent.click(screen.getByRole("button", { name: "Edit quota" }));
     const save = screen.getByRole("button", { name: "Save quota" });
     fireEvent.change(screen.getByLabelText("Artifact limit"), { target: { value: "-1" } });
@@ -109,7 +123,7 @@ describe("Admin → Users", () => {
 
   it("deletes only after the email is typed", async () => {
     const { f } = setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Alex Le, member" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Alex Le, o_3@acme.dev, member" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete account" }));
     const confirm = screen.getByRole("dialog", { name: "Delete Alex Le?" });
     const button = within(confirm).getByRole("button", { name: "Delete account" }) as HTMLButtonElement;
@@ -124,9 +138,60 @@ describe("Admin → Users", () => {
     await waitFor(() => expect(screen.queryByText("Alex Le")).toBeNull());
   });
 
+  it("shows @names, finds people by them, and takes one away only after asking", async () => {
+    let body: object = {
+      accounts: [account("o_1", "Long", "owner", { handle: "long" }), account("o_3", "Alex Le", "member", { handle: "bad.word" })],
+    };
+    let refuse = true;
+    const { services, f } = makeServices({
+      "GET /api/v1/accounts": () => ({ body }),
+      "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+      "POST /api/v1/accounts/o_3/handle/remove": () => {
+        if (refuse)
+          return {
+            status: 409,
+            body: { error: { kind: "conflict", message: "this person isn't @bad.word any more", fix: "look at the list again" } },
+          };
+        body = { accounts: [account("o_3", "Alex Le", "member")] };
+        return { body: {} };
+      },
+    });
+    renderWith(<UsersSection me={meOwner} />, services);
+    fireEvent.change(await screen.findByLabelText("Search"), { target: { value: "@bad" } });
+    expect(await screen.findByText("@bad.word · o_3@acme.dev")).toBeTruthy();
+    expect(screen.queryByText(/@long/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, member" }));
+    fireEvent.click(screen.getByRole("button", { name: "Take @bad.word away" }));
+    const dialog = screen.getByRole("dialog", { name: "Take @bad.word away?" });
+    expect(dialog.textContent).toContain("Alex gets another @name, is told, and can choose a new one.");
+    const calls = () => f.of("POST", "/api/v1/accounts/o_3/handle/remove").map((c) => c.body);
+    expect(calls()).toEqual([]);
+    const take = () => fireEvent.click(within(dialog).getByRole("button", { name: "Take it away" }));
+    take();
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/^This person isn't @bad\.word any more\./);
+    refuse = false;
+    take();
+    expect(await screen.findByText("@bad.word is taken away from Alex Le")).toBeTruthy();
+    expect(calls()).toEqual([{ handle: "bad.word" }, { handle: "bad.word" }]);
+  });
+
+  it("can't take the owner's @name, nor any on a server before v0.3.8", async () => {
+    const accounts = [account("o_1", "Long", "owner", { handle: "long" }), account("o_3", "Alex Le", "member")];
+    const { services } = makeServices({
+      "GET /api/v1/accounts": () => ({ body: { accounts } }),
+      "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+    });
+    renderWith(<UsersSection me={{ ...meOwner, owner_id: "o_2", role: "admin" }} />, services);
+    for (const name of ["Long, o_1@acme.dev, owner", "Alex Le, o_3@acme.dev, member"]) {
+      fireEvent.click(await screen.findByRole("button", { name }));
+      expect(screen.queryByRole("button", { name: /^Take @/ })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+  });
+
   it("gives an admin no actions on another admin or the owner", async () => {
     setup({ ...meOwner, owner_id: "o_2", role: "admin" });
-    fireEvent.click(await screen.findByRole("button", { name: "Long, owner" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Long, o_1@acme.dev, owner" }));
     const sheet = screen.getByRole("dialog", { name: "Long" });
     expect(within(sheet).getByText("Only the owner can change this account.")).toBeTruthy();
     expect(within(sheet).queryByRole("button", { name: /Delete|Disable|Make|quota/ })).toBeNull();

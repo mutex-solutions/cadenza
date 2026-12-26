@@ -56,7 +56,11 @@ export function NotificationsSection({ say }: { say: Say }) {
       throw new Error("No device has notifications on yet. Turn them on first, in this browser or in the phone app.");
     }
     await client.call("notification-test");
-    say(deviceId ? "Sent. It should arrive within a few seconds." : "Sent to your other devices. This browser has notifications off.");
+    say(
+      deviceId
+        ? "Sent to at least one device. Check this browser for the alert."
+        : "Sent to your other devices. This browser has notifications off.",
+    );
   });
 
   return (
@@ -83,7 +87,7 @@ export function NotificationsSection({ say }: { say: Say }) {
         ))}
         <li>
           <button type="button" className="set-cell set-add" disabled={test.busy} onClick={() => void test.run()}>
-            Send a test notification
+            Send a test
           </button>
         </li>
       </ul>

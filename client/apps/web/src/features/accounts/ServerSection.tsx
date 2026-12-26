@@ -2,6 +2,7 @@ import { fileSize } from "@cadenza/app-state";
 import type { Check, ServerStatus } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { ServerMode } from "./ServerMode.tsx";
+import { UpdateCheckSection } from "./UpdateCheckSection.tsx";
 import { useAdminStatus } from "./useAdminStatus.ts";
 import { useAdminVersion } from "./useAdminVersion.ts";
 
@@ -9,9 +10,9 @@ function ValueRow({ label, value, mono, bad }: { label: string; value: string; m
   return (
     <li className="set-cell">
       <span className="set-tx">
-        <span className="set-ink adm-label">{label}</span>
+        <span className="set-ink">{label}</span>
       </span>
-      <span className={`adm-value${mono ? " mono" : ""}${bad ? " adm-bad" : ""}`}>{value}</span>
+      <span className={`set-value${mono ? " mono" : ""}${bad ? " bad" : ""}`}>{value}</span>
     </li>
   );
 }
@@ -89,6 +90,7 @@ export function ServerSection({ onModeChange }: { onModeChange: () => void }) {
         }}
       />
       {version && atLeast(version.server, "0.2.7") && <Health reloadKey={version} />}
+      {version && atLeast(version.server, "0.3.8") && <UpdateCheckSection />}
       <section className="set-section" aria-labelledby="about-server-title">
         <h2 id="about-server-title" className="set-lbl">
           This server
@@ -97,7 +99,12 @@ export function ServerSection({ onModeChange }: { onModeChange: () => void }) {
         {version && (
           <ul className="set-cells">
             <ValueRow label="Version" value={version.server} mono />
-            {version.signup && <ValueRow label="Sign-up" value={version.signup === "open" ? "Open" : "Invite only"} />}
+            {version.signup && (
+              <ValueRow
+                label="Sign-up"
+                value={version.mode === "local" ? "Only you" : version.signup === "open" ? "Open" : "Invite only"}
+              />
+            )}
             <ValueRow label="Other servers in this web app" value={version.web_sources ? "On" : "Off"} />
           </ul>
         )}

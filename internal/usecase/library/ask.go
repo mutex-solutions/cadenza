@@ -34,9 +34,9 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 	}
 	in.RetryID = retryID
 	out, err := s.askNew(ctx, a, in)
-	if kernel.Is(err, kernel.KindConflict) {
+	if kernel.Is(err, kernel.KindConflict) || kernel.Is(err, kernel.KindForbidden) {
 		// A concurrent retry with the same retry id won: it took the unique
-		// index or closed the question this one replaces. Return its question
+		// index or the account's last place, or closed the question this one replaces. Return its question
 		// as a normal replay.
 		if existing, gerr := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, in.RetryID); gerr == nil {
 			return s.askedBefore(ctx, existing)
@@ -83,7 +83,7 @@ func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, 
 			if err != nil {
 				return err
 			}
-			out, err = s.askIn(ctx, r, rec, a, g, asked)
+			out, err = s.askIn(ctx, r, rec, a, asked)
 			return err
 		})
 	})
@@ -187,20 +187,9 @@ func nextRetryID(base, prevID string) string {
 	return "ask:" + kernel.HashSecret(base + "\x00" + prevID)[:32]
 }
 
-func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, in AskInput) (AskOutput, error) {
+func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, ask placedAsk) (AskOutput, error) {
 	now := s.clock.Now()
-	threadID, replaced, err := s.askTarget(ctx, r, a, g, in)
-	if err != nil {
-		return AskOutput{}, err
-	}
-	to := askThread(in, threadID, g)
-	if err := holdAsker(ctx, r, a, to.id == ""); err != nil {
-		return AskOutput{}, err
-	}
-	at, err := s.place(ctx, r, a, to)
-	if err != nil {
-		return AskOutput{}, err
-	}
+	in, at, replaced := ask.in, ask.at, ask.replaced
 	t, created := at.t, at.created
 	if err := onlyVersions(at.hand, t, "a question"); err != nil {
 		return AskOutput{}, err
@@ -220,6 +209,7 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, g *
 	spec := questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
 		waiting: in.Waiting, review: in.Review, byGrant: at.hand == handEdit, notify: in.Notify, retryID: in.RetryID, at: now}
 	var warnings []string
+	var err error
 	if spec.detail, spec.textHTML, warnings, err = s.askDetail(ctx, r, a, in); err != nil {
 		return AskOutput{}, err
 	}
@@ -305,6 +295,10 @@ func (s *Service) askTarget(ctx context.Context, r Repo, a Actor, g *gate, in As
 		replaced = q
 	}
 	if in.PostID != "" {
+		if strings.HasPrefix(in.PostID, "t_") {
+			return "", nil, kernel.Invalid("%s is an artifact; a question is about one version of it", in.PostID).
+				WithFix("pass the version's id (p_…), which `cadenza post` gave you")
+		}
 		post, err := r.GetPost(ctx, a.Owner, in.PostID)
 		if err := s.inThread(ctx, r, a, g, named{what: "post", id: in.PostID, threadID: post.threadOf(), loadErr: err}); err != nil {
 			return "", nil, err
@@ -332,6 +326,9 @@ type named struct {
 	// action is what the agent does with it, refused on the owner's canvas,
 	// which takes versions only; "" when that is checked elsewhere.
 	action string
+	// lock keeps the thread as it is read here until the transaction ends:
+	// for a change that would otherwise land in a thread just deleted.
+	lock bool
 }
 
 // inThread checks that what the agent named is in a thread it may continue.
@@ -341,8 +338,12 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 	}
 	var t *Thread
 	if n.loadErr == nil {
+		read := getThread
+		if n.lock {
+			read = getThreadForUpdate
+		}
 		var err error
-		if t, err = getThread(ctx, r, a, n.threadID); err != nil {
+		if t, err = read(ctx, r, a, n.threadID); err != nil {
 			return err
 		}
 	}
@@ -397,40 +398,6 @@ func (s *Service) replace(ctx context.Context, r Repo, rec *recorder, a Actor, o
 	return err
 }
 
-// plannedAsk is a question and the decision version it gets, if any.
-type plannedAsk struct {
-	in       AskInput
-	decision *postPlan
-}
-
-// postDecision posts the decision version planned for the question, if
-// any, in the question's own transaction: an ask that is refused, because the
-// owner answered the question it replaces, leaves no version behind. It
-// returns the question as asked about that version.
-func (s *Service) postDecision(ctx context.Context, r Repo, rec *recorder, a Actor, g *gate, ask plannedAsk) (AskInput, error) {
-	in := ask.in
-	if ask.decision == nil {
-		return in, nil
-	}
-	threadID, _, err := s.askTarget(ctx, r, a, g, in)
-	if err != nil {
-		return in, err
-	}
-	pl := *ask.decision
-	pl.target.id, pl.target.gate = threadID, g
-	// The question comes next in this transaction, and its machine is locked
-	// before the artifact.
-	if err := holdAsker(ctx, r, a, threadID == ""); err != nil {
-		return in, err
-	}
-	posted, err := s.postIn(ctx, r, rec, a, pl)
-	if err != nil {
-		return in, err
-	}
-	in.ThreadID, in.PostID, in.NewThread = posted.ThreadID, posted.PostID, false
-	return in, nil
-}
-
 // decisionPost is a standalone question's decision version.
 func decisionPost(in AskInput) (ShowInput, error) {
 	if in.Replaces != "" && in.NewThread {
@@ -438,7 +405,7 @@ func decisionPost(in AskInput) (ShowInput, error) {
 	}
 	if strings.TrimSpace(in.Why) == "" {
 		return ShowInput{}, kernel.Invalid("a question on its own needs its context: why you ask").
-			WithFix(`add --why "<the reason and facts that matter>" (and --if-yes/--if-no: what you do on each answer), or ask --about <post id> for a question about work you posted`)
+			WithFix("%s", missingContext(in))
 	}
 	if (in.Review || len(in.Choices) == 0) && (strings.TrimSpace(in.IfYes) == "" || strings.TrimSpace(in.IfNo) == "") {
 		if in.Review {
@@ -470,6 +437,22 @@ func decisionPost(in AskInput) (ShowInput, error) {
 	}
 	return ShowInput{ThreadID: threadID, NewThread: threadID == "" && in.Replaces == "", Title: title, Notify: in.Notify, replaces: in.Replaces,
 		RetryID: "decision:" + in.RetryID, Attachments: []AttachmentInput{{Template: DecisionTemplate, Data: raw}}}, nil
+}
+
+// missingContext says everything a question without its context needs, so that
+// one more call is enough.
+func missingContext(in AskInput) string {
+	fix := `add --why "<the reason and facts that matter>"`
+	if noOutcome := strings.TrimSpace(in.IfYes) == "" || strings.TrimSpace(in.IfNo) == ""; noOutcome {
+		outcome := `--if-yes "<what you do on yes>" and --if-no "<what you do on no>"`
+		switch {
+		case in.Review:
+			fix += ", and " + outcome
+		case len(in.Choices) == 0:
+			fix += `, and --choice "<answer>" for each answer you expect (or, for a yes/no question, ` + outcome + ")"
+		}
+	}
+	return fix + "; or ask --about <post id> for a question about work you posted"
 }
 
 // askThread is where a question goes: the artifact it names, else (from

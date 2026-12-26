@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	// The time zone database is built in: a host may have none, or only the
@@ -16,7 +17,9 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/updatecheck"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/selfupdate"
 )
 
 // Version is set at build time with -ldflags "-X main.Version=…".
@@ -32,6 +35,9 @@ Usage:
   cadenza-server backup <file>           write a backup of the database (and files on disk) to <file>; safe while serving
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
+  cadenza-server open-links save|check|close <file>
+                                         going back to a backup: save which links are open, then list or close
+                                         the ones the restore opened again (see open-links --help)
   cadenza-server owner reset-password    set the owner password (reads it from stdin); stop the server first
   cadenza-server owner remove-passkeys   remove the owner's passkeys when they are lost, and say how the owner
                                          signs in now; stop the server first
@@ -49,6 +55,7 @@ Usage:
   cadenza-server upgrade [--check] [--version V]
                                          replace this binary with the latest release (signature and checksum checked)
                                          and restart its service; Homebrew and Docker installs get their commands
+  cadenza-server update-check            show what the daily update check sends; sends nothing itself
   cadenza-server version                 print the version
 
 Console commands use the installer settings in ~/.config/cadenza-server/env
@@ -72,16 +79,13 @@ func run(args []string) error {
 		args = []string{"serve"}
 	}
 	cmd := args[0]
+	if printsOnly(cmd) {
+		return nil
+	}
 	switch cmd {
-	case "version", "--version", "-v":
-		fmt.Println("cadenza-server", Version)
-		return nil
-	case "help", "--help", "-h":
-		fmt.Print(usage)
-		return nil
 	case "upgrade":
 		return upgradeCommand(args[1:])
-	case "serve", "address", "owner", "backup", "restore", "device", "export", "open", "unused-files", "health":
+	case "serve", "address", "owner", "backup", "restore", "open-links", "device", "export", "open", "unused-files", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -107,6 +111,21 @@ func run(args []string) error {
 		return runTool(cfg, cmd, args[1:])
 	}
 	return serve(cfg)
+}
+
+// printsOnly runs the commands that need no settings and only print.
+func printsOnly(cmd string) bool {
+	switch cmd {
+	case "version", "--version", "-v":
+		fmt.Println("cadenza-server", Version)
+	case "help", "--help", "-h":
+		fmt.Print(usage)
+	case "update-check":
+		updatecheck.Describe(os.Stdout, Version)
+	default:
+		return false
+	}
+	return true
 }
 
 // serve runs the server until it is told to stop.
@@ -146,10 +165,31 @@ func loadConfig(cmd string) (app.Config, error) {
 	if cmd != "serve" && getenv("CADENZA_LOG_LEVEL") == "" {
 		cfg.LogLevel = "warn" // a command prints its answer, not the start-up log
 	}
-	if exe, _ := os.Executable(); inContainer(exe) {
+	exe, _ := os.Executable()
+	if inContainer(exe) {
 		cfg.InContainer()
 	}
+	if cfg.InstallMethod == "" {
+		cfg.InstallMethod = installMethod(exe, inContainer(exe))
+	}
 	return cfg, nil
+}
+
+// installMethod is how this server was installed, for the update check: as
+// far as the place of the program tells, else unknown.
+func installMethod(exe string, container bool) string {
+	target, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		target = exe
+	}
+	m, managed := selfupdate.ManagedBy(target, "cadenza-server")
+	switch {
+	case m.Name == "Homebrew":
+		return "homebrew"
+	case exe == "" || container || managed:
+		return "unknown"
+	}
+	return "binary"
 }
 
 func runTool(cfg app.Config, cmd string, args []string) error {
@@ -162,6 +202,8 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 		return runBackup(cfg, args)
 	case "restore":
 		return runRestore(cfg, args)
+	case "open-links":
+		return runOpenLinks(cfg, args)
 	case "device":
 		return runDevice(cfg, args, os.Stdout)
 	case "export":
@@ -197,13 +239,31 @@ Writes the database and, with files on disk, the files into one archive. Run it
 with the same CADENZA_DATA_DIR and CADENZA_DATABASE as the server; it can run
 while the server serves. Files in S3 are not in the archive: back the bucket up
 on its own.
+
+The archive is read back and checked before the command succeeds. If that
+fails, or you stop the command, no backup file is left.
+
+With Postgres, keep your own tables in another schema than Cadenza's: a backup
+is refused when there are others, because no restore would accept it.
+
+Restore a backup of more than 300,000 files with v0.3.8 or later: versions
+before stop reading it.
 `,
 	"restore": `usage: cadenza-server restore <file> [--force]
 
 Replaces this server's database (and files on disk) with a backup. Stop the
 server first. --force restores over a database that already has data.
+
+With --force the stored files that are already there are checked. A damaged one
+is replaced with the backup's. One that is not in the backup is moved to
+blobs/damaged-before-restore in the data folder, and the answer names it.
+The backup may be of any size that fits on the disk.
+
+Links and accounts closed after the backup are open again: see
+cadenza-server open-links --help before you let people in.
 `,
-	"owner": ownerHelp,
+	"open-links": openLinksHelp,
+	"owner":      ownerHelp,
 	"unused-files": `usage: cadenza-server unused-files
 
 Lists the stored files nothing uses, as JSON: what a cleanup would delete, and
@@ -294,12 +354,25 @@ func runBackup(cfg app.Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	m, err := backup.Create(context.Background(), t, args[0], Version)
+	ctx, stop := untilStopped()
+	defer stop()
+	m, err := backup.Create(ctx, t, args[0], Version)
+	if err != nil && ctx.Err() != nil {
+		return fmt.Errorf("the backup was stopped: %w", err)
+	}
 	if err != nil {
 		return err
 	}
 	return report(map[string]any{"backup": args[0], "engine": m.Engine, "schema_version": m.SchemaVersion, "files": m.Files,
 		"storage": m.Storage, "note": storageNote(m.Storage)})
+}
+
+// untilStopped ends its context when the command is told to stop, so that it
+// can clean up first. Told a second time, it ends at once.
+func untilStopped() (context.Context, context.CancelFunc) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	context.AfterFunc(ctx, stop)
+	return ctx, stop
 }
 
 func runRestore(cfg app.Config, args []string) error {
@@ -326,9 +399,17 @@ func runRestore(cfg app.Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	return report(map[string]any{"restored": file, "made_by": m.CadenzaVersion, "created_at": m.CreatedAt, "engine": m.Engine,
-		"files": m.Files, "note": storageNote(m.Storage)})
+	answer := map[string]any{"restored": file, "replaced_database_kept_as": m.KeptAside, "made_by": m.CadenzaVersion, "created_at": m.CreatedAt, "engine": m.Engine,
+		"files": m.Files, "note": storageNote(m.Storage), "before_you_start_the_server": "links and accounts closed after this backup are open again; " +
+			"cadenza-server open-links closes them: " + goBackDoc}
+	if len(m.MovedAside) > 0 {
+		answer["damaged_files_moved_to"] = m.MovedAside
+	}
+	return report(answer)
 }
+
+// goBackDoc has the steps for going back to a backup.
+const goBackDoc = "https://mutex.solutions/docs/cadenza/reference/server-commands/#go-back-to-an-earlier-version"
 
 // storageNote reminds S3 users that the bucket has its own backup.
 func storageNote(storage string) string {
@@ -339,8 +420,10 @@ func storageNote(storage string) string {
 }
 
 func report(v map[string]any) error {
-	if v["note"] == "" {
-		delete(v, "note")
+	for _, k := range []string{"note", "replaced_database_kept_as"} {
+		if v[k] == "" {
+			delete(v, k)
+		}
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)

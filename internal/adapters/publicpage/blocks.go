@@ -69,7 +69,7 @@ func slotsHTML(raw json.RawMessage, base string) markup {
 			if label == "" {
 				label = s.Name
 			}
-			fmt.Fprintf(&b, `<div class="slot" data-block="%s"><h3>%s</h3>`, esc(s.Block), esc(label))
+			fmt.Fprintf(&b, `<div class="slot" data-block="%s"><h2>%s</h2>`, esc(s.Block), esc(label))
 			blockHTML(&b, s.Block, s.Value, base)
 			b.WriteString("</div>")
 		}
@@ -108,7 +108,7 @@ var drawers = map[string]drawer{
 		writeSource(b, "", decode[struct{ Mermaid string }](raw).Mermaid)
 	},
 	"links":   linksHTML,
-	"choices": func(b *strings.Builder, raw json.RawMessage, _ string) { choicesHTML(b, raw) },
+	"choices": func(b *strings.Builder, raw json.RawMessage, _ string) { choicesHTML(b, raw, "h3") },
 }
 
 func blockHTML(b *strings.Builder, block string, raw json.RawMessage, base string) {
@@ -164,37 +164,40 @@ func checklistHTML(b *strings.Builder, raw json.RawMessage, _ string) {
 // fileBlock draws {"file": …}: an image in place, anything else as a link.
 func fileBlock(image bool) drawer {
 	return func(b *strings.Builder, raw json.RawMessage, base string) {
-		writeFile(b, decode[struct {
-			File fileValue `json:"file"`
-		}](raw).File, image, base)
+		v := decode[pictureValue](raw)
+		writeFile(b, v.File, v.Alt, image, base)
 	}
+}
+
+// pictureValue is one picture, or another file: the file, and what a picture
+// shows, for a reader who can't see it.
+type pictureValue struct {
+	File fileValue `json:"file"`
+	Alt  string    `json:"alt"`
 }
 
 func galleryHTML(b *strings.Builder, raw json.RawMessage, base string) {
 	for _, it := range decode[[]struct {
-		File    fileValue `json:"file"`
-		Caption string    `json:"caption"`
+		pictureValue
+		Caption string `json:"caption"`
 	}](raw) {
 		b.WriteString("<figure>")
-		writeFile(b, it.File, true, base)
+		writeFile(b, it.File, it.Alt, true, base)
 		writeCaption(b, it.Caption)
 		b.WriteString("</figure>")
 	}
 }
 
 func compareHTML(b *strings.Builder, raw json.RawMessage, base string) {
-	type side struct {
-		File fileValue `json:"file"`
-	}
 	c := decode[struct {
-		Before  side   `json:"before"`
-		After   side   `json:"after"`
-		Caption string `json:"caption"`
+		Before  pictureValue `json:"before"`
+		After   pictureValue `json:"after"`
+		Caption string       `json:"caption"`
 	}](raw)
 	b.WriteString(`<figure class="compare"><div>Before`)
-	writeFile(b, c.Before.File, true, base)
+	writeFile(b, c.Before.File, c.Before.Alt, true, base)
 	b.WriteString(`</div><div>After`)
-	writeFile(b, c.After.File, true, base)
+	writeFile(b, c.After.File, c.After.Alt, true, base)
 	b.WriteString("</div>")
 	writeCaption(b, c.Caption)
 	b.WriteString("</figure>")
@@ -233,7 +236,8 @@ func linksHTML(b *strings.Builder, raw json.RawMessage, _ string) {
 	b.WriteString("</ul>")
 }
 
-func choicesHTML(b *strings.Builder, raw json.RawMessage) {
+// choicesHTML draws the choices, each named by a heading of the given level.
+func choicesHTML(b *strings.Builder, raw json.RawMessage, heading string) {
 	var items []struct {
 		Title string        `json:"title"`
 		Text  markdownValue `json:"text"`
@@ -242,7 +246,7 @@ func choicesHTML(b *strings.Builder, raw json.RawMessage) {
 	}
 	_ = json.Unmarshal(raw, &items)
 	for _, it := range items {
-		fmt.Fprintf(b, `<div class="choice"><h4>%s</h4>`, esc(it.Title))
+		fmt.Fprintf(b, `<div class="choice"><%[1]s>%[2]s</%[1]s>`, heading, esc(it.Title))
 		writeMarkdown(b, it.Text)
 		for _, pc := range []struct {
 			name  string
@@ -354,13 +358,18 @@ func picture(href, alt string, width, height int) string {
 	return fmt.Sprintf(`<img src="%s" alt="%s"%s>`, href, alt, size)
 }
 
-func writeFile(b *strings.Builder, f fileValue, image bool, base string) {
+// writeFile draws a picture, or a link to another file. A picture that says
+// nothing of what it shows has its name.
+func writeFile(b *strings.Builder, f fileValue, alt string, image bool, base string) {
 	if f.SHA256 == "" {
 		return
 	}
 	href := base + "/files/" + url.PathEscape(f.SHA256)
 	if image {
-		b.WriteString(picture(esc(href), esc(f.Name), f.Width, f.Height))
+		if strings.TrimSpace(alt) == "" {
+			alt = f.Name
+		}
+		b.WriteString(picture(esc(href), esc(alt), f.Width, f.Height))
 		return
 	}
 	fmt.Fprintf(b, `<p><a href="%s" rel="noopener">%s</a></p>`, esc(href), esc(f.Name))

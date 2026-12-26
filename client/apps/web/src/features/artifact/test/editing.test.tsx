@@ -4,10 +4,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { access, key, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
 
-vi.mock("@cadenza/viewer", () => ({
-  loadThrough: () => undefined,
-  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
-}));
+vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
 const ok = () => ({ body: {} });
 const maker = { session_id: "s_maker", agent: "claude-code", machine: "vm-03" };
@@ -131,7 +128,7 @@ describe("who made a version and who gets what you write", () => {
 
   it("names the agent or you beside the version, and nothing on an older server", async () => {
     openArtifact(by({ kind: "agent", ...codex }));
-    expect(await screen.findByText("v1 · Codex on vm0")).toBeTruthy();
+    expect(await screen.findByText("By Codex on vm0")).toBeTruthy();
   });
 
   it("sends an answer to the agent that asked, named on the card", async () => {
@@ -214,12 +211,12 @@ describe("who made a version and who gets what you write", () => {
       { "POST /api/v1/replies": () => ({ body: { reply: "r_5" } }) },
       { access: access(editors(codex)) },
     );
-    await screen.findByText("v1 · Codex on vm0");
+    await screen.findByText("By Codex on vm0");
     key("c");
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     expect(within(dialog).getByText("Goes to Codex on vm0")).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/replies")[0]?.body).toEqual({
         post_id: "p_1",

@@ -32,6 +32,7 @@ func buildMem(t *testing.T, shape Shape) (*sqlite.Store, Manifest) {
 }
 
 func TestBuildMakesARealisticLibrary(t *testing.T) {
+	t.Parallel()
 	st, m := buildMem(t, small())
 	checkManifest(t, m)
 	// What the services stored is what the manifest says.
@@ -56,6 +57,7 @@ func TestBuildMakesARealisticLibrary(t *testing.T) {
 // The standard library covers months: a session goes on in the same session
 // after weeks without use, and still gets the owner's answers.
 func TestALibraryOfManyWeeksBuilds(t *testing.T) {
+	t.Parallel()
 	st, m := buildMem(t, Shape{Artifacts: 700, Machines: 1, SessionsPerMachine: 2, Seed: 1})
 	rows, err := st.Library().ListThreads(context.Background(), ownerOf(t, st), "", true, 1000)
 	if err != nil || len(rows) != 700 || m.Counts.Answers == 0 {
@@ -91,6 +93,7 @@ func checkManifest(t *testing.T, m Manifest) {
 }
 
 func TestTheOwnerReceivesCopies(t *testing.T) {
+	t.Parallel()
 	st, m := buildMem(t, small())
 	if m.Counts.Copies != 22 { // 20 artifacts, two of them sent twice
 		t.Fatalf("%d copies", m.Counts.Copies)
@@ -120,6 +123,7 @@ func TestTheOwnerReceivesCopies(t *testing.T) {
 // Received copies change nothing about what the owner's agents made, so
 // results from before them stay comparable.
 func TestReceivedCopiesLeaveTheRestOfTheLibraryAsItIs(t *testing.T) {
+	t.Parallel()
 	with := small()
 	without := small()
 	without.Received = 0
@@ -141,6 +145,7 @@ func ownerOf(t *testing.T, st *sqlite.Store) kernel.OwnerID {
 }
 
 func TestBuildIsDeterministicForASeed(t *testing.T) {
+	t.Parallel()
 	_, a := buildMem(t, small())
 	_, b := buildMem(t, small())
 	if a.Counts != b.Counts || len(a.Notes) != len(b.Notes) {
@@ -170,6 +175,7 @@ func TestScaledKeepsProportions(t *testing.T) {
 }
 
 func TestEnsureBuildsOnceThenReusesTheCache(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ctx := context.Background()
 	shape := Shape{Artifacts: 20, Machines: 2, SessionsPerMachine: 1, Seed: 3}

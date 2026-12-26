@@ -21,7 +21,10 @@ const PASS_THROUGH = ["/secureStore.ts", "/prefs.ts", "/session.ts", "/keptMap.t
 
 /** A key expression that comes from storeKeys.ts. */
 function fromList(arg: string, text: string): boolean {
-  if (/^STORE_KEYS\.\w+$/.test(arg) || /^(tokenKey|accountKey|deviceKey|syncNewCopiesKey|shareDestKey|notesFeatureKey)\(/.test(arg))
+  if (
+    /^STORE_KEYS\.\w+$/.test(arg) ||
+    /^(tokenKey|accountKey|signInKey|deviceKey|syncNewCopiesKey|shareDestKey|notesFeatureKey)\(/.test(arg)
+  )
     return true;
   if (arg === "unsentKey" || arg === "unsavedCanvasKey") return true;
   // A local name for a listed key: `const KEY = STORE_KEYS.x` or a destructured alias.

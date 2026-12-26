@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, render, screen } from "@testing-library/react-native";
+import * as ReactNative from "react-native";
 import type { Ref } from "react";
 import { NoteEditorView } from "./NoteEditorView";
 
@@ -44,6 +45,15 @@ describe("the note editor's page", () => {
     await act(async () => mockPage.props?.onMessage?.({ nativeEvent: { data: JSON.stringify({ type: "text", count: 0, text }) } }));
   }
   const asked = () => mockPage.scripts.filter((js) => js.includes('"action":"focus"')).length;
+
+  it("is as large as the phone's text size asks, as every other screen", async () => {
+    Object.assign(mockPage, { scripts: [], focused: 0 });
+    const size = jest.spyOn(ReactNative, "useWindowDimensions").mockReturnValue({ width: 360, height: 800, scale: 3, fontScale: 2 });
+    await render(<NoteEditorView text="# A" readOnly={false} vim={false} pictures={{}} />);
+    await shows("# A");
+    expect(mockPage.scripts.join("\n")).toMatch(/"scale":2\b/);
+    size.mockRestore();
+  });
 
   it("puts the caret into a new note, and leaves a written one alone", async () => {
     Object.assign(mockPage, { scripts: [], focused: 0 });

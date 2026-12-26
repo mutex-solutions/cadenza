@@ -1,6 +1,5 @@
 import type { Machine, Mute, Session } from "@cadenza/app-transport/api";
-import { agoText } from "../artifact/heading.ts";
-import { timeAgo } from "../format.ts";
+import { agoText, timeAgo } from "../format.ts";
 
 /** Pairing codes look like "KQ7-4XM"; accept them typed in any case, with or without the dash. */
 export function normalizeCode(s: string): string {
@@ -40,12 +39,12 @@ export function machineOnline(m: Machine, now: number = Date.now()): boolean {
   return m.last_seen_at > 0 && now - m.last_seen_at < ONLINE_WITHIN_MS;
 }
 
-/** A machine's line in the list: "3 sessions · online", "3 sessions · offline, seen 2 h ago". */
+/** A machine's line in the list: "3 sessions · online", "3 sessions · seen 2 h ago". */
 export function machineLine(m: Machine, sessions: number, now: number = Date.now()): string {
   const count = `${sessions} ${sessions === 1 ? "session" : "sessions"}`;
   if (!m.last_seen_at) return `${count} · never seen`;
   if (machineOnline(m, now)) return `${count} · online`;
-  return `${count} · offline, seen ${agoText(m.last_seen_at, now)}`;
+  return `${count} · seen ${agoText(m.last_seen_at, now)}`;
 }
 
 /** A session's second line: "active 5 min ago". */

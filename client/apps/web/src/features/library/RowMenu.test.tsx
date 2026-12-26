@@ -32,6 +32,21 @@ describe("a row's menu", () => {
     expect(f.of("POST", "/api/v1/shared/c_1/undo")).toHaveLength(1);
   });
 
+  it("gives each action a sign of its own", async () => {
+    const { services } = makeServices({ "GET /api/v1/version": () => ({ body: { features: ["remove-received"] } }) });
+    for (const [author, last] of [
+      ["owner", /^Delete/],
+      ["shared", /^Remove/],
+    ] as const) {
+      const view = renderWith(<RowMenu item={{ ...item(author), kind: "canvas" } as LibraryItem} />, services);
+      fireEvent.click(screen.getByRole("button"));
+      await screen.findByRole("menuitem", { name: last });
+      const signs = screen.getAllByRole("menuitem").map((el) => el.querySelector("path")?.getAttribute("d"));
+      expect(new Set(signs).size).toBe(signs.length);
+      view.unmount();
+    }
+  });
+
   it("offers no Remove from my library on a server that can't, nor on your own work", async () => {
     for (const [author, features] of [
       ["shared", []],

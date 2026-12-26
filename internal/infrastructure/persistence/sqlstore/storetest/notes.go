@@ -158,8 +158,8 @@ func testNoteExportedAndImported(t *testing.T, s Store) {
 	var zip bytes.Buffer
 	acc := w.accounts(s.Archive())
 	must(t, acc.Export(ctx, owner, &zip))
-	must(t, w.lib.DiscardDraft(ctx, owner, live.ID, live.Revision))
-	must(t, w.lib.DiscardDraft(ctx, owner, private.ID, private.Revision))
+	must(t, discarded(w.lib.DiscardDraft(ctx, owner, live.ID, live.Revision)))
+	must(t, discarded(w.lib.DiscardDraft(ctx, owner, private.ID, private.Revision)))
 	_, err = acc.Import(ctx, owner, "", bytes.NewReader(zip.Bytes()), int64(zip.Len()))
 	must(t, err)
 	list, err := s.Library().ListDrafts(ctx, owner)

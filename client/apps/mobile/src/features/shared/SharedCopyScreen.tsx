@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { newestOnly, parseAppLink, personLabel, postPages, type PagePlace } from "@cadenza/app-state";
+import { newestOnly, parseAppLink, postPages, receivedLine, type PagePlace } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -13,6 +13,7 @@ import { Text } from "../../ui/Text";
 import { PagesBar } from "../artifact/PagesBar";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { PostWebView } from "../artifact/PostWebView";
+import { useFilesOut } from "../artifact/useFilesOut";
 import { useFullScreen } from "../artifact/useFullScreen";
 import { usePostPages } from "../artifact/usePostPages";
 import { ScreenBar } from "../settings/ScreenBar";
@@ -106,7 +107,11 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
   useEffect(() => {
     if (postId && place) goTo(postId, place, "replace");
   }, [postId, place, goTo]);
-  const resolveFile = async (sha256: string) => (await client.call("shared-file", { params: { id: id ?? "", sha256 } })).url;
+  const resolveFile = useCallback(
+    async (sha256: string) => (await client.call("shared-file", { params: { id: id ?? "", sha256 } })).url,
+    [client, id],
+  );
+  const out = useFilesOut(posts[0]?.attachments, resolveFile);
   const viewerJs = useCallback(() => viewer.get(), [viewer]);
   return (
     <View style={[styles.fill, { backgroundColor: colors.bg }]}>
@@ -136,9 +141,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
             <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
               {copy.content.title || "Untitled"}
             </Text>
-            <Text style={[styles.text, { color: colors.muted }]}>
-              From {personLabel(copy.item.from)} · Read-only · v{copy.content.version}
-            </Text>
+            <Text style={[styles.text, { color: colors.muted }]}>{receivedLine(copy.item.from, copy.content.version)} · read-only</Text>
             <LinkButton label={S.sharing.report} danger onPress={() => setReporting(true)} />
             {remove ? (
               <LinkButton
@@ -155,6 +158,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
             resolveFile={resolveFile}
             viewer={viewerJs}
             part={(name) => viewer.part(name)}
+            {...out}
             {...pages.viewer}
             full={full.on}
             onFull={full.set}

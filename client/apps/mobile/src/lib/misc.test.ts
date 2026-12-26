@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { FileUrlCache, URL_MARGIN_MS } from "./fileUrls";
 import { deviceRows, shouldMarkRead } from "./inbox";
 import { findNotificationSource, navReducer, notificationTarget, sourceForNotification, type Screen } from "./nav";
 import { photoName, photoSizes, preparePhoto } from "./photo";
-import { htmlToText } from "./text";
+import { htmlToText, textRuns } from "./text";
 
 describe("FileUrlCache", () => {
   it("reuses links until shortly before they expire and shares requests in flight", async () => {
@@ -54,6 +55,27 @@ describe("htmlToText", () => {
   });
 });
 
+describe("textRuns", () => {
+  it("keeps bold, italic, code and web links", () => {
+    expect(
+      textRuns('<p>Use <strong>the <em>new</em></strong> <code>a&lt;b</code>, see <a href="https://x.test/?a=1&amp;b=2">this</a>.</p>'),
+    ).toEqual([
+      { text: "Use " },
+      { text: "the ", bold: true },
+      { text: "new", bold: true, italic: true },
+      { text: " " },
+      { text: "a<b", code: true },
+      { text: ", see " },
+      { text: "this", url: "https://x.test/?a=1&b=2" },
+      { text: "." },
+    ]);
+  });
+  it("shows a link that leads nowhere on the web as text, and isn't misled by marks in the text", () => {
+    expect(textRuns('<a href="javascript:x()">a</a><a href="/t/1">b</a>').some((r) => r.url)).toBe(false);
+    expect(textRuns("\uE000x\uE001 &#xE000;&#57345;<b>y</b>")).toEqual([{ text: "x " }, { text: "y", bold: true }]);
+  });
+});
+
 describe("photo", () => {
   it("sizes full images to 2560 px and previews to 640 px", () => {
     expect(photoSizes(4032, 3024)).toEqual({ full: { width: 2560, height: 1920 }, preview: { width: 640, height: 480 } });
@@ -97,6 +119,19 @@ describe("navigation", () => {
     const canvas: Screen = { name: "canvas", source: "home" };
     const moved: Screen = { name: "canvas", source: "work", draft: "d_1" };
     expect(navReducer([library, canvas], { type: "replace", screen: moved })).toEqual([library, moved]);
+  });
+  it("offers a screen where the person rests, and never over something they went into since", () => {
+    const people = { handle: "" } as PeopleSettings;
+    const name: Screen = { name: "your-name", source: "home", people, owner: false };
+    const settings: Screen = { name: "settings" };
+    const artifact: Screen = { name: "artifact", source: "home", id: "t_1" };
+    expect(navReducer([library, settings], { type: "offer", screen: name })).toEqual([library, settings, name]);
+    for (const into of [artifact, { name: "add-source" } as Screen, { name: "canvas", source: "home" } as Screen]) {
+      const s = [library, into];
+      expect(navReducer(s, { type: "offer", screen: name })).toBe(s);
+    }
+    // The source signed out or removed meanwhile takes it away.
+    expect(navReducer([library, name], { type: "gone", source: "home" })).toEqual([library]);
   });
   it("opens an artifact from a notification or link over the library, once", () => {
     const s = navReducer([library, { name: "settings" }], { type: "open", source: "home", id: "t_1" });

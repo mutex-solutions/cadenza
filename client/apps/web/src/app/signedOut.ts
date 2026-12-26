@@ -62,7 +62,9 @@ async function stopNotifications(): Promise<void> {
     const reg = await navigator.serviceWorker?.getRegistration?.("/sw.js");
     for (const n of (await reg?.getNotifications?.()) ?? []) n.close();
     await navigator.clearAppBadge?.();
-    await (await reg?.pushManager?.getSubscription())?.unsubscribe();
+    // Without permission there is no subscription, and WebKit on Linux never comes back from being asked for one.
+    if (typeof Notification !== "undefined" && Notification.permission === "granted")
+      await (await reg?.pushManager?.getSubscription())?.unsubscribe();
   } catch {
     /* notifications unavailable */
   }

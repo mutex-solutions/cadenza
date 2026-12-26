@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { linkOpened } from "@cadenza/app-state";
+import { linkOpened, NameLine } from "@cadenza/app-state";
 import { typedAddress } from "@cadenza/app-state/web";
 import { Button, ErrorText, TextField } from "@cadenza/ui-web";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { SeenAs } from "../names/SeenAs.tsx";
 import { resolveLink, type LinkResult } from "./resolveLink.ts";
 
-type Pending = Extract<LinkResult, { pending: string }>;
+/** Something that waits for your answer, with the @name an accept shows to the others there. */
+type Pending = Extract<LinkResult, { pending: string }> & { line: NameLine };
 
 export interface OpenLinkFormProps {
   initial?: string;
@@ -54,10 +56,12 @@ export function OpenLinkForm({ initial = "", start, go = (href) => location.assi
   };
   const decide = (p: Pending, decision: "once" | "decline") => {
     setError(null);
-    void ask(
+    const answer = (as = {}) => p.client.call("shared-decide", { params: { id: p.pending }, body: { decision, ...as } });
+    void ask<unknown>(
       ++latest.current,
-      () => p.client.call("shared-decide", { params: { id: p.pending }, body: { decision } }),
-      () => {
+      () => (decision === "once" ? p.line.go(answer) : answer()),
+      (went) => {
+        if (!went) return;
         setPending(undefined);
         setSaid({ message: decision === "once" ? "Accepted. It's in your library under Shared with you." : "Declined." });
       },
@@ -77,7 +81,7 @@ export function OpenLinkForm({ initial = "", start, go = (href) => location.assi
           if (opened) recent.opened(opened);
           onDone?.();
           go(r.href);
-        } else if ("pending" in r) setPending(r);
+        } else if ("pending" in r) setPending({ ...r, line: new NameLine(r.client) });
         else setSaid(r);
       },
     );
@@ -126,6 +130,7 @@ export function OpenLinkForm({ initial = "", start, go = (href) => location.assi
       {pending && (
         <div className="cz-ask" role="alert">
           <p>Someone shared {pending.title ? <b>“{pending.title}”</b> : "this"} with you. It opens once you accept.</p>
+          <SeenAs line={pending.line} kind="accept" />
           <div className="btn-row">
             <Button busy={busy} onClick={() => decide(pending, "decline")}>
               Decline

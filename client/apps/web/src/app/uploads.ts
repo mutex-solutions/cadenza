@@ -70,10 +70,12 @@ interface SendOptions {
   converter?: ImageConverter;
   /** fetch for storing the files; defaults to the browser's. */
   fetch?: typeof fetch;
+  onPart?: (part: number) => void;
+  signal?: AbortSignal;
 }
 
 /** Converts picked files and stores them on the server the client signs in to; returns refs to send. */
-export async function sendFiles(client: Client, files: File[], o: SendOptions): Promise<FileRef[]> {
+export async function sendFiles(client: Client, files: File[], { converter, ...how }: SendOptions): Promise<FileRef[]> {
   if (!files.length) return [];
-  return uploadFiles(client, await toUploadItems(files, o.converter ?? browserImageConverter(), client), { fetch: o.fetch });
+  return uploadFiles(client, await toUploadItems(files, converter ?? browserImageConverter(), client), how);
 }

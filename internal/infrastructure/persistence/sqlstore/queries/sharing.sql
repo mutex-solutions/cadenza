@@ -47,19 +47,27 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title)
 -- name: GetSent :one
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: SendTookUp :exec
+INSERT INTO sent_took_up (owner_id, send_id, sent_id) VALUES (sqlc.arg(owner_id), sqlc.arg(send_id), sqlc.arg(sent_id))
+ON CONFLICT (owner_id, send_id) DO NOTHING;
+
+-- name: SentTakenUp :one
+SELECT s.* FROM sent_took_up u JOIN sent_copies s ON s.owner_id = u.owner_id AND s.id = u.sent_id
+WHERE u.owner_id = sqlc.arg(owner_id) AND u.send_id = sqlc.arg(send_id);
+
 -- name: UpdateSent :execrows
--- Version-related columns only: an update in flight must not overwrite a
+-- Version-related columns, and of a copy on a source the handle it names now: an update in flight must not overwrite a
 -- sync setting changed meanwhile (SetSentSync owns sync). 0 rows means the
 -- copy was removed meanwhile, which is final.
 UPDATE sent_copies SET title = sqlc.arg(title), version = sqlc.arg(version), recipient_id = sqlc.arg(recipient_id),
-  updated_at = sqlc.arg(updated_at)
+  to_person = CASE WHEN host_id = '' THEN to_person ELSE CAST(sqlc.arg(to_person) AS TEXT) END, updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: FinishSent :execrows
 -- The source answered: where the copy lives there. 0 rows means the copy was
 -- removed meanwhile, which is final.
 UPDATE sent_copies SET remote_id = sqlc.arg(remote_id), link = sqlc.arg(link), title = sqlc.arg(title), version = sqlc.arg(version),
-  sync = sqlc.arg(sync), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down), updated_at = sqlc.arg(updated_at)
+  to_person = sqlc.arg(to_person), sync = sqlc.arg(sync), sent_by = sqlc.arg(sent_by), taken_down = sqlc.arg(taken_down), updated_at = sqlc.arg(updated_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
 -- name: DropUnfinishedSent :exec
@@ -204,10 +212,75 @@ ORDER BY r.created_at, c.id;
 SELECT * FROM share_profiles WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send)
-VALUES (sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(name), sqlc.arg(email), sqlc.arg(who_can_send))
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+VALUES (sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(name), sqlc.arg(email), sqlc.arg(who_can_send), sqlc.arg(kept),
+  sqlc.arg(kept_from), sqlc.arg(handle_key), sqlc.arg(asked), sqlc.arg(changed_at), sqlc.arg(taken))
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
-  who_can_send = excluded.who_can_send;
+  who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken;
+
+-- name: CountHandlesLike :one
+-- The other accounts whose live or kept handle has this look-alike form.
+SELECT COUNT(*) FROM share_profiles
+WHERE handle_key = sqlc.arg(handle_key) AND handle_key <> '' AND owner_id <> sqlc.arg(except_owner);
+
+-- name: LiveHandles :many
+SELECT * FROM share_profiles WHERE handle <> '' ORDER BY handle;
+
+-- name: KnownPeople :many
+-- Whom viewer knows: those they always accept from, sent to by handle, or
+-- accepted something from. One reached by email is left out, so nobody learns
+-- which handle an address has.
+SELECT * FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
+  SELECT c.person_id FROM share_contacts c WHERE c.owner_id = sqlc.arg(viewer)
+  UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = sqlc.arg(viewer) AND s.recipient_id <> ''
+    AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
+  UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
+    WHERE r.person_id = sqlc.arg(viewer) AND r.state IN ('accepted', 'removed')
+) ORDER BY p.handle;
+
+-- name: KnownOldHandles :many
+-- The handles those people had, with how each appears today.
+SELECT o.*, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
+WHERE o.why = 'changed' AND o.owner_id IN (
+  SELECT c.person_id FROM share_contacts c WHERE c.owner_id = sqlc.arg(viewer)
+  UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = sqlc.arg(viewer) AND s.recipient_id <> ''
+    AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
+  UNION SELECT k.owner_id FROM copy_recipients r JOIN copies k ON k.id = r.copy_id
+    WHERE r.person_id = sqlc.arg(viewer) AND r.state IN ('accepted', 'removed')
+) ORDER BY o.ended_at DESC, o.id;
+
+-- name: MovedAway :many
+-- Who blocked viewer and got another handle since, with the first one they
+-- gave up after that: the one viewer knew.
+SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
+  ORDER BY o.ended_at, o.id LIMIT 1), '') AS TEXT) AS handle
+FROM share_blocks b JOIN share_profiles p ON p.owner_id = b.owner_id
+WHERE b.person_id = sqlc.arg(viewer) AND (p.changed_at >= b.created_at
+  OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at));
+
+-- name: CountAccount :one
+SELECT COUNT(*) FROM accounts WHERE id = sqlc.arg(id);
+
+-- name: ListOldHandles :many
+SELECT * FROM share_old_handles WHERE owner_id = sqlc.arg(owner_id) ORDER BY ended_at DESC, id;
+
+-- name: OldHandlesByHash :many
+SELECT * FROM share_old_handles WHERE key_hash = sqlc.arg(key_hash) ORDER BY ended_at DESC, id;
+
+-- name: AddOldHandle :exec
+INSERT INTO share_old_handles (id, key_hash, owner_id, handle, why, ended_at, held_until)
+VALUES (sqlc.arg(id), sqlc.arg(key_hash), sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(why), sqlc.arg(ended_at), sqlc.arg(held_until));
+
+-- name: DropOldHandle :exec
+-- Its owner has it again.
+DELETE FROM share_old_handles WHERE owner_id = sqlc.arg(owner_id) AND key_hash = sqlc.arg(key_hash) AND why = 'changed';
+
+-- name: PurgeOldHandles :execrows
+-- Those whose last use is over: a deleted account's once others can have the
+-- handle, any other once nobody is told of its last owner. One an admin took
+-- away (held_until 0) stays.
+DELETE FROM share_old_handles WHERE held_until > 0 AND (held_until <= sqlc.arg(told_until) OR (owner_id = '' AND held_until <= sqlc.arg(now)));
 
 -- name: ProfileByHandle :one
 SELECT * FROM share_profiles WHERE handle = sqlc.arg(handle) AND handle <> '';
@@ -261,6 +334,9 @@ SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND cre
 
 -- name: OpenShareInviteFor :one
 SELECT COUNT(*) FROM share_invites WHERE copy_id = sqlc.arg(copy_id) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
+
+-- name: OpenShareInviteTo :one
+SELECT COUNT(*) FROM share_invites WHERE email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
 
 -- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = sqlc.arg(now) WHERE email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);

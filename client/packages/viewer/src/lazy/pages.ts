@@ -83,6 +83,8 @@ class Pages implements PagedView {
     if (!heading) {
       el.prepend(...Array.from(h3.querySelectorAll(".cz-marker")));
       h3.remove();
+      // Its choices come right under the page's title.
+      for (const h4 of el.querySelectorAll(".cz-choice > h4")) h4.setAttribute("aria-level", "3");
       return;
     }
     h3.firstChild?.remove();
@@ -118,9 +120,25 @@ class Pages implements PagedView {
     }
     const first = this.els.get(this.page);
     for (const [name, slot] of this.slots) if (!placed.has(name)) first?.append(slot, ...after(slot));
+    this.commentButtons();
     const { bar, note, panel, foot } = this.ui;
     const whole = this.section.querySelectorAll(":scope > .cz-place");
     this.section.append(bar, note, panel, ...this.els.values(), foot, ...whole);
+  }
+
+  /** The comment button of a part without a heading goes to its page's title, or on a line of its own. */
+  private commentButtons(): void {
+    for (const el of this.els.values())
+      for (const slot of Array.from(el.querySelectorAll(":scope > .cz-slot"))) {
+        const button = slot.querySelector(":scope > .cz-comment");
+        if (!button || slot.querySelector(":scope > h3")) continue;
+        if (!el.querySelector(":scope > .cz-comment")) el.firstElementChild?.after(button);
+        else {
+          const line = h(this.doc, "div", { class: "cz-comment-line" });
+          button.replaceWith(line);
+          line.append(button);
+        }
+      }
   }
 
   private href(place: PagePlace): string {

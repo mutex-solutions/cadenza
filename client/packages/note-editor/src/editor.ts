@@ -141,6 +141,10 @@ class Editor implements NoteEditor {
     return this.view.state.sliceDoc();
   }
 
+  firstLine(): string {
+    return this.view.state.doc.line(1).text;
+  }
+
   setText(text: string): void {
     this.held?.done(false);
     this.held = null;

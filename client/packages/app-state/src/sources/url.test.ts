@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkServerUrl } from "./url.ts";
 
 describe("checkServerUrl", () => {
@@ -29,6 +29,22 @@ describe("checkServerUrl", () => {
   });
   it.each(["http://cz.example.com", "", "ftp://x", "https://"])("rejects %j", (u) => {
     expect(checkServerUrl(u).ok).toBe(false);
+  });
+  it("rejects words that are no address where the browser makes a host of them, as Chrome does", () => {
+    vi.stubGlobal(
+      "URL",
+      class {
+        protocol = "https:";
+        hostname = "not%20a%20server";
+        host = this.hostname;
+        pathname = "/";
+      },
+    );
+    try {
+      expect(checkServerUrl("not a server")).toEqual({ ok: false, error: "That doesn't look like a web address." });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it.each(["http://[fd12:3456::5]:7380", "http://169.254.10.20:7380", "http://[fe80::1]:7380"])(
     "takes http from a server found on the network at %s",

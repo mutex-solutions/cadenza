@@ -8,6 +8,7 @@ import { fromHost, jsCall, type HostPost } from "../../../apps/mobile/src/lib/br
 import { buildHostHtml, hostLook } from "../../../apps/mobile/src/lib/hostHtml.ts";
 import type { HostQuestion } from "../../../apps/mobile/src/lib/hostQuestions.ts";
 import { e2eDir } from "../paths.ts";
+import { greyPng } from "../png.ts";
 
 const ORIGIN = "https://cadenza.test";
 const KEY = "test-key";
@@ -40,12 +41,22 @@ const FILES: Record<string, string> = {
   ["2".repeat(64)]: Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n"),
 };
 
+/** Pictures the app has for the page. */
+const PICTURES: Record<string, Buffer> = {
+  ["a".repeat(64)]: greyPng(800, 600),
+  ["b".repeat(64)]: greyPng(600, 1200),
+  ["c".repeat(64)]: greyPng(1600, 400),
+};
+const picture = (letter: string) => ({ file: { sha256: letter.repeat(64), name: `${letter}.png`, type: "image/png", size: 100 } });
+
 const WEB_PAGE = { file: file(1, "report.html", "text/html") };
 
 class Phone {
   full = false;
   height = 0;
   theme: "light" | "dark" = "dark";
+  /** The opened pictures the page asked the app to save. */
+  readonly saves: string[] = [];
   /** What the page told the app about questions. */
   readonly heard: { type: string; ids?: string[]; id?: string; act?: string; choice?: number; px?: number }[] = [];
   /** Where the page last said its questions are. */
@@ -88,11 +99,17 @@ class Phone {
     await page.exposeFunction("toApp", async (raw: string) => {
       const m = fromHost(raw, KEY);
       if (m?.type === "ready") ready();
-      if (m?.type === "resolve")
+      if (m?.type === "resolve" && PICTURES[m.sha256])
+        await this.call("resolved", m.id, `data:image/png;base64,${PICTURES[m.sha256]!.toString("base64")}`);
+      else if (m?.type === "resolve")
         await this.call("resolved", m.id, `data:text/plain;base64,${Buffer.from(FILES[m.sha256]!).toString("base64")}`);
       // The app keeps the viewer's parts and hands them over when the page asks.
       if (m?.type === "part") await this.call("part", m.name, readFileSync(join(viewerDist, `viewer-${m.name}.js`), "utf8"));
       if (m?.type === "question" || m?.type === "unplaced" || m?.type === "where") this.heard.push(m);
+      if (m?.type === "saveFile") {
+        this.saves.push(m.sha256);
+        await this.call("resolved", m.id, "saved");
+      }
       if (m?.type === "places") this.places = m.list;
       if (m?.type === "height") this.height = m.px;
       if (m?.type === "fullscreen") this.full = m.on;
@@ -529,6 +546,56 @@ test("a comparison of wide pictures is as wide as the screen's column, with both
   for (const img of await phone.web.locator(".cz-compare img").all()) expect((await img.boundingBox())!.width).toBeLessThanOrEqual(column);
   const [box, after] = [await phone.box(".cz-compare"), await phone.box(".cz-tag-after")];
   expect(after.x + after.width).toBeLessThanOrEqual(box.x + box.width);
+});
+
+/** A finger that goes from one place to another in a few quick steps, as Chrome's own touch input. */
+async function swipe(page: Page, from: [number, number], to: [number, number], steps = 3) {
+  const cdp = await page.context().newCDPSession(page);
+  const at = (n: number) => [{ x: from[0] + ((to[0] - from[0]) * n) / steps, y: from[1] + ((to[1] - from[1]) * n) / steps }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  for (let n = 1; n <= steps; n++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(n) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+test.describe("an opened picture", () => {
+  test.use({ hasTouch: true });
+
+  for (const [name, size] of Object.entries(SIZES))
+    test(`${name}: fills the screen, a quick slanted swipe goes on, a swipe down closes it`, async ({ page }) => {
+      const phone = new Phone(page, size);
+      await phone.open([picture("a"), picture("b"), picture("c")]);
+      await phone.web.getByRole("button", { name: "Open picture: a.png" }).tap();
+      const viewer = phone.web.getByRole("dialog", { name: /^Picture/ });
+      const says = (text: string) => expect(viewer).toHaveAccessibleName(new RegExp(`^Picture ${text}`));
+      await says("1 of 3");
+      await expect.poll(() => phone.full).toBe(true);
+      await expect.poll(() => phone.box(".cz-over")).toEqual({ x: 0, y: 0, ...size });
+      const shown = viewer.locator(".cz-over-plate img");
+      await expect(shown).toBeInViewport({ ratio: 0.99 });
+      for (const button of ["Close", "Download picture", "Share picture"])
+        await expect(viewer.getByRole("button", { name: button })).toBeInViewport({ ratio: 1 });
+
+      const [x, y] = [size.width / 2, size.height / 2];
+      await swipe(page, [x + 60, y], [x - 60, y + 50]);
+      await says("2 of 3");
+      await swipe(page, [x - 60, y], [x + 60, y - 50]);
+      await says("1 of 3");
+      await viewer.getByRole("button", { name: "Download picture" }).tap();
+      await expect.poll(() => phone.saves).toEqual(["a".repeat(64)]);
+      await swipe(page, [x, y - 80], [x + 30, y + 120]);
+      await expect(viewer).toHaveCount(0);
+      await expect.poll(() => phone.full).toBe(false);
+    });
+
+  test("goes with the phone's Back, and the post is where it was", async ({ page }) => {
+    const phone = new Phone(page, SIZES.phone);
+    await phone.open([picture("a"), picture("b")]);
+    await phone.web.getByRole("button", { name: "Open picture: b.png" }).tap();
+    await expect(phone.web.getByRole("dialog")).toHaveCount(1);
+    await phone.call("leaveFullScreen");
+    await expect(phone.web.getByRole("dialog")).toHaveCount(0);
+    await expect(phone.web.getByRole("button", { name: "Open picture: b.png" })).toBeFocused();
+  });
 });
 
 // Pictures for the eye, when CADENZA_SHOTS names a folder: sample pages as the phone draws them, light and dark.

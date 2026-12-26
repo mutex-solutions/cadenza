@@ -3,7 +3,7 @@
 //	cadenza-check size [-update] [-v]   file and function size limits, with a shrink-only baseline
 //	cadenza-check licenses              licences of Go and npm dependencies
 //	cadenza-check baselines             no baseline gained or raised an entry since origin/main
-//	cadenza-check patch                 no native change in a patch release without a build of its own
+//	cadenza-check patch                 a patch release has a new native build when the phone app's native side changed, and only then
 //	cadenza-check changes               which CI areas a change needs (go, web, android, …)
 //	cadenza-check shard                 the packages of one Go test shard
 //	cadenza-check quarantine            the go test pattern of the quarantined flaky tests

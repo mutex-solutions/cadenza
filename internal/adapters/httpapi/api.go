@@ -135,6 +135,7 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.signinAccountHandlers())
 	maps.Copy(hs, a.accountHandlers())
 	maps.Copy(hs, a.adminHandlers())
+	maps.Copy(hs, a.updateCheckHandlers())
 	maps.Copy(hs, a.inviteHandlers())
 	maps.Copy(hs, a.deviceHandlers())
 	maps.Copy(hs, a.artifactHandlers())
@@ -226,7 +227,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			err = checkPersonGuard(e.Guard, p)
 		}
 		if err == nil {
-			err = a.agentLimit(e, r, p)
+			err = a.agentLimit(r, p)
 		}
 		if err == nil {
 			err = a.accountLimit(e, p)
@@ -257,10 +258,16 @@ func (a *API) publicLimit(e spec.Endpoint, r *http.Request) error {
 
 // agentLimit counts an agent session's write against its minute: an agent
 // stuck in a loop must not fill the library.
-func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Principal) error {
-	if !e.Agent || r.Method != http.MethodPost || p.Role != accessdomain.RoleSession {
+func (a *API) agentLimit(r *http.Request, p *accessdomain.Principal) error {
+	if r.Method != http.MethodPost || p == nil || p.Role != accessdomain.RoleSession {
 		return nil
 	}
+	return a.AllowAgentWrite(p.SessionID)
+}
+
+// AllowAgentWrite counts one write of an agent session, on this API or the
+// MCP endpoint, or refuses it when the session made too many this minute.
+func (a *API) AllowAgentWrite(sessionID string) error {
 	limit := a.d.AgentWritesPerMinute
 	switch {
 	case limit < 0:
@@ -268,7 +275,7 @@ func (a *API) agentLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Princ
 	case limit == 0:
 		limit = agentWritesPerMinute
 	}
-	return a.limiter.check("agent-writes#"+p.SessionID, limit)
+	return a.limiter.check("agent-writes#"+sessionID, limit)
 }
 
 // accountLimit counts a signed-in account's call to a costly endpoint
@@ -283,11 +290,15 @@ func (a *API) accountLimit(e spec.Endpoint, p *accessdomain.Principal) error {
 
 // accountPerMinute limits endpoints that make work outside the account for
 // each call: a test notification posts to an address the account chose, and
-// a report lands on the admins' list.
+// a report lands on the admins' list. Finding people reads who is here.
 var accountPerMinute = map[string]int{
 	"notification-test": 5,
 	"shared-report":     reportsPerMinute,
+	"people-find":       findsPerMinute,
 }
+
+// findsPerMinute is enough for somebody typing a name.
+const findsPerMinute = 60
 
 // agentWritesPerMinute is far more than any agent at work needs.
 const agentWritesPerMinute = 600
@@ -395,7 +406,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) error {
 		_, err := w.Write([]byte("{}\n"))
 		return err
 	}
-	return json.NewEncoder(w).Encode(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(append(kernel.PlainJSON(b), '\n'))
+	return err
 }
 
 func ok(w http.ResponseWriter, v any) error { return writeJSON(w, http.StatusOK, v) }
@@ -435,7 +451,7 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 		log.Debug("request canceled", "error", err, "request_id", id)
 		return
 	}
-	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID, Reason: ke.Reason}}
+	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID, Reason: ke.Reason, Free: ke.Free}}
 	if ke.RetryAfter > 0 {
 		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
 		w.Header().Set("Retry-After", strconv.Itoa(body.Error.RetryAfter))

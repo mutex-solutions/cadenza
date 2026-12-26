@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+// The Hermes compiler React Native brings, with one flag more (metro/functionNames.js). Expo looks for it under this name.
+const { spawnSync } = require("node:child_process");
+const path = require("node:path");
+const { FLAG } = require("../../../functionNames.js");
+
+const reactNative = path.dirname(require.resolve("react-native/package.json"));
+const compiler = path.dirname(require.resolve("hermes-compiler/package.json", { paths: [reactNative] }));
+const folder = process.platform === "darwin" ? "osx-bin" : "linux64-bin";
+const run = spawnSync(path.join(compiler, "hermesc", folder, "hermesc"), [FLAG, ...process.argv.slice(2)], { stdio: "inherit" });
+if (run.error) throw run.error;
+process.exit(run.status ?? 1);

@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
+import { own } from "@cadenza/app-state/test/names";
+import { notFree } from "../names/fixtures.ts";
 import { ServicesProvider } from "../../app/services.tsx";
 import { AddMenu } from "../artifact/AddMenu.tsx";
 import { isPhoneBrowser, OpenInCadenza } from "./OpenInCadenza.tsx";
@@ -90,6 +92,32 @@ describe("Open a link", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/shared/sh_1/decide")[0]?.body).toEqual({ decision: "once" }));
+  });
+  it("says how the others will see you before such an Accept, which goes under that name; Decline makes nothing live", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/links/resolve": () => ({
+        body: { state: "pending", kind: "share", host: "c.example.com", id: "x", url: "u", share_id: "sh_1", title: "Plan" },
+      }),
+      "GET /api/v1/people": () => ({ body: own() }),
+      "POST /api/v1/shared/sh_1/decide": ({ body }) =>
+        (body as { as?: string }).as === "mai.tran" ? notFree("mai.tran", "mai.47") : { body: {} },
+    });
+    renderWith(<OpenLinkPage initial="https://c.example.com/s/abcdefgh" />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await screen.findByText("@mai.tran");
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    fireEvent.click(await screen.findByRole("button", { name: "@mai.47" }));
+    expect(screen.queryByText(/^Accepted/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    await screen.findByText(/^Accepted/);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+    await screen.findByText("Declined.");
+    expect(f.of("POST", "/api/v1/shared/sh_1/decide").map((c) => c.body)).toEqual([
+      { decision: "once", as: "mai.tran" },
+      { decision: "once", as: "mai.47" },
+      { decision: "decline" },
+    ]);
   });
   it("opens a pasted link to one of yours", async () => {
     const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });

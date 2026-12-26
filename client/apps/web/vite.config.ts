@@ -46,7 +46,7 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     setupFiles: ["./src/app/test/setup.ts"],
-    // Let styles.test.ts read the real stylesheet (other CSS stays stubbed).
-    css: { include: [/styles\.css/] },
+    // Let styles.test.ts, and a test that asks for a stylesheet as text, read the real one (other CSS stays stubbed).
+    css: { include: [/styles\.css/, /\.css\?inline$/] },
   },
 });

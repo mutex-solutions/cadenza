@@ -36,6 +36,10 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
   };
   return (
     <>
+      {/* On a phone the sheet covers the row it is for. */}
+      <p className="lbl row-title" aria-hidden="true">
+        {item.title}
+      </p>
       {item.author !== "shared" && (
         <>
           <MenuItem hotkey="s" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
@@ -65,12 +69,12 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
         </MenuItem>
       )}
       {item.author === "shared" && !source && (
-        <MenuItem danger icon={<Icon name="needs" size={15} />} onSelect={run(() => navigate(reportPath(item.id)))}>
+        <MenuItem danger icon={<Icon name="flag" size={15} />} onSelect={run(() => navigate(reportPath(item.id)))}>
           {S.sharing.report}
         </MenuItem>
       )}
       {removeReceived && (
-        <MenuItem danger icon={<Icon name="archive" size={15} />} onSelect={run(() => void removeReceived(item))}>
+        <MenuItem danger icon={<Icon name="close" size={15} />} onSelect={run(() => void removeReceived(item))}>
           {S.sharing.remove}
         </MenuItem>
       )}
@@ -79,7 +83,7 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
           <MenuItem hotkey="r" icon={<Icon name="pencil" size={15} />} onSelect={run(() => go("rename"))}>
             {S.menu.rename}
           </MenuItem>
-          <MenuItem hotkey="d" danger icon={<Icon name="archive" size={15} />} onSelect={run(() => go("delete"))}>
+          <MenuItem hotkey="d" danger icon={<Icon name="bin" size={15} />} onSelect={run(() => go("delete"))}>
             {S.menu.delete}
           </MenuItem>
         </>

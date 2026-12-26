@@ -9,7 +9,8 @@ import (
 // The library is what the owner looks at most. Its statements are counted
 // here, sign-in included, so that a page that needs one more says so: the
 // rows, their facts with the access level, the received copies and the
-// counts; a search also reads the names of machines, agents and repos.
+// counts; a search also reads the names of machines, agents and repos, and
+// where in the page's artifacts the words are.
 func TestALibraryPageReadsOnlyWhatItShows(t *testing.T) {
 	for _, eng := range waitEngines(os.Getenv) {
 		t.Run(eng.Name, func(t *testing.T) {
@@ -29,8 +30,8 @@ func TestALibraryPageReadsOnlyWhatItShows(t *testing.T) {
 				{"?", 7},
 				{"?cursor=" + s.w.queue[0], 6},
 				{"?who=agents&also=approved", 7},
-				{"?q=checkout", 8},
-				{"?q=fix+login", 8},
+				{"?q=checkout", 9},
+				{"?q=fix+login", 9},
 			} {
 				took := int64(math.MaxInt64)
 				for range 10 { // the least: the server's own work only adds to some

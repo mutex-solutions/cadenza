@@ -24,6 +24,7 @@ type openLoop struct {
 	w        *World
 	mix      []Action
 	cum      []float64 // cumulative weights of mix
+	room     int       // the most requests in flight; further ones are dropped
 	done     atomic.Int64
 	inFlight atomic.Int64
 
@@ -37,7 +38,7 @@ type openLoop struct {
 }
 
 func newOpenLoop(w *World, mix []Action) *openLoop {
-	l := &openLoop{w: w, mix: mix, times: map[string][]time.Duration{}}
+	l := &openLoop{w: w, mix: mix, room: maxInFlight, times: map[string][]time.Duration{}}
 	total := 0.0
 	for _, a := range mix {
 		total += a.Rate
@@ -64,7 +65,7 @@ func (l *openLoop) pick(k int) Action {
 // time it ran.
 func (l *openLoop) run(ctx context.Context, rate float64, d time.Duration) (int, time.Duration) {
 	began := time.Now()
-	sem := make(chan struct{}, maxInFlight)
+	sem := make(chan struct{}, l.room)
 	var wg sync.WaitGroup
 	t := time.NewTicker(tick)
 	defer t.Stop()

@@ -8,14 +8,17 @@ import { fetchNeeding, fetchPages, fetchRow, fetchStarred, leftLibrary } from ".
 import type { GroupBy } from "./filters.ts";
 import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 import { OwnChanges } from "./ownChanges.ts";
+import { whilePulling } from "./pullWait.ts";
 import type { SourceLibrary } from "./rows.ts";
 import { errorText, sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
 import { diskRows, savedRows } from "./savedRows.ts";
+import type { SourcesLibraryState, SourcesLibraryStoreOptions } from "./sourcesState.ts";
 import { StarTaps, type StarEnd } from "./starTaps.ts";
 import {
   addPage,
   dropRow,
   EMPTY_VIEW,
+  forgetFound,
   holdView,
   keepBrought,
   openBox,
@@ -30,28 +33,6 @@ import {
 } from "./view.ts";
 
 const DEFAULT_PAGE = 50;
-
-/** What the library screen shows. */
-export interface SourcesLibraryState {
-  /** Sources the filter keeps, in connection order. */
-  libs: SourceLibrary[];
-  /** Every loaded source, whatever the filter: Where's choices, so picking one source still offers the others. */
-  allLibs: SourceLibrary[];
-  loading: boolean;
-  refreshing: boolean;
-  /** A source gave the last pull no answer, also when a search or a live change has replaced what the pull asked for. */
-  pullMissed?: boolean;
-  error: string | null;
-  filter: LibraryFilter;
-}
-
-export interface SourcesLibraryStoreOptions {
-  connections: SourceConnection[];
-  now?: () => number;
-  pageSize?: number;
-  /** Keeps each source's unfiltered library for a start without the server; without it nothing is kept. */
-  kept?: KeptLibraries;
-}
 
 /** The query of the library with no filter: the one view that is kept. */
 const PLAIN = JSON.stringify(toLibraryQuery(EMPTY_FILTER, ""));
@@ -104,6 +85,8 @@ export class SourcesLibraryStore {
 
   /** Applies a filter and reloads every source's first page, in a new order. */
   async setFilter(f: LibraryFilter): Promise<void> {
+    // The rows stay until the answers come, but where the last search found its words is not true of this one.
+    if (f.q !== this.state.filter.q) for (const id of this.loaded.keys()) this.change(id, forgetFound);
     this.set({ filter: f, loading: true, error: null });
     await this.reloadAll(true);
   }
@@ -111,7 +94,7 @@ export class SourcesLibraryStore {
   /** Reloads everything and makes the order new (pull to refresh). */
   async refresh(): Promise<void> {
     this.set({ refreshing: true, error: null });
-    const answered = await this.reloadAll(true);
+    const answered = await this.reloadAll(true, (c, gen) => this.pull(c, gen));
     this.set({ refreshing: false, pullMissed: !answered });
   }
 
@@ -349,15 +332,27 @@ export class SourcesLibraryStore {
   }
 
   /** Whether every source answered. */
-  private async reloadAll(sort = false): Promise<boolean> {
+  private async reloadAll(sort = false, load = (c: SourceConnection, gen: number) => this.loadFirst(c, gen)): Promise<boolean> {
     const gen = ++this.gen;
     if (sort) for (const c of this.conns) this.resort.add(c.source.id);
     try {
-      return (await Promise.all(this.conns.map((c) => this.loadFirst(c, gen)))).every(Boolean);
+      return (await Promise.all(this.conns.map((c) => load(c, gen)))).every(Boolean);
     } finally {
       // Only the newest load ends it: the answers of a replaced one were dropped, so the library is still unknown.
       if (gen === this.gen) this.set({ loading: false });
     }
+  }
+
+  /** Loads a source, but waits only so long: then it counts as out of reach. An answer that comes later still shows. */
+  private pull(conn: SourceConnection, gen: number): Promise<boolean> {
+    const id = conn.source.id;
+    const asks = (this.reloadSeq.get(id) ?? 0) + 1;
+    return whilePulling(this.loadFirst(conn, gen), () => {
+      const query = toLibraryQuery(this.state.filter, id);
+      const current = () => gen === this.gen && (this.reloadSeq.get(id) ?? 0) <= asks;
+      const err = new ApiError("offline", "The source gave no answer", 0);
+      if (current()) void this.notLoaded(id, query ? JSON.stringify(query) : "", err, current);
+    });
   }
 
   /** Whether the server answered, also when a newer request has replaced this one. */
@@ -427,19 +422,23 @@ export class SourcesLibraryStore {
     } catch (err) {
       const answered = err instanceof ApiError && err.unauthorized;
       const current = () => gen === this.gen && seq === this.reloadSeq.get(id);
-      if (!current()) return answered;
-      // A pull that failed is over: the next quiet reload holds the order.
-      this.resort.delete(id);
-      const shown = this.loaded.get(id) ?? had;
-      // The rows on screen answer another filter: the saved library answers this one.
-      const other = err instanceof ApiError && err.offline && shown?.query !== queryKey;
-      const base = other ? await this.fromSaved(id, shown, queryKey) : shown;
-      if (current()) this.failed(id, base, err);
+      if (current()) await this.notLoaded(id, queryKey, err, current);
       return answered;
     } finally {
       this.own.answered(id);
       this.fill(id);
     }
+  }
+
+  /** A source gave no library: what is at hand stays, unless something newer was asked meanwhile. */
+  private async notLoaded(id: string, query: string, err: unknown, current: () => boolean): Promise<void> {
+    // A pull that failed is over: the next quiet reload holds the order.
+    this.resort.delete(id);
+    const shown = this.loaded.get(id);
+    // The rows on screen answer another filter: the saved library answers this one.
+    const other = err instanceof ApiError && err.offline && shown?.query !== query;
+    const base = other ? await this.fromSaved(id, shown, query) : shown;
+    if (current()) this.failed(id, base, err);
   }
 
   /** What the current filter keeps of the saved library, or of the rows at hand when none is saved. */

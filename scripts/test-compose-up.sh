@@ -15,7 +15,10 @@ has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
 lacks() { if grep -qF -- "$2" "$1"; then fail "$1 has: $2"; fi; }
 
 # The stand-in curl answers the latest-release lookup with $t/latest, or
-# fails when it is missing. The stand-in docker records its arguments.
+# fails when it is missing. The stand-in docker records its arguments; only
+# `compose config` goes to the real one, which starts nothing and needs no
+# daemon: what Compose gives the server is what the update check's tests ask.
+real=$(command -v docker) || { echo "these tests need docker compose" >&2; exit 1; }
 mkdir -p "$t/bin" "$t/stack"
 cat >"$t/bin/curl" <<EOF
 #!/bin/sh
@@ -24,7 +27,9 @@ printf '{\n  "tag_name": "%s",\n  "name": "x"\n}\n' "\$(cat "$t/latest")"
 EOF
 cat >"$t/bin/docker" <<EOF
 #!/bin/sh
+case "\$*" in "compose config"|"compose -f - config") exec "$real" "\$@" ;; esac
 echo "\$*" >>"$t/docker.log"
+[ ! -e "$t/broken" ] || [ "\$2" != "\$(cat "$t/broken")" ] || exit 1
 EOF
 chmod +x "$t/bin/curl" "$t/bin/docker"
 cp "$root"/deploy/compose/* "$t/stack/"
@@ -45,6 +50,7 @@ has "$env" "COMPOSE_FILE=sqlite-rustfs.yml:compose.override.yml"
 echo "# mine" >>"$t/stack/compose.override.yml"
 has "$env" "S3_SECRET_KEY="
 has "$t/docker.log" "compose up -d --wait"
+lacks "$t/out" "Update check:" # v0.3.0 has none
 [ "$(stat -c %a "$env")" = 600 ] || fail ".env is not mode 600"
 project=$(grep '^COMPOSE_PROJECT_NAME=' "$env")
 echo "$project" | grep -Eq '^COMPOSE_PROJECT_NAME=cadenza-sqlite-rustfs-[0-9a-f]{6}$' \
@@ -144,7 +150,7 @@ breaks_off() { # <what> [argument]
   cmp -s "$t/empty/.env" "$t/env-before" || fail "$1: the settings are damaged: $(wc -c <"$t/empty/.env") bytes left"
   [ ! -e "$t/empty/.env.new" ] || fail "$1: a copy of the settings stays"
   [ "$(cat "$t/modes" 2>/dev/null)" = 600 ] || fail "$1: the copy had the mode $(cat "$t/modes" 2>/dev/null)"
-  [ ! -s "$t/docker.log" ] || fail "$1: the stack was started"
+  lacks "$t/docker.log" "compose up" # an update has pulled by then, which starts nothing
 }
 broken
 breaks_off "filling in a port"
@@ -219,6 +225,7 @@ rm "$t/stack/compose.override.yml"
 up || fail "run without its compose.override.yml failed: $(cat "$t/out")"
 [ -f "$t/stack/compose.override.yml" ] || fail "a deleted compose.override.yml did not come back"
 reset_files sqlite-rustfs.yml:mine.yml
+echo "services: {}" >"$t/stack/mine.yml"
 up || fail "run with files of your own failed: $(cat "$t/out")"
 grep -qx "COMPOSE_FILE=sqlite-rustfs.yml:mine.yml" "$env" || fail "files of your own were dropped"
 
@@ -227,6 +234,187 @@ rm "$env"
 echo v0.3.1 >"$t/latest"
 if up update; then fail "update with no stack succeeded"; fi
 has "$t/out" "start one with ./up.sh first"
+
+# The update check is said before the first start that has it on, and once.
+# Off in the shell is saved, says nothing, and stays off later.
+said="Update check:" # what follows is up to internal/app/updatecheck_texts_test.go
+fresh() { rm -rf "$t/new"; mkdir "$t/new"; cp "$root"/deploy/compose/* "$t/new/"; : >"$t/docker.log"; }
+new() { env "$@" PATH="$t/bin:$PATH" sh "$t/new/up.sh" >"$t/out" 2>&1; }
+new_update() { env "$@" PATH="$t/bin:$PATH" sh "$t/new/up.sh" update >"$t/out" 2>&1; }
+in_env() { printf '%s\n' "$1" >"$t/new/.env"; }
+override() { printf 'services:\n%s\n' "$1" >"$t/new/compose.override.yml"; }
+# refused <what> <command…>: it stops with code 3 before anything starts.
+refused() {
+  what=$1; shift
+  : >"$t/docker.log"
+  code=0
+  "$@" || code=$?
+  [ "$code" = 3 ] || fail "$what: ended with $code, want 3: $(cat "$t/out")"
+  has "$t/out" "turns the update check off, but the server would not see that"
+  lacks "$t/out" "Update check:"
+  [ ! -s "$t/docker.log" ] || fail "$what: it ran docker $(cat "$t/docker.log")"
+}
+echo v0.3.7 >"$t/latest" # the last release without it
+fresh
+new || fail "run before the update check failed: $(cat "$t/out")"
+lacks "$t/out" "Update check:"
+echo v0.3.8 >"$t/latest"
+fresh
+new || fail "run with the update check failed: $(cat "$t/out")"
+has "$t/out" "$said"
+has "$t/out" "add the line CADENZA_UPDATE_CHECK=off to $t/new/.env"
+lacks "$t/new/.env" "CADENZA_UPDATE_CHECK="
+new || fail "second run with the update check failed"
+lacks "$t/out" "Update check:"
+# Also when somebody set values in .env before the first run, all of them or
+# in other words for on.
+all='CADENZA_PORT=24680
+CADENZA_PUBLIC_URL=http://cadenza.example
+COMPOSE_FILE=sqlite.yml
+COMPOSE_PROJECT_NAME=mine
+CADENZA_VERSION=v0.3.8'
+for preset in "$all" CADENZA_UPDATE_CHECK=ON 'CADENZA_UPDATE_CHECK="on"' DO_NOT_TRACK=FALSE DO_NOT_TRACK=0; do
+  fresh
+  in_env "$preset"
+  new || fail "first run with $preset failed: $(cat "$t/out")"
+  has "$t/out" "$said"
+  new || fail "second run with $preset failed"
+  lacks "$t/out" "Update check:"
+done
+# In every way the server reads as off, or as only a preview, nothing is said.
+for preset in "DO_NOT_TRACK = 1" "export DO_NOT_TRACK=1" "DO_NOT_TRACK: 1" CADENZA_UPDATE_CHECK=OFF "CADENZA_UPDATE_CHECK='off'" CADENZA_UPDATE_CHECK=no 'CADENZA_UPDATE_CHECK=off # mine' DO_NOT_TRACK=True CADENZA_UPDATE_CHECK=Log; do
+  fresh
+  in_env "$preset"
+  new || fail "run with $preset failed: $(cat "$t/out")"
+  lacks "$t/out" "Update check:"
+done
+# A .env edited by hand may end without a newline: what up.sh adds still gets a
+# line of its own.
+fresh
+new || fail "run before a hand edit failed: $(cat "$t/out")"
+printf %s "$(cat "$t/new/.env")" >"$t/env" && cp "$t/env" "$t/new/.env"
+new CADENZA_UPDATE_CHECK=off || fail "run with no newline at the end of .env failed: $(cat "$t/out")"
+printf '\nCADENZA_UPDATE_CHECK=off\n' >>"$t/env"
+cmp -s "$t/env" "$t/new/.env" || fail ".env without a newline at its end was damaged: $(tail -2 "$t/new/.env")"
+for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do
+  fresh
+  new "$off" || fail "run with $off failed: $(cat "$t/out")"
+  lacks "$t/out" "Update check:"
+  new || fail "second run after $off failed"
+  grep -qx "$off" "$t/new/.env" || fail ".env does not keep $off"
+  [ "$(stat -c %a "$t/new/.env")" = 600 ] || fail "saving $off changed .env's mode"
+  # A variable this shell exports with nothing in it hides .env from Compose,
+  # which would start the server with the check on.
+  new "${off%=*}=" || fail "run with an empty ${off%=*} failed: $(cat "$t/out")"
+  lacks "$t/out" "Update check:"
+  new "${off%=*}=0" || fail "run with ${off%=*}=0 failed: $(cat "$t/out")"
+  new "$off" || fail "third run with $off failed: $(cat "$t/out")"
+  [ "$(grep "^${off%=*}=" "$t/new/.env")" = "$off" ] || fail ".env has more than the last ${off%=*}"
+done
+
+# Every stack we ship hands both settings to the server, from the shell and
+# from .env, as Compose itself reads the files.
+mkdir "$t/alone"
+for f in "$root"/deploy/compose/*.yml "$root/deploy/docker-compose.yml"; do
+  cp "$f" "$t/alone/docker-compose.yml"
+  for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do
+    printf '%s\n' S3_ACCESS_KEY=a S3_SECRET_KEY=b POSTGRES_PASSWORD=c "$off" >"$t/alone/.env"
+    "$real" compose --project-directory "$t/alone" -f "$t/alone/docker-compose.yml" config --format json >"$t/config" 2>"$t/out" \
+      || fail "Compose can't read $f: $(cat "$t/out")"
+    python3 -c 'import json, sys; name, want = sys.argv[1].split("="); e = json.load(sys.stdin)["services"]["cadenza"]["environment"]
+sys.exit(e.get(name) != want or set(e) & {"CADENZA_UPDATE_CHECK", "DO_NOT_TRACK"} != {"CADENZA_UPDATE_CHECK", "DO_NOT_TRACK"})' "$off" <"$t/config" \
+      || fail "$f does not give $off to the server"
+  done
+done
+for stack in sqlite postgres sqlite-rustfs postgres-rustfs; do
+  fresh
+  env CADENZA_UPDATE_CHECK=off PATH="$t/bin:$PATH" sh "$t/new/up.sh" "$stack" >"$t/out" 2>&1 || fail "$stack with the check off: $(cat "$t/out")"
+  has "$t/docker.log" "compose up -d --wait"
+done
+
+# Off that would not reach the server stops: with a stack file from before the
+# check, a name in a comment or in another service, a file of your own that says
+# otherwise, and one that Compose does not read.
+fresh
+new DO_NOT_TRACK=1 || fail "run before the refusals failed: $(cat "$t/out")"
+override '  cadenza: {environment: {DO_NOT_TRACK: "0"}}'
+refused "an override with DO_NOT_TRACK 0" new
+grep -v -e CADENZA_UPDATE_CHECK -e DO_NOT_TRACK "$root/deploy/compose/sqlite.yml" >"$t/new/sqlite.yml"
+override '  cadenza: {}'
+refused "an old stack file" new
+override '  cadenza:
+    environment:
+      A: "1" # DO_NOT_TRACK: "1"
+      # DO_NOT_TRACK: "1"'
+refused "a comment" new
+override '  other: {image: x, environment: {DO_NOT_TRACK: "1"}}'
+refused "another service" new
+override '  cadenza: {environment: {DO_NOT_TRACK: "1"}}'
+new || fail "DO_NOT_TRACK in compose.override.yml was not seen: $(cat "$t/out")"
+sed 's/^COMPOSE_FILE=.*/COMPOSE_FILE=sqlite.yml/' "$t/new/.env" >"$t/env" && cp "$t/env" "$t/new/.env"
+refused "an override file that is not in use" new
+fresh
+new CADENZA_UPDATE_CHECK=off || fail "run before the contradiction failed: $(cat "$t/out")"
+override '  cadenza: {environment: {CADENZA_UPDATE_CHECK: "On"}}'
+refused "an override with on" new
+override '  cadenza: {environment: {CADENZA_UPDATE_CHECK: "off"}}'
+sed '/^CADENZA_UPDATE_CHECK=/d' "$t/new/.env" >"$t/env" && cp "$t/env" "$t/new/.env"
+new || fail "off in the override alone failed: $(cat "$t/out")"
+lacks "$t/out" "Update check:"
+# Compose's words hold the passwords: none is shown when it can't read a file.
+override '  cadenza: ['
+if new; then fail "started a stack that Compose can't read"; fi
+has "$t/out" "Docker Compose can't read this stack"
+
+# update: from a release before the check it is said once, and off in the shell
+# is saved. When off would not reach the server, the pin stays.
+before() { fresh; echo v0.3.7 >"$t/latest"; new || fail "run of v0.3.7 failed: $(cat "$t/out")"; echo v0.3.8 >"$t/latest"; : >"$t/docker.log"; }
+before
+new_update || fail "update to the update check failed: $(cat "$t/out")"
+has "$t/out" "$said"
+new_update || fail "second update failed: $(cat "$t/out")"
+lacks "$t/out" "Update check:"
+before
+new_update CADENZA_UPDATE_CHECK=off || fail "update with the check off failed: $(cat "$t/out")"
+lacks "$t/out" "Update check:"
+grep -qx CADENZA_UPDATE_CHECK=off "$t/new/.env" || fail "update did not save CADENZA_UPDATE_CHECK=off"
+before
+grep -v -e CADENZA_UPDATE_CHECK -e DO_NOT_TRACK "$root/deploy/compose/sqlite.yml" >"$t/new/sqlite.yml"
+refused "an update of an old stack file" new_update CADENZA_UPDATE_CHECK=off
+has "$t/new/.env" "CADENZA_VERSION=v0.3.7"
+grep -qx CADENZA_UPDATE_CHECK=off "$t/new/.env" || fail "a refused update did not save CADENZA_UPDATE_CHECK=off"
+# However .env writes it: Compose reads it, so it counts.
+before
+grep -v -e CADENZA_UPDATE_CHECK -e DO_NOT_TRACK "$root/deploy/compose/sqlite.yml" >"$t/new/sqlite.yml"
+echo "DO_NOT_TRACK = 1" >>"$t/new/.env"
+refused "an update of an old stack file with spaces in .env" new_update A=
+has "$t/new/.env" "CADENZA_VERSION=v0.3.7"
+# What counts is what the new release gets: a file of settings per release may
+# turn the check on for the new one alone, whether or not .env says off.
+for off in "" DO_NOT_TRACK=1; do
+  before
+  sed '/^ *DO_NOT_TRACK:/d' "$t/new/sqlite.yml" >"$t/env" && cp "$t/env" "$t/new/sqlite.yml"
+  # shellcheck disable=SC2016 # for Compose
+  override '  cadenza: {env_file: ["${CADENZA_VERSION}.env"]}'
+  echo DO_NOT_TRACK=1 >"$t/new/v0.3.7.env"
+  echo DO_NOT_TRACK=0 >"$t/new/v0.3.8.env"
+  refused "an update with a file per release and '$off'" new_update "${off:-A=}"
+  grep -qx CADENZA_VERSION=v0.3.7 "$t/new/.env" || fail "a refused update with a file per release moved the pin"
+  echo DO_NOT_TRACK=1 >"$t/new/v0.3.8.env"
+  new_update "${off:-A=}" || fail "update with a file per release that says off failed: $(cat "$t/out")"
+  grep -qx CADENZA_VERSION=v0.3.8 "$t/new/.env" || fail "the update with a file per release did not move the pin"
+done
+# A pull that fails leaves the release from before for the next start, and the
+# choice. Once the start was tried, .env names what may run.
+for broken in pull up; do
+  before
+  echo "$broken" >"$t/broken"
+  if new_update DO_NOT_TRACK=1; then fail "an update without $broken succeeded"; fi
+  rm "$t/broken"
+  grep -qx DO_NOT_TRACK=1 "$t/new/.env" || fail "$broken failed, and the choice is lost"
+  case "$broken" in pull) want=v0.3.7 ;; *) want=v0.3.8 ;; esac
+  grep -qx "CADENZA_VERSION=$want" "$t/new/.env" || fail "$broken failed: .env names $(grep '^CADENZA_VERSION=' "$t/new/.env"), want $want"
+done
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failure(s)" >&2

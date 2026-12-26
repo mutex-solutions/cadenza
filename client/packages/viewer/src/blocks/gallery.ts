@@ -5,7 +5,7 @@ import { watchTableScroll } from "../table-scroll.ts";
 import type { Ctx, ViewSlot } from "../types.ts";
 import { arr, obj, str } from "./values.ts";
 
-/** Draws a gallery; an image without a caption is named after the slot and its number. */
+/** Draws a gallery; an image without a description or a caption is named after the slot and its number. */
 export function gallery(ctx: Ctx, slot: ViewSlot): HTMLElement {
   const d = ctx.doc;
   const el = h(
@@ -19,7 +19,7 @@ export function gallery(ctx: Ctx, slot: ViewSlot): HTMLElement {
         d,
         "figure",
         { class: "cz-gallery-item", attrs: { "data-item": String(i + 1) } },
-        isFileRef(o.file) ? image(ctx, o.file, caption || `${slot.label} ${i + 1}`) : null,
+        isFileRef(o.file) ? image(ctx, o.file, str(o.alt).trim() || caption || `${slot.label} ${i + 1}`) : null,
         caption ? h(d, "figcaption", { text: caption }) : null,
       );
     }),

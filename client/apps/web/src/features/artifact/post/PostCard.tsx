@@ -1,12 +1,24 @@
 import { useEffect, useRef } from "react";
-import { pinnedReplies, postPages, timeAgo } from "@cadenza/app-state";
+import { headingCounts, pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
-import { loadThrough, pagesInAddress, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
+import {
+  backCloses,
+  commentHeadings,
+  glide,
+  loadThrough,
+  pagesInAddress,
+  renderPost,
+  type CommentsHost,
+  type HeadingButtons,
+  type Marker,
+  type PostViewer,
+} from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
 import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 import { barBottom, watchBars } from "./pagesHost.ts";
+import type { Pictures } from "../usePictures.tsx";
 import { ReplyItem } from "./ReplyItem.tsx";
 
 loadThrough(untilLoaded);
@@ -19,24 +31,32 @@ export function markersFor(replies: ReplyView[]): Marker[] {
   return pinnedReplies(replies).map((r, i) => ({ id: r.id, spot: r.spot, label: String(i + 1) }));
 }
 
+/** The host of the parts' buttons, beside those at the headings of the text above them. */
+function withText(host: CommentsHost, text: HeadingButtons | undefined): CommentsHost {
+  return text ? { ...host, hint: text.labels.length ? undefined : host.hint, taken: text.labels } : host;
+}
+
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
 export function PostCard({
   post,
-  version,
   replies,
   latest = true,
   onViewer,
   threadTitle,
+  comments,
+  pictures,
 }: {
   post: PostView;
-  /** Which version of the work this is; a question has no number. */
-  version?: number;
   /** Whether it is the newest version, the one an address without a version is about. */
   latest?: boolean;
   /** The artifact's title above: a post with the same title doesn't repeat it. */
   threadTitle?: string;
   replies: ReplyView[];
+  /** The comment button of each part; none where nobody would get a comment. */
+  comments?: CommentsHost;
   onViewer: (postId: string, v: PostViewer | null) => void;
+  /** Hears of an opened picture, and writes the comments on one. */
+  pictures: Pictures;
 }) {
   const { resolveFile } = useServices();
   const box = useRef<HTMLDivElement>(null);
@@ -44,10 +64,17 @@ export function PostCard({
   const inline = inlineNames(post.summary_html ?? "");
   const shown = post.attachments.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
   const viewer = useRef<PostViewer | null>(null);
+  const headings = useRef<HeadingButtons>(undefined);
+  const press = useRef(comments?.open);
   const isLatest = useRef(latest);
   useEffect(() => {
     isLatest.current = latest;
-  }, [latest]);
+    press.current = comments?.open;
+  }, [latest, comments]);
+  const over = useRef(pictures);
+  useEffect(() => {
+    over.current = pictures;
+  }, [pictures]);
   const markers = markersFor(replies);
   const markerKey = markers.map((m) => m.id).join(",");
 
@@ -65,11 +92,22 @@ export function PostCard({
           onHead: watchBars,
         })
       : undefined;
+    const host = comments && { ...comments, open: (at: Parameters<CommentsHost["open"]>[0]) => press.current?.(at) };
+    const text = summary.current?.querySelector<HTMLElement>(".post-summary");
+    headings.current = host && text ? commentHeadings(text, host, !shown.length) : undefined;
     const v = renderPost(el, shown, {
       resolveFile,
       pageFrame: "/page-frame.html",
-      onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      followsLook: true,
+      onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: glide(), block: "center" }),
       ...(pages ? { pages: pages.host } : {}),
+      media: {
+        back: (close) => backCloses(close),
+        onOpen: (on) => over.current.onOpen(on),
+        ...(pictures.comment ? { comment: async (spot) => over.current.comment?.(post.id, spot) } : {}),
+      },
+      // The first button of the post says what it is; the text comes first.
+      ...(host ? { comments: withText(host, headings.current) } : {}),
     });
     viewer.current = v;
     onViewer(post.id, v);
@@ -77,6 +115,7 @@ export function PostCard({
       onViewer(post.id, null);
       viewer.current = null;
       pages?.stop();
+      headings.current?.remove();
       v.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final: the attachments never change for an id
@@ -85,7 +124,15 @@ export function PostCard({
   useEffect(() => {
     const el = summary.current;
     const files = post.attachments.flatMap((a) => (a.file ? [a.file] : []));
-    if (el && inline.size) void placeInlineFiles(el, files, resolveFile);
+    const attachmentOf = (sha: string) => post.attachments.find((a) => a.file?.sha256 === sha)?.index;
+    if (el && inline.size)
+      void placeInlineFiles(el, files, resolveFile, (all, at, without) =>
+        viewer.current?.openFiles(
+          all.map((p) => ({ ...p, attachment: attachmentOf(p.file.sha256) })),
+          at,
+          without,
+        ),
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per post: the html and files don't change
   }, [post.id]);
 
@@ -94,15 +141,17 @@ export function PostCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- markerKey stands for markers, which is a new array each render
   }, [markerKey, post.id]);
 
+  // One note in the place of another changes neither the pins nor how many replies there are.
+  useEffect(() => {
+    const counts = headingCounts(replies, post.id);
+    headings.current?.show(counts);
+    viewer.current?.countHeadings(counts);
+  }, [replies, post.id]);
+
   const labels = new Map(markers.map((m) => [m.id, m.label]));
   return (
     <article className="post" id={`post-${post.id}`} aria-labelledby={`post-title-${post.id}`}>
       <div className={post.title.trim() === threadTitle?.trim() ? "post-head sr-only" : "post-head"}>
-        <div className="round">
-          {!version || /^(round|version)\b/i.test(post.title.trim())
-            ? timeAgo(post.created_at)
-            : `Version ${version} · ${timeAgo(post.created_at)}`}
-        </div>
         <h2 id={`post-title-${post.id}`}>{post.title}</h2>
       </div>
       {post.summary_html && (

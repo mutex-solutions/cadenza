@@ -34,6 +34,8 @@ async function browser(look = DESKTOP, token = a.owner.token, url = a.server.url
 }
 const card = (page: Page) => page.getByRole("region", { name: /asks$/ });
 const answerBox = (page: Page) => card(page).getByRole("textbox");
+/** The comment's own Send: the question under the dialog has one too. */
+const sendComment = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "Send", exact: true });
 const texts = () => canvasTexts(a.owner.client);
 const stored = (page: Page) =>
   page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith("cadenza.unsent/"))));
@@ -130,7 +132,7 @@ test("what should change is there after closing, and goes to the agent once", as
   page = await b.tab(`/a/${out.thread}`);
   await page.getByRole("button", { name: "Ask for changes" }).click();
   await expect(page.getByRole("dialog").getByRole("textbox")).toHaveValue(VN);
-  await page.getByRole("dialog").getByRole("button", { name: "Send" }).click();
+  await sendComment(page).click();
   await expect(page.getByText(/You asked for changes/)).toBeVisible();
   const got = await a.waits(a.codex, out.question);
   expect(got.code).toBe(0);
@@ -148,7 +150,7 @@ test("a comment that arrived while the browser closed is not offered again", asy
   });
   await page.keyboard.press("c");
   await page.getByRole("dialog").getByRole("textbox").fill("Please add numbers");
-  await page.getByRole("button", { name: "Add comment" }).click();
+  await sendComment(page).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
   await b.close();
   page = await b.tab(`/a/${q.thread}`);
@@ -174,9 +176,9 @@ test("a comment sent again after its answer was lost is stored once", async () =
   );
   await page.keyboard.press("c");
   await page.getByRole("dialog").getByRole("textbox").fill("Please add numbers");
-  await page.getByRole("button", { name: "Add comment" }).click();
+  await sendComment(page).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
-  await page.getByRole("button", { name: "Add comment" }).click();
+  await sendComment(page).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   const { replies } = await a.owner.client.call("thread-view", { params: { id: q.thread } });
   expect(replies.map((r) => r.text)).toEqual(["Please add numbers"]);

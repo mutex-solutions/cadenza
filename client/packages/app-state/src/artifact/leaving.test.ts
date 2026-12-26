@@ -24,6 +24,16 @@ describe("what a sign-out would delete", () => {
     expect(countWaiting(kept, 0).comments).toBe(4);
   });
 
+  it("counts comments that are files without words: collected, and begun on a part", () => {
+    const ref = { sha256: "a".repeat(64), name: "photo.webp", size: 10, type: "image/webp" };
+    const begun = { id: "0:b1", text: "", files: [{ id: "f1", name: "a.pdf", size: 1, type: "" }] };
+    const kept: [string, Words][] = [
+      [wordsKey.comments("p_1"), { list: JSON.stringify([{ id: "c1", text: "", files: [ref] }]) }],
+      [wordsKey.spots("p_1"), { list: JSON.stringify([begun]) }],
+    ];
+    expect(countWaiting(kept, 0).comments).toBe(2);
+  });
+
   it("counts a waiting comment that is half changed as one comment, not also as an answer", () => {
     const kept: [string, Words][] = [
       [wordsKey.comments("p_1"), { list: list("Two") }],

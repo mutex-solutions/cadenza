@@ -13,8 +13,8 @@ guideCase(
   ["settings", "devices"],
   async ({ app, page, cadenza }) => {
     await app.settings("devices");
-    await page.getByRole("button", { name: "Connect a phone or browser" }).click();
-    const dialog = app.dialog("Connect a phone or browser");
+    await page.getByRole("button", { name: "Approve a phone or browser" }).click();
+    const dialog = app.dialog("Approve a phone or browser");
     await expect(dialog.getByRole("img", { name: "QR code that adds http://192.168.1.5:7380 in the Cadenza app" })).toBeVisible();
     await expect(dialog).toContainText("Waiting for the new device…");
     // The phone asks, and shows the code to compare.
@@ -33,7 +33,7 @@ guideCase(
       .dialog()
       .getByRole("button", { name: /^Remove/ })
       .click();
-    await expect(phones).toContainText("No phone yet");
+    await expect(phones).toContainText("No phone yet.");
   },
   bareTest,
 );
@@ -82,7 +82,7 @@ guideCase(
     await app.choose(keep.getByRole("radio", { name: "90 days" }));
     await page.reload();
     await expect(keep.getByRole("radio", { name: "90 days" })).toBeChecked();
-    await app.choose(keep.getByRole("radio", { name: "Keep archived forever" }));
+    await app.choose(keep.getByRole("radio", { name: "Forever" }));
     await expect(page.getByText("Public copies on other sources stay.")).toBeVisible();
     await page.getByRole("button", { name: "Delete account" }).click();
     const dialog = app.dialog("Delete your account?");

@@ -73,7 +73,7 @@ func TestServerUpgradeSaysWhenTheNewVersionDoesNotRun(t *testing.T) {
 	}{
 		"systemd": {"linux", "0.2.11", refused, []string{"connection refused", "journalctl --user -u cadenza-server",
 			"cadenza-server upgrade --version 0.2.11", "systemctl --user stop cadenza-server",
-			" restore ", " --force", "systemctl --user start cadenza-server"}, nil},
+			" restore ", " --force", "systemctl --user start cadenza-server", goBackDoc}, nil},
 		"launchd": {"darwin", "0.2.11", refused, []string{"Library/Logs/cadenza-server.log", "cadenza-server upgrade --version 0.2.11",
 			"launchctl bootout gui/", "launchctl bootstrap gui/"}, []string{"systemctl", "journalctl"}},
 		"the old version still answers": {"linux", "0.2.11", func(context.Context) (string, error) { return "0.2.11", nil },
@@ -97,6 +97,29 @@ func TestServerUpgradeSaysWhenTheNewVersionDoesNotRun(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Until the links are closed again nothing starts the server, and the program
+// that can close them is kept before the old one replaces it.
+func TestTheWayBackClosesLinksBeforeTheStart(t *testing.T) {
+	for goos, c := range map[string]struct{ stop, start string }{
+		"linux":  {"systemctl --user stop", "systemctl --user start"},
+		"darwin": {"launchctl bootout", "launchctl bootstrap"},
+	} {
+		_, err := restarted(t, goos, "0.2.11", func(context.Context) (string, error) { return "", errors.New("refused") })
+		msg, at := err.Error(), 0
+		for _, step := range []string{"  cp '", "/cadenza-server-v0.3.0'\n", "upgrade --version 0.2.11", "opens again the links", c.stop,
+			"open-links save", "restore", "open-links close", c.start, goBackDoc} {
+			i := strings.Index(msg[at:], step)
+			if i < 0 {
+				t.Fatalf("%s: %q is not there or too early:\n%s", goos, step, msg)
+			}
+			at += i + len(step)
+		}
+		if n := strings.Count(msg, "cadenza-server-v0.3.0' '<full path for open-links.json>'"); n != 2 {
+			t.Errorf("%s: the kept program runs in %d steps, not 2:\n%s", goos, n, msg)
+		}
 	}
 }
 
@@ -144,7 +167,7 @@ func TestTheWayBackRestoresIntoTheInstalledServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if msg := u.notRunning("0.2.11", "0.3.0", errors.New("refused")).Error(); strings.Contains(msg, "--force") || !strings.Contains(msg, backupsDoc) {
+	if msg := u.notRunning("0.2.11", "0.3.0", errors.New("refused")).Error(); strings.Contains(msg, "--force") || !strings.Contains(msg, backupsDoc) || !strings.Contains(msg, goBackDoc) {
 		t.Fatal(msg)
 	}
 }

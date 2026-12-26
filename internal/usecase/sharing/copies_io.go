@@ -1,6 +1,9 @@
 package sharing
 
-import "github.com/mutex-solutions/cadenza/internal/usecase/library"
+import (
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
 
 // SentCopy is a copy the owner sent, as the apps show it.
 type SentCopy struct {
@@ -25,9 +28,18 @@ type SentCopy struct {
 	WaitsUntil int64 `json:"waits_until,omitempty"`
 }
 
-// SentCopyList is the copies of one artifact.
+// SentCopyList is the copies of one artifact. Left is nil where nothing is
+// sent to people here.
 type SentCopyList struct {
 	Copies []SentCopy `json:"copies"`
+	Left   *SendsLeft `json:"left,omitempty"`
+}
+
+// SendsLeft is what an account may still send to people here: copies this
+// hour, and invites today.
+type SendsLeft struct {
+	Copies  int `json:"copies"`
+	Invites int `json:"invites"`
 }
 
 // PublishInput publishes a copy to a share host. Version is the published
@@ -39,12 +51,16 @@ type PublishInput struct {
 }
 
 // SendInput sends a copy to a person, here or through a share host. Version
-// is the published version (post seq) to freeze; 0 means the latest.
+// is the published version (post seq) to freeze; 0 means the latest. The
+// same send again with its SendID returns the copy the first one made.
 type SendInput struct {
 	To      string `json:"to"`
 	HostID  string `json:"host_id,omitempty"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	// As is the handle the app showed the sender.
+	As     string `json:"as,omitempty"`
+	SendID string `json:"send_id,omitempty"`
 }
 
 // CopyContent is the frozen version a copy holds: never who made it, a person
@@ -64,6 +80,9 @@ type CopyOrigin struct {
 	ArtifactID string `json:"artifact_id"`
 	Version    int    `json:"version"`
 	At         int64  `json:"at"`
+	// ByHandle is this server's note that another server sent the copy to a
+	// person's handle, not to their email. It is stored, never sent.
+	ByHandle bool `json:"by_handle,omitempty"`
 }
 
 // IncomingCopy is a copy another server sends with a host key.
@@ -75,6 +94,13 @@ type IncomingCopy struct {
 	To       string      `json:"to,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
+	// As is SendInput.As, for the account of the host key.
+	As string `json:"as,omitempty"`
+}
+
+// byHandle reports whether the copy is for a person named by their handle.
+func (in IncomingCopy) byHandle() bool {
+	return in.Audience == sharingdomain.AudiencePerson && !sharingdomain.ByEmail(in.To)
 }
 
 // IncomingCopyOutput is the host's answer: the copy's id, link and state.
@@ -82,4 +108,6 @@ type IncomingCopyOutput struct {
 	ID    string `json:"id"`
 	Link  string `json:"link"`
 	State string `json:"state"`
+	// To is the @handle the person has now, of a copy sent by handle.
+	To string `json:"to,omitempty"`
 }

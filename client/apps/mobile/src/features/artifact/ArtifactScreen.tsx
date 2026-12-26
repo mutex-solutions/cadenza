@@ -31,6 +31,8 @@ import { StateNote } from "./StateNote";
 import { UnreachedHead } from "./UnreachedHead";
 import { useArchive } from "./useArchive";
 import { useArtifactRequests } from "./useArtifactRequests";
+import { useBlockComments } from "./useBlockComments";
+import { useFilesOut } from "./useFilesOut";
 import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
 import { useMarkRead } from "./useMarkRead";
@@ -56,7 +58,8 @@ function shownError(failure: unknown, has: boolean): string {
 
 /**
  * One artifact: its header, round tabs, what the agent asks, then the chosen round in the locked-down viewer.
- * One scroll view holds all of it, so only the question bar stays in sight. A web page in full screen hides the rest.
+ * One scroll view holds all of it, so only the question bar stays in sight. A web page or picture in full screen hides
+ * the rest.
  */
 export function ArtifactScreen(props: {
   id: string;
@@ -116,14 +119,13 @@ export function ArtifactScreen(props: {
   }, [sync, props.id, unreached, offline]);
 
   const all = useMemo(() => view?.posts ?? [], [view?.posts]);
-  const latest = all[all.length - 1];
-  // A new round arriving moves the tabs to it unless another round was picked, or something is being written here.
-  const { shown, pick: setRound, newer, showNewer } = useShownPost(view, !!panel || !!picking || !!comment || !!sheet, place);
+  // A new round moves the tabs to it unless another was picked, something is written here, or a picture or page fills the screen.
+  const { shown, pick: setRound, newer, showNewer } = useShownPost(view, full.on || !!panel || !!picking || !!comment || !!sheet, place);
   // Where the questions at the top and the page start, to scroll to a question.
   const topAt = useRef(0);
   const pageAt = useRef(0);
   const agent = view ? agentLabel(view.thread.agent) : "the agent";
-  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === latest }, place);
+  const pages = usePostPages(full, { id: shown?.id, pages: postPages(shown), latest: shown === all.at(-1) }, place);
   const toQuestion = useQuestionScroll({ scrollTo: full.scrollTo, topAt, pageAt, giveUp: [pages.giveUp, back.onDrag], jumps: !!pages.nav });
   const guarded = aroundQuestionScroll(toQuestion, { viewer: pages.viewer, onDrag: back.onDrag, onFull: full.set });
   const qs = useQuestions({
@@ -137,15 +139,16 @@ export function ArtifactScreen(props: {
     seek: toQuestion.seek,
     screen: { topAt, pageAt, going: toQuestion.going },
   });
-  const pickPart = shown ? () => setPicking(shown.id) : undefined;
   const posts: HostPost[] = useMemo(
     () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
     [shown],
   );
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
+  const blocks = useBlockComments(view, shown, comment, setComment, setPicking);
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const archive = useArchive(props.id, () => void refresh());
   const kept = useKeptFiles(shown?.attachments);
+  const out = useFilesOut(shown?.attachments, kept.resolveFile, kept.copyKept);
   useOpenAt(props.at === linked ? undefined : props.at, all, setRound, pages.goTo);
   const missing = notSaved(kept.notKept);
 
@@ -164,7 +167,7 @@ export function ArtifactScreen(props: {
           view={view}
           version={shown?.seq}
           onReply={() => setPanel({})}
-          onComment={pickPart}
+          onComment={blocks.pickPart}
           onChanged={() => void refresh()}
         />
         <PagesBar nav={pages.nav} />
@@ -180,8 +183,8 @@ export function ArtifactScreen(props: {
             waiting={qs.waiting}
             sending={qs.busy === ALL}
             held={!!qs.held}
-            error={qs.waiting ? qs.errors[ALL] || (qs.heldQuietly ? "" : qs.held) : ""}
-            note={qs.heldQuietly ? qs.held : ""}
+            error={qs.waiting ? qs.failed || (qs.heldQuietly ? "" : qs.held) : ""}
+            note={qs.offline || (qs.heldQuietly ? qs.held : "")}
             onSendAll={() => void qs.sendAll()}
           />
         </View>
@@ -239,7 +242,7 @@ export function ArtifactScreen(props: {
                 requests={req}
                 onChanged={() => void refresh()}
                 onVersion={setRound}
-                onComment={pickPart}
+                onComment={blocks.pickPart}
                 onList={() => setSheet({ name: "list" })}
                 onTop={(y, height) => {
                   topAt.current = y;
@@ -256,6 +259,8 @@ export function ArtifactScreen(props: {
               part={kept.part}
               openKept={(sha256) => void kept.openKept(sha256)}
               readKept={kept.readKept}
+              {...out}
+              commenting={!!comment}
               questions={qs.placed}
               onQuestion={qs.act}
               onUnplaced={qs.unplaced}
@@ -263,13 +268,10 @@ export function ArtifactScreen(props: {
               find={qs.find}
               pickFor={picking}
               onMarker={(id) => setPanel({ at: id })}
+              {...blocks.page}
               {...guarded.viewer}
               full={full.on}
               edge={props.bar.sidebar?.shown === false ? EDGE_SWIPE_WIDE_WIDTH : 0}
-              onSpot={(postId, spot) => {
-                setPicking(null);
-                if (spot) setComment({ postId, spot });
-              }}
             />
           </ScrollView>
           {view ? (
@@ -292,9 +294,11 @@ export function ArtifactScreen(props: {
             target={comment}
             post={all.find((p) => p.id === comment?.postId)}
             agent={agent}
+            overPicture={full.on}
+            {...blocks.sheet}
             onClose={() => setComment(null)}
             onSent={() => void refresh()}
-            onQueue={canCollect ? (at, text, to) => keepComment(qs.store, at.postId, { text, spot: at.spot, to }) : undefined}
+            onQueue={canCollect ? (at, text, to, files) => keepComment(qs.store, at.postId, { text, spot: at.spot, to, files }) : undefined}
           />
           <QuestionList questions={qs} post={shown} visible={sheet?.name === "list"} onClose={() => setSheet(null)} />
           <AnswerSheet questions={qs} sheet={sheet} onClose={() => setSheet(null)} />

@@ -1,16 +1,19 @@
 # Cadenza privacy policy
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 Cadenza is software you can host yourself. The Cadenza apps (the Android and iOS apps and the web app) send your work
 only to the Cadenza servers that **you** add, which you or your organization run. If you use Cadenza Hosted at
-[cadenza.mutex.solutions](https://cadenza.mutex.solutions), Mutex Solutions operates that server for you using the
-same open-source code. The Cadenza project itself does not collect data from self-hosted servers.
+[cadenza.mutex.solutions](https://cadenza.mutex.solutions), Mutex Solutions operates that server for you using the same
+open-source code. The Cadenza project itself collects no work, names or accounts from self-hosted servers. From v0.3.8 a
+server asks the project once a day for the newest version, and the project counts servers by that request. The first
+one leaves after the server's first whole day of running, so the person who runs it can turn it off before anything is
+sent ([The daily update check of a server](#the-daily-update-check-of-a-server)).
 
-Mutex Solutions runs three network services, described below: Cadenza Hosted, the default push relay for configured
-official phone app builds, and the update service for the official phone apps. The first two are optional: a
-self-hoster can leave Cadenza Hosted out, and turn the relay off or run their own. The official phone apps check the
-update service each time they start.
+Mutex Solutions runs these network services, described below: Cadenza Hosted, the default push relay for configured
+official phone app builds, the update service for the official phone apps, and the update check of servers. All but the
+update service are optional: a self-hoster can leave Cadenza Hosted out, turn the relay off or run their own, and turn the
+update check off. The official phone apps check the update service each time they start.
 
 ## What the apps handle
 
@@ -26,8 +29,11 @@ update service each time they start.
   stay for when you sign in again.
 - **Your email address**, on a server with accounts. You enter it to sign in, and your server uses it for sign-in
   codes, invites and shares.
-- **Your phone's model and IP address.** When you sign in, the app sends the phone's model name. Your server keeps it
-  with the IP address in your list of clients and its sign-in log.
+- **Your device and IP address when you sign in.** The app sends the phone's model name; a browser says which browser and
+  system it is. Your server keeps this with the IP address, for each signed-in device and in your account's sign-in log,
+  also when a sign-in fails or somebody asks for a code for your address. The entries stay until the account is deleted. An
+  email with a sign-in code names the device and IP address it was asked from, and so does the email about a device that
+  was signed in with a code, so your mail provider and the server's mail service see them too.
 - **Photos, videos and files.** The camera, the photo library and your files are used only when you choose to add
   something to your library or to an answer, or share something to Cadenza from another app. What you add is sent to
   your server. Photos are resized on the device first, which removes their location; videos, GIFs and other files are
@@ -44,7 +50,8 @@ update service each time they start.
   was reported for the server's admins. They stay with the report when the page is gone. While a report about a copy
   sent to you is open, the admin handling it also sees the copy's title and text as they are now. The public report form
   also asks for an email address; about a copy sent to one person it keeps the version, not the title or text. A
-  counter-notice goes to the person who reported the content.
+  counter-notice, with the name, email address and postal address in it, is emailed to the person who reported the
+  content. The server deletes no reports by itself, and a restored backup can bring back an older state of them.
 - **Notifications.** If your server has phone notifications turned on, the app registers a push token (or, for
   configured official apps, a sealed handle from the Cadenza push relay) with your server. How notifications travel
   depends on the route your server offers:
@@ -67,8 +74,9 @@ update service each time they start.
     `CADENZA_PUSH_RELAY=off`**. The app prefers the relay whenever the server offers it, even when it also has its
     own Firebase/Expo configuration; with the relay on, notifications use the relay route above.
 
-  Private titles are on by default: lock screens show the agent and machine (for example "Claude Code asks a
-  question") and never what the agent wrote. Turning private titles off lets the agent's short title and message
+  Private titles are on by default, and the alert never shows what the agent wrote. With them on, the phone alert can
+  just say "An agent asks a question". Direct alerts, which don't go through the relay, may name the agent and
+  computer. Turning private titles off lets the agent's short title and message
   go through the push route above.
 
 - **App updates.** Each time they start, the official Android and iOS apps ask
@@ -78,9 +86,37 @@ update service each time they start.
   from what an error message may contain, it does not carry your work, your account or your server's address. The
   update service does not store or log the id or the error text.
 
+## The daily update check of a server
+
+**What a server does.** Releases of the server from v0.3.8 on that are built with a key ask `updates.mutex.solutions` for
+the newest version once a day, the first time after the server's first whole day of running with such a release. Until
+then **Admin → Server → Updates** says when it begins. The request carries a random id that was made for this and is
+kept in the server's database, the server's version, how it was installed (Docker Compose, Homebrew, the plain program or
+unknown) and its mode (local or public), with a time, a random number and a signature. It holds no address or domain of
+the server, no name, no email address, no content and no numbers about them. Like any web request it comes from the
+server's IP address, or that of its proxy. The code that sends it is public, so anybody can check this.
+
+Whoever runs the server turns it off under **Admin → Server → Updates**, with `CADENZA_UPDATE_CHECK=off` or with
+`DO_NOT_TRACK=1`. Done within that first day, or before the first start, nothing is ever sent. After a restore from a
+backup, a server waits a whole day again.
+
+**What we promise to do with it.** The code that receives the request is not public, so this part is our promise. Mutex
+Solutions counts servers by the request. For 90 days we keep a hash of the id with the times, the versions, the
+install method and the mode; the first and last time and version stay until 90 days after the last request. A deleted
+row can be in our backup, at Cloudflare, for about 8 days more. Totals without any id are kept for good: how many
+servers were active and how many were new on each day, and the days and versions with a sudden jump of new ones. Once a
+server was seen on a second day, a copy of its daily rows goes under that hash to PostHog, an analytics service, in the
+US, which keeps it as long as our plan there does (one year on the free plan). Cloudflare, which carries our traffic,
+sees the IP address a request comes from; the update service does not read, store or log it.
+
+Every field, what is kept and how to see the request yourself: [The update
+check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md).
+
 ## What the apps do not do
 
 - No analytics, advertising or tracking, and no crash reports other than the error text described under App updates.
+  This is about the apps. The server has the daily update check, by which we count servers, unless it is turned off
+  ([above](#the-daily-update-check-of-a-server)).
 - **Cloudflare Turnstile, only when a server turns it on.** A Public mode server whose operator sets
   `CADENZA_TURNSTILE_SITE_KEY` and `CADENZA_TURNSTILE_SECRET` (the hosted service may) shows Cloudflare's Turnstile
   check on a few web forms used without signing in: asking for a sign-in code, first-run setup, reporting content
@@ -92,11 +128,13 @@ update service each time they start.
 - No access to your location or contacts, and none to the microphone except to record a video (above).
 - No data is sold or shared with anyone other than your own server, the share hosts you publish or send to (see
   Publishing and sharing), the update service (see App updates), and for notifications only the push services
-  described above (which may include the Cadenza push relay if your server uses it).
-- A self-hosted server contacts other services only when configured or used: the default push relay (for
-  configured official phone apps), the SMTP server its operator sets, the S3-compatible storage bucket it is
-  configured with, the browser push services for Web Push, Cloudflare's Turnstile check when its operator turns it
-  on (above), and any share host you add or publish/send to (below).
+  described above (which may include the Cadenza push relay if your server uses it). The daily update check of a
+  server goes to the update service, and a copy of it to PostHog
+  ([what it holds](#the-daily-update-check-of-a-server)).
+- Apart from the daily update check (above), a self-hosted server contacts other services only when configured or
+  used: the default push relay (for configured official phone apps), the SMTP server its operator sets, the
+  S3-compatible storage bucket it is configured with, the browser push services for Web Push, Cloudflare's Turnstile
+  check when its operator turns it on (above), and any share host you add or publish/send to (below).
   It does not connect to the hosted service unless you add it as a share host.
 - **LAN discovery** is on by default in Local mode (off in Public mode unless `CADENZA_DISCOVERY=on`): the
   server answers probes on the local network and announces only its host name, mode (local or public), private
@@ -135,8 +173,11 @@ All data lives on the Cadenza server you or your operator run, under the control
 the database, and the uploaded files: in trial mode they are stored on the server's disk, and with S3-compatible
 storage they are stored in the bucket the operator configured (apps and agents fetch them through short-lived
 signed links directly from that storage). Whoever operates the server, its database or its bucket can read what is
-stored there; on a Public-mode server, admin roles in the app never open other people's content, but they do not
-change what the operator can access on the infrastructure.
+stored there; on a Public-mode server, admin roles in the app never open other people's content, with one
+exception: a reported copy (see Reports above). Roles do not change what the operator can access on the infrastructure.
+
+Backups the operator made keep what was in them, also what you delete later. When an operator goes back to a backup, it can
+be there again; from v0.3.8 on the server has a command that closes public links and accounts again before it starts.
 
 Your account export includes a read-only file, `sharing.jsonl`, with your handle, contacts, blocks and references
 to copies you sent or received. It does not include other people's email addresses or the contents of copies.

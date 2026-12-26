@@ -54,15 +54,17 @@ export function QuestionBar({ questions, onList }: { questions: Questions; onLis
   }
   return (
     <div className="cz-qbar" role="group" aria-label={questionWords.questions}>
-      <button type="button" className="cz-qbar-step" aria-label={questionWords.previous} disabled={!bar.open} onClick={() => step(-1)}>
-        ‹
-      </button>
-      <button type="button" className="cz-qbar-where" onClick={onList}>
-        {where || questionWords.questions}
-      </button>
-      <button type="button" className="cz-qbar-step" aria-label={questionWords.next} disabled={!bar.open} onClick={() => step(1)}>
-        ›
-      </button>
+      <span className="cz-qbar-steps">
+        <button type="button" className="cz-qbar-step" aria-label={questionWords.previous} disabled={!bar.open} onClick={() => step(-1)}>
+          ‹
+        </button>
+        <button type="button" className="cz-qbar-where" onClick={onList}>
+          {where || questionWords.questions}
+        </button>
+        <button type="button" className="cz-qbar-step" aria-label={questionWords.next} disabled={!bar.open} onClick={() => step(1)}>
+          ›
+        </button>
+      </span>
       {queue}
     </div>
   );

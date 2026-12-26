@@ -25,6 +25,9 @@ type ServerMode struct {
 	PublicURL string `json:"public_url"`
 	// Email is true when the server can send email (SMTP is set up).
 	Email bool `json:"email"`
+	// OpenSignup is true when anyone who proves an email address gets an
+	// account in Public mode (CADENZA_SIGNUP=open), also while it is Local.
+	OpenSignup bool `json:"open_signup,omitempty"`
 }
 
 // Usage is what an account stores, against its limits. A limit of 0 means
@@ -42,6 +45,7 @@ type View struct {
 	ID        string `json:"id"`
 	Email     string `json:"email"`
 	Name      string `json:"name"`
+	Handle    string `json:"handle,omitempty"` // the live one
 	Role      string `json:"role"`
 	Suspended bool   `json:"suspended"`
 	// Status is StatusActive or StatusDisabled.
@@ -70,7 +74,8 @@ type SuspendInput struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// QuotaInput sets one account's limits; 0 means the server's default.
+// QuotaInput sets one account's limits. Both 0 go back to the server's
+// defaults; a single 0 is no limit for that one.
 type QuotaInput struct {
 	MaxArtifacts int64 `json:"max_artifacts"`
 	MaxBytes     int64 `json:"max_bytes"`

@@ -7,7 +7,7 @@ import { useExportDownload } from "./useExportDownload.ts";
 
 /**
  * Settings → Data's "Delete account": type your email to confirm. The server wants a sign-in from the last
- * 10 minutes; when it is older, the dialog offers Sign in again.
+ * 10 minutes; when it is older, the dialog offers Sign in again. It refuses while an export runs, so the button waits for one.
  */
 export function DeleteAccount({
   me,
@@ -63,6 +63,7 @@ export function DeleteAccount({
           {download.note && (
             <p className="dlg-hint" role="status">
               {download.note}
+              {download.running && " You can delete the account when the export has ended."}
             </p>
           )}
           <TextField
@@ -86,7 +87,7 @@ export function DeleteAccount({
             <Button disabled={remove.busy} onClick={close}>
               Cancel
             </Button>
-            <Button variant="danger" disabled={!ok} busy={remove.busy} onClick={() => void remove.run()}>
+            <Button variant="danger" disabled={!ok || download.running} busy={remove.busy} onClick={() => void remove.run()}>
               Delete account
             </Button>
           </div>

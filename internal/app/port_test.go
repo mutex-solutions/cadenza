@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -22,6 +24,12 @@ func TestListenPortIsPickedSavedAndReused(t *testing.T) {
 		t.Fatalf("first start: %q %v", note, err)
 	}
 	first := c.Addr
+	if port, _ := readListen(dir); port != 0 {
+		t.Fatalf("port %d is saved before the server has its database", port)
+	}
+	if err := c.SaveListen(); err != nil {
+		t.Fatal(err)
+	}
 	port, _ := readListen(dir)
 	if port < portMin || port > portMax || first != ":"+itoa(port) || c.PublicURL != "http://localhost:"+itoa(port) {
 		t.Fatalf("picked %d, addr %q, url %q", port, first, c.PublicURL)
@@ -45,6 +53,37 @@ func takenPortMoves(t *testing.T, dir, first string) {
 	note, err := taken.ResolveListen()
 	if err != nil || taken.Addr == first || !strings.Contains(note, "is in use") {
 		t.Fatalf("taken: %q %q %v", taken.Addr, note, err)
+	}
+}
+
+// A second server for the same data, as when the start command is given twice,
+// stops at the database and leaves the saved port of the one that runs.
+func TestSecondServerLeavesTheSavedPort(t *testing.T) {
+	dir := t.TempDir()
+	start := func() (*Server, error) {
+		c, err := LoadConfig(env(map[string]string{"CADENZA_DATA_DIR": dir}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return New(context.Background(), c, "test", slog.New(slog.DiscardHandler))
+	}
+	first, err := start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	port, _ := readListen(dir)
+	l, err := net.Listen("tcp", ":"+itoa(port))
+	if err != nil {
+		t.Skip("can't hold the port:", err)
+	}
+	defer l.Close()
+	if second, err := start(); err == nil {
+		second.Close()
+		t.Fatal("two servers opened one database")
+	}
+	if now, _ := readListen(dir); port == 0 || now != port {
+		t.Fatalf("saved port %d, want the running server's %d", now, port)
 	}
 }
 

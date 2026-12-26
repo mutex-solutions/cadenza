@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // textOnly sends Chi a canvas that is only text. It returns its id in Chi's
@@ -90,7 +91,7 @@ func TestALongReasonIsKeptWholeOrRefused(t *testing.T) {
 	for name, tell := range map[string]func(f *fixture, id, why string) error{
 		"report": func(f *fixture, id, why string) error { return f.Sharing.ReportShared(ctx, f.chi, id, why, 0) },
 		"block and report": func(f *fixture, id, why string) error {
-			_, err := f.Sharing.DecideBecause(ctx, f.chi, id, sharingdomain.ShareBlock, why)
+			_, err := f.Sharing.Answer(ctx, f.chi, id, sharing.Answer{Decision: sharingdomain.ShareBlock, Reason: why})
 			return err
 		},
 	} {

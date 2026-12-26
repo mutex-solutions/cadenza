@@ -102,6 +102,9 @@ func runEngine(ctx context.Context, o Options, eng Engine) (result.Engine, error
 // reports what stalled meanwhile.
 func measure(ctx context.Context, w *World, actions []Action, costs map[string]*result.Cost, o Options) ([]result.Action, result.Stalls) {
 	bg := newOpenLoop(w, mix(Actions()))
+	if o.BackgroundAtOnce > 0 {
+		bg.room = o.BackgroundAtOnce
+	}
 	watch := watchStalls()
 	bgCtx, stop := context.WithCancel(ctx)
 	stopped := make(chan struct{})

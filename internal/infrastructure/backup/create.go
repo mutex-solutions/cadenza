@@ -30,8 +30,6 @@ type Target struct {
 	BlobDir string
 	// WorkDir holds temporary copies while a backup is written or read.
 	WorkDir string
-	// MaxBytes bounds what a restore unpacks; 0 is DefaultMaxBytes.
-	MaxBytes int64
 }
 
 func (t Target) engine() (string, string) {
@@ -42,15 +40,17 @@ func (t Target) engine() (string, string) {
 }
 
 // Create writes a backup of t to out, which must not exist yet. version is
-// the running cadenza-server's.
+// the running cadenza-server's. The archive is read back the way Restore
+// reads it before it gets its name, so a backup that succeeds can be restored.
+// When ctx ends, Create stops and leaves nothing behind.
 func Create(ctx context.Context, t Target, out, version string) (Manifest, error) {
-	return create(ctx, t, out, version, nil)
+	return create(ctx, t, out, version, defaultLimits, nil)
 }
 
 // create is Create with afterSnapshot run between the database snapshot and
 // copying the files; tests use it to delete a blob in that window. Production
 // passes nil.
-func create(ctx context.Context, t Target, out, version string, afterSnapshot func()) (Manifest, error) {
+func create(ctx context.Context, t Target, out, version string, lim limits, afterSnapshot func()) (Manifest, error) {
 	if _, err := os.Stat(out); err == nil {
 		return Manifest{}, fmt.Errorf("%s already exists; pick another name", out)
 	}
@@ -78,15 +78,21 @@ func create(ctx context.Context, t Target, out, version string, afterSnapshot fu
 	}
 	partial := out + ".partial"
 	f, err := os.OpenFile(partial, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return Manifest{}, fmt.Errorf("%s is already there: another backup is writing it, or one was stopped before it could clean up; if none is running, delete that file and try again", partial)
+	}
 	if err != nil {
 		return Manifest{}, fmt.Errorf("create the backup file: %w", err)
 	}
-	err = writeArchive(f, work, t.BlobDir, &m)
+	err = writeArchive(ctx, f, work, t.BlobDir, &m)
 	if err == nil && t.BlobDir != "" {
 		err = checkReferencedFiles(&m, refs)
 	}
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return Manifest{}, errors.Join(err, os.Remove(partial))
+	}
+	if err := verify(ctx, partial, lim); err != nil {
+		return Manifest{}, errors.Join(fmt.Errorf("the backup was written but can't be read back, so it was not kept: %w", err), os.Remove(partial))
 	}
 	if _, err := os.Stat(out); err == nil {
 		return Manifest{}, errors.Join(fmt.Errorf("%s already exists; pick another name", out), os.Remove(partial))
@@ -96,9 +102,9 @@ func create(ctx context.Context, t Target, out, version string, afterSnapshot fu
 
 // writeArchive writes the database copies in work, the files under blobDir
 // and, last, the manifest.
-func writeArchive(w io.Writer, work, blobDir string, m *Manifest) error {
+func writeArchive(ctx context.Context, w io.Writer, work, blobDir string, m *Manifest) error {
 	gz := gzip.NewWriter(w)
-	a := &archive{tw: tar.NewWriter(gz), m: m}
+	a := &archive{ctx: ctx, tw: tar.NewWriter(gz), m: m}
 	err := addTree(a, work, databaseDir, false)
 	if err == nil && blobDir != "" {
 		m.Storage = StorageDisk
@@ -125,8 +131,9 @@ func writeArchive(w io.Writer, work, blobDir string, m *Manifest) error {
 
 // archive is a tar being written; each file added is recorded in m.
 type archive struct {
-	tw *tar.Writer
-	m  *Manifest
+	ctx context.Context
+	tw  *tar.Writer
+	m   *Manifest
 }
 
 // addTree adds every regular file under dir as prefix + its relative path.
@@ -214,7 +221,7 @@ func (a *archive) add(path, name string) error {
 		return err
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(a.tw, h), f)
+	n, err := io.Copy(io.MultiWriter(a.tw, h), stoppable{a.ctx, f})
 	if err != nil {
 		return fmt.Errorf("add %s: %w", name, err)
 	}

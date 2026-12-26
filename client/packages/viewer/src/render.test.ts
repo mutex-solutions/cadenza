@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderAttachment, renderPost, setLazyLoaders, injectStyles, VERSION } from "./core.ts";
 import { BUILTINS, extraBlocks, md, ref, slotAttachment, templateAttachment, toView } from "./test/fixtures.ts";
 import { flush, installIO, options } from "./test/setup.ts";
+import { prepareMarkdownTables } from "./table-scroll.ts";
 
 const SELECTOR: Record<string, string> = {
   text: ".cz-md",
@@ -166,6 +167,14 @@ describe("XSS safety", () => {
     expect(bad!.hasAttribute("href")).toBe(false);
     good!.click();
     expect(o.openLink).toHaveBeenCalledWith("https://a.test");
+  });
+
+  it("brings its styles for a checklist without a table too, so its boxes are drawn", () => {
+    document.getElementById("cz-viewer-styles")?.remove();
+    const root = document.createElement("div");
+    root.innerHTML = '<ul><li><input checked disabled type="checkbox"> a</li></ul>';
+    prepareMarkdownTables(root);
+    expect(document.getElementById("cz-viewer-styles")).not.toBeNull();
   });
 
   it("names a task list's boxes for a screen reader", () => {
@@ -361,6 +370,23 @@ describe("post layout", () => {
     expect(scrolled).toEqual(Array(3).fill("cz-track:left,behavior"));
     expect(el.querySelector(".cz-post")!.getAttribute("data-count")).toBe("3");
     expect(el.querySelectorAll(".cz-attachment")).toHaveLength(3);
+  });
+
+  it("moves at once for a reader who asks for less motion", () => {
+    const moves: (string | undefined)[] = [];
+    const proto = HTMLElement.prototype as unknown as { scrollTo: (to: ScrollToOptions) => void };
+    proto.scrollTo = (to) => void moves.push(to.behavior);
+    const v = renderPost(
+      document.createElement("div"),
+      [slotAttachment("text", md("a"), "s", "L", 0), slotAttachment("text", md("b"), "s", "L", 1)],
+      options(),
+    );
+    for (const matches of [false, true]) {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: matches && q === "(prefers-reduced-motion: reduce)" }));
+      v.show(1);
+    }
+    vi.unstubAllGlobals();
+    expect(moves).toEqual(["smooth", "auto"]);
   });
 
   it("side by side, gives the strip the height of the attachment on screen", () => {

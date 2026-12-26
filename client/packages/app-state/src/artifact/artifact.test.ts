@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { AccessRequest, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import { decisionMessage, expiresIn, grantLabel, openRequestsFor, ruleLabel, type Names } from "./access.ts";
 import { answerSummary, artifactCards } from "./cards.ts";
-import { agoText, artifactCrumbs, artifactMeta, isOwnArtifact } from "./heading.ts";
+import { agoText } from "../format.ts";
+import { artifactCrumbs, artifactMeta, isOwnArtifact } from "./heading.ts";
 import { prefixLine, wrapSelection } from "./markdown-edit.ts";
 import secretNames from "../../../../../internal/media/testdata/secretnames.json";
 import { cadenzaFile, fileKind, looksSecret, uploadProblem, uploadTitle } from "./uploads.ts";
@@ -212,19 +213,19 @@ describe("heading", () => {
     expect(agoText(0, 4 * 60_000)).toBe("4 min ago");
   });
   it("writes the meta line", () => {
-    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000)).toBe("Canvas · version 3 · edited 5 min ago");
+    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000)).toBe("Canvas · edited 5 min ago");
     expect(artifactMeta({ ...t, kind: "upload" }, 1000)).toBe("Upload · just now");
     expect(artifactMeta({ ...t, kind: "upload", files: { count: 1, ext: "docx", size: 2048 } }, 1000)).toBe(
       "DOCX · 2.0 KB · uploaded just now",
     );
-    expect(artifactMeta(t, 3 * 3600_000)).toBe("Version 3 · 3 h ago");
+    expect(artifactMeta(t, 3 * 3600_000)).toBe("3 h ago");
     expect(artifactMeta({ ...t, posts: 1 }, 30 * 86400_000)).toBe("1970-01-01");
-    expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000)).toBe("Before & after · version 3 of 3 · 3 h ago");
+    expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000)).toBe("Before & after · 3 h ago");
   });
   it("follows the version shown in the meta line", () => {
     expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000, 1)).toBe("Before & after · version 1 of 3 · 3 h ago");
-    expect(artifactMeta(t, 3 * 3600_000, 2)).toBe("Version 2 of 3 · 3 h ago");
-    expect(artifactMeta(t, 3 * 3600_000, 3)).toBe("Version 3 · 3 h ago");
+    expect(artifactMeta(t, 3 * 3600_000, 2)).toBe("version 2 of 3 · 3 h ago");
+    expect(artifactMeta(t, 3 * 3600_000, 3)).toBe("3 h ago");
     expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000, 1)).toBe("Canvas · version 1 of 3 · edited 5 min ago");
   });
 });

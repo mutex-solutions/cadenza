@@ -27,6 +27,14 @@ type Pages interface {
 	// session in ids, in one read, in the order of the ids. Of the filter only
 	// Archived and Now apply. A session with none is left out.
 	LibrarySessionCounts(ctx context.Context, owner kernel.OwnerID, ids []string, f Filter) ([]SessionCount, error)
+	// LibraryFound reads the places inside the owner's artifacts ids that
+	// hold a word starting with at least one of words, in each artifact's
+	// reading order; a long place comes as several parts. Artifacts with none
+	// are missing from the map.
+	LibraryFound(ctx context.Context, owner kernel.OwnerID, ids, words []string) (map[string][]FoundPart, error)
+	// SearchBehind tells whether the owner has artifacts whose text is not
+	// read for search yet (after an upgrade or an import).
+	SearchBehind(ctx context.Context, owner kernel.OwnerID) (bool, error)
 	// LibraryPlaces lists the owner's machines, agents and repos.
 	LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (librarydomain.Places, error)
 	// LibraryRowFacts reads what the rows say about each of the owner's
@@ -81,4 +89,16 @@ type Stars interface {
 	AddStar(ctx context.Context, owner kernel.OwnerID, artifactID string, at time.Time) (bool, error)
 	// RemoveStar removes a star; false when there was none.
 	RemoveStar(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error)
+}
+
+// FoundPart is a place inside an artifact that a search matched: a version's
+// text or one page of it, a question, what the owner wrote, or the agent's
+// reply to that (librarydomain.Found*).
+type FoundPart struct {
+	Kind      string
+	Ref       string // the post, question or reply
+	PageID    string
+	PageTitle string
+	// Matches says, per search word, whether this place has it.
+	Matches []bool
 }

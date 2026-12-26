@@ -15,6 +15,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // Answers sent together. The owner collects answers, comments and a verdict
@@ -49,9 +51,16 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
+	// A send that came before needs none of its files, which may be gone.
+	refs, of := sendFiles(in)
+	if _, before, err := sentEarlier(ctx, s.store, owner, threadID, in.SendID, mark); err != nil {
+		return SendAnswersOutput{}, err
+	} else if before {
+		refs = nil
+	}
 	now := s.clock.Now()
 	out := SendAnswersOutput{SendID: in.SendID}
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.txWithFiles(ctx, owner, refs, func(r Repo, rec *recorder, record files.RecordFiles) error {
 		to, err := sendSessions(ctx, r, owner, in)
 		if err != nil {
 			return nothingSent(err)
@@ -65,6 +74,9 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 		if out.sentResult, out.Replayed, err = sentEarlier(ctx, r, owner, threadID, in.SendID, mark); err != nil || out.Replayed {
 			return err
 		}
+		if err := record(ctx, r); err != nil {
+			return err
+		}
 		if out.Replies, err = s.storeSend(ctx, r, rec, w, in, now); err != nil {
 			return nothingSent(err)
 		}
@@ -76,6 +88,10 @@ func (s *Service) SendAnswers(ctx context.Context, owner kernel.OwnerID, threadI
 		return keepReceipt(ctx, r, AnswerReceipt{Owner: owner, SendID: in.SendID, ThreadID: threadID,
 			Fingerprint: mark, CreatedAt: now}, out.sentResult)
 	})
+	var refused *files.RefusedFile
+	if errors.As(err, &refused) {
+		return SendAnswersOutput{}, nothingSent(ofItem(of[refused.At], refused.Err))
+	}
 	if err != nil {
 		return SendAnswersOutput{}, err
 	}
@@ -179,11 +195,11 @@ func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, 
 	}
 	answers := make([]queued, 0, len(in.Answers)+1)
 	for _, a := range in.Answers {
-		answers = append(answers, queued{id: a.QuestionID, in: AnswerInput{Choice: a.Choice, Text: a.Text, Decision: a.Decision, Note: a.Note, Skip: a.Skip, SessionID: a.SessionID}})
+		answers = append(answers, queued{id: a.QuestionID, in: AnswerInput{Choice: a.Choice, Text: a.Text, Decision: a.Decision, Note: a.Note, Skip: a.Skip, SessionID: a.SessionID, Files: a.Files}})
 	}
 	if v := in.Review; v != nil {
 		answers = append(answers, queued{id: v.QuestionID, review: true,
-			in: AnswerInput{Verdict: v.Verdict, Text: v.Text, PostID: v.PostID, Spot: v.Spot, SessionID: v.SessionID}})
+			in: AnswerInput{Verdict: v.Verdict, Text: v.Text, PostID: v.PostID, Spot: v.Spot, SessionID: v.SessionID, Files: v.Files}})
 	}
 	for _, a := range answers {
 		rep, err := s.storeQueued(ctx, r, rec, w, a, answering{in: a.in, sendID: in.SendID, now: now})
@@ -245,7 +261,7 @@ func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w hel
 		return SentReply{}, err
 	}
 	rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
-		Kind: c.Kind, Text: c.Text, Spot: c.Spot, SendID: in.id, CreatedAt: in.now}
+		Kind: c.Kind, Text: c.Text, Spot: c.Spot, Files: c.Files, SendID: in.id, CreatedAt: in.now}
 	if err := s.saveReply(ctx, r, rec, w, rep, in.now); err != nil {
 		return SentReply{}, err
 	}
@@ -359,7 +375,42 @@ func checkSendItems(in SendAnswersInput) error {
 			return ofItem(commentName(i), err)
 		}
 	}
+	return eachFiles(in, func(item string, files []media.FileRef) error {
+		if err := checkReplyFiles(files); err != nil {
+			return ofItem(item, err)
+		}
+		return nil
+	})
+}
+
+// eachFiles calls fn with the name and the files of every item of a send.
+func eachFiles(in SendAnswersInput, fn func(item string, files []media.FileRef) error) error {
+	for i, c := range in.Comments {
+		if err := fn(commentName(i), c.Files); err != nil {
+			return err
+		}
+	}
+	for _, a := range in.Answers {
+		if err := fn("question "+a.QuestionID, a.Files); err != nil {
+			return err
+		}
+	}
+	if in.Review != nil {
+		return fn("question "+in.Review.QuestionID, in.Review.Files)
+	}
 	return nil
+}
+
+// sendFiles are the files of a send with their previews, and beside each the
+// name of the item it belongs to.
+func sendFiles(in SendAnswersInput) (refs []media.FileRef, of []string) {
+	_ = eachFiles(in, func(item string, files []media.FileRef) error {
+		for _, f := range withPreviews(files) {
+			refs, of = append(refs, f), append(of, item)
+		}
+		return nil
+	})
+	return refs, of
 }
 
 func checkSendComment(c QueuedComment) error {
@@ -369,7 +420,7 @@ func checkSendComment(c QueuedComment) error {
 	if c.SendID != "" && !sendIDForm.MatchString(c.SendID) {
 		return badSendID()
 	}
-	if err := checkReplyKind(ReplyInput{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: c.Spot}); err != nil {
+	if err := checkReplyKind(ReplyInput{PostID: c.PostID, Kind: c.Kind, Text: c.Text, Spot: c.Spot, Files: c.Files}); err != nil {
 		return err
 	}
 	return checkText("text", c.Text, false, MaxReplyText)

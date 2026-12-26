@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-The commands of the `cadenza-server` program. Except for `version` and `upgrade`, each one reads the same
+The commands of the `cadenza-server` program. Except for `version`, `update-check` and `upgrade`, each one reads the same
 [configuration](configuration.md) as the server, so run it with the server's environment, as the account that runs
 the server. `cadenza-server <command> --help` explains each one.
 
@@ -13,8 +13,9 @@ the server. `cadenza-server <command> --help` explains each one.
 |---|---|
 | `cadenza-server` or `cadenza-server serve` | Runs the server (the default). |
 | `cadenza-server address [--wait N]` | Prints the running server's addresses, the setup token while it has no owner, and the QR code for your phone. |
-| `cadenza-server backup <file>` | Writes a backup of the database (and files on disk); safe while the server runs. |
-| `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. |
+| `cadenza-server backup <file>` | Writes a backup of the database (and files on disk) and reads it back to check it; safe while the server runs. |
+| `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's, or moved to `blobs/damaged-before-restore` when the backup does not have it. |
+| `cadenza-server open-links save \| check \| close <file>` | Closes again the links and accounts a restore opened; see [Go back to an earlier version](#go-back-to-an-earlier-version). |
 | `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
 | `cadenza-server owner remove-passkeys` | Removes the owner's passkeys when they are lost, and says how the owner signs in now; stop the server first. |
 | `cadenza-server device list \| approve <code> \| deny <code>` | Local mode: lists, approves or denies phones and browsers asking to connect. |
@@ -23,6 +24,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server unused-files` | Lists the stored files nothing uses, and why, as JSON. It only reads and deletes nothing; safe while the server runs. |
 | `cadenza-server health` | Exits 0 when this machine's running server answers `/healthz`. |
 | `cadenza-server upgrade [--check] [--version V]` | Updates the server; see below. |
+| `cadenza-server update-check` | Prints what the [daily update check](../update-check.md) sends, and sends nothing. |
 | `cadenza-server version` | Prints the version, such as `cadenza-server 0.3.0`. |
 
 ## When someone can't sign in
@@ -70,14 +72,17 @@ approved on a Local server.
 
 With company sign-in only, press **Owner sign-in** on the sign-in page first.
 
-On a Local server, `cadenza-server device approve <code>` also lets a browser or phone in again.
+On a Local server, `cadenza-server device approve <code>` also lets a browser or phone in again. With Docker
+Compose, run `docker compose exec cadenza /cadenza-server device approve <code>` in the folder with the stack.
 
 ## Update the server
 
 A new version updates the database when it starts, and an older version will not start on it afterwards. Back up
 first: `cadenza-server backup <file>` ([backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
 
-How you update depends on how you installed it:
+`cadenza-server upgrade --check` names the backup command for a server that `install-server.sh` set up.
+
+Then update. How depends on how you installed it; `v0.3.0` stands for the version you want:
 
 | Installed with | Update with |
 |---|---|
@@ -90,9 +95,9 @@ How you update depends on how you installed it:
 ### cadenza-server upgrade
 
 ```sh
-cadenza-server upgrade             # update to the latest release
-cadenza-server upgrade --check     # only say whether there is a newer one
-cadenza-server upgrade --version 0.3.0
+cadenza-server upgrade --check            # is there a newer one? names the backup command, changes nothing
+cadenza-server upgrade                    # update to the latest release, once you have a backup
+cadenza-server upgrade --version 0.3.0    # update to the version you name
 ```
 
 It downloads the release for this OS and architecture from GitHub Releases, checks that the release workflow signed
@@ -128,5 +133,69 @@ changed:
   Updated cadenza v0.2.11 → v0.3.0
 ```
 
+Without a systemd user session, as in a container, it runs the server in the background instead. After a restart of the
+computer or container, or a change of the settings, start it again with
+`sh ~/.config/cadenza-server/background/server.sh restart`; `stop` ends it, and its log is in the same folder. If
+something else answers at the server's address already, such as a server you started by hand, it starts nothing and
+says so.
+
 `CADENZA_VERSION=v0.3.0` picks a version. `install.sh` does the same for the CLI on its own; the CLI also updates
 itself with [`cadenza upgrade`](cli.md#upgrade).
+
+## Go back to an earlier version
+
+An earlier version doesn't start on a database that a later one updated, so going back means restoring the backup you
+made before the update. Everything since then is undone, **also what people closed**: links they removed, pages an
+admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
+command for that, `open-links`, came with v0.3.8; the older version's program doesn't need to know it.
+
+Keep the server stopped, or unreachable, from step 1 to step 7. The names below are examples.
+
+1. **Stop the server** and keep the later version's program under another name:
+   `cp "$(command -v cadenza-server)" ./cadenza-server-new`. With Docker, note the later version's image tag instead.
+2. **Save which links are open now**, with the later version: `./cadenza-server-new open-links save open-links.json`.
+   The file holds ids and checksums, no links and no text.
+3. **Install the earlier version.** After `install-server.sh` that is `cadenza-server upgrade --version 0.3.7`. It
+   also starts the service, which can't run yet and says so. Stop the service again.
+4. **Restore the backup** with the earlier version: `cadenza-server restore before-update.tar.gz --force`. The later
+   version's database is kept aside: SQLite as `cadenza.db.before-restore` beside the database, Postgres in the schema
+   `cadenza_before_restore`. A number follows the name when an earlier restore left one there. With files in S3, also bring back the files that were deleted since the backup, from the bucket's
+   versions.
+5. **See what is open again**, with the later version: `./cadenza-server-new open-links check open-links.json`. It lists
+   `links`, `accounts`, and as `older` the links that show another text than they did.
+6. **Close them**, with the later version: `./cadenza-server-new open-links close open-links.json`. It removes the
+   `links` and disables the `accounts`. Links under `older` stay open; `--older` removes them too, for example when somebody
+   took something private out of a page. Run `check` again: `links` and `accounts` must be empty. You can also decide about
+   `older` later, with the server stopped again: what people made or changed after step 2 stays.
+7. **Start the earlier version** and open a link you know.
+
+Run every command with the server's settings, as the account that runs it. With Docker, stop the container and use
+`docker run --rm` with the server's own options and volume, the image of the version named in each step, and the files
+in a folder you mount. The image runs as user 65532, so give that folder to it, with the backup in it:
+
+```sh
+mkdir going-back && cp before-update.tar.gz going-back/ && sudo chown -R 65532 going-back
+docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v "$PWD/going-back:/work" \
+  ghcr.io/mutex-solutions/cadenza:v0.3.8 open-links save /work/open-links.json
+```
+
+**You restored before saving?** Save from the database that was kept aside, then go on with step 5. `restore` prints its
+name as `replaced_database_kept_as`; releases before v0.3.8 don't. Without it, take the newest one: the first restore's has no number, the
+next ones end in 1, 2 and so on (`ls -lt <data folder>/cadenza.db.before-restore*`; for Postgres `\dn` in `psql` lists
+the schemas). For SQLite set `CADENZA_DATABASE=sqlite:<data folder>/cadenza.db.before-restore` for this one command, for
+Postgres add `search_path=cadenza_before_restore` to the address in `CADENZA_DATABASE`, each with the number. If people
+already used the restored server, what they made there before you saved is in the list too: read it before you close.
+
+What to do by hand afterwards:
+
+- **Removed links can't be opened again.** That also holds for a page that was taken down; its owner can't answer with a
+  counter-notice then. A page of which only a file was taken down is removed as a whole. Owners share anew.
+- **Deleted accounts are disabled**, with everything in them back. Delete them again under **Admin → Users**.
+- **Earlier passwords and removed passkeys work again.** Ask everyone who changed a password or removed a passkey since the
+  backup to do it again.
+- **Other things that were closed are open again too**: signed-out browsers and phones, removed computers, ended agent
+  sessions and keys of other servers, permissions of agents, blocked people. Ask everyone to look at **Settings → Clients** and sign out what
+  they don't know.
+- **Withdrawn invites work again**, and people have the role they had, so somebody who is no longer an admin is one again. Look
+  through **Admin → Invites** and **Admin → Users**.
+- **Copies on other servers** stay as they are there.

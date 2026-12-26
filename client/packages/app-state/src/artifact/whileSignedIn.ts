@@ -2,9 +2,16 @@
 // whoever is signed in by then.
 import type { Client } from "@cadenza/app-transport";
 
-/** still: whether the person the words are of is signed in all the same. Asked just before every request. */
+/** still: whether the person the words are of is signed in all the same. Asked just before every request, and when one fails. */
 export function whileSignedIn(client: Client, still: () => boolean): Client {
-  const call: Client["call"] = (...args) =>
-    still() ? client.call(...args) : Promise.reject(new Error("You signed out, so nothing more is sent."));
+  const over = () => new Error("You signed out, so nothing more is sent.");
+  const call: Client["call"] = async (...args) => {
+    if (!still()) throw over();
+    try {
+      return await client.call(...args);
+    } catch (e) {
+      throw still() ? e : over();
+    }
+  };
   return { ...client, call };
 }

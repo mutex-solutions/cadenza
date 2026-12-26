@@ -119,3 +119,11 @@ func (f *fakeAPI) runAs(asJSON bool, stdin string, args ...string) *fakeRun {
 	res.code = a.Run(args)
 	return res
 }
+
+// waitUntilLeft holds a call until its caller goes; it closes began first.
+func waitUntilLeft(began chan struct{}) http.HandlerFunc {
+	return func(_ http.ResponseWriter, r *http.Request) {
+		close(began)
+		<-r.Context().Done()
+	}
+}

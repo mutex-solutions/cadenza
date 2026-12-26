@@ -20,7 +20,7 @@ type slowWait struct {
 	started, release chan struct{}
 }
 
-func (s *slowWait) Wait(_ context.Context, id string, _ time.Duration) (any, error) {
+func (s *slowWait) Wait(_ context.Context, id string, _ time.Duration, _ Ready) (any, error) {
 	close(s.started)
 	<-s.release
 	return spec.WaitOutput{QuestionID: id, Status: "answered"}, nil

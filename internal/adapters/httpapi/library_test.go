@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // libraryHarness is a server with three posted threads; made is newest last.
@@ -140,5 +141,45 @@ func TestLibraryNeedsYouAndReadableFromPermissions(t *testing.T) {
 	h.mustCall(t, "GET", "/api/v1/library?also=readable", owner, nil, &readable)
 	if len(readable.Items) != 1 || readable.Items[0].ID != made[0] {
 		t.Fatalf("readable %+v", readable.Items)
+	}
+}
+
+// A search finds words inside an artifact and says where; the field is
+// absent without a search, and another account finds nothing of it.
+func TestLibrarySearchInsideContentOverHTTP(t *testing.T) {
+	h := newHarness(t)
+	h.Public(t)
+	_, owner := h.Owner(t)
+	agent, _ := h.Session(t, h.Machine(t, "vm-03"), "s1")
+	page := media.FileRef{SHA256: sha("page"), Size: 4, Type: media.TypeHTML, Name: "page.html"}
+	h.upload(t, agent, page, []byte("page"))
+	var posted spec.ShowOutput
+	h.mustCall(t, "POST", "/api/v1/posts", agent, spec.ShowInput{Title: "Harbour plan", Summary: "Nạo vét the channel", NewThread: true,
+		RetryID: "r1", Attachments: []spec.Attachment{{File: &page}}}, &posted)
+
+	for _, q := range []string{"channel", "nao+vet", "harb+chan"} {
+		var got spec.LibraryPage
+		h.mustCall(t, "GET", "/api/v1/library?q="+q, owner, nil, &got)
+		if len(got.Items) != 1 || got.Items[0].Found == nil || *got.Items[0].Found != (spec.LibraryFound{In: spec.FoundText, Post: posted.PostID}) {
+			t.Fatalf("search %q: %+v", q, got.Items)
+		}
+	}
+	var raw map[string]any
+	h.mustCall(t, "GET", "/api/v1/library?q=channel", owner, nil, &raw)
+	found, _ := raw["items"].([]any)[0].(map[string]any)["found"].(map[string]any)
+	if len(found) != 2 || found["in"] != "text" || found["post"] != posted.PostID {
+		t.Errorf("on the wire: %v", found)
+	}
+	for _, q := range []string{"", "?q=harbour"} {
+		h.mustCall(t, "GET", "/api/v1/library"+q, owner, nil, &raw)
+		if _, has := raw["items"].([]any)[0].(map[string]any)["found"]; has {
+			t.Errorf("library%s says where it found something", q)
+		}
+	}
+	_, other := h.Member(t, "mai@example.com", account.RoleMember)
+	var theirs spec.LibraryPage
+	h.mustCall(t, "GET", "/api/v1/library?q=channel", other, nil, &theirs)
+	if len(theirs.Items) != 0 || theirs.Counts.Matching != 0 {
+		t.Errorf("another account finds %+v", theirs)
 	}
 }

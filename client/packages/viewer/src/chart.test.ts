@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { LOOKS, putOn } from "./test/looks.ts";
+import { contrast } from "./theme-colors.ts";
 
-const embed = vi.fn(async () => ({}));
+const finalize = vi.fn();
+const embed = vi.fn(async () => ({ finalize }));
 vi.mock("vega-embed", () => ({ default: embed }));
 const formats = vi.fn();
 vi.mock("vega", () => ({ loader: () => ({ load: null, sanitize: null }), formats }));
@@ -11,7 +14,7 @@ describe("lazy chart module", () => {
   it("draws without eval (ast: true), as SVG, with no actions, no network and the page's background", async () => {
     const { renderChart } = await import("./lazy/chart.ts");
     const el = document.createElement("div");
-    await renderChart(el, { mark: "bar" });
+    await renderChart(el, { mark: "bar" }, () => ({ background: "transparent" }));
     const calls = embed.mock.calls as unknown as [HTMLElement, unknown, Record<string, unknown>][];
     const [target, passed, opts] = calls[0]!;
     expect(target).toBe(el);
@@ -63,17 +66,58 @@ describe("sizedToContainer", () => {
   });
 
   it("draws in the theme's ink, with quiet axes in its line and muted colours (U-20)", async () => {
-    const { themedConfig } = await import("./lazy/chart.ts");
+    const { themedConfig } = await import("./blocks/chartLook.ts");
     const el = document.createElement("div");
     el.style.setProperty("--cz-text", "#111111");
-    el.style.setProperty("--cz-muted", "#777777");
+    el.style.setProperty("--cz-muted", "#666666");
     el.style.setProperty("--cz-line", "#dddddd");
     document.body.append(el);
     const c = themedConfig(el) as { mark: { color: string }; axis: { gridColor: string; labelColor: string }; background: string };
     expect(c.background).toBe("transparent");
     expect(c.mark.color).toBe("#111111");
     expect(c.axis.gridColor).toBe("#dddddd");
-    expect(c.axis.labelColor).toBe("#777777");
+    expect(c.axis.labelColor).toBe("#666666");
     el.remove();
+  });
+
+  it.each(LOOKS)("tells its series apart from the page in $name", async (look) => {
+    const { themedConfig } = await import("./blocks/chartLook.ts");
+    const { el, done } = putOn(look);
+    const c = themedConfig(el) as { range: { category: string[] }; axis: { labelColor: string }; title: { color: string } };
+    for (const color of [...c.range.category, c.axis.labelColor, c.title.color])
+      expect(contrast(color, look.vars.bg)).toBeGreaterThanOrEqual(4.45);
+    expect(new Set(c.range.category.slice(0, 8)).size).toBe(8);
+    done();
+  });
+
+  it("grows its words with the reader's text, and names its series below in a narrow place", async () => {
+    const { themedConfig } = await import("./blocks/chartLook.ts");
+    const el = document.createElement("div");
+    document.body.append(el);
+    const drawnIn = (width: number, text: string) => {
+      Object.defineProperty(el, "clientWidth", { value: width, configurable: true });
+      document.documentElement.style.fontSize = text;
+      const c = themedConfig(el) as {
+        axis: { labelFontSize: number };
+        axisX: { labelAngle: number };
+        legend: { labelFontSize: number; orient?: string };
+      };
+      return [c.axis.labelFontSize, c.legend.labelFontSize, c.legend.orient, c.axisX.labelAngle];
+    };
+    expect(drawnIn(700, "16px")).toEqual([11, 11, undefined, 0]);
+    expect(drawnIn(350, "16px")).toEqual([11, 11, "bottom", 0]);
+    expect(drawnIn(700, "34px")).toEqual([22, 22, "bottom", -45]);
+    document.documentElement.style.fontSize = "";
+    el.remove();
+  });
+
+  it("takes the old chart down when it is drawn again", async () => {
+    const { renderChart } = await import("./lazy/chart.ts");
+    const el = document.createElement("div");
+    finalize.mockClear();
+    await renderChart(el, { mark: "bar" });
+    expect(finalize).not.toHaveBeenCalled();
+    await renderChart(el, { mark: "bar" });
+    expect(finalize).toHaveBeenCalledTimes(1);
   });
 });

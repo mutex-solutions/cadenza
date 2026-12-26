@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -36,13 +38,31 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 // responses fetches new replies, saves their files, then acknowledges them,
 // so nothing is lost if this process dies halfway. A reply
 // whose files cannot be saved is still printed and acknowledged.
+// When one was taken back while its files were saved, the inbox is read again.
 func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
+	for try := 1; ; try++ {
+		out, err := c.readInbox(ctx, ack)
+		if !errors.Is(err, errTakenBack) {
+			return out, err
+		}
+		if try == mcptools.InboxReads {
+			return out, kernel.Unavailable("the inbox changed while it was read").WithFix("run the same command again")
+		}
+	}
+}
+
+// errTakenBack says a reply was gone before it was acknowledged.
+var errTakenBack = errors.New("a reply was taken back")
+
+func (c *client) readInbox(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
 	var out spec.ResponsesOutput
 	if err := c.call(ctx, "inbox", nil, nil, nil, &out); err != nil {
 		return out, err
 	}
 	var transient error
+	files := 0
 	for i := range out.Items {
+		files += len(out.Items[i].Files)
 		if err := c.a.saveResponseFiles(ctx, &out.Items[i]); err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				if transient == nil {
@@ -50,14 +70,21 @@ func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput,
 				}
 				continue
 			}
-			c.a.warnResponseSave(err)
+			c.a.warnResponseSave(out.Items[i].ID, err)
 		}
 	}
 	if transient != nil {
 		return out, transient
 	}
+	out.NextStep = media.WithFilesStep(out.NextStep, files) // an older server doesn't say it
 	if ack && (len(out.Items) > 0 || len(out.Updates) > 0) {
-		if err := c.call(ctx, "responses-ack", nil, nil, mcptools.Acknowledgement(out), nil); err != nil {
+		c.isReady(ctx, out)
+		in := mcptools.Acknowledgement(out)
+		err := c.call(ctx, "responses-ack", nil, nil, in, nil)
+		if kernel.Is(err, kernel.KindNotFound) && len(in.ReplyIDs) > 0 {
+			return out, errTakenBack
+		}
+		if err != nil {
 			return out, err
 		}
 	}
@@ -152,6 +179,10 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	start, starts := f.str("start"), len(f.all("start")) > 0
+	if starts && (len(f.pos) == 0 || strings.TrimSpace(start) == "") {
+		return kernel.Invalid("--start needs a template and a file to write").WithFix("cadenza templates web-page --start page.html")
+	}
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
@@ -160,6 +191,9 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 		var out spec.TemplateInfo
 		if err := c.call(ctx, "template", map[string]string{"name": f.pos[0]}, nil, nil, &out); err != nil {
 			return err
+		}
+		if starts {
+			return a.writeStart(out, start)
 		}
 		if a.JSON {
 			return a.print(mcptools.ShownTemplateOf(out))
@@ -171,6 +205,46 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	return a.print(out)
+}
+
+// writeStart writes the page a template's guide starts from to file, so the
+// agent needs not type it again. It never writes over a file.
+func (a *App) writeStart(t spec.TemplateInfo, file string) error {
+	var def struct {
+		Guide string `json:"guide"`
+	}
+	if err := json.Unmarshal(t.Definition, &def); err != nil {
+		return err
+	}
+	_, page, found := strings.Cut(def.Guide, "```html\n")
+	page, _, ends := strings.Cut(page, "```")
+	if !found || !ends {
+		return kernel.Invalid("template %s has no page to start from", t.Name).
+			WithFix("only web-page has one; `cadenza templates %s` shows this one's slots and example", t.Name)
+	}
+	out, err := os.OpenFile(a.abs(file), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // the agent names its own file
+	if errors.Is(err, fs.ErrExist) {
+		return kernel.Invalid("%s exists already; nothing was written", file).WithFix("name a file that doesn't exist yet")
+	}
+	if err != nil {
+		return kernel.Invalid("writing the page: %v", err)
+	}
+	_, err = out.WriteString(page)
+	if err = errors.Join(err, out.Close()); err != nil {
+		return kernel.Invalid("writing the page: %v", err)
+	}
+	return a.print(map[string]string{"file": file, "next": "write your page between <body> and </body>, then run `cadenza post --title \"…\" -- " + shellWord(file) + "`"})
+}
+
+// plainWord is text every shell reads as one word, as it is.
+var plainWord = regexp.MustCompile(`^[\w./:@%+,=\-]+$`)
+
+// shellWord is s as one word of a command line: quoted when it needs to be.
+func shellWord(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {

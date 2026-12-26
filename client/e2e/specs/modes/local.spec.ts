@@ -14,8 +14,8 @@ test("a new browser connects once the owner approves its code", async ({ page, c
   const req = (await asked.json()) as { request_id: string; code: string; secret: string };
 
   await page.goto("/settings/clients");
-  await page.getByRole("button", { name: /Connect a phone or browser/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Connect a phone or browser" });
+  await page.getByRole("button", { name: /Approve a phone or browser/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Approve a phone or browser" });
   const row = dialog.getByRole("listitem").filter({ hasText: req.code });
   await expect(row).toContainText("Pixel 6a (e2e)");
   await row.getByRole("button", { name: "Approve" }).click();
@@ -40,4 +40,11 @@ test("a new browser connects once the owner approves its code", async ({ page, c
     await device.close();
     await cadenza.owner.client.call("trusted-device-remove", { params: { id: out.device_id } });
   }
+});
+
+test("a server for one person asks nobody for a @name", async ({ app, page, cadenza }) => {
+  expect(await cadenza.owner.client.call("people")).not.toHaveProperty("people_field");
+  await app.gotoLibrary();
+  await expect(page.getByText("Checkout redesign").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your @name" })).toHaveCount(0);
 });

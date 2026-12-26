@@ -56,10 +56,24 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 		return SentCopy{}, err
 	}
 	defer release()
+	if m.in.SendID != "" {
+		if first, err := s.sentBefore(ctx, &m); err != nil || first != nil {
+			return s.wireOf(ctx, first, err)
+		}
+	}
+	return s.sendNew(ctx, m, to)
+}
+
+// sendNew sends a copy that no earlier call of the same send made. The
+// caller holds the claim on the address.
+func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, error) {
 	if m.in.HostID != "" {
 		return s.sendRemote(ctx, m)
 	}
-	target, err := s.findPerson(ctx, to)
+	if _, err := s.keep(ctx, m.owner, ""); err != nil {
+		return SentCopy{}, err
+	}
+	target, err := s.findPerson(ctx, m.owner, to)
 	if err != nil {
 		return SentCopy{}, err
 	}
@@ -86,12 +100,10 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 		// A handle and an email of one person are two addresses: refusing the
 		// second would tell the sender whose they are, so the person gets a
 		// second copy and sees one (onecopy.go).
-		if err := notSentYet(ctx, r, m, func(x *sharingdomain.Sent) bool {
-			return x.Recipient == target.person.Owner && sharingdomain.Address(x.To) == sharingdomain.Address(to)
-		}); err != nil {
+		if err := notSentYet(ctx, r, m, sameAddress(to, target.person.Owner)); err != nil {
 			return err
 		}
-		d, err := s.deliver(ctx, r, rec, c, target)
+		d, err := s.deliver(ctx, r, rec, c, target, m.in.As)
 		if err != nil {
 			return err
 		}
@@ -106,6 +118,18 @@ func (s *Service) send(ctx context.Context, m sending) (SentCopy, error) {
 	}
 	s.sendMail(ctx, mail)
 	return s.sentWire(ctx, sent, "")
+}
+
+// sameAddress picks the copies sent to the address to, which is person here;
+// by handle, whatever the person's handle was then.
+func sameAddress(to string, person kernel.OwnerID) func(*sharingdomain.Sent) bool {
+	return func(x *sharingdomain.Sent) bool {
+		if x.Recipient != person {
+			return false
+		}
+		byHandle := person != "" && !sharingdomain.ByEmail(to) && !sharingdomain.ByEmail(x.To)
+		return byHandle || sharingdomain.Address(x.To) == sharingdomain.Address(to)
+	}
 }
 
 // toPerson is the record of a copy sent to a person here, under the id of
@@ -163,18 +187,15 @@ func notSentYet(ctx context.Context, copies CopyRepo, m sending, same func(*shar
 	return nil
 }
 
-// What the owner does before a send can go out.
-const (
-	fixHandle = "set Your handle in Settings → People, then send again"
-	fixSource = "connect a Public source in Settings → Sharing, then send again"
-)
+// fixSource is what the owner of a Local server does before a send can go out.
+const fixSource = "connect a Public source in Settings → Sharing, then send again"
 
 // sendsThrough is the source a send goes through when none was named, "" for
 // this server. A Local server has no people of its own, so there it is the
 // one connected source; with none or several the send is refused.
 func (s *Service) sendsThrough(ctx context.Context, owner kernel.OwnerID) (string, error) {
 	if s.publicMode() {
-		return "", s.senderNamed(ctx, owner)
+		return "", nil
 	}
 	hosts, err := s.hosts(ctx, owner)
 	if err != nil {
@@ -210,21 +231,6 @@ func hostChoices(hosts []sharingdomain.Host) []string {
 	return out
 }
 
-// senderNamed refuses a send from an account with no handle: a share
-// request and an invite say who sent them by handle, and
-// without one the person can't tell who it is from.
-func (s *Service) senderNamed(ctx context.Context, owner kernel.OwnerID) error {
-	p, err := s.d.Store.GetProfile(ctx, owner)
-	if err != nil {
-		return err
-	}
-	if p.Handle == "" {
-		return kernel.Invalid("choose your handle before you send to people: it shows them who it's from").
-			WithFix(fixHandle)
-	}
-	return nil
-}
-
 // sendRemote sends through a share host: the host applies the person's
 // consent, and answers only "sent" or "invited".
 func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
@@ -256,7 +262,9 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	}
 	sent.HostID, sent.To = h.ID, m.in.To
 	sent.SentBy, sent.MachineID, sent.SyncSet = m.sentBy, m.machineID, true
-	out, err := s.createOn(ctx, h, sent, s.incoming(sharingdomain.AudiencePerson, m.in.To, m.artifactID, m.snap), keepsIDs, false)
+	in := s.incoming(sharingdomain.AudiencePerson, m.in.To, m.artifactID, m.snap)
+	in.As = m.in.As
+	out, err := s.createOn(ctx, h, sent, in, keepsIDs, false)
 	if err != nil {
 		return SentCopy{}, err
 	}
@@ -270,9 +278,9 @@ type delivered struct {
 }
 
 // deliver stores a copy for a person (an account here, or an invite) and
-// applies their consent. A blocked sender's copy is stored but never shown,
-// so the sender can't tell.
-func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (delivered, error) {
+// applies their consent. A sender with no live handle gets one: as (goLive).
+// A blocked sender's copy is stored but never shown, so the sender can't tell.
+func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (delivered, error) {
 	now := s.d.Clock.Now()
 	if err := r.LockOwner(ctx, c.Owner); err != nil {
 		return delivered{}, err
@@ -295,11 +303,24 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	if err := r.CreateCopy(ctx, c); err != nil {
 		return delivered{}, err
 	}
+	token := ""
 	if p.Owner == "" {
-		m, err := s.invite(ctx, r, c, to)
-		return delivered{mail: m}, err
+		token, err = s.invite(ctx, r, c, to)
+	} else {
+		err = s.reach(ctx, r, rec, c, p, now)
 	}
-	return delivered{person: p.Owner}, s.reach(ctx, r, rec, c, p, now)
+	if err != nil {
+		return delivered{}, err
+	}
+	from, err := s.goLive(ctx, r, c.Owner, as)
+	if err != nil {
+		return delivered{}, err
+	}
+	d := delivered{person: p.Owner}
+	if token != "" {
+		d.mail = s.inviteMail(from, to.email, token)
+	}
+	return d, nil
 }
 
 // reach delivers c to p as p's consent says. The caller holds the sender's
@@ -348,12 +369,20 @@ type target struct {
 // email matches an account: a pending address is treated as unclaimed and
 // gets an invite, never a copy delivered to someone else's account. The
 // account context is read here, outside the transaction that stores the copy.
-func (s *Service) findPerson(ctx context.Context, to string) (target, error) {
+// A sender who names handles nobody has too often has to wait, also for one
+// somebody has, or it would still tell which exist; an email still works.
+func (s *Service) findPerson(ctx context.Context, sender kernel.OwnerID, to string) (target, error) {
 	if !sharingdomain.ByEmail(to) {
+		if err := s.nobody.take(sender); err != nil {
+			return target{}, err.WithReason(kernel.ReasonNobodyTooOften)
+		}
 		h := strings.TrimPrefix(to, "@")
 		p, err := s.d.Store.ProfileByHandle(ctx, strings.ToLower(h))
+		if !kernel.Is(err, kernel.KindNotFound) {
+			s.nobody.giveBack(sender)
+		}
 		if kernel.Is(err, kernel.KindNotFound) {
-			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the handle, or send to their email").WithReason(kernel.ReasonNobody)
+			return target{}, kernel.NotFound("nobody is @%s on %s", h, s.server()).WithFix("check the @name, or send to their email").WithReason(kernel.ReasonNobody)
 		}
 		return target{person: p}, err
 	}

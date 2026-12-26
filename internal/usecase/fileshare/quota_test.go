@@ -141,3 +141,34 @@ func TestAnotherAccountOnTheServerIsANewSender(t *testing.T) {
 		t.Fatalf("a file from another account on this server is from someone new: %+v %v", out, err)
 	}
 }
+
+// A .cadenza file refused at the artifact limit leaves none of its files
+// stored: the person would have nothing to delete to get the room back.
+func TestAFileOverTheArtifactLimitStoresNothing(t *testing.T) {
+	alex, mai := newSide(t, 1), sharedServer(t)
+	inside := alex.Upload("data.bin", media.TypeOctetStream, []byte("inside"))
+	up, err := alex.Library.Upload(ctx, alex.owner, library.UploadArtifactInput{Title: "Data", Files: []media.FileRef{inside}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex, err := alex.share.Export(ctx, alex.owner, up.ArtifactID, fileshare.ExportFileInput{SenderName: "Alex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, _ := alex.Blobs.Get(ex.File.SHA256)
+	bob, _ := mai.Member(t, "bob@example.com", "member")
+	if err := mai.Accounts.SetQuota(ctx, mai.owner, bob, account.QuotaInput{MaxArtifacts: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mai.Library.Import(ctx, bob, library.Imported{Title: "One", Body: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	ref := uploadAs(t, mai, bob, "in.cadenza", media.TypeOctetStream, file)
+	_, err = mai.share.Open(ctx, bob, fileshare.OpenFileInput{File: ref, Accept: true})
+	if !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("opened over the artifact limit: %v", err)
+	}
+	if _, ok := mai.Blobs.Get(inside.SHA256); ok {
+		t.Fatal("refused, its contents are stored")
+	}
+}

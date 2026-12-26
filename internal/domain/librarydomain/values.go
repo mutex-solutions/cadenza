@@ -26,6 +26,14 @@ const (
 	DecisionReject  = "reject"
 )
 
+// Where a search found its words inside an artifact (Found.In).
+const (
+	FoundText     = "text"     // the newest version's text
+	FoundQuestion = "question" // a question
+	FoundAnswer   = "answer"   // what the owner wrote
+	FoundReply    = "reply"    // the agent's reply to it
+)
+
 // Verdicts.
 const (
 	VerdictApprove        = "approve"

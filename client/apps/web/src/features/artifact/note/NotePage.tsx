@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { noteStatusWords, noteWords, oldDraftLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { navigate, PathBase, renameHere } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
@@ -63,6 +64,8 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   useOpeningClick(note.task === "done");
   const ready = note.phase === "ready";
   const waits = !!view?.old;
+  // Nothing was written yet, so nothing is saved.
+  const blank = view?.status === "saved" && !artifactId && !view.draftId;
   // A server that is away is tried again by itself. What it refused, say a title that is too long, needs the person.
   const refused = !!view?.error && !(view.error instanceof ApiError && view.error.offline);
   const tools = ready && !waits && !versions;
@@ -76,7 +79,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   };
 
   return (
-    <div className="cz-editor cz-note">
+    <div className="cz-editor">
       <header className="cz-art-nav">
         <button type="button" className="cz-link" onClick={leave}>
           ‹ {artifactId ? "Back" : "Library"}
@@ -87,6 +90,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
         )}
         {ready &&
           view &&
+          !blank &&
           (view.status === "failed" ? (
             <button type="button" className="cz-link cz-note-status" onClick={() => void session?.flush().catch(() => undefined)}>
               {STATUS.failed}
@@ -98,6 +102,8 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           ))}
       </header>
       <div className="cz-col">
+        {/* The title is the text's first line, which the editor doesn't make a heading. */}
+        {ready && <h1 className="sr-only">{note.title.trim() || S.library.untitledCanvas}</h1>}
         {note.phase === "loading" && <p className="cz-hint">Loading…</p>}
         {note.phase === "load-error" && (
           <p className="cz-hint" role="alert">
@@ -116,7 +122,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             onDelete={!artifactId ? () => void remove.run() : undefined}
           />
         )}
-        {ready && view?.strip && (
+        {ready && !versions && view?.strip && (
           <p className="cz-note-strip" role="status">
             {view.strip.text}{" "}
             {view.strip.action && (
@@ -124,8 +130,8 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
                 {view.strip.action}
               </button>
             )}
-            <button type="button" className="cz-link cz-note-x" aria-label="Hide this message" onClick={() => session?.hideStrip()}>
-              ×
+            <button type="button" className="cz-link" onClick={() => session?.hideStrip()}>
+              OK
             </button>
           </p>
         )}
@@ -174,7 +180,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             <button type="button" disabled={pictures.busy} onClick={() => picker.current?.click()}>
               Picture
             </button>
-            <button type="button" onClick={() => (note.task ? editor?.toggleTick() : editor?.insertChecklist())}>
+            <button type="button" className="cz-ed-tick" onClick={() => (note.task ? editor?.toggleTick() : editor?.insertChecklist())}>
               {note.task === "open" ? "Tick" : note.task === "done" ? "Untick" : "Checklist"}
             </button>
             <button type="button" onClick={() => editor?.insertTable()}>

@@ -62,7 +62,11 @@ describe("Settings rail", () => {
     ["sharing", "public", "Public copies"],
     ["people", "public", "Blocked"],
   ])("skips no heading level in %s in %s mode", async (section, mode, last) => {
-    const empty = { "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }), "GET /api/v1/host-keys": () => ({ body: { keys: [] } }) };
+    const empty = {
+      "GET /api/v1/auth/devices": () => ({ body: { devices: [] } }),
+      "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
+      "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
+    };
     const mai = { id: "p1", handle: "mai", name: "Mai", server: "c.test" };
     const people = { handle: "long", who_can_send: "approve", contacts: [mai], blocked: [mai], sent_to: [mai] };
     const version = { server: "1.2.3", api: 1, min_cli_version: "1", min_app_version: "1", setup_needed: false, mode };

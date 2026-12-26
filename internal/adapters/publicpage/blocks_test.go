@@ -24,6 +24,9 @@ func TestSlotsDrawEveryBlock(t *testing.T) {
 		{"list", `[{"md":"One","html":"<p>One</p>"},{"md":"Two","html":"<p>Two</p>"}]`, []string{"<li><div class=\"md\"><p>One</p>", "<p>Two</p>"}},
 		{"image", `{"file":` + file + `}`, []string{`<img src="/p/s/files/ab12" alt="shot.webp">`}},
 		{"gallery", `[{"file":` + file + `,"caption":"Home"}]`, []string{`<img src="/p/s/files/ab12"`, "<figcaption>Home</figcaption>"}},
+		{"image", `{"file":` + file + `,"alt":"The new <checkout>"}`, []string{`alt="The new &lt;checkout&gt;"`}},
+		{"gallery", `[{"file":` + file + `,"alt":"The home screen"}]`, []string{`alt="The home screen"`}},
+		{"compare", `{"before":{"file":` + file + `,"alt":"Two steps"},"after":{"file":` + file + `}}`, []string{`alt="Two steps"`, `alt="shot.webp"`}},
 		{"compare", `{"before":{"file":` + file + `},"after":{"file":{"sha256":"cd34","name":"after.webp"}},"caption":"Promo"}`,
 			[]string{"/p/s/files/ab12", "/p/s/files/cd34", "Promo"}},
 		{"video", `{"file":{"sha256":"vv","name":"demo.mp4","type":"video/mp4"}}`, []string{`href="/p/s/files/vv"`, "demo.mp4"}},
@@ -41,14 +44,14 @@ func TestSlotsDrawEveryBlock(t *testing.T) {
 		{"links", `[{"title":"Go spec","url":"https://go.dev/ref/spec"},{"title":"Bad","url":"javascript:alert(1)"}]`,
 			[]string{`<a href="https://go.dev/ref/spec" rel="nofollow noopener noreferrer">Go spec</a>`, "<li>Bad</li>"}},
 		{"choices", `[{"title":"River","text":{"md":"x","html":"<p>Postgres queue</p>"},"pros":["one database"],"cons":["new"]}]`,
-			[]string{"<h4>River</h4>", "<p>Postgres queue</p>", "Pros", "<li>one database</li>", "Cons", "<li>new</li>"}},
+			[]string{"<h3>River</h3>", "<p>Postgres queue</p>", "Pros", "<li>one database</li>", "Cons", "<li>new</li>"}},
 	}
 	covered := map[string]bool{}
 	for _, c := range cases {
 		covered[c.block] = true
 		raw := fmt.Sprintf(`{"template":"t","slots":[{"name":"s","block":%q,"label":"Slot <b>","value":%s}]}`, c.block, c.value)
 		got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
-		if !strings.Contains(got, `<h3>Slot &lt;b&gt;</h3>`) || !strings.Contains(got, fmt.Sprintf(`data-block="%s"`, c.block)) {
+		if !strings.Contains(got, `<h2>Slot &lt;b&gt;</h2>`) || !strings.Contains(got, fmt.Sprintf(`data-block="%s"`, c.block)) {
 			t.Errorf("%s: label or block missing: %s", c.block, got)
 		}
 		for _, w := range c.want {

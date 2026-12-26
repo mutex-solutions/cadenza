@@ -84,7 +84,7 @@ func TestAgentsAskWhereTheSwitchIsOff(t *testing.T) {
 	if out.Status != sharingdomain.ShareWaiting {
 		t.Fatalf("with the switch off: %+v", out)
 	}
-	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
+	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	allow(true)
 	_, err = svc.AgentShare(ctx, f.agent, f.artifact, toHost)

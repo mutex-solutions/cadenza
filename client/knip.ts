@@ -35,14 +35,23 @@ const config: KnipConfig = {
     },
     "apps/mobile": {
       // metro/ is what metro.config.js uses: production mode doesn't follow a config file, and metro/empty/ is named by path.
-      entry: ["App.tsx!", "metro/**/!(*.test).js!", "plugins/*.js!", "modules/*/index.ts!", "src/**/*.test.{ts,tsx}", "metro/*.test.js"],
+      entry: [
+        "App.tsx!",
+        "metro/**/!(*.test).js!",
+        "plugins/*.js!",
+        "modules/*/index.ts!",
+        "src/**/*.test.{ts,tsx}",
+        "metro/*.test.js",
+        "scripts/native-side.mjs",
+        "scripts/*.test.js",
+      ],
       project: ["*.{ts,tsx,js}!", "metro/**/*.js!", "src/**/*.{ts,tsx,css}!", "plugins/**/*.js!", "modules/**/*.ts!", ...notTestSupport],
       // expo-updates works natively from its app.json settings; no code
       // imports it. expo-font is
       // used only as the app.json config plugin that embeds the bundled fonts,
       // which production mode cannot see (only a test reads app.json).
-      // @expo/metro-config is Expo's own: metro/worker.js takes the one the installed Expo brings.
-      ignoreDependencies: ["expo-updates", "expo-font", "@expo/metro-config"],
+      // @expo/metro-config and @babel/core are Expo's own: metro/ takes the ones the installed Expo brings.
+      ignoreDependencies: ["expo-updates", "expo-font", "@expo/metro-config", "@babel/core"],
     },
     "packages/*": {
       // The packages are private to this workspace: an export no app or

@@ -2,7 +2,7 @@
 // goes while there is some. A lock per open editor tells the other tabs whose text is still being typed.
 import { UnsavedDrafts } from "@cadenza/app-state";
 import { words } from "../../../app/unsentStore.ts";
-import { forgetWords, HOME, markOf, unsavedKept } from "../../../app/unsentWords.ts";
+import { forgetWords, HOME, markOf, signInAt, unsavedKept } from "../../../app/unsentWords.ts";
 
 const lockOf = (slot: string) => `cadenza.draft/${slot}`;
 /** The locks this page holds, and how to let go of them. */
@@ -10,9 +10,12 @@ const held = new Map<string, () => void>();
 /** The texts other pages have open, as of the last look. */
 let elsewhere = new Set<string>();
 
+/** Whose text this page has in each source: the mark as its editors opened. */
+const marks = new Map<string, string>();
+
 const drafts = new UnsavedDrafts({
   all: (source) => words.all(source, "draft"),
-  put: (source, slot, text) => words.keep(source, "draft", slot, text),
+  put: (source, slot, text) => words.keep(source, "draft", slot, text, signInAt(marks.get(source) ?? markOf(source))),
   remove: (source, slot) => words.drop(source, "draft", slot),
   busy: (_, slot) => elsewhere.has(lockOf(slot)) && !held.has(slot),
 });
@@ -60,8 +63,6 @@ export function watchUnsaved(): void {
   if (drafts.size) window.addEventListener("beforeunload", askBeforeLeaving);
   else window.removeEventListener("beforeunload", askBeforeLeaving);
 }
-
-const marks = new Map<string, string>();
 
 /** This browser's drafts, without those of anyone who left since, here or in another tab. */
 export function unsavedDrafts(): UnsavedDrafts {

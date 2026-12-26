@@ -3,6 +3,7 @@ package sharingdomain
 import (
 	"net/mail"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -15,14 +16,26 @@ type Profile struct {
 	Name       string
 	Email      string
 	WhoCanSend string
+	// Kept is the handle held for the owner while Handle is empty; nobody else
+	// sees it. KeptFrom is where it came from.
+	Kept     string
+	KeptFrom string
+	// Asked says the screen that asks a new account for its handle was shown.
+	Asked bool
+	// ChangedAt is when a live handle was last changed for another.
+	ChangedAt time.Time
+	// Taken is the handle an admin took away, until the owner has another.
+	Taken string
 }
 
-// ProfileChange is a change to a profile; nil fields stay as they are.
+// ProfileChange is a change to a profile; nil fields stay as they are. The
+// handle is not one of them: whether it is free is the use case's to say.
 type ProfileChange struct {
-	Handle     *string
 	Name       *string
 	Email      *string
 	WhoCanSend *string
+	// Seen says the screen that asks for a handle was shown.
+	Seen *bool
 }
 
 // DefaultProfile is an account that never set anything: it asks first.
@@ -32,12 +45,8 @@ func DefaultProfile(owner kernel.OwnerID) Profile {
 
 // Apply changes the fields that are set, checking each.
 func (p *Profile) Apply(c ProfileChange) error {
-	if c.Handle != nil {
-		h := strings.TrimPrefix(strings.TrimSpace(*c.Handle), "@")
-		if err := CheckHandle(h); err != nil {
-			return err
-		}
-		p.Handle = h
+	if c.Seen != nil && *c.Seen {
+		p.Asked = true
 	}
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)

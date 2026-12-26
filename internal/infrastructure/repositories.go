@@ -54,5 +54,8 @@ func SettingsStore(d *Database) sqlstore.Settings { return d.Store.Settings() }
 // AccountSettings are the settings the account context keeps (the mode).
 func AccountSettings(st sqlstore.Settings) account.Settings { return st }
 
+// DatabasePlace names the open database for the update check.
+func DatabasePlace(d *Database) account.Place { return d.Store.Place }
+
 // FileShareSettings are the settings the file sharing context keeps.
 func FileShareSettings(st sqlstore.Settings) fileshare.Settings { return st }

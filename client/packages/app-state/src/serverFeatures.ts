@@ -10,7 +10,10 @@ type Feature =
   | "questions"
   | "agent-publishing"
   | "one-setting"
-  | "remove-received";
+  | "remove-received"
+  | "send-once"
+  /** Files with answers and comments that are sent together. */
+  | "queued-files";
 
 const known = new WeakMap<object, readonly string[]>();
 
@@ -26,10 +29,10 @@ export async function askServerHas(client: Pick<Client, "call">, feature: Featur
   return features.includes(feature);
 }
 
-/** Whether the server names the feature; undefined when it can't be asked. */
-export async function askServer(client: Pick<Client, "call">, feature: Feature): Promise<boolean | undefined> {
+/** Whether the server names the feature; undefined when it can't be asked. again: as for askServerHas. */
+export async function askServer(client: Pick<Client, "call">, feature: Feature, again = false): Promise<boolean | undefined> {
   try {
-    return await askServerHas(client, feature);
+    return await askServerHas(client, feature, again);
   } catch {
     return undefined;
   }

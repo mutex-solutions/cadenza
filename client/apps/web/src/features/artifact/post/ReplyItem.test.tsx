@@ -42,6 +42,15 @@ it("downloads a reply file without opening a window", async () => {
   }
 });
 
+it("names the file that can't be opened", async () => {
+  const { services } = makeServices({});
+  const file = (name: string) => ({ name, size: 12, type: "application/pdf", sha256: name });
+  const reply = { id: "r", thread: "t", kind: "note", delivered: false, created_at: 1, files: [file("a.pdf"), file("b.pdf")] };
+  renderWith(<ReplyItem reply={reply} />, { ...services, resolveFile: () => Promise.reject(new Error("gone")) });
+  fireEvent.click(screen.getByRole("button", { name: "b.pdf" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("b.pdf can't be opened right now. Try again later.");
+});
+
 it("names the page a pin is on, and shows that part when its place is pressed", () => {
   const { services } = makeServices({});
   const onShow = vi.fn();

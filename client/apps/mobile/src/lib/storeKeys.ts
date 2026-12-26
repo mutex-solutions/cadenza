@@ -41,6 +41,8 @@ export const STORE_KEYS = {
   install: "cadenza.install",
   /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
   signOutsOwed: "cadenza.signout-owed",
+  /** The first comment button said "Comment" once ("seen"). */
+  commentHint: "cadenza.comment-hint",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
 } as const;
@@ -55,6 +57,9 @@ export const tokenKey = (sourceId: string) => `cadenza.token.${keyPart(sourceId)
 
 /** The account last signed in to one source, so the next sign-in tells the same person from someone else. */
 export const accountKey = (sourceId: string) => `cadenza.account.${keyPart(sourceId)}`;
+
+/** A random id of whose sign-in a source has: what is kept for the source carries it, and what carries another goes. */
+export const signInKey = (sourceId: string) => `cadenza.sign-in.${keyPart(sourceId)}`;
 
 /** One source's push registration (device id and route). */
 export const deviceKey = (sourceId: string) => `cadenza.device.${keyPart(sourceId)}`;
@@ -83,6 +88,7 @@ export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${ke
 export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   tokenKey,
   accountKey,
+  signInKey,
   deviceKey,
   syncNewCopiesKey,
   shareDestKey,

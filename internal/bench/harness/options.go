@@ -31,6 +31,12 @@ type Options struct {
 	// many are profiled alone.
 	Samples      int
 	ProfileCalls int
+	// BackgroundAtOnce caps the requests of the background load that run at
+	// once while actions are measured. Zero leaves the load as it is offered,
+	// whatever the server's speed, which a measurement needs. A check that
+	// only asks whether the actions work sets it: on a disk slower than the
+	// load, the waiting writes would otherwise grow until calls time out.
+	BackgroundAtOnce int
 	// Load and soak (full tier).
 	StepDuration        time.Duration
 	StepPause           time.Duration // rest between load steps

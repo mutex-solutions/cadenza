@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   });
   owner = await signInOwner(server.url);
   await owner.client.call("server-mode-set", { body: { mode: "public" } });
-  await owner.client.call("people-set", { body: { handle: "you", name: "You" } });
+  await owner.client.call("people-set", { body: { handle: "yuki", name: "You" } });
 });
 
 test.afterAll(async () => {
@@ -55,6 +55,16 @@ test("an account invite is accepted from its page", async ({ page, browserName }
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
 
+test("an account invite's page stops all invites to its address, after asking", async ({ page, browserName }) => {
+  const email = `no-thanks-${browserName}@acme.dev`;
+  const made = await owner.client.call("invite-create", { body: { email, role: "member" } });
+  await page.goto(made.link);
+  await page.getByRole("link", { name: "Stop all invites to this address" }).click();
+  await page.getByRole("button", { name: "Stop all invites" }).click();
+  await expect(page.getByRole("heading", { name: "Invites stopped" })).toBeVisible();
+  await expect(owner.client.call("invite-create", { body: { email, role: "member" } })).rejects.toThrow(/asked not to get invites/);
+});
+
 test("a share invite's collect and stop forms post", async ({ page, browserName }) => {
   const email = `new-${browserName}@acme.dev`;
   const draft = await owner.client.call("draft-save", { body: { title: "Plan", body: "# Plan\n\n- [ ] First step" } });
@@ -72,4 +82,15 @@ test("a share invite's collect and stop forms post", async ({ page, browserName 
   await page.goto(stop);
   await page.getByRole("button", { name: "Stop all invites" }).click();
   await expect(page.getByRole("heading", { name: "Invites stopped" })).toBeVisible();
+});
+
+test("an error on the sign-in page moves neither the title nor the field", async ({ page }) => {
+  await page.goto(`${server.url}/signin`);
+  const email = page.getByRole("textbox", { name: "Email" });
+  await email.fill("khai@");
+  const places = async () => [(await page.getByRole("heading", { level: 1 }).boundingBox())!.y, (await email.boundingBox())!.y];
+  const before = await places();
+  await page.getByRole("button", { name: "Email me a sign-in code" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await places()).toEqual(before);
 });

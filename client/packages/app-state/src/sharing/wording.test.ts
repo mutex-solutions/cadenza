@@ -11,6 +11,7 @@ import {
   publishRequestLine,
   removeCopyAsk,
   removeHostAsk,
+  receivedLine,
   sharedLine,
   undoneLateLine,
 } from "./wording.ts";
@@ -74,7 +75,10 @@ describe("people and requests", () => {
   it("hide a request's title until asked", () => {
     expect(sharedLine(item())).toBe("Mai wants to share a post");
     expect(sharedLine(item(), "Plan")).toBe("Mai wants to share “Plan”");
-    expect(sharedLine(item({ state: "accepted", title: "Plan" }))).toBe("Plan · from Mai");
+  });
+  it("say who sent a copy and which version it is", () => {
+    expect(receivedLine(item().from, 2)).toBe("From Mai · version 2");
+    expect(receivedLine(item().from)).toBe("From Mai");
   });
   it("say when Undo came so late that the agent may have heard the no", () => {
     const r = { agent: "codex" } as PublishRequest;
@@ -134,4 +138,10 @@ describe("a share request", () => {
     expect(sharedLine(item({ kind: "canvas" }))).toBe("Mai wants to share a canvas");
     expect(sharedLine(item({ kind: "upload" }))).toBe("Mai wants to share an upload");
   });
+});
+
+it("names a person without a name by their server, never as a bare @", () => {
+  const nobody = { id: "o_1", handle: "", name: "", server: "notes.example.org" };
+  expect(personLabel(nobody)).toBe("Someone on notes.example.org");
+  expect(personLabel({ ...nobody, handle: "mai" })).toBe("@mai");
 });

@@ -1,0 +1,13 @@
+import { expect, it } from "vitest";
+import { scrollFor } from "./scrollFor";
+
+const frame = { y: 100, height: 400 };
+
+it.each([
+  ["all of it is in sight", { y: 200, height: 100 }, 0],
+  ["its end is hidden", { y: 420, height: 200 }, 120],
+  ["it is taller than the frame: its top stays", { y: 300, height: 900 }, 200],
+  ["its top is above the frame already", { y: 50, height: 900 }, 0],
+])("scrolls by what is needed when %s", (_, part, by) => {
+  expect(scrollFor(part, frame)).toBe(by);
+});

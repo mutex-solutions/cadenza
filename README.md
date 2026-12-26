@@ -130,6 +130,10 @@ Homebrew: `brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-
 4. Start a new agent session and tell your agent: "post this to Cadenza".
 5. [Get the mobile app](#get-the-mobile-app) and connect it to your server.
 
+From v0.3.8 your own server asks us once a day for the newest version, and we count servers by it. It begins after the
+first whole day of running; **Admin → Server**, or `CADENZA_UPDATE_CHECK=off` in front of `sh`, turns it off before that.
+[What is sent](docs/update-check.md).
+
 Every step in detail: [Run with Docker](https://mutex.solutions/docs/cadenza/self-host/docker/). To use Postgres or
 S3-compatible storage, see [which stack to pick](deploy/compose/README.md).
 
@@ -173,7 +177,7 @@ as sending an artifact to a teammate.
 ### One library for every agent and every computer
 
 Artifacts are grouped by Client (the CLI, browser or phone they came from) and by agent, with search, stars and
-a "Needs you" filter. You
+a "Needs you" filter. Search looks at titles and inside the work: its text, the questions and what you answered. You
 [decide which artifacts agents may read](https://mutex.solutions/docs/cadenza/use/control-what-agents-can-read/).
 
 <p align="center">
@@ -220,7 +224,7 @@ Any agent that can run a command can use the [CLI](docs/reference/cli.md); agent
 Then open the app:
 
 - **Cadenza Hosted:** tap **Sign in to Cadenza Hosted** and sign in with an email code.
-- **Your own server:** in your signed-in browser, open **Settings → Clients → Connect a phone or browser** and scan
+- **Your own server:** in your signed-in browser, open **Settings → Clients → Approve a phone or browser** and scan
   the QR code with the phone's camera. Then approve the phone under **Settings → Clients**
   ([connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/)). To use it away from home,
   [reach your server over Tailscale](https://mutex.solutions/docs/cadenza/self-host/tailscale/).
@@ -265,9 +269,14 @@ to make public links or to see both libraries in one app. Your library stays on 
 
 ## Update
 
-`cadenza upgrade` and `cadenza-server upgrade`, or run the installer again; `brew upgrade` for Homebrew and
-`./up.sh update` for Docker. Back up first: a new server version updates the database when it starts. See the
-[changelog](CHANGELOG.md).
+1. [Back up your server](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/): a new version updates
+   the database when it starts, and an older one will not start on it afterwards. `cadenza-server upgrade --check`
+   says whether there is a new version and names the backup command for your server.
+2. Update the server: `cadenza-server upgrade`, or run its installer again; `brew upgrade` for Homebrew and
+   `./up.sh update` for Docker.
+3. Update the CLI on each computer: `cadenza upgrade`, or run its installer again.
+
+See the [changelog](CHANGELOG.md).
 
 ## Contributing
 
@@ -282,7 +291,8 @@ issue for one.
 
 ## License
 
-[Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE). The programs, libraries and fonts Cadenza ships with, and their licences, are in
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
 
 ## About and contact
 

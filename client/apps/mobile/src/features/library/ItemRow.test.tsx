@@ -47,6 +47,21 @@ describe("ItemRow", () => {
     expect(screen.getByText("DOCX · 2.0 KB")).toBeTruthy();
     expect(screen.queryByText(/round|Working/)).toBeNull();
   });
+  it("says the page where a search found its words", async () => {
+    const found = { in: "text", post: "p_2", page: "risks", page_title: "Risks" };
+    await render(setup(libItem("a6", { title: "Review", template: "plan", found, updated_at: now })).ui);
+    expect(screen.getByText("Found on page “Risks” · Plan")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Review, Found on page “Risks” · Plan, now" })).toBeTruthy();
+  });
+  it("says a search found its words in the agent's reply", async () => {
+    await render(setup(libItem("a7", { title: "Mooring", template: "plan", found: { in: "reply" }, updated_at: now })).ui);
+    expect(screen.getByText("Found in the agent’s reply · Plan")).toBeTruthy();
+  });
+  it("says nothing about a search when the server doesn't", async () => {
+    await render(setup(libItem("a8", { title: "Older server", template: "plan", updated_at: now })).ui);
+    expect(screen.getByText("Plan")).toBeTruthy();
+    expect(screen.queryByText(/Found/)).toBeNull();
+  });
   it("says an approval waits for your OK", async () => {
     const { ui } = setup(libItem("a4", { status: "ready", needs_you: true, updated_at: now }));
     await render(ui);

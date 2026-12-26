@@ -51,7 +51,11 @@ func TestNotificationTestWithNoDeviceSaysWhatToDo(t *testing.T) {
 	h := newHarness(t)
 	_, owner := h.Owner(t)
 	code, e := h.call(t, "POST", "/api/v1/notifications/test", owner, nil, nil)
-	if code != 503 || !strings.Contains(e.Fix, "turn notifications on again on this device") {
+	if code != 503 || !strings.Contains(e.Fix, "turn notifications off and on, then send another test") {
 		t.Fatalf("no device: %d %+v", code, e)
+	}
+	// Only the phone app shows what was tried, under this name.
+	if !strings.Contains(e.Fix, "in the phone app, check Settings → Notifications → Delivery log") {
+		t.Fatalf("where to see why: %q", e.Fix)
 	}
 }

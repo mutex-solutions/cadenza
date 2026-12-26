@@ -45,6 +45,7 @@ module.exports = {
           "^packages/app-state/src/test/library\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
           "^packages/app-state/src/test/noteServer\\.ts$",
+          "^packages/app-state/src/test/nameServer\\.ts$",
           "^packages/note-editor/src/chunks\\.ts$",
           "^packages/note-editor/src/phone/bridge\\.ts$",
         ],
@@ -74,10 +75,10 @@ module.exports = {
     },
     {
       name: "viewer-imports-package",
-      comment: "@cadenza/viewer builds on @cadenza/app-transport, @cadenza/app-state and @cadenza/tokens only.",
+      comment: "@cadenza/viewer builds on @cadenza/app-transport, @cadenza/app-state, @cadenza/tokens and @cadenza/strings only.",
       severity: "error",
       from: { path: "^packages/viewer/" },
-      to: { path: "^packages/", pathNot: "^packages/(viewer|app-transport|app-state|tokens)/" },
+      to: { path: "^packages/", pathNot: "^packages/(viewer|app-transport|app-state|tokens|strings)/" },
     },
     {
       name: "leaf-imports-package",
@@ -119,7 +120,8 @@ module.exports = {
       comment: "This import doesn't resolve: a typo, or a dependency missing from package.json.",
       severity: "error",
       from: {},
-      to: { couldNotResolve: true },
+      // A package's stylesheet as text ("?inline") is Vite's to resolve: a wrong name fails its test.
+      to: { couldNotResolve: true, pathNot: "\\.css\\?inline$" },
     },
   ],
   options: {

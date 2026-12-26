@@ -41,7 +41,7 @@ export function MachinesSection({
             </button>
           </li>
         ))}
-        {state.loaded && state.machines.length === 0 && (
+        {state.loaded && !state.error && state.machines.length === 0 && (
           <li className="set-cell">
             <span className="set-tx">
               <small>None paired yet.</small>

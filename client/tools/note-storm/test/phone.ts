@@ -1,6 +1,6 @@
 // The phone app's saving on a phone of its own: its files, one page, and what sends the notes that wait. It can be
 // killed at any moment and started again from its files.
-import { isGone, mergeNote, NoteHold, NoteWaits, type NoteHoldState } from "@cadenza/app-state";
+import { isGone, mergeNote, NoteHold, NoteWaits, whileSignedIn, type NoteHoldState } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { sendWaiting } from "../../../apps/mobile/src/lib/notes/outbox.ts";
 import { NoteSession } from "../../../apps/mobile/src/lib/notes/session.ts";
@@ -21,9 +21,32 @@ export class Phone implements Device {
   private readonly using = new Map<string, number>();
   private keys = 0;
 
+  others = false;
+  private signIns = 1;
+  /** Somebody is at sign-in: no page opens meanwhile. */
+  private entering = false;
+
   constructor(private readonly world: World) {
-    this.run = new Running(world);
-    this.store = new NoteStore(this.disk(this.run));
+    this.run = this.starts();
+    this.store = this.opens();
+  }
+
+  private starts(): Running {
+    return new Running(this.world, () => (this.others ? this.world.next : this.world.server));
+  }
+
+  private opens(): NoteStore {
+    return new NoteStore(this.disk(this.run), async () => `s${this.signIns}`);
+  }
+
+  /** The words of whoever was here go first, and only then somebody is signed in. */
+  signIn(others: boolean): void {
+    this.entering = true;
+    void this.store.clear().then(() => {
+      this.signIns++;
+      this.others = others;
+      this.entering = false;
+    });
   }
 
   /** The files as one running app has them: a write takes its time, and one cut short changed nothing. */
@@ -52,9 +75,10 @@ export class Phone implements Device {
   }
 
   async open(): Promise<void> {
-    if (this.isOpen) return;
+    if (this.isOpen || this.others || this.entering) return;
     this.isOpen = true;
-    const { run, store, world, client } = this;
+    const { run, store, world } = this;
+    const client = whileSignedIn(this.client, store.samePerson());
     const at = world.at();
     const all = await store.list();
     // A note the server doesn't have yet is opened by its file.
@@ -129,8 +153,10 @@ export class Phone implements Device {
     this.run.dead = true;
     this.using.clear();
     this.closed();
-    this.run = new Running(this.world);
-    this.store = new NoteStore(this.disk(this.run));
+    this.run = this.starts();
+    this.store = this.opens();
+    // A sign-in it was in the middle of did not happen.
+    this.entering = false;
   }
 
   private closed(): void {
@@ -140,7 +166,7 @@ export class Phone implements Device {
   }
 
   sendLeft(): Promise<unknown> {
-    const { client } = this;
+    const client = whileSignedIn(this.client, this.store.samePerson());
     return sendWaiting(this.store, {
       open: (key) => (this.using.get(key) ?? 0) > 0,
       link: (r) => NoteHold.from(client, r.state as NoteHoldState),

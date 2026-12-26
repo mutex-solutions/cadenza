@@ -2,6 +2,7 @@ import { Suspense, useState, type MouseEvent } from "react";
 import {
   accessLabel,
   agentLabel,
+  foundVersion,
   isOwn,
   linkOpened,
   rowLabel,
@@ -9,13 +10,13 @@ import {
   rowThumb,
   rowVerdict,
   rowNewLabel,
-  rowWhat,
+  rowLine,
   shortAgo,
   type RowItem,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
-import { artifactPath, Link } from "../../app/router.tsx";
+import { foundPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { lazy } from "../../app/lazy.ts";
 import { RowMenu } from "./lazy.tsx";
@@ -99,8 +100,10 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
   const need = rowNeed(item);
   const access = accessLabel(item);
   const verdict = done ? S.library.done : rowVerdict(item);
-  const what = rowWhat(item);
-  const place = agentInHeading || isOwn(item) ? "" : item.machine;
+  const what = rowLine(item);
+  // "Agents on macbook" names the computer already.
+  const named = !need && !verdict && item.access?.mode === "machine" && item.access.machine === item.machine;
+  const place = agentInHeading || isOwn(item) || named ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
   const { recent, source } = useServices();
   const newLabel = rowNewLabel(item, useRecent().entries, source?.id ?? "");
@@ -175,7 +178,7 @@ export function LibraryRow({ item, agentInHeading, compact, current, tabbable, n
         </a>
       ) : (
         <Link
-          to={artifactPath(item.id)}
+          to={foundPath(item.id, foundVersion(item))}
           onClick={onlyFirst}
           className="row"
           data-row={item.id}

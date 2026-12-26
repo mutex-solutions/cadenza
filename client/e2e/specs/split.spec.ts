@@ -117,6 +117,9 @@ test("signs in with the password; the session cookie is the API host's alone", a
   if (await fold.count()) await fold.first().click();
   await page.getByLabel("Password").fill("e2e owner password, not a secret");
   await page.getByRole("button", { name: "Sign in with the password" }).click();
+  // The owner's first sign-in: their @name is asked for once.
+  await expect(page.getByRole("heading", { level: 1, name: "Your @name" })).toBeVisible();
+  await page.getByRole("button", { name: "Not now" }).click();
   await expect(page.getByText("Split checkout").first()).toBeVisible();
   expect(await sessionHosts(context)).toEqual(["api.cadenza.localhost"]);
   expect(await page.evaluate(() => document.cookie)).toBe("");

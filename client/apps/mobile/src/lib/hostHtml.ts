@@ -7,24 +7,12 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { COMMENTS_SCRIPT } from "./hostComments";
+import { COLORS, type HostColors } from "./hostColors";
 import { LOOK_SCRIPT } from "./hostLook";
+import { PICTURES_SCRIPT } from "./hostPictures";
+import { SIDEWAYS_SCRIPT } from "./hostSideways";
 import { QUESTIONS_CSS, QUESTIONS_SCRIPT } from "./hostQuestions";
-
-/** The app's colours the page draws with, so it matches the screen around it. */
-interface HostColors {
-  bg: string;
-  surface: string;
-  line: string;
-  text: string;
-  text2: string;
-  muted: string;
-  /** Quiet text on a tinted card. */
-  mutedOnFill: string;
-  accent: string;
-  good: string;
-  bad: string;
-  warn: string;
-}
 
 interface LookOptions {
   theme: "light" | "dark";
@@ -122,6 +110,9 @@ const BRIDGE = `
       if (DROP.indexOf(tag) >= 0) { child.remove(); return; }
       clean(child);
       if (TAGS.indexOf(tag) < 0) { child.replaceWith.apply(child, Array.prototype.slice.call(child.childNodes)); return; }
+      // The server writes a column's alignment as a style, which is never kept.
+      var align = (tag === "th" || tag === "td") && /^text-align:\\s*(left|center|right);?$/.exec(child.getAttribute("style") || "");
+      if (align) child.setAttribute("align", align[1]);
       var keep = ATTRS[tag] || [];
       Array.prototype.slice.call(child.attributes).forEach(function (a) {
         var ok = keep.indexOf(a.name) >= 0 &&
@@ -175,7 +166,7 @@ const BRIDGE = `
     });
   }
 ${LOOK_SCRIPT}
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); } });
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); }, media: function () { return part("media"); } });
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -210,6 +201,8 @@ ${LOOK_SCRIPT}
     openLink: function (url) { send({ type: "open", url: String(url) }); },
     onMarkerClick: function (id) { send({ type: "marker", id: String(id) }); }
   };
+${PICTURES_SCRIPT}
+${SIDEWAYS_SCRIPT}
   function clear() {
     for (var k in viewers) { try { viewers[k].destroy(); } catch (e) {} }
     summaryTables.forEach(function (cleanup) { cleanup(); });
@@ -220,10 +213,10 @@ ${LOOK_SCRIPT}
   }
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
-${QUESTIONS_SCRIPT}
+${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}
   window.__cz = {
-    // at: the place each paged post opens on, by its id.
-    render: function (posts, at) {
+    // at: the place each paged post opens on, by its id. comments: somebody reads a comment on an opened picture.
+    render: function (posts, at, comments) {
       shown = true;
       unfollow();
       clear();
@@ -241,9 +234,10 @@ ${QUESTIONS_SCRIPT}
         sec.id = "post-" + post.id;
         if (post.summary_html) {
           var s = document.createElement("div");
-          s.className = "cz-host-summary";
+          s.className = "cz-host-summary cz-md";
           s.innerHTML = safeHtml(post.summary_html);
           // A kept viewer from an older server may not have this method yet.
+          var pictures = [];
           var cleanup = V.prepareMarkdownTables && V.prepareMarkdownTables(s, post.title);
           if (cleanup) summaryTables.push(cleanup);
           // A canvas image of one of its attached files comes as cadenza-file:<sha256>: fetch its link.
@@ -255,6 +249,7 @@ ${QUESTIONS_SCRIPT}
               img.setAttribute("width", file.file.width);
               img.setAttribute("height", file.file.height);
             }
+            opensIn(pictures, post.id, img, file);
             // Once it is there its own size counts; without a link it keeps no place.
             var drop = function () {
               img.removeAttribute("width");
@@ -271,8 +266,11 @@ ${QUESTIONS_SCRIPT}
         var o = {};
         for (var k in opts) o[k] = opts[k];
         o.pages = pagesOf(post.id, (at || {})[post.id]);
+        o.media = openedOn(post.id, comments);
+        o.comments = commentText(post, sec);
         try { viewers[post.id] = V.renderPost(box, post.attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
+        countHeadings(post.id);
         placeQuestions(post.id);
       });
     },
@@ -297,10 +295,8 @@ ${QUESTIONS_SCRIPT}
     cancelPick: function () {
       for (var k in viewers) { try { viewers[k].cancelPick(); } catch (e) {} }
     },
-    markers: function (postId, list) {
-      var v = viewers[postId];
-      if (v) v.setMarkers(list);
-    },
+    markers: function (postId, list) { if (viewers[postId]) viewers[postId].setMarkers(list); },
+    comments: comments,
     look: look,
     scrolled: function (y) { screenTop = y; },
     openPage: function (postId, place, how) {
@@ -320,20 +316,15 @@ ${QUESTIONS_SCRIPT}
     },
     questions: questions,
     where: whereQuestion,
-    // Asked by the phone while a finger is coming down (modules/cadenza-sideways): is there anything under it that goes sideways?
-    // x and y are on the glass; zoomed in, the glass shows only a part of the page, larger.
-    sideways: function (x, y) {
-      var seen = window.visualViewport;
-      if (seen) { x = seen.offsetLeft + x / seen.scale; y = seen.offsetTop + y / seen.scale; }
-      for (var el = document.elementFromPoint(x, y); el && el !== root; el = el.parentElement) {
-        // What a web page or a player does with a finger can't be seen from here.
-        if (/^(iframe|video)$/i.test(el.tagName) || el.type === "range") return true;
-        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
-      }
-      return false;
-    },
+    sideways: sideways,
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
+    // The comment asked for from an opened picture is written, or was left.
+    commented: function () {
+      if (commented) commented();
+      commented = null;
+    },
     leaveFullScreen: function () {
+      if (closePicture) { closePicture(); return; }
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");
       if (b) b.click();
     }
@@ -342,6 +333,7 @@ ${QUESTIONS_SCRIPT}
   var FULL = ".cz-webpage.cz-fullscreen";
   var fullBox = null;
   function setFull(box) {
+    if (box === fullBox) return;
     var was = fullBox;
     fullBox = box;
     root.classList.toggle("cz-host-full", !!box);
@@ -360,7 +352,7 @@ ${QUESTIONS_SCRIPT}
     if (box && !fullBox) setFull(box);
   });
   new MutationObserver(function () {
-    if (fullBox && !root.querySelector(FULL)) setFull(null);
+    if (fullBox && !root.querySelector(FULL + "," + PICTURE)) setFull(null);
   }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   // The app shows the page inside its own scroll view: tell it how tall the page is, now and whenever it changes.
   var lastH = 0;
@@ -395,39 +387,9 @@ const SIZES = [
   "#posts.cz-host-full .cz-post{container-type:normal}",
 ];
 
-/** The app's own colours (lib/palette) when none are given: Terminal · Cadenza. */
-const COLORS: Record<"light" | "dark", HostColors> = {
-  light: {
-    bg: "#F4F4F5",
-    surface: "#F8F8F9",
-    line: "#DEDEE2",
-    text: "#0C0C0E",
-    text2: "#45454B",
-    muted: "#6A6A72",
-    mutedOnFill: "#3A3A3F",
-    accent: "#5B3DF5",
-    good: "#1B6E3F",
-    bad: "#B3261E",
-    warn: "#8A5700",
-  },
-  dark: {
-    bg: "#09090B",
-    surface: "#1E1E21",
-    line: "#2F2F33",
-    text: "#E9E9EE",
-    text2: "#A6A6B0",
-    muted: "#7E7E89",
-    mutedOnFill: "#B3B3BC",
-    accent: "#A594FF",
-    good: "#59C48B",
-    bad: "#F2766E",
-    warn: "#E3A84E",
-  },
-};
-
 /**
  * The page's styles: the app's colours on the viewer's --cz-* variables, the
- * reading type (sans 17/27, at the reader's Text size and in their font) and
+ * reading type (sans 17/27, at the reader's Text size and in their font; --cz-u sizes the viewer's own) and
  * block labels ("[A] Summary").
  * @internal Exported for its tests.
  */
@@ -437,18 +399,18 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   const mono = family(t.mono) ? `"${family(t.mono)}",` : "";
   return [
     `html,body{margin:0;background:${c.bg};color:${c.text};font:${px(17, t.scale)}/${px(27, t.scale)} ${sans}system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
-    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-mono:${mono}ui-monospace,monospace}`,
+    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-edge:${c.edge};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-a1:${c.a1};--cz-a2:${c.a2};--cz-a3:${c.a3};--cz-radius:10px;--cz-u:${px(1, Math.max(1, t.scale))};--cz-mono:${mono}ui-monospace,monospace}`,
     ".cz-host-post{margin:0;counter-reset:blk}",
-    `.cz-host-summary{color:${c.text};margin:22px 0 4px}`,
+    // The viewer's Markdown rules take their colours from its root, which a summary stands outside of.
+    `.cz-host-summary{color:${c.text};margin:22px 0 4px;--_line:${c.line};--_surface:${c.surface};--_muted:${c.muted};--_accent:${c.accent};--_mono:var(--cz-mono)}`,
     ".cz-host-summary p{margin:0 0 10px}",
-    ".cz-host-summary pre{overflow-x:auto}",
     ".cz-host-summary :is(p,li,h1,h2,h3,h4,h5,h6,th,td){unicode-bidi:plaintext}",
     ".cz-host-summary img{max-width:100%;height:auto;border-radius:10px;display:block}",
     `.cz-host-error{color:${c.muted}}`,
     "#posts .cz-pickbar{display:none}",
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
-    `#posts .cz-slot>h3{font:600 15px/24px ${mono}ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
-    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";content:"[" counter(blk,upper-alpha) "]" / "";font:600 12px/24px ${mono}ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    `#posts .cz-slot>h3{font:600 ${px(15, t.scale)}/${px(24, t.scale)} ${mono}ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
+    `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";content:"[" counter(blk,upper-alpha) "]" / "";font:600 ${px(12, t.scale)}/${px(24, t.scale)} ${mono}ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
     // A paged post names its parts by heading alone, and a folded heading is a button as wide as the line.
     "#posts .cz-paged .cz-slot>h3::before{display:none}",
     "#posts .cz-fold{font:inherit;color:inherit}",

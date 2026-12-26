@@ -42,12 +42,21 @@ export const GROUP_OPTIONS: readonly { id: GroupBy; label: string; hint: string 
   { id: "none", label: "None", hint: "One list, newest first" },
 ];
 
+/** The letters of a search that are sent: more of them never fit the server's 1,024 bytes, and it looks for eight words only. */
+const MAX_SEARCH = 256;
+
+/** The letters of a search a box keeps; an emoji is one. */
+export const clipSearch = (q: string): string => (q.length > MAX_SEARCH ? Array.from(q).slice(0, MAX_SEARCH).join("") : q);
+
+/** A search as it is sent. */
+export const cutSearch = (q: string): string => clipSearch(q).trim();
+
 /** The server query for these filters; empty values are left out. */
 export function toQuery(f: LibraryFilters, cursor?: string, limit?: number): LibraryQuery {
   const q: LibraryQuery = {};
   if (cursor) q.cursor = cursor;
   if (limit) q.limit = limit;
-  const text = f.q.trim();
+  const text = cutSearch(f.q);
   if (text) q.q = text;
   if (f.need) q.need = true;
   if (f.star) q.star = true;

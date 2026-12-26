@@ -35,7 +35,10 @@ func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("a question with retry id %s exists", q.RetryID).WithFix("retry: the existing question is returned")
 	}
-	return wrap(err, "create question")
+	if err != nil {
+		return wrap(err, "create question")
+	}
+	return wrap(sqlstore.AddSearchParts(ctx, r.write, dialect, q.Owner, q.ThreadID, sqlstore.QuestionParts(q)), "index the question")
 }
 
 func (r *repo) GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*library.Question, error) {

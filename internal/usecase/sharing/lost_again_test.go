@@ -29,7 +29,7 @@ func lostAllow(t *testing.T, f *fixture, home *sharing.Service, w *across, in sh
 	req, err := home.AgentShare(ctx, f.agent, f.artifact, in)
 	must(t, err)
 	w.lose = 1
-	_, err = home.DecidePublish(ctx, f.ana, req.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = home.DecidePublish(ctx, f.ana, req.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	wantKind(t, err, kernel.KindUnavailable, "an Allow whose answer was lost")
 	return req.RequestID
 }
@@ -96,7 +96,7 @@ func TestSendingItYourselfFinishesAnAllowedSend(t *testing.T) {
 	req := lostAllow(t, f, home, w, sharing.AgentShareInput{ToPerson: "@bao", Host: host.ID})
 	_, err := home.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "Bao ", HostID: host.ID})
 	must(t, err)
-	_, err = home.DecidePublish(ctx, f.ana, req, sharingdomain.PublishAllow, 0)
+	_, err = home.DecidePublish(ctx, f.ana, req, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	if list := copiesOf(t, home, f); len(list) != 1 || len(w.made) != 1 || len(w.sentIDs) != 2 {
 		t.Fatalf("%d copies there after %d calls, listed %+v", len(w.made), len(w.sentIDs), list)
@@ -112,7 +112,7 @@ func TestAgentGetsTheLinkOfTheCopyItsYesFinished(t *testing.T) {
 	in := sharing.AgentShareInput{To: host.Name}
 	req, err := home.AgentShare(ctx, f.agent, f.artifact, in)
 	must(t, err)
-	_, err = home.DecidePublish(ctx, f.ana, req.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = home.DecidePublish(ctx, f.ana, req.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	got, err := home.PublishRequestState(ctx, f.agent, req.RequestID)
 	must(t, err)
@@ -129,7 +129,7 @@ func TestAllowAfterItsCopyWasRemovedMakesANewOne(t *testing.T) {
 	agentsAsk(t, f, home, host)
 	req := lostAllow(t, f, home, w, sharing.AgentShareInput{To: host.Name})
 	must(t, home.RemoveCopy(ctx, f.ana, copiesOf(t, home, f)[0].ID))
-	got, err := home.DecidePublish(ctx, f.ana, req, sharingdomain.PublishAllow, 0)
+	got, err := home.DecidePublish(ctx, f.ana, req, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	if got.Link == "" || !f.pageUp(got.Link) {
 		t.Fatalf("Allow answered %+v", got)
@@ -145,13 +145,13 @@ func TestAllowAfterItsCopyWasRemovedMakesANewOne(t *testing.T) {
 func TestNoToASendThatMayHaveArrivedTakesItBack(t *testing.T) {
 	f, home, w, host := twoServers(t)
 	req := lostAllow(t, f, home, w, sharing.AgentShareInput{ToPerson: "@bao", Host: host.ID})
-	_, err := home.DecidePublish(ctx, f.ana, req, sharingdomain.PublishDeny, 0)
+	_, err := home.DecidePublish(ctx, f.ana, req, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	if n := len(f.shared(t, f.bao)); n != 0 {
 		t.Fatalf("bao has %d requests after the no", n)
 	}
 	must(t, home.UndoPublishDecision(ctx, f.ana, req))
-	_, err = home.DecidePublish(ctx, f.ana, req, sharingdomain.PublishAllow, 0)
+	_, err = home.DecidePublish(ctx, f.ana, req, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	if n := len(f.shared(t, f.bao)); n != 1 {
 		t.Fatalf("bao has %d requests after the no was undone and allowed", n)
@@ -162,7 +162,7 @@ func TestNoStandsWhenTheCopyCantBeTakenBackNow(t *testing.T) {
 	f, home, w, host := twoServers(t)
 	req := lostAllow(t, f, home, w, sharing.AgentShareInput{ToPerson: "@bao", Host: host.ID})
 	w.away = true
-	_, err := home.DecidePublish(ctx, f.ana, req, sharingdomain.PublishDeny, 0)
+	_, err := home.DecidePublish(ctx, f.ana, req, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	wantKind(t, err, kernel.KindUnavailable, "a no whose copy can't be taken back")
 	if !strings.Contains(err.Error(), "may have arrived") {
 		t.Fatalf("the owner was told %v", err)

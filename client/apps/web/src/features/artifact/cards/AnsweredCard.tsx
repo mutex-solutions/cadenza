@@ -14,6 +14,7 @@ import type { PostView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import type { Notify } from "../notify.ts";
+import { SentFiles } from "../post/SentFiles.tsx";
 import { useAnswers } from "./answers.ts";
 import { AnswerForm } from "./AnswerForm.tsx";
 import { AskedText } from "./AskedText.tsx";
@@ -96,16 +97,19 @@ export function AnsweredCard({
     >
       <AskedText q={q} id={`asked-${q.id}`} instead={reply.question_text} whole={whole} />
       {!again && (cut || whole) && (
-        <button type="button" className="cz-link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
-          {whole ? answerWords.showLess : answerWords.showAll}
-        </button>
+        <div className="cz-asked-more">
+          <button type="button" className="cz-link" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+            {whole ? answerWords.showLess : answerWords.showAll}
+          </button>
+        </div>
       )}
       <span className="cz-ans-ck" aria-hidden="true">
         ✓
       </span>
       <span className="cz-answered-text">
         {/* With a part named, the words show at its pin in the document. */}
-        {answerSummary(reply.spot ? { ...reply, text: undefined } : reply, posts)}
+        {answerSummary({ ...reply, files: undefined, ...(reply.spot ? { text: undefined } : {}) }, posts)}
+        <SentFiles files={reply.files} />
         <small className={reply.delivered ? "cz-deliv got" : "cz-deliv"}>
           {reply.correction ? `${answerWords.correction} · ${picked}` : picked}
         </small>

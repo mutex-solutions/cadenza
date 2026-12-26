@@ -125,6 +125,20 @@ describe("SourcesLibraryStore", () => {
     expect(lib?.staleFor).toBe(want.reachable ? undefined : "now");
   });
 
+  it("without an answer to a new search, no row says it was found", async () => {
+    const found = { in: "text", post: "p_1" };
+    const a = fakeClient([{ ...page([{ ...libItem("a1"), found }]) }]);
+    const s = store([{ source: src("a"), client: a.client }]);
+    await s.setFilter({ ...EMPTY_FILTER, q: "tapir" });
+    const shown = () => s.getState().libs[0]?.items.map((i) => [i.id, i.found]);
+    expect(shown()).toEqual([["a1", found]]);
+    a.fail = new ApiError("http", "Boom", 500);
+    const answer = s.setFilter({ ...EMPTY_FILTER, q: "lemur" });
+    expect(shown()).toEqual([["a1", undefined]]);
+    await answer;
+    expect(shown()).toEqual([["a1", undefined]]);
+  });
+
   it("reloads one source quietly", async () => {
     const a = fakeClient([page([libItem("a1")]), page([libItem("a2")])]);
     const b = fakeClient([page([libItem("b1")])]);
@@ -384,5 +398,15 @@ describe("SourcesLibraryStore", () => {
     expect(s.getState().libs[0]?.starred?.some((i) => i.unread)).toBe(false);
     await s.star("a", "a9", false);
     expect(top()).toEqual(["a1"]);
+  });
+
+  it("tells which source still reads older artifacts for a search, and forgets it out of reach", async () => {
+    const home = fakeClient([{ ...page([libItem("a1")]), still_reading: true }]);
+    const s = store([{ source: src("home"), client: home.client }]);
+    await s.setFilter({ ...EMPTY_FILTER, q: "refund" });
+    expect(s.getState().libs[0]?.view?.stillReading).toBe(true);
+    home.fail = new ApiError("network", "down", 0);
+    await s.reload();
+    expect(s.getState().libs[0]?.view?.stillReading).toBeUndefined();
   });
 });

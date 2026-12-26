@@ -3,8 +3,11 @@ import { h, whenVisible } from "../dom.ts";
 import { loadChart, loadDiagram } from "../lazy.ts";
 import { watchTableScroll } from "../table-scroll.ts";
 import type { Ctx } from "../types.ts";
-import { DIAGRAM_RULES, keepReadable } from "./diagramRules.ts";
+import { themedConfig } from "./chartLook.ts";
+import { namedColor, withReadableWords } from "./diagramColors.ts";
+import { fitDiagram, rulesFor } from "./diagramRules.ts";
 import { withoutAddresses, withPlainWords } from "./diagramSource.ts";
+import { drawInLook } from "./redraw.ts";
 import { stripExternal } from "./svgsafe.ts";
 
 let diagramIds = 0;
@@ -34,16 +37,24 @@ function lazyBlock(ctx: Ctx, cls: string, source: string, what: string, draw: (c
 export function chart(ctx: Ctx, spec: unknown): HTMLElement {
   return lazyBlock(ctx, "cz-chart", JSON.stringify(spec, null, 2) ?? "", "chart", async (canvas) => {
     const m = await loadChart();
-    await m.renderChart(canvas, spec);
+    await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas)));
   });
 }
 
 export function diagram(ctx: Ctx, source: string): HTMLElement {
   return lazyBlock(ctx, "cz-diagram", source, "diagram", async (canvas) => {
     const m = await loadDiagram();
-    await m.renderDiagram(canvas, withoutAddresses(source), `cz-mermaid-${++diagramIds}`, DIAGRAM_RULES, stripExternal);
-    withPlainWords(canvas);
-    keepReadable(canvas);
+    const words = withoutAddresses(withReadableWords(source, namedColor(canvas)));
+    const rules = rulesFor(canvas, source);
+    // The phone draws again with these, so what a drawing needs each time is in them.
+    const finish = (drawn: ParentNode) => {
+      stripExternal(drawn);
+      fitDiagram(drawn, canvas, source);
+    };
+    await drawInLook(ctx, canvas, async () => {
+      await m.renderDiagram(canvas, words, `cz-mermaid-${++diagramIds}`, rules, finish);
+      withPlainWords(canvas);
+    });
     ctx.cleanups.push(watchTableScroll(canvas, "Diagram"));
   });
 }

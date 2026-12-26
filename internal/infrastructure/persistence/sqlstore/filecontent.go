@@ -241,6 +241,35 @@ func ArtifactFiles(ctx context.Context, q Querier, d Dialect, owner kernel.Owner
 	return out, nil
 }
 
+// SentToOthers is whether the artifact has the file only from replies to
+// sessions other than f's: no version shows it.
+func SentToOthers(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, f library.FileFor) (bool, error) {
+	args := []any{f.ThreadID, string(owner)}
+	where := `thread_id = ` + placeholder(d, 1) + ` AND owner_id = ` + placeholder(d, 2)
+	mine, others, posted := false, false, false
+	err := eachRow(ctx, q, `SELECT session_id, files FROM replies WHERE `+where+` AND files <> ''`, args, func(rows *sql.Rows) error {
+		var to, files string
+		err := rows.Scan(&to, &files)
+		if slices.Contains(replyFiles(files), f.SHA256) {
+			mine, others = mine || to == f.SessionID, others || to != f.SessionID
+		}
+		return err
+	})
+	if err == nil && others && !mine {
+		err = eachRow(ctx, q, `SELECT a.file, a.view FROM attachments a WHERE a.post_id IN (SELECT id FROM posts WHERE `+where+`)`, args,
+			func(rows *sql.Rows) error {
+				var file, view string
+				err := rows.Scan(&file, &view)
+				posted = posted || slices.Contains(attachmentFiles(file, view), f.SHA256)
+				return err
+			})
+	}
+	if err != nil {
+		return false, kernel.Internal(err, "look for whom a file was sent to")
+	}
+	return others && !mine && !posted, nil
+}
+
 // eachNamed calls fn for every file hash in s: as it is written, which needs no
 // valid JSON, and as the JSON decoder ArtifactFiles uses reads it.
 func eachNamed(s string, fn func(string)) {

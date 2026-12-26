@@ -34,6 +34,19 @@ describe("the host page's HTML", () => {
     expect(out).toContain("Hi ");
   });
 
+  it("keeps the side a table's author put a column on", () => {
+    const { cz } = boot();
+    const summary_html =
+      '<table><tr><th style="text-align:right">ms</th><td style="text-align:right">9</td><td style="color:red">x</td></tr></table>';
+    cz.render([{ id: "p1", title: "t", attachments: [], summary_html }]);
+    const cells = [...document.querySelectorAll(".cz-host-summary :is(th, td)")];
+    expect(cells.map((c) => [c.getAttribute("align"), c.getAttribute("style")])).toEqual([
+      ["right", null],
+      ["right", null],
+      [null, null],
+    ]);
+  });
+
   it("names a task list's boxes for a screen reader", () => {
     const { cz } = boot();
     const summary_html = '<ul><li><input checked="" disabled="" type="checkbox"> a</li><li><input disabled="" type="checkbox"> b</li></ul>';

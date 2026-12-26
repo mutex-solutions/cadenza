@@ -3,13 +3,32 @@
 # Packages not listed count as one second. Refresh from a CI log
 # (the `ok <package> <seconds>s` lines) when a package gets much slower or
 # faster; the split only needs to be roughly right.
-github.com/mutex-solutions/cadenza/internal/cli 120
-github.com/mutex-solutions/cadenza/internal/cli/prepare 100
-github.com/mutex-solutions/cadenza/internal/e2e 80
-github.com/mutex-solutions/cadenza/internal/bench/harness 55
-github.com/mutex-solutions/cadenza/internal/usecase/library 28
-github.com/mutex-solutions/cadenza/internal/adapters/httpapi 25
-github.com/mutex-solutions/cadenza/internal/bench/dataset 14
-github.com/mutex-solutions/cadenza/internal/usecase/access 14
-github.com/mutex-solutions/cadenza/internal/usecase/notify 14
-github.com/mutex-solutions/cadenza/internal/adapters/mcphttp 9
+github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite 251
+github.com/mutex-solutions/cadenza/internal/bench/harness 151
+github.com/mutex-solutions/cadenza/internal/bench/dataset 132
+github.com/mutex-solutions/cadenza/internal/cli/prepare 130
+github.com/mutex-solutions/cadenza/internal/app 129
+github.com/mutex-solutions/cadenza/internal/usecase/library 119
+github.com/mutex-solutions/cadenza/internal/e2e 103
+github.com/mutex-solutions/cadenza/internal/adapters/httpapi 72
+github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore 68
+github.com/mutex-solutions/cadenza/internal/usecase/account 56
+github.com/mutex-solutions/cadenza/internal/cli 48
+github.com/mutex-solutions/cadenza/internal/usecase/sharing 44
+github.com/mutex-solutions/cadenza/internal/usecase/access 33
+github.com/mutex-solutions/cadenza/cmd/cadenza-server 33
+github.com/mutex-solutions/cadenza/internal/cadenzafile 31
+github.com/mutex-solutions/cadenza/internal/adapters/mcphttp 31
+github.com/mutex-solutions/cadenza/internal/infrastructure/backup 26
+github.com/mutex-solutions/cadenza/internal/usecase/notify 19
+github.com/mutex-solutions/cadenza/internal/usecase/fileshare 15
+github.com/mutex-solutions/cadenza/internal/pkg/searchtext 12
+github.com/mutex-solutions/cadenza/cmd/cadenza-bench 11
+github.com/mutex-solutions/cadenza/internal/adapters/publicpage 10
+github.com/mutex-solutions/cadenza/internal/infrastructure/blob/s3 8
+github.com/mutex-solutions/cadenza/internal/testkit/migrated 7
+github.com/mutex-solutions/cadenza/tools/mockdata 5
+github.com/mutex-solutions/cadenza/internal/usecase/catalog 5
+github.com/mutex-solutions/cadenza/cmd/cadenza-check 5
+github.com/mutex-solutions/cadenza/internal/infrastructure 4
+github.com/mutex-solutions/cadenza/internal/infrastructure/push/relaypush 4

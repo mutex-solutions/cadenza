@@ -1,10 +1,12 @@
 // The data in Share, refreshed when this artifact's copies change.
 import type { Client, SyncEngine } from "@cadenza/app-transport";
-import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
+import type { SendsLeft, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 
 export interface ShareCopies {
   hosts: ShareHost[];
   copies: SentCopy[];
+  /** What may still be sent to people here; an older server doesn't say. */
+  left?: SendsLeft;
   mode?: string;
   hostedOff?: boolean;
 }
@@ -33,7 +35,7 @@ export function watchShareCopies(
       ]);
       if (live && request > shown) {
         shown = request;
-        loaded({ hosts: hosts.hosts, copies: copies.copies, mode: version?.mode, hostedOff: version?.hosted_off });
+        loaded({ hosts: hosts.hosts, copies: copies.copies, left: copies.left, mode: version?.mode, hostedOff: version?.hosted_off });
         if (failure && failure.request > request) failed(failure.error);
         else failure = undefined;
       }

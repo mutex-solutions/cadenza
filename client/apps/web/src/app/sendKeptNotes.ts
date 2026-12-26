@@ -14,7 +14,8 @@ export function sendKeptNotes(connection: Connection, sendAll: () => Promise<voi
   let stopped = false;
   let running = false;
   let askedMeanwhile = false;
-  const again = new SaveAgain(connection, send);
+  // Always: another tab may have left text as it closed, and this one hears nothing of that.
+  const again = new SaveAgain(connection, send, true);
   function send(): void {
     if (stopped) return;
     if (running) {

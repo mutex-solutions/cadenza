@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -37,6 +38,32 @@ var clocks = rule{where: regexp.MustCompile(` (last_used_at|last_active_at|last_
 
 var volatileRows = []rule{
 	{where: regexp.MustCompile(`^settings\.`), kind: changed, when: func(d difference) bool { return d.row["key"] == "health_checked_at" }, why: "when the server last checked itself"},
+	{where: signInRows, kind: lost, when: func(d difference) bool { return sweptBy(d.row, time.Now()) }, why: sweptSignIn},
+	{where: signInRows, kind: gained, when: func(d difference) bool { return sweptBy(d.now, time.Now()) }, why: sweptSignIn},
+}
+
+var signInRows = regexp.MustCompile(`^email_code(s|_guards)$`)
+
+const sweptSignIn = "every release sweeps away sign-in codes that ran out and counts of emails with nothing left to remember"
+
+// How long the server remembers emails sent to an address and wrong codes (usecase/access).
+const (
+	sentMemory    = 10 * time.Minute
+	failureMemory = 24 * time.Hour
+)
+
+// sweptBy says that the server's own sweep may have removed a sign-in row by
+// then. A guard that holds a lockout never counts as swept here.
+func sweptBy(r row, now time.Time) bool {
+	at := func(column string) time.Time {
+		ms, _ := r[column].(int64)
+		return time.UnixMilli(ms)
+	}
+	if _, code := r["code_hash"]; code {
+		return r["used_at"] != nil || !at("expires_at").After(now)
+	}
+	return r["lockouts"] == int64(0) && !at("sent_since").After(now.Add(-sentMemory)) &&
+		!at("failed_since").After(now.Add(-failureMemory)) && !at("locked_until").After(now)
 }
 
 var rowRules = append([]rule{
@@ -44,8 +71,31 @@ var rowRules = append([]rule{
 		why: "the text of copies removed more than 7 days ago is deleted for good (changelog)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copy_recipients\.opened_at$`), kind: changed, when: func(d difference) bool { return d.is == "0" },
 		why: "an opening counts only while the person always accepts from the sender, as the sender saw it (migration 38)"},
+	{by: "v0.3.8", where: regexp.MustCompile(`^threads\.(title|block)_words$`), kind: changed, when: newWords,
+		why: "search finds emoji, and Chinese, Japanese and Thai words anywhere in a title (migration 66)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 }, volatileRows...)
+
+// searchedRows are for a server the rehearsal has searched on: that is use.
+var searchedRows = append([]rule{
+	{where: regexp.MustCompile(`^signin_devices\.last_used_at$`), kind: changed, why: "a clock"},
+}, volatileRows...)
+
+// spaceless are letters of languages written without spaces between words.
+var spaceless = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]`)
+
+var letterOrDigit = regexp.MustCompile(`[\p{L}\p{N}]`)
+
+// newWords says that a title's words changed only as migration 66 makes them:
+// text without spaces is cut anew, and elsewhere only signs were added.
+func newWords(d difference) bool {
+	if spaceless.MatchString(d.was) {
+		return true
+	}
+	was, is := strings.Fields(d.was), strings.Fields(d.is)
+	kept := !slices.ContainsFunc(was, func(w string) bool { return !slices.Contains(is, w) })
+	return kept && !slices.ContainsFunc(is, func(w string) bool { return !slices.Contains(was, w) && letterOrDigit.MatchString(w) })
+}
 
 // noMaker explains the maker's name that is gone from received copies, and only from those.
 const noMaker = "a shared copy no longer says who or which agent made it (changelog)"
@@ -88,6 +138,50 @@ var answerRules = []rule{
 		when: func(d difference) bool { return d.was == "1" && d.is == "0" }, why: "a question alone is no version (changelog)"},
 	{by: "v0.3.7", where: agentThreads, kind: changed, when: func(d difference) bool { return d.was == oneOrder && d.is == newestFirst },
 		why: "what an agent may continue is listed newest first; before, what it was let edit came last, in any order"},
+	{by: "v0.3.7", where: regexp.MustCompile(`^\S+ /templates templates$`), kind: changed, when: onlyWebPage, why: "the template web-page is new (changelog)"},
+	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page items\[\]$`), kind: gained, when: foundInside, why: looksInside},
+	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page counts (matching|(clients|authors)\[\] (matching|needs_you))$`), kind: changed,
+		when: func(d difference) bool { return number(d.is) > number(d.was) }, why: looksInside},
+}
+
+// onlyWebPage says that a list of templates is as before but for web-page.
+func onlyWebPage(d difference) bool {
+	var was, is []obj
+	if json.Unmarshal([]byte(d.was), &was) != nil || json.Unmarshal([]byte(d.is), &is) != nil {
+		return false
+	}
+	is = slices.DeleteFunc(is, func(t obj) bool { return t.str("name") == "web-page" })
+	return show(was) == show(is)
+}
+
+const looksInside = "search finds words inside artifacts, and Chinese, Japanese and Thai ones anywhere in a title (changelog)"
+
+func number(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+var searched = regexp.MustCompile(`/library\?q=(\S+) `)
+
+// foundInside says that a search has a new item for a reason: it names the
+// place inside where the words are, or its title has them in the middle.
+func foundInside(d difference) bool {
+	var item obj
+	if json.Unmarshal([]byte(d.is), &item) != nil {
+		return false
+	}
+	if item.sub("found").str("in") != "" {
+		return true
+	}
+	q := searched.FindStringSubmatch(d.where)
+	if q == nil {
+		return false
+	}
+	words, err := url.QueryUnescape(q[1])
+	return err == nil && strings.Contains(item.str("title"), words)
 }
 
 var agentThreads = regexp.MustCompile(`^an agent of \S+ \{id\} /threads threads$`)
@@ -154,6 +248,15 @@ func onlyMore(d difference) bool {
 		return false
 	}
 	return !slices.ContainsFunc(was, func(s string) bool { return !slices.Contains(is, s) })
+}
+
+// freshSignIn is how long after signing in the server offers a first passkey (usecase/access).
+const freshSignIn = 10 * time.Minute
+
+// offerIsOver explains the offer of a passkey that is gone in a run that took longer than the offer stands.
+func offerIsOver(signedIn time.Time) rule {
+	return rule{where: regexp.MustCompile(`^\S+ /me needs_passkey$`), kind: lost,
+		when: func(difference) bool { return time.Since(signedIn) > freshSignIn }, why: "a passkey is offered for 10 minutes after signing in"}
 }
 
 // backRules are for the old release on the restored backup.

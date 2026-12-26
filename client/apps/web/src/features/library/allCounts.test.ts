@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SourcesState, SourceView } from "../sources/sourceModel.ts";
-import { combineCounts, needsEverywhere } from "./allCounts.ts";
+import { anyReading, combineCounts, needsEverywhere } from "./allCounts.ts";
 
 const view = (id: string, total: number, matching: number, needs = 0, starred = 0): SourceView =>
   ({ source: { id, name: id, url: `https://${id}.test` }, status: "ok", needs, total, matching, starred }) as SourceView;
@@ -39,5 +39,17 @@ describe("combineCounts", () => {
   it("counts what needs you on every source for the tab title, whichever one is shown", () => {
     expect(needsEverywhere(1, state(two, "home"))).toBe(9);
     expect(needsEverywhere(1, state(two, null, false))).toBe(1);
+  });
+});
+
+describe("anyReading", () => {
+  it("is about the sources shown only", () => {
+    const team = [view("work", 1, 1), { ...view("team", 1, 1), reading: true }];
+    expect(anyReading(false, state(team))).toBe(true);
+    expect(anyReading(false, state(team, "work"))).toBe(false);
+    expect(anyReading(false, state(team, null, false))).toBe(false);
+    expect(anyReading(true, state([], "work"))).toBe(false);
+    expect(anyReading(true, state([], "home"))).toBe(true);
+    expect(anyReading(true, state([], "work", false))).toBe(true);
   });
 });

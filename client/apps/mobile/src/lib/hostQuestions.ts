@@ -3,6 +3,7 @@
 // your own words open a sheet of the app, which knows where the keyboard is.
 
 import type { Goes } from "@cadenza/app-state";
+import { OPENING_TAP } from "./openingTap";
 
 /** What a tap on a question asks the app to do. "choose" comes with the number of the choice, "to" with the number of the agent that gets it instead; "list" shows all questions. */
 export const QUESTION_ACTS = [
@@ -64,6 +65,8 @@ export const QUESTIONS_SCRIPT = `
     return function (e) {
       // Only the reader's own tap answers.
       if (!e.isTrusted) return;
+      // Answer after all came where Skip was: the second tap of a double tap doesn't press it.
+      if (Date.now() - (e.currentTarget.closest(".cz-q").czTurned || 0) < ${OPENING_TAP}) return;
       var m = { type: "question", id: id, act: act };
       if (choice !== undefined) m.choice = choice;
       send(m);
@@ -71,6 +74,8 @@ export const QUESTIONS_SCRIPT = `
   }
   function fillQuestion(card, q) {
     var had = card.contains(document.activeElement) && document.activeElement.getAttribute("data-k");
+    if (card.czOpen !== undefined && card.czOpen !== q.open) card.czTurned = Date.now();
+    card.czOpen = q.open;
     card.textContent = "";
     card.className = "cz-q" + (q.open ? "" : " cz-q-done");
     card.setAttribute("aria-label", q.head);
@@ -257,7 +262,7 @@ export const QUESTIONS_CSS = [
   "#posts .cz-q-said{white-space:pre-wrap;overflow-wrap:anywhere}",
   "#posts .cz-q-note{font-size:.82em;line-height:1.5;color:var(--cz-muted);overflow-wrap:anywhere}",
   "#posts .cz-q-error{font-size:.82em;line-height:1.5;color:var(--cz-bad)}",
-  "#posts .cz-q-words{width:100%;min-height:48px;padding:11px 13px;border:1px solid var(--cz-line);border-radius:12px;background:var(--cz-bg);white-space:pre-wrap;overflow-wrap:anywhere}",
+  "#posts .cz-q-words{width:100%;min-height:48px;padding:11px 13px;border:1px solid var(--cz-edge);border-radius:12px;background:var(--cz-bg);white-space:pre-wrap;overflow-wrap:anywhere}",
   "#posts .cz-q-empty{color:var(--cz-muted)}",
   "#posts .cz-q-row{display:flex;flex-wrap:wrap;gap:10px}",
   "#posts .cz-q-btn{flex:1 1 auto;min-height:44px;padding:8px 16px;border:1px solid var(--cz-line);border-radius:12px;background:var(--cz-bg);text-align:center;font-weight:600;font-size:.88em}",

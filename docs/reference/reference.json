@@ -212,6 +212,14 @@
       "exits": []
     },
     {
+      "name": "files",
+      "usage": "files \u003creply-id\u003e",
+      "summary": "Get a reply's files again.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
       "name": "done",
       "usage": "done [artifact-id] [--summary S]",
       "summary": "Mark an artifact ready for review: the work is finished.",
@@ -351,16 +359,21 @@
     },
     {
       "name": "templates",
-      "usage": "templates [name]",
-      "summary": "List templates or show one with its example.",
+      "usage": "templates [name] [--start FILE]",
+      "summary": "List templates or show one.",
       "agent": true,
-      "flags": [],
+      "flags": [
+        {
+          "name": "start",
+          "value": true
+        }
+      ],
       "exits": []
     },
     {
       "name": "add-template",
       "usage": "add-template \u003cfile.json|-\u003e",
-      "summary": "Add a custom template made of blocks. Usable at once, no approval.",
+      "summary": "Add a custom template made of blocks.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -542,7 +555,7 @@
     },
     {
       "code": 5,
-      "meaning": "Cadenza unreachable (you decide what to do next)"
+      "meaning": "Cadenza unreachable"
     }
   ],
   "mcp_tools": [
@@ -755,7 +768,7 @@
     },
     {
       "name": "wait",
-      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting.",
+      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Pictures your human sent come with the result, at most 4; other files as links or paths.",
       "remote_only": false,
       "arguments": [
         {
@@ -774,7 +787,7 @@
     },
     {
       "name": "inbox",
-      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply.",
+      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply. Pictures your human sent come with the result, at most 4; other files as links or paths.",
       "remote_only": false,
       "arguments": []
     },
@@ -794,6 +807,19 @@
           "type": "string",
           "required": true,
           "description": "your answer, e.g. fixed in round 2"
+        }
+      ]
+    },
+    {
+      "name": "files",
+      "description": "Get the files of a reply sent to this session again: links stop working after a few minutes. Pictures your human sent come with the result, at most 4; other files as links or paths.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "reply_id",
+          "type": "string",
+          "required": true,
+          "description": "the id of the answer, comment or note, from wait or inbox"
         }
       ]
     },
@@ -948,7 +974,7 @@
     },
     {
       "name": "add-template",
-      "description": "Add a custom template made of blocks. Usable at once, no approval.",
+      "description": "Add a custom template made of blocks.",
       "remote_only": false,
       "arguments": [
         {
@@ -1058,6 +1084,16 @@
       "input": "AgentReplyInput"
     },
     {
+      "name": "files",
+      "method": "GET",
+      "path": "/api/v1/replies/{id}/files",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": true,
+      "summary": "Get the files of a reply sent to this session again: links stop working after a few minutes.",
+      "output": "ReplyFiles"
+    },
+    {
       "name": "done",
       "method": "POST",
       "path": "/api/v1/threads/{id}/done",
@@ -1114,7 +1150,7 @@
       "auth": "any",
       "guard": "catalog",
       "agent": true,
-      "summary": "Add a custom template made of blocks. Usable at once, no approval.",
+      "summary": "Add a custom template made of blocks.",
       "input": "MakeTemplateInput",
       "output": "MakeTemplateOutput"
     },
@@ -1235,6 +1271,15 @@
       "summary": "Get a key for one agent session.",
       "input": "SessionKeyInput",
       "output": "SessionKeyOutput"
+    },
+    {
+      "name": "session-end",
+      "method": "DELETE",
+      "path": "/api/v1/session",
+      "auth": "session",
+      "guard": "own-session",
+      "agent": false,
+      "summary": "End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent."
     },
     {
       "name": "trusted-device-request",
@@ -1759,7 +1804,8 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Discard a canvas draft. The published canvas stays as it is.",
-      "query": "DiscardDraftQuery"
+      "query": "DiscardDraftQuery",
+      "output": "DiscardDraftOutput"
     },
     {
       "name": "draft-publish",
@@ -2506,8 +2552,18 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Set one account's limits; 0 uses the server's default.",
+      "summary": "Set one account's limits. Both 0 use the server's defaults; a single 0 is no limit for that one.",
       "input": "AccountQuotaInput"
+    },
+    {
+      "name": "account-handle-remove",
+      "method": "POST",
+      "path": "/api/v1/accounts/{id}/handle/remove",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Take an account's handle away: nobody can have it here again, and the person gets another.",
+      "input": "AccountHandleInput"
     },
     {
       "name": "invites",
@@ -2597,7 +2653,7 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "What admins did: roles, suspensions, invites, quotas, reports and mode changes.",
+      "summary": "What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes.",
       "output": "AdminLog"
     },
     {
@@ -2609,6 +2665,27 @@
       "agent": false,
       "summary": "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas.",
       "output": "ServerStatus"
+    },
+    {
+      "name": "update-check",
+      "method": "GET",
+      "path": "/api/v1/admin/update-check",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "The daily update check: whether it is on, exactly what it sends, and a newer version if one is out.",
+      "output": "UpdateCheck"
+    },
+    {
+      "name": "update-check-set",
+      "method": "POST",
+      "path": "/api/v1/admin/update-check",
+      "auth": "owner",
+      "guard": "admin",
+      "agent": false,
+      "summary": "Switch the daily update check. Refused when the server's environment sets it.",
+      "input": "UpdateCheckInput",
+      "output": "UpdateCheck"
     },
     {
       "name": "hosts",
@@ -2765,6 +2842,16 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Forget a share host. The copies on it stay until you remove them there."
+    },
+    {
+      "name": "share-host-handle",
+      "method": "GET",
+      "path": "/api/v1/share-hosts/{id}/handle",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "How the people on a share host see you: your handle there, or the one kept for you.",
+      "output": "SourceHandle"
     },
     {
       "name": "agent-publishing",
@@ -2941,6 +3028,16 @@
       "summary": "Remove a copy this key made."
     },
     {
+      "name": "incoming-handle",
+      "method": "GET",
+      "path": "/api/v1/incoming/handle",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "The handle of the host key's account here, or the one kept for it, to show before a send.",
+      "output": "SourceHandle"
+    },
+    {
       "name": "shared",
       "method": "GET",
       "path": "/api/v1/shared",
@@ -3041,6 +3138,17 @@
       "summary": "Change your handle, name, email or who can send to you.",
       "input": "PeopleInput",
       "output": "PeopleSettings"
+    },
+    {
+      "name": "people-find",
+      "method": "GET",
+      "path": "/api/v1/people/find",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Whom the people field offers: people you know, or everybody here with a live handle, as the server is set. At most 20, never an email.",
+      "query": "PeopleFindQuery",
+      "output": "PeopleFound"
     },
     {
       "name": "person",
@@ -3376,6 +3484,21 @@
         "description": "`invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms then when the server has them. The answer to asking for a code is the same whether or not the address has an account. Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. Requires `CADENZA_SMTP_URL`. Local mode ignores it."
       },
       {
+        "name": "CADENZA_PEOPLE_FIELD",
+        "default": "",
+        "shown_default": "`everybody`, or `known` with `CADENZA_SIGNUP=open`",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "Whom the field for a person offers when somebody shares: `everybody` with an @name on this server, or `known`, only people they already dealt with. It shows names and @names, never email addresses, and agents never get this list. A whole @name or email typed by hand always works."
+      },
+      {
+        "name": "CADENZA_RESERVED_NAMES",
+        "default": "",
+        "mode": "Public",
+        "group": "Accounts and email",
+        "description": "@names nobody can choose on this server, comma-separated, such as `hr,it,acme`, with everything that looks like one of them. Names like `admin`, `support` and `cadenza` are reserved already. Somebody who has one keeps it."
+      },
+      {
         "name": "CADENZA_INVITES_PER_DAY",
         "default": "0",
         "shown_default": "`0`: 20",
@@ -3389,7 +3512,7 @@
         "shown_default": "empty: any domain",
         "mode": "Both",
         "group": "Accounts and email",
-        "description": "Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). Account invites are not limited by it."
+        "description": "Comma-separated email domains that share invites may go to (**Send a copy**, `cadenza share --to-person`). Account invites are not limited by it."
       },
       {
         "name": "CADENZA_SSO_ALLOW_HTTP",
@@ -3542,6 +3665,27 @@
         "mode": "Both",
         "group": "Proxies, logs and metrics",
         "description": "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."
+      },
+      {
+        "name": "CADENZA_UPDATE_CHECK",
+        "default": "on",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "`on`, `off` or `log`. Once a day, after its first whole day of running, a release built with a key asks the Cadenza project for the newest version; the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). `off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes an example of the request to the log at each start and sends nothing. Any other value is `off`."
+      },
+      {
+        "name": "DO_NOT_TRACK",
+        "default": "",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "`1` turns the update check off, whatever the other settings say."
+      },
+      {
+        "name": "CADENZA_INSTALL_METHOD",
+        "default": "",
+        "mode": "Both",
+        "group": "Proxies, logs and metrics",
+        "description": "The Docker Compose stacks set it to `compose`, which the update check sends. Any other value is ignored."
       },
       {
         "name": "CADENZA_LOG_FORMAT",

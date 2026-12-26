@@ -118,7 +118,7 @@ func testDraftFirstSaveAgain(t *testing.T, s Store) {
 	// A try that comes after the draft was discarded starts another one, and
 	// an editor of the first doesn't match it, whatever the server's clock
 	// did between the two and however often the second was saved.
-	must(t, w.lib.DiscardDraft(ctx, owner, first.ID, first.Revision))
+	must(t, discarded(w.lib.DiscardDraft(ctx, owner, first.ID, first.Revision)))
 	w.clock.Advance(-2 * time.Millisecond)
 	again, err := w.lib.SaveDraft(ctx, owner, in)
 	must(t, err)
@@ -242,12 +242,12 @@ func testDraftDiscardUnseen(t *testing.T, s Store) {
 	w := newDraftWorld(t, s)
 	seen := w.save("a", "", "", "seen")
 	w.saveNew(seen.ID, "saved since")
-	if err := w.lib.DiscardDraft(ctx, owner, seen.ID, seen.Revision); !kernel.Is(err, kernel.KindConflict) {
+	if _, err := w.lib.DiscardDraft(ctx, owner, seen.ID, seen.Revision); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("discarding an older revision: %v, want conflict", err)
 	}
 	w.holds(seen.ID, "saved since")
-	must(t, w.lib.DiscardDraft(ctx, owner, seen.ID, seen.Revision+1))
-	wantNotFound(t, w.lib.DiscardDraft(ctx, owner, seen.ID, 0))
+	must(t, discarded(w.lib.DiscardDraft(ctx, owner, seen.ID, seen.Revision+1)))
+	wantNotFound(t, discarded(w.lib.DiscardDraft(ctx, owner, seen.ID, 0)))
 }
 
 // testDraftImportedAgain: an editor still open on a draft doesn't take the
@@ -265,7 +265,7 @@ func testDraftImportedAgain(t *testing.T, s Store) {
 	must(t, acc.Export(ctx, owner, &zip))
 	open, err := save(d.ID, "two", d.Revision)
 	must(t, err)
-	must(t, w.lib.DiscardDraft(ctx, owner, d.ID, open.Revision))
+	must(t, discarded(w.lib.DiscardDraft(ctx, owner, d.ID, open.Revision)))
 	_, err = acc.Import(ctx, owner, "", bytes.NewReader(zip.Bytes()), int64(zip.Len()))
 	must(t, err)
 	list, err := w.lib.Drafts(ctx, owner)

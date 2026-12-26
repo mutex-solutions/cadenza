@@ -82,10 +82,10 @@ func TestTracksOpenConnections(t *testing.T) {
 
 func TestSlowLogKeepsSlowestFirst(t *testing.T) {
 	c := New(5 * time.Millisecond)
-	c.observe("SELECT   fast", time.Millisecond)
-	c.observe("SELECT slow\n  FROM a", 8*time.Millisecond)
-	c.observe("SELECT slow FROM a", 20*time.Millisecond)
-	c.observe("SELECT slower", 30*time.Millisecond)
+	c.observe(nil, "SELECT   fast", time.Millisecond)
+	c.observe(nil, "SELECT slow\n  FROM a", 8*time.Millisecond)
+	c.observe(nil, "SELECT slow FROM a", 20*time.Millisecond)
+	c.observe(nil, "SELECT slower", 30*time.Millisecond)
 	got := c.Slow(10)
 	if len(got) != 2 || got[0].SQL != "SELECT slower" || got[1].SQL != "SELECT slow FROM a" || got[1].Count != 2 || got[1].MaxMs != 20 {
 		t.Fatalf("slow log %+v", got)

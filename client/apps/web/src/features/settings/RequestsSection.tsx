@@ -1,14 +1,22 @@
-import { editWords, muteName, requestLine, wantsEdit, timeAgo, type SettingsState, type SettingsStore } from "@cadenza/app-state";
+import {
+  decisionMessage,
+  editWords,
+  machineName,
+  muteName,
+  requestLine,
+  wantsEdit,
+  timeAgo,
+  type SettingsState,
+  type SettingsStore,
+} from "@cadenza/app-state";
 import type { AccessRequest } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { EditGives, useFollowing } from "../../app/EditGives.tsx";
 import { Link } from "../../app/router.tsx";
-import { AlsoLinks } from "../sharing/AlsoLinks.tsx";
 import { sessionWhere } from "./sessionWhere.ts";
 import type { Say } from "./Notice.tsx";
 
 const DECISIONS: Record<string, string> = {
-  allow: "Allowed for agents on that CLI",
   "allow-session": "Allowed for that session only",
   "allow-edit": "That session can edit it",
   "view-only": "That session can view it, not edit it",
@@ -47,7 +55,7 @@ function RequestRow({
           Don't allow
         </button>
         <button className="btn sm" type="button" disabled={busy} onClick={() => decide("allow-session", edit ? "view-only" : undefined)}>
-          {edit ? editWords.viewOnly : "This session only"}
+          {edit ? editWords.viewOnly : "Only this session"}
         </button>
         <button
           type="button"
@@ -55,7 +63,7 @@ function RequestRow({
           disabled={busy || (edit && !following.ready)}
           onClick={() => decide(edit ? "allow-edit" : "allow")}
         >
-          {edit ? editWords.allow : "Allow"}
+          {edit ? editWords.allow : `Allow on ${machineName(state, r.machine_id)}`}
         </button>
       </span>
     </li>
@@ -64,9 +72,11 @@ function RequestRow({
 
 /** Access requests waiting for you, and the sessions and machines you muted. */
 export function RequestsSection({ store, state, say }: { store: SettingsStore; state: SettingsState; say: Say }) {
-  const decide = useAction(async (id: string, decision: string, said?: string) => {
-    await store.decide(id, decision);
-    say(DECISIONS[said ?? decision] ?? "Answered");
+  const decide = useAction(async (r: AccessRequest, decision: string, said?: string) => {
+    // Read before the answer takes the request off the list.
+    const done = decision === "allow" ? decisionMessage(decision, r, state) : DECISIONS[said ?? decision];
+    await store.decide(r.id, decision);
+    say(done ?? "Answered");
   });
   const unmute = useAction(async (id: string, name: string) => {
     await store.unmute(id);
@@ -78,10 +88,9 @@ export function RequestsSection({ store, state, say }: { store: SettingsStore; s
       <h2 id="set-requests" className="set-lbl">
         Requests
       </h2>
-      {state.requests.length > 0 && <AlsoLinks about="many" className="set-note set-before" />}
       <ul className="set-cells">
         {state.requests.map((r) => (
-          <RequestRow key={r.id} r={r} state={state} busy={decide.busy} decide={(...how) => void decide.run(r.id, ...how)} />
+          <RequestRow key={r.id} r={r} state={state} busy={decide.busy} decide={(...how) => void decide.run(r, ...how)} />
         ))}
         {state.mutes.map((m) => {
           const name = muteName(m, state);

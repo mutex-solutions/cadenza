@@ -52,7 +52,7 @@ export function titleCarriers(cfg: PushConfig | null | undefined): string {
 /** The relay's answer to the handle request, checked; what the app registers with the server as the "relay" token. */
 export function relayDeviceToken(answer: unknown): { handle: string } {
   const handle = (answer as { handle?: unknown } | null)?.handle;
-  if (typeof handle !== "string" || !handle) throw new Error("The push relay did not return a handle. Try again later.");
+  if (typeof handle !== "string" || !handle) throw new Error("Couldn't turn on notifications for this phone. Try again later.");
   return { handle };
 }
 

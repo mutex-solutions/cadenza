@@ -1,5 +1,7 @@
 package spec
 
+import "github.com/mutex-solutions/cadenza/internal/media"
+
 // Limits on questions sent with a post, which the CLI checks before sending.
 const (
 	// MaxPostQuestions is the most questions one post can ask.
@@ -63,6 +65,8 @@ type PostAnswers struct {
 	Status   string       `json:"status"` // open while a question waits, else closed
 	Open     int          `json:"open"`
 	Items    []PostAnswer `json:"items"`
+	// NextStep is set when an answer has files: what they are for.
+	NextStep string `json:"next_step,omitempty"`
 }
 
 // PostAnswer is one question of a version and its answer, if it has one.
@@ -97,6 +101,8 @@ type QueuedAnswer struct {
 	// SessionID sends it to this agent session instead of the one that
 	// asked: one that can edit the artifact.
 	SessionID string `json:"session_id,omitempty"`
+	// Files go with it, as in AnswerInput.
+	Files []media.FileRef `json:"files,omitempty"`
 }
 
 // QueuedComment is a note or pinned comment on a version.
@@ -111,6 +117,8 @@ type QueuedComment struct {
 	// SendID names this comment, made by the app when it was queued: the same
 	// comment again with it, also in another send, is stored once.
 	SendID string `json:"send_id,omitempty"`
+	// Files go with it, as in ReplyInput.
+	Files []media.FileRef `json:"files,omitempty"`
 }
 
 // QueuedReview is the verdict that goes with the collected comments.
@@ -121,6 +129,8 @@ type QueuedReview struct {
 	PostID     string `json:"post_id,omitempty"`
 	Spot       *Spot  `json:"spot,omitempty"`
 	SessionID  string `json:"session_id,omitempty"`
+	// Files go with it, as in AnswerInput.
+	Files []media.FileRef `json:"files,omitempty"`
 }
 
 // SendAnswersOutput is the receipt of a send: the same send id gives it again.

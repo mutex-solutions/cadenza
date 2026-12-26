@@ -1,6 +1,6 @@
 package app
 
-// EnvVar is one CADENZA_* environment variable the server reads. LoadConfig
+// EnvVar is one environment variable the server reads. LoadConfig
 // takes each default from here, and cadenza-gen writes
 // docs/reference/configuration.md from the list, so the reference cannot
 // drift from the code.
@@ -148,10 +148,17 @@ var EnvVars = []EnvVar{
 			"then when the server has them. The answer to asking for a code is the same whether or not the address has an account. " +
 			"Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. " +
 			"Requires `CADENZA_SMTP_URL`. Local mode ignores it."},
+	{Name: "CADENZA_PEOPLE_FIELD", Shown: "`everybody`, or `known` with `CADENZA_SIGNUP=open`", Mode: InPublicMode, Group: GroupAccounts,
+		About: "Whom the field for a person offers when somebody shares: `everybody` with an @name on this server, or `known`, only people " +
+			"they already dealt with. It shows names and @names, never email addresses, and agents never get this list. A whole @name or " +
+			"email typed by hand always works."},
+	{Name: "CADENZA_RESERVED_NAMES", Mode: InPublicMode, Group: GroupAccounts,
+		About: "@names nobody can choose on this server, comma-separated, such as `hr,it,acme`, with everything that looks like one of them. " +
+			"Names like `admin`, `support` and `cadenza` are reserved already. Somebody who has one keeps it."},
 	{Name: "CADENZA_INVITES_PER_DAY", Default: "0", Shown: "`0`: 20", Mode: InPublicMode, Group: GroupAccounts,
 		About: "How many account invites each admin may send a day."},
 	{Name: "CADENZA_INVITE_DOMAINS", Shown: "empty: any domain", Mode: InAnyMode, Group: GroupAccounts,
-		About: "Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). " +
+		About: "Comma-separated email domains that share invites may go to (**Send a copy**, `cadenza share --to-person`). " +
 			"Account invites are not limited by it."},
 
 	{Name: "CADENZA_SSO_ALLOW_HTTP", Mode: InPublicMode, Group: GroupSignIn,
@@ -213,6 +220,15 @@ var EnvVars = []EnvVar{
 			"so rate limits and the security log see real clients. Leave it empty when nothing sits in front of the server."},
 	{Name: "CADENZA_METRICS_TOKEN", Shown: "empty: `/metrics` off", Mode: InAnyMode, Group: GroupOps,
 		About: "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."},
+	{Name: "CADENZA_UPDATE_CHECK", Default: "on", Mode: InAnyMode, Group: GroupOps,
+		About: "`on`, `off` or `log`. Once a day, after its first whole day of running, a release built with a key asks the Cadenza project for the newest version; " +
+			"the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). " +
+			"`off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes an example of the request to the log at each start and sends nothing. " +
+			"Any other value is `off`."},
+	{Name: "DO_NOT_TRACK", Mode: InAnyMode, Group: GroupOps,
+		About: "`1` turns the update check off, whatever the other settings say."},
+	{Name: "CADENZA_INSTALL_METHOD", Mode: InAnyMode, Group: GroupOps,
+		About: "The Docker Compose stacks set it to `compose`, which the update check sends. Any other value is ignored."},
 	{Name: "CADENZA_LOG_FORMAT", Default: "text", Mode: InAnyMode, Group: GroupOps,
 		About: "`text` or `json` (one object per line, for log shippers)."},
 	{Name: "CADENZA_LOG_LEVEL", Default: "info", Mode: InAnyMode, Group: GroupOps,

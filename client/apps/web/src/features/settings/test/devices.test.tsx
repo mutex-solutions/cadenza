@@ -38,9 +38,9 @@ describe("Settings → Phones and browsers", () => {
     const devices = await screen.findByRole("region", { name: "Clients" });
     expect(await within(devices).findByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
     expect(await within(devices).findByText(/^Chrome on macOS · /)).toBeTruthy();
-    expect(within(devices).getByRole("list", { name: "Phones" })).toBeTruthy();
+    expect(await within(devices).findByRole("list", { name: "Phones" })).toBeTruthy();
     expect(within(devices).getByRole("heading", { name: "CLIs" })).toBeTruthy();
-    expect(within(devices).queryByRole("button", { name: /Connect a phone or browser/ })).toBeNull();
+    expect(within(devices).queryByText(/^Local mode has no accounts/)).toBeNull();
     expect(f.of("GET", "/api/v1/trusted-devices")).toHaveLength(0);
   });
 
@@ -127,13 +127,13 @@ describe("Settings → Phones and browsers", () => {
     };
     const changed = () => act(() => listeners.forEach((f) => f({ kind: "device.changed" } as Parameters<typeof f>[0])));
     renderWith(<SettingsPage params={{ "*": "clients" }} />, { ...services, onChange });
-    expect(await screen.findByText("No phone yet")).toBeTruthy();
+    expect(await screen.findByText("No phone yet.")).toBeTruthy();
     list = [phone];
     changed();
     expect(await screen.findByRole("button", { name: "Remove Pixel 9" })).toBeTruthy();
     list = [];
     changed();
-    expect(await screen.findByText("No phone yet")).toBeTruthy();
+    expect(await screen.findByText("No phone yet.")).toBeTruthy();
   });
 
   it("takes a device that is already gone off the list, without an error", async () => {
@@ -165,19 +165,19 @@ describe("Settings → Phones and browsers", () => {
     expect(f.calls.some((c) => c.url.endsWith("/api/v1/trusted-devices/deny"))).toBe(true);
   });
 
-  it("lists the same waiting device in Connect a phone or browser and approves it there", async () => {
+  it("lists the same waiting device in Approve a phone or browser and approves it there", async () => {
     const { services } = makeServices(
       localRoutes({
         "POST /api/v1/trusted-devices/approve": () => ({ body: { id: "td_2", name: "Pixel 9 (Chrome)", created_at: 2, last_seen_at: 2 } }),
       }),
     );
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Connect a phone or browser" }));
-    const dialog = await screen.findByRole("dialog", { name: "Connect a phone or browser" });
+    fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
+    const dialog = await screen.findByRole("dialog", { name: "Approve a phone or browser" });
     expect(await within(dialog).findByText("KQ7-4XM")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve Pixel 9 (Chrome)" }));
     expect(await screen.findByText("Pixel 9 (Chrome) is approved")).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "Connect a phone or browser" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Approve a phone or browser" })).toBeNull();
   });
 
   it("lists this browser, never No devices yet", async () => {
@@ -220,7 +220,7 @@ describe("Settings → Phones and browsers", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Connect a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
     expect(await screen.findByText("Waiting for the new device…")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Or type the code"), { target: { value: "AAA-111" } });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
