@@ -47,7 +47,7 @@ func TestEveryPhoneKeyHasOneJob(t *testing.T) {
 	want := map[string]map[string]string{
 		"android-release.yml":  {android: "sign-apk"},
 		"android-firebase.yml": {android: "sign", "GCP_SERVICE_ACCOUNT": "distribute"},
-		"android-play.yml":     {android: "sign", "PLAY_SERVICE_ACCOUNT_JSON": "upload"},
+		"android-play.yml":     {android: "sign", "GCP_SERVICE_ACCOUNT": "upload"},
 		"ios-testflight.yml":   {apple: "sign", "ASC_KEY_P8_BASE64": "upload"},
 	}
 	for name, keys := range want {
