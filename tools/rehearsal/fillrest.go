@@ -76,6 +76,8 @@ func fillTable(ctx context.Context, db *sql.DB, engine, name string, count int) 
 // madeValue is a column's value in row i, as SQL.
 func madeValue(name, kind string, i int) string {
 	switch {
+	case name == "used_at": // what was used is swept away at the next start
+		return "NULL"
 	case strings.Contains(kind, "bool"):
 		return []string{"TRUE", "FALSE"}[i%2]
 	case strings.Contains(kind, "int") && strings.HasSuffix(name, "_at"):

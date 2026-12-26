@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // upgradedSite is a small site with what every upgrade leaves: rows, an index and SQLite's search index.
@@ -73,5 +74,36 @@ func TestTablesNothingFilledGetRowsAndTheOthersNone(t *testing.T) {
 	all := read(t, s)
 	if len(all["share_invites"].rows) != restRows || len(all["signin_settings"].rows) != 1 || len(all["threads"].rows) != 3 || len(all.empty()) != 0 {
 		t.Errorf("%d invites, %d threads, still empty: %v", len(all["share_invites"].rows), len(all["threads"].rows), all.empty())
+	}
+}
+
+func TestOnlySignInRowsTheServerSweepsMayGo(t *testing.T) {
+	now := time.Now()
+	ago := func(d time.Duration) int64 { return now.Add(-d).UnixMilli() }
+	guard := func(sent, failed, locked, lockouts int64) row {
+		return row{"email": "a@b.test", "sent_since": sent, "failed_since": failed, "locked_until": locked, "lockouts": lockouts}
+	}
+	code := func(expires int64, used any) row {
+		return row{"code_hash": "x", "expires_at": expires, "used_at": used}
+	}
+	for name, c := range map[string]struct {
+		table string
+		row   row
+		may   bool
+	}{
+		"an email long ago":    {"email_code_guards", guard(ago(time.Hour), 0, 0, 0), true},
+		"an email just now":    {"email_code_guards", guard(ago(time.Minute), 0, 0, 0), false},
+		"a wrong code today":   {"email_code_guards", guard(ago(time.Hour), ago(time.Hour), 0, 0), false},
+		"a lockout":            {"email_code_guards", guard(ago(time.Hour), 0, ago(-time.Hour), 1), false},
+		"a code that ran out":  {"email_codes", code(ago(time.Minute), nil), true},
+		"a used code":          {"email_codes", code(ago(-time.Hour), ago(0)), true},
+		"a code that works":    {"email_codes", code(ago(-time.Hour), nil), false},
+		"a row somewhere else": {"threads", guard(ago(time.Hour), 0, 0, 0), false},
+	} {
+		with := tables{c.table: table{key: []string{"email"}, rows: map[string]row{"a": c.row}}}
+		without := tables{c.table: table{key: []string{"email"}, rows: map[string]row{}}}
+		if lost, gained := unlike(compareExactly(with, without), volatileRows), unlike(compareExactly(without, with), volatileRows); (lost == nil) != c.may || (gained == nil) != c.may {
+			t.Errorf("%s: lost %v, gained %v, may go: %t", name, lost, gained, c.may)
+		}
 	}
 }

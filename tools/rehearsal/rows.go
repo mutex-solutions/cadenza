@@ -192,7 +192,7 @@ func compareRows(before, after tables) differences {
 		for key, was := range old.rows {
 			is, ok := now.rows[key]
 			if !ok {
-				out.add(difference{where: name, kind: lost, was: show(was)})
+				out.add(difference{where: name, kind: lost, was: show(was), row: was})
 				continue
 			}
 			for _, c := range old.columns {
@@ -203,7 +203,7 @@ func compareRows(before, after tables) differences {
 		}
 		for key, is := range now.rows {
 			if _, ok := old.rows[key]; !ok {
-				out.add(difference{where: name, kind: gained, is: show(is)})
+				out.add(difference{where: name, kind: gained, is: show(is), now: is})
 			}
 		}
 	}

@@ -38,6 +38,32 @@ var clocks = rule{where: regexp.MustCompile(` (last_used_at|last_active_at|last_
 
 var volatileRows = []rule{
 	{where: regexp.MustCompile(`^settings\.`), kind: changed, when: func(d difference) bool { return d.row["key"] == "health_checked_at" }, why: "when the server last checked itself"},
+	{where: signInRows, kind: lost, when: func(d difference) bool { return sweptBy(d.row, time.Now()) }, why: sweptSignIn},
+	{where: signInRows, kind: gained, when: func(d difference) bool { return sweptBy(d.now, time.Now()) }, why: sweptSignIn},
+}
+
+var signInRows = regexp.MustCompile(`^email_code(s|_guards)$`)
+
+const sweptSignIn = "every release sweeps away sign-in codes that ran out and counts of emails with nothing left to remember"
+
+// How long the server remembers emails sent to an address and wrong codes (usecase/access).
+const (
+	sentMemory    = 10 * time.Minute
+	failureMemory = 24 * time.Hour
+)
+
+// sweptBy says that the server's own sweep may have removed a sign-in row by
+// then. A guard that holds a lockout never counts as swept here.
+func sweptBy(r row, now time.Time) bool {
+	at := func(column string) time.Time {
+		ms, _ := r[column].(int64)
+		return time.UnixMilli(ms)
+	}
+	if _, code := r["code_hash"]; code {
+		return r["used_at"] != nil || !at("expires_at").After(now)
+	}
+	return r["lockouts"] == int64(0) && !at("sent_since").After(now.Add(-sentMemory)) &&
+		!at("failed_since").After(now.Add(-failureMemory)) && !at("locked_until").After(now)
 }
 
 var rowRules = append([]rule{
