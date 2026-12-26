@@ -47,7 +47,7 @@ func (r *run) openTeam(ctx context.Context) error {
 	if t.srv, _, err = t.host.start(ctx, r.oldServer, t.site); err != nil {
 		return err
 	}
-	t.owner = &person{key: "the team's owner", handle: "team"}
+	t.owner = &person{key: "the team's owner", handle: "nhom.minh"} // "team" is kept for the server itself since v0.3.8
 	t.owner.token = t.do(ctx, "", "POST", "/auth/setup", obj{"password": ownerPassword, "accept_terms": "rehearsal-1"}).str("token")
 	t.do(ctx, t.owner.token, "POST", "/server/mode", obj{"mode": "public"})
 	t.do(ctx, t.owner.token, "POST", "/people", obj{"name": "Nhóm", "handle": t.owner.handle})
