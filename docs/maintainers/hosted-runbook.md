@@ -115,7 +115,7 @@ connections in a loop: the ingress log shows which address calls `/api/v1/events
 
 ### AppSignupsFull
 
-The phone app's sign-ups are limited to 30 an hour for the whole server and 5 for one address (an IPv6 /64), since
+The phone app's sign-ups are limited to 100 an hour for the whole server and 5 for one address (an IPv6 /64), since
 the app can't show Turnstile. Past 30, new addresses see "check your email" and get no code until the hour is over;
 `cadenza_app_signups_refused_total` counts them, and the log has one warning an hour. Sign-in and sign-up in the
 browser still work. If the new accounts look real, raise `AppSignupsPerHour` in the next release.
