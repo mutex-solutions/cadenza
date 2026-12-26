@@ -136,6 +136,31 @@ func TestOlderTextMakesProgressDuringRenames(t *testing.T) {
 	}
 }
 
+// Reading goes on at its own pace while others write: it doesn't pause for
+// their rows after each step.
+func TestOlderArtifactsAreReadWhileOthersWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWaitingWorld(t)
+		for i := range 29 {
+			w.artifact(fmt.Sprintf("t_%03d", i))
+		}
+		w.run(`DELETE FROM search_read`)
+		unread := func() int { return w.count(`SELECT count(*) FROM threads t WHERE` + unread) }
+		began, took := time.Now(), time.Duration(-1)
+		w.committed = func() {
+			if left := unread(); left > 0 {
+				w.fill.Soon()
+			} else if took < 0 {
+				took = time.Since(began)
+			}
+		}
+		w.catchUp()
+		if took < 0 || took > 2*time.Second {
+			t.Errorf("the pauses of 30 steps took %v, want at most 2s", took)
+		}
+	})
+}
+
 // After many writes, artifacts that are not read have a turn before all the
 // rows are written, and the rest of the rows needs no new write.
 func TestManyWaitingRowsLeaveATurn(t *testing.T) {
