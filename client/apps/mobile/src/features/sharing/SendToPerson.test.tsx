@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { useState } from "react";
 import { StyleSheet } from "react-native";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ShareSource } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { SendsLeft, SentCopy, ShareHost } from "@cadenza/app-transport/api";
@@ -308,6 +309,42 @@ describe("SendToPerson", () => {
       await fireEvent.press(await screen.findByRole("button", { name: "Mai Tran, @mai.tran" }));
       expect(screen.getByLabelText("@mai.tran")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Mai Tran, @mai.tran" })).toBeNull();
+    });
+
+    it("puts a send on the source it went through, also when that one is gone before the answer", async () => {
+      const CLUB: ShareHost = { ...WORK, id: "h3", name: "Club", url: "https://club.test" };
+      let answer = () => {};
+      const gate = new Promise<void>((r) => (answer = r));
+      const client = fakeClient({
+        "share-host-handle": (o) => {
+          const work = (o as { params: { id: string } }).params.id === "h2";
+          return work ? { suggested: "private", server: "cz.work.test" } : { suggested: "club.mai", server: "club.test" };
+        },
+        "copy-send": () => gate.then(() => ({})),
+      });
+      let leave = () => {};
+      function Share() {
+        const [hosts, setHosts] = useState([WORK, CLUB]);
+        leave = () => setHosts([CLUB]);
+        return <SendToPerson id="t1" here={{ ...HERE, mode: "local" }} data={{ hosts, copies: [] }} onDone={jest.fn()} />;
+      }
+      const sends = () => client.call.mock.calls.filter(([r]) => r === "copy-send").map(([, o]) => (o as { body: object }).body);
+      await renderInApp(<Share />, { client, shell: fakeShell() });
+      await screen.findByText("They will see you as @private on cz.work.test.");
+      await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
+      await press("Send");
+      await waitFor(() => expect(sends()).toHaveLength(1));
+      await act(async () => leave());
+      await screen.findByText("They will see you as @club.mai on club.test.");
+      await act(async () => answer());
+      expect(screen.getByText("They will see you as @club.mai on club.test.")).toBeTruthy();
+      await fireEvent.changeText(screen.getByTestId("share-to"), "@bao");
+      await press("Send");
+      await waitFor(() => expect(sends()).toHaveLength(2));
+      expect(sends()).toMatchObject([
+        { to: "@mai", host_id: "h2", as: "private" },
+        { to: "@bao", host_id: "h3", as: "club.mai" },
+      ]);
     });
 
     it("asks the source the copy goes through: its line, and its people when the phone is signed in there", async () => {
