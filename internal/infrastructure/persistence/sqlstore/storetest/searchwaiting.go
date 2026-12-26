@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -70,7 +71,8 @@ func waitingMarks(t *testing.T, x sqlstore.Querier) int {
 
 // SearchWaits changes an artifact whose row is written: until the row is
 // written again a search finds the new text and not the old, and the same
-// afterwards. again closes the store and opens it as a restart does.
+// afterwards. again closes the store and opens it as a restart does. It runs
+// inside synctest.Test, where time passes only while all is quiet.
 func SearchWaits(t *testing.T, s Store, again func() (Store, sqlstore.Querier)) {
 	c := newContent(t, s, owner, "Plan")
 	c.version("harbour", `{"body": "会议室"}`)
@@ -104,17 +106,15 @@ func SearchWaits(t *testing.T, s Store, again func() (Store, sqlstore.Querier)) 
 	ended := make(chan struct{})
 	go func() { defer close(ended); s.SearchFill().Run(run, slog.New(slog.DiscardHandler)) }()
 	defer func() { stop(); <-ended }()
-	drained := func() {
+	waits := func(when string, want int) {
 		t.Helper()
-		for deadline := time.After(time.Minute); waitingMarks(t, x) > 0; {
-			select {
-			case <-deadline:
-				t.Fatal("the rows were not written")
-			case <-time.After(time.Millisecond):
-			}
+		synctest.Wait()
+		if n := waitingMarks(t, x); n != want {
+			t.Fatalf("%s %d artifacts wait, want %d", when, n, want)
 		}
 	}
-	drained()
+	time.Sleep(time.Second)
+	waits("a second after the start", 0)
 	check("when the row is written")
 	// A change while the server runs is written without anybody asking.
 	must(t, s.Library().InTx(ctx, func(r library.Repo) error {
@@ -122,6 +122,8 @@ func SearchWaits(t *testing.T, s Store, again func() (Store, sqlstore.Querier)) 
 			Kind: librarydomain.ReplyNote, Text: "pontoon", Seq: 77, CreatedAt: t0})
 	}))
 	wantPlaces(t, s, owner, "pontoon", map[string][]string{"Other": {librarydomain.FoundAnswer}})
-	drained()
+	waits("right after a write", 1)
+	time.Sleep(time.Second)
+	waits("a second after a write", 0)
 	wantPlaces(t, s, owner, "pontoon", map[string][]string{"Other": {librarydomain.FoundAnswer}})
 }

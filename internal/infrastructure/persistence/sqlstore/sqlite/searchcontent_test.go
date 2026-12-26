@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
@@ -43,6 +44,10 @@ func TestSearchWithTheIndexWritten(t *testing.T) {
 // A write leaves its row of the word index to the running server, and a
 // search is right before it, after a restart, and after it.
 func TestSearchBeforeTheIndexIsWritten(t *testing.T) {
+	synctest.Test(t, searchBeforeTheIndexIsWritten)
+}
+
+func searchBeforeTheIndexIsWritten(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "cadenza.db")
 	migrated.File(t, path)
 	open := func() *Store {

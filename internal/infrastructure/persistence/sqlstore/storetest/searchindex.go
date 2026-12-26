@@ -19,6 +19,8 @@ import (
 
 // SearchIndex checks the index itself, on the database x of a store: what
 // is deleted leaves it, and it always holds what building it again gives.
+// Each deletion begins with every row written: only it can leave one out of
+// date then.
 func SearchIndex(t *testing.T, open func(t *testing.T) (Store, sqlstore.Execer, sqlstore.Dialect)) {
 	t.Run("DeletedContentLeaves", func(t *testing.T) {
 		s, x, d := open(t)
@@ -32,12 +34,15 @@ func SearchIndex(t *testing.T, open func(t *testing.T) (Store, sqlstore.Execer, 
 		if n := len(indexRows(t, x, d)); n != 6 {
 			t.Fatalf("%d index rows, want 6: %v", n, indexRows(t, x, d))
 		}
+		catchUp(t, s)
 		if _, err := s.Library().TakeBackReply(ctx, owner, back); err != nil {
 			t.Fatal(err)
 		}
 		if rows := indexRows(t, x, d); len(rows) != 5 || strings.Contains(fmt.Sprint(rows), "taken") {
 			t.Fatalf("after taking a reply back: %v", rows)
 		}
+		wantPlaces(t, s, owner, "taken", map[string][]string{})
+		catchUp(t, s)
 		must(t, lib.Delete(ctx, owner, c.th.ID))
 		if rows := indexRows(t, x, d); len(rows) != 0 {
 			t.Fatalf("a deleted artifact left %v", rows)
@@ -68,6 +73,7 @@ func SearchIndex(t *testing.T, open func(t *testing.T) (Store, sqlstore.Execer, 
 		const stranger = kernel.OwnerID("o_2")
 		theirs := newContent(t, s, stranger, "Theirs")
 		theirs.version("quay", `{}`)
+		catchUp(t, s)
 		_, err := s.Archive().DeleteAccount(ctx, deletion)
 		must(t, err)
 		rows := indexRows(t, x, d)
@@ -151,6 +157,7 @@ func deletedPostAndQuestionLeave(t *testing.T, s Store, x sqlstore.Execer) {
 	}
 	remove := func(stmt string) {
 		t.Helper()
+		catchUp(t, s)
 		_, err := x.ExecContext(ctx, stmt)
 		must(t, err)
 	}

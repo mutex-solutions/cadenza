@@ -22,6 +22,9 @@ const (
 	// have the one writer before the next, while there are other writes. A row
 	// takes about half a millisecond.
 	waitingRest = 10
+	// waitingBatch is how many rows are written before artifacts that are not
+	// read have a turn.
+	waitingBatch = 50
 	// waitingMark begins a mark, a row of search_read, before the artifact's
 	// id: that table has one short key and nothing else to write.
 	waitingMark = "waiting:"
@@ -35,52 +38,62 @@ WHERE w.thread_id >= 'waiting:' AND w.thread_id < 'waiting;'`
 const WaitingKeys = `SELECT x.search_key` + waitingFrom
 
 // Soon says that a transaction may have left artifacts waiting: Run looks, and
-// writes their rows within a second.
+// writes their rows within a second. On PostgreSQL none ever waits.
 func (f *SearchFill) Soon() {
+	if f.d != SQLite {
+		return
+	}
 	select {
 	case f.soon <- struct{}{}:
 	default:
 	}
 }
 
-// writeWaiting writes the rows of the waiting artifacts, each in a transaction
+// writeWaiting writes the rows of some waiting artifacts, each in a transaction
 // of its own: many in one cost as much, and other writes would wait for all.
 // It rests longer between them while there are other writes, and catches up
-// after.
-func (f *SearchFill) writeWaiting(ctx context.Context) error {
+// after. Only when it says false was nothing waiting.
+func (f *SearchFill) writeWaiting(ctx context.Context) (bool, error) {
 	if f.d != SQLite {
-		return nil
+		return false, nil
 	}
-	for {
-		list, err := f.waiting(ctx)
-		if err != nil || len(list) == 0 {
-			return err
+	from := f.lastMark
+	list, err := f.waiting(ctx, from)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range list {
+		f.lastMark = waitingMark + id // also when it fails: the others are next
+		start := time.Now()
+		if err := f.inTx(ctx, func(tx *sql.Tx) error { return writeDoc(ctx, tx, id) }); err != nil {
+			return false, err
 		}
-		for _, id := range list {
-			start := time.Now()
-			if err := f.inTx(ctx, func(tx *sql.Tx) error { return writeDoc(ctx, tx, id) }); err != nil {
-				return err
+		// A write that met this one gets its turn, and is noticed, in the
+		// first rest.
+		took := time.Since(start)
+		if err := sleep(ctx, took); err != nil {
+			return false, err
+		}
+		select {
+		case <-f.soon:
+			if err := sleep(ctx, (waitingRest-1)*took); err != nil {
+				return false, err
 			}
-			// A write that met this one gets its turn, and is noticed, in the
-			// first rest.
-			took := time.Since(start)
-			if err := sleep(ctx, took); err != nil {
-				return err
-			}
-			select {
-			case <-f.soon:
-				if err := sleep(ctx, (waitingRest-1)*took); err != nil {
-					return err
-				}
-			default:
-			}
+		default:
 		}
 	}
+	if len(list) < waitingBatch {
+		f.lastMark = "" // from the first again
+	}
+	return len(list) > 0 || from != "", nil
 }
 
-// waiting lists the artifacts whose row is out of date, and deleted ones.
-func (f *SearchFill) waiting(ctx context.Context) ([]string, error) {
-	rows, err := f.read.QueryContext(ctx, `SELECT substr(thread_id, 9) FROM search_read WHERE thread_id >= 'waiting:' AND thread_id < 'waiting;'`)
+// waiting lists the next artifacts after a mark whose row is out of date, and
+// deleted ones. It goes round, so one that changes all the time doesn't keep
+// the others from their turn.
+func (f *SearchFill) waiting(ctx context.Context, after string) ([]string, error) {
+	rows, err := f.read.QueryContext(ctx, `SELECT substr(thread_id, 9) FROM search_read
+WHERE thread_id > ? AND thread_id >= 'waiting:' AND thread_id < 'waiting;' ORDER BY thread_id LIMIT ?`, after, waitingBatch)
 	if err != nil {
 		return nil, err
 	}
