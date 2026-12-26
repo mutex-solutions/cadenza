@@ -19,16 +19,19 @@ export function ReplyItem({
   post,
   marker,
   onShow,
+  listed = false,
 }: {
   reply: ReplyView;
   post?: PostView;
   marker?: string;
   /** Shows the part the reply points at, on whichever page it is. */
   onShow?: () => void;
+  /** Shown a second time, over the page that has it: a pin on the page leads to the one there. */
+  listed?: boolean;
 }) {
   const labels = (r.extra as { labels?: unknown } | undefined)?.labels;
   return (
-    <div className="reply" id={`reply-${r.id}`}>
+    <div className="reply" id={listed ? undefined : `reply-${r.id}`}>
       <div className="reply-head">
         {marker && (
           <span className="marker-label" aria-label={`Pin ${marker}`}>

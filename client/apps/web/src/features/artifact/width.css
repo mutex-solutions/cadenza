@@ -46,3 +46,11 @@
 .cz-col[data-width] .cz-gallery-item {
   flex-basis: min(85%, max(420px, 45cqi));
 }
+
+/* The comment button stays at the end of a line of text, not at the far side of a wide window. */
+.cz-col[data-width] :is(.cz-slot, .cz-page) > .cz-comment {
+  right: max(0px, 100% - var(--line-length));
+}
+.cz-col[data-width] :is(.cz-slot > h3, .cz-page-title) {
+  max-width: min(100%, var(--line-length));
+}

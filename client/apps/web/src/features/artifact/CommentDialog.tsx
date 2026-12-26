@@ -1,15 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   agentLabel,
   answerWords,
   commentRecipient,
+  commentSaid,
   describeSpot,
+  draftSpot,
   placeFromQuery,
   postPages,
   postParts,
   wordsKey,
   stillThere,
   workVersion,
+  type CommentPlace,
   type PostPart,
 } from "@cadenza/app-state";
 import type { PostView, Spot } from "@cadenza/app-transport/api";
@@ -30,6 +33,23 @@ function partsToPick(post: PostView, begun: string | null | undefined): PostPart
   return page ? postParts(post).filter((p) => p.key === begun || (p.spot.block && page.parts.includes(p.spot.block))) : [];
 }
 
+/** What a comment is about when its button was pressed: a part of the version, or a heading of its text. */
+interface On {
+  place: CommentPlace;
+  /** The part's name, and the same as a title. */
+  name: string;
+  title: string;
+  /** The comments that are there already. */
+  above: ReactNode;
+  /** Lets the person point at one spot of a picture. */
+  onPoint?: () => void;
+}
+
+/** The exact spot on the part, when one was pointed at. */
+function spotLine({ spot }: CommentPlace, post: PostView): ReactNode {
+  return spot && Object.keys(spot).length > (spot.block === undefined ? 1 : 2) && <p className="cz-hint">On {describeSpot(spot, post)}</p>;
+}
+
 /** A comment on one version: it goes to the agent that made that version, or for your own version to the artifact's. */
 export function CommentDialog({
   post,
@@ -37,6 +57,7 @@ export function CommentDialog({
   access,
   agent,
   notify,
+  on,
   spot,
   edge,
   onClose,
@@ -46,6 +67,8 @@ export function CommentDialog({
   access: AccessData;
   agent: string;
   notify: Notify;
+  /** The place it is about; without one the dialog lists the parts of a version with pages. */
+  on?: On;
   /** What it is about, when that was pointed at already; else the dialog lists the parts. */
   spot?: Spot;
   /** The end of the screen away from that spot, when it is on screen. */
@@ -54,8 +77,9 @@ export function CommentDialog({
 }) {
   const { client } = useServices();
   const answers = useAnswers();
-  // Words for one picture never stand in the comment on another, or on the version.
-  const keepAs = spot ? wordsKey.spot(post.id, spot) : wordsKey.comment(post.id);
+  // Words and files for one part never stand in the comment on another, or on the version.
+  const at = on ? draftSpot(on.place) : spot;
+  const keepAs = at ? wordsKey.spot(post.id, at) : wordsKey.comment(post.id);
   const [begun] = useState(() => answers.read(keepAs).part);
   const goes = useGoes(commentRecipient(post, access.access));
   const failed = !!access.error && !access.access;
@@ -66,29 +90,48 @@ export function CommentDialog({
   }, []);
   const version = workVersion(posts, post.id);
   const by = post.made_by?.agent ? agentLabel(post.made_by.agent) : agent;
+  const about = posts.length > 1 && version ? <p className="cz-hint">About version {version}</p> : undefined;
+  const who = goes.to ? <GoesTo goes={goes} /> : <p className="cz-hint">{`${by} reads it the next time it checks.`}</p>;
   return (
     <WriteDialog
       keepAs={keepAs}
-      title="Comment"
+      pointed={!!at}
+      title={on?.title ?? "Comment"}
       edge={edge}
+      field={on && `Comment on ${on.name}`}
       about={
-        spot ? (
+        on ? (
+          <>
+            {on.above}
+            {spotLine(on.place, post) || about}
+          </>
+        ) : spot ? (
           <p className="cz-hint">On {describeSpot(spot, post)}</p>
-        ) : posts.length > 1 && version ? (
-          <p className="cz-hint">About version {version}</p>
-        ) : undefined
+        ) : (
+          about
+        )
       }
       warning={post.id === posts[posts.length - 1]?.id ? undefined : answerWords.olderVersion(version)}
-      placeholder="What should change?"
-      hint={goes.to ? <GoesTo goes={goes} /> : `${by} reads it the next time it checks.`}
+      placeholder={on ? `Comment on “${on.name}”` : "What should change?"}
+      hint={
+        <>
+          {on?.onPoint && (
+            <button type="button" className="cz-btn cz-point" onClick={on.onPoint}>
+              Point at a spot
+            </button>
+          )}
+          {who}
+        </>
+      }
       action="Add comment"
       disabled={!goes.ready}
-      parts={spot ? [] : partsToPick(post, begun)}
+      parts={at ? [] : partsToPick(post, begun)}
       onClose={onClose}
       onSend={async (text, part, once, files) => {
         const to = goes.session ? { session_id: goes.session } : {};
-        const on = spot ?? part?.spot;
-        const what = on ? { kind: "comment", text, spot: on } : { kind: "note", ...(text ? { text } : {}) };
+        const pointedAt = spot ?? part?.spot;
+        const said = text ? { text } : {};
+        const what = on ? commentSaid(on.place, text) : pointedAt ? { kind: "comment", text, spot: pointedAt } : { kind: "note", ...said };
         const body = once({ post_id: post.id, ...what, ...(files.length ? { files } : {}), ...to });
         const out = stillThere(await orAskAgain(() => client.call("add-reply", { body }), notify.changed));
         onClose();

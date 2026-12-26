@@ -1,3 +1,5 @@
+import { COMMENT_CSS } from "./comment-buttons.ts";
+
 /** The viewer's styles. Colors come from --cz-* variables the app may set; light and dark defaults otherwise. */
 const CSS = `
 .cz-root{--_u:var(--cz-u,max(1px,.0625rem));--_bg:var(--cz-bg,#fff);--_surface:var(--cz-surface,#f6f7f9);--_line:var(--cz-line,#dfe3e8);--_text:var(--cz-text,#1b1f24);--_muted:var(--cz-muted,#5d6875);--_accent:var(--cz-accent,#0b6bcb);--_good:var(--cz-good,#1a7f4b);--_bad:var(--cz-bad,#c62828);--_warn:var(--cz-warn,#9a6700);--_mono:var(--cz-mono,ui-monospace,SFMono-Regular,Consolas,monospace);--_r:var(--cz-radius,10px);--_add:rgba(26,127,75,.12);--_del:rgba(198,40,40,.12);color:var(--_text);font:inherit;line-height:1.5;min-width:0}
@@ -141,8 +143,8 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-choice ul{margin:2px 0 0;padding-left:max(18px,1.25em)}
 .cz-points-label{font-size:calc(12*var(--_u));font-weight:600;color:var(--_muted)}
 .cz-pros .cz-points-label{color:var(--_good)}.cz-cons .cz-points-label{color:var(--_bad)}
-.cz-pickbar{display:none;position:sticky;top:0;z-index:20;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;margin:0 0 8px;border-radius:var(--_r);background:var(--_accent);color:var(--_bg);font-size:calc(14*var(--_u))}
-.cz-pickbar button{background:var(--_bg);color:var(--_text);border:0}
+.cz-pickbar{display:none;position:sticky;top:0;z-index:20;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 4px 12px;margin:0 0 8px;border-radius:var(--_r);background:var(--_accent);color:var(--_bg);font-size:calc(14*var(--_u))}
+.cz-pickbar button{min-height:44px;padding:0 16px;border-radius:var(--_r);background:var(--_bg);color:var(--_text);border:0}
 .cz-picking .cz-pickbar{display:flex}
 .cz-picking .cz-overlay{display:block}
 .cz-picking .cz-slot,.cz-picking .cz-attachment{cursor:crosshair}
@@ -161,6 +163,6 @@ export function injectStyles(doc: Document = document): void {
   if (doc.getElementById("cz-viewer-styles")) return;
   const style = doc.createElement("style");
   style.id = "cz-viewer-styles";
-  style.textContent = CSS;
+  style.textContent = CSS + COMMENT_CSS;
   (doc.head ?? doc.documentElement).appendChild(style);
 }

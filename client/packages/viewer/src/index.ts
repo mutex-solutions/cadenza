@@ -4,6 +4,7 @@
  */
 import { setLazyLoaders } from "./lazy.ts";
 
+export { commentHeadings, type HeadingButtons } from "./comment-buttons.ts";
 export { glide } from "./dom.ts";
 export { downloadFile } from "./media.ts";
 export { renderPost } from "./core.ts";
@@ -12,6 +13,7 @@ export { pagesInAddress } from "./address.ts";
 export { backCloses } from "./back.ts";
 export { opensPicture, opensVideo } from "./opener.ts";
 export type { Marker, PostViewer } from "./core.ts";
+export type { CommentsHost } from "./types.ts";
 
 // Vite splits these into their own chunks, loaded only when a chart, diagram, web page or picture scrolls into view,
 // or a post has pages.

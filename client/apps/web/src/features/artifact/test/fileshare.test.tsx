@@ -4,10 +4,7 @@ import { makeServices, press, renderWith } from "../../../app/test/helpers.tsx";
 import { AddMenu } from "../AddMenu.tsx";
 import { key, openArtifact, ownView } from "./setup.tsx";
 
-vi.mock("@cadenza/viewer", () => ({
-  loadThrough: () => undefined,
-  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
-}));
+vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
 afterEach(() => vi.restoreAllMocks());
 

@@ -287,6 +287,15 @@ video.cz-inline-img {
   flex: 1 1 100%;
   margin: 0;
 }
+/* The comments that are there, over the field for another one. */
+.cz-comments {
+  max-height: 40vh;
+  margin-bottom: 0.75rem;
+  overflow-y: auto;
+}
+.cz-point {
+  margin: 0.5rem 0 0.25rem;
+}
 .cz-part {
   max-width: 100%;
   min-height: 2.25rem;

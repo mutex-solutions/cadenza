@@ -5,10 +5,7 @@ import type { ThreadView } from "@cadenza/app-transport/api";
 import type { Routes } from "../../../app/test/helpers.tsx";
 import { openArtifact, ownView, threadView } from "./setup.tsx";
 
-vi.mock("@cadenza/viewer", () => ({
-  loadThrough: () => undefined,
-  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
-}));
+vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
 const PATH = "/api/v1/artifacts/t1/put-back";
 const can: Routes = { "GET /api/v1/version": () => ({ body: { features: ["put-back"] } }) };

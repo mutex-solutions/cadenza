@@ -168,7 +168,7 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("render", newer));
   });
   it("shows a comment just written on an open picture, without drawing the post again", async () => {
-    const p = { ...setup(), comments: true };
+    const p = { ...setup(), comments: { postId: "p1", write: true, hint: false, counts: {} } };
     const { rerender } = await render(<PostWebView {...p} />);
     await frames();
     await send({ type: "ready" });

@@ -3,15 +3,18 @@ import { ActivityIndicator, Linking, StyleSheet, useWindowDimensions } from "rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
+import type { CommentPlace } from "@cadenza/app-state";
 import type { Spot } from "@cadenza/app-transport/api";
 import { fromHost, jsCall, type BridgeMessage, type HostMarker, type HostPost } from "../../lib/bridge";
 import { newBridgeKey } from "../../native/bridgeKey";
 import { fileOrigins, sawFileLink } from "../../lib/fileOrigins";
 import { buildHostHtml } from "../../lib/hostHtml";
 import { fileHints } from "../../lib/kept/files";
+import type { HostComments } from "../../lib/hostComments";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
 import { SidewaysArea } from "../../../modules/cadenza-sideways";
+import { usePageComments } from "./useBlockComments";
 import { useDrawnPosts, type GoTo } from "./useDrawnPosts";
 import { usePageLook } from "./usePageLook";
 import { usePageQuestions } from "./usePageQuestions";
@@ -41,14 +44,15 @@ interface Props {
   /** Saves an opened picture or video on the phone, or hands it to another app. */
   saveFile?: (sha256: string) => Promise<string>;
   sendFile?: (sha256: string) => Promise<string>;
-  /** Somebody reads a comment on an opened picture; it comes as onSpot, and the picture stays open. */
-  comments?: boolean;
   /** The words for a spot are being written: once they are sent or left, an opened picture drops its new pin. */
   commenting?: boolean;
   onSpot?: (postId: string, spot: Spot | null) => void;
   /** A post to pick a spot on (Comment on a part); null stops picking. */
   pickFor?: string | null;
   onMarker?: (id: string) => void;
+  /** The comment buttons of the post shown; none where nobody would get a comment. One on an opened picture comes as onSpot. */
+  comments?: HostComments;
+  onComment?: (postId: string, place: CommentPlace) => void;
   /** A paged post moved to another page. */
   onPage?: (m: Extract<BridgeMessage, { type: "page" }>) => void;
   /** The posts were drawn anew, each from its start: steps through the pages before are gone. */
@@ -152,7 +156,9 @@ export function PostWebView(props: Props) {
     if (ready && !full) web.current?.injectJavaScript(jsCall("leaveFullScreen"));
   }, [ready, full]);
 
-  const { drawn, fileFailed, pageOf } = useDrawnPosts(web, { ready, loads }, props);
+  // Before drawing: the page draws the buttons with the post.
+  usePageComments(web, { ready, loads }, props.comments);
+  const { drawn, fileFailed, pageOf } = useDrawnPosts(web, { ready, loads }, { ...props, comments: !!props.comments?.write });
 
   // After drawing, so a new page has the post to pick on.
   useEffect(() => {
@@ -230,6 +236,9 @@ export function PostWebView(props: Props) {
         break;
       case "marker":
         props.onMarker?.(m.id);
+        break;
+      case "comment":
+        props.onComment?.(m.postId, { label: m.label, ...(m.spot ? { spot: m.spot } : {}) });
         break;
       case "height":
         setHeight(m.px);

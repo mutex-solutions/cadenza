@@ -2,7 +2,7 @@ import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { exportTitle, holdsOnlyQuestions, isOwnArtifact, shareVersions } from "@cadenza/app-state";
+import { exportTitle, hasReader, holdsOnlyQuestions, isOwnArtifact, shareVersions } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -15,7 +15,6 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { AccessSheet } from "./AccessSheet";
-import { hasReader } from "./artifactView";
 import { ShareSheet } from "./ShareSheet";
 import { StarItem } from "./StarItem";
 import { useArchive } from "./useArchive";
@@ -75,7 +74,7 @@ export function ArtifactBar(props: {
     }
   }
   const shown = props.view?.posts.find((p) => p.seq === props.version);
-  const heard = !t || hasReader(t, shown);
+  const heard = !props.view || hasReader(props.view, shown);
   // The viewer lets you pick a part of an attachment, not of a version that is only text, such as a canvas.
   const hasParts = !!shown?.attachments.length;
   return (

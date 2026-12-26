@@ -1,7 +1,6 @@
 import {
   agentLabel,
   isOwnArtifact,
-  madeByAgent,
   olderPlace,
   pinnedReplies,
   repoName,
@@ -19,11 +18,6 @@ export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem): st
   if (isOwnArtifact(t)) return [sourceName, "Yours"].filter((x): x is string => !!x);
   const repo = row?.repo ? `${repoName(row.repo)}${row.session_id ? ` ${row.session_id.replace(/^s_/, "").slice(0, 4)}` : ""}` : "";
   return [sourceName, t.machine, agentLabel(t.agent), repo].filter((x): x is string => !!x);
-}
-
-/** Whether anybody reads what you write about a version: on your own work, only an agent's version has somebody. */
-export function hasReader(t: ThreadSummary, post: PostView | undefined): boolean {
-  return !isOwnArtifact(t) || madeByAgent(post);
 }
 
 type TabPost = Pick<PostView, "id"> & Partial<Pick<PostView, "title" | "summary" | "attachments">>;

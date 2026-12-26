@@ -8,9 +8,10 @@ import "./test/screens.ts";
 
 vi.mock("@cadenza/viewer", () => ({
   loadThrough: () => undefined,
+  commentHeadings: () => ({ labels: [], show() {}, remove() {} }),
   renderPost: (el: HTMLElement) => {
     el.textContent = "viewer";
-    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} };
+    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, countHeadings() {}, show() {}, destroy() {} };
   },
 }));
 

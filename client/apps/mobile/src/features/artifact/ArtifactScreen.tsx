@@ -16,7 +16,7 @@ import { LiveText } from "../../ui/spoken";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
 import { ArtifactHead } from "./ArtifactHead";
-import { hasReader, markersOf, roundTabs } from "./artifactView";
+import { markersOf, roundTabs } from "./artifactView";
 import { PagesBar } from "./PagesBar";
 import { PickingBar } from "./PickingBar";
 import { AnswerSheet } from "./questions/AnswerSheet";
@@ -31,6 +31,7 @@ import { StateNote } from "./StateNote";
 import { UnreachedHead } from "./UnreachedHead";
 import { useArchive } from "./useArchive";
 import { useArtifactRequests } from "./useArtifactRequests";
+import { useBlockComments } from "./useBlockComments";
 import { useFilesOut } from "./useFilesOut";
 import { useFullScreen } from "./useFullScreen";
 import { useKeptFiles } from "./useKeptFiles";
@@ -138,12 +139,12 @@ export function ArtifactScreen(props: {
     seek: toQuestion.seek,
     screen: { topAt, pageAt, going: toQuestion.going },
   });
-  const pickPart = shown ? () => setPicking(shown.id) : undefined;
   const posts: HostPost[] = useMemo(
     () => (shown ? [{ id: shown.id, title: shown.title, summary_html: shown.summary_html, attachments: shown.attachments }] : []),
     [shown],
   );
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
+  const blocks = useBlockComments(view, shown, comment, setComment, setPicking);
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const archive = useArchive(props.id, () => void refresh());
   const kept = useKeptFiles(shown?.attachments);
@@ -166,7 +167,7 @@ export function ArtifactScreen(props: {
           view={view}
           version={shown?.seq}
           onReply={() => setPanel({})}
-          onComment={pickPart}
+          onComment={blocks.pickPart}
           onChanged={() => void refresh()}
         />
         <PagesBar nav={pages.nav} />
@@ -241,7 +242,7 @@ export function ArtifactScreen(props: {
                 requests={req}
                 onChanged={() => void refresh()}
                 onVersion={setRound}
-                onComment={pickPart}
+                onComment={blocks.pickPart}
                 onList={() => setSheet({ name: "list" })}
                 onTop={(y, height) => {
                   topAt.current = y;
@@ -259,7 +260,6 @@ export function ArtifactScreen(props: {
               openKept={(sha256) => void kept.openKept(sha256)}
               readKept={kept.readKept}
               {...out}
-              comments={!view.origin && hasReader(t, shown)}
               commenting={!!comment}
               questions={qs.placed}
               onQuestion={qs.act}
@@ -268,13 +268,10 @@ export function ArtifactScreen(props: {
               find={qs.find}
               pickFor={picking}
               onMarker={(id) => setPanel({ at: id })}
+              {...blocks.page}
               {...guarded.viewer}
               full={full.on}
               edge={props.bar.sidebar?.shown === false ? EDGE_SWIPE_WIDE_WIDTH : 0}
-              onSpot={(postId, spot) => {
-                setPicking(null);
-                if (spot) setComment({ postId, spot });
-              }}
             />
           </ScrollView>
           {view ? (
@@ -298,6 +295,7 @@ export function ArtifactScreen(props: {
             post={all.find((p) => p.id === comment?.postId)}
             agent={agent}
             overPicture={full.on}
+            {...blocks.sheet}
             onClose={() => setComment(null)}
             onSent={() => void refresh()}
             onQueue={canCollect ? (at, text, to, files) => keepComment(qs.store, at.postId, { text, spot: at.spot, to, files }) : undefined}

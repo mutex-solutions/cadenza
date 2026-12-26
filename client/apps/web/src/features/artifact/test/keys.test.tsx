@@ -10,9 +10,10 @@ afterEach(() => {
 
 vi.mock("@cadenza/viewer", () => ({
   loadThrough: () => undefined,
+  commentHeadings: () => ({ labels: [], show() {}, remove() {} }),
   renderPost: (el: HTMLElement) => {
     el.innerHTML = "<h2>Why</h2><p>Because.</p><h2>How</h2>";
-    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} };
+    return { element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, countHeadings() {}, show() {}, destroy() {} };
   },
 }));
 

@@ -7,6 +7,7 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { COMMENTS_SCRIPT } from "./hostComments";
 import { COLORS, type HostColors } from "./hostColors";
 import { LOOK_SCRIPT } from "./hostLook";
 import { PICTURES_SCRIPT } from "./hostPictures";
@@ -212,7 +213,7 @@ ${SIDEWAYS_SCRIPT}
   }
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
-${QUESTIONS_SCRIPT}
+${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}
   window.__cz = {
     // at: the place each paged post opens on, by its id. comments: somebody reads a comment on an opened picture.
     render: function (posts, at, comments) {
@@ -266,8 +267,10 @@ ${QUESTIONS_SCRIPT}
         for (var k in opts) o[k] = opts[k];
         o.pages = pagesOf(post.id, (at || {})[post.id]);
         o.media = openedOn(post.id, comments);
+        o.comments = commentText(post, sec);
         try { viewers[post.id] = V.renderPost(box, post.attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
+        countHeadings(post.id);
         placeQuestions(post.id);
       });
     },
@@ -292,10 +295,8 @@ ${QUESTIONS_SCRIPT}
     cancelPick: function () {
       for (var k in viewers) { try { viewers[k].cancelPick(); } catch (e) {} }
     },
-    markers: function (postId, list) {
-      var v = viewers[postId];
-      if (v) v.setMarkers(list);
-    },
+    markers: function (postId, list) { if (viewers[postId]) viewers[postId].setMarkers(list); },
+    comments: comments,
     look: look,
     scrolled: function (y) { screenTop = y; },
     openPage: function (postId, place, how) {

@@ -33,7 +33,8 @@ const CSS = `
 .cz-fold{font:inherit;color:inherit;background:none;border:0;padding:6px 0;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-align:left}
 .cz-fold::before{content:"▸";content:"▸" / "";color:var(--_muted)}
 .cz-fold[aria-expanded=true]::before{content:"▾";content:"▾" / ""}
-.cz-folded>:not(h3){display:none}
+.cz-folded>:not(h3,.cz-comment){display:none}
+.cz-slot:has(>h3>.cz-fold)>.cz-comment{top:8px}
 .cz-folded{margin-bottom:8px}
 a.cz-inner{color:var(--_accent);text-decoration:none;border-bottom:1px dotted currentColor;cursor:pointer}
 a.cz-inner::after{content:" ›";content:" ›" / ""}

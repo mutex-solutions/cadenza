@@ -23,7 +23,9 @@ import { Dialog } from "./ui/Dialog.tsx";
  */
 export function WriteDialog({
   keepAs,
+  pointed = false,
   title,
+  field,
   placeholder,
   hint,
   action,
@@ -39,7 +41,11 @@ export function WriteDialog({
 }: {
   /** What the unsent text belongs to: a question or a version. */
   keepAs: string;
+  /** It is about one part already, which files alone don't say enough about. */
+  pointed?: boolean;
   title: string;
+  /** The name of the text box, when the title is not it. */
+  field?: string;
   placeholder: string;
   hint: ReactNode;
   action: string;
@@ -99,7 +105,7 @@ export function WriteDialog({
     attached.sent();
   });
   // Files go alone too, but what points at a part needs words.
-  const enough = optional || !!text.trim() || (attached.files.length > 0 && !part);
+  const enough = optional || !!text.trim() || (attached.files.length > 0 && !part && !pointed);
   const ok = enough && !send.busy && !disabled && !attached.files.some((f) => f.state === "up");
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -128,7 +134,7 @@ export function WriteDialog({
         <textarea
           className="cz-field"
           rows={4}
-          aria-label={title}
+          aria-label={field ?? title}
           placeholder={placeholder}
           value={text}
           data-autofocus

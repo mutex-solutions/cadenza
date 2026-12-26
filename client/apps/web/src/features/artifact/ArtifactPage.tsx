@@ -6,7 +6,8 @@ import {
   artifactMeta,
   holdsOnlyQuestions,
   isOwnArtifact,
-  madeByAgent,
+  commenting,
+  hasReader,
   noAnswerText,
   ruleLabel,
   versionBy,
@@ -27,6 +28,7 @@ import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
 import { copyText } from "../../app/clipboard.ts";
 import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } from "./keys.ts";
+import type { OpenPlace } from "./comments/useBlockComments.tsx";
 import { artifactMenu, type DialogName } from "./menuItems.ts";
 import type { Notify } from "./notify.ts";
 import { OriginLine } from "./OriginLine.tsx";
@@ -129,9 +131,11 @@ export default function ArtifactPage({ id }: { id: string }) {
   useRememberOpened(id, view?.thread.title);
   const show = useCallback((text: string, undo?: (keyboard?: boolean) => void, ms?: number) => toaster.show(text, undo, ms), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  // The part whose comments are open.
+  const [place, setPlace] = useState<OpenPlace | null>(null);
   useUnsentMark(id, view);
   const pictures = usePictures();
-  const shown = useShownPost(view, dialog !== null || pictures.busy, saved);
+  const shown = useShownPost(view, dialog !== null || place !== null || pictures.busy, saved);
   const { round, pick } = shown;
   const setRound = useVersionInAddress(view, round, pick);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -186,7 +190,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     {
       own,
       kind: t?.kind,
-      byAgent: madeByAgent(view?.posts[round]),
+      heard: !!view && hasReader(view, view.posts[round]),
       unpublished: t?.unpublished,
       access: accessText,
       id,
@@ -263,7 +267,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     contents: inPane(() => pressPageButton("Contents")),
     undo: (event) => toaster.undo(!!event.key),
   };
-  useKeys(view && !dialog ? handlers : {});
+  useKeys(view && !dialog && !place ? handlers : {});
 
   if (!view || !t) {
     return error ? (
@@ -361,9 +365,11 @@ export default function ArtifactPage({ id }: { id: string }) {
           access={access}
           agent={agent}
           notify={notify}
-          keys={!dialog}
+          keys={!dialog && !place}
           attempt={pictures.attempt}
-          pictures={pictures.host(!view.origin && (!own || madeByAgent(view.posts[round])))}
+          place={place}
+          onPlace={setPlace}
+          pictures={pictures.host(commenting(view, view.posts[round]) === "write")}
         />
       </div>
       <ArtifactDialogs

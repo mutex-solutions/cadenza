@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { pinnedReplies, versionTabs } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
-import type { PostViewer } from "@cadenza/viewer";
+import type { CommentsHost, PostViewer } from "@cadenza/viewer";
 import { S } from "@cadenza/strings";
 import { useKeys } from "../../app/keys.tsx";
 import { inReadingPane } from "./keys.ts";
@@ -17,11 +17,14 @@ export function ArtifactBody({
   keys,
   title,
   attempt = 0,
+  comments,
   onViewer,
   pictures,
 }: {
   /** Goes up on Try again or back online: the post is drawn anew, so files that failed load again. */
   attempt?: number;
+  /** The comment button of each part; none where nobody would get a comment. */
+  comments?: CommentsHost;
   /** The artifact's title, which the posts don't repeat. */
   title?: string;
   posts: PostView[];
@@ -55,6 +58,7 @@ export function ArtifactBody({
         post={post}
         latest={round === posts.length - 1}
         replies={replies.filter((r) => r.post === post.id && (!r.question || pinned.has(r.id)))}
+        comments={comments}
         onViewer={onViewer}
         threadTitle={title}
         pictures={pictures}

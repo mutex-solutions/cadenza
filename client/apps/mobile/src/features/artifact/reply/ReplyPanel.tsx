@@ -4,14 +4,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { S } from "@cadenza/strings";
-import { correctedReplies, workVersion, type PagePlace } from "@cadenza/app-state";
+import { correctedReplies, hasReader, workVersion, type PagePlace } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { useSheetOpen } from "../../../ui/sheetsOpen";
 import type { Questions } from "../questions/useQuestions";
-import { hasReader } from "../artifactView";
 import { ReviewCard } from "../ReviewCard";
 import { UnsentCard } from "../UnsentCard";
 import { useUnsent } from "../useWords";
@@ -123,7 +122,7 @@ export function ReplyPanel(props: Props) {
               <UnsentCard key={u.key} unsent={u} />
             ))}
             {/* A pin opens the sheet on any version; a new note is offered only where the menu offers Reply. */}
-            {target && hasReader(view.thread, target) ? (
+            {target && hasReader(view, target) ? (
               <ReplyForm post={target} version={workVersion(view.posts, target.id)} stale={stale} onSent={props.onSent} colors={colors} />
             ) : null}
             {view.replies.length ? <Text style={[styles.section, { color: colors.muted }]}>Your replies</Text> : null}

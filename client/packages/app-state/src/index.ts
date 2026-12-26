@@ -30,7 +30,6 @@ export {
   canSwitchEditing,
   editWords,
   grantRole,
-  madeByAgent,
   makerRow,
   commentRecipient,
   correctionRecipient,
@@ -83,6 +82,20 @@ export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures,
 export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
+export {
+  commentButtonName,
+  commenting,
+  commentSaid,
+  commentsOn,
+  draftSpot,
+  hasReader,
+  headingCounts,
+  headingLabels,
+  isPicture,
+  placeName,
+  samePart,
+} from "./artifact/commenting.ts";
+export type { CommentPlace } from "./artifact/commenting.ts";
 export { searchName } from "./library/searchWords.ts";
 export {
   pageOfPart,
@@ -129,6 +142,7 @@ export {
   endSpotTry,
   keepComment,
   keepSpotDraft,
+  moveSpotDraft,
   onSpots,
   openProposals,
   queueAnswer,

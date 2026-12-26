@@ -4,11 +4,16 @@ import { Text } from "../../ui/Text";
 import {
   agentLabel,
   commentRecipient,
+  commentSaid,
+  commentsOn,
   describeSpot,
+  draftSpot,
   endSpotTry,
   filesMayWait,
+  isPicture,
   onDevice,
   onSpots,
+  placeName,
   questionWords,
   sendWithFiles,
   spotDraft,
@@ -16,8 +21,9 @@ import {
   stillThere,
   TakenBackError,
   wordsKey,
+  type CommentPlace,
 } from "@cadenza/app-state";
-import type { FileRef, PostView, Spot } from "@cadenza/app-transport/api";
+import type { FileRef, PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -28,14 +34,27 @@ import { Sheet } from "../../ui/Sheet";
 import { AttachRow } from "./attach/AttachRow";
 import { wordsPlace } from "./attach/attaching";
 import { useAttached } from "./attach/useAttached";
+import { SentReply } from "./reply/SentReply";
 import { RecipientLine, useRecipient } from "./Recipient";
 import { useSpotDraft } from "./useSpotDraft";
 import { useWordsStore } from "./useWords";
 
-/** Where a comment goes: one post, and the spot picked on it. */
+/** Where a comment goes: one post, and the spot picked on it, or the part or heading whose comment button was tapped. */
 export interface CommentTarget {
   postId: string;
-  spot: Spot;
+  spot?: Spot;
+  label?: string;
+}
+
+/** What a comment on a target is about. */
+const placeOf = ({ label = "", spot }: CommentTarget): CommentPlace => ({ label, ...(spot ? { spot } : {}) });
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function whereLine({ label, spot }: CommentPlace, post: PostView | undefined): string {
+  if (spot?.block) return `On “${describeSpot({ attachment: spot.attachment, block: spot.block }, post)}”`;
+  if (label) return `On “${label}”`;
+  return spot ? "On the spot you picked" : `On ${placeName({ label })}`;
 }
 
 /**
@@ -50,6 +69,12 @@ export function CommentSheet(props: {
   post?: PostView;
   /** The spot is on a picture that is open under the sheet. */
   overPicture?: boolean;
+  /** What was said on the artifact: the comments on the same part show above the field. */
+  replies?: ReplyView[];
+  /** The person can only read the comments. */
+  readOnly?: boolean;
+  /** Lets the person point at one spot of a picture, once the sheet is closed. */
+  onPoint?: () => void;
   onClose: () => void;
   onSent: () => void;
   /** Keeps it with what waits to be sent, where there is something to send it with; to is the agent you picked. */
@@ -59,13 +84,15 @@ export function CommentSheet(props: {
   const { client } = useApp();
   const { toast } = useShell();
   const to = useRecipient((access) => (props.post ? commentRecipient(props.post, access) : undefined), props.target);
-  const [text, setText] = useSpotDraft(props.target);
-  const store = useWordsStore();
   const { target } = props;
+  const place = useMemo(() => target && placeOf(target), [target]);
+  const draft = useMemo(() => target && place && { postId: target.postId, spot: draftSpot(place) }, [target, place]);
+  const [text, setText] = useSpotDraft(draft);
+  const store = useWordsStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const place = useMemo(() => target && wordsPlace(onSpots(store), wordsKey.spot(target.postId, target.spot)), [store, target]);
-  const attached = useAttached(place ?? undefined, () => setError(""));
+  const filesAt = useMemo(() => draft && wordsPlace(onSpots(store), wordsKey.spot(draft.postId, draft.spot)), [store, draft]);
+  const attached = useAttached(filesAt ?? undefined, () => setError(""));
   useEffect(() => {
     setError("");
     if (props.target) to.check();
@@ -78,11 +105,12 @@ export function CommentSheet(props: {
   }, [empty]);
 
   async function send() {
-    if (!props.target) return;
+    if (!draft || !place) return;
     setBusy(true);
     setError("");
-    const { postId, spot } = props.target;
-    const said = { post_id: postId, kind: "comment", text: text.trim(), spot, session_id: to.sessionId };
+    const { postId, spot } = draft;
+    const words = text.trim();
+    const said = { post_id: postId, ...commentSaid(place, words), session_id: to.sessionId };
     let body: (typeof said & { send_id: string }) | undefined;
     try {
       const files = attached.files.length ? await attached.settle() : [];
@@ -91,7 +119,7 @@ export function CommentSheet(props: {
       stillThere(await to.sent(client.call("add-reply", { body })));
       const maker = props.post?.made_by?.agent && agentLabel(props.post.made_by.agent);
       toast(`Comment sent to ${to.other ?? (maker || props.agent)}`);
-      endSpotTry(store, postId, spot, body.send_id, body.text);
+      endSpotTry(store, postId, spot, body.send_id, words);
       attached.sent();
       props.onSent();
       props.onClose();
@@ -105,14 +133,14 @@ export function CommentSheet(props: {
   }
 
   async function queue() {
-    if (!target) return;
+    if (!target || !draft || !place) return;
     let files: FileRef[] = [];
     if (attached.files.length) {
       setBusy(true);
       setError("");
       try {
         files = await attached.settle();
-        await filesMayWait(client, { files: place?.read() });
+        await filesMayWait(client, { files: filesAt?.read() });
       } catch (e) {
         return setError(errorText(e));
       } finally {
@@ -120,25 +148,30 @@ export function CommentSheet(props: {
       }
     }
     // What was changed while a file went up counts; without words left it stays in the field.
-    const now = spotDraft(store.read, target.postId, target.spot);
-    if (!now.trim()) return;
-    props.onQueue?.(target, now, to.other && to.sessionId, files);
+    const now = spotDraft(store.read, draft.postId, draft.spot).trim();
+    if (!now) return;
+    props.onQueue?.(target, commentSaid(place, now).text, to.other && to.sessionId, files);
     // What waits has them now.
-    place?.keep(undefined, true);
+    filesAt?.keep(undefined, true);
     attached.sent();
     setText("");
     props.onClose();
   }
 
   const off = busy || empty || attached.goingUp || to.blocked;
-  const spot = props.target?.spot;
-  const where = spot?.block
-    ? `On “${describeSpot({ attachment: spot.attachment, block: spot.block }, props.post)}”`
-    : "On the spot you picked";
+  const said = target && place ? commentsOn(props.replies ?? [], target.postId, place) : [];
+  const comments = said.map((r) => <SentReply key={r.id} reply={r} post={props.post} colors={colors} />);
+  const title = place && target?.label !== undefined ? capital(placeName(place)) : "Comment";
+  if (props.readOnly)
+    return (
+      <Sheet visible={target !== null} title={title} onClose={props.onClose} testID="comment-sheet">
+        {comments}
+      </Sheet>
+    );
   return (
     <Sheet
       visible={props.target !== null}
-      title="Comment"
+      title={title}
       clear={props.overPicture}
       onClose={props.onClose}
       testID="comment-sheet"
@@ -158,8 +191,21 @@ export function CommentSheet(props: {
         </>
       }
     >
-      <Text style={[styles.hint, { color: colors.text2 }]}>{where}. The agent reads it with this version.</Text>
-      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="What should change?" testID="comment-text" />
+      {comments}
+      <Text style={[styles.hint, { color: colors.text2 }]}>
+        {place ? whereLine(place, props.post) : ""}. The agent reads it with this version.
+      </Text>
+      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="What should change here?" testID="comment-text" />
+      {props.onPoint && !props.overPicture && props.post && place && isPicture(props.post, place) ? (
+        <Button
+          title="Point at a spot"
+          onPress={() => {
+            props.onClose();
+            props.onPoint?.();
+          }}
+          testID="comment-point"
+        />
+      ) : null}
       <AttachRow attached={attached} off={busy} needsWords={empty} />
       <RecipientLine {...to.line} />
       {error ? <Note tone="error">{error}</Note> : null}

@@ -1,6 +1,7 @@
 // The answers and comments that wait until you press Send all. They are the words an app keeps for a question anyway,
 // marked as queued, so they live, survive and go exactly like a half-written answer.
 import type { FileRef, PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
+import { saidOn } from "../artifact/commenting.ts";
 import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
 import { countFiles, filesText, keptFiles, refsOf, type KeptFile } from "../artifact/keptFiles.ts";
 import { newId } from "../artifact/newId.ts";
@@ -288,6 +289,19 @@ export function onSpots(store: WordsStore): WordsStore {
   };
 }
 
+/**
+ * Takes the words begun on one part, and their files, to another, where the person pointed while writing them. A comment
+ * that waits there already stays, and then so does this one.
+ */
+export function moveSpotDraft(store: WordsStore, postId: string, from: Spot, to: Spot): void {
+  const read = (key: string) => store.read(key);
+  const draft = draftOn(read, postId, from);
+  if (!draft || spotPart(from) === spotPart(to) || draftOn(read, postId, to)) return;
+  const { text, files } = draft;
+  putDraft(store, postId, { id: spotPart(to), text, ...(files?.length ? { files } : {}) });
+  putDraft(store, postId, { id: spotPart(from), text: "" });
+}
+
 /** The comment on a part as it is sent: with an id that is kept, so pressing Send again after a lost answer sends it once. */
 export function spotOnce<B extends object>(store: WordsStore, postId: string, spot: Spot, body: B): B & { send_id: string } {
   const draft = draftOn((key) => store.read(key), postId, spot);
@@ -308,7 +322,7 @@ export function endSpotTry(store: WordsStore, postId: string, spot: Spot, sendId
   putDraft(store, postId, { id: draft.id, text, ...(files?.length ? { files } : {}) });
 }
 
-const triedBody = (body: string | null | undefined) => JSON.parse(body || "{}") as { text?: string; files?: FileRef[] };
+const triedBody = (body: string | null | undefined) => JSON.parse(body || "{}") as { kind?: string; text?: string; files?: FileRef[] };
 
 /** The files added since the last try. */
 function notSent({ body, files }: SpotDraft): KeptFile[] {
@@ -318,9 +332,9 @@ function notSent({ body, files }: SpotDraft): KeptFile[] {
 
 /** Whether the server has a begun comment as it stands now, and not as it was before a change. */
 function spotArrived(draft: SpotDraft, view: ThreadView): boolean {
-  const { send_id, body, text } = draft;
+  const { id, send_id, body, text } = draft;
   if (!send_id || !view.replies.some((r) => r.send_id === send_id)) return false;
-  return triedBody(body).text === text.trim() && !notSent(draft).length;
+  return saidOn(triedBody(body), text.trim(), (spot) => spotPart(spot) === id) && !notSent(draft).length;
 }
 
 /** The versions with begun comments on parts that arrived after all, though their answers got lost. */
