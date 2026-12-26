@@ -13,20 +13,36 @@ import (
 // drops them as a contact, hides everything they sent and tells the admins.
 // Undo lifts a block but never makes the sender a contact again.
 func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision string) (SharedItem, error) {
-	return s.DecideBecause(ctx, owner, id, decision, "")
+	return s.Answer(ctx, owner, id, Answer{Decision: decision})
 }
 
-// DecideBecause is Decide with the person's reason, which a Block and
-// report passes on to the admins with the report.
-func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, decision, reason string) (SharedItem, error) {
-	if decision == sharingdomain.ShareBlock {
-		if err := s.checkBlockReason(ctx, owner, id, reason); err != nil {
-			return SharedItem{}, err
-		}
+// Answer is what a person says to a share request.
+type Answer struct {
+	Decision string
+	// Reason goes to the admins with a Block and report.
+	Reason string
+	// As is the handle the sender will know them by, when they had none
+	// others could see: accepting makes it live.
+	As string
+}
+
+// Answer is Decide with all that a person can say.
+func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, in Answer) (SharedItem, error) {
+	decision, reason := in.Decision, in.Reason
+	accepts := decision == sharingdomain.ShareAcceptOnce || decision == sharingdomain.ShareAcceptAlways
+	var err error
+	switch {
+	case decision == sharingdomain.ShareBlock:
+		err = s.checkBlockReason(ctx, owner, id, reason)
+	case accepts:
+		_, err = s.keep(ctx, owner, "")
+	}
+	if err != nil {
+		return SharedItem{}, err
 	}
 	now := s.d.Clock.Now()
 	var row *Shared
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		var err error
 		if err = lockSender(ctx, r, id); err != nil {
 			return err
@@ -43,7 +59,10 @@ func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, d
 		if err := s.follow(ctx, r, row, decision, now); err != nil {
 			return err
 		}
-		return rec.add(ctx, owner, sharingdomain.EventShareDecided, "", id, now)
+		if err := rec.add(ctx, owner, sharingdomain.EventShareDecided, "", id, now); err != nil || !accepts {
+			return err
+		}
+		return s.goLive(ctx, r, owner, in.As)
 	})
 	if err != nil {
 		return SharedItem{}, err
@@ -53,7 +72,7 @@ func (s *Service) DecideBecause(ctx context.Context, owner kernel.OwnerID, id, d
 			return SharedItem{}, err
 		}
 	}
-	return s.item(ctx, row, nil)
+	return s.ownItem(ctx, row)
 }
 
 // lockSender takes the lock of whoever sent copy id, as each of their sends
@@ -177,7 +196,7 @@ func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (Sh
 	if err != nil {
 		return SharedItem{}, err
 	}
-	return s.item(ctx, row, nil)
+	return s.ownItem(ctx, row)
 }
 
 // notBlocked refuses to bring back a copy whose sender the person blocked

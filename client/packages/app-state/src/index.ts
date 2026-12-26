@@ -221,6 +221,7 @@ export {
   GROUP_OPTIONS,
   NO_FILTERS,
   WHO_OPTIONS,
+  clipSearch,
   hasBoxes,
   isFiltered,
   menuFilterCount,
@@ -242,9 +243,9 @@ export {
   signedOutOf,
   tabTitle,
 } from "./library/wording.ts";
-export { accessLabel, isOwn, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
+export { accessLabel, foundVersion, isOwn, rowLine, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
-export { endsRecent } from "./library/view.ts";
+export { endsRecent, stillReading } from "./library/view.ts";
 export {
   EMPTY_FILTER,
   filterCount,
@@ -262,7 +263,7 @@ export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
 export { noAnswerText } from "./library/starTaps.ts";
 export type { StarEnd } from "./library/starTaps.ts";
-export type { SourcesLibraryState } from "./library/sourcesStore.ts";
+export type { SourcesLibraryState } from "./library/sourcesState.ts";
 export type { KeptLibraries, KeptLibrary } from "./library/sourceLibrary.ts";
 export {
   HOSTED_LINK_HOST,
@@ -330,7 +331,9 @@ export {
 export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
 export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
 export { shareAgain } from "./sharing/shareAgain.ts";
-export { recipientError, validEmail, validHandle } from "./sharing/recipient.ts";
+export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";
+export { copiesNotSentLine, copiesSentLine, limitLine, sendCopies, sendLabel } from "./sharing/sendCopies.ts";
+export { fullLine, PeopleList, peoplePlaceholder, type PersonBox, type Selected } from "./people/peopleList.ts";
 export {
   NO_TOLD_AFTER_MS,
   connectionLine,
@@ -342,6 +345,7 @@ export {
   publishRequestLine,
   removeCopyAsk,
   removeHostAsk,
+  receivedLine,
   sharedLine,
   undoneLateLine,
 } from "./sharing/wording.ts";

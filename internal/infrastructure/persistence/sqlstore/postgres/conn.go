@@ -65,6 +65,15 @@ func connConfig(url string) (*pgx.ConnConfig, string, error) {
 	return cfg, keepaliveQuery(cfg.RuntimeParams), nil
 }
 
+// address is the host and port of url, without its secrets.
+func address(url string) string {
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil {
+		return "" // openDB already refused it
+	}
+	return net.JoinHostPort(cfg.Host, fmt.Sprint(cfg.Port))
+}
+
 // keepaliveQuery sets each server-side keepalive that params (the startup
 // parameters, with options) leave unset, in one statement.
 func keepaliveQuery(params map[string]string) string {

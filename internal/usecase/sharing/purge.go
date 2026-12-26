@@ -54,6 +54,9 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 	if err := s.d.Files.DropUnused(ctx, w.unused); err != nil {
 		w.errs = append(w.errs, fmt.Errorf("delete the files of removed copies: %w", err))
 	}
+	if err := s.d.Store.PurgeOldHandles(ctx, w.start); err != nil {
+		w.errs = append(w.errs, err)
+	}
 	return w.purged, errors.Join(w.errs...)
 }
 

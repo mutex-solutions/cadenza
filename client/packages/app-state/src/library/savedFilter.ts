@@ -2,16 +2,16 @@
 // They follow the server's rules.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import type { Also } from "./filters.ts";
-import { indexWords, queryWords, searchName } from "./searchWords.ts";
+import { cutSearch, type Also } from "./filters.ts";
+import { hasWord, indexWords, queryWords, searchName } from "./searchWords.ts";
 import type { LibraryFilter } from "./sourceFilter.ts";
 
-/** Every word starts a word of the title, or is part of the machine's, the agent's or the repo's name. */
+/** The title has every word, or is part of the machine's, the agent's or the repo's name. */
 function matchesSearch(it: LibraryItem, words: readonly string[]): boolean {
   if (!words.length) return true;
   const title = indexWords(it.title);
   const places = [it.machine, it.agent, agentLabel(it.agent), it.repo ?? ""].map(searchName);
-  return words.every((w) => title.some((t) => t.startsWith(w)) || places.some((p) => p.includes(w)));
+  return words.every((w) => hasWord(title, w) || places.some((p) => p.includes(w)));
 }
 
 const ALSO: Record<Also, (it: LibraryItem) => boolean> = {
@@ -23,7 +23,7 @@ const ALSO: Record<Also, (it: LibraryItem) => boolean> = {
 
 /** The saved rows of one source that the filter keeps; which source it is, the caller has checked. */
 export function filterSaved(items: readonly LibraryItem[], f: LibraryFilter): LibraryItem[] {
-  const words = queryWords(f.q);
+  const words = queryWords(cutSearch(f.q));
   return items.filter(
     (it) =>
       (!f.need || it.needs_you === true) &&

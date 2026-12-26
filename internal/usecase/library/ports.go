@@ -145,10 +145,15 @@ type Repo interface {
 	// returns the files the owner has no record of. Call it right before
 	// storing the use.
 	KeepFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) (missing []string, err error)
+	// Recorder writes the records of files the change uses for the first time.
+	files.Recorder
 	// FileThreads lists the threads a stored file belongs to (with what the
 	// permission check needs of each), by id: at most limit of them after the
 	// thread id after ("" for the first page).
 	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]Thread, error)
+	// SentToOthers is whether the thread has the file, or picture preview, only
+	// from replies to sessions other than f's: no version shows it.
+	SentToOthers(ctx context.Context, owner kernel.OwnerID, f FileFor) (bool, error)
 
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset
 	SetCursor(ctx context.Context, sessionID string, seq int64) error
@@ -165,6 +170,9 @@ type Repo interface {
 	ReplyGrants
 	AgentSessions
 }
+
+// FileFor is a file of a thread, and the session that wants it.
+type FileFor struct{ ThreadID, SessionID, SHA256 string }
 
 // LeftUnread is the sessions of an agent on its computer, in no order, and
 // what waits for them: one entry for each artifact and session.
@@ -246,6 +254,11 @@ type Files interface {
 	// Confirm checks that every file's bytes are stored, recording them for
 	// the owner. A post is saved only after this passes.
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
+	// ConfirmWith is Confirm for a change that must cost no storage when it
+	// is refused: store passes its transaction to the function it gets, after
+	// its locks and before it stores a use of the files. A refused file is a
+	// files.RefusedFile.
+	ConfirmWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error
 	// DownloadURL signs a link to a stored file, which downloads as name.
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
 	// RowURL signs a link to a file named by one of the owner's own posts.

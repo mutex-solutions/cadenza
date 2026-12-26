@@ -561,6 +561,22 @@ type RetentionSetting struct {
 	AgentsArchiveOthers bool
 }
 
+type SearchPart struct {
+	Key       int64
+	OwnerID   string
+	ThreadID  string
+	Kind      string
+	Ref       string
+	PageID    string
+	PageTitle string
+	Pos       int64
+	Words     string
+}
+
+type SearchRead struct {
+	ThreadID string
+}
+
 type SecurityLog struct {
 	ID       string
 	OwnerID  string
@@ -593,6 +609,12 @@ type SentCopy struct {
 	MachineID   string
 	SyncSet     int64
 	TakenDown   int64
+}
+
+type SentTookUp struct {
+	OwnerID string
+	SendID  string
+	SentID  string
 }
 
 type SessionCursor struct {
@@ -640,12 +662,28 @@ type ShareInvite struct {
 	ClaimedAt sql.NullInt64
 }
 
+type ShareOldHandle struct {
+	ID        string
+	KeyHash   string
+	OwnerID   string
+	Handle    string
+	Why       string
+	EndedAt   int64
+	HeldUntil int64
+}
+
 type ShareProfile struct {
 	OwnerID    string
 	Handle     string
 	Name       string
 	Email      string
 	WhoCanSend string
+	Kept       string
+	KeptFrom   string
+	HandleKey  string
+	Asked      bool
+	ChangedAt  int64
+	Taken      string
 }
 
 type SigninDevice struct {

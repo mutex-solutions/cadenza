@@ -97,7 +97,7 @@ export function Home(props: {
       sidebar={sidebar}
       scroll={sidebar ? undefined : libraryScroll}
       selected={props.open}
-      onOpen={(source, id) => nav({ type: "open", source, id })}
+      onOpen={(source, id, post) => nav({ type: "open", source, id, ...(post ? { at: { post } } : {}) })}
       onOpenLink={(t) => void links.open(t)}
       onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
       menu={{ copyLink, access: (source, id) => setAccess({ source, id }), share: (source, id, title) => setShare({ source, id, title }) }}

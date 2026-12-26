@@ -15,8 +15,17 @@ import {
 import { NoteFiles } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, storedNote, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
-import { claim, isNew, send, sendingEnded, untilForgotten, type KeptNote } from "./noteSending.ts";
+import {
+  dropUnsentNote,
+  forgottenMark,
+  keepUnsentNote,
+  noteLeft,
+  storedNote,
+  unsentNote,
+  unsentNotes,
+  type UnsentNote,
+} from "../../../app/keptNotes.ts";
+import { claim, isNew, send, sendingEnded, tabLocks, untilForgotten, type KeptNote } from "./noteSending.ts";
 
 /** @internal Exported for its tests. */
 export const SAVE_AFTER_MS = 800;
@@ -107,6 +116,10 @@ export async function startNote(
     }
     const again = newest && goOn(client, scope, newest.editor, newest.release, mark);
     if (again) return again;
+    // Without locks an open page stores on meanwhile, each time under another name.
+    const moved = newest && !tabLocks() && unsentNotes<KeptNote>(scope).findLast(({ entry }) => entry.note === key);
+    const latest = moved && goOn(client, scope, moved.editor, newest.release, mark);
+    if (latest) return latest;
     newest?.release();
   }
   if (!key) {
@@ -173,6 +186,11 @@ export class NoteSession {
   /** The editor's name in this browser's storage, and what this page last read or wrote there. */
   private editor: string;
   private stored: string | undefined;
+  /** Without locks: how many writes this editor has named, and what their names start with. */
+  private writes = 0;
+  private readonly own: string;
+  /** Closed with its last text stored, which is from then on whoever's goes on from it. Without locks nothing else says so. */
+  private handedOver = false;
 
   constructor(
     private readonly o: { scope: string; paper: NotePaper; show: (view: NoteView) => void; onSaved?: () => void },
@@ -181,6 +199,8 @@ export class NoteSession {
     this.files = start.text.files;
     this.editor = start.editor;
     this.stored = start.stored;
+    // A text taken up here may still be another page's too, which goes on under that name.
+    this.own = start.stored === undefined ? start.editor : editorId();
     this.going.of(this.files, start.text.body);
     this.dirty = start.unsent;
     if (start.hold.old) o.paper.setReadOnly(true);
@@ -307,22 +327,33 @@ export class NoteSession {
   /** Writes the unsaved text to this browser now. */
   store(): void {
     clearTimeout(this.storeTimer);
-    if (this.over || !(this.dirty || this.sending)) return;
+    if (this.over || this.handedOver || !(this.dirty || this.sending)) return;
     const text = this.current();
     const kept: KeptNote = { text, state: this.hold.snapshot(text) };
     const { owner } = this.start;
-    // Without locks another page may go on from the same stored text: each stores its own from here on.
-    const there = storedNote(this.o.scope, this.editor);
-    if (there !== undefined && there !== this.stored) this.editor = editorId();
-    const stored = keepUnsentNote(this.editor, {
-      scope: this.o.scope,
-      note: noteKey(kept.state),
-      kept,
-      at: Date.now(),
-      ...(owner && { owner }),
-    });
+    const { scope } = this.o;
+    const entry = { scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) };
+    const stored = tabLocks() ? keepUnsentNote(this.editor, entry) : this.keepApart(entry);
     this.kept = stored !== undefined;
     this.stored = stored ?? this.stored;
+  }
+
+  /**
+   * Without locks another page may go on from the same stored text, or be about to remove it as sent. So a name is
+   * written once: what is removed under it is never newer than what was read. The one before goes after this one is there.
+   */
+  private keepApart(entry: UnsentNote<KeptNote>): string | undefined {
+    const { scope } = this.o;
+    const name = `${this.own}.${++this.writes}`;
+    const stored = keepUnsentNote(name, entry);
+    if (stored !== undefined) {
+      dropUnsentNote(scope, this.editor, this.stored);
+      this.editor = name;
+      return stored;
+    }
+    // No room for both: in the place of the one before, while that is still this page's.
+    const there = storedNote(scope, this.editor);
+    return there !== undefined && there === this.stored ? keepUnsentNote(this.editor, entry) : undefined;
   }
 
   /** Signed out, or somebody else is signed in: what is typed here is not theirs to keep or to send. */
@@ -333,6 +364,7 @@ export class NoteSession {
   /** The page is gone. What is not saved stays in the browser, and is sent when the note or the app opens again. */
   close(): void {
     this.store();
+    this.handedOver = !tabLocks() && (this.dirty || this.sending) && this.kept;
     this.closed = true;
     for (const t of [this.saveTimer, this.storeTimer, this.retryTimer]) clearTimeout(t);
     void this.chain.finally(() => {

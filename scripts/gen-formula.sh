@@ -72,6 +72,7 @@ class $class < Formula
 
   def install
     bin.install "$name"
+    prefix.install Dir["THIRD_PARTY_LICENSES"]
   end
 FORMULA
 
@@ -117,6 +118,9 @@ if [ "$name" = cadenza-server ]; then
       Start:    brew services start cadenza-server
       Address:  the server picks a free port on first start; see
                 #{var}/log/cadenza-server.log or #{var}/cadenza-server/server.json
+      Updates:  after its first whole day of running the server asks the project once a day for the newest version,
+                which counts installations. Admin → Server or CADENZA_UPDATE_CHECK=off in the settings turns it off:
+                https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md
     EOS
   end
 FORMULA

@@ -1,0 +1,135 @@
+// Share → Send to a person takes several people: typed, pasted, sent with one press, and nobody twice.
+import type { Page } from "@playwright/test";
+import { makeCanvas } from "../src/canvas.ts";
+import { expect, peopleTest as test, type Cadenza } from "../src/fixtures.ts";
+import type { App } from "../src/app.ts";
+import { axeProblems } from "../src/ui/axe.ts";
+
+/** Share, open on a canvas of its own: a person gets one copy of each. */
+async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
+  const id = await makeCanvas(owner.client, title, `# ${title}`);
+  await page.goto(`/a/${id}`);
+  await app.moreMenu("Share");
+  const dialog = app.dialog(/^Share/);
+  const to = dialog.getByRole("textbox", { name: "Email or @handle" });
+  await expect(to).toBeVisible();
+  const boxes = dialog.getByRole("list", { name: "People added" }).getByRole("listitem");
+  const copies = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem");
+  return { id, dialog, to, boxes, copies };
+}
+
+/** Pastes as the browser does it. */
+async function paste(page: Page, text: string) {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+  await page.keyboard.press("ControlOrMeta+v");
+}
+
+test("a pasted column and a typed handle go out with the keyboard alone; what is wrong stays", async ({ app, page, cadenza }) => {
+  const { dialog, to, boxes, copies } = await share(app, page, cadenza, "Send to many");
+  await to.focus();
+  await paste(page, "first@else.example\nMai Tran <mai@acme.dev>\nFIRST@else.example\nnot-an@address\n");
+  await expect(boxes).toHaveCount(3);
+  await expect(boxes.nth(2)).toContainText("Enter an @handle or an email address");
+  await page.keyboard.type("alex,second@else.example");
+  await expect(dialog.getByRole("button", { name: "Send to 4" })).toBeEnabled();
+  await page.keyboard.press("Enter");
+  await expect(to).toHaveValue("");
+  await expect(copies).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(copies).toHaveCount(4);
+  await expect(copies.filter({ hasText: "first@else.example" })).toContainText("Invited");
+  await expect(copies.filter({ hasText: "@alex" })).toContainText("Sent as a request");
+  await expect(boxes).toHaveCount(1);
+  await expect(to).toBeFocused();
+  await page.keyboard.press("Backspace");
+  await expect(boxes).toHaveCount(0);
+});
+
+test("a send whose answer was lost is sent again to nobody twice", async ({ app, page, cadenza }) => {
+  const { dialog, to, boxes, copies } = await share(app, page, cadenza, "Lost answer to many");
+  let lose = true;
+  await page.route("**/api/v1/artifacts/*/send", async (route) => {
+    const lost = lose && route.request().postDataJSON().to === "@mai";
+    if (lost) lose = false;
+    // It reaches the server either way.
+    const response = await route.fetch();
+    await (lost ? route.abort() : route.fulfill({ response }));
+  });
+  await to.fill("@alex, @mai, late@else.example,");
+  await dialog.getByRole("button", { name: "Send to 3" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Sent to @alex. Not sent to 2 people: still in the field.");
+  await expect(boxes.first()).toContainText("Press Send again: nobody gets it twice.");
+  await dialog.getByRole("button", { name: "Send to 2" }).click();
+  await expect(boxes).toHaveCount(0);
+  await expect(copies).toHaveCount(3);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
+for (const colorScheme of ["light", "dark"] as const)
+  test(`boxes, reasons and the limit have no accessibility problems, ${colorScheme}`, async ({ app, page, cadenza }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.route("**/copies", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), left: { copies: 1, invites: 0 } } });
+    });
+    const { dialog, to } = await share(app, page, cadenza, `Boxes ${colorScheme}`);
+    await to.fill("@alex, someone@else.example, not-an@address,");
+    await expect(dialog.getByText("Only 1 of these can go out this hour. The rest stay in the field.")).toBeVisible();
+    expect(await axeProblems(page)).toEqual([]);
+  });
+
+test("at 390 px with text at 200 %, long addresses break and nothing runs off the screen", async ({ app, page, cadenza }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { dialog, to } = await share(app, page, cadenza, "Large boxes");
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+  await to.fill(`${"long".repeat(12)}@else.example, @alex, wrong@,`);
+  const wide = await dialog.evaluate((el) => {
+    const edge = el.getBoundingClientRect().right;
+    return Array.from(el.querySelectorAll(".people *, .cz-send-row > *"))
+      .filter((x) => !x.closest(".sr-only, svg") && x.getBoundingClientRect().right > edge)
+      .map((x) => x.outerHTML.slice(0, 80));
+  });
+  expect(wide).toEqual([]);
+  for (const button of await dialog.getByRole("button", { name: /^Remove / }).all()) {
+    const box = await button.boundingBox();
+    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(24);
+  }
+});
+
+test("a list pasted over selected text replaces it, and holding Enter adds without sending", async ({ app, page, cadenza }) => {
+  const { to, boxes, copies } = await share(app, page, cadenza, "Replace and hold");
+  await to.fill("@alex");
+  await to.selectText();
+  await paste(page, "@mai, @bao");
+  await expect(boxes).toHaveText(["@mai", "@bao"]);
+  const sends: string[] = [];
+  page.on("request", (r) => void (r.url().endsWith("/send") && sends.push(r.url())));
+  await page.keyboard.type("@alex");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(boxes).toHaveCount(3);
+  await expect(copies).toHaveCount(0);
+  expect(sends).toEqual([]);
+});
+
+test("at 1440 px Send keeps its height beside several rows", async ({ app, page, cadenza }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { dialog, to, boxes } = await share(app, page, cadenza, "Button height");
+  const send = dialog.getByRole("button", { name: /^Send( to \d+)?$/ });
+  const before = (await send.boundingBox())!.height;
+  await to.fill("@alex, wrong@, another@, bad@,");
+  await expect(boxes).toHaveCount(4);
+  expect((await send.boundingBox())!.height).toBeLessThanOrEqual(before + 1);
+});
+
+test("after a long pasted list the place to type in is in view", async ({ app, page, cadenza }) => {
+  const { dialog, to, boxes } = await share(app, page, cadenza, "Long list");
+  await to.focus();
+  await paste(page, Array.from({ length: 40 }, (_, i) => `somebody${i}@else.example`).join("\n"));
+  await expect(boxes).toHaveCount(40);
+  const field = (await dialog.locator(".people-box").boundingBox())!;
+  const input = (await to.boundingBox())!;
+  expect(input.y + input.height).toBeLessThanOrEqual(field.y + field.height + 1);
+});

@@ -172,6 +172,9 @@ WHERE owner_id = sqlc.arg(owner_id) AND device_id = sqlc.arg(device_id) AND kind
 -- name: GetSetting :one
 SELECT value FROM settings WHERE key = sqlc.arg(key);
 
+-- name: SetSettingOnce :exec
+INSERT INTO settings (key, value) VALUES (sqlc.arg(key), sqlc.arg(value)) ON CONFLICT (key) DO NOTHING;
+
 -- name: SetSetting :exec
 INSERT INTO settings (key, value) VALUES (sqlc.arg(key), sqlc.arg(value))
 ON CONFLICT (key) DO UPDATE SET value = excluded.value;

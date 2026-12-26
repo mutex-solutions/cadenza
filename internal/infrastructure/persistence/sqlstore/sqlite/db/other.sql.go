@@ -967,6 +967,20 @@ func (q *Queries) SetSetting(ctx context.Context, arg SetSettingParams) error {
 	return err
 }
 
+const setSettingOnce = `-- name: SetSettingOnce :exec
+INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO NOTHING
+`
+
+type SetSettingOnceParams struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) SetSettingOnce(ctx context.Context, arg SetSettingOnceParams) error {
+	_, err := q.db.ExecContext(ctx, setSettingOnce, arg.Key, arg.Value)
+	return err
+}
+
 const statusChangesBetween = `-- name: StatusChangesBetween :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM events
 WHERE events.owner_id = ?1 AND events.thread_id = ?2 AND events.kind IN ('thread.status', 'thread.ready')

@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { NO_FILTERS } from "@cadenza/app-state";
-import { isAdmin } from "@cadenza/app-state/web";
+import { isAdmin, updateCheckHint } from "@cadenza/app-state/web";
 import { APPEARANCES, FONT_PAIRS, SCHEMES, STYLES } from "@cadenza/tokens";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { setKeysHelp } from "../../app/help.ts";
-import { sidebarPref } from "../../app/prefs.ts";
+import { sidebarPref, updateCheckToldPref } from "../../app/prefs.ts";
 import { useLook } from "../../theme/look.ts";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { useUpdateCheck } from "../../app/useUpdateCheck.ts";
 import { SHARED_PATH } from "../sharing/path.ts";
 import { useSources } from "../sources/useSources.ts";
 import { ThemeMenu } from "./ThemeMenu.tsx";
@@ -18,6 +19,10 @@ export function LibraryMenu() {
   const { client, sources, library } = useServices();
   const [theme, setTheme] = useState(false);
   const [admin, setAdmin] = useState(false);
+  // Told to admins only, for the Admin item's hint.
+  const { check, load: checkAgain } = useUpdateCheck(admin);
+  const told = updateCheckToldPref.use();
+  const hint = updateCheckHint(check, told);
   useEffect(() => {
     client.call("me").then(
       (me) => setAdmin(isAdmin(me)),
@@ -27,8 +32,16 @@ export function LibraryMenu() {
   const sidebar = sidebarPref.use();
   const look = useLook();
   const webSources = useSources().enabled;
+  const onOpenChange = (open: boolean) => {
+    if (open) {
+      if (admin) checkAgain();
+      return;
+    }
+    setTheme(false);
+    if (hint && !check?.new_version) updateCheckToldPref.set(true);
+  };
   return (
-    <Menu label={S.library.more} button={<Icon name="more" size={18} />} onOpenChange={(o) => !o && setTheme(false)}>
+    <Menu label={S.library.more} button={<Icon name="more" size={18} />} onOpenChange={onOpenChange}>
       {(close) => {
         const run = (f: () => void) => () => {
           close();
@@ -72,7 +85,12 @@ export function LibraryMenu() {
               {S.menu.settings}
             </MenuItem>
             {admin && (
-              <MenuItem hotkey="a" icon={<Icon name="lock" size={15} />} onSelect={run(() => navigate("/admin"))}>
+              <MenuItem
+                hotkey="a"
+                icon={<Icon name="lock" size={15} />}
+                hint={hint}
+                onSelect={run(() => navigate(hint ? "/admin/server" : "/admin"))}
+              >
                 Admin
               </MenuItem>
             )}

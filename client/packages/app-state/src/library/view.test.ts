@@ -491,6 +491,26 @@ describe("the open artifact", () => {
     expect(t.store.getState().view.open).toBeUndefined();
   });
 
+  it("is found also by a title of signs, which no search finds", async () => {
+    const t = setup(run(9, "a"), { pageSize: 5 });
+    t.server.put("a9", { title: "???" });
+    await t.store.reload();
+    t.store.reveal("a9");
+    await vi.runAllTimersAsync();
+    expect(t.server.asked.at(-1)?.q).toBeUndefined();
+    expect(t.store.getState().view.open?.id).toBe("a9");
+  });
+
+  it("is found below the newest 200, also when many have its title", async () => {
+    for (const title of ["???", "Weekly report"]) {
+      const t = setup(run(201, "a", { title }), { pageSize: 5 });
+      await t.store.reload();
+      t.store.reveal("a201");
+      await vi.runAllTimersAsync();
+      expect(t.store.getState().view.open?.id).toBe("a201");
+    }
+  });
+
   it("is the last one you opened, whichever answers first", async () => {
     const t = setup(run(9, "a"), { pageSize: 5 });
     await t.store.reload();

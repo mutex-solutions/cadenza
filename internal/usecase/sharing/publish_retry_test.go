@@ -75,7 +75,7 @@ func TestConcurrentAllowAndDenyDecideOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, errs[i] = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, decision, 0)
+			_, errs[i] = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: decision, Version: 0})
 		}()
 	}
 	close(start)
@@ -112,7 +112,7 @@ func TestConcurrentAllowTwiceSendsOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, errs[i] = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+			_, errs[i] = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 		}()
 	}
 	close(start)
@@ -143,14 +143,14 @@ func TestAllowedSendCrashRetryDoesNotDuplicate(t *testing.T) {
 	must(t, err)
 	store := &finishCrashStore{Store: f.Store.Sharing(), fail: true}
 	svc := testService(f, store, nil)
-	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	if err == nil {
 		t.Fatal("the simulated crash did not fail the first attempt")
 	}
 	if items := f.shared(t, f.bao); len(items) != 1 {
 		t.Fatalf("first attempt sent %d copies, want one", len(items))
 	}
-	got, err := svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	got, err := svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	if got.Status != sharingdomain.CopyPending {
 		t.Fatalf("retry status %q", got.Status)
@@ -208,14 +208,14 @@ func TestAllowedPublishCrashRetryDoesNotDuplicate(t *testing.T) {
 	store := &finishCrashStore{Store: f.Store.Sharing(), fail: true}
 	remote := &countingRemote{}
 	svc := testService(f, store, remote)
-	_, err = svc.DecidePublish(ctx, f.ana, req.ID, sharingdomain.PublishAllow, 0)
+	_, err = svc.DecidePublish(ctx, f.ana, req.ID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	if err == nil {
 		t.Fatal("the simulated crash did not fail the first attempt")
 	}
 	if remote.count() != 1 {
 		t.Fatalf("first attempt published %d copies, want one", remote.count())
 	}
-	got, err := svc.DecidePublish(ctx, f.ana, req.ID, sharingdomain.PublishAllow, 0)
+	got, err := svc.DecidePublish(ctx, f.ana, req.ID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	if got.Status != sharingdomain.SharePublished || got.Link != "https://host.test/p/remote" {
 		t.Fatalf("retry output %+v", got)

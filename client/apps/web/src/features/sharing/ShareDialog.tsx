@@ -93,7 +93,7 @@ export function ShareDialog({
     }
   };
   return (
-    <Dialog title={`Share “${title}”`} onClose={onClose}>
+    <Dialog className="share-dlg" title={`Share “${title}”`} onClose={onClose}>
       {version !== undefined && latest !== undefined && latest > 1 ? (
         <p className="cz-hint">
           Sharing version {version} of {latest}
@@ -108,7 +108,7 @@ export function ShareDialog({
           {rows.map(row)}
         </ul>
       </section>
-      {data && <SendSection id={id} here={here} hosts={data.hosts} copies={data.copies} version={version} onDone={load} />}
+      {data && <SendSection id={id} here={here} data={data} version={version} onDone={load} />}
       <ErrorText error={error} />
     </Dialog>
   );

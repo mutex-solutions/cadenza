@@ -2,11 +2,11 @@ import { useId } from "react";
 import { StyleSheet } from "react-native";
 import { answerWords, askedText, canSend, questionWords, wordsKey } from "@cadenza/app-state";
 import { choicesOf, wordsLabel } from "../../../lib/questionCard";
-import { htmlToText } from "../../../lib/text";
 import { MONO, SANS, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Field } from "../../../ui/Field";
 import { Note } from "../../../ui/Note";
+import { RichText } from "../../../ui/RichText";
 import { Sheet } from "../../../ui/Sheet";
 import { Text } from "../../../ui/Text";
 import { RecipientLine } from "../Recipient";
@@ -69,11 +69,12 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
         )
       }
     >
-      <Text style={[styles.question, { color: colors.text2 }]}>{htmlToText(askedText(q))}</Text>
+      <RichText style={[styles.question, { color: colors.text2 }]} html={askedText(q)} />
       {q.proposal_html ? (
-        <Text style={[styles.proposal, { color: colors.text, borderColor: colors.line, backgroundColor: colors.sheet }]}>
-          {htmlToText(q.proposal_html)}
-        </Text>
+        <RichText
+          style={[styles.proposal, { color: colors.text, borderColor: colors.line, backgroundColor: colors.sheet }]}
+          html={q.proposal_html}
+        />
       ) : null}
       {again ? (
         <>

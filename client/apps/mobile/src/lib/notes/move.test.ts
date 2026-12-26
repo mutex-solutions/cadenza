@@ -32,7 +32,7 @@ function source() {
           there.get(newId)!.kept = true;
           link.artifactId = `art-${newId}`;
         },
-        async deleteNew() {
+        async takeBack() {
           if (there.get(newId)?.kept) return false;
           there.delete(newId);
           return true;
@@ -150,6 +150,22 @@ it("gives nothing to the next person on the source when this one signs out while
   await expect(p.move("a", true)).rejects.toThrow("signed out");
   expect(await p.to.list()).toEqual([]);
   expect((await p.from.get("n1"))?.text).toEqual(text);
+});
+
+it("begins nothing when somebody else signs in to the source before the note went out", async () => {
+  const p = await phone();
+  const settled = { text: { ...text, body: "thought, and more" } };
+  p.typed.push(settled.text);
+  const { put } = p.from;
+  p.from.put = async (r) => {
+    p.from.put = put;
+    await p.to.clear();
+    await p.from.put(r);
+  };
+  await expect(p.move("a", true)).rejects.toThrow("signed out");
+  expect(p.a.there.size).toBe(0);
+  expect(await p.from.get("n1")).toMatchObject(settled);
+  expect((await p.from.get("n1"))?.moving).toBeUndefined();
 });
 
 it("keeps words written while the note's new file is written", async () => {

@@ -75,8 +75,17 @@ type Repo interface {
 	// already.
 	RemoveCopy(ctx context.Context, id string, at time.Time) error
 
+	// Handles are the live handles by account.
+	Handles(ctx context.Context) (map[kernel.OwnerID]string, error)
+	// TakeHandle takes a live handle away for good, writes it into the
+	// person's security log, and reports false when it isn't theirs now.
+	TakeHandle(ctx context.Context, id kernel.OwnerID, handle string, at time.Time) (bool, error)
+
 	AddAction(ctx context.Context, a *Action) error
 	ListActions(ctx context.Context) ([]Action, error)
+
+	// Settings of the server, inside a transaction with the rest.
+	Settings
 }
 
 // Store runs fn in one transaction.
@@ -90,6 +99,10 @@ type Settings interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	SetSetting(ctx context.Context, key, value string) error
 }
+
+// Place names the open database, so that a copy of it is told from the
+// original.
+type Place func(ctx context.Context) (string, error)
 
 // Mail is one email.
 type Mail struct {

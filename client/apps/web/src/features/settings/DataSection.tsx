@@ -5,7 +5,7 @@ import { useServices } from "../../app/services.tsx";
 import type { Say } from "./Notice.tsx";
 
 const CHOICES: [number, string][] = [
-  [0, "Keep archived forever"],
+  [0, "Forever"],
   [90, "90 days"],
   [30, "30 days"],
 ];
@@ -42,6 +42,7 @@ export function DataSection({ say }: { say: Say }) {
       <h2 id="set-data" className="set-lbl">
         Data
       </h2>
+      <p className="set-note set-before">Keep archived artifacts</p>
       <Segmented
         label="Keep archived artifacts"
         options={CHOICES.map(([d, label]) => ({ value: String(d), label }))}

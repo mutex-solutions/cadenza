@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeNote, showAhead, type DraftText, type NoteSaved } from "@cadenza/app-state";
+import { mergeNote, retryDelay, showAhead, type DraftText, type NoteSaved } from "@cadenza/app-state";
 import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, NoteSession, type NoteLink, type SessionDeps, type SessionState } from "./session";
 import { NoteStore, type NoteRecord } from "./store";
 import { memoryDisk } from "../../test/noteDisk";
@@ -378,6 +378,52 @@ describe("a note on a source", () => {
     await n.pause();
     expect(await n.file()).toBeUndefined();
     expect(link.calls).toEqual([]);
+  });
+
+  it("fills by itself after a read that failed, also when nothing else noticed the source was away", async () => {
+    const link = fakeLink({ text: T("Plan", "one") });
+    const read = link.open;
+    link.open = async () => {
+      throw new Away("no network");
+    };
+    const n = open({ link });
+    await n.session.start();
+    await n.pause(retryDelay(0));
+    expect(n.session.state.loaded).toBe(false);
+    link.open = read;
+    await n.pause(retryDelay(1));
+    expect(n.session.state).toMatchObject({ loaded: true, text: T("Plan", "one"), status: "saved", error: undefined });
+    expect(n.timers).toEqual([]);
+  });
+
+  it("sends what waits by itself after a save that failed, also when the note was opened again", async () => {
+    const record: NoteRecord = { key: "n1", text: T("Kept", "text"), updatedAt: 5, unsent: true, state: { newId: "new1" } };
+    const link = fakeLink();
+    link.answer = async () => {
+      throw new Away("no network");
+    };
+    const n = open({ link, record, resumed: true });
+    await n.session.start();
+    expect(n.session.state.status).toBe("onPhone");
+    link.answer = undefined;
+    await n.pause(retryDelay(0));
+    expect(link.saved).toEqual([T("Kept", "text")]);
+    expect(n.session.state.status).toBe("saved");
+    expect(await n.file()).toMatchObject({ unsent: false });
+  });
+
+  it("tries nothing more by itself once the note was left", async () => {
+    const link = fakeLink();
+    link.answer = async () => {
+      throw new Away("no network");
+    };
+    const n = open({ link });
+    await n.session.start();
+    n.type(T("Offline"));
+    await n.pause();
+    await n.session.leave();
+    await settle();
+    expect(n.timers).toEqual([]);
   });
 
   it("opens from the phone's file when the source can't be reached", async () => {

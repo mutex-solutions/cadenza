@@ -21,7 +21,7 @@ import { useLoadError } from "./settingsErrors";
 const ONLINE_MS = 5 * 60_000;
 
 /**
- * A machine's line: "3 sessions · online" or "2 sessions · offline, seen 18m ago".
+ * A machine's line: "3 sessions · online" or "2 sessions · seen 18m ago".
  * @internal Exported for its tests.
  */
 export function machineSub(m: Machine, now: number): string {
@@ -30,7 +30,7 @@ export function machineSub(m: Machine, now: number): string {
   if (!m.last_seen_at) return `${n} · never seen`;
   const mins = Math.floor((now - m.last_seen_at) / 60_000);
   const ago = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.floor(mins / 60)}h` : `${Math.floor(mins / 1440)}d`;
-  return `${n} · offline, seen ${ago} ago`;
+  return `${n} · seen ${ago} ago`;
 }
 
 /** A session's second line: its CLI, the project it works in and when it was last active. */

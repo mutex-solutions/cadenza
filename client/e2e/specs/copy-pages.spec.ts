@@ -65,7 +65,7 @@ test.beforeAll(async () => {
   host = await startShareHost();
   owner = await signInOwner(server.url);
   await owner.client.call("server-mode-set", { body: { mode: "public" } });
-  await owner.client.call("people-set", { body: { handle: "you", name: "You" } });
+  await owner.client.call("people-set", { body: { handle: "yuki", name: "You" } });
   const hostOwner = await signInOwner(host.url, host.log());
   const key = await hostOwner.client.call("host-key-add", { body: { label: "e2e share host" } });
   hostId = (await owner.client.call("share-host-add", { body: { name: "Share host", url: host.url, key: key.key } })).id;

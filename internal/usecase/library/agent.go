@@ -135,18 +135,26 @@ func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) 
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
 func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
-	now, post := pl.post.CreatedAt, pl.post
 	to, err := s.postThread(ctx, r, a, pl)
 	if err != nil {
 		return ShowOutput{}, err
 	}
+	return s.postTo(ctx, r, rec, a, to, pl)
+}
+
+// postTo is postIn for a caller that has found and locked the thread, and
+// goes on with it: to.t is then the thread as the post left it.
+func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to placed, pl postPlan) (ShowOutput, error) {
+	now, post := pl.post.CreatedAt, pl.post
 	t, created := to.t, to.created
 	if err := s.checkVersion(ctx, r, a, to, &pl); err != nil {
 		return ShowOutput{}, err
 	}
-	if post.Seq, err = t.AddPost(now); err != nil {
+	seq, err := t.AddPost(now)
+	if err != nil {
 		return ShowOutput{}, err
 	}
+	post.Seq = seq
 	post.ThreadID = t.ID
 	post.Question = pl.onlyAsks()
 	post.ByGrant = to.hand == handEdit
@@ -312,14 +320,8 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 		return out, err
 	}
 	out.Correction = prev != nil
-	for _, f := range r.Files {
-		u, err := s.files.DownloadURL(ctx, owner, f.SHA256, f.Name)
-		if err != nil {
-			return out, err
-		}
-		out.Files = append(out.Files, ResponseFile{FileRef: f.Shown(), URL: u.URL})
-	}
-	return out, nil
+	out.Files, err = s.signedFiles(ctx, owner, r.Files)
+	return out, err
 }
 
 func firstLine(s string, limit int) string {

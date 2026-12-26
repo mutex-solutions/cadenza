@@ -99,6 +99,10 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 	if err != nil {
 		return List{}, err
 	}
+	handles, err := s.d.Store.Handles(ctx)
+	if err != nil {
+		return List{}, err
+	}
 	out := List{Accounts: make([]View, 0, len(all))}
 	for _, a := range all {
 		u := usage[a.ID]
@@ -112,7 +116,7 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 		if at, ok := seen[a.ID]; ok {
 			last = kernel.Millis(at)
 		}
-		out.Accounts = append(out.Accounts, View{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
+		out.Accounts = append(out.Accounts, View{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role, Handle: handles[a.ID],
 			Suspended: a.Suspended(), Status: status, CreatedAt: kernel.Millis(a.CreatedAt), LastActiveAt: last, Usage: u})
 	}
 	return out, nil

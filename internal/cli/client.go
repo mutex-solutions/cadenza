@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -67,6 +68,9 @@ type client struct {
 	sessionKey string
 	// sent are the files of the post being made, for uploading them again.
 	sent []prepared
+	// ready, if set, gets an answer whose files are saved before it is marked
+	// as picked up.
+	ready mcptools.Ready
 }
 
 // agentClient loads the pairing and the agent session's key, minting one if
@@ -188,7 +192,7 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	if res.StatusCode >= 300 {
 		var se spec.Error
 		if json.Unmarshal(raw, &se) == nil && se.Error.Kind != "" {
-			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix, Reason: se.Error.Reason,
+			ke := &kernel.Error{Kind: kernel.Kind(se.Error.Kind), Msg: se.Error.Message, Fix: se.Error.Fix, Reason: se.Error.Reason, Free: se.Error.Free,
 				RetryAfter: time.Duration(se.Error.RetryAfter) * time.Second}
 			return a.explainNewer(ke, res.Header.Get(spec.HeaderServerVersion))
 		}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	// The time zone database is built in: a host may have none, or only the
@@ -16,7 +17,9 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/backup"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/updatecheck"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/selfupdate"
 )
 
 // Version is set at build time with -ldflags "-X main.Version=…".
@@ -49,6 +52,7 @@ Usage:
   cadenza-server upgrade [--check] [--version V]
                                          replace this binary with the latest release (signature and checksum checked)
                                          and restart its service; Homebrew and Docker installs get their commands
+  cadenza-server update-check            show what the daily update check sends; sends nothing itself
   cadenza-server version                 print the version
 
 Console commands use the installer settings in ~/.config/cadenza-server/env
@@ -72,13 +76,10 @@ func run(args []string) error {
 		args = []string{"serve"}
 	}
 	cmd := args[0]
+	if printsOnly(cmd) {
+		return nil
+	}
 	switch cmd {
-	case "version", "--version", "-v":
-		fmt.Println("cadenza-server", Version)
-		return nil
-	case "help", "--help", "-h":
-		fmt.Print(usage)
-		return nil
 	case "upgrade":
 		return upgradeCommand(args[1:])
 	case "serve", "address", "owner", "backup", "restore", "device", "export", "open", "unused-files", "health":
@@ -107,6 +108,21 @@ func run(args []string) error {
 		return runTool(cfg, cmd, args[1:])
 	}
 	return serve(cfg)
+}
+
+// printsOnly runs the commands that need no settings and only print.
+func printsOnly(cmd string) bool {
+	switch cmd {
+	case "version", "--version", "-v":
+		fmt.Println("cadenza-server", Version)
+	case "help", "--help", "-h":
+		fmt.Print(usage)
+	case "update-check":
+		updatecheck.Describe(os.Stdout, Version)
+	default:
+		return false
+	}
+	return true
 }
 
 // serve runs the server until it is told to stop.
@@ -146,10 +162,31 @@ func loadConfig(cmd string) (app.Config, error) {
 	if cmd != "serve" && getenv("CADENZA_LOG_LEVEL") == "" {
 		cfg.LogLevel = "warn" // a command prints its answer, not the start-up log
 	}
-	if exe, _ := os.Executable(); inContainer(exe) {
+	exe, _ := os.Executable()
+	if inContainer(exe) {
 		cfg.InContainer()
 	}
+	if cfg.InstallMethod == "" {
+		cfg.InstallMethod = installMethod(exe, inContainer(exe))
+	}
 	return cfg, nil
+}
+
+// installMethod is how this server was installed, for the update check: as
+// far as the place of the program tells, else unknown.
+func installMethod(exe string, container bool) string {
+	target, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		target = exe
+	}
+	m, managed := selfupdate.ManagedBy(target, "cadenza-server")
+	switch {
+	case m.Name == "Homebrew":
+		return "homebrew"
+	case exe == "" || container || managed:
+		return "unknown"
+	}
+	return "binary"
 }
 
 func runTool(cfg app.Config, cmd string, args []string) error {

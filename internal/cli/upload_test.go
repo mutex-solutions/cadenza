@@ -150,3 +150,25 @@ func TestResponseFilesKeepSameNamesApart(t *testing.T) {
 		t.Fatalf("second duplicate name = %q", filepath.Base(p2))
 	}
 }
+
+// A file named like an agent's instructions is saved under another name: beside
+// other files it would be read as rules.
+func TestAFileNamedLikeInstructionsGetsAnotherName(t *testing.T) {
+	cwd := t.TempDir()
+	srv := fileServer(t, map[string]string{"/file": "text"})
+	a := &App{JSON: true, Cwd: cwd, HTTP: http.DefaultClient}
+	names := []string{"CLAUDE.md", "claude.md", "Agents.md", "GEMINI.md", ".mcp.json", ".cursorrules", "CLAUDE.local.md", "claude.md.txt", "a\nb.md"}
+	want := []string{"sent-CLAUDE.md", "sent-claude-2.md", "sent-Agents.md", "sent-GEMINI.md", "sent-.mcp.json", "sent-.cursorrules", "sent-CLAUDE.local.md", "claude.md.txt", "a_b.md"}
+	r := &spec.Response{ID: "r_ok"}
+	for _, name := range names {
+		r.Files = append(r.Files, spec.ResponseFile{FileRef: media.FileRef{Name: name}, URL: srv.URL + "/file"})
+	}
+	if err := a.saveResponseFiles(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	for i, f := range r.Files {
+		if got := filepath.Base(f.Path); got != want[i] {
+			t.Errorf("%q was saved as %q, want %q", names[i], got, want[i])
+		}
+	}
+}

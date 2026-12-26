@@ -23,7 +23,7 @@ export interface ShareSource {
 
 /** What a copy's card says under its name, and the words its controls need. */
 export interface CopyWords {
-  /** "version 2 · 1 version behind", "version 3 · up to date · kept up to date", "version 3 · taken down". */
+  /** "version 2 · 1 version behind", "version 3 · up to date", "version 3 · taken down". */
   status: string;
   /** Which copy a control means, after "the copy": "on Cadenza Hosted", "sent to @bao". */
   where: string;
@@ -104,14 +104,13 @@ function takenDown(c: SentCopy): boolean {
   return c.state === "taken_down";
 }
 
-/** "version 2 · 1 version behind" or "version 3 · up to date", then "kept up to date" and the agent that sent it. */
+/** "version 2 · 1 version behind" or "version 3 · up to date", then the agent that sent it. The switch says whether it is kept so. */
 function copyStatus(c: SentCopy, disconnected: boolean): string {
   if (takenDown(c)) return `version ${c.version} · taken down`;
   if (unconfirmed(c) && !disconnected) return `version ${c.version} · ${UNCONFIRMED_ASK}`;
   if (unconfirmed(c)) return `version ${c.version} · ${UNCONFIRMED} · source not connected any more`;
   if (disconnected) return `version ${c.version} · source not connected any more`;
   const parts = [`version ${c.version}`, behindLabel(c) || "up to date"];
-  if (c.sync === "auto") parts.push("kept up to date");
   if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
   return parts.join(" · ");
 }

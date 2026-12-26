@@ -61,18 +61,17 @@ export function ShareRequestCard(props: { item: SharedItem; sourceName?: string;
         </Pressable>
       ) : null}
       {error ? <LiveText style={[styles.small, { color: colors.danger }]}>{error}</LiveText> : null}
+      <View style={styles.row}>
+        <Button title={S.sharing.decline} size="small" grow disabled={busy} onPress={() => answer("decline")} />
+        <Button title={S.sharing.acceptOnce} kind="primary" size="small" grow disabled={busy} onPress={() => answer("once")} />
+      </View>
       <Button
         title={`${S.sharing.acceptAlways} from ${first}`}
         accessibilityLabel={S.sharing.acceptAlways}
-        kind="primary"
         size="small"
         disabled={busy}
         onPress={() => answer("always")}
       />
-      <View style={styles.row}>
-        <Button title={S.sharing.decline} size="small" grow disabled={busy} onPress={() => answer("decline")} />
-        <Button title={S.sharing.acceptOnce} size="small" grow disabled={busy} onPress={() => answer("once")} />
-      </View>
       <Pressable accessibilityRole="button" onPress={() => answer("block")} disabled={busy} style={styles.link}>
         <Text style={[styles.linkText, { color: colors.danger }]}>{S.sharing.block}</Text>
       </Pressable>

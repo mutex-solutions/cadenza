@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -142,8 +143,8 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 	return w.String()
 }
 
-// search is every word matching: the start of a word of the title or the
-// block names (the full-text index), or part of the name of the machine,
+// search is every word matching: the start of a word of the title, the
+// block names or the content (the full-text indexes), or part of the name of the machine,
 // the agent or the repo (matched in Go beforehand: places[i] is word i's).
 // Every subquery is independent of the row, so the engine builds each set
 // once per query and a row costs a lookup per set. The words that match no
@@ -192,38 +193,71 @@ func (b *sqlBuilder) list(values []string) string {
 	return strings.Join(marks, ", ")
 }
 
-// textMatch is, for each of words, a title or block-name word starting with
-// it, through each engine's full-text index. The service only passes words
-// SearchWords made, but the store does not rely on it: a word is split the
-// same way, every part must match, and a word with no letter or digit matches
-// nothing. So no quote, operator or column name in it ever reaches the
-// engine's search syntax.
+// textMatch is, for each of words, the title, the block names or one place of
+// the content having it (searchtext.Has), through each engine's full-text
+// indexes: one word may be in the title and the next in the content. The
+// service only passes words SearchWords made, but the store does not rely on
+// it: Pieces holds no ASCII but letters and digits, and none for a word without
+// any, which matches nothing. So no quote, operator or column name in a word
+// ever reaches the engine's search syntax.
 func (b *sqlBuilder) textMatch(owner string, words ...string) string {
-	var parts []string
+	var conds, whole []string
 	for _, w := range words {
-		p := library.SearchWords(w)
-		if len(p) == 0 {
+		pieces := searchtext.Pieces(w)
+		switch {
+		case len(pieces) == 0:
 			return "1 = 0"
+		case b.d == Postgres:
+			conds = append(conds, b.eitherIndex(owner, pieces))
+		case len(pieces) == 1:
+			whole = append(whole, pieces[0])
+		default:
+			conds = append(conds, b.docWithAll(owner, pieces))
 		}
-		parts = append(parts, p...)
 	}
-	return b.indexMatch(owner, parts)
-}
-
-// indexMatch is a title or block-name word starting with each of parts, which
-// hold no ASCII but letters and digits, so they cannot end the quotes around
-// them.
-func (b *sqlBuilder) indexMatch(owner string, parts []string) string {
-	if b.d == SQLite {
-		// Each thread's index row is numbered with threads.search_key.
-		return "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH " + b.arg(`"`+strings.Join(parts, `"* AND "`)+`"*`) + ")"
-	}
-	conds := make([]string, len(parts))
-	for i, p := range parts {
-		conds[i] = "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.same(owner) + " AND " + SearchVector +
-			" @@ CAST(" + b.arg("'"+p+"':*") + " AS tsquery))"
+	if len(whole) > 0 {
+		// SQLite's index has one row per artifact, numbered with
+		// threads.search_key: one lookup answers all these words.
+		conds = append(conds, "t.search_key IN (SELECT rowid FROM threads_search WHERE threads_search MATCH "+b.arg(allStart(b.d, whole))+")")
 	}
 	return "(" + strings.Join(conds, " AND ") + ")"
+}
+
+// docWithAll is, on SQLite, the artifact having all pieces of one word in one
+// place. The index only says that the artifact has them: the words of those it
+// gives are read, about 40 µs for a long text.
+func (b *sqlBuilder) docWithAll(owner string, pieces []string) string {
+	return "t.id IN (SELECT x.id FROM threads_search CROSS JOIN search_keys k ON k.key = threads_search.rowid CROSS JOIN threads x ON x.id = k.thread_id" +
+		" WHERE threads_search MATCH " + b.arg(allStart(b.d, pieces)) + " AND x.owner_id = " + b.same(owner) + " AND (" + b.inOneName(pieces) +
+		" OR EXISTS (SELECT 1 FROM search_parts p WHERE p.owner_id = x.owner_id AND p.thread_id = x.id AND " + b.partMatch(pieces) + ")))"
+}
+
+// eitherIndex is, on PostgreSQL, the title or a place of the content having
+// for each piece a word that starts with it. The index of titles holds them
+// together with the block names: with several pieces their words tell whether
+// one of the two has all. The index of the content has a row per place.
+func (b *sqlBuilder) eitherIndex(owner string, pieces []string) string {
+	title := "t.id IN (SELECT x.id FROM threads x WHERE x.owner_id = " + b.same(owner) + " AND " + SearchVector +
+		" @@ CAST(" + b.arg(allStart(b.d, pieces)) + " AS tsquery)"
+	if len(pieces) > 1 {
+		title += " AND (" + b.inOneName(pieces) + ")"
+	}
+	return "(" + title + ") OR t.id IN (SELECT p.thread_id FROM search_parts p WHERE p.owner_id = " + b.same(owner) + " AND " + b.partMatch(pieces) + "))"
+}
+
+// inOneName is the title or the block names of x having all pieces.
+func (b *sqlBuilder) inOneName(pieces []string) string {
+	return b.startIn("x.title_words", pieces) + " OR " + b.startIn("x.block_words", pieces)
+}
+
+// allStart asks, in the engine's search syntax, for a word starting with each
+// piece. A piece cannot end the quotes around it (see textMatch).
+func allStart(d Dialect, pieces []string) string {
+	quote, start, and := `"`, `"*`, " AND "
+	if d == Postgres {
+		quote, start, and = "'", "':*", " & "
+	}
+	return quote + strings.Join(pieces, start+and+quote) + start
 }
 
 // SearchVector is the Postgres search document. It must stay exactly the

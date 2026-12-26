@@ -1,10 +1,13 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -63,8 +66,8 @@ type Server struct {
 	banner io.Writer
 	// setupToken is the first-run token, shown in the banner until setup.
 	setupToken string
-	// serve replaces ListenAndServe in tests.
-	serve func(*http.Server) error
+	// serve is listenAndServe, or what a test puts in its place.
+	serve func(srv *http.Server, listening func()) error
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -114,7 +117,7 @@ type parts struct {
 // wraps them in the security, local-mode and logging layers.
 func assemble(p parts) *Server {
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
-	s := &Server{cfg: cfg, log: log, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
+	s := &Server{cfg: cfg, log: log, serve: listenAndServe, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
 		discovery: p.Discovery, writerLost: p.DB.Lost}
 	local := func() bool { return !svc.Accounts.Public() }
@@ -129,6 +132,8 @@ func assemble(p parts) *Server {
 	svc.Signin.OnAppSignupsAddressFull(func() { warnAppSignupsAddress(log) })
 	svc.Accounts.OnDisable(usecase.OnDisable(svc.Signin, svc.Access, svc.Sharing))
 	svc.Accounts.OnCopyRemoved(svc.Sharing.TellReadersOfCopy)
+	svc.Accounts.OnHandleImported(svc.Sharing.KeepImported)
+	svc.Signin.OnSSOJoin(svc.Sharing.KeepCompanyName)
 	svc.Accounts.OnReport(svc.Legal.AccountReported)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", cfg.requestBase(api, local))
@@ -195,6 +200,12 @@ func (s *Server) contentSecurityPolicy(public bool, added []string) string {
 	return webapp.ContentSecurityPolicy(files, reach, public && s.cfg.Accounts.TurnstileSiteKey != "")
 }
 
+// CatchUpSearch reads what search can't look inside yet, for a server that
+// is not started with Run (the benchmark).
+func (s *Server) CatchUpSearch(ctx context.Context) error {
+	return s.store.SearchFill().CatchUp(ctx, s.log)
+}
+
 // Handler is the server's HTTP handler (for tests).
 func (s *Server) Handler() http.Handler { return s.handler }
 
@@ -230,6 +241,9 @@ func (s *Server) warnAboutSettings() {
 // database writer claim is lost, it stops serving at once and returns the
 // error.
 func (s *Server) Run(ctx context.Context) error {
+	if err := s.prepareUpdateCheck(ctx); err != nil {
+		return fmt.Errorf("the update check is off, but the database can't store that its schedule ended: %w", err)
+	}
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	srv := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: 10 * time.Second,
@@ -248,31 +262,19 @@ func (s *Server) Run(ctx context.Context) error {
 	start(func(ctx context.Context) { s.notify.Run(ctx, s.bus) })
 	start(s.pruneEvents)
 	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
-	start(func(ctx context.Context) {
-		s.signinSvc.RunMail(ctx, func(err error) {
-			// The mail server's own words can repeat the address: log the step and code only.
-			if errors.Is(err, smtpmail.ErrNoTLS) {
-				s.log.Error("no email can be sent: the mail server offers no TLS and isn't on this computer; "+
-					"the apps and /healthz now say email is failing", "fix", smtpmail.ErrNoTLS.Fix)
-				return
-			}
-			reason, code := smtpmail.Summary(err)
-			s.log.Warn("sending a sign-in email failed", "reason", reason, "smtp_code", code)
-		})
-	})
+	start(s.sendMail)
 	start(s.sweep)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
+	listening := make(chan struct{})
+	start(func(ctx context.Context) { s.checkForUpdates(ctx, listening) })
 	start(s.keepCanvases)
 	if s.discovery != nil {
 		start(s.discovery.Run)
 	}
 	errc := make(chan error, 1)
-	serve := s.serve
-	if serve == nil {
-		serve = func(srv *http.Server) error { return srv.ListenAndServe() }
-	}
-	go func() { errc <- serve(srv) }()
+	go func() { errc <- s.serve(srv, func() { close(listening) }) }()
 	s.log.Info("cadenza server listening", s.listening()...)
+	start(func(ctx context.Context) { s.store.SearchFill().Run(ctx, s.log) })
 	s.saveSetupToken()
 	if s.banner != nil {
 		PrintAddresses(s.banner, s.cfg, s.setupToken, true)
@@ -307,6 +309,48 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// sendMail sends the waiting sign-in emails and logs what the mail server refuses.
+func (s *Server) sendMail(ctx context.Context) {
+	s.signinSvc.RunMail(ctx, func(err error) {
+		// The mail server's own words can repeat the address: log the step and code only.
+		if errors.Is(err, smtpmail.ErrNoTLS) {
+			s.log.Error("no email can be sent: the mail server offers no TLS and isn't on this computer; "+
+				"the apps and /healthz now say email is failing", "fix", smtpmail.ErrNoTLS.Fix)
+			return
+		}
+		reason, code := smtpmail.Summary(err)
+		s.log.Warn("sending a sign-in email failed", "reason", reason, "smtp_code", code)
+	})
+}
+
+// prepareUpdateCheck stores that the update check is off, if it is, also when
+// the server is told to stop meanwhile.
+func (s *Server) prepareUpdateCheck(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	return s.accounts.PrepareUpdateCheck(ctx)
+}
+
+// checkForUpdates runs the daily update check once the server listens: nobody
+// can switch it off on a server that can't be reached.
+func (s *Server) checkForUpdates(ctx context.Context, listening <-chan struct{}) {
+	select {
+	case <-ctx.Done():
+	case <-listening:
+		s.accounts.RunUpdateCheck(ctx, s.log)
+	}
+}
+
+// listenAndServe calls listening once the address is taken.
+func listenAndServe(srv *http.Server, listening func()) error {
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", cmp.Or(srv.Addr, ":http"))
+	if err != nil {
+		return err
+	}
+	listening()
+	return srv.Serve(ln)
 }
 
 // pruneEvents deletes events older than the retention window once a day.

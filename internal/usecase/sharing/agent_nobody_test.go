@@ -20,7 +20,7 @@ func TestAllowedSendToNobodyClosesTheRequest(t *testing.T) {
 	if out.Status != sharingdomain.ShareWaiting {
 		t.Fatalf("asked: %+v", out)
 	}
-	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	wantKind(t, err, kernel.KindNotFound, "the owner allowing a send to nobody")
 	reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
 	must(t, err)
@@ -70,7 +70,7 @@ func TestAllowedSendThroughASourceClosesOnlyForNobody(t *testing.T) {
 			svc := testService(f, f.Store.Sharing(), &refusingRemote{err: c.err})
 			out, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@nobody", Host: h.ID})
 			must(t, err)
-			_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+			_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 			wantKind(t, err, kernel.KindOf(c.err), "allow")
 			st, err := svc.PublishRequestState(ctx, f.agent, out.RequestID)
 			if closed := kernel.Is(err, kernel.KindNotFound); closed != c.closes || !closed && st.Status != sharingdomain.ShareWaiting {

@@ -6,8 +6,11 @@ import "time"
 // needs; the composition root fills them from the environment.
 type Settings struct {
 	// Version is this server's release, sent to share hosts it calls.
-	Version  string
-	Database string // "sqlite:<path>" or "postgres://…"
+	Version string
+	// InstallMethod is how the server was installed, sent with the daily
+	// update check: compose, homebrew, binary or unknown.
+	InstallMethod string
+	Database      string // "sqlite:<path>" or "postgres://…"
 	// DatabaseLockWait is how long opening Postgres waits for a writer lock
 	// another session holds.
 	DatabaseLockWait time.Duration

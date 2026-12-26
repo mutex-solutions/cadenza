@@ -47,6 +47,8 @@ func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 			return err
 		}
 	}
+	// The export carries no search index: the server reads the artifacts
+	// after the import (SearchFill).
 	return importOrigins(ctx, in, byName[account.OriginsTable])
 }
 

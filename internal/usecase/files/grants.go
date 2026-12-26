@@ -30,6 +30,9 @@ func (s *Service) Reuploaded(ctx context.Context, owner kernel.OwnerID, sessionI
 	if err != nil || !matched {
 		return false, err
 	}
+	if err := s.dropSpare(ctx, grant); err != nil {
+		return false, err
+	}
 	if err := s.repo.RecordUpload(ctx, owner, ref.SHA256, sessionID, s.clock.Now()); err != nil {
 		return false, err
 	}
@@ -62,8 +65,12 @@ func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, session
 // endGrant uses up the grant a confirm went by. Another session's stays: that
 // session still has to show it holds the bytes (Reuploaded).
 func (s *Service) endGrant(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef, grant Grant) error {
+	return endGrantIn(ctx, s.repo, owner, sessionID, ref, grant)
+}
+
+func endGrantIn(ctx context.Context, r Recorder, owner kernel.OwnerID, sessionID string, ref media.FileRef, grant Grant) error {
 	if grant.SessionID != "" && grant.SessionID != sessionID {
 		return nil
 	}
-	return s.repo.ConsumeUploadGrant(ctx, owner, ref.SHA256, grant.UploadID)
+	return r.ConsumeUploadGrant(ctx, owner, ref.SHA256, grant.UploadID)
 }

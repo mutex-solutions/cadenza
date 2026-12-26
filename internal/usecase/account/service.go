@@ -30,6 +30,12 @@ type Config struct {
 	// ImportMaxBytes caps an import's upload below MaxImportBytes; 0 for
 	// no lower cap.
 	ImportMaxBytes int64
+	// UpdateCheck is CADENZA_UPDATE_CHECK, off when DO_NOT_TRACK is set:
+	// UpdateCheckOn or UpdateCheckLog; anything else is off.
+	UpdateCheck string
+	// UpdateCheckAsks keeps the update check off until an admin says yes
+	// (UpdateCheckDefaultOn).
+	UpdateCheckAsks bool
 }
 
 // Deps are the Service's collaborators. Archive, Blobs, Mailer and Remover
@@ -43,8 +49,12 @@ type Deps struct {
 	Sweeper  BlobSweeper
 	Remover  Remover
 	Renderer Renderer
-	Clock    kernel.Clock
-	Config   Config
+	// Updates is nil in a build that can't sign the update check's request.
+	Updates Updates
+	// Place names the database; nil when nothing can tell it from a copy.
+	Place  Place
+	Clock  kernel.Clock
+	Config Config
 	// Log is for what goes wrong after an action succeeded; nil drops it.
 	Log *slog.Logger
 }
@@ -60,6 +70,7 @@ type Service struct {
 	quotas    map[kernel.OwnerID]Quota         // accounts with their own limits
 	exports   map[kernel.OwnerID][]*lastExport // oldest first (remember)
 	exporting map[kernel.OwnerID]string        // the id of the export running now (StartExport)
+	deleting  map[kernel.OwnerID]bool          // accounts deleting themselves now (startDeleteSelf)
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
 	onDisable func(ctx context.Context, id kernel.OwnerID) error
 	// suspending orders the reads that keep suspended as stored (readSuspended).
@@ -70,12 +81,25 @@ type Service struct {
 	onRemoved func(ctx context.Context, copyID string) error
 	// onReport tells the admins about a stored report (OnReport).
 	onReport         func(ctx context.Context, id string, by kernel.OwnerID)
+	onHandle         func(ctx context.Context, id kernel.OwnerID, handle string) error // OnHandleImported
 	canAcceptInvites func(context.Context) (bool, error)
 	// signedUp and invited count the accounts made since the server started
 	// (SignedUp, Invited).
 	signedUp, invited atomic.Int64
 	// syncMu orders merges of synced settings (settings_sync.go).
 	syncMu sync.Mutex
+	// The update check (updatecheck.go). updateMu guards the rest and is held
+	// while a request is on its way.
+	updateMu       sync.Locker
+	updateFailed   bool          // the last look found no database
+	updateCounting bool          // the running time since updateMark counts
+	updateMark     time.Duration // running at the last look
+	updateSender   string        // this process, in the database
+	updateAsking   atomic.Bool   // a request of this process may be on its way
+	// running is how long this process has been running, whatever the clock
+	// says; updatePause waits. Tests replace both.
+	running     func() time.Duration
+	updatePause func(context.Context, time.Duration) error
 	// importing are the accounts with an import running (StartImport).
 	importMu  sync.Mutex
 	importing map[kernel.OwnerID]bool
@@ -94,13 +118,31 @@ func NewService(d Deps) *Service {
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
-	s := &Service{d: d, suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
+	if d.Place == nil {
+		d.Place = func(context.Context) (string, error) { return "", nil }
+	}
+	started := time.Now()
+	s := &Service{d: d, updateMu: &sync.Mutex{}, updateSender: kernel.NewID("uc"), updatePause: pause,
+		running:   func() time.Duration { return time.Since(started) },
+		suspended: map[kernel.OwnerID]bool{}, quotas: map[kernel.OwnerID]Quota{},
 		unended:   map[kernel.OwnerID]bool{},
 		exports:   map[kernel.OwnerID][]*lastExport{},
 		exporting: map[kernel.OwnerID]string{},
+		deleting:  map[kernel.OwnerID]bool{},
 		importing: map[kernel.OwnerID]bool{}}
 	s.mode.Store(s.defaultMode())
 	return s
+}
+
+func pause(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // Load reads the mode, the suspended accounts and the quotas, and gives every v0.1

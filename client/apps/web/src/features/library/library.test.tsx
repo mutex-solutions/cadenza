@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
+import { navigate } from "../../app/router.tsx";
+import { endSearches } from "../../app/searchAddress.ts";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
 import { loadLate } from "./lazy.tsx";
@@ -45,6 +47,160 @@ describe("full-page library", () => {
     for (const name of ["Accept this time", "Always accept", "Decline", "Block and report"]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
+  });
+
+  it("says what a filter shows right under the chips, and leaves share requests out of Archived", async () => {
+    const from = { id: "o_alex", handle: "alex", name: "Alex Le", server: "c.test" };
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByText(/Alex Le wants to share a post/);
+    act(() => services.library.setFilters((x) => ({ ...x, need: true })));
+    const line = await screen.findByRole("button", { name: "Remove Needs you" });
+    const request = screen.getByText(/Alex Le wants to share a post/);
+    expect(line.compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => services.library.setFilters((x) => ({ ...x, need: false, also: ["archived"] })));
+    expect(screen.queryByText(/Alex Le wants to share a post/)).toBeNull();
+  });
+
+  it("names a computer once on a row that its agents can read", async () => {
+    const access = { mode: "machine", machine: "macbook", grants: 0 };
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        libPage([
+          libItem("t1", { title: "Notes", machine: "macbook", starred: true, access } as never),
+          libItem("t2", { title: "Plan", machine: "vm0", starred: true, access } as never),
+        ]),
+    });
+    const { container } = renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Notes/ });
+    const places = (id: string) => container.querySelector(`[data-row="${id}"] .place`)?.textContent;
+    expect([places("t1"), places("t2")]).toEqual([undefined, "vm0"]);
+  });
+
+  it("keeps the search in the address, so a reload brings it back", async () => {
+    const { services } = makeServices(routes);
+    const first = renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "kế hoạch 100%" } });
+    expect(new URLSearchParams(location.search).get("q")).toBe("kế hoạch 100%");
+    const address = location.href;
+    first.unmount();
+    history.replaceState(null, "", address);
+
+    const { services: again, f } = makeServices(routes);
+    renderWith(<LibraryPage />, again);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("kế hoạch 100%");
+    await waitFor(() => expect(again.library.getState().ready).toBe(true));
+    // The first page asked for is already the search's.
+    expect(queries(f)[0]?.get("q")).toBe("kế hoạch 100%");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    expect(location.pathname + location.search).toBe("/");
+  });
+
+  it("keeps a search over a click on the library's name, and takes the one Back leads to", async () => {
+    const { services } = makeServices(routes);
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    fireEvent.change(input, { target: { value: "plan" } });
+    fireEvent.click(document.querySelector<HTMLElement>("a.brand")!);
+    expect(input.value).toBe("plan");
+    expect(location.search).toBe("?q=plan");
+    history.replaceState(null, "", "/?q=older");
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(input.value).toBe("older");
+  });
+
+  it("keeps the page and what you typed when the browser takes no more address changes for now", async () => {
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    vi.useFakeTimers();
+    const put = vi.spyOn(history, "replaceState");
+    try {
+      fireEvent.change(input, { target: { value: "pl" } });
+      put.mockImplementation(() => {
+        throw new DOMException("Attempt to use history.replaceState() more than 100 times per 10 seconds", "SecurityError");
+      });
+      vi.advanceTimersByTime(1000);
+      fireEvent.change(input, { target: { value: "pla" } });
+      fireEvent.change(input, { target: { value: "plan" } });
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(input.value).toBe("plan");
+      expect(location.search).toBe("?q=pl");
+      put.mockRestore();
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(input.value).toBe("plan");
+      expect(location.search).toBe("?q=plan");
+    } finally {
+      put.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("changes the address a few times a second at most while a key is held", async () => {
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const input = screen.getByRole<HTMLInputElement>("searchbox");
+    vi.useFakeTimers();
+    const put = vi.spyOn(history, "replaceState");
+    try {
+      // 10 seconds of a held key. Safari takes 100 changes in that time, and opening an artifact is one of them.
+      for (let n = 1; n <= 250; n++) {
+        fireEvent.change(input, { target: { value: "a".repeat(n) } });
+        act(() => void vi.advanceTimersByTime(40));
+      }
+      expect(put.mock.calls.length).toBeLessThan(50);
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(location.search).toBe(`?q=${"a".repeat(250)}`);
+    } finally {
+      put.mockRestore();
+      vi.useRealTimers();
+    }
+  }, 30_000); // 250 letters into the whole page: seconds of work, more on a busy machine
+
+  it("leaves the whole search in the address when you go on right after typing", async () => {
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    const input = await screen.findByRole("searchbox");
+    vi.useFakeTimers();
+    let left = "";
+    const push = vi.spyOn(history, "pushState").mockImplementation(() => void (left = location.search));
+    try {
+      fireEvent.change(input, { target: { value: "p" } });
+      fireEvent.change(input, { target: { value: "plan" } });
+      expect(location.search).toBe("?q=p");
+      act(() => navigate("/settings"));
+      expect(left).toBe("?q=plan");
+    } finally {
+      push.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't take a search from before a sign-out, but one somebody opens", async () => {
+    history.replaceState(null, "", "/?q=opened");
+    const first = renderWith(<LibraryPage />, makeServices(routes).services);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("opened");
+    const entry = history.state as unknown;
+    endSearches();
+    first.unmount();
+    history.replaceState(entry, "", "/?q=opened");
+    renderWith(<LibraryPage />, makeServices(routes).services);
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("");
+    expect(location.search).toBe("");
+  });
+
+  it("leaves no search in the address when you sign out", async () => {
+    const { services } = makeServices(routes);
+    const view = renderWith(<LibraryPage />, services);
+    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "private words" } });
+    expect(location.search).toBe("?q=private+words");
+    view.unmount();
+    expect(location.search).toBe("");
   });
 
   it("moves from search to the first result on ArrowDown", async () => {
@@ -393,6 +549,64 @@ describe("library rows (U-31 to U-34)", () => {
     expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PNG");
   });
 
+  it("opens the version a search found its words in", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        libPage([
+          libItem("t1", { title: "Review", found: { in: "text", post: "p_2" } }),
+          libItem("t2", { title: "Mooring", found: { in: "answer" } }),
+        ]),
+    });
+    renderWith(<LibraryPage />, services);
+    expect((await screen.findByRole("link", { name: /^Review/ })).getAttribute("href")).toBe("/a/t1?post=p_2");
+    expect(screen.getByRole("link", { name: /^Mooring/ }).getAttribute("href")).toBe("/a/t2");
+  });
+
+  it("without the server, a new search claims nothing about the rows of the one before", async () => {
+    let down = false;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        down
+          ? { status: 503, body: { error: { kind: "internal", message: "down" } } }
+          : libPage([libItem("t1", { title: "Bird list", found: { in: "text", post: "p_1" } })]),
+    });
+    renderWith(<LibraryPage />, services);
+    const search = await screen.findByRole("searchbox", { name: "Find an artifact" });
+    fireEvent.change(search, { target: { value: "tapir" } });
+    expect(await screen.findByText(/ match “tapir”/)).toBeTruthy();
+    expect(screen.getByText(/^Found in the text/)).toBeTruthy();
+    down = true;
+    fireEvent.change(search, { target: { value: "lemur" } });
+    expect(await screen.findByText(/Can't reach the server/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Bird list/ })).toBeTruthy();
+    expect(screen.queryByText(/Found in the text/)).toBeNull();
+    expect(screen.queryByText(/ match “lemur”/)).toBeNull();
+  });
+
+  it("says where a search found its words, and nothing when the server doesn't say", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () =>
+        libPage([
+          libItem("t1", {
+            title: "Review",
+            template: "plan",
+            posts: 2,
+            found: { in: "text", post: "p_2", page: "risks", page_title: "Risks" },
+          }),
+          libItem("t2", { title: "Mooring", template: "options", found: { in: "answer" } }),
+          libItem("t3", { title: "Older server", template: "research" }),
+        ]),
+    });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByText("Found on page “Risks” · Plan · version 2")).toBeTruthy();
+    expect(screen.getByText("Found in what you wrote · Options")).toBeTruthy();
+    expect(screen.getByText("Notes")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Review, Found on page “Risks” · Plan · version 2/ })).toBeTruthy();
+  });
+
   it("says a row is approved once you approved it", async () => {
     const { services } = makeServices({
       ...routes,
@@ -424,5 +638,26 @@ describe("empty states (U-39)", () => {
     expect(await screen.findByText("Your CLI is paired.")).toBeTruthy();
     expect(screen.getByText(/Ask me in Cadenza whether to use the dark theme/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: /pair a CLI/i })).toBeNull();
+  });
+
+  it("says in a search, also one without a result, that older artifacts are still read", async () => {
+    const line = "Still reading older artifacts. Text in them is found soon.";
+    let reading = true;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => {
+        const q = new URL(c.url, "http://x").searchParams.get("q");
+        const page = libPage(q ? [] : [libItem("t1")]);
+        return q && reading ? { body: { ...page.body, still_reading: true } } : page;
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Artifact t1/ });
+    expect(screen.queryByText(line)).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "refund" } });
+    expect((await screen.findByText(line)).closest('[role="status"]')).toBeTruthy();
+    reading = false;
+    await act(() => services.library.reload());
+    expect(screen.queryByText(line)).toBeNull();
   });
 });

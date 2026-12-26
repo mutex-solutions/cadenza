@@ -246,6 +246,19 @@ so make a database dump first ([deploying hosted](deploying-hosted.md)). The ser
 strategy: the old server stops before the new one starts. Never start a new server next to the old one: only one server may use
 the database (advisory lock), so the new one would refuse to start.
 
+**After the first start of v0.3.8** the server answers at once and reads older artifacts for search in the background,
+the last changed ones first. Until it is done, older artifacts are found by their titles, and the library says "Still
+reading older artifacts" under a search. With about 4,000 artifacts on Postgres it took 4 minutes. A restart, a restore or an import
+goes on where it stopped or starts again by itself, so there is nothing to run.
+
+| In the log | Meaning |
+|---|---|
+| `reading older artifacts for search; until then their titles are found` | It began. |
+| `reading older artifacts for search` with `read` and `left` | Once a minute. `left` falls to 0. |
+| `reading artifacts for search stopped; it goes on shortly` | A warning. One is no reason to act; when it repeats, look at the database. |
+
+An artifact that can't be read three times is named in the log and left out until the next start. Its title is found.
+
 ## Rollback
 
 Name exactly the previous release in the infrastructure repository, by a merge request, and let Argo CD sync.
@@ -275,10 +288,11 @@ the database backup taken before the deploy; when in doubt, restore the pre-depl
 3. Restore the R2 snapshot matching that backup into a **separate scratch bucket** — never point the scratch server
    at the production R2 bucket, because a scratch server runs the sweep and can delete objects. Start a separate
    server on another port with a clean environment pointed only at the scratch database and scratch bucket, with
-   outbound integrations isolated (no SMTP, `CADENZA_PUSH_RELAY=off`, no Expo/FCM credentials, outbound network
-   blocked from share hosts), open a few artifacts and **check their attachments actually open** (download a file
-   and view an image), not just that the library lists them. Then drop the scratch database and bucket and delete
-   the drill file (it holds secrets).
+   outbound integrations isolated (no SMTP, `CADENZA_PUSH_RELAY=off`, `CADENZA_UPDATE_CHECK=off` because the restored
+   database has the production server's update check id, no Expo/FCM credentials, outbound network blocked from share
+   hosts), open a few artifacts and **check their attachments actually open** (download a file and view an image), not
+   just that the library lists them. Then drop the scratch database and bucket and delete the drill file (it holds
+   secrets).
 
 R2 files are not in the database backups, and they are not immortal: deleted artifacts are purged 7 days after
 deletion (archived artifacts after the owner's 30/90-day retention), the content of removed copies 7 days after their

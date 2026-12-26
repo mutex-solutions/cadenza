@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // Inbox lists the owner's threads across all machines, newest change first.
@@ -149,7 +150,7 @@ func (s *Service) answeredPost(ctx context.Context, r Repo, t *Thread, q *Questi
 // Answer answers an open question, or with in.Again corrects the answer the
 // agent already has.
 func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID string, in AnswerInput) (ReplyOutput, error) {
-	if err := s.checkReplyBody(ctx, owner, in.Text, in.Files); err != nil {
+	if err := checkReplyBody(in.Text, in.Files); err != nil {
 		return ReplyOutput{}, err
 	}
 	attached, err := attachedIDs(in.Artifacts)
@@ -158,7 +159,7 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 	}
 	now := s.clock.Now()
 	var out ReplyOutput
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.txWithFiles(ctx, owner, withPreviews(in.Files), func(r Repo, rec *recorder, record files.RecordFiles) error {
 		q, err := r.GetQuestion(ctx, owner, questionID)
 		if err != nil {
 			return err
@@ -169,6 +170,9 @@ func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, questionID s
 		}
 		w, err := hold(ctx, r, owner, holding{id: q.ThreadID, sessions: to, attached: attached})
 		if err != nil {
+			return err
+		}
+		if err := record(ctx, r); err != nil {
 			return err
 		}
 		rep, err := s.answerIn(ctx, r, rec, w, q, answering{in: in, attached: attached, now: now})
@@ -249,7 +253,7 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 	if err := checkReplyKind(in); err != nil {
 		return ReplyOutput{}, err
 	}
-	if err := s.checkReplyBody(ctx, owner, in.Text, in.Files); err != nil {
+	if err := checkReplyBody(in.Text, in.Files); err != nil {
 		return ReplyOutput{}, err
 	}
 	attached, err := attachedIDs(in.Artifacts)
@@ -262,7 +266,7 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 	}
 	now := s.clock.Now()
 	var out ReplyOutput
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	err = s.txWithFiles(ctx, owner, withPreviews(in.Files), func(r Repo, rec *recorder, record files.RecordFiles) error {
 		p, err := r.GetPost(ctx, owner, in.PostID)
 		if err != nil {
 			return err
@@ -289,6 +293,9 @@ func (s *Service) AddReply(ctx context.Context, owner kernel.OwnerID, in ReplyIn
 				}
 				return err
 			}
+		}
+		if err := record(ctx, r); err != nil {
+			return err
 		}
 		if in.Kind == librarydomain.ReplyVerdict {
 			if err := s.requireLatestPost(ctx, r, owner, t, p.ID); err != nil {
@@ -415,10 +422,15 @@ func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id 
 	})
 }
 
-func (s *Service) checkReplyBody(ctx context.Context, owner kernel.OwnerID, text string, files []media.FileRef) error {
+func checkReplyBody(text string, files []media.FileRef) error {
 	if err := checkText("text", text, false, MaxReplyText); err != nil {
 		return err
 	}
+	return checkReplyFiles(files)
+}
+
+// checkReplyFiles checks a reply's files before storage is asked for them.
+func checkReplyFiles(files []media.FileRef) error {
 	if len(files) > MaxReplyFiles {
 		return kernel.Invalid("at most %d files per reply", MaxReplyFiles)
 	}
@@ -426,8 +438,12 @@ func (s *Service) checkReplyBody(ctx context.Context, owner kernel.OwnerID, text
 		if err := f.Validate(); err != nil {
 			return err
 		}
+		if media.NameOnOneLine(f.Name) != f.Name { // the agent reads the name among its own words
+			return kernel.Invalid("the file name %q holds a line break or a control character", f.Name).
+				WithFix("rename the file, then add it again")
+		}
 	}
-	return s.files.Confirm(ctx, owner, withPreviews(files))
+	return nil
 }
 
 // saveReply numbers a reply with its event and stores it, giving access to

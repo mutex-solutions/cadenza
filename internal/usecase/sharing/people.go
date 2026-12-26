@@ -11,7 +11,15 @@ import (
 
 // People is Settings → People.
 func (s *Service) People(ctx context.Context, owner kernel.OwnerID) (PeopleSettings, error) {
-	p, err := s.d.Store.GetProfile(ctx, owner)
+	p, err := s.keep(ctx, owner, "")
+	if err != nil {
+		return PeopleSettings{}, err
+	}
+	names, err := s.names(ctx, &p)
+	if err != nil {
+		return PeopleSettings{}, err
+	}
+	v, err := s.viewer(ctx, owner)
 	if err != nil {
 		return PeopleSettings{}, err
 	}
@@ -27,8 +35,9 @@ func (s *Service) People(ctx context.Context, owner kernel.OwnerID) (PeopleSetti
 	if err != nil {
 		return PeopleSettings{}, err
 	}
-	return PeopleSettings{Handle: p.Handle, Name: p.Name, Email: p.Email, WhoCanSend: p.WhoCanSend,
-		Contacts: s.people(contacts, nil), Blocked: s.people(blocked, nil), SentTo: s.people(sentTo, nil)}, nil
+	v.contacts = nil // these lists are the people themselves, so none is flagged as looking like one
+	return PeopleSettings{Handle: p.Handle, Name: p.Name, Email: p.Email, WhoCanSend: p.WhoCanSend, Names: names,
+		Contacts: v.people(contacts), Blocked: v.people(blocked), SentTo: v.people(sentTo)}, nil
 }
 
 // sentTo is the people here who still hold a copy from owner, the one sent
@@ -62,24 +71,30 @@ func (s *Service) sentTo(ctx context.Context, owner kernel.OwnerID, listed ...[]
 	return out, nil
 }
 
-func (s *Service) people(ps []sharingdomain.Profile, contacts []sharingdomain.Profile) []Person {
+func (v *viewer) people(ps []sharingdomain.Profile) []Person {
 	out := make([]Person, 0, len(ps))
 	for _, p := range ps {
-		out = append(out, personView(p, s.server(), contacts))
+		out = append(out, v.person(p))
 	}
 	return out
 }
 
 // SetPeople changes your handle, name, email or who can send to you.
 func (s *Service) SetPeople(ctx context.Context, owner kernel.OwnerID, in PeopleInput) (PeopleSettings, error) {
-	p, err := s.d.Store.GetProfile(ctx, owner)
+	handle := ""
+	if in.Handle != nil {
+		var err error
+		if handle, err = sharingdomain.HandleOf(*in.Handle); err != nil {
+			return PeopleSettings{}, err
+		}
+	}
+	err := s.changeProfile(ctx, owner, func(r Repo, p *sharingdomain.Profile) error {
+		if err := p.Apply(sharingdomain.ProfileChange{Name: in.Name, Email: in.Email, WhoCanSend: in.WhoCanSend, Seen: in.HandleSeen}); err != nil || handle == "" {
+			return err
+		}
+		return s.claimHandle(ctx, r, p, handle)
+	})
 	if err != nil {
-		return PeopleSettings{}, err
-	}
-	if err := p.Apply(sharingdomain.ProfileChange(in)); err != nil {
-		return PeopleSettings{}, err
-	}
-	if err := s.d.Store.SaveProfile(ctx, p); err != nil {
 		return PeopleSettings{}, err
 	}
 	return s.People(ctx, owner)
@@ -88,11 +103,11 @@ func (s *Service) SetPeople(ctx context.Context, owner kernel.OwnerID, in People
 // Person is everything with one person.
 func (s *Service) Person(ctx context.Context, owner kernel.OwnerID, id string) (PersonPage, error) {
 	person := kernel.OwnerID(id)
-	contacts, err := s.d.Store.ListContacts(ctx, owner)
+	v, err := s.viewer(ctx, owner)
 	if err != nil {
 		return PersonPage{}, err
 	}
-	who, err := s.person(ctx, person, contacts)
+	who, err := s.person(ctx, person, v)
 	if err != nil {
 		return PersonPage{}, err
 	}

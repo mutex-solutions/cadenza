@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { newestOnly, parseAppLink, personLabel, postPages, type PagePlace } from "@cadenza/app-state";
+import { newestOnly, parseAppLink, postPages, receivedLine, type PagePlace } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -136,9 +136,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
             <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
               {copy.content.title || "Untitled"}
             </Text>
-            <Text style={[styles.text, { color: colors.muted }]}>
-              From {personLabel(copy.item.from)} · Read-only · v{copy.content.version}
-            </Text>
+            <Text style={[styles.text, { color: colors.muted }]}>{receivedLine(copy.item.from, copy.content.version)} · read-only</Text>
             <LinkButton label={S.sharing.report} danger onPress={() => setReporting(true)} />
             {remove ? (
               <LinkButton

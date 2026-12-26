@@ -231,6 +231,7 @@ textarea.field {
 }
 .form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 input[type="checkbox"],
@@ -592,6 +593,8 @@ a.cell {
 .dlg-b {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* The body scrolls: a list in it keeps its height, however little room there is. */
+  grid-auto-rows: max-content;
   gap: 0.875rem;
   min-height: 0;
   overflow: auto;
@@ -691,6 +694,8 @@ html:has(main.auth):not([data-text-size]) {
 .auth-in {
   width: min(23.75rem, 100%);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 .auth-brand {
   display: flex;
@@ -730,11 +735,15 @@ html:has(main.auth):not([data-text-size]) {
 .auth .links {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 0 1rem;
 }
 .auth .msg {
   margin-top: 0.875rem;
+}
+.auth .links .msg {
+  margin: 0;
 }
 /* A status line with nothing to say takes no room. */
 .auth .msg:empty {
@@ -784,6 +793,8 @@ html:has(main.auth):not([data-text-size]) {
 }
 .auth .linkbtn {
   justify-self: start;
+  padding: 0;
+  text-align: left;
   font-size: 0.8125rem;
 }
 .auth-act {

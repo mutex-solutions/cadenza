@@ -40,6 +40,15 @@ func importTimeout(size int64) time.Duration {
 	return d
 }
 
+// removeHandle takes a handle away from another account.
+func (a *API) removeHandle(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	var in spec.AccountHandleInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	return done(w, a.d.Accounts.RemoveHandle(r.Context(), p.Owner, kernel.OwnerID(r.PathValue("id")), in.Handle))
+}
+
 // accountHandlers serve modes and accounts. GuardAdmin calls are
 // checked in wrap before they get here.
 func (a *API) accountHandlers() map[string]handler {
@@ -111,6 +120,7 @@ func (a *API) accountHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.Suspend(r.Context(), p.Owner, acc(r), specmap.AccountSuspendInputFromSpec(in)))
 		},
+		"account-handle-remove": a.removeHandle,
 		"account-quota": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.AccountQuotaInput
 			if err := decode(r, &in); err != nil {

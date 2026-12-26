@@ -183,6 +183,7 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		NeedsYou:      v.NeedsYou,
 		SharedURL:     v.SharedURL,
 		Groups:        LibraryGroupsToSpec(v.Groups),
+		Found:         (*spec.LibraryFound)(v.Found),
 		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, QuestionPosts: v.QuestionPosts, Template: v.Template,
 			Files: (*spec.LibraryRowFiles)(v.Files), CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
@@ -193,10 +194,11 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 // LibraryPageToSpec converts the use case's LibraryPage to the contract's.
 func LibraryPageToSpec(v library.Page) spec.LibraryPage {
 	return spec.LibraryPage{
-		Items:  mapSlice(v.Items, LibraryItemToSpec),
-		Next:   v.Next,
-		Counts: mapPtr(v.Counts, LibraryCountsToSpec),
-		AsOf:   v.AsOf,
+		Items:        mapSlice(v.Items, LibraryItemToSpec),
+		Next:         v.Next,
+		Counts:       mapPtr(v.Counts, LibraryCountsToSpec),
+		AsOf:         v.AsOf,
+		StillReading: v.StillReading,
 		Sessions: mapSlice(v.Sessions, func(c library.SessionCount) spec.LibrarySessionCount {
 			return spec.LibrarySessionCount(c)
 		}),
@@ -324,6 +326,11 @@ func ResponseFileToSpec(v library.ResponseFile) spec.ResponseFile {
 	return spec.ResponseFile(v)
 }
 
+// ReplyFilesToSpec converts the use case's ReplyFiles to the contract's.
+func ReplyFilesToSpec(v library.ReplyFiles) spec.ReplyFiles {
+	return spec.ReplyFiles{ReplyID: v.ReplyID, NextStep: v.NextStep, Files: mapSlice(v.Files, ResponseFileToSpec)}
+}
+
 // ResponsesOutputToSpec converts the use case's ResponsesOutput to the contract's.
 func ResponsesOutputToSpec(v library.ResponsesOutput) spec.ResponsesOutput {
 	return spec.ResponsesOutput{
@@ -417,6 +424,6 @@ func WaitOutputToSpec(v library.WaitOutput) spec.WaitOutput {
 		QuestionID: v.QuestionID,
 		Status:     v.Status,
 		Answer:     mapPtr(v.Answer, ResponseToSpec),
-		ReplacedBy: v.ReplacedBy,
+		ReplacedBy: v.ReplacedBy, NextStep: v.NextStep,
 	}
 }

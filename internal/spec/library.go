@@ -8,9 +8,11 @@ type LibraryQuery struct {
 	Cursor string `json:"cursor,omitempty"`
 	// Limit is the page size, 1 to 200; 50 when unset.
 	Limit int `json:"limit,omitempty"`
-	// Q searches titles, block names, agents, machines and repos. Every word
-	// must match: a word of the title or block names that starts with it, or
-	// part of the agent, machine or repo name.
+	// Q searches titles, block names, the text inside artifacts (the newest
+	// version, questions, your answers and comments, agents' replies),
+	// agents, machines and repos. Every word must match: a word of the title,
+	// block names or text that starts with it, or part of the agent, machine
+	// or repo name. A word without accents also finds the accented one.
 	Q string `json:"q,omitempty"`
 	// NeedsYou keeps artifacts waiting for you: open questions, and (as they
 	// arrive) approvals and access and publish requests.
@@ -56,6 +58,10 @@ type LibraryPage struct {
 	// an artifact that changes later moves above the cursor and is not
 	// repeated; follow the events after AsOf to show it.
 	AsOf int64 `json:"as_of"`
+	// StillReading comes with the first page of a search while the server
+	// still reads older artifacts, after an upgrade or an import: text in
+	// those is not found yet, their titles are.
+	StillReading bool `json:"still_reading,omitempty"`
 	// Sessions are the counts of the agent sessions with a row on this page,
 	// when the query asks for them.
 	Sessions []LibrarySessionCount `json:"sessions,omitempty"`
@@ -89,8 +95,31 @@ type LibraryItem struct {
 	// Groups are this item's group keys for each Group by choice.
 	// Starred items also sit in Starred at the top, whatever the choice.
 	Groups LibraryGroups `json:"groups"`
+	// Found is where a search found its words inside the artifact; left out
+	// without a search, and when the title has every word.
+	Found *LibraryFound `json:"found,omitempty"`
 	LibraryRowExtras
 }
+
+// LibraryFound is the place inside an artifact that a search matched.
+type LibraryFound struct {
+	// In is text (the newest version), question, answer (what you wrote) or
+	// reply (the agent's reply to it).
+	In string `json:"in"`
+	// Post is the version the text is in.
+	Post string `json:"post,omitempty"`
+	// Page and PageTitle name the page, when the version has pages.
+	Page      string `json:"page,omitempty"`
+	PageTitle string `json:"page_title,omitempty"`
+}
+
+// Values of LibraryFound.In.
+const (
+	FoundText     = "text"
+	FoundQuestion = "question"
+	FoundAnswer   = "answer"
+	FoundReply    = "reply"
+)
 
 // LibraryRowExtras are what a library row says about the artifact itself
 // (the kind line, thumbnail, access line and flags); each is left out when

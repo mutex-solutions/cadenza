@@ -34,6 +34,16 @@ type Store struct {
 	// writerFence refuses write transactions on engines whose writer claim
 	// can be lost (Postgres); nil on SQLite.
 	writerFence sqlstore.WriterFence
+	fill        *sqlstore.SearchFill
+}
+
+// SearchFill reads the artifacts search can't look inside yet.
+func (s *Store) SearchFill() *sqlstore.SearchFill { return s.fill }
+
+func (s *Store) newSearchFill() *sqlstore.SearchFill {
+	return sqlstore.NewSearchFill(dialect, fillHold, s.p, func(ctx context.Context, fn func(*sql.Tx) error) error {
+		return s.inTx(ctx, func(r *repo) error { return fn(r.tx) })
+	})
 }
 
 // Close closes the database and releases any writer lock still held by the
@@ -53,9 +63,11 @@ type repo struct {
 	tx *sql.Tx // set inside InTx, so engine-specific locks run in the transaction
 	// read runs the queries sqlc can't write: in the transaction inside InTx.
 	read sqlstore.Querier
+	// write runs the statements sqlc can't write, likewise.
+	write sqlstore.Execer
 }
 
-func (s *Store) base() *repo { return &repo{q: s.q, read: s.p} }
+func (s *Store) base() *repo { return &repo{q: s.q, read: s.p, write: s.p} }
 
 func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 	tx, done, err := s.p.Begin(ctx)
@@ -63,7 +75,12 @@ func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 		return kernel.Internal(err, "begin transaction")
 	}
 	defer done()
-	if err := fn(&repo{q: s.q.WithTx(tx), tx: tx, read: tx}); err != nil {
+	write := sqlstore.NewDocsOnce(tx)
+	err = fn(&repo{q: s.q.WithTx(tx), tx: tx, read: tx, write: write})
+	if err == nil {
+		err = wrap(write.Refresh(ctx), "index the artifacts")
+	}
+	if err != nil {
 		tx.Rollback()
 		return retryable(err)
 	}

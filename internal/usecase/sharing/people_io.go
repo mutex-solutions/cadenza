@@ -7,6 +7,13 @@ type Person struct {
 	Name      string `json:"name"`
 	Server    string `json:"server"`
 	LooksLike string `json:"looks_like,omitempty"`
+	// Was is the handle they had until a change in the last 90 days, for
+	// people who know them.
+	Was      string `json:"was,omitempty"`
+	WasUntil int64  `json:"was_until,omitempty"`
+	// UsedBefore is somebody the viewer knows who had this handle before.
+	UsedBefore      string `json:"used_before,omitempty"`
+	UsedBeforeUntil int64  `json:"used_before_until,omitempty"`
 }
 
 // SharedItem is one copy sent to the owner. A request has no title.
@@ -50,6 +57,7 @@ type PeopleSettings struct {
 	// SentTo is the people here who hold a copy from the owner and are in
 	// neither list above.
 	SentTo []Person `json:"sent_to"`
+	Names
 }
 
 // PeopleInput changes the owner's profile; nil fields stay as they are.
@@ -58,6 +66,7 @@ type PeopleInput struct {
 	Name       *string `json:"name,omitempty"`
 	Email      *string `json:"email,omitempty"`
 	WhoCanSend *string `json:"who_can_send,omitempty"`
+	HandleSeen *bool   `json:"handle_seen,omitempty"`
 }
 
 // PersonPage is everything with one person.

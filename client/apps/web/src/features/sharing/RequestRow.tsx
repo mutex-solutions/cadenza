@@ -53,10 +53,10 @@ export function RequestRow({
         <Button small disabled={answer.busy} onClick={() => void answer.run("decline")}>
           {S.sharing.decline}
         </Button>
-        <Button small disabled={answer.busy} onClick={() => void answer.run("once")}>
+        <Button small variant="pri" disabled={answer.busy} onClick={() => void answer.run("once")}>
           {S.sharing.acceptOnce}
         </Button>
-        <Button small variant="pri" disabled={answer.busy} onClick={() => void answer.run("always")}>
+        <Button small disabled={answer.busy} onClick={() => void answer.run("always")}>
           {S.sharing.acceptAlways}
         </Button>
         <Button variant="link-danger" className="share-block" disabled={answer.busy} onClick={() => setBlocking(true)}>

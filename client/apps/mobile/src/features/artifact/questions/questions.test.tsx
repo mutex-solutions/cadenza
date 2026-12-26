@@ -2,7 +2,7 @@
 // the queue until it is sent.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { ScrollView } from "react-native";
+import { Linking, ScrollView } from "react-native";
 import { ApiError } from "@cadenza/app-transport";
 import type { ReadingPlace } from "../../../lib/readingPlace";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
@@ -139,6 +139,37 @@ describe("questions at the top", () => {
     expect(screen.getByTestId("answer-text").props.value).toBe("Maybe later");
     await press("answer-send");
     expect(s.sent("answer")[1]).toEqual({ params: { id: "a" }, body: { text: "Maybe later", again: true } });
+  });
+
+  it("isn't undone by the second tap of a double tap on Skip", async () => {
+    const skipped = aReply({ id: "r1", question: "a", post: "p1", skipped: true, delivered: false });
+    const s = await openArtifact(asking([ask("a"), ask("b")]));
+    await withClock(async (later) => {
+      later(1000);
+      await tap(button("Skip"));
+      await s.arrives(asking([ask("a", { status: "answered" }), ask("b")], { replies: [skipped] }));
+      later(250);
+      await tap(button("Answer after all"));
+      expect(s.sent("reply-take-back")).toHaveLength(0);
+      later(1000);
+      await tap(button("Answer after all"));
+      expect(s.sent("reply-take-back")).toHaveLength(1);
+    });
+  });
+
+  it("shows bold words and opens links, in the question and in what is proposed", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockImplementation(async () => undefined);
+    const text_html = '<p>Use <strong>red</strong> as in <a href="https://x.test/a">the plan</a>?</p>';
+    await openArtifact(
+      asking([
+        ask("a", { text_html, ask_html: text_html, choices: undefined, proposal_html: '<p><a href="https://x.test/b">Red</a></p>' }),
+      ]),
+    );
+    expect(screen.getByText("red")).toHaveStyle({ fontWeight: "700" });
+    await fireEvent.press(screen.getByRole("link", { name: "the plan" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Red" }));
+    expect(open.mock.calls).toEqual([["https://x.test/a"], ["https://x.test/b"]]);
+    open.mockRestore();
   });
 
   it("keeps a proposal readable once you decided", async () => {

@@ -5,6 +5,7 @@ import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
+import { flushSync } from "react-dom";
 
 // The signed-out screens load on use: a signed-in visit never downloads them (bundle budget).
 const signin = () => import("../features/signin/index.ts");
@@ -27,6 +28,7 @@ import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
+import { endSearches, hideOldSearches } from "./searchAddress.ts";
 import { untilLoaded } from "./staleChunks.ts";
 import { sendingFiles, useServices } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
@@ -76,10 +78,14 @@ function SignedIn() {
 
   const resetSession = useCallback(async () => {
     remember(false);
+    endSearches();
     signedOut().then(
       (m) => m.dropTraces(),
       () => undefined,
     );
+    // The page goes first: a part of it that shows only now would load the library again after it was emptied. Someone
+    // who is at sign-in already stays there.
+    flushSync(() => setAuth((now) => (now === "in" ? "checking" : now)));
     services.sources.resetSession();
     services.library.stop();
     await sync.clear();
@@ -146,6 +152,8 @@ function SignedIn() {
     window.addEventListener("storage", elsewhere);
     return () => window.removeEventListener("storage", elsewhere);
   }, [auth, check, resetSession, sync]);
+
+  useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
 
   useEffect(() => {
     if (auth !== "in") return;

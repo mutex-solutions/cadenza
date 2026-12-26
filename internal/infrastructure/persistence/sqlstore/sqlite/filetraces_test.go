@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -18,6 +19,7 @@ import (
 func TestLeftovers(t *testing.T) {
 	storetest.Leftovers(t, func(t *testing.T) (storetest.Store, files.ReadTraces) {
 		path := filepath.Join(t.TempDir(), "cadenza.db")
+		migrated.File(t, path)
 		s, err := Open(context.Background(), path)
 		if err != nil {
 			t.Fatal(err)
@@ -31,6 +33,7 @@ func TestLeftovers(t *testing.T) {
 func TestFileTracesRefuseAnotherSchema(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
+	migrated.File(t, path)
 	s, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +51,7 @@ func TestFileTracesRefuseAnotherSchema(t *testing.T) {
 func TestFileTracesReadEveryTable(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
+	migrated.File(t, path)
 	s, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +73,7 @@ func TestFileTracesReadEveryTable(t *testing.T) {
 func TestFileTracesOpenReadOnly(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
+	migrated.File(t, path)
 	s, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +93,7 @@ func TestFileTracesOpenReadOnly(t *testing.T) {
 func TestFileTracesReadOneMoment(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
+	migrated.File(t, path)
 	s, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)

@@ -154,6 +154,9 @@ jobs:
         run: |
           (cd client && pnpm install --frozen-lockfile)
           go run ./cmd/cadenza-check licenses
+      - name: THIRD_PARTY_LICENSES has the licences of every dependency
+        if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
+        run: go run ./cmd/cadenza-check notices
 
   lint-go:
     name: Lint Go (gofmt, generated files, golangci-lint, vet)
@@ -344,7 +347,8 @@ jobs:
         env:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
           FLAKY: ${{ needs.changes.outputs.flaky }}
-        run: go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
+        # Not sqlstore/sqlite: it never opens Postgres, and "Go test -race" runs it on the same change.
+        run: go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
@@ -443,6 +447,32 @@ jobs:
           CGO_ENABLED: "0"
         run: go build -tags nodynamic ./...
 
+  # The archives as the release packs them, without the web app: whether each
+  # holds the licences of what is in it.
+  archives:
+    name: Release archives hold their licences
+    needs: [changes, lint-repo, lint-go]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # GoReleaser asks git for the newest tag.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-go
+        with:
+          build-cache: archives
+      - name: Pack them, publishing nothing
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
+        with:
+          distribution: goreleaser
+          version: v2.20.5  # the release's (release.yml)
+          args: release --snapshot --clean --skip=publish,notarize
+      - name: Check what is in them
+        run: go run ./cmd/cadenza-check contents dist/*.tar.gz dist/*.zip
+
   docker:
     name: Server image builds and starts
     needs: [changes, lint-repo, lint-go, lint-web]
@@ -474,6 +504,11 @@ jobs:
           curl -sf localhost:8080/ | grep -q '<title>Cadenza'
       - name: The update service is in the image
         run: docker run --rm --entrypoint /cadenza-updates cadenza:ci version
+      - uses: ./.github/actions/setup-go
+      - name: The licences of what is in it are in the image
+        run: |
+          docker export cadenza -o "$RUNNER_TEMP/server-image.tar"
+          go run ./cmd/cadenza-check contents "$RUNNER_TEMP/server-image.tar"
       - name: Server logs
         if: failure()
         run: docker logs cadenza
@@ -503,6 +538,11 @@ jobs:
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=web-image,ignore-error=true' || '' }}
       - name: Start it and check what it serves
         run: sh scripts/check-web-image.sh cadenza-web:ci
+      - uses: ./.github/actions/setup-go
+      - name: The licences of what is in it are in the image
+        run: |
+          docker export "$(docker create cadenza-web:ci)" -o "$RUNNER_TEMP/web-image.tar"
+          go run ./cmd/cadenza-check contents "$RUNNER_TEMP/web-image.tar"
 
   # The same web app as static files for Cloudflare Pages (cadenza-web pages):
   # written by `cadenza-web pages`, checked, then served locally by
@@ -661,6 +701,9 @@ jobs:
         env:
           CADENZA_E2E_PREBUILT: "1"
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          # Playwright splits by the number of tests, and the slow ones (offline, two tabs, WebKit) come last: the first
+          # shard takes more of them. One number per shard; without it the halves are equal and every test still runs.
+          PWTEST_SHARD_WEIGHTS: "59:41"
         run: pnpm exec playwright test --shard="$SHARD"
       - name: Traces and report of failed tests
         if: failure()
@@ -729,7 +772,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, vulncheck, postgres, s3, keycloak, perf, build, docker, web-image, web-pages, web, editor-e2e, web-e2e, mock-ui, android-apk, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, vulncheck, postgres, s3, keycloak, perf, build, archives, docker, web-image, web-pages, web, editor-e2e, web-e2e, mock-ui, android-apk, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

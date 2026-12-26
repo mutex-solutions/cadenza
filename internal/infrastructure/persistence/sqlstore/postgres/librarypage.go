@@ -66,6 +66,41 @@ func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q l
 	return out, nil
 }
 
+// LibraryFound reads the places a search matched inside the page's artifacts,
+// on the read pool.
+func (a libraryStore) LibraryFound(ctx context.Context, owner kernel.OwnerID, ids, words []string) (map[string][]library.FoundPart, error) {
+	out := map[string][]library.FoundPart{}
+	if len(ids) == 0 || len(words) == 0 {
+		return out, nil
+	}
+	query, args := sqlstore.LibraryFoundSQL(dialect, string(owner), ids, words)
+	rows, err := a.s.p.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, wrap(err, "read where the search matched")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var thread string
+		var pos int64
+		p := library.FoundPart{Matches: make([]bool, len(words))}
+		dest := []any{&thread, &p.Kind, &p.Ref, &p.PageID, &p.PageTitle, &pos}
+		for i := range p.Matches {
+			dest = append(dest, &p.Matches[i])
+		}
+		if err := rows.Scan(dest...); err != nil {
+			return nil, wrap(err, "read where the search matched")
+		}
+		out[thread] = append(out[thread], p)
+	}
+	return out, wrap(rows.Err(), "read where the search matched")
+}
+
+// SearchBehind tells whether the owner has artifacts whose text is not read yet.
+func (a libraryStore) SearchBehind(ctx context.Context, owner kernel.OwnerID) (bool, error) {
+	behind, err := a.s.fill.Behind(ctx, owner)
+	return behind, wrap(err, "see what search has read")
+}
+
 // LibraryCounts counts the library per machine and author on the read pool,
 // including the copies accepted by the owner as Shared with you rows.
 func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f library.Filter) ([]library.CountRow, error) {
@@ -131,7 +166,7 @@ func (a libraryStore) countShares(ctx context.Context, owner kernel.OwnerID, f l
 	if couldHaveShares(f) && len(f.Words) > 0 {
 		err := a.eachShare(ctx, owner, nil, 0, func(r sharedRow) bool {
 			n.Total++
-			if searchtext.StartsWords(r.title, f.Words) {
+			if searchtext.HasWords(r.title, f.Words) {
 				n.Matching++
 			}
 			return true
@@ -168,7 +203,7 @@ func (a libraryStore) sharedRowsForPage(ctx context.Context, owner kernel.OwnerI
 			return true
 		}
 		n.Total++
-		if !searchtext.StartsWords(r.title, q.Filter.Words) {
+		if !searchtext.HasWords(r.title, q.Filter.Words) {
 			return true
 		}
 		n.Matching++

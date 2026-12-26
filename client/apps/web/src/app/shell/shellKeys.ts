@@ -2,6 +2,7 @@
  * What the app's own keys do, after every screen had its turn: go to (g then a letter), back (u, backspace, esc),
  * open (o, enter), scroll (j k, ctrl D U, gg G), search, the command bar, the `?` list, undo and the sidebar.
  */
+import { foundVersion } from "@cadenza/app-state";
 import { isAdmin } from "@cadenza/app-state/web";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -10,7 +11,7 @@ import { setCommandBar, setKeysHelp } from "../help.ts";
 import type { KeyHandlers } from "../keyHandlers.ts";
 import { land, LIBRARY_ROW } from "../land.ts";
 import { sidebarPref } from "../prefs.ts";
-import { artifactPath, canGoBack, navigate } from "../router.tsx";
+import { canGoBack, foundPath, navigate } from "../router.tsx";
 import { inKeyList } from "../keyList.ts";
 import type { Services } from "../services.tsx";
 
@@ -66,7 +67,9 @@ export function stepRow(rows: readonly LibraryItem[], currentId: string | undefi
 
 // Back on the screen before, focus goes to the link that led here: the artifact's row, the section's cell.
 function cameFrom(): string {
-  return `#main [data-keylist] a[href="${CSS.escape(location.pathname)}"]`;
+  const [link, path] = ["#main [data-keylist] a", CSS.escape(location.pathname)];
+  // A row that a search found also names the version (foundPath).
+  return `${link}[href="${path}"], ${link}[href^="${path}?"]`;
 }
 
 function go(to: string, ...then: string[]): void {
@@ -118,7 +121,7 @@ export function shellKeys({ reading, editing, rows, currentId, toaster, library,
   const step = (d: 1 | -1) => {
     const next = stepRow(rows, currentId, d);
     if (!reading || !next) return false;
-    navigate(artifactPath(next.id));
+    navigate(foundPath(next.id, foundVersion(next)));
   };
   const toLibrary = (need: boolean, showRecent: boolean, ...then: string[]) => {
     navigate("/");

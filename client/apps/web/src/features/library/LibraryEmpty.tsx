@@ -2,7 +2,6 @@ import { emptyText, isFiltered } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { Link } from "../../app/router.tsx";
-import { useServices } from "../../app/services.tsx";
 import { useMachineName } from "./useLibrary.ts";
 
 /** A first prompt that shows the whole loop: the agent asks, you answer here, it reads your answer. */
@@ -12,7 +11,6 @@ const TRY_PROMPT =
 
 /** A library with no rows: how to get the first ones, or why the filter shows none. */
 export function LibraryEmpty({ state, paired }: { state: LibraryState; paired: boolean }) {
-  const { library } = useServices();
   const machineName = useMachineName(state);
   const f = state.filters;
   if (!isFiltered(f))
@@ -34,7 +32,7 @@ export function LibraryEmpty({ state, paired }: { state: LibraryState; paired: b
       </div>
     );
   const hint = f.q.trim()
-    ? S.library.searchLooksAt
+    ? S.library.searchTip
     : f.need
       ? "Questions, approvals and access requests show up here."
       : f.who === "yours"
@@ -44,11 +42,6 @@ export function LibraryEmpty({ state, paired }: { state: LibraryState; paired: b
     <div className="lib-empty">
       <b>{emptyText(f, machineName)}.</b>
       <span>{hint}</span>
-      {f.q.trim() && (
-        <button type="button" className="linkbtn" onClick={() => library.setFilters((x) => ({ ...x, q: "" }))}>
-          {S.library.clearSearch}
-        </button>
-      )}
     </div>
   );
 }

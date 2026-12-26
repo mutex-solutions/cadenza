@@ -154,19 +154,13 @@ test("the ⋯ menu of a row at the window's lower edge opens inside the window",
   expect(box!.y + box!.height).toBeLessThanOrEqual(500);
 });
 
-test("Clear search sits in the middle under its message", async ({ app, page }) => {
+test("the filter chips show whole at a phone's width", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await app.gotoLibrary();
-  await app.search.fill("zzzznothing");
-  const [message, clear] = [page.getByText(/^Nothing matches/), page.locator(".lib-empty .linkbtn")];
-  await expect(clear).toBeVisible();
-  // Where the words are: either box can be wider than its text.
-  const middle = (el: Element) => {
-    const words = document.createRange();
-    words.selectNodeContents(el);
-    const { left, right } = words.getBoundingClientRect();
-    return (left + right) / 2;
-  };
-  expect(Math.abs((await message.evaluate(middle)) - (await clear.evaluate(middle)))).toBeLessThan(2);
+  const chips = page.locator(".lib-main .chips");
+  await expect(chips.getByRole("button", { name: "Filter" })).toBeVisible();
+  // A box that scrolls sideways cuts the chips' edges and focus rings above and below.
+  expect(await chips.evaluate((el) => getComputedStyle(el).overflowY)).toBe("visible");
 });
 
 test("an error with a long address leaves Send on the screen", async ({ app, cadenza, page }) => {
@@ -181,7 +175,8 @@ test("an error with a long address leaves Send on the screen", async ({ app, cad
   const dialog = app.dialog(/^Share/);
   await dialog.getByRole("textbox", { name: "Email or @handle" }).fill("@bao");
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toContainText(/can't reach the source/i);
+  await expect(dialog.getByRole("alert")).toContainText("Not sent to @bao");
+  await expect(dialog.getByRole("list", { name: "People added" })).toContainText(/can't reach the source/i);
   const send = await dialog.getByRole("button", { name: "Send", exact: true }).boundingBox();
   const box = await dialog.boundingBox();
   expect(send!.x + send!.width).toBeLessThanOrEqual(box!.x + box!.width);
@@ -222,7 +217,7 @@ test("a title of one long word wraps in Shared with you, and its empty box keeps
   await page.reload();
   const none = page.locator(".set-cells", { hasText: "Nothing shared with you yet." });
   const [section, box] = await Promise.all([page.locator(".set-section").boundingBox(), none.boundingBox()]);
-  expect(box!.y - (section!.y + section!.height)).toBeGreaterThanOrEqual(8);
+  expect(section!.y - (box!.y + box!.height)).toBeGreaterThanOrEqual(8);
 });
 
 test("a public page with a title of one long word fits at 390", async ({ cadenza, page }) => {

@@ -1,8 +1,8 @@
-/** One accepted copy in Shared with you; it opens read-only at its link. */
-import { sharedLine } from "@cadenza/app-state";
+/** One accepted copy in Shared with you; it opens read-only at its link. What you can do with it is in its ⋯ menu, as in the library. */
+import { personLabel, receivedLine } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
-import { Button } from "@cadenza/ui-web";
+import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 
 export function SharedRow({
   item,
@@ -16,23 +16,28 @@ export function SharedRow({
   /** Takes it out of the library; absent on a server that can't. */
   onRemove?: (item: SharedItem) => void;
 }) {
+  const title = item.title || "Untitled";
   return (
     <li className="set-cell share-copy">
       <span className="set-tx">
-        {item.link ? <a href={item.link}>{sharedLine(item)}</a> : <span>{sharedLine(item)}</span>}
-        <small>Read-only · v{item.version}</small>
+        {item.link ? <a href={item.link}>{title}</a> : <b>{title}</b>}
+        <small>{receivedLine(item.from, item.version)}</small>
       </span>
-      <Button small onClick={() => onFilter(item.from.id)}>
-        Only from {item.from.name || `@${item.from.handle}`}
-      </Button>
-      <Button small aria-label={`${S.sharing.report} ${item.title || "Untitled"}`} onClick={() => onReport(item)}>
-        {S.sharing.report}
-      </Button>
-      {onRemove && (
-        <Button small aria-label={`${S.sharing.remove}: ${item.title || "Untitled"}`} onClick={() => onRemove(item)}>
-          {S.sharing.remove}
-        </Button>
-      )}
+      <Menu label={S.library.rowMenu(title)} button={<Icon name="more" />}>
+        {(close) => {
+          const run = (act: () => void) => () => {
+            close();
+            act();
+          };
+          return (
+            <>
+              <MenuItem onSelect={run(() => onFilter(item.from.id))}>Only from {personLabel(item.from)}</MenuItem>
+              <MenuItem onSelect={run(() => onReport(item))}>{S.sharing.report}</MenuItem>
+              {onRemove && <MenuItem onSelect={run(() => onRemove(item))}>{S.sharing.remove}</MenuItem>}
+            </>
+          );
+        }}
+      </Menu>
     </li>
   );
 }

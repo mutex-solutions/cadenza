@@ -72,7 +72,7 @@ func TestHeldShareWaitTellsTheNoOnceUndoIsOver(t *testing.T) {
 	if err := e.Store.Sharing().InTx(t.Context(), func(r sharing.Repo) error { return r.CreatePublishRequest(t.Context(), req) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Sharing.DecidePublish(t.Context(), owner, req.ID, sharingdomain.PublishDeny, 0); err != nil {
+	if _, err := e.Sharing.DecidePublish(t.Context(), owner, req.ID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0}); err != nil {
 		t.Fatal(err)
 	}
 	clock := &undoEnds{at: now}

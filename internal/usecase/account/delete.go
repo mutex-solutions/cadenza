@@ -8,8 +8,8 @@ import (
 )
 
 // DeleteSelf deletes the caller's account and everything it keeps once
-// confirm is its email (or id). The owner can't. The caller checks the
-// sign-in is fresh first.
+// confirm is its email (or id). The owner can't, and nobody can while their
+// export runs. The caller checks the sign-in is fresh first.
 func (s *Service) DeleteSelf(ctx context.Context, id kernel.OwnerID, confirm string) error {
 	a, err := s.get(ctx, id)
 	if err != nil {
@@ -22,6 +22,11 @@ func (s *Service) DeleteSelf(ctx context.Context, id kernel.OwnerID, confirm str
 	if err := confirmed(a, confirm); err != nil {
 		return err
 	}
+	release, err := s.startDeleteSelf(id)
+	if err != nil {
+		return err
+	}
+	defer release()
 	return s.remove(ctx, id, a, id, "delete-self")
 }
 

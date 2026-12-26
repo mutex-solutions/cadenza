@@ -34,18 +34,18 @@ func TestAgentSendsWaitForTheOwner(t *testing.T) {
 	if len(reqs.Requests) != 2 || reqs.Requests[0].Agent == "" {
 		t.Fatalf("requests %+v", reqs)
 	}
-	allowed, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	allowed, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	items := f.shared(t, f.bao)
 	if allowed.Status != sharingdomain.CopyPending || len(items) != 1 {
 		t.Fatalf("allowed %+v %+v", allowed, items)
 	}
-	denied, err := f.Sharing.DecidePublish(ctx, f.ana, deny.RequestID, sharingdomain.PublishDeny, 0)
+	denied, err := f.Sharing.DecidePublish(ctx, f.ana, deny.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	if denied.Status != sharingdomain.RequestDenied || len(f.shared(t, f.chi)) != 0 {
 		t.Fatalf("denied %+v", denied)
 	}
-	_, err = f.Sharing.DecidePublish(ctx, f.ana, deny.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, deny.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	wantKind(t, err, kernel.KindConflict, "answering twice")
 }
 
@@ -56,12 +56,12 @@ func TestAllowedPublishFailureLeavesTheRequestOpen(t *testing.T) {
 	out := f.ask(t, f.agent, "")
 	failing := sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: noCopies{f.Library}, Accounts: f.Accounts,
 		Clock: f.Clock, Publisher: f.Bus, BaseURL: f.BaseURL})
-	_, err := failing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err := failing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	wantKind(t, err, kernel.KindUnavailable, "an allow whose copy fails")
 	if got := f.waiting(t); got.ID != out.RequestID {
 		t.Fatalf("the failed request was marked answered: %+v", got)
 	}
-	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 }
 
@@ -82,7 +82,7 @@ func TestDeletedOriginalLeavesNoRequest(t *testing.T) {
 				f := setup(t)
 				out := f.ask(t, f.agent, "")
 				if denied {
-					_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
+					_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 					must(t, err)
 				}
 				must(t, f.Library.Delete(ctx, f.ana, f.artifact))
@@ -92,7 +92,7 @@ func TestDeletedOriginalLeavesNoRequest(t *testing.T) {
 					must(t, err)
 				}
 				wantKind(t, f.Sharing.UndoPublishDecision(ctx, f.ana, out.RequestID), kernel.KindConflict, "undo without the original")
-				_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+				_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 				wantKind(t, err, kernel.KindConflict, "allowing it")
 				reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
 				must(t, err)
@@ -142,7 +142,7 @@ func TestRepeatedAgentShareKeepsOneRequest(t *testing.T) {
 	_, err = f.Sharing.PublishRequestState(ctx, f.agent, "pr_missing")
 	wantKind(t, err, kernel.KindNotFound, "a missing request")
 
-	allowed, err := f.Sharing.DecidePublish(ctx, f.ana, first.RequestID, sharingdomain.PublishAllow, 0)
+	allowed, err := f.Sharing.DecidePublish(ctx, f.ana, first.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	state, err = f.Sharing.PublishRequestState(ctx, f.agent, first.RequestID)
 	must(t, err)
@@ -197,7 +197,7 @@ func TestSessionsAskingForTheSameShareFollowOneRequest(t *testing.T) {
 	}
 
 	level(permissiondomain.LevelAllAgents)
-	_, err = f.Sharing.DecidePublish(ctx, f.ana, first.RequestID, sharingdomain.PublishDeny, 0)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, first.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	f.Clock.Advance(sharingdomain.UndoWindow)
 	want(sharingdomain.ShareDenied)
@@ -218,7 +218,7 @@ func TestTheSessionThatAskedGetsTheLinkOnlyWhileItMayRead(t *testing.T) {
 	if same.RequestID != asked.RequestID {
 		t.Fatalf("two requests: %+v, %+v", asked, same)
 	}
-	made, err := svc.DecidePublish(ctx, f.ana, asked.RequestID, sharingdomain.PublishAllow, 1)
+	made, err := svc.DecidePublish(ctx, f.ana, asked.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, err)
 	want := func(when string, a library.Actor, link string, says string) {
 		t.Helper()
@@ -287,7 +287,7 @@ func TestDeniedAgentShareStaysDenied(t *testing.T) {
 	f := setup(t)
 	out, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@chi"})
 	must(t, err)
-	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	f.Clock.Advance(sharingdomain.UndoWindow)
 	state, err := f.Sharing.PublishRequestState(ctx, f.agent, out.RequestID)

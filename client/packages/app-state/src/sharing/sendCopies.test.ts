@@ -1,0 +1,269 @@
+import { ApiError } from "@cadenza/app-transport";
+import { describe, expect, it, vi } from "vitest";
+import { PeopleList } from "../people/peopleList.ts";
+import { readRecipient } from "./recipient.ts";
+import { limitLine, copiesNotSentLine, sendCopies, sendLabel, copiesSentLine } from "./sendCopies.ts";
+
+interface Send {
+  params: { id: string };
+  body: { to: string; host_id?: string; version?: number; send_id: string };
+}
+
+const lost = () => new ApiError("offline", "The server didn't answer", 0);
+
+/** A server that knows sends by their id, unless features says otherwise; its newest version is `latest`. */
+function setup(people: string, refuse: (to: string) => unknown = () => undefined, version: number | null = 2) {
+  const list = new PeopleList(readRecipient);
+  list.type(people);
+  const calls: Send[] = [];
+  const answer = { refuse, latest: 1, features: ["send-once"] as string[] | undefined };
+  const call = vi.fn(async (name: string, opts: Send) => {
+    if (name === "version") {
+      if (!answer.features) throw lost();
+      return { features: answer.features };
+    }
+    calls.push(opts);
+    const e = answer.refuse(opts.body.to);
+    if (e) throw e;
+    return { version: opts.body.version ?? answer.latest };
+  });
+  const send = (hostId = "") => sendCopies({ call } as never, list, { id: "t_1", hostId, version: version ?? undefined });
+  const to = () => calls.splice(0).map((c) => c.body.to);
+  return { list, calls, call, send, to, answer };
+}
+
+it("sends one call for each, also for what is still typed, each under an id of its own", async () => {
+  const s = setup("mai@example.com, @bao, mai@");
+  s.list.type("chi");
+  const result = await s.send("h1");
+  expect(s.calls.map((c) => [c.params.id, c.body.to, c.body.host_id, c.body.version])).toEqual([
+    ["t_1", "mai@example.com", "h1", 2],
+    ["t_1", "@bao", "h1", 2],
+    ["t_1", "@chi", "h1", 2],
+  ]);
+  const ids = s.calls.map((c) => c.body.send_id);
+  expect(new Set(ids).size).toBe(3);
+  for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  expect(result).toEqual({ sent: ["mai@example.com", "@bao", "@chi"], failed: [] });
+  // What is no address was never sent and waits to be corrected.
+  expect(s.list.getState().boxes.map((b) => b.name)).toEqual(["mai@"]);
+});
+
+it("keeps who was refused with the reason, and the next press sends only to them", async () => {
+  const s = setup(
+    "@mai, @bao, @chi",
+    (to) => to === "@bao" && new ApiError("conflict", "@bao already has a copy of this", 409, "remove it first"),
+  );
+  expect(await s.send()).toEqual({ sent: ["@mai", "@chi"], failed: ["@bao"] });
+  expect(s.list.getState()).toMatchObject({
+    busy: false,
+    boxes: [{ name: "@bao", failed: "@bao already has a copy of this. Remove it first." }],
+  });
+  s.to();
+  s.answer.refuse = () => undefined;
+  await s.send();
+  expect(s.to()).toEqual(["@bao"]);
+  expect(s.list.getState().boxes).toEqual([]);
+});
+
+it("asks again under the same id when the answer was lost, and stops there: nobody after it was tried", async () => {
+  const s = setup("@mai, @bao, @chi", (to) => to === "@bao" && new ApiError("offline", "The server didn't answer", 0));
+  expect(await s.send()).toEqual({ sent: ["@mai"], failed: ["@bao", "@chi"] });
+  const first = s.calls.splice(0);
+  expect(first.map((c) => c.body.to)).toEqual(["@mai", "@bao"]);
+  const [bao, chi] = s.list.getState().boxes;
+  expect([bao?.failed, chi?.failed]).toEqual(["The server didn't answer. Press Send again: nobody gets it twice.", undefined]);
+  s.answer.refuse = () => undefined;
+  await s.send();
+  expect(s.calls.map((c) => c.body.to)).toEqual(["@bao", "@chi"]);
+  expect(s.calls[0]!.body.send_id).toBe(first[1]!.body.send_id);
+});
+
+it.each([
+  ["signed out", new ApiError("unauthorized", "sign in", 401)],
+  ["asked too often", new ApiError("rate_limited", "too many", 429)],
+  ["the other server away", new ApiError("unavailable", "Team did not answer", 503)],
+])("stops at the first when nobody would get through: %s", async (_, error) => {
+  const s = setup("@mai, @bao", () => error);
+  expect((await s.send())?.failed).toEqual(["@mai", "@bao"]);
+  expect(s.to()).toEqual(["@mai"]);
+});
+
+describe("one version for everybody", () => {
+  const versions = (calls: Send[]) => calls.map((c) => [c.body.to, c.body.version]);
+
+  it("gives everybody the version the first one got, also at the next press, while newer ones are made", async () => {
+    const s = setup("@mai, @bao, @chi", (to) => to === "@bao" && new ApiError("forbidden", "no", 403), null);
+    await s.send();
+    s.answer.latest = 2;
+    s.answer.refuse = () => undefined;
+    s.list.type("@dan");
+    await s.send();
+    expect(versions(s.calls)).toEqual([
+      ["@mai", undefined],
+      ["@bao", 1],
+      ["@chi", 1],
+      ["@bao", 1],
+      ["@dan", 1],
+    ]);
+  });
+
+  it("asks first for the one whose answer was lost: that copy may have the version", async () => {
+    const s = setup("@mai, @bao", (to) => (to === "@mai" ? new ApiError("forbidden", "no", 403) : lost()), null);
+    await s.send();
+    s.answer.refuse = () => undefined;
+    s.calls.length = 0;
+    await s.send();
+    expect(versions(s.calls)).toEqual([
+      ["@bao", undefined],
+      ["@mai", 1],
+    ]);
+  });
+
+  it("takes the newest for the next Send, once everybody has theirs or the field was emptied", async () => {
+    const s = setup("@mai", undefined, null);
+    await s.send();
+    s.answer.latest = 2;
+    s.list.type("@bao, @chi");
+    s.answer.refuse = (to) => to === "@chi" && new ApiError("forbidden", "no", 403);
+    await s.send();
+    s.list.remove(s.list.getState().boxes[0]!.id);
+    s.list.type("@dan");
+    await s.send();
+    expect(versions(s.calls)).toEqual([
+      ["@mai", undefined],
+      ["@bao", undefined],
+      ["@chi", 2],
+      ["@dan", undefined],
+    ]);
+  });
+
+  it("keeps the version chosen when another one is on screen at the next press", async () => {
+    const s = setup("@mai", () => new ApiError("forbidden", "no", 403));
+    await s.send();
+    s.answer.refuse = () => undefined;
+    await sendCopies({ call: s.call } as never, s.list, { id: "t_1", hostId: "", version: 3 });
+    expect(versions(s.calls)).toEqual([
+      ["@mai", 2],
+      ["@mai", 2],
+    ]);
+  });
+});
+
+describe("on a server that doesn't know a send by its id", () => {
+  const LOOK = "This may have gone out. Look at the copies first. To send it again, remove the name and add it.";
+
+  it("doesn't send again to somebody who may have it, until they are added again", async () => {
+    const s = setup("@mai, @bao", (to) => to === "@mai" && lost());
+    s.answer.features = [];
+    const result = await s.send();
+    expect(result).toEqual({ sent: [], failed: ["@mai", "@bao"], unsure: ["@mai"] });
+    expect(s.list.getState().boxes[0]).toMatchObject({ name: "@mai", failed: LOOK });
+    expect(copiesNotSentLine(result!)).toBe("Not sent to @bao: still in the field. It may have reached @mai: look at the copies first.");
+    s.answer.refuse = () => undefined;
+    s.to();
+    expect(await s.send()).toEqual({ sent: ["@bao"], failed: [] });
+    expect(await s.send()).toBeUndefined();
+    expect(s.to()).toEqual(["@bao"]);
+    s.list.remove(s.list.getState().boxes[0]!.id);
+    s.list.type("@mai");
+    await s.send();
+    expect(s.to()).toEqual(["@mai"]);
+  });
+
+  it("finds out before it asks again when the server couldn't say", async () => {
+    const s = setup("@mai, @bao", (to) => to === "@mai" && lost());
+    s.answer.features = undefined;
+    await s.send();
+    s.to();
+    // Still away: nothing is sent, and the same words stay.
+    expect(await s.send()).toEqual({ sent: [], failed: ["@mai", "@bao"] });
+    expect(s.list.getState().boxes[0]?.failed).toBe("The server didn't answer. Press Send again: nobody gets it twice.");
+    expect(s.to()).toEqual([]);
+    s.answer.features = [];
+    expect(await s.send()).toEqual({ sent: ["@bao"], failed: ["@mai"], unsure: ["@mai"] });
+    expect(s.to()).toEqual(["@bao"]);
+    expect(s.list.getState().boxes[0]?.failed).toBe(LOOK);
+  });
+
+  it("asks a server that was replaced by an older one meanwhile", async () => {
+    const s = setup("@mai", lost);
+    await s.send();
+    s.answer.features = [];
+    await s.send();
+    expect(s.to()).toEqual(["@mai"]);
+  });
+
+  it("holds back a copy the server it goes through didn't confirm", async () => {
+    const s = setup("@mai", () => new ApiError("unavailable", "Team did not answer", 503));
+    s.answer.features = [];
+    expect((await s.send("h1"))?.unsure).toEqual(["@mai"]);
+    expect(await s.send("h1")).toBeUndefined();
+    expect(s.to()).toEqual(["@mai"]);
+  });
+});
+
+it("starts a new send for somebody who was not found", async () => {
+  const s = setup("@bao", () => new ApiError("not_found", "nobody is @bao", 404));
+  await s.send();
+  await s.send();
+  expect(s.calls[0]!.body.send_id).not.toBe(s.calls[1]!.body.send_id);
+});
+
+it("sends nothing twice when pressed twice, and nothing when nobody is ready", async () => {
+  const s = setup("@mai, @bao");
+  const [first, second] = await Promise.all([s.send(), s.send()]);
+  expect([first?.sent, second]).toEqual([["@mai", "@bao"], undefined]);
+  expect(s.to()).toEqual(["@mai", "@bao"]);
+  s.list.type("mai@");
+  expect(await s.send()).toBeUndefined();
+  expect(s.list.getState().boxes[0]?.wrong).toMatch(/@handle/);
+  expect(s.to()).toEqual([]);
+});
+
+it("says how it went", () => {
+  expect(["", "@mai"].map((n) => copiesSentLine({ sent: n ? [n] : [], failed: [] }))).toEqual(["", "Sent to @mai"]);
+  expect(copiesSentLine({ sent: ["@mai", "@bao"], failed: [] })).toBe("Sent to 2 people");
+  expect(copiesNotSentLine({ sent: ["@mai"], failed: [] })).toBe("");
+  expect(copiesNotSentLine({ sent: [], failed: ["@bao"] })).toBe("Not sent to @bao: still in the field.");
+  expect(copiesNotSentLine({ sent: ["@mai", "@chi"], failed: ["@bao", "@lan"] })).toBe(
+    "Sent to 2 people. Not sent to 2 people: still in the field.",
+  );
+  expect(copiesNotSentLine({ sent: [], failed: ["@bao", "@lan"] }, true)).toBe("Not sent to @bao, @lan. Open Share to try again.");
+  expect(copiesNotSentLine({ sent: [], failed: ["@a1", "@b1", "@c1", "@d1"] }, true)).toBe(
+    "Not sent to 4 people. Open Share to try again.",
+  );
+  expect(copiesNotSentLine({ sent: ["@chi"], failed: ["@bao", "@lan"], unsure: ["@bao"] }, true)).toBe(
+    "Not sent to @lan. Open Share to try again. It may have reached @bao. Open Share and look at the copies first.",
+  );
+  expect([0, 1, 5].map(sendLabel)).toEqual(["Send", "Send", "Send to 5"]);
+});
+
+it("says before sending when the list is over what is left, without saying who has an account", () => {
+  const { list } = setup("a@x.com, b@x.com, @bao");
+  list.type("c@x.com");
+  expect(limitLine(list, "", { copies: 4, invites: 3 })).toBe("");
+  expect(limitLine(list, "", { copies: 3, invites: 9 })).toBe("Only 3 of these can go out this hour. The rest stay in the field.");
+  expect(limitLine(list, "", { copies: 0, invites: 9 })).toBe("No more copies can go out this hour.");
+  expect(limitLine(list, "", { copies: 9, invites: 2 })).toBe(
+    "People without an account get an invite, and at most 2 more can go out today.",
+  );
+  expect(limitLine(list, "", { copies: 9, invites: 0 })).toBe("People without an account get an invite, and no more can go out today.");
+  expect(limitLine(new PeopleList(readRecipient), "", { copies: 0, invites: 0 })).toBe("");
+});
+
+it("goes by the usual limits for another server, and for one that doesn't say", () => {
+  const { list } = setup(Array.from({ length: 21 }, (_, i) => `p${i}@x.com`).join(", "));
+  const usual = "People without an account get an invite, and at most 20 more can go out today.";
+  expect(limitLine(list, "h1", { copies: 1, invites: 1 })).toBe(usual);
+  expect(limitLine(list, "", undefined)).toBe(usual);
+});
+
+it("counts the addresses of the next press, also when several are still typed", () => {
+  const { list } = setup(Array.from({ length: 62 }, (_, i) => `p${i}@x.com`).join(", "));
+  for (const b of list.ready()) list.done(b.id);
+  expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe(
+    "People without an account get an invite, and at most 1 more can go out today.",
+  );
+  expect(limitLine(list, "", { copies: 5, invites: 2 })).toBe("");
+});

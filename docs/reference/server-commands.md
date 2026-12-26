@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-The commands of the `cadenza-server` program. Except for `version` and `upgrade`, each one reads the same
+The commands of the `cadenza-server` program. Except for `version`, `update-check` and `upgrade`, each one reads the same
 [configuration](configuration.md) as the server, so run it with the server's environment, as the account that runs
 the server. `cadenza-server <command> --help` explains each one.
 
@@ -23,6 +23,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server unused-files` | Lists the stored files nothing uses, and why, as JSON. It only reads and deletes nothing; safe while the server runs. |
 | `cadenza-server health` | Exits 0 when this machine's running server answers `/healthz`. |
 | `cadenza-server upgrade [--check] [--version V]` | Updates the server; see below. |
+| `cadenza-server update-check` | Prints what the [daily update check](../update-check.md) sends, and sends nothing. |
 | `cadenza-server version` | Prints the version, such as `cadenza-server 0.3.0`. |
 
 ## When someone can't sign in
@@ -77,7 +78,9 @@ On a Local server, `cadenza-server device approve <code>` also lets a browser or
 A new version updates the database when it starts, and an older version will not start on it afterwards. Back up
 first: `cadenza-server backup <file>` ([backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
 
-How you update depends on how you installed it:
+`cadenza-server upgrade --check` names the backup command for a server that `install-server.sh` set up.
+
+Then update. How depends on how you installed it; `v0.3.0` stands for the version you want:
 
 | Installed with | Update with |
 |---|---|
@@ -90,9 +93,9 @@ How you update depends on how you installed it:
 ### cadenza-server upgrade
 
 ```sh
-cadenza-server upgrade             # update to the latest release
-cadenza-server upgrade --check     # only say whether there is a newer one
-cadenza-server upgrade --version 0.3.0
+cadenza-server upgrade --check            # is there a newer one? names the backup command, changes nothing
+cadenza-server upgrade                    # update to the latest release, once you have a backup
+cadenza-server upgrade --version 0.3.0    # update to the version you name
 ```
 
 It downloads the release for this OS and architecture from GitHub Releases, checks that the release workflow signed

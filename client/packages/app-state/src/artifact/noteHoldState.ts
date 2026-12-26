@@ -33,6 +33,17 @@ export interface Ahead {
   unkept?: boolean;
 }
 
+/** The editor's text with everything of the other side in it, and what is to be known of that until it is shown. */
+export type Full = Omit<Ahead, "from">;
+
+/** same: it is the server's text. */
+export type Met = Full & { same: boolean };
+
+/** A merge after an earlier one: what isn't shown of either stays known. */
+export function both(full: Full, met: Met): Full {
+  return { text: met.text, strip: met.strip ?? full.strip, other: met.other ?? full.other, unkept: full.unkept || met.unkept };
+}
+
 /** A draft from before notes saved themselves, on a note: private text agents have not seen. */
 export interface OldDraft {
   text: DraftText;

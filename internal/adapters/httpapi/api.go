@@ -135,6 +135,7 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.signinAccountHandlers())
 	maps.Copy(hs, a.accountHandlers())
 	maps.Copy(hs, a.adminHandlers())
+	maps.Copy(hs, a.updateCheckHandlers())
 	maps.Copy(hs, a.inviteHandlers())
 	maps.Copy(hs, a.deviceHandlers())
 	maps.Copy(hs, a.artifactHandlers())
@@ -283,11 +284,15 @@ func (a *API) accountLimit(e spec.Endpoint, p *accessdomain.Principal) error {
 
 // accountPerMinute limits endpoints that make work outside the account for
 // each call: a test notification posts to an address the account chose, and
-// a report lands on the admins' list.
+// a report lands on the admins' list. Finding people reads who is here.
 var accountPerMinute = map[string]int{
 	"notification-test": 5,
 	"shared-report":     reportsPerMinute,
+	"people-find":       findsPerMinute,
 }
+
+// findsPerMinute is enough for somebody typing a name.
+const findsPerMinute = 60
 
 // agentWritesPerMinute is far more than any agent at work needs.
 const agentWritesPerMinute = 600
@@ -435,7 +440,7 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 		log.Debug("request canceled", "error", err, "request_id", id)
 		return
 	}
-	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID, Reason: ke.Reason}}
+	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID, Reason: ke.Reason, Free: ke.Free}}
 	if ke.RetryAfter > 0 {
 		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
 		w.Header().Set("Retry-After", strconv.Itoa(body.Error.RetryAfter))

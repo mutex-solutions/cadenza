@@ -129,12 +129,8 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
       title={openSignup ? "Sign in or create an account" : "Sign in"}
       fine={
         <p>
-          {b?.email && "The code works once, for 10 minutes, on this screen. We never say whether an account exists. "}
-          {local || fresh
-            ? ""
-            : openSignup
-              ? "No code? Check your spam folder, or ask for a new one."
-              : "Trouble signing in? Ask your admin."}
+          {b?.email && "We never say whether an account exists. "}
+          {!local && !fresh && !openSignup && "Trouble signing in? Ask your admin."}
         </p>
       }
     >

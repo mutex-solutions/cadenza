@@ -39,7 +39,10 @@ export function keepUnsentNote(editor: string, entry: UnsentNote): string | unde
 /** What is stored for one editor now, as it is there. */
 export const storedNote = (scope: string, editor: string): string | undefined => words.read(scope, "note", editor) ?? undefined;
 
-/** Forgets a kept text while it is still `stored`: one written since is newer than what was sent. */
+/**
+ * Forgets a kept text while it is still `stored`: one written since is newer than what was sent. Another tab can write
+ * between the two steps, so without Web Locks each write has a name of its own (noteSession.ts).
+ */
 export function dropUnsentNote(scope: string, editor: string, stored: string | undefined): void {
   if (stored !== undefined && storedNote(scope, editor) === stored) words.drop(scope, "note", editor);
 }

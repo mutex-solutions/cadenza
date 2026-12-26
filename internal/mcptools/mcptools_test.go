@@ -26,6 +26,8 @@ type fakeBackend struct {
 	replyText   string
 	doneSummary string
 	withdrawn   []string
+	// out, when set, is what wait, inbox and files return.
+	out any
 }
 
 func (f *fakeBackend) Withdraw(_ context.Context, ids []string) (any, error) {
@@ -46,19 +48,40 @@ func (f *fakeBackend) Ask(_ context.Context, in spec.AskInput) (any, error) {
 	f.ask = in
 	return spec.AskOutput{QuestionID: "q_1"}, nil
 }
-func (f *fakeBackend) Wait(_ context.Context, id string, d time.Duration) (any, error) {
+func (f *fakeBackend) Wait(ctx context.Context, id string, d time.Duration, ready Ready) (any, error) {
 	f.rec("wait")
 	f.waited = d
+	if f.out != nil {
+		ready(ctx, f.out)
+		f.rec("picked up")
+		return f.out, nil
+	}
 	return spec.WaitOutput{QuestionID: id, Status: "open"}, nil
 }
-func (f *fakeBackend) Responses(context.Context) (any, error) {
+func (f *fakeBackend) Responses(ctx context.Context, ready Ready) (any, error) {
 	f.rec("inbox")
+	if f.out != nil {
+		ready(ctx, f.out)
+		f.rec("picked up")
+		return f.out, nil
+	}
 	return spec.ResponsesOutput{NextStep: "Reply with `cadenza reply <id> <text>`."}, nil
 }
 func (f *fakeBackend) Reply(_ context.Context, _ string, text string) (any, error) {
 	f.rec("reply")
 	f.replyText = text
 	return nil, errors.New("reply r_9 not found")
+}
+func (f *fakeBackend) Files(_ context.Context, id string) (any, error) {
+	f.rec("files " + id)
+	return f.out, nil
+}
+func (f *fakeBackend) Picture(_ context.Context, r spec.ResponseFile) ([]byte, string, error) {
+	f.rec("picture " + r.Name)
+	if r.Name == "broken.webp" {
+		return nil, "", errors.New("no picture")
+	}
+	return []byte(r.Name), "image/jpeg", nil
 }
 func (f *fakeBackend) Done(_ context.Context, _ string, summary string) (any, error) {
 	f.rec("done")

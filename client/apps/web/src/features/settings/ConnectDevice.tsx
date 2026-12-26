@@ -5,12 +5,12 @@ import { PendingDeviceRow } from "./PendingDeviceRow.tsx";
 import { ServerAddresses } from "./ServerAddresses.tsx";
 import type { PendingDevices } from "./usePendingDevices.ts";
 
-/** Connect a phone or browser: where it opens Cadenza, then approve or deny a waiting device by its code. */
+/** Approve a phone or browser on a Local server: where it opens Cadenza, then approve or deny a waiting device by its code. */
 export function ConnectDevice({ actions, onClose }: { actions: PendingDevices; onClose: () => void }) {
   const [code, setCode] = useState("");
   const { pending, approve, busy, error } = actions;
   return (
-    <Dialog title="Connect a phone or browser" onClose={onClose}>
+    <Dialog title="Approve a phone or browser" onClose={onClose}>
       <ServerAddresses />
       <p className="set-hint">Then check the code the new device shows, and approve it here.</p>
       {pending.length === 0 && (

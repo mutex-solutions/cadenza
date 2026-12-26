@@ -605,6 +605,22 @@ describe("Welcome to Cadenza", () => {
     services.sources.stop();
   });
 
+  it("stays away when the library could not be loaded, which says nothing about a first visit", async () => {
+    welcomePref.set("new");
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => ({ status: 503, body: { error: { kind: "internal", message: "down" } } }),
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    services.sources.stop();
+  });
+
   it("starts with Pair a CLI, which opens Settings → Clients to pair", async () => {
     welcomePref.set("new");
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });

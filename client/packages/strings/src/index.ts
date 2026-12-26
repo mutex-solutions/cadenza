@@ -33,7 +33,8 @@ export const S = {
     clearSearch: "Clear search",
     signedOutOfAll: "You're signed out of all your sources.",
     signedOutHint: "Sign in to see your library.",
-    searchLooksAt: "Search looks at titles, agents, computers and repos.",
+    searchTip: "Every word has to match. Try fewer words, or only the start of one.",
+    stillReading: "Still reading older artifacts. Text in them is found soon.",
     needsYou: "Needs you",
     starred: "Starred",
     filter: "Filter",
@@ -110,7 +111,7 @@ export const S = {
     noneFound: "No server found on this network.",
     discoveryOff: "Couldn't look for servers: connect to Wi-Fi, and allow Cadenza to find devices on your network.",
     whereAddress:
-      "Use the same Wi-Fi (same subnet) as the server. For the address or QR code, open Settings → Clients → Connect a phone or browser in the web app, or check the server terminal.",
+      "Use the same Wi-Fi (same subnet) as the server. For the address or QR code, open Settings → Clients → Approve a phone or browser in the web app, or check the server terminal.",
     retry: "Look again",
     retryHint: "Search this Wi-Fi for Cadenza servers once more.",
     address: "Type the address",

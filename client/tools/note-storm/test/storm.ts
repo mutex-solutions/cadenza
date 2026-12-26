@@ -106,11 +106,25 @@ class Storm {
 
   constructor(private readonly seed: number) {
     this.world = new World(seed);
-    const web = profile(this.world);
-    this.devices = [new Browser(this.world, web), new Phone(this.world)];
-    if (this.world.random(2)) this.devices.push(new Browser(this.world, web, "tab"));
+    // One seed in five is a browser without locks; there two tabs can also write between each other's steps.
+    const withLocks = seed % 5 !== 0;
+    const web = profile(this.world, withLocks);
+    const tabs = [new Browser(this.world, web)];
+    this.devices = [tabs[0]!, new Phone(this.world)];
+    if (this.world.random(2)) this.devices.push((tabs[1] = new Browser(this.world, web, "tab")));
+    if (!withLocks) this.writeBetween(web, tabs);
     this.agent = new Agent(this.world);
     this.ears = this.devices.map((d) => new Ear(this.world, d));
+  }
+
+  private writeBetween(web: ReturnType<typeof profile>, tabs: Browser[]): void {
+    let inside = false;
+    web.between = () => {
+      if (inside || !this.world.chance(40)) return;
+      inside = true;
+      tabs[this.world.random(tabs.length)]!.store();
+      inside = false;
+    };
   }
 
   /** On a canvas with a version, or a new one that the web or the phone starts. */

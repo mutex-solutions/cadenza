@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   });
   owner = await signInOwner(server.url);
   await owner.client.call("server-mode-set", { body: { mode: "public" } });
-  await owner.client.call("people-set", { body: { handle: "you", name: "You" } });
+  await owner.client.call("people-set", { body: { handle: "yuki", name: "You" } });
 });
 
 test.afterAll(async () => {

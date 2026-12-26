@@ -81,7 +81,7 @@ func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
 	text := readWorkflow(t, name)
 	build, rest, _ := strings.Cut(text, "\n  sign:\n")
 	sign, publish, _ := strings.Cut(rest, "\n  goreleaser:\n")
-	requireAll(t, name, build, "images:\n    needs: verify",
+	requireAll(t, name, build, "images:\n    needs: [verify, web]",
 		"server: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}",
 		"web: ${{ env.WEB_IMAGE }}@${{ steps.web.outputs.digest }}")
 	if strings.Count(build, "push-by-digest=true") != 2 || strings.Contains(build, ":latest") {
@@ -104,6 +104,144 @@ func TestReleaseSignsBothImagesBeforePublishing(t *testing.T) {
 	}
 	requireAll(t, name, tags, "needs: [images, publish]", `for image in "$SERVER" "$WEB"`,
 		"LATEST: ${{ steps.line.outputs.latest }}", `if [ "$LATEST" = true ]`, ":latest", "imagetools create --prefer-index=false")
+}
+
+// The update check's key reaches the server's builds as a secret only, each
+// build is checked before anything points at it, and the update service
+// hears of the newest stable release last, from main.
+func TestReleaseGivesTheServerItsUpdateCheckKey(t *testing.T) {
+	const name, script = "release.yml", updateCheckScript
+	text := readWorkflow(t, name)
+	_, rest, _ := strings.Cut(text, "\n  images:\n")
+	images, rest, _ := strings.Cut(rest, "\n  sign:\n")
+	_, rest, _ = strings.Cut(rest, "\n  goreleaser:\n")
+	archives, tags, _ := strings.Cut(rest, "\n  tag-images:\n")
+	inOrder := func(job string, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			_, after, found := strings.Cut(job, want)
+			if !found {
+				t.Fatalf("%s: missing, or out of order: %q", name, want)
+			}
+			job = after
+		}
+	}
+	inOrder(images, "environment: release", script+"derive", "context: .", "secret-files: ${{ steps.update-check-key.outputs.secret }}",
+		script+"image", "file: web.Dockerfile")
+	inOrder(archives, script+"derive", "updatecheck/maskkey", script+"program", "goreleaser/goreleaser-action@")
+	inOrder(tags, "Tag the signed images", "\n  announce:\n", "gh workflow run publish-update.yml --ref main")
+	if n := strings.Count(images, "secret-files:"); n != 1 {
+		t.Errorf("%d builds get the key, want the server's alone", n)
+	}
+	dockerfile, err := os.ReadFile("../../Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireAll(t, "Dockerfile", string(dockerfile), "RUN --mount=type=secret,id=update_check_key go run")
+	requireAll(t, "publish-update.yml", readWorkflow(t, "publish-update.yml"), "SERVICE: https://updates.mutex.solutions/v1/cadenza\n",
+		"permissions: {}", "permissions: {contents: read, id-token: write}")
+}
+
+const updateCheckScript = "python3 -I scripts/update-check-key.py "
+
+// The master key is in the environment of four steps, each of which runs the
+// script and nothing else.
+func TestOnlyTheScriptGetsTheMasterKey(t *testing.T) {
+	const binding = "          UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}\n"
+	want := map[string]string{"images": "derive image", "goreleaser": "derive program"}
+	for name, job := range workflowJobs(t, "release.yml") {
+		var commands []string
+		for _, step := range strings.Split(job, "\n      - ")[1:] {
+			if !strings.Contains(step, "UPDATE_CHECK_MASTER") {
+				continue
+			}
+			_, run, _ := strings.Cut(step, "\n        run: ")
+			command, isScript := strings.CutPrefix(strings.TrimSpace(run), updateCheckScript)
+			if !isScript || strings.Contains(command, "\n") || strings.Count(step, "UPDATE_CHECK_MASTER") != 2 ||
+				!strings.Contains(step, "        env:\n"+binding) {
+				t.Errorf("%s: more than the script, or not the secret: %s", name, step)
+			}
+			commands = append(commands, strings.Fields(command + " ")[0])
+		}
+		if got := strings.Join(commands, " "); got != want[name] {
+			t.Errorf("%s: the script runs as %q with the master key, want %q", name, got, want[name])
+		}
+		if n := strings.Count(job, "UPDATE_CHECK_MASTER"); n != 2*len(commands) {
+			t.Errorf("%s: the master key is outside a step", name)
+		}
+	}
+}
+
+// Telling the update service comes after the finished release, with no right
+// but the one to start it, and can't turn the release red.
+func TestReleaseIsDoneBeforeServersHearOfIt(t *testing.T) {
+	jobs := workflowJobs(t, "release.yml")
+	announce := jobs["announce"]
+	requireAll(t, "release.yml announce", announce, "needs: tag-images\n", "if: needs.tag-images.outputs.latest == 'true'\n",
+		"continue-on-error: true\n", "permissions:\n      actions: write\n    steps:")
+	requireAll(t, "release.yml tag-images", jobs["tag-images"], "latest: ${{ steps.line.outputs.latest }}")
+	for name, job := range jobs {
+		if name != "announce" {
+			requireNone(t, "release.yml "+name, job, "actions: write", "announce")
+		}
+	}
+	for _, answer := range []string{"", "; exit 1"} { // a refused start is a warning
+		calls, err := runStep(t, "release.yml", "announce", "Start publish-update.yml", map[string]string{"gh": `echo "$*" >> "$CALLS"` + answer}, "GITHUB_REF_NAME=v1.2.3")
+		if err != nil || calls != "workflow run publish-update.yml --ref main --repo o/r -f version=1.2.3\n" {
+			t.Errorf("gh %q: %v, %q", answer, err, calls)
+		}
+	}
+}
+
+// Servers show the published version to their admins, so a version without a
+// stable release that is out must never get there.
+func TestOnlyAStableReleaseIsPublishedToServers(t *testing.T) {
+	const step = "The version is a stable release that is out"
+	job := workflowJobs(t, "publish-update.yml")["publish"]
+	check, _, found := strings.Cut(job, "- name: Tell the update service\n")
+	if !found || !strings.Contains(check, "- name: "+step+"\n") || strings.Contains(check, "$SERVICE") {
+		t.Error("the version must be checked before the update service hears of it")
+	}
+	requireAll(t, "publish-update.yml", job, "    if: github.ref == 'refs/heads/main'\n")
+	for _, c := range []struct {
+		version, gh string
+		ok          bool
+	}{
+		{"1.2.3", "echo 'v1.2.3 draft=false prerelease=false'", true},
+		{"1.2.3", "echo 'v1.2.3 draft=true prerelease=false'", false},
+		{"1.2.3", "echo 'v1.2.3 draft=false prerelease=true'", false},
+		{"9.9.9", "echo 'release not found' >&2; exit 1", false},
+		{"1.2.3", "", false},
+		{"1.2.3-rc.1", "echo 'v1.2.3-rc.1 draft=false prerelease=false'", false},
+		{"v1.2.3", "echo 'vv1.2.3 draft=false prerelease=false'", false},
+		{"", "echo 'v draft=false prerelease=false'", false},
+		// Servers show no version like these (updatecheck/client.go).
+		{"1.02.3", "echo 'v1.02.3 draft=false prerelease=false'", false},
+		{"1.2.12345", "echo 'v1.2.12345 draft=false prerelease=false'", false},
+	} {
+		calls, err := runStep(t, "publish-update.yml", "publish", step, map[string]string{"gh": `echo "$1 $2 $3 $4 $5" >> "$CALLS"; ` + c.gh}, "VERSION="+c.version)
+		if (err == nil) != c.ok {
+			t.Errorf("%q with gh %q: %v", c.version, c.gh, err)
+		}
+		if want := "release view v" + c.version + " --repo o/r\n"; c.ok && calls != want {
+			t.Errorf("%q: asked for %q, want %q", c.version, calls, want)
+		}
+	}
+}
+
+// The arm64 image can't be run where it is checked. Both platforms share the
+// step that writes the key, because it stands before the platform's argument.
+func TestEveryPlatformGetsTheSameUpdateCheckKey(t *testing.T) {
+	body, err := os.ReadFile("../../Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, stage, _ := strings.Cut(string(body), "\nFROM --platform=$BUILDPLATFORM golang:")
+	stage, _, _ = strings.Cut(stage, "\nFROM ")
+	key, platform := strings.Index(stage, "id=update_check_key"), strings.Index(stage, "ARG TARGET")
+	if key < 0 || platform < key {
+		t.Errorf("the key is at %d and the platform at %d of the server's stage", key, platform)
+	}
 }
 
 func TestLaterReleaseJobsUseVerifiedCommit(t *testing.T) {
@@ -184,6 +322,17 @@ func TestUpdateTagRuntime(t *testing.T) {
 		if strings.TrimSpace(got) != c.want || (err == nil) != (c.want != "") {
 			t.Errorf("%+v: %q, %v", c, got, err)
 		}
+	}
+}
+
+// Nothing is built or published before the tag's version was found in app.json.
+// The whole step is compared, so that no condition can skip it.
+func TestReleaseStopsWhenTheAppHasAnotherVersion(t *testing.T) {
+	jobs := workflowJobs(t, "release.yml")
+	requireAll(t, "release.yml verify", jobs["verify"], "\n      - name: The phone app's versions fit the tag\n"+
+		"        env:\n          REF: ${{ github.ref_name }}\n        run: sh scripts/check-update-tag.sh runtime .\n\n")
+	for job, needs := range map[string]string{"web": "verify", "images": "[verify, web]"} {
+		requireAll(t, "release.yml "+job, jobs[job], "    needs: "+needs+"\n")
 	}
 }
 

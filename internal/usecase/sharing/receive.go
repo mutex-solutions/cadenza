@@ -54,7 +54,10 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	var to target
 	if in.Audience == sharingdomain.AudiencePerson {
 		var err error
-		if to, err = s.findPerson(ctx, strings.TrimSpace(in.To)); err != nil {
+		if to, err = s.findPerson(ctx, k.Owner, strings.TrimSpace(in.To)); err != nil {
+			return IncomingCopyOutput{}, err
+		}
+		if _, err = s.keep(ctx, k.Owner, ""); err != nil {
 			return IncomingCopyOutput{}, err
 		}
 	}
@@ -84,7 +87,7 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 			}
 		}
 		var err error
-		state, mail, err = s.receiveNew(ctx, r, rec, c, to)
+		state, mail, err = s.receiveNew(ctx, r, rec, c, to, in.As)
 		return err
 	})
 	if err != nil {
@@ -95,14 +98,14 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 }
 
 // receiveNew stores a copy that is new here, and delivers one for a person.
-func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (state string, mail *account.Mail, err error) {
+func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (state string, mail *account.Mail, err error) {
 	if c.Audience == sharingdomain.AudiencePublic {
 		if err := keepFiles(ctx, r, c); err != nil {
 			return "", nil, err
 		}
 		return sharingdomain.CopyPublic, nil, r.CreateCopy(ctx, c)
 	}
-	d, err := s.deliver(ctx, r, rec, c, to)
+	d, err := s.deliver(ctx, r, rec, c, to, as)
 	if d.mail != nil {
 		return sharingdomain.CopyInvited, d.mail, err
 	}

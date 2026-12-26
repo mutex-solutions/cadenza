@@ -58,6 +58,9 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 			return nil, kernel.Internal(err, "delete account rows")
 		}
 	}
+	if err := holdHandles(ctx, tx, d, del); err != nil {
+		return nil, err
+	}
 	files, err := deleteOwnerRows(ctx, tx, d, p, id)
 	if err != nil {
 		return nil, err

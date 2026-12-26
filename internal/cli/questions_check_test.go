@@ -63,7 +63,7 @@ func TestMCPQuestionsNeedANewServer(t *testing.T) {
 	_, ask := b.Ask(ctx, spec.AskInput{PostID: "p_1", Text: "Name?", Proposal: "Call it Pay", RetryID: "r1"})
 	_, key := b.Ask(ctx, spec.AskInput{PostID: "p_1", Text: "Name?", Key: "d1", RetryID: "r2"})
 	_, withdraw := b.Withdraw(ctx, []string{"q_1"})
-	_, wait := b.Wait(ctx, "p_1", time.Second)
+	_, wait := b.Wait(ctx, "p_1", time.Second, nil)
 	page := filepath.Join(t.TempDir(), "plan.html")
 	if err := os.WriteFile(page, []byte("<p>plan</p>"), 0o600); err != nil {
 		t.Fatal(err)

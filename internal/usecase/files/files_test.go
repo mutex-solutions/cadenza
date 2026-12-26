@@ -724,3 +724,30 @@ func TestMalformedHashesAreRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestReadGivesOnlyTheOwnersFileUpToTheLimit(t *testing.T) {
+	s, _, blobs := newSvc()
+	ctx := context.Background()
+	uploadAs(t, s, blobs, "o_1", ref(shaA, 4))
+	if err := s.Confirm(ctx, "o_1", []media.FileRef{ref(shaA, 4)}); err != nil {
+		t.Fatal(err)
+	}
+	blobs.data = map[string][]byte{shaA: []byte("webp")}
+	if raw, err := s.Read(ctx, "o_1", shaA, 4); err != nil || string(raw) != "webp" {
+		t.Errorf("Read = %q, %v", raw, err)
+	}
+	for name, c := range map[string]struct {
+		owner kernel.OwnerID
+		sha   string
+		limit int64
+		kind  kernel.Kind
+	}{
+		"a bad sha256":      {"o_1", "nope", 4, kernel.KindInvalid},
+		"over the limit":    {"o_1", shaA, 3, kernel.KindInvalid},
+		"of another person": {"o_2", shaA, 4, kernel.KindNotFound},
+	} {
+		if raw, err := s.Read(ctx, c.owner, c.sha, c.limit); !kernel.Is(err, c.kind) || raw != nil {
+			t.Errorf("%s: %q, %v", name, raw, err)
+		}
+	}
+}

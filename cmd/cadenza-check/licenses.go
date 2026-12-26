@@ -60,11 +60,36 @@ func runLicenses(args []string, out io.Writer) error {
 // goModules lists the modules linked into the programs on every shipped OS,
 // with the licence read from each module's licence file.
 func goModules() ([]licensecheck.Dep, error) {
-	const format = `{{if and .Module (not .Module.Main)}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}}{{end}}`
+	pkgs, err := linkedPackages("./cmd/...")
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	var deps []licensecheck.Dep
+	for _, p := range pkgs {
+		if seen[p.Module.Path] {
+			continue
+		}
+		seen[p.Module.Path] = true
+		deps = append(deps, licensecheck.Dep{Ecosystem: "go", Name: p.Module.Path, Version: p.Module.Version, License: moduleLicence(p.Module.Dir)})
+	}
+	return deps, nil
+}
+
+// linkedPackage is a package of another module that a program links.
+type linkedPackage struct {
+	Dir    string
+	Module struct{ Path, Version, Dir string }
+}
+
+// linkedPackages lists the packages of other modules that programs link on
+// any shipped OS, each folder once.
+func linkedPackages(programs ...string) ([]linkedPackage, error) {
+	const format = `{{if and .Module (not .Module.Main)}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}} {{.Dir}}{{end}}`
+	seen := map[string]bool{}
+	var pkgs []linkedPackage
 	for _, goos := range shippedOSes {
-		cmd := exec.Command("go", "list", "-deps", "-tags", "nodynamic", "-f", format, "./cmd/...")
+		cmd := exec.Command("go", append([]string{"list", "-deps", "-tags", "nodynamic", "-f", format}, programs...)...) //nolint:gosec // our own programs
 		cmd.Env = append(os.Environ(), "GOOS="+goos, "CGO_ENABLED=0")
 		raw, err := cmd.Output()
 		if err != nil {
@@ -73,14 +98,16 @@ func goModules() ([]licensecheck.Dep, error) {
 		sc := bufio.NewScanner(bytes.NewReader(raw))
 		for sc.Scan() {
 			f := strings.Fields(sc.Text())
-			if len(f) != 3 || seen[f[0]] {
+			if len(f) != 4 || seen[f[3]] {
 				continue
 			}
-			seen[f[0]] = true
-			deps = append(deps, licensecheck.Dep{Ecosystem: "go", Name: f[0], Version: f[1], License: moduleLicence(f[2])})
+			seen[f[3]] = true
+			p := linkedPackage{Dir: f[3]}
+			p.Module.Path, p.Module.Version, p.Module.Dir = f[0], f[1], f[2]
+			pkgs = append(pkgs, p)
 		}
 	}
-	return deps, nil
+	return pkgs, nil
 }
 
 // moduleLicence classifies the licence file in a module directory.
@@ -106,9 +133,17 @@ func moduleLicence(dir string) string {
 
 // npmPackages lists the production npm packages of the client workspace.
 func npmPackages() ([]licensecheck.Dep, error) {
-	// Since pnpm 11, `licenses list` covers only the current project unless
-	// it runs recursively over the workspace.
-	cmd := exec.Command("pnpm", "--recursive", "licenses", "list", "--json", "--prod")
+	raw, err := pnpmLicences("--recursive")
+	if err != nil {
+		return nil, err
+	}
+	return licensecheck.ParsePnpm(raw)
+}
+
+// pnpmLicences lists the production packages of the projects that which
+// selects: since pnpm 11 it covers one project unless told otherwise.
+func pnpmLicences(which ...string) ([]byte, error) {
+	cmd := exec.Command("pnpm", append(which, "licenses", "list", "--json", "--prod")...) //nolint:gosec // our own arguments
 	cmd.Dir = "client"
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -116,5 +151,5 @@ func npmPackages() ([]licensecheck.Dep, error) {
 	if err != nil {
 		return nil, fmt.Errorf("pnpm licenses (run `cd client && pnpm install` first): %w: %s", err, stderr.String())
 	}
-	return licensecheck.ParsePnpm(raw)
+	return raw, nil
 }

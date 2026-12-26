@@ -129,6 +129,8 @@ type WaitOutput struct {
 	Answer *Response `json:"answer,omitempty"`
 	// ReplacedBy is the newer question or post that replaced this one.
 	ReplacedBy string `json:"replaced_by,omitempty"`
+	// NextStep is set when the answer has files: what they are for.
+	NextStep string `json:"next_step,omitempty"`
 }
 
 // Reply kinds.
@@ -184,6 +186,14 @@ type ResponseFile struct {
 	media.FileRef
 	URL  string `json:"url,omitempty"`
 	Path string `json:"path,omitempty"`
+}
+
+// ReplyFiles are the files of one reply, fetched again.
+type ReplyFiles struct {
+	ReplyID string `json:"reply"`
+	// NextStep says what the files are for.
+	NextStep string         `json:"next_step,omitempty"`
+	Files    []ResponseFile `json:"files"`
 }
 
 // Spot is where a pinned comment points.

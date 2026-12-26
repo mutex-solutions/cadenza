@@ -142,7 +142,7 @@ export function ShareSheet(props: {
           {error}
         </Note>
       ) : null}
-      {data ? <SendToPerson id={id} version={props.version} here={here} hosts={data.hosts} copies={data.copies} onDone={load} /> : null}
+      {data ? <SendToPerson id={id} version={props.version} here={here} data={data} onDone={load} /> : null}
     </Sheet>
   );
 }

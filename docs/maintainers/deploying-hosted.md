@@ -23,7 +23,7 @@ publishes. The shape, the settings and what the manifests must respect are in
    startup probe that allows about 4 minutes (the [runbook](hosted-runbook.md#writer-lock-held) has the symptom and
    the manual unlock).
 5. **Check.** `curl -fsS https://cadenza.mutex.solutions/api/v1/version` names the new version and `/healthz` answers
-   `200`.
+   `200`. The first start of v0.3.8 goes on [reading older artifacts for search](hosted-runbook.md#deploy) after that.
 
 The server's secrets live in the infrastructure repository; this repository holds no production credential for it.
 

@@ -147,6 +147,9 @@ func Restore(ctx context.Context, src, path string, want int64, force bool) erro
 	if err != nil {
 		return fmt.Errorf("migrate the restored database: %w", err)
 	}
+	if _, err := st.p.ExecContext(ctx, sqlstore.ForgetUpdateSchedule); err != nil {
+		return errors.Join(fmt.Errorf("restart the update check's schedule: %w", err), st.Close())
+	}
 	return st.Close()
 }
 

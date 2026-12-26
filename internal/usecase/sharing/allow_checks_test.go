@@ -22,7 +22,7 @@ func (f *fixture) askMode(sync bool) (sharing.AgentShareOutput, error) {
 
 func (f *fixture) deny(t *testing.T, id string) {
 	t.Helper()
-	_, err := f.Sharing.DecidePublish(ctx, f.ana, id, sharingdomain.PublishDeny, 0)
+	_, err := f.Sharing.DecidePublish(ctx, f.ana, id, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 }
 
@@ -153,7 +153,7 @@ func TestOverlappingAllowsSendOneCopy(t *testing.T) {
 		synced, err := f.askMode(true)
 		must(t, err)
 		svc := testService(f, &beforeTx{Store: f.Store.Sharing(), hook: func() { must(t, f.allow(t, once.RequestID, 1)) }}, nil)
-		_, err = svc.DecidePublish(ctx, f.ana, synced.RequestID, sharingdomain.PublishAllow, 1)
+		_, err = svc.DecidePublish(ctx, f.ana, synced.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 		wantKind(t, err, kernel.KindConflict, "the overlapping allow")
 		if got := f.sentVersions(t); len(got) != 1 {
 			t.Fatalf("%d copies for one person", len(got))
@@ -174,9 +174,9 @@ func TestOverlappingAllowsSendOneCopy(t *testing.T) {
 		svc := testService(f, f.Store.Sharing(), remote)
 		var second error
 		remote.hook = func() {
-			_, second = svc.DecidePublish(ctx, f.ana, ids[1], sharingdomain.PublishAllow, 1)
+			_, second = svc.DecidePublish(ctx, f.ana, ids[1], sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 		}
-		_, err = svc.DecidePublish(ctx, f.ana, ids[0], sharingdomain.PublishAllow, 1)
+		_, err = svc.DecidePublish(ctx, f.ana, ids[0], sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 		must(t, err)
 		wantKind(t, second, kernel.KindConflict, "the overlapping allow")
 		if remote.count() != 1 {
@@ -242,7 +242,7 @@ func TestInterruptedAllowWithoutItsOriginal(t *testing.T) {
 	f := setup(t)
 	id := f.claimed(t)
 	failing := sharingServiceWith(f, nil, noCopies{f.Library})
-	_, err := failing.DecidePublish(ctx, f.ana, id, sharingdomain.PublishAllow, 1)
+	_, err := failing.DecidePublish(ctx, f.ana, id, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	wantKind(t, err, kernel.KindUnavailable, "an artifact that can't be read")
 	if got := f.status(t, id); got != sharingdomain.RequestOpen {
 		t.Fatalf("after a failed read the request is %s, want open", got)
@@ -303,12 +303,12 @@ func TestAllowPublishesTheConfirmedVersionToAHost(t *testing.T) {
 	_, err = f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Plan", Summary: "second", ThreadID: f.artifact, RetryID: "v2",
 		Attachments: []library.AttachmentInput{{File: &f.file}}})
 	must(t, err)
-	_, err = svc.DecidePublish(ctx, f.ana, id, sharingdomain.PublishAllow, 1)
+	_, err = svc.DecidePublish(ctx, f.ana, id, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	wantKind(t, err, kernel.KindConflict, "the old version")
 	if len(remote.created) != 0 {
 		t.Fatal("published before the owner confirmed")
 	}
-	_, err = svc.DecidePublish(ctx, f.ana, id, sharingdomain.PublishAllow, 2)
+	_, err = svc.DecidePublish(ctx, f.ana, id, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 2})
 	must(t, err)
 	if len(remote.created) != 1 || remote.created[0].Content.Version != 2 || remote.created[0].Content.Summary != "second" {
 		t.Fatalf("published %+v", remote.created)

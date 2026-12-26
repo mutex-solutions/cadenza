@@ -1,5 +1,5 @@
 // The registry's model: what a source looks like to the screens, what it needs from the browser, and pure helpers.
-import { checkServerUrl, isHostedAddress, sourceId, type LibraryFilters, type Source } from "@cadenza/app-state";
+import { checkServerUrl, isHostedAddress, sourceId, stillReading, type LibraryFilters, type Source } from "@cadenza/app-state";
 import { type LibraryState, type LibraryStore, type TokenShelf } from "@cadenza/app-state/web";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
@@ -32,6 +32,8 @@ export interface SourceView {
   needs: number;
   total: number;
   matching: number;
+  /** A search there may miss text: it still reads older artifacts. */
+  reading?: boolean;
   starred: number;
   /** New rows behind the New button. */
   waiting: number;
@@ -149,9 +151,11 @@ export function viewOf(source: Source, now: { signedIn: boolean; library?: Libra
     status,
     needs: library?.counts?.needs_you ?? 0,
     total: library?.counts?.total ?? 0,
-    matching: library?.counts?.matching ?? 0,
+    // A count is of the search it answered.
+    matching: (library?.searched === library?.filters.q && library?.counts?.matching) || 0,
     starred: library?.counts?.starred ?? 0,
     waiting: library?.view.waiting.length ?? 0,
+    ...(library && stillReading(library.filters.q, [library.view]) ? { reading: true } : {}),
     ...(mode ? { mode } : {}),
     ...(status === "offline" && lastOk ? { lastOk } : {}),
   };

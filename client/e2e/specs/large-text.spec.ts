@@ -15,8 +15,8 @@ async function doubleText(page: Page) {
 }
 
 /**
- * What reaches past the right edge of the screen or of the open dialog, or is cut by its own box without an ellipsis.
- * The filter line is left out: it scrolls sideways by design.
+ * What reaches past the right edge of the screen or of the open dialog, is cut by its own box without an ellipsis, or
+ * is a settings row's text squeezed to a few letters a line or a list squeezed to no height.
  */
 const cut = (page: Page) =>
   page.evaluate(() => {
@@ -26,13 +26,15 @@ const cut = (page: Page) =>
     const edge = root === document.body ? document.documentElement.clientWidth : root.getBoundingClientRect().right;
     if (document.documentElement.scrollWidth > innerWidth) found.add(`the page is ${document.documentElement.scrollWidth} px wide`);
     for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
-      if (el.closest("svg, option, .sr-only, .cz-body, .chips") || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      if (el.closest("svg, option, .sr-only, .cz-body") || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
         continue;
       const box = el.getBoundingClientRect();
       const style = getComputedStyle(el);
       const what = `${el.tagName.toLowerCase()}.${el.getAttribute("class") ?? ""} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
       if (box.width > 1 && box.right > edge + 1) found.add(`${what} ends at ${Math.round(box.right)}`);
       const scrolls = style.overflowX === "auto" || style.overflowX === "scroll";
+      if (el.matches(".set-tx:not(:has(+ .set-value))") && box.width < 128) found.add(`${what} is ${Math.round(box.width)} px wide`);
+      if (el.matches(".set-cells") && el.scrollHeight > el.clientHeight + 1) found.add(`${what} is ${el.clientHeight} px high`);
       const typed = el.matches("input, textarea, select");
       if (
         el.scrollWidth > el.clientWidth + 1 &&
@@ -72,6 +74,7 @@ test("Share fits at 200 % text", async ({ app, page }) => {
 for (const section of [
   "appearance",
   "keyboard",
+  "notes",
   "sync",
   "web-sources",
   "clients",
@@ -90,6 +93,30 @@ for (const section of ["people", "account"])
     await app.settings(section);
     await fits(page);
   });
+
+test("a CLI's sessions and settings fit at 200 % text", async ({ app, page }) => {
+  await app.settings("clients");
+  await page
+    .getByRole("region", { name: "CLIs" })
+    .getByRole("button", { name: /^macbook/ })
+    .click();
+  await expect(
+    app
+      .dialog("macbook")
+      .getByRole("button", { name: /^Revoke / })
+      .first(),
+  ).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
+peopleTest("Company SSO fits at 200 % text", async ({ app, page }) => {
+  await page.goto("/admin/signin");
+  await page.getByRole("button", { name: /Company SSO/ }).click();
+  await expect(app.dialog("Company SSO")).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
 
 for (const section of ["users", "invites", "signin", "reports", "log", "server"])
   peopleTest(`Admin, ${section} fits at 200 % text`, async ({ page }) => {
@@ -118,6 +145,26 @@ peopleTest("Shared with you and a share request fit at 200 % text", async ({ app
   expect.soft(await cut(page)).toEqual([]);
 });
 
+test("both answers to an agent's publish request fit at 200 % text", async ({ page }) => {
+  const ask = {
+    id: "p1",
+    artifact_id: "a",
+    title: "Checkout",
+    session_id: "s",
+    machine_id: "m",
+    agent: "codex",
+    dest: "host",
+    host: "Home",
+  };
+  await page.route("**/api/v1/publish-requests", (route) =>
+    route.fulfill({ json: { requests: [{ ...ask, status: "open", created_at: Date.now() }] } }),
+  );
+  await page.goto("/shared");
+  await expect(page.getByRole("button", { name: "Allow publishing" })).toBeVisible();
+  await doubleText(page);
+  expect.soft(await cut(page)).toEqual([]);
+});
+
 peopleTest("a sender's long name without spaces fits at 200 % text", async ({ page }) => {
   const name = "W".repeat(40);
   await page.route("**/api/v1/shared", async (route) => {
@@ -127,7 +174,7 @@ peopleTest("a sender's long name without spaces fits at 200 % text", async ({ pa
     await route.fulfill({ response, json });
   });
   await page.goto("/shared");
-  await expect(page.getByRole("button", { name: `Only from ${name}` }).first()).toBeVisible();
+  await expect(page.getByText(`From ${name}`).first()).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });
@@ -176,18 +223,16 @@ test.describe("on a wide screen", () => {
         body.scrollTop += field.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 4;
       });
     await to.fill("@nobody");
+    await to.press("Enter");
     await fieldLast();
     await to.press("Enter");
-    await expect(alert).toHaveText(/Nobody here is called @nobody/);
+    await expect(alert).toHaveText(/Not sent to @nobody/);
     await expect(alert).toBeInViewport({ ratio: 1 });
-    // Then words the form itself refuses, twice: each press shows its answer.
-    await to.fill("@!");
-    for (let press = 0; press < 2; press++) {
-      await fieldLast();
-      await expect(alert).not.toBeInViewport({ ratio: 1 });
-      await to.press("Enter");
-      await expect(alert).toHaveText(/Enter an @handle/);
-      await expect(alert).toBeInViewport({ ratio: 0.95 });
-    }
+    await expect(dialog.getByRole("list", { name: "People added" })).toContainText("Nobody here is called @nobody");
+    // Pressed again, the same answer comes into view again.
+    await fieldLast();
+    await expect(alert).not.toBeInViewport({ ratio: 1 });
+    await to.press("Enter");
+    await expect(alert).toBeInViewport({ ratio: 0.95 });
   });
 });

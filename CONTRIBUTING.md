@@ -94,6 +94,8 @@ quietly breaking it.
   `// eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field`.
 - Dependencies: exact versions, at least 14 days old, with an Apache-2.0-compatible licence
   ([scripts/licenses.txt](scripts/licenses.txt)). A new dependency's PR says why it is needed, its licence and its size.
+  After any change of dependencies run `make notices`: it writes `THIRD_PARTY_LICENSES`, which every archive and
+  image carries. CI checks the file, and what the packed archives and images hold.
 
 ### Rules review checks
 
@@ -222,7 +224,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 - **Fail fast.** Lint runs first, in parallel per part; tests wait for it.
 - **Sharded tests.** `go test -race` is split across three runners, balanced by
   [scripts/test-weights.txt](scripts/test-weights.txt) (seconds per package; refresh it when a package gets
-  much slower).
+  much slower). The browser tests' two shards are balanced by `PWTEST_SHARD_WEIGHTS` in `ci.yml`.
 - **Caches.** Go modules and a build cache per kind of job, golangci-lint, the pnpm store, Gradle, the
   emulator's system image, the benchmark data sets and the image's Docker layers. Only pushes to main save
   them; pull requests restore main's.

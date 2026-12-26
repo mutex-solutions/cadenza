@@ -2,6 +2,7 @@ package shard
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -69,5 +70,29 @@ func TestRepositoryWeightsParse(t *testing.T) {
 	w, err := ParseWeights(strings.NewReader(string(raw)))
 	if err != nil || len(w) == 0 {
 		t.Fatalf("scripts/test-weights.txt: %d weights, %v", len(w), err)
+	}
+	// A package that moved would count as one second, and its shard would take far longer than the others.
+	for pkg := range w {
+		dir, ok := strings.CutPrefix(pkg, "github.com/mutex-solutions/cadenza/")
+		if files, _ := filepath.Glob("../../../" + dir + "/*_test.go"); !ok || len(files) == 0 {
+			t.Errorf("scripts/test-weights.txt: %s has no tests", pkg)
+		}
+	}
+}
+
+// The store's own tests are the slowest of all: without a weight they all but double the time of the shard they land in.
+func TestTheSlowestPackagesAreWeighed(t *testing.T) {
+	raw, err := os.ReadFile("../../../scripts/test-weights.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := ParseWeights(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range []string{"internal/infrastructure/persistence/sqlstore/sqlite", "internal/infrastructure/persistence/sqlstore", "internal/app"} {
+		if w["github.com/mutex-solutions/cadenza/"+pkg] <= defaultWeight {
+			t.Errorf("scripts/test-weights.txt has no weight for %s", pkg)
+		}
 	}
 }

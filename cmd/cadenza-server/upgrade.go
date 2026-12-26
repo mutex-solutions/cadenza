@@ -21,7 +21,8 @@ const upgradeHelp = `usage: cadenza-server upgrade [--check] [--version V]
 
 Replaces this cadenza-server with the latest release (or --version V) after
 checking the release's signature and the download's checksum, then restarts
-the service install-server.sh set up. --check only reports. A version older
+the service install-server.sh set up. --check only reports, and names the
+command that backs up this server and the one that updates it. A version older
 than this one is installed only when --version names it. Releases before
 v0.3.5 have no signature and install on their checksum alone. The new version updates the
 database when it starts, so back up first. Homebrew and Docker installs print
@@ -145,7 +146,7 @@ func runUpgrade(ctx context.Context, u upgrader, args []string) error {
 		return err
 	}
 	if m, ok := selfupdate.ManagedBy(u.exe, "cadenza-server"); ok {
-		return fmt.Errorf("cadenza-server was installed by %s, so %s upgrades it: %s", m.Name, m.Name, managedCommand(m))
+		return fmt.Errorf("cadenza-server was installed by %s, so %s upgrades it. A new version updates the database when it starts: back up first (%s), then run: %s", m.Name, m.Name, backupsDoc, managedCommand(m))
 	}
 	want := f.version
 	if want == "" {
@@ -164,10 +165,31 @@ func runUpgrade(ctx context.Context, u upgrader, args []string) error {
 	case u.inDocker:
 		return dockerUpgrade(u.out, want, f.check)
 	case f.check:
-		fmt.Fprintf(u.out, "cadenza-server v%s can be updated to v%s: run cadenza-server upgrade\n", current, want)
+		u.sayHow(current, want, f.version != "")
 		return nil
 	}
 	return u.install(ctx, current, want)
+}
+
+// sayHow is what --check prints when release want can be installed: the backup
+// comes before the upgrade. named says that --version asked for want.
+func (u upgrader) sayHow(current, want string, named bool) {
+	fmt.Fprintf(u.out, "cadenza-server v%s can be updated to v%s.\n", current, want)
+	u.sayBackup(current, want)
+	command := "cadenza-server upgrade"
+	if named {
+		command += " --version " + want
+	}
+	fmt.Fprintf(u.out, "Then update: %s\n", command)
+}
+
+// sayBackup names the command that backs up this server, and warns when want
+// is older than the version that runs.
+func (u upgrader) sayBackup(current, want string) {
+	fmt.Fprintf(u.out, "v%s updates the database when it starts. Back it up first if you have not: %s (%s)\n", want, u.backupCommand(), backupsDoc)
+	if spec.ValidVersion(current) && spec.ReleaseOlder(want, current) {
+		fmt.Fprintf(u.out, "v%s is older than v%s: it will not start on a database v%s has already updated; restore a backup v%s made instead.\n", want, current, current, want)
+	}
 }
 
 // install downloads release want, swaps it in and restarts the service.
@@ -179,10 +201,7 @@ func (u upgrader) install(ctx context.Context, current, want string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(u.out, "v%s updates the database when it starts. Back it up first if you have not: %s (%s)\n", want, u.backupCommand(), backupsDoc)
-	if spec.ValidVersion(current) && spec.ReleaseOlder(want, current) {
-		fmt.Fprintf(u.out, "v%s is older than v%s: it will not start on a database v%s has already updated; restore a backup v%s made instead.\n", want, current, current, want)
-	}
+	u.sayBackup(current, want)
 	if err := selfupdate.Install(ctx, u.exe, binary, want, u.probe); err != nil {
 		return fmt.Errorf("install cadenza-server v%s: %w (your cadenza-server was left as it was)", want, err)
 	}

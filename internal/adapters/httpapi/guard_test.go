@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -103,6 +104,8 @@ var agentCases = map[string]guardCase{
 	"responses-ack": denied("POST", func(g *guarded) string { return "/api/v1/responses/ack" }, ackBody, http.StatusNotFound),
 	"reply": denied("POST", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/agent-reply" },
 		func(*guarded) any { return spec.AgentReplyInput{Text: "mine now"} }, http.StatusForbidden),
+	// Another session's reply is not found, as a missing one is.
+	"files":    denied("GET", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/files" }, noBody, http.StatusNotFound),
 	"done":     denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/done" }, func(*guarded) any { return spec.DoneInput{} }, http.StatusForbidden),
 	"archive":  denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/archive" }, noBody, http.StatusForbidden),
 	"file-url": denied("GET", func(g *guarded) string { return "/api/v1/files/" + g.file }, noBody, http.StatusNotFound),
@@ -183,6 +186,7 @@ func TestGuardsLetTheAuthorThrough(t *testing.T) {
 	g.mustCall(t, "GET", "/api/v1/artifacts/"+g.thread, g.author, nil, nil)
 	g.mustCall(t, "GET", "/api/v1/artifacts/"+g.hidden, g.author, nil, nil)
 	g.mustCall(t, "GET", "/api/v1/questions/"+g.question+"/wait?timeout=0", g.author, nil, nil)
+	g.mustCall(t, "GET", "/api/v1/replies/"+g.note+"/files", g.author, nil, nil)
 	g.mustCall(t, "POST", "/api/v1/replies/"+g.note+"/agent-reply", g.author, spec.AgentReplyInput{Text: "done"}, nil)
 	g.mustCall(t, "GET", "/api/v1/files/"+g.file, g.owner, nil, nil)
 }
@@ -201,7 +205,7 @@ func TestHiddenLooksMissing(t *testing.T) {
 		mc, me := g.call(t, method, "/api/v1/artifacts/"+missing+suffix, g.intruder, in, nil)
 		he.Message = strings.ReplaceAll(he.Message, g.hidden, "ID")
 		me.Message = strings.ReplaceAll(me.Message, missing, "ID")
-		if hc != http.StatusNotFound || hc != mc || he != me {
+		if hc != http.StatusNotFound || hc != mc || !reflect.DeepEqual(he, me) {
 			t.Errorf("%q: hidden %d %+v, missing %d %+v", suffix, hc, he, mc, me)
 		}
 	}

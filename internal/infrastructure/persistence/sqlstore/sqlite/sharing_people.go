@@ -4,6 +4,7 @@ package sqlite
 // with the package name and import path changed. Edit it here only.
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -14,7 +15,8 @@ import (
 )
 
 func toProfile(p db.ShareProfile) sharingdomain.Profile {
-	return sharingdomain.Profile{Owner: kernel.OwnerID(p.OwnerID), Handle: p.Handle, Name: p.Name, Email: p.Email, WhoCanSend: p.WhoCanSend}
+	return sharingdomain.Profile{Owner: kernel.OwnerID(p.OwnerID), Handle: p.Handle, Name: p.Name, Email: p.Email, WhoCanSend: p.WhoCanSend,
+		Kept: p.Kept, KeptFrom: p.KeptFrom, Asked: p.Asked, ChangedAt: tmOrZero(p.ChangedAt), Taken: p.Taken}
 }
 
 func (r *repo) GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error) {
@@ -30,7 +32,8 @@ func (r *repo) GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdom
 
 func (r *repo) SaveProfile(ctx context.Context, p sharingdomain.Profile) error {
 	err := r.q.SaveProfile(ctx, db.SaveProfileParams{OwnerID: string(p.Owner), Handle: p.Handle, Name: p.Name, Email: p.Email,
-		WhoCanSend: p.WhoCanSend})
+		WhoCanSend: p.WhoCanSend, Kept: p.Kept, KeptFrom: p.KeptFrom, HandleKey: sharingdomain.Skeleton(cmp.Or(p.Handle, p.Kept)),
+		Asked: p.Asked, ChangedAt: msOrZero(p.ChangedAt), Taken: p.Taken})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("@%s is taken on this server", p.Handle).WithFix("pick another handle")
 	}

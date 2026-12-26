@@ -96,7 +96,19 @@ number it has on `main`. Once the line's first release is out, CI refuses one th
   - `ghcr.io/mutex-solutions/cadenza`, the server for `linux/amd64` and `linux/arm64` (`Dockerfile`);
   - `ghcr.io/mutex-solutions/cadenza-web`, the web app alone for a split deployment, `linux/amd64` (`web.Dockerfile`;
     its settings are in [deploy/hosted](deploy/hosted/README.md)),
-- builds the web app in a job without secrets; the next job embeds it in the server,
+- gives the server in the image and in the archives this release's key for the daily
+  [update check](docs/update-check.md), derived from the secret `UPDATE_CHECK_MASTER` of the environment `release`, and checks
+  it (`scripts/update-check-key.py`, below). Without the secret the release goes on with a warning on
+  the page of the run, and its servers never ask: look for that warning before you announce a release.
+  - What stops the release: a server that signs with another key than this release's, or as another version, and a key or
+    master key that can be read as plain bytes, hexadecimal or base64.
+  - What is looked at: the amd64 image is run and searched, the arm64 image is searched but not run, with the provenance of
+    both. Of the archives nothing is looked at: a Linux server built like them, from the same key file, is run and searched
+    before GoReleaser starts.
+  - What it can't find: a wrong `UPDATE_CHECK_MASTER`. The keys are made with it and checked against it, so they agree, and
+    the update service refuses the servers of that release (`http_401`). After changing the secret, or for the first
+    release with it, start the new server's request once and look for `ok` in **Admin → Server → Updates**,
+- builds the web app in a job without secrets; the images and the archives take it from there,
 - builds `cadenza` for linux, darwin and windows and `cadenza-server` for linux and darwin, amd64 and arm64,
   both with `nodynamic` (never load a system libwebp). The server also uses `nopgxregisterdefaulttypes`:
   the Postgres store registers only the parameter types it uses,
@@ -115,7 +127,11 @@ number it has on `main`. Once the line's first release is out, CI refuses one th
   prereleases and patches of an older line stay pinned to their tag
   ([how to check a signature](SECURITY.md#verify-a-container-image)),
 - regenerates `Formula/cadenza.rb` and `Formula/cadenza-server.rb` in `mutex-solutions/homebrew-tap`, from the signed
-  checksums, when the tap deploy key secret is set and this is the newest stable release.
+  checksums, when the tap deploy key secret is set and this is the newest stable release,
+- starts `.github/workflows/publish-update.yml` on `main` for the newest stable release: it checks that the release is out
+  and stable and tells the update service the version, and servers show their owners that it is out. This is a job of its
+  own, `announce`, which leaves a finished release green when it fails; start the workflow by hand then. To withdraw a
+  version, run it by hand with the lower one and `rollback`.
 
 Images are published only for release tags, never for pushes to `main`.
 

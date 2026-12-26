@@ -41,7 +41,13 @@ type Store interface {
 	Settings() sqlstore.Settings
 	Legal() legal.Repo
 	Sharing() sharing.Store
+	// SearchFill reads the artifacts search can't look inside yet, while the
+	// server runs.
+	SearchFill() *sqlstore.SearchFill
 	Ping(ctx context.Context) error
+	// Place names the open database, so that a copy of it is told from the
+	// original (the update check waits a day again there).
+	Place(ctx context.Context) (string, error)
 	// PoolStats are the connection pools' counters, by pool name (metrics).
 	PoolStats() map[string]sql.DBStats
 	// ClaimWriter makes this process the database's only writer (the live

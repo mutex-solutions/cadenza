@@ -171,7 +171,9 @@ describe("ShareSheet", () => {
     expect(await screen.findByRole("header", { name: "Send to a person" })).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
     await fireEvent.press(screen.getByTestId("share-send"));
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai" } }));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai", send_id: expect.any(String) } }),
+    );
   });
 
   it("says why when it can't load, and still offers the private link", async () => {

@@ -92,7 +92,7 @@ func TestAskRefusesALongReason(t *testing.T) {
 func TestUndoDenyReopensTheRequest(t *testing.T) {
 	f := setup(t)
 	out := f.ask(t, f.agent, "for the finance team")
-	_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
+	_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	wantKind(t, f.Sharing.UndoPublishDecision(ctx, f.bao, out.RequestID), kernel.KindNotFound, "someone else's request")
 	must(t, f.Sharing.UndoPublishDecision(ctx, f.ana, out.RequestID))
@@ -105,7 +105,7 @@ func TestUndoDenyReopensTheRequest(t *testing.T) {
 		t.Fatalf("the agent reads %+v, want waiting", state)
 	}
 	wantKind(t, f.Sharing.UndoPublishDecision(ctx, f.ana, out.RequestID), kernel.KindConflict, "undoing twice")
-	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	if n := len(f.shared(t, f.bao)); n != 1 {
 		t.Fatalf("allowed after undo: %d copies", n)
@@ -117,7 +117,7 @@ func TestUndoDenyReopensTheRequest(t *testing.T) {
 func TestUndoDenyAfterItsMachineIsRemoved(t *testing.T) {
 	f := setup(t)
 	out := f.ask(t, f.agent, "")
-	_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishDeny, 0)
+	_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 	must(t, err)
 	must(t, f.Access.RemoveMachine(ctx, f.ana, f.agent.MachineID))
 	wantKind(t, f.Sharing.UndoPublishDecision(ctx, f.ana, out.RequestID), kernel.KindConflict, "undo after removal")
@@ -136,7 +136,7 @@ func TestUndoneNoNeverReachesTheAgent(t *testing.T) {
 	out := f.ask(t, f.agent, "")
 	decide := func(decision string) {
 		t.Helper()
-		_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, decision, 0)
+		_, err := f.Sharing.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: decision, Version: 0})
 		must(t, err)
 	}
 	reads := func(want string) {

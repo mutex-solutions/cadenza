@@ -54,7 +54,7 @@ describe("sign-in page", () => {
     await screen.findByRole("button", { name: "Email me a sign-in code" });
     let names = screen.getAllByRole("button").map((b) => b.textContent);
     expect(names.indexOf("Email me a sign-in code")).toBeLessThan(names.indexOf("Continue with a passkey"));
-    expect(screen.getByText(/Check your spam folder/)).toBeTruthy();
+    expect(screen.getByText("We never say whether an account exists.")).toBeTruthy();
     first.unmount();
 
     passkeyUsedPref.set(true);
@@ -437,7 +437,6 @@ describe("sign-in page", () => {
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     expect(await screen.findByRole("button", { name: "Connect this browser" })).toBeTruthy();
-    expect(screen.queryByText(/The code works once/)).toBeNull();
     expect(screen.queryByText(/whether an account exists/)).toBeNull();
   });
 

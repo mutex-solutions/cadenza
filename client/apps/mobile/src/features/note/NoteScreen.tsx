@@ -44,6 +44,9 @@ export interface NotePlace {
 
 const isBlank = (t: { title: string; body: string; files: readonly unknown[] }) => !t.title.trim() && !t.body.trim() && !t.files.length;
 
+/** Who is signed in to each source as Move is pressed: whoever signs in while it waits is somebody else. */
+const signedInNow = (ids: string[]) => new Map(ids.map((id) => [id, notes.of(id).samePerson()]));
+
 /** True while the person has to hear, once, that agents read notes as they are written (access level Everything). */
 function useEverythingNotice(place: NotePlace | undefined): [boolean, () => void] {
   const [seen, setSeen] = useNoteFlag("notesNoticeSeen");
@@ -116,6 +119,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
     const session = n.session.current;
     if (!key || !session || moving) return;
     const nameOf = (place: string) => sources.conns[place]?.source.name ?? "the source";
+    const still = signedInNow(Object.keys(sources.conns));
     // Nobody types into a note while it is on its way.
     setMoving(true);
     try {
@@ -129,9 +133,10 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           nameOf,
           link(to, state) {
             const conn = sources.conns[to.place];
-            if (!conn) return undefined;
+            const same = still.get(to.place);
+            if (!conn || !same) return undefined;
             const source = { id: to.place, name: nameOf(to.place), client: conn.client };
-            return sourceLink(source, state ? { state } : { onlyYou: to.onlyYou }, notes.of(to.place).samePerson());
+            return sourceLink(source, state ? { state } : { onlyYou: to.onlyYou }, same);
           },
         },
       );

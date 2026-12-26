@@ -53,6 +53,13 @@ func (a afterConfirm) Confirm(c context.Context, o kernel.OwnerID, refs []media.
 	return nil
 }
 
+func (a afterConfirm) ConfirmWith(c context.Context, o kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error {
+	return a.Service.ConfirmWith(c, o, refs, func(record files.RecordFiles) error {
+		a.fn()
+		return store(record)
+	})
+}
+
 func (a afterConfirm) ConfirmAgent(c context.Context, o kernel.OwnerID, session string, refs []media.FileRef) error {
 	if err := a.Service.ConfirmAgent(c, o, session, refs); err != nil {
 		return err
@@ -89,7 +96,7 @@ func testPurgeAfterConfirm(t *testing.T, s Store) {
 	w := newFileWorld(s)
 	mID, sID := seed(t, s)
 	actor := library.Actor{Owner: owner, SessionID: sID, MachineID: mID}
-	_, base := w.artifact(t, w.stored(t, "base"))
+	thread, base := w.artifact(t, w.stored(t, "base"))
 	canvas, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Kept", Body: "x"})
 	must(t, err)
 	uses := map[string]func(lib *library.Service, ref media.FileRef) error{
@@ -107,6 +114,11 @@ func testPurgeAfterConfirm(t *testing.T, s Store) {
 		},
 		"reply": func(lib *library.Service, ref media.FileRef) error {
 			_, err := lib.AddReply(ctx, owner, library.ReplyInput{PostID: base, Kind: librarydomain.ReplyNote, Text: "see", Files: []media.FileRef{ref}})
+			return err
+		},
+		"comment of a send": func(lib *library.Service, ref media.FileRef) error {
+			_, err := lib.SendAnswers(ctx, owner, thread, library.SendAnswersInput{SendID: "send-0001",
+				Comments: []library.QueuedComment{{PostID: base, Kind: librarydomain.ReplyNote, Text: "see", Files: []media.FileRef{ref}}}})
 			return err
 		},
 		"opened file": func(lib *library.Service, ref media.FileRef) error {

@@ -3,6 +3,92 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.8 (unreleased)
+
+### What you notice
+
+- **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
+- Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
+- Web, Phone: **Share → Send to a person** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
+- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
+- Web, Phone: everybody in one Send gets the same version, also when you press Send again after a newer one came in.
+- Phone: a pasted list replaces exactly the text you had selected in the field.
+- Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
+- Everybody gets an @name, made from the company account, the email or the profile name. Sharing no longer fails for a missing one. Nobody else sees it before its owner sends, accepts or allows something, or takes it.
+- After a change of an @name or a deleted account, the old @name is kept from others for 90 days. People who know you see "was @…" for that time, and a new holder of the name is marked for a year. An @name can change once in 30 days.
+- An @name that is taken, kept, reserved or looks like one of those gets one answer, "@mai is not free here", with two free ones. Ten such tries, or ten sends to @names nobody has, and you wait up to an hour. Emails still go.
+- Web: reloading the library keeps your search. It is in the address now.
+- A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.
+- Web, Phone: a very long text pasted into the search is cut to 256 letters. It gave an error before.
+- Web: **Delete account** waits until the export you started there has ended, and says so. The server refuses to delete your account while its export runs, also from older apps. Deleting too early left files out of the export, and they were gone.
+- Web: signing out takes the page down at once. When the browser was slow to drop its saved copy, the old page could be used for a moment and load the library again.
+- Phone: pull to refresh without a connection ends after ten seconds and says which source it can't reach. It could say "Checking…" for much longer. If the answer comes later, it still shows.
+- Phone: a canvas that could not open or save because the server was away for a moment tries again by itself while it is open. It could stay empty, or say "Saved on this phone", until you typed or left it.
+- Phone: a second tap on **Skip** no longer undoes the skip.
+- Phone: questions at the top of an artifact show bold, italic and code, and their links open.
+- Phone: "Agents can now make public links" is a card over the library now. It no longer pushes the rows down.
+- Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
+- Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
+- Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
+- Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
+- Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
+- Web: over a library row, the ⋯ button takes the place of the small picture instead of covering half of it.
+- Web: the line that says what a filter shows is right under the chips. On a client's heading, an arrow shows that it folds.
+- Web: Shared with you lists what you received before what agents ask to publish.
+- Web, Phone: Delete and Report have a sign of their own in a row's menu. On the web, the menu on a phone names its artifact.
+- Web, Phone: on a share request, "Accept this time" is the filled button, not "Always accept". Archived shows no share requests.
+- Web: the words after a client's heading and the note above a share request have even spacing.
+- Web: **Shared with you** is calmer. A row is the title, who sent it and its version; Only from, Report and Remove from my library are in the row's **…** menu, as in the library.
+- Web: share requests on Shared with you have space between them. Where their buttons don't fit in one row they stand in even rows, with Block and report below.
+- Web: a long title takes two lines at most at the top of **Share**.
+- Web, Phone: the status of a public link no longer says "kept up to date" beside the switch that says it.
+- Web, Phone: when an agent asks to publish, its version stands small under the request, not as its loudest line. On the phone a request to send to a person has the people sign, not the globe.
+- Public pages: the links at the foot of a copy have space between them and are easier to hit.
+- Web: no stray line on Shared with you while it loads.
+- Web: in Settings and Admin, names and labels are shown in full on a phone and with large text. A button or a value that does not fit beside them goes below. In Settings → Notes the text no longer runs one syllable a line.
+- Web: in Admin → Users, screen readers now read the email too, so two people with the same name can be told apart.
+- Web: Admin looks like Settings: the same title row, menu and widths. On a phone, each person in Admin → Users takes less room.
+- Web: the sheet of a CLI on a phone no longer draws its handle through the name, and its sessions stay visible with large text.
+- Web: Settings → Clients no longer says that no CLI is paired when the list could not be loaded.
+- Web: sign-in, the first setup and Company SSO fit a phone's screen with large text and a long email address. The advice about the code is there once.
+- Web, Phone: one name for one thing: "Approve a phone or browser", "Agents' access" and "Computer name".
+- Web, Phone: Add a source says that "not a server" is no web address, in place of "Can't reach not%20a%20server".
+- Not searched yet: files you upload yourself, HTML and PDF files, older versions, and copies shared with you (their titles are).
+
+### Agents and the CLI
+
+- Files sent together with several answers now reach the agent. The server dropped them before.
+- Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
+- MCP: agents see the pictures you send as pictures, up to 4 at once and at most 1568 px on the longer side. The others stay links.
+- CLI: a file you send that is named like an agent's own settings, such as `CLAUDE.md` or `AGENTS.md`, is saved with `sent-` before its name.
+- A file that comes with an answer has a name on one line. One with a line break in its name is refused, with a hint to rename it.
+- MCP: the pictures of one account no longer hold up those of the others on the same server.
+- CLI, MCP: `cadenza files <reply id>` gives an agent the files of one of your replies again.
+- A text file an agent posts with `cadenza post notes.md` is searched, as it becomes a note.
+- API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
+- API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server. A server that knows a send by its id names the feature `send-once`.
+- API: an answer, a comment or a batch of answers that the server refuses costs no storage. Its files counted as stored before, although nothing showed them.
+
+### For admins and self-hosters
+
+- **Upgrade: from this version a server asks the project once a day for the newest version, and the project counts servers by it.** The first request leaves after the first whole day of running with the new version. To send none at all, turn it off within that day under **Admin → Server → Updates**, which shows when it begins, or set `CADENZA_UPDATE_CHECK=off` (or `DO_NOT_TRACK=1`) in front of `sh` for `install-server.sh` and `install-docker.sh`, or in the server's settings. A server built from source never asks. [What is sent, and what the project keeps](docs/update-check.md).
+- **Upgrade with Docker Compose: to turn the update check off by the setting, run `install-docker.sh` with `CADENZA_UPDATE_CHECK=off`, not `./up.sh update`.** The stack file of an older folder does not pass the setting to the server, so `./up.sh update` starts v0.3.8 with the check on, even with `off` in `.env`. The switch in **Admin → Server** works on every server, and nothing is sent in the first day. [The command, and a way that keeps the old files](docs/update-check.md#a-compose-folder-from-before-v038).
+- Server, Web: the server's owner and admins see a line when a newer version is out, in the library's menu and under **Admin → Server → Updates**. The same place shows an example of the daily request with the server's id and when the first one leaves, and turns it off; the **Admin** item in the menu names the check once before it begins. Nothing is downloaded.
+- Server: `cadenza-server upgrade --check` names the backup command for your server before the command that updates it. With `--version` it names that version, not the latest.
+- Server: an admin can take an @name away. It goes in the admin log and in the person's security log, they get an email and another @name, and nobody can have the old one again. `CADENZA_RESERVED_NAMES` lists @names nobody can choose, on top of ours.
+- Server: the field for a person can offer people while you type: everybody on the server, or only people you know. `CADENZA_PEOPLE_FIELD` sets it; a server with open sign-up starts with people you know. It never shows an email, and agents don't get this list.
+- Server: an export carries your @name, and the server you import it on offers it to you.
+- Server: when an agent asks a question on its own, the server makes 7 fewer database calls (about 27 before).
+- Server: a restored backup, a copy of the database and a check that is turned on again wait a whole day of running before a request leaves.
+- Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
+- Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
+- Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
+- Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
+- Every download and image now has the licences of the software and fonts in it (`THIRD_PARTY_LICENSES`), and the Docker Compose archive has Cadenza's own (`LICENSE`, `NOTICE`). In the images they are in `/licenses`.
+- Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
+- Server: four migrations (0065 to 0068) build the search index anew, add a small table for repeated sends, and give every account an @name of its own to keep. @names from before stay as they are. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
+
 ## v0.3.7
 
 ### What you notice

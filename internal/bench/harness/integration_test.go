@@ -16,11 +16,18 @@ import (
 var cacheDir string
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "cadenza-bench-test-")
+	// In memory where the system can: these tests ask whether actions work, and
+	// one write to a busy disk can take longer than a call may.
+	dir, err := os.MkdirTemp(memoryDir(), "cadenza-bench-test-")
 	if err != nil {
 		panic(err)
 	}
 	cacheDir = dir
+	for _, name := range []string{"TMPDIR", "GOTMPDIR"} { // where t.TempDir makes its folders
+		if err := os.Setenv(name, dir); err != nil {
+			panic(err)
+		}
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -35,6 +42,7 @@ func smallOptions(t *testing.T) Options {
 	o.Shape = smallShape()
 	o.CacheDir, o.WorkDir = cacheDir, t.TempDir()
 	o.Samples, o.ProfileCalls, o.GrowthArtifacts = 10, 2, 30
+	o.BackgroundAtOnce = 1 // these tests ask whether actions work, not how fast the machine's disk is
 	return o
 }
 

@@ -48,6 +48,7 @@ type Dep struct {
 	Name      string
 	Version   string
 	License   string // an SPDX expression, or Unknown
+	Dir       string // where pnpm put an npm package, if it said
 }
 
 // Check returns one problem per dependency whose licence the policy doesn't

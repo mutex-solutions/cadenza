@@ -1,7 +1,7 @@
 // How the library list draws a row. Scrolling, a reload or a redraw of the screen draws only the rows that changed.
 import { useCallback, useRef, type ComponentRef, type Ref } from "react";
 import type { View as RowView } from "react-native";
-import { linkOpened, rowNewLabel, type LibraryRow, type RecentEntry, type SourceLibrary } from "@cadenza/app-state";
+import { foundVersion, linkOpened, rowNewLabel, type LibraryRow, type RecentEntry, type SourceLibrary } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { BoxRow, type BoxActions } from "./BoxRow";
@@ -24,7 +24,8 @@ interface Options {
   boxes: BoxActions;
   /** The row Back returns a screen reader to: which one it was, and that one is opened now. */
   back: { refOf: (key: string) => Ref<ComponentRef<typeof RowView>> | undefined; opened: (key: string) => void };
-  onOpen: (source: string, id: string) => void;
+  /** post: the version a search found its words in. */
+  onOpen: (source: string, id: string, post?: string) => void;
   onOpenLink: (text: string) => void;
   onMenu: (row: { source: string; item: LibraryItem }) => void;
   onRestore: (source: string, id: string) => void;
@@ -42,7 +43,7 @@ export function useRowRenderer({ rows, now, libs, foldable }: View, options: Opt
       const link = linkOpened(it.shared_url, it.title);
       if (link) opening?.opened(link);
       o.onOpenLink(it.shared_url);
-    } else o.onOpen(sourceId, it.id);
+    } else o.onOpen(sourceId, it.id, foundVersion(it));
   }, []);
   const menu = useCallback((source: string, item: LibraryItem) => latest.current.options.onMenu({ source, item }), []);
   const restore = useCallback((source: string, item: LibraryItem) => latest.current.options.onRestore(source, item.id), []);

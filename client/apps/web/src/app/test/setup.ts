@@ -8,7 +8,8 @@ import { forgetWords } from "../unsentWords.ts";
 configure({ asyncUtilTimeout: 5000 });
 
 // The key list loads after the first screen; here it is there before any test presses a key.
-beforeAll(loadKeys);
+// Reading its modules takes seconds, more on a busy machine.
+beforeAll(loadKeys, 60_000);
 
 afterEach(() => {
   cleanup();

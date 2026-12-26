@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"encoding/base64"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -150,9 +151,13 @@ func ParseFilter(q Query) (Filter, error) {
 
 // SearchWords splits a search into words as the search index splits text
 // (searchtext). At most MaxWords are kept; a word longer than MaxWordRunes is
-// cut, which still matches as a prefix.
+// cut, which still matches as a prefix. A search with nothing the index holds
+// ("%") is looked for in names as it is; it must not count as no search.
 func SearchWords(q string) []string {
 	words := searchtext.Words(q)
+	if len(words) == 0 {
+		words = append(words, strings.Fields(searchtext.Lower(q))...)
+	}
 	return words[:min(len(words), MaxWords)]
 }
 
@@ -200,4 +205,70 @@ func ParseCursor(s string) (*Cursor, error) {
 		return nil, bad
 	}
 	return &Cursor{UpdatedAt: at, ID: id}, nil
+}
+
+// foundOrder is which kind of place a row names when several match equally.
+var foundOrder = map[string]int{librarydomain.FoundText: 0, librarydomain.FoundQuestion: 1, librarydomain.FoundAnswer: 2, librarydomain.FoundReply: 3}
+
+// PickFound chooses the place a row names for a search. Words the title
+// shows are set aside: when it shows them all there is nothing to say. Of
+// the rest, the place with the most words wins, then the kind (text first),
+// then the reading order. Nil when no place has a word the title lacks.
+// A long place comes as several parts, which count as one.
+func PickFound(title string, words []string, parts []FoundPart) *Found {
+	shown := searchtext.Index(title)
+	left := make([]bool, len(words))
+	some := false
+	for i, w := range words {
+		left[i] = !searchtext.Has(shown, w)
+		some = some || left[i]
+	}
+	if !some {
+		return nil
+	}
+	var best *FoundPart
+	most := 0
+	places := wholePlaces(parts)
+	for i := range places {
+		p := &places[i]
+		n := 0
+		for j, m := range p.Matches {
+			if m && j < len(left) && left[j] {
+				n++
+			}
+		}
+		if n > most || (n == most && n > 0 && foundOrder[p.Kind] < foundOrder[best.Kind]) {
+			best, most = p, n
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	f := &Found{In: best.Kind, Page: best.PageID, PageTitle: best.PageTitle}
+	if best.Kind == librarydomain.FoundText {
+		f.Post = best.Ref
+	}
+	return f
+}
+
+// wholePlaces joins the parts of the same place, in the order places first
+// appear.
+func wholePlaces(parts []FoundPart) []FoundPart {
+	type key struct{ kind, ref, page, title string }
+	at := make(map[key]int, len(parts))
+	out := make([]FoundPart, 0, len(parts))
+	for _, p := range parts {
+		k := key{p.Kind, p.Ref, p.PageID, p.PageTitle}
+		i, seen := at[k]
+		if !seen {
+			at[k] = len(out)
+			p.Matches = slices.Clone(p.Matches)
+			out = append(out, p)
+			continue
+		}
+		for j, m := range p.Matches {
+			out[i].Matches[j] = out[i].Matches[j] || m
+		}
+	}
+	return out
 }

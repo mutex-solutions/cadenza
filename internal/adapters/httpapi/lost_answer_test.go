@@ -93,3 +93,25 @@ func TestSendWhoseAnswerWasLostBetweenTwoServers(t *testing.T) {
 		t.Fatalf("bao still has %d after the copy was removed", n)
 	}
 }
+
+// An app that lost the answer of its own server asks again under the same
+// send id: over the API of both servers it gets the first copy, and a source
+// that didn't answer the first time is asked again.
+func TestSendAgainUnderTheSameIDThroughAnotherServer(t *testing.T) {
+	w := newWorld(t)
+	path := "/api/v1/artifacts/" + w.thread + "/send"
+	in := spec.SendInput{To: "@bao", HostID: w.hostID, SendID: "s_0123456789"}
+	var first, again spec.SentCopy
+	w.home.mustCall(t, "POST", path, w.owner, in, &first)
+	w.home.mustCall(t, "POST", path, w.owner, in, &again)
+	if again != first {
+		t.Fatalf("sent again: %+v, want %+v", again, first)
+	}
+	if n := len(w.shared(t, w.bao)); n != 1 {
+		t.Fatalf("bao has %d requests, want one", n)
+	}
+	in.SendID = ""
+	if code, _ := w.home.call(t, "POST", path, w.owner, in, nil); code != http.StatusConflict {
+		t.Fatalf("an app that sends no id: %d, want 409 as before", code)
+	}
+}

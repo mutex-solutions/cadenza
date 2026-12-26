@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -40,14 +41,15 @@ type Grant struct {
 	Size      int64
 	UploadID  string
 	SessionID string
+	// spare is set once the upload was found at the grant's spare key.
+	spare bool
 }
 
 // Repo stores file records.
 type Repo interface {
 	PictureSettings
+	Recorder
 	GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*Record, error)
-	// SaveFile inserts a record; an existing record is left as it is.
-	SaveFile(ctx context.Context, r *Record) error
 	// RecordUpload notes that the session posted a file first.
 	RecordUpload(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string, at time.Time) error
 	// FileUse is the stored file and whether RecordUpload noted the session for
@@ -72,9 +74,6 @@ type Repo interface {
 	// UploadGrants are the owner's upload grants for the file made at or
 	// after since, newest first.
 	UploadGrants(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) ([]Grant, error)
-	// ConsumeUploadGrant drops the owner's grant for the file when its id is
-	// uploadID, once the file is recorded.
-	ConsumeUploadGrant(ctx context.Context, owner kernel.OwnerID, sha256, uploadID string) error
 }
 
 // Service decides which files need uploading, confirms uploads and signs
@@ -234,6 +233,9 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, sessionID
 	if err != nil || !matched {
 		return false, false, err
 	}
+	if err := s.dropSpare(ctx, grant); err != nil {
+		return false, false, err
+	}
 	// Quota is checked again at the moment a record is committed, not only
 	// when the upload was prepared: many prepared grants must not all confirm
 	// past the limit, and a file already recorded costs nothing.
@@ -334,6 +336,11 @@ func (s *Service) adopt(ctx context.Context, owner kernel.OwnerID, ref media.Fil
 }
 
 func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, size int64) (ok, created bool, err error) {
+	err = s.repo.SaveFile(ctx, s.newRecord(owner, ref, size))
+	return err == nil, err == nil, err
+}
+
+func (s *Service) newRecord(owner kernel.OwnerID, ref media.FileRef, size int64) *Record {
 	typ, name := ref.Type, ref.Name
 	if typ == "" {
 		typ = media.TypeOctetStream
@@ -341,8 +348,7 @@ func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.Fi
 	if name == "" {
 		name = ref.SHA256[:12]
 	}
-	err = s.repo.SaveFile(ctx, &Record{Owner: owner, SHA256: ref.SHA256, Size: size, Type: typ, Name: name, CreatedAt: s.clock.Now()})
-	return err == nil, err == nil, err
+	return &Record{Owner: owner, SHA256: ref.SHA256, Size: size, Type: typ, Name: name, CreatedAt: s.clock.Now()}
 }
 
 // Confirm checks every file is stored. A ref with Size 0 matches any size
@@ -448,6 +454,30 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256,
 		return FileURL{}, kernel.Unavailable("file storage is not reachable")
 	}
 	return u, nil
+}
+
+// Read returns the bytes of a file the owner has, refusing one over limit.
+func (s *Service) Read(ctx context.Context, owner kernel.OwnerID, sha256 string, limit int64) ([]byte, error) {
+	if !media.ValidSHA256(sha256) {
+		return nil, kernel.Invalid("bad sha256")
+	}
+	rec, err := s.repo.GetFile(ctx, owner, sha256)
+	if err != nil {
+		return nil, err
+	}
+	if rec.Size > limit {
+		return nil, kernel.Invalid("file %q %s", rec.Name, media.OverLimit(rec.Size, limit, media.KindOf(rec.Type)))
+	}
+	rc, err := s.blobs.ReadBlob(ctx, rec.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	raw, err := io.ReadAll(io.LimitReader(rc, limit))
+	if err != nil {
+		return nil, kernel.Unavailable("file storage is not reachable")
+	}
+	return raw, nil
 }
 
 // RowURL signs a link to a file from its stored reference, with no read of

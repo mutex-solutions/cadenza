@@ -5,6 +5,11 @@ export function artifactPath(id: string): string {
   return `/a/${encodeURIComponent(id)}`;
 }
 
+/** An artifact's address from a search that found its words in one version, which the page then shows. */
+export function foundPath(id: string, post: string | undefined): string {
+  return post ? `${artifactPath(id)}?post=${encodeURIComponent(post)}` : artifactPath(id);
+}
+
 /** The editor on a draft of a new canvas, from its row in Yours. */
 export function draftPath(id: string): string {
   return `/new/${encodeURIComponent(id)}`;
@@ -61,9 +66,20 @@ export function canGoBack(): boolean {
   return depth() > 0;
 }
 
+let leaving: (() => void) | undefined;
+
+/** Does something just before `navigate` leaves this address, while it still is the current one. Returns what takes it back. */
+export function beforeLeaving(f: () => void): () => void {
+  leaving = f;
+  return () => {
+    if (leaving === f) leaving = undefined;
+  };
+}
+
 /** Goes to an address in the app without reloading; Back and Forward work. */
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (to === location.pathname + location.search) return;
+  leaving?.();
   if (opts.replace) history.replaceState(history.state, "", to);
   else history.pushState({ depth: depth() + 1, from: location.pathname }, "", to);
   window.scrollTo?.(0, 0);

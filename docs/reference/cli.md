@@ -30,7 +30,7 @@ These work with every command that talks to the server.
 | 0 | done |
 | 1 | error (stderr says why) |
 | 3 | not found |
-| 5 | Cadenza unreachable (you decide what to do next) |
+| 5 | Cadenza unreachable |
 
 ## Agent commands
 
@@ -176,6 +176,20 @@ Example:
 cadenza reply r_123 "fixed in round 2"
 ```
 
+### files
+
+```sh
+cadenza files <reply-id>
+```
+
+Get a reply's files again.
+
+Example:
+
+```sh
+cadenza files r_123
+```
+
 ### done
 
 ```sh
@@ -309,7 +323,7 @@ List templates or show one with its example.
 cadenza add-template <file.json|->
 ```
 
-Add a custom template made of blocks. Usable at once, no approval.
+Add a custom template made of blocks.
 
 Example:
 

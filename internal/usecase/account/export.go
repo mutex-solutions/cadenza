@@ -21,7 +21,7 @@ import (
 // The export format: a ZIP with
 //
 //	manifest.json          what this is: format, version, account, counts
-//	sharing.jsonl          people and copy references, not imported
+//	sharing.jsonl          people and copy references, not imported but for the handle, which is offered
 //	index.html             a readable list for people without Cadenza
 //	tables/<table>.jsonl   the account's rows, one JSON object per line
 //	files/<sha256>         each file's bytes
@@ -33,7 +33,7 @@ const (
 	FormatVersion = 1
 	manifestName  = "manifest.json"
 	sharingName   = "sharing.jsonl"
-	sharingNote   = sharingName + " lists your handle, contacts, blocks and copy references. It is not imported because these belong to the original server."
+	sharingNote   = sharingName + " lists your handle, contacts, blocks and copy references. The server you import this to offers you the handle; the rest is not imported because it belongs to the original server."
 	tablesDir     = "tables/"
 	filesDir      = "files/"
 )

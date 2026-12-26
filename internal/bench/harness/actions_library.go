@@ -23,6 +23,11 @@ const (
 // which would read as queries growing with the library.
 var librarySearches = []string{"checkout", "migr", "fix login", "claude", dataset.MachineName(searchedMachine), "search index"}
 
+// contentSearches are words found only inside artifacts: in every summary,
+// in the text of some templates, in answers and comments, and a title word
+// with a content word.
+var contentSearches = []string{"tests pass", "empty state", "spacing mobile", "approach", "properly", "refactor tests"}
+
 // searchedMachine is the machine searched for: every library has at least
 // two (dataset.Shape.Scaled).
 const searchedMachine = 1
@@ -49,6 +54,10 @@ func libraryActions() []Action {
 		}},
 		{Name: "library-search", Endpoint: "library", Call: func(w *World, i int) Call {
 			q := url.Values{"q": {librarySearches[i%len(librarySearches)]}}
+			return Call{Method: "GET", Path: "/api/v1/library?" + q.Encode(), Token: w.owner}
+		}},
+		{Name: "library-search-text", Endpoint: "library", Call: func(w *World, i int) Call {
+			q := url.Values{"q": {contentSearches[i%len(contentSearches)]}}
 			return Call{Method: "GET", Path: "/api/v1/library?" + q.Encode(), Token: w.owner}
 		}},
 		// Starring runs before unstarring (actions run by name), so each

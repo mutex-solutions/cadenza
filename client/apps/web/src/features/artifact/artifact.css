@@ -307,6 +307,14 @@ video.cz-inline-img {
   font-size: 0.8125rem;
   font-weight: 600;
 }
+.cz-ask-who > .icon {
+  flex: none;
+  align-self: center;
+  margin-right: -0.625rem;
+}
+.cz-ask-who > .icon + span {
+  flex: 1;
+}
 .cz-ask-who .cz-mono {
   color: var(--muted);
   font-weight: 400;

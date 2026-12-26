@@ -10,6 +10,7 @@ type idClaims struct {
 	Email         string       `json:"email"`
 	EmailVerified flexibleBool `json:"email_verified"`
 	Name          string       `json:"name"`
+	Username      string       `json:"preferred_username"`
 	Groups        []string     `json:"groups"`
 }
 

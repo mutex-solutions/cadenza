@@ -21,6 +21,9 @@ func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (*acco
 	if err != nil {
 		return nil, err
 	}
+	if to.stopped {
+		n = 0 // it gets no invite, so none has to be left: a refusal would tell the two apart
+	}
 	if err := s.d.Invites.Check(email, n); err != nil {
 		return nil, err
 	}
@@ -116,6 +119,12 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 		return s.reach(ctx, r, rec, c, p, now)
 	})
 	if err != nil {
+		return SharedList{}, err
+	}
+	// The card of what they came for says which handle they get, so the
+	// screen that asks for one stays away.
+	seen := true
+	if _, err := s.SetPeople(ctx, owner, PeopleInput{HandleSeen: &seen}); err != nil {
 		return SharedList{}, err
 	}
 	return s.Shared(ctx, owner, "")

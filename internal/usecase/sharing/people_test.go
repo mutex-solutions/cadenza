@@ -39,12 +39,13 @@ func TestPeopleSettings(t *testing.T) {
 	wantKind(t, f.Sharing.Always(ctx, f.chi, "o_nobody", true), kernel.KindNotFound, "an unknown person")
 }
 
+// New look-alikes are refused, but a server from before may hold some.
 func TestLookAlikeIsFlagged(t *testing.T) {
 	f := setup(t)
 	must(t, f.Sharing.Always(ctx, f.bao, string(f.chi), true))
-	h := "chl"
-	_, err := f.Sharing.SetPeople(ctx, f.ana, sharing.PeopleInput{Handle: &h})
-	must(t, err)
+	p := sharingdomain.DefaultProfile(f.ana)
+	p.Handle = "chl"
+	must(t, f.Store.Sharing().SaveProfile(ctx, p))
 	f.send(t, "@bao")
 	if got := f.shared(t, f.bao); got[0].From.LooksLike != "chi" {
 		t.Fatalf("look-alike %+v", got[0].From)

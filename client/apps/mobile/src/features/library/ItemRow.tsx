@@ -6,9 +6,9 @@ import {
   agentLabel,
   archivedLine,
   rowAccessibleLabel,
+  rowLine,
   rowNeed,
   rowStatus,
-  rowWhat,
   shortAgo,
   type RowItem,
 } from "@cadenza/app-state";
@@ -61,7 +61,7 @@ export const ItemRow = memo(function ItemRow(props: {
   const base = props.done ? DONE : rowStatus(item, { showAgent: true });
   const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
   const needIcon = need?.icon;
-  const what = rowWhat(row);
+  const what = rowLine(row);
   const from = props.from ? `From ${props.from}` : "";
   const when = shortAgo(item.updated_at, props.now);
   // Who can read it, on your own work and on an agent's; a copy shared with you has no access line.

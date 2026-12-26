@@ -95,6 +95,15 @@ func withCorrections(step string, items []Response) string {
 	return step
 }
 
+// filesIn is how many files came with items.
+func filesIn(items []Response) int {
+	n := 0
+	for _, it := range items {
+		n += len(it.Files)
+	}
+	return n
+}
+
 func count(n int, noun string) string {
 	if n == 1 {
 		return "1 " + noun

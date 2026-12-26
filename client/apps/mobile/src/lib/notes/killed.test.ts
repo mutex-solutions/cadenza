@@ -5,7 +5,7 @@ import { mergeNote, NoteHold, NoteWaits, whileSignedIn, type DraftText, type Not
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { expect, it } from "vitest";
 import { memoryDisk } from "../../test/noteDisk";
-import { moveToSource } from "./move";
+import { moveToSource, type MoveLink } from "./move";
 import { sendWaiting } from "./outbox";
 import { NoteSession, type SessionDeps } from "./session";
 import { NoteStore, type NoteRecord } from "./store";
@@ -14,6 +14,9 @@ const T = (body: string): DraftText => ({ title: "T", body, files: [] });
 const settle = async () => {
   for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
 };
+
+/** The hold as Move has it. */
+const moveLink = (hold: NoteHold): MoveLink => Object.assign(hold, { takeBack: (mine: DraftText) => hold.deleteNew(mine) });
 
 function phone(
   client: ReturnType<typeof createClient>,
@@ -189,7 +192,7 @@ it("a second Move leaves alone what was written in the source's copy after the f
     moveToSource(
       "n1",
       { place: "home", onlyYou: false },
-      { from, to, link: (_, state) => link(state), nameOf: () => "Home", settle: () => page.session.flush() },
+      { from, to, link: (_, state) => moveLink(link(state)), nameOf: () => "Home", settle: () => page.session.flush() },
     );
 
   // The new file is still being written when the person leaves the note, opens it again and writes on.
@@ -228,4 +231,85 @@ it("a second Move leaves alone what was written in the source's copy after the f
   await expect(move(last)).rejects.toThrow("Both are together there now");
   expect(server.text("t_1").split("\n").sort()).toEqual(["more", "sourceUnique", "start"]);
   expect(file().text.body).toBe("start\nsourceUnique");
+});
+
+/** A note of this phone whose move left a copy on the source without a version, and was written in here since. */
+async function halfMoved() {
+  const server = noteServer();
+  // The source takes the text, and never the request to keep it as a version.
+  const client = createClient({
+    fetch: (input, init) => (String(input).includes("/publish") ? Promise.reject(new Error("no answer")) : server.fetch(input, init)),
+  });
+  const [here, there] = [memoryDisk(), memoryDisk()];
+  const [from, to] = [new NoteStore(here), new NoteStore(there)];
+  const link = (state?: unknown, onlyYou = false) =>
+    state ? NoteHold.from(client, state as NoteHoldState) : new NoteHold(client, { onlyYou });
+  const move = (page: ReturnType<typeof phone>, onlyYou: boolean) =>
+    moveToSource(
+      "n1",
+      { place: "home", onlyYou },
+      { from, to, link: (at, state) => moveLink(link(state, at.onlyYou)), nameOf: () => "Home", settle: () => page.session.flush() },
+    );
+  const local = phone(client, here, undefined, undefined, from);
+  await local.session.start();
+  local.type("start");
+  let release = () => {};
+  there.hold = new Promise((open) => (release = open));
+  const first = move(local, false).catch((e: unknown) => e);
+  await settle();
+  local.type("start\nmore");
+  release();
+  expect(String(await first)).toContain("changed while it moved");
+  expect([...server.drafts.values()].map((d) => [d.body, d.artifact_id])).toEqual([["start", undefined]]);
+  const texts = () => [...server.drafts.values()].map((d) => d.body);
+  return { server, client, there, from, to, link, move: (onlyYou: boolean) => move(local, onlyYou), texts };
+}
+
+it("a second Move with other readers deletes nothing that was written in the source's copy and sent", async () => {
+  const m = await halfMoved();
+  const record = (await m.to.get("n1"))!;
+  const copy = phone(m.client, m.there, m.link(record.state), record, m.to);
+  await copy.session.start();
+  copy.type("start\nsourceUnique");
+  await copy.session.leave();
+  await settle();
+  expect(await m.to.get("n1")).toMatchObject({ unsent: false, text: { body: "start\nsourceUnique" } });
+
+  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  expect(m.texts()).toEqual(["start\nsourceUnique"]);
+  expect((await m.to.get("n1"))?.text.body).toBe("start\nsourceUnique");
+  expect((await m.from.get("n1"))?.text.body).toBe("start\nmore");
+
+  // As chosen first, it goes on: both texts are there.
+  await expect(m.move(false)).rejects.toThrow("Both are together there now");
+  expect(m.texts().join().split("\n").sort()).toEqual(["more", "sourceUnique", "start"]);
+});
+
+it("a second Move with other readers deletes nothing that another device wrote there, also while it asks", async () => {
+  for (const when of ["before", "meanwhile"]) {
+    const m = await halfMoved();
+    const [id] = [...m.server.drafts.keys()];
+    const other = new NoteHold(m.client, { draftId: id });
+    await other.open();
+    const write = () => other.save(T("start\nlaptopUnique"));
+    if (when === "before") await write();
+    else {
+      const { call } = m.client;
+      m.client.call = (async (...args: Parameters<typeof call>) => {
+        if (args[0] === "draft-discard") await write();
+        return call(...args);
+      }) as typeof call;
+    }
+    await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+    expect(m.texts()).toEqual(["start\nlaptopUnique"]);
+    expect((await m.from.get("n1"))?.text.body).toBe("start\nmore");
+  }
+});
+
+it("a second Move with other readers takes back what only this phone wrote", async () => {
+  const m = await halfMoved();
+  await m.move(true);
+  expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
+  expect(await m.from.list()).toEqual([]);
+  expect((await m.to.get("n1"))?.text.body).toBe("start\nmore");
 });

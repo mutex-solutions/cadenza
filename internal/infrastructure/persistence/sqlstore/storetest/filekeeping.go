@@ -17,6 +17,7 @@ import (
 
 func fileKeepingTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
+		"SentToOthers":    testSentToOthers,
 		"SweepKeepsFiles": testSweepKeepsFiles,
 		"ReplyPreviews":   testReplyPreviews,
 	}
