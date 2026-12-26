@@ -105,8 +105,10 @@ type ErrorBody struct {
 	// when a file has to be uploaded (again) first, "deleted" when a wait ends
 	// because the owner deleted the artifact, "handle_not_free"
 	// when a handle can't be had, "handle_too_soon" when yours changed less
-	// than 30 days ago and "handle_changed" when the one the app showed isn't
-	// yours any more.
+	// than 30 days ago, "handle_changed" when the one the app showed isn't
+	// yours any more, "off" when a link was switched off or ended, "old_host"
+	// when the server that holds a page is too old to set it, and
+	// "other_address" when an invite went to another email address.
 	Reason string `json:"reason,omitempty"`
 	// Free are handles that are free, when the one asked for is not
 	// (reason "handle_not_free"), or the one you have now (reason
@@ -234,6 +236,13 @@ const (
 	// FeatureSearchText: search looks inside artifacts, and a library page
 	// says while older ones are still read (still_reading).
 	FeatureSearchText = "search-text"
+	// FeatureSeveralLinks: several public pages of an artifact on one host,
+	// each with a name, an end and a switch (copy-set, copy-renew).
+	// ServerFeatures names it once all of it is built.
+	FeatureSeveralLinks = "several-links"
+	// FeatureGive: publish-tell, and public pages in shared. ServerFeatures
+	// names it once all of it is built.
+	FeatureGive = "give"
 	// FeatureQueuedFiles: answers, comments and a review sent together
 	// (send-answers) may have files; an older server drops them silently.
 	FeatureQueuedFiles = "queued-files"

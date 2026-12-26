@@ -23,6 +23,8 @@ type Copy struct {
 	Audience string
 	Content  CopyContent
 	Origin   CopyOrigin
+	// Page is the end and the switch of a public copy.
+	Page sharingdomain.Page
 	// KeyID is the host key that made it, which alone may change it.
 	KeyID     string
 	CreatedAt time.Time

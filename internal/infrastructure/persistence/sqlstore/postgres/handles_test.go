@@ -45,6 +45,8 @@ func (noFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error {
 
 type lastMail struct{ subject string }
 
+func (m *lastMail) Enabled() bool { return true }
+
 func (m *lastMail) Send(_ context.Context, msg account.Mail) error {
 	m.subject = msg.Subject
 	return nil

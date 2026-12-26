@@ -394,6 +394,16 @@ export interface CopyOrigin {
   at: number;
 }
 
+export interface CopyRenewInput {
+  link?: string;
+}
+
+export interface CopySetInput {
+  on?: boolean;
+  ends_at?: number;
+  name?: string;
+}
+
 export interface CopySyncInput {
   sync: boolean;
 }
@@ -802,6 +812,7 @@ export interface IncomingCopy {
   content: CopyContent;
   origin: CopyOrigin;
   as?: string;
+  ends_at?: number;
 }
 
 export interface IncomingCopyOutput {
@@ -809,6 +820,15 @@ export interface IncomingCopyOutput {
   link: string;
   state: string;
   to?: string;
+  ends_at?: number;
+  off_at?: number;
+  no_mail?: boolean;
+}
+
+export interface IncomingCopySet {
+  on?: boolean;
+  ends_at?: number;
+  renew?: string;
 }
 
 export interface Invite {
@@ -1122,6 +1142,17 @@ export interface OpenRequestOutput {
   wants?: string;
 }
 
+export interface PageTellInput {
+  to: string;
+  as?: string;
+}
+
+export interface PageTold {
+  to: string;
+  state: string;
+  no_mail?: boolean;
+}
+
 export interface PairApproveInput {
   code: string;
   name: string;
@@ -1331,6 +1362,9 @@ export interface PublishInput {
   host_id: string;
   sync?: boolean;
   version?: number;
+  name?: string;
+  ends_at?: number;
+  send_id?: string;
 }
 
 export interface PublishOutput {
@@ -1695,6 +1729,11 @@ export interface SentCopy {
   created_at: number;
   updated_at: number;
   waits_until?: number;
+  name?: string;
+  ends_at?: number;
+  ended?: boolean;
+  off?: boolean;
+  no_mail?: boolean;
 }
 
 export interface SentCopyList {
@@ -1796,6 +1835,13 @@ export interface ShareHost {
   created_at: number;
 }
 
+export interface ShareHostCan {
+  set_pages: boolean;
+  tell: boolean;
+  match_email: boolean;
+  no_mail?: boolean;
+}
+
 export interface ShareHostInput {
   name: string;
   url: string;
@@ -1830,6 +1876,7 @@ export interface SharedCopy {
 
 export interface SharedItem {
   id: string;
+  what?: string;
   from: Person;
   state: string;
   kind: string;
@@ -1846,6 +1893,7 @@ export interface SharedList {
 
 export interface SharedQuery {
   from?: string;
+  pages?: boolean;
 }
 
 export interface ShowInput {
@@ -2080,6 +2128,10 @@ export interface UploadResponse {
   uploads: Upload[];
   existing: string[];
   keeps_ids?: boolean;
+  sets_pages?: boolean;
+  tells_people?: boolean;
+  matches_email?: boolean;
+  no_mail?: boolean;
 }
 
 export interface Usage {
@@ -2497,6 +2549,8 @@ export const endpoints = {
   "share-host-add": { method: "POST", path: "/api/v1/share-hosts", auth: "owner" },
   /** Rename a share host, change its key, or switch agents' publishing and your server's publishing. */
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner" },
+  /** What a share host is able to do; an app asks before it offers an end, the switch, a new address or telling people. */
+  "share-host-can": { method: "GET", path: "/api/v1/share-hosts/{id}/can", auth: "owner" },
   /** Forget a share host. The copies on it stay until you remove them there. */
   "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner" },
   /** How the people on a share host see you: your handle there, or the one kept for you. */
@@ -2509,7 +2563,7 @@ export const endpoints = {
   "agent-links": { method: "GET", path: "/api/v1/agent-links", auth: "owner" },
   /** The copies of one artifact you sent: public links and people. */
   "artifact-copies": { method: "GET", path: "/api/v1/artifacts/{id}/copies", auth: "owner" },
-  /** Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. */
+  /** Publish a frozen copy of the chosen version (default latest) to a share host; Keep up to date needs the latest version. Called again it makes another page there, with its own name and end. */
   "copy-publish": { method: "POST", path: "/api/v1/artifacts/{id}/copies", auth: "owner" },
   /** Send a frozen copy of the chosen version (default latest) to a person; Keep up to date needs the latest. Someone without an account gets an invite. */
   "copy-send": { method: "POST", path: "/api/v1/artifacts/{id}/send", auth: "owner" },
@@ -2517,6 +2571,12 @@ export const endpoints = {
   "copy-update": { method: "POST", path: "/api/v1/copies/{id}/update", auth: "owner" },
   /** Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first. */
   "copy-sync": { method: "POST", path: "/api/v1/copies/{id}/sync", auth: "owner" },
+  /** Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its address stays. */
+  "copy-set": { method: "POST", path: "/api/v1/copies/{id}", auth: "owner" },
+  /** Give a public page a new address. The old one stops for good. */
+  "copy-renew": { method: "POST", path: "/api/v1/copies/{id}/renew", auth: "owner" },
+  /** Tell one person about a public page: an email with its address, and a row in their Shared with you. Tell several with one call each. */
+  "publish-tell": { method: "POST", path: "/api/v1/copies/{id}/tell", auth: "owner" },
   /** Remove a public copy from its host, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed. */
   "copy-remove": { method: "DELETE", path: "/api/v1/copies/{id}", auth: "owner" },
   /** Keys other servers use to publish copies to your account here. */
@@ -2537,6 +2597,10 @@ export const endpoints = {
   "incoming-copy-remove": { method: "DELETE", path: "/api/v1/incoming/copies/{id}", auth: "host-key" },
   /** The handle of the host key's account here, or the one kept for it, to show before a send. */
   "incoming-handle": { method: "GET", path: "/api/v1/incoming/handle", auth: "host-key" },
+  /** End a public page this key made, switch it off or on, or give it a new address. */
+  "incoming-copy-set": { method: "POST", path: "/api/v1/incoming/copies/{id}/set", auth: "host-key" },
+  /** Tell one person about a public page this key made. */
+  "incoming-copy-tell": { method: "POST", path: "/api/v1/incoming/copies/{id}/tell", auth: "host-key" },
   /** Shared with you, and share requests from people you haven't accepted. */
   "shared": { method: "GET", path: "/api/v1/shared", auth: "owner" },
   /** An accepted copy with its content. */
@@ -2764,6 +2828,7 @@ export interface EndpointTypes {
   "share-hosts": { input: void; output: ShareHostList };
   "share-host-add": { input: ShareHostInput; output: ShareHost };
   "share-host-set": { input: ShareHostSettings; output: ShareHost };
+  "share-host-can": { input: void; output: ShareHostCan };
   "share-host-remove": { input: void; output: void };
   "share-host-handle": { input: void; output: SourceHandle };
   "agent-publishing": { input: void; output: AgentPublishing };
@@ -2774,6 +2839,9 @@ export interface EndpointTypes {
   "copy-send": { input: SendInput; output: SentCopy };
   "copy-update": { input: void; output: SentCopy };
   "copy-sync": { input: CopySyncInput; output: SentCopy };
+  "copy-set": { input: CopySetInput; output: SentCopy };
+  "copy-renew": { input: CopyRenewInput; output: SentCopy };
+  "publish-tell": { input: PageTellInput; output: PageTold };
   "copy-remove": { input: void; output: void };
   "host-keys": { input: void; output: HostKeyList };
   "host-key-add": { input: HostKeyInput; output: HostKeyOutput };
@@ -2784,6 +2852,8 @@ export interface EndpointTypes {
   "incoming-copy-update": { input: IncomingCopy; output: IncomingCopyOutput };
   "incoming-copy-remove": { input: void; output: void };
   "incoming-handle": { input: void; output: SourceHandle };
+  "incoming-copy-set": { input: IncomingCopySet; output: IncomingCopyOutput };
+  "incoming-copy-tell": { input: PageTellInput; output: PageTold };
   "shared": { input: void; output: SharedList };
   "shared-copy": { input: void; output: SharedCopy };
   "shared-file": { input: void; output: FileURL };

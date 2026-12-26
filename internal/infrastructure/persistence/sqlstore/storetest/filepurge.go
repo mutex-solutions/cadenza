@@ -154,6 +154,9 @@ type publicMode struct{ sharing.Accounts }
 
 func (publicMode) Public() bool                  { return true }
 func (publicMode) Suspended(kernel.OwnerID) bool { return false }
+func (publicMode) Get(_ context.Context, id kernel.OwnerID) (*account.Account, error) {
+	return &account.Account{ID: id}, nil
+}
 
 // A copy sent to a person keeps its files, so it is refused once one is gone.
 func testPurgeAfterCopyCheck(t *testing.T, s Store) {

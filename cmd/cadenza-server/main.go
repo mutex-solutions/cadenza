@@ -38,6 +38,9 @@ Usage:
   cadenza-server open-links save|check|close <file>
                                          going back to a backup: save which links are open, then list or close
                                          the ones the restore opened again (see open-links --help)
+  cadenza-server host-copies <backup|time>
+                                         before a restore: list what was shared, changed or removed on other
+                                         servers since that backup; reads only
   cadenza-server owner reset-password    set the owner password (reads it from stdin); stop the server first
   cadenza-server owner remove-passkeys   remove the owner's passkeys when they are lost, and say how the owner
                                          signs in now; stop the server first
@@ -85,7 +88,7 @@ func run(args []string) error {
 	switch cmd {
 	case "upgrade":
 		return upgradeCommand(args[1:])
-	case "serve", "address", "owner", "backup", "restore", "open-links", "device", "export", "open", "unused-files", "health":
+	case "serve", "address", "owner", "backup", "restore", "open-links", "host-copies", "device", "export", "open", "unused-files", "health":
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
 	}
@@ -204,6 +207,8 @@ func runTool(cfg app.Config, cmd string, args []string) error {
 		return runRestore(cfg, args)
 	case "open-links":
 		return runOpenLinks(cfg, args)
+	case "host-copies":
+		return runHostCopies(cfg, args)
 	case "device":
 		return runDevice(cfg, args, os.Stdout)
 	case "export":
@@ -260,10 +265,12 @@ blobs/damaged-before-restore in the data folder, and the answer names it.
 The backup may be of any size that fits on the disk.
 
 Links and accounts closed after the backup are open again: see
-cadenza-server open-links --help before you let people in.
+cadenza-server open-links --help before you let people in. Copies on other
+servers stay as they are there: run cadenza-server host-copies first.
 `,
-	"open-links": openLinksHelp,
-	"owner":      ownerHelp,
+	"host-copies": hostCopiesHelp,
+	"open-links":  openLinksHelp,
+	"owner":       ownerHelp,
 	"unused-files": `usage: cadenza-server unused-files
 
 Lists the stored files nothing uses, as JSON: what a cleanup would delete, and

@@ -311,6 +311,13 @@ to step 7, so nobody can open anything early.
 If the later version's database can't be read, there is no list. Keep the service closed and ask the owner: closing
 every link is then the only safe start.
 
+Schema 0069 (public pages with an end and a switch, invites for one address, people told about a page) can't be read by
+an older release. `open-links` also closes the pages that were switched off, had ended or got a new address since the
+backup. A restore doesn't reach other servers that hold pages for accounts here. Before the restore, run
+`host-copies <time of the backup>` with the running release and follow
+[Other servers and a restore](../reference/server-commands.md#other-servers-and-a-restore). Servers that use Hosted as their share host lose what they
+published here after the backup; their lists still show it.
+
 ## Restore drill (monthly)
 
 1. Take a backup with the release's server image and the API's database and R2 settings (`backup` is safe while

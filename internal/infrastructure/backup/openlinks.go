@@ -2,6 +2,8 @@ package backup
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +42,20 @@ type openFile struct {
 type savedLink struct {
 	Text string   `json:"text"`
 	Down []string `json:"down,omitempty"`
+	// At is the checksum of its address; files from before v0.3.9 have none.
+	At string `json:"at,omitempty"`
+	// Shut is a page that was switched off or had ended, Ends when an open one does.
+	Shut bool  `json:"shut,omitempty"`
+	Ends int64 `json:"ends,omitempty"`
+}
+
+func saveLink(l sqlstore.OpenLink, now time.Time) savedLink {
+	at := sha256.Sum256([]byte(l.Path()))
+	s := savedLink{Text: l.Text, Down: l.Down, At: hex.EncodeToString(at[:]), Shut: l.Page.Shut(now)}
+	if !l.Page.EndsAt.IsZero() {
+		s.Ends = kernel.Millis(l.Page.EndsAt)
+	}
+	return s
 }
 
 // serverOf names a server by when it was set up: its owner has the same id on
@@ -58,7 +74,8 @@ type Reopened struct {
 	SavedAt  time.Time         `json:"saved_at"`
 	Links    []ReopenedLink    `json:"links"`
 	Accounts []ReopenedAccount `json:"accounts"`
-	// Older are links that were open but showed another text.
+	// Older are links that were open but showed another text or were to end
+	// at another time.
 	Older []ReopenedLink `json:"older"`
 }
 
@@ -98,8 +115,9 @@ func SaveOpen(ctx context.Context, t Target, out string, now time.Time) (links, 
 	}
 	saved := openFile{Format: openFormat, SavedAt: now.UTC(), Server: server, Links: make(map[string]savedLink, len(open.Links))}
 	for _, l := range open.Links {
-		saved.Links[l.ID] = savedLink{Text: l.Text, Down: l.Down}
-		if !slices.Contains(l.Down, l.Path()) {
+		s := saveLink(l, now)
+		saved.Links[l.ID] = s
+		if !s.Shut && !slices.Contains(l.Down, l.Path()) {
 			links++
 		}
 	}
@@ -136,7 +154,7 @@ func readOpenFile(file string) (openFile, error) {
 	return saved, nil
 }
 
-// against is what of open was closed, or showed another text, when f was
+// against is what of open was closed, or showed another text or end, when f was
 // saved. What was made or changed later, on a server that runs again, was not.
 func (f openFile) against(open sqlstore.OpenThings) (closed, older sqlstore.OpenThings, err error) {
 	if serverOf(open) != f.Server {
@@ -154,13 +172,19 @@ func (f openFile) against(open sqlstore.OpenThings) (closed, older sqlstore.Open
 		}
 	}
 	for _, l := range open.Links {
+		is := saveLink(l, f.SavedAt)
+		if is.Shut {
+			continue
+		}
 		was, listed := f.Links[l.ID]
 		// The restore opened again a page, or a file in it, that was taken down.
 		up := slices.ContainsFunc(was.Down, func(path string) bool { return !slices.Contains(l.Down, path) })
+		// A page that got a new address is open at the one that stopped for good.
+		moved := was.At != "" && was.At != is.At
 		switch {
-		case !listed && l.CreatedAt <= since, up:
+		case !listed && l.CreatedAt <= since, up, was.Shut, moved:
 			closed.Links = append(closed.Links, l)
-		case listed && was.Text != l.Text && l.UpdatedAt <= since:
+		case listed && (was.Text != is.Text || was.Ends != is.Ends) && l.UpdatedAt <= since:
 			older.Links = append(older.Links, l)
 		}
 	}

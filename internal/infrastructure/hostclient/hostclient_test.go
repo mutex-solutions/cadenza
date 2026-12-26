@@ -213,6 +213,7 @@ func TestCheckLink(t *testing.T) {
 	}{
 		"removed":        {http.StatusNotFound, own, "", sharing.LinkGone},
 		"hidden":         {http.StatusNotFound, http.Header{"X-Robots-Tag": own["X-Robots-Tag"], "Cadenza-Copy-State": {"hidden"}}, "", sharing.LinkHidden},
+		"switched off":   {http.StatusForbidden, http.Header{"X-Robots-Tag": own["X-Robots-Tag"], "Cadenza-Copy-State": {"off"}}, "", sharing.LinkShut},
 		"online":         {http.StatusOK, own, "", sharing.LinkUp},
 		"for a person":   {http.StatusUnauthorized, own, "", sharing.LinkUp},
 		"too many":       {http.StatusTooManyRequests, own, "", sharing.LinkUnknown},
@@ -267,5 +268,44 @@ func TestAsksTheHostForTheHandle(t *testing.T) {
 	}
 	if _, err := New(nil, "test").SourceHandle(context.Background(), sharing.Conn{URL: srv.URL + "/old", Key: "cz_hk_k"}); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a host from before: %v", err)
+	}
+}
+
+// What a host is able to do is what it says itself; one that refuses the
+// question or names nothing is older and can do none of it.
+func TestAsksWhatTheHostCan(t *testing.T) {
+	for answer, want := range map[string]sharing.ShareHostCan{
+		`{"uploads":[],"existing":[],"keeps_ids":true,"sets_pages":true,"tells_people":true}`: {SetPages: true, Tell: true},
+		`{"uploads":[],"existing":[],"matches_email":true}`:                                   {MatchEmail: true},
+		`{"uploads":[],"existing":[],"sets_pages":true,"no_mail":true}`:                       {SetPages: true, NoMail: true},
+		`{"uploads":[],"existing":[],"keeps_ids":true}`:                                       {},
+		`{"error":{"kind":"invalid","message":"send 1 to 100 files, got 0"}}`:                 {},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if strings.Contains(answer, "error") {
+				w.WriteHeader(http.StatusBadRequest)
+			}
+			_, _ = w.Write([]byte(answer))
+		}))
+		got, err := New(nil, "test").Can(context.Background(), sharing.Conn{URL: srv.URL, Key: "k"})
+		srv.Close()
+		if err != nil || got != want {
+			t.Errorf("%s: %+v %v, want %+v", answer, got, err, want)
+		}
+	}
+}
+
+// Telling somebody about a page asks its host, which knows the accounts.
+func TestTellsThroughTheHost(t *testing.T) {
+	var path, body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		path, body = r.Method+" "+r.URL.Path, string(b)
+		_, _ = w.Write([]byte(`{"to":"@bao","state":"sent","no_mail":true}`))
+	}))
+	defer srv.Close()
+	got, err := New(nil, "test").TellPage(context.Background(), sharing.Conn{URL: srv.URL, Key: "k"}, "c_1", sharing.PageTellInput{To: "@bao", As: "ana"})
+	if err != nil || got != (sharing.PageTold{To: "@bao", State: "sent", NoMail: true}) || path != "POST /api/v1/incoming/copies/c_1/tell" || body != `{"to":"@bao","as":"ana"}` {
+		t.Errorf("%+v %v after %s %s", got, err, path, body)
 	}
 }

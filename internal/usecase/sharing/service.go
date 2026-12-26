@@ -42,6 +42,8 @@ type Service struct {
 	// notFree and nobody count handles tried that aren't free, and sends to
 	// handles nobody has: many are a search for who is here.
 	notFree, nobody *hourly
+	// mails are the emails going out behind an answer.
+	mails sync.WaitGroup
 }
 
 // Deps are the Service's collaborators.

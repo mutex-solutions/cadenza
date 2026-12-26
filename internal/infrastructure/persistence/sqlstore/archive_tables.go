@@ -103,6 +103,7 @@ var NotArchived = map[string]string{
 	"copies":                 "copies held here belong to their hosts and recipients",
 	"copy_heads":             "what the library reads of the copies held here",
 	"copy_recipients":        "who copies here were sent to",
+	"shared_pages":           "public pages people here were told about",
 	"share_profiles":         "a handle is this server's; choose it again",
 	"share_old_handles":      "handles this server holds for a while",
 	"share_contacts":         "people on this server",

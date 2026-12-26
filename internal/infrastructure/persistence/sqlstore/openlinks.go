@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,7 +18,8 @@ import (
 // Which links and accounts of a database are open. Going back to an older
 // version reads and changes a database that version made, so everything here
 // uses only tables and columns that never changed since they were added
-// (0008, 0011 and 0014), and migrates nothing.
+// (0008, 0011 and 0014), looks first whether a page can be shut (0069), and
+// migrates nothing.
 
 // OpenLink is a copy that was not removed. A report can keep its page or some
 // of its files down.
@@ -26,6 +28,9 @@ type OpenLink struct {
 	Text                      string // the SHA-256 of all it shows
 	CreatedAt, UpdatedAt      int64  // unix milliseconds
 	Down                      []string
+	// Page is the end and the switch of a public page; the zero one on a
+	// database from before pages had them.
+	Page sharingdomain.Page
 }
 
 // Path is the address of its page on this server.
@@ -82,11 +87,22 @@ func openThings(ctx context.Context, q Querier, d Dialect) (OpenThings, error) {
 	if err != nil {
 		return out, kernel.Internal(err, "read what is taken down")
 	}
-	err = eachRow(ctx, q, `SELECT id, owner_id, audience, slug, content, created_at, updated_at FROM copies WHERE removed_at IS NULL ORDER BY id`, nil, func(rows *sql.Rows) error {
+	shuts, err := pagesShut(ctx, q, d)
+	if err != nil {
+		return out, err
+	}
+	err = eachRow(ctx, q, `SELECT id, owner_id, audience, slug, content, created_at, updated_at, `+shuts+` FROM copies WHERE removed_at IS NULL ORDER BY id`, nil, func(rows *sql.Rows) error {
 		var l OpenLink
 		var content sql.RawBytes
-		err := rows.Scan(&l.ID, &l.Owner, &l.Audience, &l.Slug, &content, &l.CreatedAt, &l.UpdatedAt)
+		var ends, off int64
+		err := rows.Scan(&l.ID, &l.Owner, &l.Audience, &l.Slug, &content, &l.CreatedAt, &l.UpdatedAt, &ends, &off)
 		sum := sha256.Sum256(content)
+		if ends > 0 {
+			l.Page.EndsAt = kernel.FromMillis(ends)
+		}
+		if off > 0 {
+			l.Page.OffAt = kernel.FromMillis(off)
+		}
 		l.Text, l.Down = hex.EncodeToString(sum[:]), down[l.Path()]
 		out.Links = append(out.Links, l)
 		return err
@@ -104,6 +120,16 @@ func openThings(ctx context.Context, q Querier, d Dialect) (OpenThings, error) {
 		return out, kernel.Internal(err, "read the accounts")
 	}
 	return out, nil
+}
+
+// pagesShut is what to select from copies for a page's end and switch: zeros
+// where the database is from before 0069.
+func pagesShut(ctx context.Context, q Querier, d Dialect) (string, error) {
+	cols, err := Columns(ctx, q, d, "copies")
+	if err != nil || !slices.ContainsFunc(cols, func(c Column) bool { return c.Name == "off_at" }) {
+		return "0, 0", err
+	}
+	return "ends_at, off_at", nil
 }
 
 // CloseOpen removes the links and disables the accounts that pick chooses of

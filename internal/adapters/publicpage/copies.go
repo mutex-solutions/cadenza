@@ -13,6 +13,10 @@ import (
 
 func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 	c, err := p.d.Sharing.PublicCopy(r.Context(), r.PathValue("slug"))
+	if kernel.HasReason(err, kernel.ReasonOff) {
+		p.switchedOff(w, r)
+		return
+	}
 	if err != nil {
 		// The server that sent the copy names its id here, which no visitor
 		// knows: it alone learns that the page is hidden, not gone.
@@ -29,6 +33,28 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 		v.Remove = "/p/" + c.Slug + "/remove"
 	}
 	p.render(w, http.StatusOK, v)
+}
+
+// switchedOff is the page at an address that was switched off or ended. The
+// account it belongs to, and an admin, can still remove it here. The server
+// that sent the page reads from the header that it is not gone. The answer is
+// 403 because servers from before v0.3.9 take a page that answers 404 as gone.
+func (p *Pages) switchedOff(w http.ResponseWriter, r *http.Request) {
+	v := view{Title: "This link was switched off", Message: "Ask the person who gave it to you for a new one.", App: p.appBar(r)}
+	if _, err := p.removable(r); err == nil {
+		v.Remove = "/p/" + r.PathValue("slug") + "/remove"
+	}
+	w.Header().Set("Cadenza-Copy-State", "off")
+	p.render(w, http.StatusForbidden, v)
+}
+
+// removable is the page at the address if the signed-in viewer may take it down.
+func (p *Pages) removable(r *http.Request) (*sharing.Copy, error) {
+	viewer, err := p.viewer(r.Context(), r)
+	if err != nil {
+		return nil, kernel.NotFound("no such page")
+	}
+	return p.d.Sharing.RemovablePublic(r.Context(), viewer, r.PathValue("slug"))
 }
 
 // mayRemove reports whether the signed-in viewer may take the page down:
@@ -49,10 +75,7 @@ func (p *Pages) mayRemove(r *http.Request, c *sharing.Copy) bool {
 // a page can be removed when the source that sent it is no longer
 // connected, so it is on the server that holds the page.
 func (p *Pages) removeForm(w http.ResponseWriter, r *http.Request) {
-	c, err := p.d.Sharing.PublicCopy(r.Context(), r.PathValue("slug"))
-	if err == nil && !p.mayRemove(r, c) {
-		err = kernel.NotFound("no such page")
-	}
+	c, err := p.removable(r)
 	if err != nil {
 		p.fail(w, err)
 		return
