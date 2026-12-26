@@ -241,3 +241,32 @@ it("holds Allow back again when the line comes late and moves the button", async
     vi.useRealTimers();
   }
 });
+
+it("holds Allow back again when the line says that your live name is another one", async () => {
+  vi.useFakeTimers();
+  try {
+    let live = "first";
+    const { services } = makeServices({
+      "GET /api/v1/people": () => ({ body: own({ handle: live, suggested: undefined }) }),
+      "GET /api/v1/publish-requests": () => ({ body: { requests: [ask] } }),
+      [`POST /api/v1/publish-requests/${ask.id}/decide`]: () => {
+        live = "second";
+        return { status: 409, body: { error: { kind: "conflict", message: "x", reason: "handle_changed", free: [live] } } };
+      },
+    });
+    renderWith(<PublishRequests />, services);
+    const allow = () => screen.getByRole("button", { name: "Allow sending" }) as HTMLButtonElement;
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await pass(1);
+    await pass(settle.ms);
+    expect(allow().disabled).toBe(false);
+    fireEvent.click(allow());
+    await pass(1);
+    expect(screen.getByRole("alert").textContent).toBe("You are @second here now. Press again.");
+    expect(allow().disabled).toBe(true);
+    await pass(settle.ms);
+    expect(allow().disabled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

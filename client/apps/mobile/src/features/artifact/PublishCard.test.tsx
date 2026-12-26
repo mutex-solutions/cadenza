@@ -307,5 +307,23 @@ describe("PublishCard", () => {
       await renderInApp(<PublishCard req={REQ} onDone={jest.fn()} />, { client, shell: fakeShell() });
       expect(client.call).not.toHaveBeenCalled();
     });
+
+    it("can't be allowed again right after the line says that your live name is another one", async () => {
+      let live = "first";
+      const client = fakeClient({
+        people: () => ({ people_field: "known", handle: live }),
+        "publish-request-decide": () => {
+          live = "second";
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_changed", free: [live] });
+        },
+      });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await allowable();
+      settle.ms = 60_000;
+      await fireEvent.press(screen.getByTestId("publish-allow"));
+      expect(await screen.findByText("You are @second here now. Press again.")).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId("publish-deny")).toBeEnabled());
+      expect(screen.getByTestId("publish-allow")).toBeDisabled();
+    });
   });
 });
