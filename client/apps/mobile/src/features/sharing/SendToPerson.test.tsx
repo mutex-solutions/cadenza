@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ShareSource } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
@@ -57,7 +57,7 @@ describe("SendToPerson", () => {
     await renderInApp(s.ui, s);
     const field = StyleSheet.flatten(screen.getByTestId("share-to").props.style);
     expect([field.height, field.minHeight]).toEqual([undefined, 44]);
-    expect(screen.getByTestId("share-to").props.placeholderTextColor).toBe(colorsFor("light", null).colors.mutedOnFill);
+    expect(screen.getByTestId("share-to").props.placeholderTextColor).toBe(colorsFor("light", null).colors.muted);
   });
   it("shows a local error for an invalid recipient without sending", async () => {
     const s = setup([]);
@@ -142,6 +142,7 @@ describe("SendToPerson", () => {
   });
 
   it("says that a copy may have arrived when its answer was lost, also once Share is closed", async () => {
+    const spoken = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
     const s = setup([]);
     const answer = s.client.call.getMockImplementation()!;
     let gate = Promise.resolve();
@@ -152,9 +153,10 @@ describe("SendToPerson", () => {
     const { unmount } = await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
     await fireEvent.press(screen.getByTestId("share-send"));
-    await waitFor(() =>
-      expect(screen.getByTestId("share-error")).toHaveTextContent("It may have reached @mai. Press Send again: nobody gets it twice."),
-    );
+    await waitFor(() => expect(spoken).toHaveBeenCalledWith("It may have reached @mai. Press Send again: nobody gets it twice."));
+    // Seen once, in the box of the person.
+    expect(screen.getByText(/^The server didn't answer, so it may have arrived\./)).toBeTruthy();
+    expect(screen.queryByTestId("share-error")).toBeNull();
     let lose = () => {};
     gate = new Promise<void>((r) => (lose = r));
     await fireEvent.press(screen.getByTestId("share-send"));

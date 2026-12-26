@@ -214,7 +214,7 @@ for (const colorScheme of ["light", "dark"] as const)
     await app.settings("server");
     await page.getByRole("link", { name: /^Open-source licences/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Open-source licences" })).toBeVisible();
-    await expect(page.getByText("Permission is hereby granted, free of charge")).toBeVisible();
+    await expect(page.getByText("Permission is hereby granted, free of charge").first()).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-mode", colorScheme);
     expect.soft(await axeProblems(page)).toEqual([]);
     await fits(page);

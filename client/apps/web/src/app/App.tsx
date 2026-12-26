@@ -104,6 +104,28 @@ function AtSignIn({ onDone }: { onDone: () => void }) {
   return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} />;
 }
 
+/** Canvas text that could not be saved, also before the browser was closed, is saved in the background. */
+function useUnsavedCanvases(signedIn: boolean, services: Services): void {
+  useEffect(() => {
+    if (!signedIn) return;
+    let stop: (() => void) | undefined;
+    let live = true;
+    const load = () => {
+      off();
+      void untilLoaded(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
+        if (live) stop = m.saveUnsavedDrafts(services);
+      });
+    };
+    const off = onUnsaved(load);
+    if (hasUnsaved()) load();
+    return () => {
+      live = false;
+      off();
+      stop?.();
+    };
+  }, [signedIn, services]);
+}
+
 /** Everything behind sign-in: first run, log in, then the app. */
 function SignedIn() {
   const services = useServices();
@@ -235,25 +257,7 @@ function SignedIn() {
     };
   }, [auth, client, services, later]);
 
-  // Canvas text that could not be saved, also before the browser was closed, is saved in the background.
-  useEffect(() => {
-    if (auth !== "in") return;
-    let stop: (() => void) | undefined;
-    let live = true;
-    const load = () => {
-      off();
-      void untilLoaded(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
-        if (live) stop = m.saveUnsavedDrafts(services);
-      });
-    };
-    const off = onUnsaved(load);
-    if (hasUnsaved()) load();
-    return () => {
-      live = false;
-      off();
-      stop?.();
-    };
-  }, [auth, services]);
+  useUnsavedCanvases(auth === "in", services);
 
   useEffect(() => {
     if (auth !== "in") return;

@@ -155,7 +155,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
   // Until a source you are signed in to has loaded, a count of 0 would be wrong.
-  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
+  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total + pages.length;
   const offline = cantReach(state.libs);
   const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged, menuItem?.item.author === "shared");
   const loadMore = () => state.libs.forEach((l) => loadNext(l.source.id));
@@ -186,7 +186,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
               needsYou={view.totals.needsYou}
               starred={view.totals.starred}
               shown={view.totals.shown + pages.length}
-              total={total === undefined ? undefined : total + pages.length}
+              total={total}
               names={view.names}
               onChange={changeFilter}
               onOpenFilter={() => setSheet("filter")}

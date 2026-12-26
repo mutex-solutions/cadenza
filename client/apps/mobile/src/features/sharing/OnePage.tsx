@@ -127,8 +127,9 @@ export function OnePage(
     return (
       <Sheet {...shell} title={steps.change.title}>
         <PageForm
-          value={form}
-          onChange={setForm}
+          // A page without an end has Never chosen; that alone changes nothing.
+          value={{ ...form, days: form.days ?? (page.ends_at ? undefined : 0) }}
+          onChange={(v) => setForm(v.days === 0 && !page.ends_at ? { ...v, days: undefined } : v)}
           canEnd={can?.setPages}
           endNow={endLine(page.ends_at)}
           syncLine={

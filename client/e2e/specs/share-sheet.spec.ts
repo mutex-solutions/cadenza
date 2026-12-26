@@ -153,3 +153,100 @@ for (const features of [["several-links"], ["several-links", "give"]])
       });
     expect.soft(overlaps).toBe(0);
   });
+
+test("at phone width the two buttons of Publish keep their place after the first page, and + opens a sheet on the screen", async ({
+  app,
+  page,
+  cadenza,
+}) => {
+  await named(page, ["several-links", "give"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await share(app, page, cadenza, "Offer for Mai");
+  const sheet = app.dialog("Offer for Mai");
+  await sheet.getByRole("radio", { name: "Publish" }).click();
+  const buttons = () =>
+    sheet
+      .locator(".share-two > .btn")
+      .evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((r) => [r.x, r.width].map(Math.round)));
+  await expect(sheet.getByRole("button", { name: "Publish and send" })).toBeVisible();
+  const before = await buttons();
+  expect(before[0]).toEqual(before[1]);
+  await sheet.getByRole("button", { name: "Publish and copy link" }).click();
+  await expect(sheet).toContainText("Version 1 is public");
+  expect(await buttons()).toEqual(before);
+
+  await page.goto("/");
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+  await page.getByRole("button", { name: "Add a canvas or files" }).click();
+  const menu = await page.getByRole("menu").boundingBox();
+  expect([menu!.x, menu!.width, menu!.y + menu!.height].map(Math.round)).toEqual([0, 390, 844]);
+  for (const item of await page.getByRole("menuitem").all()) {
+    await item.scrollIntoViewIfNeeded();
+    await expect(item).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("each share request says who sent it at the left under its label, however long the @name", async ({ page, cadenza }) => {
+  for (const handle of ["le.thi.huong", "nguyen.thi.minh.khai"]) {
+    const { client } = await cadenza.people!.join(handle, handle);
+    const id = await makeCanvas(client, "Prices", "# Prices");
+    await client.call("copy-send", { params: { id }, body: { to: "@yuki" } });
+  }
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    const cards = page.locator(".share-req").filter({ hasText: /@(le\.thi\.huong|nguyen\.thi\.minh\.khai) on/ });
+    await expect(cards).toHaveCount(2);
+    const at = await cards.evaluateAll((all) =>
+      all.map((card) => {
+        const box = (q: string) => card.querySelector(q)!.getBoundingClientRect();
+        return [box(".share-who .mono").x - box(".share-who").x, Number(box(".share-who .mono").y >= box(".share-who svg").bottom)];
+      }),
+    );
+    expect(at, `${width} px`).toEqual([
+      [0, 1],
+      [0, 1],
+    ]);
+  }
+});
+
+test("each page in the list takes one line for its name, and with large text the switch of a copy goes under its words", async ({
+  app,
+  page,
+  cadenza,
+}) => {
+  await named(page, ["several-links", "give"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { client } = cadenza.owner;
+  const id = await makeCanvas(client, "Prices", "# Prices");
+  const host = await client.call("share-host-here");
+  for (const name of ["Customers in both cities, with the prices for December", "Press"])
+    await client.call("copy-publish", { params: { id }, body: { host_id: host.id, name } });
+  await client.call("copy-send", { params: { id }, body: { to: "late@else.example" } });
+  await page.goto(`/a/${id}`);
+  await app.moreMenu("Share");
+  await app
+    .dialog("Prices")
+    .getByRole("button", { name: /^Copies sent/ })
+    .click();
+  const box = async (q: string) => (await page.locator(q).first().boundingBox())!;
+  const words = ".share-sync > span";
+  const onOne = [await box(words), await box(".share-sync [role=switch]")] as const;
+  expect(onOne[1].x).toBeGreaterThan(onOne[0].x + onOne[0].width - 1);
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+  const under = [await box(words), await box(".share-sync [role=switch]")] as const;
+  expect(under[1].y).toBeGreaterThan(under[0].y + under[0].height - 1);
+  await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await app.dialog("Prices").getByRole("radio", { name: "Publish" }).click();
+  await page.getByRole("button", { name: /^Public pages/ }).click();
+  const rows = page.locator(".share-page");
+  await expect(rows).toHaveCount(2);
+  const heights = await rows.evaluateAll((all) =>
+    all.map((el) => Math.round(el.querySelector(".tx > span")!.getBoundingClientRect().height)),
+  );
+  expect(heights[0]).toBe(heights[1]);
+});

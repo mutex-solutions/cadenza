@@ -9,7 +9,7 @@ export function ShareLink(props: { link: string; label: string; onCopied?: () =>
   const { colors } = useTheme();
   const copyLink = useCopyLink();
   return (
-    <View style={[styles.link, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+    <View testID="share-link" style={[styles.link, { backgroundColor: colors.sheet, borderColor: colors.edge }]}>
       <Text numberOfLines={1} ellipsizeMode="middle" style={[styles.mono, { color: colors.text2 }]}>
         {props.link.replace(/^https?:\/\//, "")}
       </Text>

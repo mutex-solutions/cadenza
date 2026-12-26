@@ -185,7 +185,10 @@ describe("ShareDialog", () => {
 
   it("still shows the private link when the destinations can't be read", async () => {
     open({ "GET /api/v1/share-hosts": () => ({ status: 500, body: { error: { kind: "internal", message: "It broke" } } }) });
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Link on Home" })).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    // The error stands where Loading… was, over the same private link: nothing turns into the older sheet.
+    expect(alert.nextElementSibling?.textContent).toContain("Link for yourself");
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Links" })).toBeNull();
   });
 });

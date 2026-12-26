@@ -67,6 +67,9 @@ describe("Public pages in Shared with you", () => {
     await open(received);
     await screen.findByTestId("shared-page-cp1");
     expect(screen.getByText("1 of 1")).toBeTruthy();
+    // The number never stands alone on the next line.
+    expect(screen.getByText(/version\u00a03/, { normalizer: (text) => text })).toBeTruthy();
+    expect(screen.getByRole("header", { name: /^Library, 1\b/ })).toBeTruthy();
   });
 
   it("asks an older server for copies only", async () => {

@@ -32,7 +32,7 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
 }
 
 /** What a menu's button opens; nothing while it is closed. Beside the button, in a .cz-menu-wrap. */
-export function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { items: MenuItem[] }) {
+function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { items: MenuItem[] }) {
   const list = useRef<HTMLDivElement>(null);
   useOpeningClick(open);
   useKeys({

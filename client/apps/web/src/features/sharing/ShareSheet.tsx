@@ -116,14 +116,17 @@ export function ShareSheet({
             }}
           />
           {tab === "copy" ? (
-            <SendPane what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
+            <>
+              <ErrorText error={error} />
+              <SendPane what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
+              <OwnLink link={what.link} here={here} />
+            </>
           ) : (
             <PublishPane what={what} here={here} data={data} error={error} onPages={pages} />
           )}
-          <OwnLink link={what.link} here={here} />
         </>,
         undefined,
-        tab === "publish",
+        true,
       );
   }
 }
