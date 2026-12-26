@@ -44,6 +44,9 @@ function buttonProblems(): string[] {
       if (getComputedStyle(el).overflowY !== "visible" && (box.top > at.top || box.right <= at.right - 1))
         problems.push(`${name}: cut off`);
     }
+    // On a file's line it comes after Download, not on a row of its own.
+    const icon = b.parentElement?.querySelector(":scope > .cz-file-icon")?.getBoundingClientRect();
+    if (icon && Math.abs(icon.top + icon.height / 2 - y) > 3) problems.push(`${name}: not on the file's row`);
     const title = b.closest<HTMLElement>(".cz-commentable") ?? b.parentElement?.querySelector<HTMLElement>(":scope > h3");
     if (!title) continue;
     const range = document.createRange();
@@ -57,6 +60,16 @@ function buttonProblems(): string[] {
   }
   window.scrollTo({ top: 0, behavior: "instant" });
   return problems;
+}
+
+/** Runs in the page: whether the attachment on screen is whole, down to the touch area of a button at its end. */
+function cutBelow(): string[] {
+  return [...document.querySelectorAll<HTMLElement>(".cz-track")].flatMap((track) => {
+    const box = track.getBoundingClientRect();
+    const shown = [...track.children].map((el) => el.getBoundingClientRect()).find((r) => Math.abs(r.left - box.left) < 2);
+    const low = shown && getComputedStyle(track).overflowY !== "visible" ? shown.bottom + 8 - box.bottom : 0;
+    return low > 0.5 ? [`${Math.round(low)} px cut off below`] : [];
+  });
 }
 
 /** Where every part begins and ends, once pictures and charts are there. */
@@ -110,6 +123,12 @@ for (const width of [1280, 390])
           expect.soft(await page.evaluate(layoutProblems), key).toEqual([]);
           if (width === 1280 || key === "a1") expect.soft(await axeProblems(page), key).toEqual([]);
           await look(page, `${name}-comments-${key}`);
+          await expect.soft.poll(() => page.evaluate(cutBelow), key).toEqual([]);
+          const next = page.locator(".cz-nav button").last();
+          while ((await next.isVisible()) && (await next.isEnabled())) {
+            await next.click();
+            await expect.soft.poll(() => page.evaluate(cutBelow), key).toEqual([]);
+          }
           // A plain picture and a text without headings have a line of their own for it.
           const before = await settled(page);
           const gone = await page.addStyleTag({ content: ".cz-comment{display:none!important}" });
@@ -132,7 +151,7 @@ for (const width of [1280, 390])
         await look(page, `${name}-comment-dialog`, false);
         expect.soft(await page.evaluate(layoutProblems)).toEqual([]);
         expect.soft(await axeProblems(page)).toEqual([]);
-        await dialog.getByRole("button", { name: "Add comment" }).click();
+        await dialog.getByRole("button", { name: "Send" }).click();
         await expect(dialog).toHaveCount(0);
         await expect(button).toHaveText("1");
         expect(await button.getAttribute("aria-label")).not.toBe(label);
@@ -163,15 +182,18 @@ for (const width of [1280, 390])
         );
         await page.goto("https://cadenza.test/");
         await expect.poll(() => said.some((m) => m.includes('"ready"'))).toBe(true);
-        for (const [i, view] of views.entries()) {
-          const post = view.posts.at(-1)!;
+        // A text that begins with a heading: two buttons, one under the other.
+        const value = { md: "", html: "<h2>Plan</h2><p>Monday</p>" };
+        const data = { template: "t", slots: [{ name: "text", block: "text", label: "Text", value }] };
+        const text = { id: "text", title: "Text", attachments: [{ index: 0, template: "t", data }], summary_html: "" };
+        for (const [i, post] of [...views.map((view) => view.posts.at(-1)!), text].entries()) {
           await page.evaluate(jsCall("comments", { postId: post.id, write: true, hint: i === 0, counts: {} }));
           await page.evaluate(
             jsCall("render", [{ id: post.id, title: post.title, attachments: post.attachments, summary_html: post.summary_html }]),
           );
           await page.locator(".cz-comment").first().waitFor();
-          expect.soft(await page.evaluate(buttonProblems), ARTIFACTS[i]).toEqual([]);
-          await look(page, `${name}-phone-${ARTIFACTS[i]}`);
+          expect.soft(await page.evaluate(buttonProblems), ARTIFACTS[i] ?? "text").toEqual([]);
+          await look(page, `${name}-phone-${ARTIFACTS[i] ?? "text"}`);
           await page.locator(".cz-comment").first().click();
           await expect.poll(() => said.some((m) => m.includes('"comment"') && m.includes(post.id))).toBe(true);
         }

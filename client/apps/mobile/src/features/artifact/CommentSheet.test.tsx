@@ -143,7 +143,7 @@ describe("CommentSheet", () => {
     const post = { id: "p1", seq: 1, title: "", attachments: [{ index: 0, data }], created_at: 1 };
     const target = { postId: "p1", spot: { attachment: 0, block: "checks", quote: "a plan" } };
     await renderInApp(<CommentSheet target={target} post={post} agent="Codex" onClose={jest.fn()} onSent={jest.fn()} />, {});
-    expect(screen.getByText("On “How we check, page Plan”. The agent reads it with this version.")).toBeTruthy();
+    expect(screen.getByText("On “a plan” in How we check, page Plan. The agent reads it with this version.")).toBeTruthy();
   });
 
   it("goes to the agent that made the version, and to another when that one is gone", async () => {

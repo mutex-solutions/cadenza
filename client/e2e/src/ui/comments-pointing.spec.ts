@@ -32,7 +32,7 @@ test.describe("on a phone's browser", () => {
     await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height - 12);
     await expect(page.locator("body")).toHaveAttribute("data-clicked", "1");
     await expect(box(page)).toHaveValue("This label");
-    await expect(page.getByRole("dialog")).toContainText("On spot at");
+    await expect(page.getByRole("dialog")).toContainText("On a spot in After");
   });
 });
 

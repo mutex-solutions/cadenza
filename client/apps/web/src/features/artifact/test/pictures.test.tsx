@@ -88,8 +88,8 @@ it("sends a comment on the whole picture from the picture, which stays open", as
   fireEvent.keyDown(text, { key: "ArrowLeft" });
   expect(dialog.getAttribute("aria-label")).toContain("2 of 2");
   fireEvent.change(text, { target: { value: "Move it up" } });
-  await waitFor(() => expect(within(words).getByRole<HTMLButtonElement>("button", { name: "Add comment" }).disabled).toBe(false));
-  fireEvent.click(within(words).getByRole("button", { name: "Add comment" }));
+  await waitFor(() => expect(within(words).getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(false));
+  fireEvent.click(within(words).getByRole("button", { name: "Send" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Comment" })).toBeNull());
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ post_id: "p_1", kind: "comment", text: "Move it up", spot: { attachment: 1 } });
@@ -243,7 +243,7 @@ it("drops the words on a picture that arrived although their answer was lost, an
   await loaded(dialog);
   const words = await writeOn(dialog);
   fireEvent.change(box(words), { target: { value: "Move it up" } });
-  const add = within(words).getByRole<HTMLButtonElement>("button", { name: "Add comment" });
+  const add = within(words).getByRole<HTMLButtonElement>("button", { name: "Send" });
   await waitFor(() => expect(add.disabled).toBe(false));
   fireEvent.click(add);
   await waitFor(() => expect(sent.length).toBeGreaterThan(0));

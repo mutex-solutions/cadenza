@@ -71,12 +71,15 @@ describe("the comment button of a block", () => {
     const said = within(within(d).getByRole("group", { name: "Comments on After" }));
     expect(said.getByText("The field is too low")).toBeTruthy();
     expect(said.getByLabelText("Pin 1")).toBeTruthy();
+    // The title says which part it is; each comment only where on it.
+    expect(said.getByText("on a spot")).toBeTruthy();
+    expect(said.queryByText("Comment")).toBeNull();
     expect(said.queryByText("Which two?")).toBeNull();
     expect(document.querySelectorAll("#reply-r_1")).toHaveLength(1);
     expect(document.activeElement).toBe(field(d));
     expect(within(d).getByRole("textbox", { name: "Comment on After" })).toBeTruthy();
     fireEvent.change(field(d), { target: { value: "Move it up" } });
-    fireEvent.click(within(d).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(d).getByRole("button", { name: "Send" }));
     await screen.findByText("Comment added");
     expect(f.of("POST", "/api/v1/replies")[0]?.body).toMatchObject({
       kind: "comment",
@@ -106,7 +109,7 @@ describe("the comment button of a block", () => {
     fireEvent.click(await button("Comment on Summary"));
     const d = await dialog("Summary");
     fireEvent.change(field(d), { target: { value: "Why?" } });
-    fireEvent.click(within(d).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(d).getByRole("button", { name: "Send" }));
     await within(d).findByRole("alert");
     expect(field(d).value).toBe("Why?");
   });
@@ -128,9 +131,10 @@ describe("the comment button of a block", () => {
     for (const type of ["pointerdown", "pointerup"])
       area.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
     const again = await dialog("After");
-    expect(within(again).getByText("On spot at 25% across, 50% down in After")).toBeTruthy();
+    expect(within(again).getByText("On a spot in After")).toBeTruthy();
+    expect(within(again).getByRole("button", { name: "Point again" })).toBeTruthy();
     expect(field(again).value).toBe("This label");
-    fireEvent.click(within(again).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(again).getByRole("button", { name: "Send" }));
     await screen.findByText("Comment added");
     expect(f.of("POST", "/api/v1/replies")[0]?.body).toMatchObject({ spot: at("after", { x: 0.25, y: 0.5 }), text: "This label" });
   });
@@ -169,7 +173,7 @@ describe("the comment button of a block", () => {
     fireEvent.click(await button("1 comment on After"));
     const d = await dialog("After");
     fireEvent.change(field(d), { target: { value: "not ready" } });
-    expect(within(d).getByRole<HTMLButtonElement>("button", { name: "Add comment" }).disabled).toBe(false);
+    expect(within(d).getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(false);
     const file = within(d).getByRole("button", { name: "after.webp" });
     await act(async () => file.click());
     expect(f.of("POST", "/api/v1/replies")).toHaveLength(0);
@@ -211,8 +215,8 @@ describe("a text without blocks", () => {
     fireEvent.click(await button("Comment on Release notes"));
     const d = await dialog("Release notes");
     fireEvent.change(field(d), { target: { value: "Which Monday?" } });
-    await waitFor(() => expect(within(d).getByRole<HTMLButtonElement>("button", { name: "Add comment" }).disabled).toBe(false));
-    fireEvent.click(within(d).getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(within(d).getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(false));
+    fireEvent.click(within(d).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/replies")).toHaveLength(1));
     const body = f.of("POST", "/api/v1/replies")[0]?.body as object;
     expect(body).toMatchObject({ kind: "note", text: "On “Release notes”: Which Monday?" });
@@ -234,7 +238,7 @@ describe("a text without blocks", () => {
     const attachments = [{ index: 0, template: "note", version: 1, data: { template: "note", version: 1, slots: [slot] } }];
     openArtifact({ ...view, posts: [{ ...view.posts[0]!, attachments }] });
     fireEvent.click(await button("1 comment on Promo codes"));
-    expect(within(await dialog("Promo codes")).getByText("On “Promo codes”: too short")).toBeTruthy();
+    expect(within(await dialog("Promo codes")).getByText("too short")).toBeTruthy();
     expect(await button("Comment on Release notes")).toBeTruthy();
   });
 
@@ -281,7 +285,7 @@ describe("the hint", () => {
 
   it("shows on a first part that has comments already", async () => {
     openArtifact(blocks([{ spot: at("summary"), text: "Already here" }]));
-    expect((await button("1 comment on Summary")).textContent).toBe("Comment 1");
+    expect((await button("1 comment on Summary")).textContent).toBe("1 comment");
   });
 
   it("does not show on the next visit", async () => {

@@ -175,6 +175,8 @@ export class MarkerLayer {
     const slot = s.block ? section.querySelector<HTMLElement>(`.cz-slot[data-slot="${cssEscape(s.block)}"]`) : null;
     const scope: HTMLElement = slot ?? section;
     if (this.onLine(m, scope) || this.onImage(m, scope) || this.onVideo(m, scope) || this.buttons?.has(s)) return;
+    // On the version as a whole: it is with the replies, and a pin at the first part would only seem to be about that.
+    if (!slot && section.querySelector(".cz-slot")) return;
     const label = slot?.querySelector(":scope > h3");
     if (label) label.append(this.button(m));
     else scope.prepend(this.button(m));

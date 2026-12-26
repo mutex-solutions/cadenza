@@ -51,8 +51,9 @@ class CommentButton {
     this.el.setAttribute("aria-label", commentButtonName(this.place.label, n));
     this.el.classList.toggle("cz-commented", n > 0);
     // The first button also says what it is when it has comments: the hint shows only once.
-    const hint = this.el.classList.contains("cz-comment-say") && "Comment";
-    this.word.textContent = [hint, n].filter(Boolean).join(" ");
+    const say = this.el.classList.contains("cz-comment-say");
+    const hint = n ? `${n} ${n === 1 ? "comment" : "comments"}` : "Comment";
+    this.word.textContent = say ? hint : `${n || ""}`;
     // Someone who can only read has nothing to open where nobody commented.
     this.el.hidden = !!this.host.readOnly && !n;
   }
@@ -171,35 +172,43 @@ export function commentHeadings(text: HTMLElement, host: CommentsHost, whole = f
   };
 }
 
+/** The size of the reader's text, 1px at the usual one. */
+const U = "var(--_u,var(--cz-u,max(1px,.0625rem)))";
+/** How much the buttons grow with it: half as large again at most, so that a title beside one keeps its room. */
+const K = `min(${U},1.5px)`;
+
 /**
  * The buttons' styles. A text's headings are outside the viewer's root, so the colors fall back on what the host sets.
  * The touch area is 44 px. At the end of a line it reaches to the left only, because the track of a post cuts off what is
- * outside it; for the same reason the track gets room above for the first button, and nothing moves.
+ * outside it; for the same reason the track gets room above and below for the buttons there, and nothing moves. That room
+ * is not in the height a track of several parts is given (strip.ts).
  */
 export const COMMENT_CSS = `
-.cz-comment{--_l:var(--_line,var(--cz-line,#dfe3e8));--_a:var(--_accent,var(--cz-accent,#0b6bcb));position:relative;flex:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;height:28px;padding:0 5px;margin:0;border:1px solid color-mix(in srgb,var(--_muted,var(--cz-muted,#5d6875)) 45%,var(--_l));border-radius:8px;background:none;color:var(--_muted,var(--cz-muted,#5d6875));font:inherit;letter-spacing:0;white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.cz-comment{--_l:var(--_line,var(--cz-line,#dfe3e8));--_a:var(--_accent,var(--cz-accent,#0b6bcb));position:relative;flex:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:calc(4*${K});min-width:calc(28*${K});height:calc(28*${K});padding:0 5px;margin:0;border:1px solid color-mix(in srgb,var(--_muted,var(--cz-muted,#5d6875)) 45%,var(--_l));border-radius:8px;background:none;color:var(--_muted,var(--cz-muted,#5d6875));font:inherit;letter-spacing:0;white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 .cz-comment[hidden]{display:none}
-.cz-comment::after{content:"";position:absolute;inset:-9px}
-.cz-slot>.cz-comment::after,.cz-page>.cz-comment::after,.cz-commentable>.cz-comment::after,.cz-comment-line>.cz-comment::after,.cz-page-line>.cz-comment::after{right:-1px;left:-17px}
+.cz-comment::after{content:"";position:absolute;inset:min(-1px,calc(14*${K} - 23px))}
+.cz-slot>.cz-comment::after,.cz-page>.cz-comment::after,.cz-commentable>.cz-comment::after,.cz-comment-line>.cz-comment::after,.cz-page-line>.cz-comment::after{right:-1px;left:min(-1px,calc(28*${K} - 45px))}
 .cz-page-line>.cz-comment{margin-left:9px}
-.cz-track:has(.cz-comment){padding-top:10px;margin-top:-10px}
+.cz-track:has(.cz-comment){box-sizing:content-box;padding:10px 0;margin:-10px 0}
+.cz-file>.cz-comment{margin-left:auto}
 .cz-nav{position:relative;z-index:1}
-.cz-comment svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
-.cz-comment span{font:700 12px/1 var(--_mono,var(--cz-mono,ui-monospace,monospace))}
+.cz-comment svg{flex:none;width:calc(15*${K});height:calc(15*${K});fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.cz-comment span{font:700 calc(12*${K})/1 var(--_mono,var(--cz-mono,ui-monospace,monospace))}
 .cz-comment span:empty{display:none}
 .cz-comment.cz-commented,.cz-comment.cz-comment-say{color:var(--_a);padding:0 7px}
 .cz-comment.cz-commented{border-color:transparent;background:color-mix(in srgb,var(--_a) 12%,var(--_bg,var(--cz-bg,#fff)))}
 .cz-comment.cz-comment-say{border-color:var(--_a)}
-.cz-comment-say span{font:600 13px/1 system-ui,sans-serif}
+.cz-comment-say span{font:600 min(calc(13*${K}),3.6vw)/1 system-ui,sans-serif}
 .cz-comment:focus-visible{outline:2px solid var(--_a);outline-offset:-2px}
 @media (hover:hover){.cz-comment:hover{border-color:var(--_a);color:var(--_a)}}
 .cz-slot>.cz-comment,.cz-page>.cz-comment,.cz-commentable>.cz-comment{position:absolute;z-index:1;right:0}
-.cz-slot>.cz-comment{top:calc(11.25*var(--_u) - 14px)}
-.cz-page>.cz-comment{top:calc(.84em - 10px)}
-.cz-slot:has(>.cz-comment)>h3,.cz-page:has(>.cz-comment)>.cz-page-title,.cz-commentable{padding-right:52px}
-.cz-slot:has(>.cz-comment-wide)>h3,.cz-page:has(>.cz-comment-wide)>.cz-page-title,.cz-commentable:has(>.cz-comment-wide){padding-right:116px}
+.cz-slot>.cz-comment{top:calc(11.25*${U} - 14*${K})}
+.cz-page>.cz-comment{top:calc(.84em + 4px - 14*${K})}
+.cz-slot:has(>.cz-comment)>h3,.cz-page:has(>.cz-comment)>.cz-page-title,.cz-commentable{padding-right:calc(52*${K})}
+.cz-slot:has(>.cz-comment-wide)>h3,.cz-page:has(>.cz-comment-wide)>.cz-page-title,.cz-commentable:has(>.cz-comment-wide){padding-right:min(calc(128*${K}),36vw)}
 .cz-commentable{position:relative}
-.cz-commentable>.cz-comment{top:0;top:calc(.5lh - 14px)}
+.cz-commentable>.cz-comment{top:0;top:calc(.5lh - 14*${K})}
+.cz-slot:has(>.cz-comment)>.cz-md:has(>.cz-commentable:first-child){padding-top:8px}
 .cz-comment-line{display:flex;justify-content:flex-end;margin-top:8px}
 .cz-page-line[hidden]:has(>.cz-comment:not([hidden])){display:flex}
 .cz-page-line[hidden]>:not(.cz-comment){display:none}

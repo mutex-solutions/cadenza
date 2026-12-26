@@ -51,7 +51,7 @@ describe("a comment", () => {
       "There's a newer version. This goes with version 1, the one you were reading.",
     );
     expect(version()).toMatch(/^Version 1/);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/replies")[0]?.body).toEqual({
         post_id: "p_1",
@@ -71,9 +71,9 @@ describe("a comment", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Comment" }));
     const bodies = () => f.of("POST", "/api/v1/replies").map((r) => r.body as { text: string; send_id: string });
     const press = async (times: number) => {
-      fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+      fireEvent.click(dialog.getByRole("button", { name: "Send" }));
       await waitFor(() => expect(bodies()).toHaveLength(times));
-      await waitFor(() => expect((dialog.getByRole("button", { name: "Add comment" }) as HTMLButtonElement).disabled).toBe(false));
+      await waitFor(() => expect((dialog.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false));
     };
     type(dialog.getByRole("textbox"), "Too long");
     await press(1);
@@ -102,7 +102,7 @@ describe("a comment", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Comment" }));
     const said = JSON.stringify({ post_id: "p_1", kind: "note", text: "Too long" });
     words.keep(HOME, "answer", "p_1.comment", JSON.stringify({ ...theirs, send_id: "s_other_tab", body: said }));
-    fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/replies")).toHaveLength(1));
     expect(f.of("POST", "/api/v1/replies")[0]?.body).toMatchObject({ text: "Too long", send_id: "s_other_tab" });
   });
@@ -116,11 +116,11 @@ describe("a comment", () => {
     key("c");
     const dialog = within(screen.getByRole("dialog", { name: "Comment" }));
     type(dialog.getByRole("textbox"), "Too long");
-    fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Send" }));
     expect((await dialog.findByRole("alert")).textContent).toContain("You took this comment back");
     expect(screen.queryByText("Comment added")).toBeNull();
     expect((dialog.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Too long");
-    fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Comment added")).toBeTruthy();
     const ids = f.of("POST", "/api/v1/replies").map((r) => (r.body as { send_id: string }).send_id);
     expect(ids[1]).not.toBe(ids[0]);
@@ -434,7 +434,7 @@ describe("words changed while they are being sent", () => {
     key("c");
     const dialog = within(screen.getByRole("dialog", { name: "Comment" }));
     type(dialog.getByRole("textbox"), "sent");
-    fireEvent.click(dialog.getByRole("button", { name: "Add comment" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/replies")).toHaveLength(1));
     type(dialog.getByRole("textbox"), "next");
     await settle();

@@ -1,4 +1,4 @@
-import { describeSpot, notPickedUp, timeAgo } from "@cadenza/app-state";
+import { wordsListed, describeSpot, notPickedUp, spotOnPart, timeAgo, type CommentPlace } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { SentFiles } from "./SentFiles.tsx";
 
@@ -19,15 +19,18 @@ export function ReplyItem({
   post,
   marker,
   onShow,
-  listed = false,
+  listed,
 }: {
   reply: ReplyView;
   post?: PostView;
   marker?: string;
   /** Shows the part the reply points at, on whichever page it is. */
   onShow?: () => void;
-  /** Shown a second time, over the page that has it: a pin on the page leads to the one there. */
-  listed?: boolean;
+  /**
+   * Shown a second time, over the page that has it, among the comments on this place: neither its kind nor the place is
+   * said again, and a pin on the page leads to the one there.
+   */
+  listed?: CommentPlace;
 }) {
   const labels = (r.extra as { labels?: unknown } | undefined)?.labels;
   return (
@@ -38,8 +41,10 @@ export function ReplyItem({
             {marker}
           </span>
         )}
-        <span className="reply-kind">{r.verdict ? verdictText(r.verdict) : (KIND[r.kind] ?? r.kind)}</span>
-        {r.spot &&
+        {(!listed || r.verdict) && <span className="reply-kind">{r.verdict ? verdictText(r.verdict) : (KIND[r.kind] ?? r.kind)}</span>}
+        {listed && r.spot && spotOnPart(r.spot) && <span className="muted small">on {spotOnPart(r.spot)}</span>}
+        {!listed &&
+          r.spot &&
           (onShow ? (
             <button type="button" className="cz-link small" onClick={onShow}>
               on {describeSpot(r.spot, post)}
@@ -48,12 +53,12 @@ export function ReplyItem({
             <span className="muted small">on {describeSpot(r.spot, post)}</span>
           ))}
         {r.choice && <span className="pill">{r.choice}</span>}
-        <span className="spacer" />
+        {!listed && <span className="spacer" />}
         <span className="delivered">
           {timeAgo(r.created_at)} · {r.delivered ? "Agent has it" : notPickedUp(r)}
         </span>
       </div>
-      {r.text && <div style={{ whiteSpace: "pre-wrap" }}>{r.text}</div>}
+      {r.text && <div style={{ whiteSpace: "pre-wrap" }}>{listed ? wordsListed(r, listed) : r.text}</div>}
       {Array.isArray(labels) && labels.length > 0 && <div className="muted small">Labels: {labels.map(String).join(", ")}</div>}
       <SentFiles files={r.files} />
       {r.agent_reply && (

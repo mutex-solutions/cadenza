@@ -101,6 +101,12 @@ export function commentsOn(replies: readonly ReplyView[], postId: string, place:
   return replies.filter((r) => isNote(r, postId) && (!label || r.text?.startsWith(headed(label))));
 }
 
+/** The words of a comment as they show among those on a place, which needs no naming there. */
+export function wordsListed({ text = "" }: Pick<ReplyView, "text">, { spot, label }: CommentPlace): string {
+  const head = headed(label);
+  return !spot && label && text.startsWith(head) ? text.slice(head.length) : text;
+}
+
 /** Every label a comment can name with its first words: a heading may itself have a quoted word before a colon. */
 function labelsNamed(text: string): string[] {
   const line = text.split("\n", 1)[0] ?? "";

@@ -30,8 +30,13 @@ function slotsOf(data: unknown): Slot[] {
   return Array.isArray(slots) ? (slots as Slot[]).filter((s) => !!s?.name) : [];
 }
 
-function pct(n: number): string {
-  return `${Math.round(n * 100)}%`;
+/** Which place on its part a reply points at, e.g. "line 12" or "a spot"; nothing when it is the part as a whole. */
+export function spotOnPart(spot: Spot): string {
+  if (spot.line !== undefined) return `line ${spot.line}${spot.side === "old" ? " (old)" : ""}`;
+  if (spot.time_ms !== undefined) return clock(spot.time_ms);
+  if (spot.x !== undefined && spot.y !== undefined) return spot.w !== undefined && spot.h !== undefined ? "an area" : "a spot";
+  if (spot.quote) return `“${spot.quote.length > 40 ? `${spot.quote.slice(0, 40)}…` : spot.quote}”`;
+  return "";
 }
 
 /** Where a reply points, in plain words, e.g. "line 12 of Fix". */
@@ -39,14 +44,8 @@ export function describeSpot(spot: Spot, post?: SpotPost): string {
   const att = post?.attachments.find((a) => a.index === spot.attachment);
   const key = spot.block ? `${spot.attachment}:${spot.block}` : `${spot.attachment}`;
   const part = postParts(post).find((p) => p.key === key)?.label || spot.block || (att?.file?.name ?? `attachment ${spot.attachment + 1}`);
-  if (spot.line !== undefined) return `line ${spot.line}${spot.side === "old" ? " (old)" : ""} of ${part}`;
-  if (spot.time_ms !== undefined) return `${clock(spot.time_ms)} in ${part}`;
-  if (spot.x !== undefined && spot.y !== undefined) {
-    const area = spot.w !== undefined && spot.h !== undefined ? "area" : "spot";
-    return `${area} at ${pct(spot.x)} across, ${pct(spot.y)} down in ${part}`;
-  }
-  if (spot.quote) return `“${spot.quote.length > 40 ? `${spot.quote.slice(0, 40)}…` : spot.quote}” in ${part}`;
-  return part;
+  const on = spotOnPart(spot);
+  return on ? `${on} ${spot.line === undefined ? "in" : "of"} ${part}` : part;
 }
 
 /**

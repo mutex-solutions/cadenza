@@ -37,7 +37,7 @@ describe("pickSpot", () => {
     const p = v.pickSpot();
     const root = v.element;
     expect(root.classList.contains("cz-picking")).toBe(true);
-    expect(root.querySelector(".cz-pickbar")!.textContent).toContain("Tap the spot you want to comment on · Esc to cancel");
+    expect(root.querySelector(".cz-pickbar")!.textContent).toBe("Choose the spot you meanCancel");
     v.cancelPick();
     expect(await p).toBeNull();
     expect(root.classList.contains("cz-picking")).toBe(false);
@@ -261,7 +261,7 @@ describe("setMarkers", () => {
     m("r4")!.click();
     expect(video.currentTime).toBe(12);
     expect(m("r5")!.parentElement!.tagName).toBe("H3");
-    expect(m("r6")!.parentElement!.getAttribute("data-index")).toBe("1");
+    expect(m("r6")).toBeNull();
     expect(m("r7")).toBeNull();
     m("r1")!.click();
     expect(onMarkerClick).toHaveBeenCalledWith("r1");

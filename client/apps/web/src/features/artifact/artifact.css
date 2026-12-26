@@ -328,14 +328,20 @@ video.cz-inline-img {
   flex: 1 1 100%;
   margin: 0;
 }
-/* The comments that are there, over the field for another one. */
+/* The comments that are there, over the field for another one, which with large text keeps its button in sight. */
 .cz-comments {
-  max-height: 40vh;
+  display: grid;
+  gap: 0.5rem;
+  max-height: clamp(6rem, 100vh - 32rem, 40vh);
+  padding: 1px;
   margin-bottom: 0.75rem;
   overflow-y: auto;
 }
 .cz-point {
-  margin: 0.5rem 0 0.25rem;
+  display: block;
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+  text-align: left;
 }
 .cz-part {
   max-width: 100%;

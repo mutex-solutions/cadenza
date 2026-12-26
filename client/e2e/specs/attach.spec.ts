@@ -154,7 +154,7 @@ test("a comment with a file whose answer got lost is there once, also when it is
     await r.fetch();
     await r.abort();
   });
-  const add = dialog.getByRole("button", { name: "Add comment" });
+  const add = dialog.getByRole("button", { name: "Send" });
   await add.click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   // The artifact shows that it arrived.

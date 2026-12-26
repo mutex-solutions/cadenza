@@ -80,13 +80,14 @@ export type { ReadersWatch } from "./artifact/readers.ts";
 export { askServer, askServerHas, serverHas } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
-export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts } from "./artifact/spots.ts";
+export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart } from "./artifact/spots.ts";
 export type { PostPart } from "./artifact/spots.ts";
 export {
   commentButtonName,
   commenting,
   commentSaid,
   commentsOn,
+  wordsListed,
   draftSpot,
   hasReader,
   headingCounts,

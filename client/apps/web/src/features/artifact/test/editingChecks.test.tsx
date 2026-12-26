@@ -79,7 +79,7 @@ describe("an agent that can't get your words", () => {
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
     expect(await within(dialog).findByText(/Claude Code on vm-03 is gone/)).toBeTruthy();
-    expect((within(dialog).getByRole("button", { name: "Add comment" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     expect(f.of("POST", "/api/v1/replies")).toHaveLength(0);
   }, 15_000);
 
@@ -120,7 +120,7 @@ describe("an agent that can't get your words", () => {
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
     expect(await within(dialog).findByRole("combobox", { name: /Claude Code on vm-03 is gone. Send to:/ })).toBeTruthy();
-    expect((within(dialog).getByRole("button", { name: "Add comment" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   }, 15_000);
 });
 

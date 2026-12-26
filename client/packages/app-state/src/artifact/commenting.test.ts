@@ -6,6 +6,7 @@ import {
   commenting,
   commentSaid,
   commentsOn,
+  wordsListed,
   draftSpot,
   headingCounts,
   headingLabels,
@@ -113,6 +114,16 @@ describe("the comments of a place", () => {
     expect(commentSaid({ label: "" }, "Why?")).toEqual({ kind: "note", text: "Why?" });
     const sent = commentSaid({ label: "Checks" }, "Why?");
     expect(commentsOn([reply("n", sent)], "p", { label: "Checks" })).toHaveLength(1);
+  });
+});
+
+describe("the words of a comment among those on its place", () => {
+  it("leave out the heading they were sent with, and nothing a person wrote", () => {
+    const said = commentSaid({ label: "Checks" }, "Why?");
+    expect(wordsListed(said, { label: "Checks" })).toBe("Why?");
+    expect(wordsListed(said, { label: "" })).toBe("On “Checks”: Why?");
+    expect(wordsListed(said, { label: "Checks", spot: { attachment: 0 } })).toBe("On “Checks”: Why?");
+    expect(wordsListed({ text: "Why?" }, { label: "Checks" })).toBe("Why?");
   });
 });
 

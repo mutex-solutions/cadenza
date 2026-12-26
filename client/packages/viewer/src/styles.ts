@@ -18,7 +18,7 @@ const CSS = `
 @supports not (container-type:inline-size){@media (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;align-items:flex-start;height:var(--cz-strip-h,auto);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;gap:16px}.cz-attachment{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always}}}
 .cz-post[data-count="0"] .cz-nav,.cz-post[data-count="1"] .cz-nav{display:none}
 .cz-slot{margin:0 0 28px;position:relative}
-.cz-slot>h3{font-size:calc(15*var(--_u));font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:center;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";content:"[" counter(cz-slot,upper-alpha) "]" / "";display:inline-block;min-width:24px;font:600 calc(12*var(--_u))/1 var(--_mono);color:var(--_muted)}
+.cz-slot>h3{font-size:calc(15*var(--_u));font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:first baseline;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";content:"[" counter(cz-slot,upper-alpha) "]" / "";flex:none;min-width:24px;font:600 calc(12*var(--_u))/1 var(--_mono);color:var(--_muted)}
 .cz-place{margin:0 0 28px}.cz-slot+.cz-place{margin-top:-8px}.cz-place:empty{display:none}
 .cz-md>:first-child{margin-top:0}.cz-md>:last-child{margin-bottom:0}
 .cz-md,.cz-root p,.cz-root li{overflow-wrap:anywhere;min-width:0}
@@ -115,8 +115,10 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-file{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--_line);border-radius:var(--_r);padding:10px 12px;background:var(--_surface)}
 .cz-file-icon{font:600 calc(11*var(--_u)) var(--_mono);border:1px solid var(--_line);border-radius:6px;padding:8px 6px;color:var(--_muted)}
 .cz-file-info{display:flex;flex-direction:column;min-width:0;flex:1 1 9em}
+.cz-file:has(>.cz-comment)>.cz-file-info{flex-basis:6em}
 .cz-file-name{overflow-wrap:anywhere}
 .cz-file-meta,.cz-file-status{font-size:calc(12*var(--_u));color:var(--_muted)}
+.cz-file-status:empty{position:absolute}
 .cz-page{position:relative}
 .cz-page iframe{display:block;width:100%;height:var(--cz-page-h,var(--cz-tall,70vh));border:0}
 .cz-page.cz-measuring{min-height:48px}

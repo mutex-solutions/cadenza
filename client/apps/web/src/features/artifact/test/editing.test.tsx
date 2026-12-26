@@ -216,7 +216,7 @@ describe("who made a version and who gets what you write", () => {
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     expect(within(dialog).getByText("Goes to Codex on vm0")).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add comment" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/replies")[0]?.body).toEqual({
         post_id: "p_1",

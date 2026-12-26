@@ -17,6 +17,7 @@ import {
   questionWords,
   spotDraft,
   spotOnce,
+  spotOnPart,
   stillThere,
   TakenBackError,
   wordsKey,
@@ -51,6 +52,7 @@ const placeOf = ({ label = "", spot }: CommentTarget): CommentPlace => ({ label,
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function whereLine({ label, spot }: CommentPlace, post: PostView | undefined): string {
+  if (spot && post && spotOnPart(spot)) return `On ${describeSpot(spot, post)}`;
   if (spot?.block) return `On “${describeSpot({ attachment: spot.attachment, block: spot.block }, post)}”`;
   if (label) return `On “${label}”`;
   return spot ? "On the spot you picked" : `On ${placeName({ label })}`;
@@ -159,7 +161,7 @@ export function CommentSheet(props: {
 
   const off = busy || empty || attached.goingUp || to.blocked;
   const said = target && place ? commentsOn(props.replies ?? [], target.postId, place) : [];
-  const comments = said.map((r) => <SentReply key={r.id} reply={r} post={props.post} colors={colors} />);
+  const comments = place && said.map((r) => <SentReply key={r.id} reply={r} post={props.post} listed={place} colors={colors} />);
   const title = place && target?.label !== undefined ? capital(placeName(place)) : "Comment";
   if (props.readOnly)
     return (
@@ -167,6 +169,8 @@ export function CommentSheet(props: {
         {comments}
       </Sheet>
     );
+  // The title says which part it is; a spot on it, or a place without a title, is said here.
+  const named = place && target?.label && !(place.spot && spotOnPart(place.spot));
   return (
     <Sheet
       visible={props.target !== null}
@@ -185,12 +189,12 @@ export function CommentSheet(props: {
     >
       {comments}
       <Text style={[styles.hint, { color: colors.text2 }]}>
-        {place ? whereLine(place, props.post) : ""}. The agent reads it with this version.
+        {place && !named ? `${whereLine(place, props.post)}. ` : ""}The agent reads it with this version.
       </Text>
-      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="What should change here?" testID="comment-text" />
+      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="Write a comment" testID="comment-text" />
       {props.onPoint && !props.overPicture && props.post && place && isPicture(props.post, place) ? (
         <Button
-          title="Point at a spot"
+          title={place.spot && spotOnPart(place.spot) ? "Point again" : "Point at a spot"}
           onPress={() => {
             props.onClose();
             props.onPoint?.();

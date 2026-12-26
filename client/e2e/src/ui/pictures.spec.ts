@@ -164,7 +164,7 @@ for (const width of [1280, 390])
         expect(await covers(words, pin)).toBe(false);
         // The message that it was sent leaves the button for the next one free.
         await words.getByRole("textbox").fill("In the corner");
-        await words.getByRole("button", { name: "Add comment" }).click();
+        await words.getByRole("button", { name: "Send" }).click();
         await expect(page.getByText("Comment added")).toBeVisible();
         await viewer(page).getByRole("button", { name: "Comment", exact: true }).click({ timeout: 2_000 });
         await viewer(page).getByRole("button", { name: "Cancel" }).click();
