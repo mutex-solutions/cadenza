@@ -8,23 +8,22 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// invite makes an invite for someone without an account and returns the
-// token its email carries. An address that stopped all invites gets none, and
-// ""; the sender sees "Sent", as for anyone who declines.
+// invite records that c goes to an email address, and returns the token its
+// email carries. An address with an account, or that stopped all invites, gets
+// no invite and "". Every address counts and is limited the same.
 func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (token string, err error) {
-	email := to.email
 	now := s.d.Clock.Now()
 	n, err := r.CountShareInvitesSince(ctx, c.Owner, now.Add(-24*time.Hour))
 	if err != nil {
 		return "", err
 	}
-	if to.stopped {
-		n = 0 // it gets no invite, so none has to be left: a refusal would tell the two apart
-	}
-	if err := s.d.Invites.Check(email, n); err != nil || to.stopped {
+	if err := s.d.Invites.Check(to.email, n); err != nil {
 		return "", err
 	}
-	inv, token := sharingdomain.NewInvite(c.Owner, email, c.ID, now)
+	if to.person.Owner != "" || to.stopped {
+		return "", r.CreateShareInvite(ctx, sharingdomain.NewAsked(c.Owner, to.email, c.ID, now))
+	}
+	inv, token := sharingdomain.NewInvite(c.Owner, to.email, c.ID, now)
 	return token, r.CreateShareInvite(ctx, inv)
 }
 

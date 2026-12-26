@@ -141,11 +141,6 @@ func (r *repo) CountShareInvitesSince(ctx context.Context, sender kernel.OwnerID
 	return int(n), wrap(err, "count invites")
 }
 
-func (r *repo) OpenShareInviteFor(ctx context.Context, copyID string, now time.Time) (bool, error) {
-	n, err := r.q.OpenShareInviteFor(ctx, db.OpenShareInviteForParams{CopyID: copyID, Now: ms(now)})
-	return n > 0, wrap(err, "read invite")
-}
-
 func (r *repo) OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error) {
 	n, err := r.q.OpenShareInviteTo(ctx, db.OpenShareInviteToParams{Email: email, Now: ms(now)})
 	return n > 0, wrap(err, "read invite")
@@ -154,6 +149,11 @@ func (r *repo) OpenShareInviteTo(ctx context.Context, email string, now time.Tim
 func (r *repo) OpenCopyInviteTo(ctx context.Context, copyID, email string, now time.Time) (bool, error) {
 	n, err := r.q.OpenCopyInviteTo(ctx, db.OpenCopyInviteToParams{CopyID: copyID, Email: email, Now: ms(now)})
 	return n > 0, wrap(err, "read invite")
+}
+
+func (r *repo) AskedCopyInvite(ctx context.Context, copyID, email string, after time.Time) (bool, error) {
+	n, err := r.q.AskedCopyInvite(ctx, db.AskedCopyInviteParams{CopyID: copyID, Email: email, After: ms(after)})
+	return n > 0, wrap(err, "find whom a page was given to")
 }
 
 // CancelShareInvites closes the open invites to an address that stopped them.

@@ -17,6 +17,7 @@ func publicPageTests() map[string]func(*testing.T, Store) {
 		"PublicCopyIsSet":         testSetCopyPage,
 		"UpdateKeepsPageSettings": testSyncKeepsPage,
 		"PageReaders":             testPageReaders,
+		"PageReadersSeeItsSwitch": testPageReadersSeeItsSwitch,
 		"PageReaderAnswers":       testPageReaderAnswers,
 		"PageReaderToldAgain":     testPageReaderToldAgain,
 		"PageInviteCountsOnce":    testPageInviteCountsOnce,

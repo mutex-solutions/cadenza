@@ -82,8 +82,10 @@ func TestTheHoursLimitNeverShowsWhoHidThePage(t *testing.T) {
 func (p published) useHour(t *testing.T, n int) {
 	t.Helper()
 	for range n {
-		must(t, p.Store.Sharing().SavePageReader(ctx, p.ana, &sharingdomain.Recipient{CopyID: kernel.NewID("c"), Person: p.bao,
+		id := kernel.NewID("c")
+		must(t, p.Store.Sharing().SavePageReader(ctx, p.ana, &sharingdomain.Recipient{CopyID: id, Person: p.bao,
 			State: sharingdomain.ShareDeclined, CreatedAt: p.Clock.Now(), UpdatedAt: p.Clock.Now()}))
+		must(t, p.Store.Sharing().TellByHandle(ctx, id, p.bao, p.Clock.Now()))
 	}
 }
 
@@ -182,7 +184,7 @@ func TestSigningUpBetweenTwoTellsMakesNoSecondEmail(t *testing.T) {
 		token := tokenIn(t, p.Mail.Last().Text)
 		dan, _ := p.Member(t, "new@acme.dev", account.RoleMember)
 		out := p.tell(t, c.ID, "new@acme.dev")
-		if got := p.pages(t, dan); out.State != sharingdomain.CopySent || len(p.Mail.Sent) != 1 || len(got) != 1 {
+		if got := p.pages(t, dan); out.State != sharingdomain.CopyInvited || len(p.Mail.Sent) != 1 || len(got) != 1 {
 			t.Errorf("told again: %+v, %d emails, requests %+v", out, len(p.Mail.Sent), got)
 		}
 		_, err := p.Sharing.ClaimInvite(ctx, dan, token)

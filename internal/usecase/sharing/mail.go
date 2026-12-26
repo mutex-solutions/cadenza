@@ -44,13 +44,19 @@ func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c 
 }
 
 // notice is the email to somebody with an account who was just sent c, nil
-// when they have no confirmed address or stopped emails to it.
-func (s *Service) notice(ctx context.Context, from sharingdomain.Profile, c *Copy, to target) *account.Mail {
-	if to.email == "" || to.stopped {
-		return nil
+// when they have no confirmed address, stopped emails to it or are suspended.
+// Its stop link is the one invites have.
+func (s *Service) notice(ctx context.Context, r Repo, from sharingdomain.Profile, c *Copy, to target) (*account.Mail, error) {
+	if to.email == "" || to.stopped || s.suspended(to.person.Owner) {
+		return nil, nil
+	}
+	stop, token := sharingdomain.NewStopLink(c.Owner, to.email, c.ID, s.d.Clock.Now())
+	if err := r.CreateShareInvite(ctx, stop); err != nil {
+		return nil, err
 	}
 	return s.sharedMail(from, c, to.email, "Open it: "+s.link(ctx, c)+"\n\nIt is also in your Cadenza, under Shared with you.\n\n"+
-		"You choose who can send to you in Settings → People.\n")
+		"You choose who can send to you in Settings → People.\n\nDon't want these emails? Stop them and all invites to this address: "+
+		s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
 }
 
 // linkLike is text a mail program may turn into a link: an address with a
@@ -72,13 +78,11 @@ func mailName(from sharingdomain.Profile) string {
 // noMail reports whether this server sends no email.
 func (s *Service) noMail() bool { return s.d.Mailer == nil || !s.d.Mailer.Enabled() }
 
-// mailTo sends the email about a delivery after its transaction committed.
-// One to an account goes out behind the answer: how long that takes must not
-// tell the sender whether the person sees what they sent, or blocked them.
+// mailTo sends the email about a delivery after its transaction committed. It
+// goes out behind the answer, which takes as long for everybody.
 func (s *Service) mailTo(ctx context.Context, d delivered) {
-	s.sendMail(ctx, d.invite)
-	if d.notice != nil {
-		s.mails.Go(func() { s.sendMail(context.WithoutCancel(ctx), d.notice) })
+	if d.mail != nil {
+		s.mails.Go(func() { s.sendMail(context.WithoutCancel(ctx), d.mail) })
 	}
 }
 

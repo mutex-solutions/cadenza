@@ -346,10 +346,9 @@ SELECT * FROM share_invites WHERE token_hash = sqlc.arg(token_hash);
 UPDATE share_invites SET claimed_at = sqlc.narg(claimed_at) WHERE id = sqlc.arg(id) AND claimed_at IS NULL;
 
 -- name: CountShareInvitesSince :one
-SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND created_at >= sqlc.arg(since);
-
--- name: OpenShareInviteFor :one
-SELECT COUNT(*) FROM share_invites WHERE copy_id = sqlc.arg(copy_id) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
+-- Without the rows that only hold the stop link of an email to an account.
+SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND created_at >= sqlc.arg(since)
+  AND (email_only = 1 OR expires_at > created_at);
 
 -- name: OpenShareInviteTo :one
 SELECT COUNT(*) FROM share_invites WHERE email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
@@ -358,8 +357,12 @@ SELECT COUNT(*) FROM share_invites WHERE email = sqlc.arg(email) AND claimed_at 
 SELECT COUNT(*) FROM share_invites
 WHERE copy_id = sqlc.arg(copy_id) AND email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
 
+-- name: AskedCopyInvite :one
+SELECT COUNT(*) FROM share_invites
+WHERE copy_id = sqlc.arg(copy_id) AND email = sqlc.arg(email) AND email_only = 1 AND created_at > sqlc.arg(after);
+
 -- name: SavePageReader :exec
--- Told again, created_at stays: only the first time counts (CountToldSince).
+-- Told again, created_at and told_at stay.
 INSERT INTO shared_pages (copy_id, person_id, from_id, state, prev_state, created_at, updated_at)
 VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(from_id), sqlc.arg(state), sqlc.arg(prev_state), sqlc.arg(created_at),
   sqlc.arg(updated_at))
@@ -373,14 +376,16 @@ SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) AND person_id = sql
 UPDATE shared_pages SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_state), updated_at = sqlc.arg(updated_at)
 WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
 
+-- name: TellByHandle :exec
+UPDATE shared_pages SET told_at = sqlc.arg(told_at) WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id) AND told_at = 0;
+
 -- name: CountToldSince :one
--- Without the pages an invite brought: CountPageInvitesSince has those.
-SELECT COUNT(*) FROM shared_pages p WHERE p.from_id = sqlc.arg(from_id) AND p.created_at >= sqlc.arg(since)
-  AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = p.copy_id AND i.claimed_at = p.created_at);
+-- By handle: CountPageInvitesSince has the email addresses.
+SELECT COUNT(*) FROM shared_pages WHERE from_id = sqlc.arg(from_id) AND told_at >= sqlc.arg(since) AND told_at > 0;
 
 -- name: CountPageInvitesSince :one
 SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
-WHERE i.sender_id = sqlc.arg(sender_id) AND i.created_at >= sqlc.arg(since) AND c.audience = 'public';
+WHERE i.sender_id = sqlc.arg(sender_id) AND i.created_at >= sqlc.arg(since) AND i.email_only = 1 AND c.audience = 'public';
 
 -- name: ListPageReaders :many
 SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_id;

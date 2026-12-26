@@ -122,14 +122,14 @@ func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, 
 }
 
 // sameAddress picks the copies sent to the address to, which is person here;
-// by handle, whatever the person's handle was then.
+// by handle, whatever the person's handle was then. An email is only compared
+// as text.
 func sameAddress(to string, person kernel.OwnerID) func(*sharingdomain.Sent) bool {
 	return func(x *sharingdomain.Sent) bool {
-		if x.Recipient != person {
-			return false
+		if sharingdomain.ByEmail(to) || sharingdomain.ByEmail(x.To) {
+			return sharingdomain.Address(x.To) == sharingdomain.Address(to)
 		}
-		byHandle := person != "" && !sharingdomain.ByEmail(to) && !sharingdomain.ByEmail(x.To)
-		return byHandle || sharingdomain.Address(x.To) == sharingdomain.Address(to)
+		return x.Recipient == person
 	}
 }
 
@@ -154,9 +154,10 @@ func (s *Service) chooseHost(ctx context.Context, m *sending) error {
 	return err
 }
 
-// canReceive refuses a suspended member here.
+// canReceive refuses a suspended member here, by handle: an email is answered
+// as one without an account is.
 func (s *Service) canReceive(to string, t target) error {
-	if p := t.person.Owner; p != "" && s.suspended(p) {
+	if p := t.person.Owner; p != "" && !t.byEmail && s.suspended(p) {
 		return kernel.Forbidden("%s can't receive copies on %s right now", to, s.server()).
 			WithFix("send to someone else, or ask the server's admins")
 	}
@@ -233,7 +234,7 @@ func hostChoices(hosts []sharingdomain.Host) []string {
 }
 
 // sendRemote sends through a share host: the host applies the person's
-// consent, and answers only "sent" or "invited".
+// consent, and answers only "sent" to a handle or "invited" to an email.
 func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	h, err := s.host(ctx, s.d.Store, m.owner, m.in.HostID)
 	if err != nil {
@@ -269,7 +270,7 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
-	view := sentView(sent, h.Name, latest, sharingdomain.Seen{Invited: out.State == sharingdomain.CopyInvited})
+	view := sentView(sent, h.Name, latest, sharingdomain.Seen{})
 	view.NoMail = out.NoMail
 	return view, nil
 }
@@ -278,21 +279,26 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 // the email about it.
 type delivered struct {
 	person kernel.OwnerID
-	invite *account.Mail // to somebody without an account
-	notice *account.Mail // to somebody with one
+	mail   *account.Mail
 }
 
-// deliveredTo is where c went, with the email about it from from: to an address
-// with the token of its invite, or to an account that sees something new.
-func (s *Service) deliveredTo(ctx context.Context, from sharingdomain.Profile, c *Copy, to target, token string, shown bool) delivered {
-	d := delivered{person: to.person.Owner}
+// news is what a delivery gives an email to say: the token of an invite, or
+// that an account sees something new.
+type news struct {
+	token string
+	shown bool
+}
+
+// deliveredTo is where c went, with the email about it from from.
+func (s *Service) deliveredTo(ctx context.Context, r Repo, from sharingdomain.Profile, c *Copy, to target, n news) (d delivered, err error) {
+	d.person = to.person.Owner
 	switch {
-	case token != "":
-		d.invite = s.inviteMail(ctx, from, c, to.email, token)
-	case shown:
-		d.notice = s.notice(ctx, from, c, to)
+	case n.token != "":
+		d.mail = s.inviteMail(ctx, from, c, to.email, n.token)
+	case n.shown:
+		d.mail, err = s.notice(ctx, r, from, c, to)
 	}
-	return d
+	return d, err
 }
 
 // deliver stores a copy for a person (an account here, or an invite) and
@@ -322,19 +328,21 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 		return delivered{}, err
 	}
 	token, shown := "", false
-	if p.Owner == "" {
-		token, err = s.invite(ctx, r, c, to)
-	} else {
-		shown, err = s.reach(ctx, r, rec, c, p, now)
+	if to.byEmail {
+		if token, err = s.invite(ctx, r, c, to); err != nil {
+			return delivered{}, err
+		}
 	}
-	if err != nil {
-		return delivered{}, err
+	if p.Owner != "" {
+		if shown, err = s.reach(ctx, r, rec, c, p, now); err != nil {
+			return delivered{}, err
+		}
 	}
 	from, err := s.goLive(ctx, r, c.Owner, as)
 	if err != nil {
 		return delivered{}, err
 	}
-	return s.deliveredTo(ctx, from, c, to, token, shown), nil
+	return s.deliveredTo(ctx, r, from, c, to, news{token: token, shown: shown})
 }
 
 // reach delivers c to p as p's consent says. The caller holds the sender's
@@ -393,6 +401,7 @@ func tellArrived(ctx context.Context, rec *recorder, c *Copy, rc *sharingdomain.
 type target struct {
 	person  sharingdomain.Profile
 	email   string
+	byEmail bool // the sender gave the address, not a handle
 	stopped bool
 }
 
@@ -430,7 +439,7 @@ func (s *Service) findPerson(ctx context.Context, sender kernel.OwnerID, to stri
 	}
 	a, err := s.d.Accounts.ByEmail(ctx, email)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return s.withMail(ctx, target{email: email})
+		return s.withMail(ctx, target{email: email, byEmail: true})
 	}
 	if err != nil {
 		return target{}, err
@@ -439,7 +448,7 @@ func (s *Service) findPerson(ctx context.Context, sender kernel.OwnerID, to stri
 	if err != nil {
 		return target{}, err
 	}
-	return s.withMail(ctx, target{person: p, email: a.Email})
+	return s.withMail(ctx, target{person: p, email: email, byEmail: true})
 }
 
 func (s *Service) withMail(ctx context.Context, t target) (target, error) {
@@ -456,11 +465,16 @@ func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdo
 	if sent.CopyID == "" || sent.Removed() {
 		return sharingdomain.Seen{}, nil
 	}
-	if sent.Recipient == "" {
-		open, err := s.d.Store.OpenShareInviteFor(ctx, sent.CopyID, s.d.Clock.Now())
-		return sharingdomain.Seen{Invited: open}, err
+	person := sent.Recipient
+	if person == "" {
+		// To an email without an account then: whoever collected it since.
+		rcs, err := s.d.Store.ListRecipients(ctx, sent.CopyID)
+		if err != nil || len(rcs) == 0 {
+			return sharingdomain.Seen{}, err
+		}
+		person = rcs[0].Person
 	}
-	rc, err := s.d.Store.GetRecipient(ctx, sent.CopyID, sent.Recipient)
+	rc, err := s.d.Store.GetRecipient(ctx, sent.CopyID, person)
 	if err != nil {
 		return sharingdomain.Seen{}, err
 	}

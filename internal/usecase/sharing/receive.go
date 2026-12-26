@@ -191,10 +191,16 @@ func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy
 		return "", d, err
 	}
 	d, err = s.deliver(ctx, r, rec, c, to, as)
-	if d.invite != nil {
-		return sharingdomain.CopyInvited, d, err
+	return personState(c), d, err
+}
+
+// personState is the answer to a copy for a person: an email is answered the
+// same whether or not it has an account.
+func personState(sent *Copy) string {
+	if sent.Origin.ByHandle {
+		return sharingdomain.CopySent
 	}
-	return sharingdomain.CopySent, d, err
+	return sharingdomain.CopyInvited
 }
 
 // receiveAgain answers a copy asked for a second time under one id with the
@@ -236,11 +242,7 @@ func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.Hos
 	if s.TakenDown(held) {
 		return held, sharingdomain.CopyTakenDown, nil
 	}
-	invited, err := r.OpenShareInviteFor(ctx, held.ID, s.d.Clock.Now())
-	if invited {
-		return held, sharingdomain.CopyInvited, err
-	}
-	return held, sharingdomain.CopySent, err
+	return held, personState(sent), nil
 }
 
 // pageAgain gives a public page asked for again the end it was asked for with.

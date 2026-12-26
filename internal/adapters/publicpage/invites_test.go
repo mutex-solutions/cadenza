@@ -142,6 +142,7 @@ func newInviteClaim(t *testing.T) *inviteClaim {
 	if _, err := e.Sharing.Send(ctx, ana, out.ThreadID, sharing.SendInput{To: "new@acme.dev"}); err != nil {
 		t.Fatal(err)
 	}
+	e.Sharing.FinishMail()
 	_, rest, ok := strings.Cut(e.Mail.Last().Text, "/invites/")
 	if !ok {
 		t.Fatalf("no invite link in %q", e.Mail.Last().Text)
@@ -230,6 +231,7 @@ func TestCollectingAPageLeadsToWhereItIs(t *testing.T) {
 	if _, err := c.Sharing.TellPage(ctx, c.ana, page.ID, sharing.PageTellInput{To: "later@acme.dev"}); err != nil {
 		t.Fatal(err)
 	}
+	c.Sharing.FinishMail()
 	_, rest, _ := strings.Cut(c.Mail.Last().Text, "/invites/")
 	c.token = strings.Fields(rest)[0]
 	_, c.danToken = c.Member(t, "later@acme.dev", account.RoleMember)

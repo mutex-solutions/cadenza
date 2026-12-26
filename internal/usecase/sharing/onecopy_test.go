@@ -123,7 +123,7 @@ func TestOneCopyPerPersonThroughAShareHost(t *testing.T) {
 	h.decide(t, first.ID, sharingdomain.ShareAcceptOnce)
 	second := h.receive(t, h.email(t, h.bao), 2)
 	stranger := h.receive(t, h.email(t, h.chi), 2)
-	if second.ID == first.ID || second.Link == first.Link || second.State != first.State || second.State != stranger.State {
+	if second.ID == first.ID || second.Link == first.Link || second.State != sharingdomain.CopyInvited || second.State != stranger.State {
 		t.Fatalf("the sender can tell: %+v then %+v, someone else %+v", first, second, stranger)
 	}
 	h.only(t, second.ID, sharingdomain.ShareAccepted, "sent twice")
@@ -176,7 +176,7 @@ func TestADeclineHoldsForEveryCopy(t *testing.T) {
 	h.none(t, "the declined copy taken back")
 	third := h.receive(t, "@bao", 4)
 	h.none(t, "sent again to the first address")
-	if third.State != second.State {
+	if third.State != first.State {
 		t.Fatalf("the sender can tell: %+v", third)
 	}
 	must(t, h.Sharing.ReceiveRemove(ctx, h.key, second.ID))
@@ -447,6 +447,7 @@ func TestTakingBackAClaimedInviteTellsTheRecipient(t *testing.T) {
 func TestAnInviteDoesNotBringBackAnOlderCopy(t *testing.T) {
 	h := newHostSide(t)
 	h.receive(t, "new@acme.dev", 1)
+	h.Sharing.FinishMail()
 	token := tokenIn(t, h.Mail.Last().Text)
 	dan, _ := h.Member(t, "new@acme.dev", account.RoleMember)
 	h.Handle(t, dan, "dan")

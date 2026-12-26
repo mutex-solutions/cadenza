@@ -728,6 +728,7 @@ type SharedPage struct {
 	PrevState string
 	CreatedAt int64
 	UpdatedAt int64
+	ToldAt    int64
 }
 
 type SigninDevice struct {

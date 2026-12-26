@@ -107,7 +107,7 @@ var commandNotes = map[string][]string{
 	"share": {
 		"Exit 2 with request_id: your human must OK it. Run `cadenza wait <request_id>`: exit 0 allowed, 3 denied or nobody has that handle.",
 		"A send that ends with status pending (exit 0) went out; the person has not accepted it yet. Nothing more to wait for.",
-		"Status invited (exit 0): the person has no account there yet, and an invite went out. Nothing more to wait for.",
+		"Status invited (exit 0): it went to an email address, which may have an account there or not. Nothing more to wait for.",
 		"--to takes a name from `cadenza hosts`: \"Cadenza Hosted\" exists only if your human added it.",
 	},
 	"templates": {

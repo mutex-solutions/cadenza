@@ -3577,7 +3577,7 @@
         "shown_default": "empty: any domain",
         "mode": "Both",
         "group": "Accounts and email",
-        "description": "Comma-separated email domains that share invites may go to (**Share → Send a copy**, `cadenza share --to-person`). Account invites are not limited by it."
+        "description": "Comma-separated domains of the email addresses people may share with (**Share → Send a copy**, `cadenza share --to-person`). Account invites are not limited by it."
       },
       {
         "name": "CADENZA_SSO_ALLOW_HTTP",

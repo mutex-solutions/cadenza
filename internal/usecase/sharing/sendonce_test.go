@@ -103,8 +103,8 @@ func TestARetryDoesNotSendACopyThatWasRemoved(t *testing.T) {
 	must(t, err)
 }
 
-// The list says what may still be sent, by the counts that refuse a send, and
-// only a copy listed as invited takes an invite.
+// The list says what may still be sent, by the counts that refuse a send: a
+// copy to an email takes an invite too.
 func TestCopiesSayWhatMayStillBeSent(t *testing.T) {
 	f := setup(t)
 	left := func() sharing.SendsLeft {
@@ -137,55 +137,6 @@ func TestCopiesSayWhatMayStillBeSent(t *testing.T) {
 	f.Clock.Advance(time.Hour + time.Second)
 	if got := left(); got.Copies != sharingdomain.SendsPerHour || got.Invites != 0 {
 		t.Fatalf("an hour later %+v", got)
-	}
-}
-
-// An address that stopped invites reads like an account in both places: it is
-// not listed as invited, and what is left doesn't give it away.
-func TestWhatIsLeftDoesNotGiveAwayWhoStoppedInvites(t *testing.T) {
-	f := setup(t)
-	f.send(t, "stop@else.example")
-	_, token, ok := strings.Cut(f.Mail.Last().Text, "/invites/stop?token=")
-	if !ok {
-		t.Fatal("no stop link in the invite")
-	}
-	must(t, f.Sharing.StopInvites(ctx, strings.Fields(token)[0]))
-	other := f.publish(t, "")
-	before, err := f.Sharing.Copies(ctx, f.ana, other)
-	must(t, err)
-	if s := f.sendOf(t, other, "stop@else.example"); s.State == sharingdomain.CopyInvited {
-		t.Fatalf("a stopped address reads %q", s.State)
-	}
-	after, err := f.Sharing.Copies(ctx, f.ana, other)
-	must(t, err)
-	if before.Left == nil || after.Left == nil {
-		t.Fatal("the list doesn't say what is left")
-	}
-	if after.Left.Invites != before.Left.Invites || after.Left.Copies != before.Left.Copies-1 {
-		t.Fatalf("left %+v, before %+v", *after.Left, *before.Left)
-	}
-}
-
-// With no invites left, an address that stopped invites is still answered as one
-// that got its invite: a refusal there and none at an account would tell.
-func TestAStoppedAddressReadsTheSameWithNoInvitesLeft(t *testing.T) {
-	f := setup(t)
-	f.send(t, "stop@else.example")
-	_, token, ok := strings.Cut(f.Mail.Last().Text, "/invites/stop?token=")
-	if !ok {
-		t.Fatal("no stop link in the invite")
-	}
-	must(t, f.Sharing.StopInvites(ctx, strings.Fields(token)[0]))
-	for i := 1; i < sharingdomain.InvitesPerDay; i++ {
-		f.send(t, fmt.Sprintf("p%d@else.example", i))
-	}
-	other := f.publish(t, "")
-	if _, err := f.Sharing.Send(ctx, f.ana, other, sharing.SendInput{To: "new@else.example"}); !kernel.Is(err, kernel.KindForbidden) {
-		t.Fatalf("an invite over the day's: %v", err)
-	}
-	f.sendOf(t, other, "@bao")
-	if s := f.sendOf(t, other, "stop@else.example"); s.State != sharingdomain.CopySent {
-		t.Errorf("reads %q, want what somebody who declined reads", s.State)
 	}
 }
 
