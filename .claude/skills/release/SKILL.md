@@ -24,7 +24,7 @@ description: >-
 | Tag | Hosted server | Phones | Latest, Homebrew |
 |---|---|---|---|
 | `v0.4.0-rc.1` | no | testers only | no |
-| `v0.4.0` | updates itself | testers; **submit to the stores by hand** | yes |
+| `v0.4.0` | updates itself | testers; **App Review after an approval, Google Play by hand** | yes |
 | `v0.4.1`, newest line | updates itself | testers; **over the air after an approval** | yes |
 | `v0.3.6`, older line | no | **over the air after an approval**, no builds for testers | no |
 
@@ -102,7 +102,7 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
    gh release view v0.3.5
    ```
 7. **Send it to phones.** `phone-release.yml` starts by itself after the Release run and says on its page which way the
-   release goes. When it can go over the air, the run waits for your human's approval. Give them the link:
+   release goes, over the air or to App Review. Then it waits for your human's approval. Give them the link:
 
    ```sh
    gh run list --workflow phone-release.yml --limit 3 --json displayTitle,status,url
@@ -112,8 +112,10 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
    `client/apps/mobile` or `client/packages` changed since the last release that was sent to phones (or since the line's
    store build): `git diff --stat v0.3.3 v0.3.5 -- client/apps/mobile client/packages`.
 
-   When the App Store released the build only later, ask again with
-   `gh workflow run phone-release.yml --ref main -f ref=v0.3.5`.
+   A store build needs its What's New first: `client/apps/mobile/fastlane/whats-new/0.3.5.txt` on `main` ("Store builds" in
+   `RELEASING.md`), unless an earlier release with the same `runtimeVersion` is still in review: then this one goes over the
+   air later. Without the text the run asks nobody. After adding or changing it, or when the App Store released the build only later, ask
+   again with `gh workflow run phone-release.yml --ref main -f ref=v0.3.5`.
 
    There is no test channel: every phone with this native side gets it, so first try the tag's test builds (TestFlight,
    Play's internal track). **Not while a store reviews a build with this `runtimeVersion`**, or the reviewer gets it too. A phone downloads it at one start and runs it from the next.
@@ -141,7 +143,8 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
    migrations in the order they have on `main`.
 6. Tag `v0.4.0` the same way. The hosted server migrates its database as it updates and can't go back: make sure
    there is a fresh backup first.
-7. Your human submits the store builds (TestFlight build to App Review, Play track to production).
+7. Write What's New (step 7 of "Ship a fix"). Your human approves **Phone release**, which submits the TestFlight build to App
+   Review. It goes to the App Store by itself once Apple has approved it. The Play track to production is by hand.
 8. While the stores review, phones are still on v0.3: keep fixing `release/v0.3` for serious bugs only.
 9. When the stores have released v0.4, start `phone-release.yml` with its newest patch, if there is one, and **end v0.3**: no more
    picks or tags. The branch stays as history.
@@ -159,6 +162,8 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 | Release passed, but no test builds or APK | They start only when the whole Release run is green, and only for the newest line. Look at the runs of `android-release.yml`, `android-firebase.yml`, `android-play.yml`, `ios-testflight.yml` on `main` |
 | Phone release: the environment has no required reviewers | Its settings are not in this repository. Tell your human; nothing was sent |
 | Phone release: it says a store build is needed, but the App Store has it | Start `phone-release.yml` again with the tag |
+| Phone release: **Submit to App Review** failed | It says why. TestFlight has no build of the tag yet, or the reviewer's sign-in is missing: settle that, then `gh run rerun <id> --failed`. Another version is not released yet: wait for it, then start `phone-release.yml` again with the tag, because the way may have changed |
+| Apple rejected a store build | "When Apple rejects a build" in `RELEASING.md`: your human submits the fix by hand |
 | CI: `cadenza-check patch` fails | It names what changed in the native side: take that out, or set `runtimeVersion` to the patch's version (a new build). Or nothing native changed and `runtimeVersion` is new: set it back to the one it names |
 | An update broke the app | See below |
 | The hosted server is bad | `docs/maintainers/deploying-hosted.md` |
