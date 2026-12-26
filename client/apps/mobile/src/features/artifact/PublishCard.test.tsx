@@ -253,6 +253,17 @@ describe("PublishCard", () => {
       });
     });
 
+    it("can't be allowed right after the line came and moved the buttons", async () => {
+      let answer: (v: unknown) => void = () => undefined;
+      const client = fakeClient({ people: () => new Promise((r) => (answer = r)) });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await allowable();
+      settle.ms = 60_000;
+      await act(async () => answer(people()));
+      expect(screen.getByText("It goes out as @long.dinh.")).toBeTruthy();
+      expect(screen.getByTestId("publish-allow")).toBeDisabled();
+    });
+
     it("asks the source a send goes through", async () => {
       const client = fakeClient({ "share-host-handle": () => ({ suggested: "long", server: "work.test" }) });
       await renderInApp(<PublishCard req={{ ...SEND, host_id: "h1", host: "work.test" }} onDone={jest.fn()} />, { client });
