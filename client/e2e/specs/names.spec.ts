@@ -223,7 +223,7 @@ peopleTest("somebody who signs up from a share's invitation goes past the screen
   await page.goto(link);
   await page.getByRole("button", { name: "Collect it" }).click();
   const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
-  await expect(card).toContainText("The others there will see you as @vananh.");
+  await expect(card).toContainText("The others there will see you as @vananh");
 });
 
 peopleTest("somebody invited by a share sees their @name on the card, and Accept makes it live", async ({ app, page, cadenza }) => {
@@ -235,7 +235,7 @@ peopleTest("somebody invited by a share sees their @name on the card, and Accept
   await page.goto(link);
   await page.getByRole("button", { name: "Collect it" }).click();
   const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
-  await expect(card).toContainText("The others there will see you as @nga.");
+  await expect(card).toContainText("The others there will see you as @nga");
   await expect(title(page)).toHaveCount(0);
   await card.getByRole("button", { name: "Accept this time" }).click();
   await expect(card).toHaveCount(0);
@@ -305,6 +305,30 @@ peopleTest("the people field offers whom you know while you type, and nobody els
   await expect(dialog.getByRole("button", { name: /^Copies sent/ })).toContainText("To 2 people");
 });
 
+peopleTest("a long display name takes one line of the list, and the @name under it is whole", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const name = "Nguyễn Thị Minh Khai Phương of the payments team in Ho Chi Minh City";
+  const people = [
+    { id: "o_1", handle: "nguyen.thi.minh.khai.phuong.2026", name, known: true },
+    { id: "o_2", handle: "pham.hong.nhung", name: "", known: true },
+  ];
+  await page.route("**/api/v1/people/find*", (r) => r.fulfill({ json: { people } }));
+  await app.open("u1");
+  await app.moreMenu("Share");
+  const dialog = app.share;
+  await dialog.getByRole("combobox", { name: "Email or @name" }).fill("ph");
+  const offered = dialog.getByRole("listbox", { name: "People" }).getByRole("option");
+  await expect(offered).toHaveCount(2);
+  const shown = await offered.first().getByText(name).boundingBox();
+  expect(shown!.height).toBeLessThan(26);
+  const cut = await offered
+    .first()
+    .locator("small")
+    .evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(cut).toBe(false);
+  await expect(offered.last()).toHaveText(/^\S{1,2}@pham\.hong\.nhung$/);
+});
+
 peopleTest("an admin takes a @name away, and its owner is told which one is kept now", async ({ app, page, cadenza }) => {
   const bad = await cadenza.people!.join("bad.word", "Bad Word");
   await sendCanvas(bad.client, "Hello there");
@@ -367,7 +391,7 @@ test("Share on a server for one person says the @name on the server it goes thro
   await app.open("u1");
   await app.moreMenu("Share");
   const dialog = app.share;
-  await expect(dialog.getByText(/They will see you as @\S+ on /)).toContainText(`on ${there}.`);
+  await expect(dialog.getByText(/They will see you as @\S+ on /)).toContainText(`on ${there}`);
   await page.route("**/api/v1/share-hosts/*/handle", (r) => r.fulfill({ json: { server: there } }));
   await page.reload();
   const read = page.waitForResponse("**/api/v1/share-hosts/*/handle");

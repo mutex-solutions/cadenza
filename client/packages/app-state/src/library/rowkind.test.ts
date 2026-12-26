@@ -115,7 +115,7 @@ describe("what waits for you", () => {
     expect(rowNeed(item({ open_questions: 1, asked_by: "gemini" }))?.text).toBe("Gemini asks a question");
     expect(rowNeed(item({ open_questions: 1, wants_ok: true, asked_by: "gemini" }))?.text).toBe("Gemini wants your OK");
     expect(rowNeed(item({ wants_read: "gemini" }))).toEqual({ text: "Gemini asks for access", icon: "key" });
-    expect(rowNeed(item({ wants_publish: "claude-code" }))).toEqual({ text: "Claude Code wants to publish", icon: "globe" });
+    expect(rowNeed(item({ wants_publish: "claude-code" }))).toEqual({ text: "Claude Code wants to share", icon: "share" });
     expect(rowNeed(item({ author: "shared", needs_you: true }))?.text).toBe("Wants to share with you");
     expect(rowNeed(item())).toBeNull();
   });

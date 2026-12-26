@@ -103,7 +103,7 @@ describe("ShareRequestCard", () => {
       const a = actions({ client: fakeClient({ people }).client });
       const onDone = jest.fn();
       await render(<ShareRequestCard item={item} actions={a} onDone={onDone} />);
-      expect(await screen.findByText("The others there will see you as @thu.le.")).toBeTruthy();
+      expect(await screen.findByText("The others there will see you as @thu.le")).toBeTruthy();
       await press("Accept this time");
       await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
       expect(a.decide).toHaveBeenCalledWith(item, "once", undefined, "thu.le");

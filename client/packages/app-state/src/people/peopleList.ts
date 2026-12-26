@@ -256,4 +256,4 @@ export function fullLine(state: PeopleState): string {
 export const TELL_PEOPLE = "Tell people: @name or email";
 
 /** What the empty field says; empty is for one that isn't about sending, or for a server from before @names. */
-export const peoplePlaceholder = ({ boxes }: PeopleState, empty = "Add @names or emails"): string => (boxes.length ? "Add more" : empty);
+export const peoplePlaceholder = ({ boxes }: PeopleState, empty = "@name or email"): string => (boxes.length ? "Add more" : empty);

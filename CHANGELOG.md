@@ -16,6 +16,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: new words: "Public page" instead of "Public link", "Publish" and "Unpublish" instead of making and deleting a link, "Take back" instead of "Remove copy".
 - Phone: Back goes one step back inside Share instead of closing it. A note no longer says "Published" while its page is off or has ended.
 - Server: a visitor of a page that is off or has ended reads "This link was switched off".
+- Web, Phone: in the list of people a long display name takes one line, with the whole @name under it. Somebody without a display name is shown by their @name, as large as the other names.
+- Web, Phone: when your own @name is refused while you send a copy or tell people about a page, Share says so once, at the name.
+- Web, Phone: the library says "Claude Code wants to share" when an agent asks to publish or to send something. It said "wants to publish" also for a private copy.
+- Web, Phone: the empty field for people says "@name or email".
+- Phone: **Change** beside "They will see you as @…" stays at the right, however long the name is. With large text it stands under the words.
+- Phone: free @names offered in place of a taken one start at one edge.
 - Web: if you added other servers, their list in the library shows much sooner on a slow connection.
 - Web: the app's first download is 8 KB smaller.
 - Web: a tab that was still opening while you signed in in another tab no longer signs you out there. It follows the sign-in instead.

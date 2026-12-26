@@ -90,7 +90,7 @@ describe("YourName", () => {
     const now = Date.now();
     const old = [{ handle: "long.dinh", until: now + 87 * DAY }];
     await show({ ...LIVE, handle: "long", handle_change_at: now + 27 * DAY, old_handles: old });
-    expect(screen.getByText(/^Kept for you until .*\. Nobody else can take it\.$/)).toBeTruthy();
+    expect(screen.getByText(/^Kept for you until \d+ \w+\.$/)).toBeTruthy();
     expect(screen.getByText(/^You can change your @name again on /)).toBeTruthy();
     expect(screen.queryAllByRole("button")).toEqual([]);
   });

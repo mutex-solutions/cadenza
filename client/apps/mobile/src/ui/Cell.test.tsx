@@ -22,9 +22,14 @@ describe("Cell and CellGroup", () => {
     expect(screen.getByText("right")).toBeTruthy();
   });
   it("gives its words the whole line with large text, what stands beside them goes under", async () => {
-    textAt(2);
-    await render(<Cell testID="row" title="Studio" sub="No answer" right={<Text>Not confirmed</Text>} chevron />);
+    const row = <Cell testID="row" title="Studio" sub="No answer" right={<Text>Not confirmed</Text>} chevron />;
     const style = (el: { props: { style?: unknown } } | null) => StyleSheet.flatten(el?.props.style as never) as Record<string, unknown>;
+    textAt(1);
+    await render(row);
+    expect(style(screen.getByTestId("row")).flexWrap).toBeUndefined();
+    await screen.unmount();
+    textAt(2);
+    await render(row);
     expect(style(screen.getByTestId("row")).flexWrap).toBe("wrap");
     expect(Number(style(screen.getByText("Studio").parent).flexBasis)).toBeGreaterThan(0);
     // The arrow stays with the word it stands beside.

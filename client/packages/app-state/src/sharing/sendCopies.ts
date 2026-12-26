@@ -18,6 +18,8 @@ export interface SendResult {
   harmless?: boolean;
   /** This server sends no email, so somebody hears of it only in their Cadenza. */
   noMail?: boolean;
+  /** It stopped at your own @name, and the line above Send says why. */
+  named?: boolean;
 }
 
 /** A server that says nothing of what is left (an older one, or another one the copies go through) allows this at most. */
@@ -112,6 +114,8 @@ class Sending {
   readonly sent: string[] = [];
   readonly unsure: string[] = [];
   noMail = false;
+  /** It stopped at your own @name. */
+  named = false;
   /** Why no @name gets through any more. */
   private noNames: unknown;
   private readonly lost: Unanswered;
@@ -152,6 +156,7 @@ class Sending {
       if (await this.way.line.refused(e, this.way.hostId, as.as ?? "")) {
         // About the sender's name, not about this person.
         this.people.untried(box.id);
+        this.named = true;
         return false;
       }
       if (endsNames(e)) this.noNames = e;
@@ -254,8 +259,9 @@ async function giveEach(
   try {
     const as = await line.begin(way.hostId).catch((e: unknown) => {
       people.failed(first.id, errorLine(e));
-      return undefined;
+      return null;
     });
+    if (as === undefined) sending.named = true;
     if (as) {
       await gift.first?.();
       for (const box of boxes) if (!(await sending.to(box, as))) break;
@@ -268,12 +274,15 @@ async function giveEach(
     if (!people.getState().boxes.length) batches.delete(people);
   }
   const { sent, unsure, noMail } = sending;
+  const { error, look } = line.getState();
+  const named = sending.named && !!(error || look);
   return {
     sent,
     failed: ready.map((b) => b.name).filter((name) => !sent.includes(name)),
     ...(lost.length ? { lost, ...(gift.twice ? {} : { harmless: true }) } : {}),
     ...(unsure.length ? { unsure } : {}),
     ...(noMail ? { noMail } : {}),
+    ...(named ? { named } : {}),
   };
 }
 
@@ -344,7 +353,8 @@ export function copiesNotSentLine(result: SendResult, closed = false): string {
     if (either.length) lines.push(`It may have reached ${some(either)}. ${next}`);
     return lines.join(" ");
   }
-  if (failed.length) lines.push(`Not sent to ${who(failed)}.`);
+  // Said once: about a name that was refused, the line above Send has the reason and what to do.
+  if (failed.length && !result.named) lines.push(`Not sent to ${who(failed)}.`);
   if (lost.length) lines.push(`It may have reached ${who(lost)}. Press Send again: nobody gets it twice.`);
   if (unsure.length) lines.push(`It may have reached ${who(unsure)}: look at the copies first.`);
   return lines.join(" ");

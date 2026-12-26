@@ -1,4 +1,4 @@
-/** "They will see you as @mai.tran. Change", before the button that makes the name live. Nothing once it is. */
+/** "They will see you as @mai.tran Change", before the button that makes the name live. Nothing once it is. */
 import { useEffect, useSyncExternalStore } from "react";
 import type { NameLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -30,9 +30,8 @@ export function SeenAs({
           {S.names.seen[kind]}{" "}
           <span className="seen-name">
             <b>{breakAtDots(`@${s.name}`)}</b>
-            {!server && "."}
           </span>
-          {server && ` on ${server}.`}{" "}
+          {server && ` on ${server}`}{" "}
           <button type="button" className="linkbtn" aria-label={`${S.names.change} your @name`} onClick={() => line.change()}>
             {S.names.change}
           </button>

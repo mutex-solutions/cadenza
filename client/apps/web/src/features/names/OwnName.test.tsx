@@ -65,7 +65,7 @@ it("after a change shows until when the old name is kept, and from when the next
   const again = screen.getByText(/^You can change your @name again on \d+ \w+\.$/).closest("li")!;
   expect(again.textContent).not.toContain("@long");
   expect(again.previousElementSibling?.textContent).toMatch(/^@long\.dinhKept for you/);
-  expect(screen.getByText(/^Kept for you until \d+ \w+\. Nobody else can take it\.$/)).toBeTruthy();
+  expect(screen.getByText(/^Kept for you until \d+ \w+\.$/)).toBeTruthy();
   expect([change(), screen.queryByRole("button", { name: /^Take it back/ })]).toEqual([null, null]);
 });
 

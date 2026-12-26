@@ -62,7 +62,7 @@ export function SendToPerson(props: {
         <PeopleToReach
           people={people}
           label={names ? S.names.recipient : "Email or @handle"}
-          empty={names ? undefined : "Add @handles or emails"}
+          empty={names ? undefined : "@handle or email"}
           hosts={hosts}
           hostId={hostId}
           server={pick ? via.find((v) => v.value === hostId)?.label : undefined}

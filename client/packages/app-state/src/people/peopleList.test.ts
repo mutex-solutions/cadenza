@@ -11,7 +11,7 @@ it("makes a box of what is typed at a comma, a semicolon and Enter, and tells wh
   const p = list();
   const heard = vi.fn();
   const stop = p.subscribe(heard);
-  expect(peoplePlaceholder(p.getState())).toBe("Add @names or emails");
+  expect(peoplePlaceholder(p.getState())).toBe("@name or email");
   write(p, "mai,bao; chi");
   expect([names(p), p.getState().typed]).toEqual([["mai", "bao"], "chi"]);
   p.add();

@@ -1,5 +1,5 @@
 /**
- * The line before a first send, accept or allow: "They will see you as @mai.tran. Change". The button under it makes
+ * The line before a first send, accept or allow: "They will see you as @mai.tran Change". The button under it makes
  * that name live, so a press before the line was there sends nothing: nobody goes out under a name they have not seen.
  * Every send says the name it goes out under. When it can't be read nothing is sent, and the send says why.
  */
