@@ -2,91 +2,45 @@ package sharing
 
 import (
 	"context"
-	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// invite makes an invite for someone without an account and returns the
-// token its email carries. An address that stopped all invites gets none, and
-// ""; the sender sees "Sent", as for anyone who declines.
+// invite records that c goes to an email address, and returns the token its
+// email carries. An address with an account, or that stopped all invites, gets
+// no invite and "". Every address counts and is limited the same.
 func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (token string, err error) {
-	email := to.email
 	now := s.d.Clock.Now()
 	n, err := r.CountShareInvitesSince(ctx, c.Owner, now.Add(-24*time.Hour))
 	if err != nil {
 		return "", err
 	}
-	if to.stopped {
-		n = 0 // it gets no invite, so none has to be left: a refusal would tell the two apart
-	}
-	if err := s.d.Invites.Check(email, n); err != nil || to.stopped {
+	if err := s.d.Invites.Check(to.email, n); err != nil {
 		return "", err
 	}
-	inv, token := sharingdomain.NewInvite(c.Owner, email, c.ID, now)
+	if to.person.Owner != "" || to.stopped {
+		return "", r.CreateShareInvite(ctx, sharingdomain.NewAsked(c.Owner, to.email, c.ID, now))
+	}
+	inv, token := sharingdomain.NewInvite(c.Owner, to.email, c.ID, now)
 	return token, r.CreateShareInvite(ctx, inv)
 }
 
-// inviteMail is the invite email. It never carries the title or content, and
-// it opens with the server's own words: the sender is named by handle, which
-// holds no spaces, and their name follows on a line of its own.
-func (s *Service) inviteMail(from sharingdomain.Profile, to, token string) *account.Mail {
-	who := "Someone on " + s.server()
-	if from.Handle != "" {
-		who = "@" + from.Handle + " on " + s.server()
-	}
-	text := who + " shared something with you on Cadenza.\n"
-	if name := mailName(from); name != "" {
-		text += "Name on their profile: " + name + "\n"
-	}
-	text += fmt.Sprintf("\nSign up to see it: %s/invites/%s\n\n"+
-		"The invite expires in %d days.\n\nDon't want invites? Stop all invites to this address: %s/invites/stop?token=%s\n",
-		s.d.BaseURL, token, sharingdomain.InviteDays, s.d.BaseURL, token)
-	return &account.Mail{To: to, Subject: who + " shared something with you", Text: text}
-}
-
-// linkLike is text a mail program may turn into a link: an address with a
-// scheme or "www.", a domain, or an email address. A domain can have accents
-// or unseen characters around its dot, and the full stops of Chinese and
-// Japanese count as one.
-var linkLike = regexp.MustCompile(`(?i)://|www\.|@|[\pL\pN][\pM\p{Cf}]*[.\x{3002}\x{FF0E}\x{FF61}]\p{Cf}*[\pL\pN]`)
-
-// mailName is the sender's name as an email to a stranger may show it: none
-// when it could become a link there.
-func mailName(from sharingdomain.Profile) string {
-	name := kernel.CleanName(from.Name)
-	if linkLike.MatchString(name) {
-		return ""
-	}
-	return name
-}
-
-// sendMail sends an invite email after its transaction committed. A failure
-// is logged: the copy and the invite stand, and the sender can send again.
-func (s *Service) sendMail(ctx context.Context, m *account.Mail) {
-	if m == nil || s.d.Mailer == nil {
-		return
-	}
-	if err := s.d.Mailer.Send(ctx, *m); err != nil {
-		s.log.Warn("sending an invite email failed", "error", err)
-	}
-}
-
 // ClaimInvite collects what an invite brought, as a share request:
-// following the link is not consent to see its content.
+// following the link is not consent to see its content. An invite is for the
+// account with the address it went to, once that is confirmed, so a forwarded
+// email opens nothing; one from before v0.3.9 is for whoever has the link.
 func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token string) (SharedList, error) {
 	now := s.d.Clock.Now()
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
-		inv, err := r.ShareInviteByHash(ctx, kernel.HashSecret(token))
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+	a, err := s.d.Accounts.Get(ctx, owner)
+	if err != nil {
+		return SharedList{}, err
+	}
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		inv, err := openInvite(ctx, r, token, a.Email, now)
+		if err != nil {
 			return err
-		}
-		if err != nil || !inv.Open(now) {
-			return kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
 		}
 		if err := r.LockOwner(ctx, inv.Sender); err != nil {
 			return err
@@ -106,7 +60,12 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 		if err != nil {
 			return err
 		}
-		return s.reach(ctx, r, rec, c, p, now)
+		if c.Audience == sharingdomain.AudiencePublic {
+			_, err = s.showPage(ctx, r, rec, c, p, now)
+			return err
+		}
+		_, err = s.reach(ctx, r, rec, c, p, now)
+		return err
 	})
 	if err != nil {
 		return SharedList{}, err
@@ -118,6 +77,22 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 		return SharedList{}, err
 	}
 	return s.Shared(ctx, owner, "")
+}
+
+// openInvite is the invite with this token, still open and for this address.
+func openInvite(ctx context.Context, r Repo, token, email string, now time.Time) (*sharingdomain.Invite, error) {
+	inv, err := r.ShareInviteByHash(ctx, kernel.HashSecret(token))
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return nil, err
+	}
+	if err != nil || !inv.Open(now) {
+		return nil, kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
+	}
+	if !inv.For(email) {
+		return nil, kernel.Forbidden("this was sent to another address").WithReason(kernel.ReasonOtherAddress).
+			WithFix("sign in to the account with the address the email came to; a new address there has to be confirmed first")
+	}
+	return inv, nil
 }
 
 // StopInvites is the "stop all invites to this address" link.

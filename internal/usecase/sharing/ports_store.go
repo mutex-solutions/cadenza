@@ -95,6 +95,9 @@ type CopyRepo interface {
 	// FinishSent records where a copy lives on its source, once the source
 	// answered; a copy removed meanwhile is "not found".
 	FinishSent(ctx context.Context, s *sharingdomain.Sent) error
+	// SetSentPage stores what the owner set on a public page (its name, end and
+	// switch) and its address; a page removed meanwhile is "not found".
+	SetSentPage(ctx context.Context, s *sharingdomain.Sent) error
 	// DropUnfinishedSent forgets a copy its source refused.
 	DropUnfinishedSent(ctx context.Context, owner kernel.OwnerID, id string) error
 	// SetSentTakenDown records what the source said: an admin took the copy down, or not.
@@ -137,19 +140,35 @@ type CopyRepo interface {
 	// UpdateCopy replaces what a copy holds; a NotFound error if it was
 	// removed since it was read: removal is final.
 	UpdateCopy(ctx context.Context, c *Copy) error
+	// SetCopyPage stores the end, the switch and the slug of a public page; a
+	// NotFound error if it was removed since it was read.
+	SetCopyPage(ctx context.Context, c *Copy) error
 	// RemoveCopy marks a copy removed; the first removal's time stays.
 	RemoveCopy(ctx context.Context, id string, at time.Time) error
 
 	CreateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
 	GetRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
 	UpdateRecipient(ctx context.Context, r *sharingdomain.Recipient) error
-	// ListRecipients lists everyone here a copy reached.
+	// SavePageReader records that from told rc.Person about the public page
+	// rc.CopyID. Told again, the time of the first stays.
+	SavePageReader(ctx context.Context, from kernel.OwnerID, rc *sharingdomain.Recipient) error
+	// GetPageReader is where a public page stands for somebody who was told
+	// about it; UpdateRecipient stores it too (Recipient.Page).
+	GetPageReader(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
+	// TellByHandle records when a reader of a page (SavePageReader) was first
+	// told about it by handle; a later call changes nothing.
+	TellByHandle(ctx context.Context, copyID string, person kernel.OwnerID, at time.Time) error
+	// CountToldSince counts the addresses an owner first told about public
+	// pages here since a time: handles, and emails whoever has them.
+	CountToldSince(ctx context.Context, from kernel.OwnerID, since time.Time) (int, error)
+	// ListRecipients lists everyone here a copy reached, or who was told about a page.
 	ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error)
-	// ListReached lists everyone here who has a copy owner sent, removed
-	// copies left out.
+	// ListReached lists everyone here who has a copy owner sent or was told
+	// about a page of theirs, removed ones left out.
 	ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Recipient, error)
 	// ListReceived lists every copy sender sent person that is not removed,
-	// declined and blocked ones too, oldest first.
+	// declined and blocked ones too, oldest first, then the pages sender told
+	// them about, without their origin.
 	ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]Received, error)
 }
 
@@ -249,11 +268,16 @@ type PeopleRepo interface {
 	CreateShareInvite(ctx context.Context, i *sharingdomain.Invite) error
 	ShareInviteByHash(ctx context.Context, hash string) (*sharingdomain.Invite, error)
 	UpdateShareInvite(ctx context.Context, i *sharingdomain.Invite) error
+	// CountShareInvitesSince counts the email addresses sender gave something
+	// to since a time, whether or not they have an account.
 	CountShareInvitesSince(ctx context.Context, sender kernel.OwnerID, since time.Time) (int, error)
 	// CancelShareInvites closes the open invites to an address that stopped them.
 	CancelShareInvites(ctx context.Context, email string, at time.Time) error
-	// OpenShareInviteFor reports whether copyID has an unclaimed, unexpired invite.
-	OpenShareInviteFor(ctx context.Context, copyID string, now time.Time) (bool, error)
 	// OpenShareInviteTo reports whether an address has an unclaimed, unexpired invite.
 	OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error)
+	// OpenCopyInviteTo is OpenShareInviteTo for the invites to one copy.
+	OpenCopyInviteTo(ctx context.Context, copyID, email string, now time.Time) (bool, error)
+	// AskedCopyInvite reports whether the owner of copyID gave it to email
+	// after a time, whether or not that made an invite.
+	AskedCopyInvite(ctx context.Context, copyID, email string, after time.Time) (bool, error)
 }

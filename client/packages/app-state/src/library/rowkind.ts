@@ -123,7 +123,7 @@ export function accessLabel(it: RowItem): string {
  * What waits for you on this row, or null: reviews before questions, then requests. It names the agent even under a
  * session heading, so the row reads on its own.
  */
-export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "globe" | "users" } | null {
+export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "share" | "users" } | null {
   // A server before 0.3.5 doesn't say who asks.
   const who = agentLabel(it.asked_by ?? it.agent);
   // A review waits for your verdict. A finished thread ("ready", from `cadenza done`) wants your OK only while the
@@ -133,7 +133,8 @@ export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "g
   if (it.open_questions > 0) return { text: `${who} asks a question`, icon: "needs" };
   // The row says who asks, not whether it is to read or to edit.
   if (it.wants_read) return { text: `${agentLabel(it.wants_read)} asks for access`, icon: "key" };
-  if (it.wants_publish) return { text: `${agentLabel(it.wants_publish)} wants to publish`, icon: "globe" };
+  // To a public server or to one person: the row isn't told which, so it claims neither.
+  if (it.wants_publish) return { text: `${agentLabel(it.wants_publish)} wants to share`, icon: "share" };
   if (it.needs_you)
     return { text: it.author === "shared" ? "Wants to share with you" : "Needs you", icon: it.author === "shared" ? "users" : "needs" };
   return null;

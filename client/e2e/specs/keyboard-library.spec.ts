@@ -118,7 +118,7 @@ test("y copies the row's link, . opens its menu and S its Share", async ({ app, 
   await find(page, "Refunds by country", id);
   await press(page, "Shift+S");
   await expect.poll(() => path(page)).toBe(`/a/${id}?do=share`);
-  await expect(app.dialog(/^Share “Refunds by country, Q4”/)).toBeVisible();
+  await expect(app.dialog("Refunds by country, Q4").and(app.share)).toBeVisible();
   await press(page, "Escape");
   await expect(app.dialog()).toHaveCount(0);
 });

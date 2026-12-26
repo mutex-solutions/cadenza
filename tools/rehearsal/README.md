@@ -47,6 +47,9 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
    `close`, all before the server starts. A copy that is started without the closing shows what is missing then and which
    links would be open. It checks that a link removed and a page taken down after the backup answer 404 while the others open.
 
+A second server, which holds pages for the first one, stays on the old release while the first is upgraded and follows
+later: its pages must open all the time, and what an older server can't do must be refused before anything is made.
+
 Which migrations there are is read from the database, so a new one needs no change here, and a change that only adds a
 migration, a table or a field runs with the same command.
 

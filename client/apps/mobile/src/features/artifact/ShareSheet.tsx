@@ -1,7 +1,8 @@
 /**
- * Share: where should the link live? One card per place, each named with its address: the private link on this
- * source, a public link on each connected source (the link itself once it exists), and the sources you could
- * connect. It starts on the place used last on this phone. Then Send a copy.
+ * Share: one card per place a page can live, each named with its address: the private link on this
+ * source, the public page on each connected source (its link once it exists), and the sources you could
+ * connect. It starts on the place used last on this phone. Then Send a copy. A source that keeps several public
+ * pages has the new sheet instead (GiveSheet).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
@@ -25,6 +26,10 @@ import { Text } from "../../ui/Text";
 import { ConnectDest } from "../sharing/ConnectDest";
 import { CopyActions } from "../sharing/CopyActions";
 import { CreateLink } from "../sharing/CreateLink";
+import { GiveSheet } from "../sharing/GiveSheet";
+import { OwnLink } from "../sharing/OwnLink";
+import { SaidContext, useSaid } from "../sharing/said";
+import { SaidLine } from "../sharing/SaidLine";
 import { SendToPerson } from "../sharing/SendToPerson";
 import { ShareDest } from "../sharing/ShareDest";
 import { ShareLink } from "../sharing/ShareLink";
@@ -48,6 +53,7 @@ export function ShareSheet(props: {
   const { sources, toast } = useShell();
   const [data, setData] = useState<ShareCopies>();
   const [error, setError] = useState("");
+  const [said, say] = useSaid();
   const [lastUsed, remember] = useShareDest(sourceId);
   const id = props.id;
   const watch = useRef<ShareCopiesWatch>(undefined);
@@ -71,8 +77,9 @@ export function ShareSheet(props: {
   }, [client, id, sync]);
   const onConnected = useCallback(() => {
     toast("Connected");
+    say("Connected");
     load();
-  }, [toast, load]);
+  }, [toast, say, load]);
 
   if (!id) return null;
   const here: ShareSource = {
@@ -81,8 +88,48 @@ export function ShareSheet(props: {
     mode: data?.mode,
     hostedOff: data?.hostedOff,
   };
-  // Until the answers arrive only the private link shows: it needs none of them.
-  const rows = data ? shareRows(here, data.hosts, data.copies, lastUsed) : shareRows(here, [], []).slice(0, 1);
+  if (data?.pages) {
+    return (
+      <SaidContext.Provider value={say}>
+        <GiveSheet
+          key={id}
+          id={id}
+          title={props.title}
+          note={props.note}
+          linkQuery={props.linkQuery}
+          version={props.version}
+          latest={props.latest}
+          here={here}
+          data={data}
+          error={error}
+          said={said}
+          onPut={(copy) => watch.current?.put(copy)}
+          onChanged={load}
+          onConnected={onConnected}
+          onClose={props.onClose}
+          pollMs={props.pollMs ?? 2000}
+        />
+      </SaidContext.Provider>
+    );
+  }
+  if (!data) {
+    return (
+      <SaidContext.Provider value={say}>
+        <Sheet visible title={props.title} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
+          {error ? (
+            <Note tone="error" testID="share-load-error">
+              {error}
+            </Note>
+          ) : (
+            <Note>Loading…</Note>
+          )}
+          {/* It needs none of the answers. */}
+          <OwnLink id={id} here={here} query={props.linkQuery} />
+        </Sheet>
+      </SaidContext.Provider>
+    );
+  }
+  const rows = shareRows(here, data.hosts, data.copies, lastUsed);
   const card = (r: ShareRow) => {
     switch (r.kind) {
       case "private":
@@ -124,26 +171,28 @@ export function ShareSheet(props: {
     }
   };
   return (
-    <Sheet visible title={`Share “${props.title}”`} onClose={props.onClose} testID="share-sheet">
-      {props.version !== undefined && props.latest !== undefined && props.latest > 1 ? (
-        <Text testID="share-version" style={[styles.line, styles.note, { color: colors.text2 }]}>
-          Sharing version {props.version} of {props.latest}
-        </Text>
-      ) : null}
-      {props.note ? (
-        <Text testID="share-note" style={[styles.line, styles.note, { color: colors.text2 }]}>
-          {props.note}
-        </Text>
-      ) : null}
-      <SectionLabel inSheet>Where should the link live?</SectionLabel>
-      {rows.map(card)}
-      {error ? (
-        <Note tone="error" testID="share-load-error">
-          {error}
-        </Note>
-      ) : null}
-      {data ? <SendToPerson id={id} version={props.version} here={here} data={data} onDone={load} /> : null}
-    </Sheet>
+    <SaidContext.Provider value={say}>
+      <Sheet visible title={`Share “${props.title}”`} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
+        {props.version !== undefined && props.latest !== undefined && props.latest > 1 ? (
+          <Text testID="share-version" style={[styles.line, styles.note, { color: colors.text2 }]}>
+            Version {props.version} of {props.latest}
+          </Text>
+        ) : null}
+        {props.note ? (
+          <Text testID="share-note" style={[styles.line, styles.note, { color: colors.text2 }]}>
+            {props.note}
+          </Text>
+        ) : null}
+        <SectionLabel inSheet>Links</SectionLabel>
+        {rows.map(card)}
+        {error ? (
+          <Note tone="error" testID="share-load-error">
+            {error}
+          </Note>
+        ) : null}
+        <SendToPerson id={id} version={props.version} here={here} data={data} onDone={load} />
+      </Sheet>
+    </SaidContext.Provider>
   );
 }
 

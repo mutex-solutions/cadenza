@@ -1,10 +1,12 @@
 import { SettingsSyncSection } from "./SettingsSyncSection";
+import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { TEXT_SIZES, type TextSize } from "@cadenza/tokens";
 import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
+import type { Screen } from "../../lib/nav";
 import { openPrivacyPolicy } from "../../lib/privacy";
 import { appVersion } from "../../native/appVersion";
 import { APPEARANCES, MONO, useTheme, type Appearance } from "../../theme";
@@ -23,16 +25,32 @@ import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
 import { ScreenBar } from "./ScreenBar";
 
 /** Settings: the phone's look and sources, then each signed-in source, and About. */
-export function SettingsScreen() {
+export function SettingsScreen({ at = 0 }: { at?: number }) {
   const { colors, scheme } = useTheme();
   const { sources, nav, appearance, setAppearance, look, setLook, toast } = useShell();
   const named = (list: readonly { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id;
   const list = sources.list ?? [];
   const heading = useTitleFocus("Settings");
+  const [start] = useState({ x: 0, y: at });
+  const y = useRef(at);
+  /** Opens a row's screen; Back returns to that row. */
+  const open = (screen: Screen) => {
+    nav({ type: "replace", screen: { name: "settings", at: y.current } });
+    nav({ type: "push", screen });
+  };
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScreenBar title="" backLabel="Library" onBack={() => nav({ type: "pop" })} />
-      <ScrollView testID="settings" contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        testID="settings"
+        contentContainerStyle={styles.wrap}
+        keyboardShouldPersistTaps="handled"
+        contentOffset={start}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          y.current = e.nativeEvent.contentOffset.y;
+        }}
+      >
         <Text ref={heading} accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
           Settings
         </Text>
@@ -113,17 +131,11 @@ export function SettingsScreen() {
                 }
                 chevron
                 accessibilityLabel={`${s.name} settings`}
-                onPress={() => nav({ type: "push", screen: on ? { name: "source-settings", source: s.id } : { name: "sources" } })}
+                onPress={() => open(on ? { name: "source-settings", source: s.id } : { name: "sources" })}
               />
             );
           })}
-          <Cell
-            icon="plus"
-            tone="add"
-            title={S.sources.add}
-            sub="QR code or address"
-            onPress={() => nav({ type: "push", screen: { name: "add-source" } })}
-          />
+          <Cell icon="plus" tone="add" title={S.sources.add} sub="QR code or address" onPress={() => open({ name: "add-source" })} />
         </CellGroup>
 
         <Note>Tap a source for its own settings: its clients (phones, browsers, CLIs), sharing, access and notifications.</Note>
@@ -133,7 +145,14 @@ export function SettingsScreen() {
           <Cell title="Cadenza" sub="A place to read what your agents make, and answer when they ask." />
           <Cell title="Version" sub={appVersion()} testID="app-version" />
           <Cell title="Made by" sub="Mutex Solutions" />
-          <Cell title="License" sub="Open source, Apache 2.0" />
+          <Cell title="Licence" sub="Open source, Apache 2.0" />
+          <Cell
+            testID="licences"
+            title="Open-source licences"
+            sub="The software and fonts in Cadenza"
+            chevron
+            onPress={() => open({ name: "licences" })}
+          />
           <Cell testID="privacy-policy" title={S.privacyPolicy} sub="Opens in the browser" chevron onPress={openPrivacyPolicy} />
         </CellGroup>
         <Note>© 2026 Mutex Solutions</Note>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { agentPublishing, agentPublishWords, isHostedAddress, removeHostAsk, serverHas } from "@cadenza/app-state";
+import { agentPublishing, agentPublishWords, isHostedAddress, removeHostAsk, whenServerSays } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -58,7 +58,7 @@ export function PublicCopiesSection({
     );
   }, [client]);
   useEffect(load, [load]);
-  useEffect(() => void serverHas(client, "agent-publishing").then(setAnything), [client]);
+  useEffect(() => whenServerSays(client, "agent-publishing", setAnything), [client]);
 
   async function act(f: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -98,16 +98,16 @@ export function PublicCopiesSection({
       <SectionLabel>{title}</SectionLabel>
       <CellGroup>
         <SwitchCell
-          title="Keep new public copies up to date"
-          sub="Off: a copy changes only when you press Update. You can change it for each artifact in Share."
+          title="Keep new public pages up to date"
+          sub="Off: a page changes only when you press Update. You can change it for each artifact in Share."
           value={sync}
           onChange={setSync}
           testID="sync-new-copies"
         />
       </CellGroup>
       <Note>
-        A public copy is frozen and lives on the source you publish it to{publicMode ? "" : `, so ${source} stays private`}. Deleting
-        something here never deletes its copy there.
+        A public page shows the version you published and lives on the source you publish it to
+        {publicMode ? "" : `, so ${source} stays private`}. Deleting something here never unpublishes its page there.
       </Note>
       <SectionLabel sub>{`${source} publishes to`}</SectionLabel>
       <CellGroup testID="share-hosts">

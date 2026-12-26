@@ -23,12 +23,13 @@ made. These commands close them again before anybody can open them:
   save   before the restore: writes which links and accounts are open now to
          <file>. It only reads.
   check  after the restore: lists, as JSON, the "links" and "accounts" that are
-         open again although they were closed when <file> was saved, and the
-         links that show another text than they did then ("older"). It only
-         reads.
+         open again although they were closed when <file> was saved: removed,
+         taken down, switched off, ended, or replaced by a new address. The
+         links that show another text than they did then, or don't end when they
+         should, are listed as "older". It only reads.
   close  after the restore, with the server stopped: removes those links and
-         disables those accounts. With --older it also removes the links that
-         show another text. What was made or changed after the file was saved
+         disables those accounts. With --older it also removes the older links.
+         What was made or changed after the file was saved
          stays.
 
 Run them with the server's settings and as its system user. They don't update

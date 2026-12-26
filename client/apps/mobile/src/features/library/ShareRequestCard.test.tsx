@@ -67,9 +67,9 @@ describe("ShareRequestCard", () => {
     }
   });
 
-  it("offers Always accept by the sender's first name", async () => {
-    await render(<ShareRequestCard item={item} actions={actions()} />);
-    expect(screen.getByText("Always accept from Alex")).toBeTruthy();
+  it("offers Always accept without a part of the name, which is the family's in many languages", async () => {
+    await render(<ShareRequestCard item={{ ...item, from: { ...item.from, name: "Nguyễn Thị Hoàng Mai Linh" } }} actions={actions()} />);
+    expect(screen.getByText("Always accept")).toBeTruthy();
   });
 
   it("tells its sheet it is done after an answer", async () => {
@@ -103,7 +103,7 @@ describe("ShareRequestCard", () => {
       const a = actions({ client: fakeClient({ people }).client });
       const onDone = jest.fn();
       await render(<ShareRequestCard item={item} actions={a} onDone={onDone} />);
-      expect(await screen.findByText("The others there will see you as @thu.le.")).toBeTruthy();
+      expect(await screen.findByText("The others there will see you as @thu.le")).toBeTruthy();
       await press("Accept this time");
       await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
       expect(a.decide).toHaveBeenCalledWith(item, "once", undefined, "thu.le");

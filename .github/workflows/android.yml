@@ -113,7 +113,15 @@ jobs:
 
       - name: Build (arm64, the Pixel 6a's architecture)
         working-directory: client/apps/mobile/android
-        run: ./gradlew --init-script ../metro/function-names.gradle assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
+        run: ./gradlew --init-script ../metro/function-names.gradle --init-script ../licences/android-parts.gradle assembleRelease :app:licenceParts -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache
+
+      # The build just wrote the list of the libraries in it. The packages in its code were checked while it was built.
+      - name: The app shows the licences of the libraries in it
+        run: |
+          if ! git diff --exit-code -- client/apps/mobile/licences/android.txt; then
+            echo "::error::The app's libraries changed: make the change above in client/apps/mobile/licences/android.txt, then run make notices."
+            exit 1
+          fi
 
       - name: Check the size budgets (client/size-budgets.json)
         run: |

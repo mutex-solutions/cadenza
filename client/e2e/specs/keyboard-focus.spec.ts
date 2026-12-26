@@ -50,6 +50,18 @@ test("a Settings dialog gives focus back, and a switch keeps it while it saves",
   await expect(titles).toHaveAttribute("aria-checked", before!);
 });
 
+test("the ring around the last row of a group follows its round corners", async ({ app, page }) => {
+  await app.settings("server");
+  const row = page.getByRole("link", { name: /^Open-source licences/ });
+  await row.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(row).toBeFocused();
+  const [ring, group] = await row.evaluate((el) => [el, el.closest(".set-cells")!].map((e) => getComputedStyle(e).borderBottomLeftRadius));
+  expect(group).not.toBe("0px");
+  expect(ring).toBe(group);
+});
+
 test("the list of keys scrolls with the keyboard", async ({ app, page }) => {
   await page.setViewportSize({ width: 1280, height: 500 });
   await app.gotoLibrary();

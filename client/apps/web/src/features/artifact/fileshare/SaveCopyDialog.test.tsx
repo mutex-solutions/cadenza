@@ -20,7 +20,7 @@ describe("Save a copy", () => {
       vi.fn(async () => new Response("PK")),
     );
     const close = vi.fn();
-    services.sources.rename("home", "Studio");
+    services.sources.full.rename("home", "Studio");
     services.source = { id: "work.example", name: "Work", url: "https://work.example", addedAt: 1 };
     renderWith(<SaveCopyDialog id="t_1" title="Plan" onClose={close} />, services);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

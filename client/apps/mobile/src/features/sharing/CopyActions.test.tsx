@@ -41,12 +41,12 @@ function setup(c: SentCopy, fail = false, words: CopyWords = WORDS) {
 }
 
 describe("CopyActions", () => {
-  it("asks once more after a double tap on Remove link: only a later tap answers", async () => {
+  it("asks once more after a double tap on Unpublish: only a later tap answers", async () => {
     const s = setup(copy());
     await withClock(async (later) => {
       await renderInApp(s.ui, s);
       later(5000);
-      await tap(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+      await tap(screen.getByRole("button", { name: "Unpublish: the copy on Cadenza Hosted" }));
       later(300);
       await tap(screen.getByTestId("copy-remove-yes"));
       expect(s.client.call).not.toHaveBeenCalled();
@@ -82,41 +82,41 @@ describe("CopyActions", () => {
   it("asks before removing; Cancel keeps the copy", async () => {
     const s = setup(copy());
     await renderInApp(s.ui, s);
-    await fireEvent.press(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Unpublish: the copy on Cadenza Hosted" }));
     expect(screen.getByText(WORDS.removeAsk)).toBeTruthy();
     await fireEvent.press(screen.getByText("Cancel"));
     expect(screen.queryByText(WORDS.removeAsk)).toBeNull();
     expect(s.client.call).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Unpublish: the copy on Cadenza Hosted" }));
     await fireEvent.press(screen.getByTestId("copy-remove-yes"));
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-remove", { params: { id: "c1" } }));
   });
 
-  it("removes a public link as a link, and a copy sent to a person as a copy", async () => {
+  it("unpublishes a public page, and takes a copy back from a person", async () => {
     const link = setup(copy());
     const shown = await renderInApp(link.ui, link);
-    expect(screen.getByText("Remove link")).toBeTruthy();
+    expect(screen.getByText("Unpublish")).toBeTruthy();
     await shown.unmount();
     const person = setup(copy({ audience: "person", to: "@bao" }));
     await renderInApp(person.ui, person);
-    expect(screen.getByText("Remove copy")).toBeTruthy();
+    expect(screen.getByText("Take back")).toBeTruthy();
   });
 
-  it("offers only Remove once its source is not connected any more", async () => {
+  it("offers only Unpublish once its source is not connected any more", async () => {
     const s = setup(copy({ behind: 2 }), false, { ...WORDS, disconnected: true });
     await renderInApp(s.ui, s);
-    expect(screen.getByText("Remove link")).toBeTruthy();
+    expect(screen.getByText("Unpublish")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByText(/^Update to version/)).toBeNull();
   });
 
-  it("offers to share again, or remove, a copy that was not confirmed", async () => {
+  it("offers to try again, or unpublish, a copy that was not confirmed", async () => {
     const s = setup(copy({ behind: 2, host_id: "h1", state: "unconfirmed" }), false, { ...WORDS, unconfirmed: true });
     await renderInApp(s.ui, s);
-    expect(screen.getByText("Remove link")).toBeTruthy();
+    expect(screen.getByText("Unpublish")).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByText(/^Update to version/)).toBeNull();
-    await fireEvent.press(screen.getByText("Share again"));
+    await fireEvent.press(screen.getByText("Try again"));
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("copy-publish", {
         params: { id: "t1" },
@@ -129,7 +129,7 @@ describe("CopyActions", () => {
   it("shares a person's copy again under the @name of its source", async () => {
     const s = setup(copy({ host_id: "h1", audience: "person", to: "@mai", state: "unconfirmed" }), false, { ...WORDS, unconfirmed: true });
     await renderInApp(s.ui, s);
-    await fireEvent.press(screen.getByText("Share again"));
+    await fireEvent.press(screen.getByText("Try again"));
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("copy-send", {
         params: { id: "t1" },
@@ -141,7 +141,7 @@ describe("CopyActions", () => {
   it("says why when it can't", async () => {
     const s = setup(copy(), true);
     await renderInApp(s.ui, s);
-    await fireEvent.press(screen.getByRole("button", { name: "Remove the copy on Cadenza Hosted" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Unpublish: the copy on Cadenza Hosted" }));
     await fireEvent.press(screen.getByTestId("copy-remove-yes"));
     expect(await screen.findByText(/The source is unreachable/)).toBeTruthy();
     expect(s.onChanged).not.toHaveBeenCalled();

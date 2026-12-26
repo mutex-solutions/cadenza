@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
-import { arrivals, canRemoveReceived, GATHER_MS, removeReceived, type Arrival } from "./received.ts";
+import { arrivals, GATHER_MS, removeReceived, type Arrival } from "./received.ts";
+import { receivedItems } from "./waiting.ts";
 
 const mai = { id: "o_mai", handle: "mai", name: "Mai Tran", server: "c.test" };
 const bao = { id: "o_bao", handle: "bao", name: "", server: "c.test" };
@@ -15,10 +16,55 @@ const copy = (id: string, over: Partial<SharedItem> = {}) =>
     link: `https://x.test/s/${id}`,
     ...over,
   }) as SharedItem;
-const fake = (call: (name: string) => unknown) => {
-  const fn = vi.fn(async (name: string) => call(name));
+const fake = (call: (name: string) => unknown, features?: string[]) => {
+  const fn = vi.fn(async (name: string, _in?: unknown) => (features && name === "version" ? { features } : call(name)));
   return { fn, client: { call: fn } as unknown as Client };
 };
+
+const listed = (fn: { mock: { calls: unknown[][] } }) => fn.mock.calls.filter(([name]) => name === "shared").length;
+
+describe("the list of what people sent you", () => {
+  it.each([
+    ["has pages where the server can tell people about them", ["give"], { from: "o_mai", pages: true }],
+    ["asks an older server as before", [], { from: "o_mai" }],
+  ])("%s", async (_, features, query) => {
+    const { fn, client } = fake(() => ({ items: [copy("c1")] }), features);
+    expect(await receivedItems(client, "o_mai")).toEqual([copy("c1")]);
+    expect(fn).toHaveBeenLastCalledWith("shared", { query });
+  });
+
+  it("does not read as empty while the server can't say whether it has pages", async () => {
+    const page = copy("p1", { what: "page" });
+    let up = false;
+    const call = vi.fn(async (name: string, input?: { query?: { pages?: boolean } }) => {
+      if (name !== "version") return { items: input?.query?.pages ? [page] : [] };
+      if (!up) throw new Error("starting");
+      return { features: ["give"] };
+    });
+    const client = { call } as unknown as Client;
+    await expect(receivedItems(client)).rejects.toThrow("starting");
+    up = true;
+    expect(await receivedItems(client)).toEqual([page]);
+  });
+
+  it("gives the message of a public page somebody told you about", async () => {
+    vi.useFakeTimers({ now: 1_000_000_000 });
+    // As the server does: a page is in the list only when it is asked for.
+    const page = copy("p1", { what: "page", title: "Prices", link: "https://x.test/p/p1" });
+    const call = vi.fn(async (name: string, input?: { query?: { pages?: boolean } }) =>
+      name === "version" ? { features: ["give"] } : { items: input?.query?.pages ? [page] : [] },
+    );
+    const said: Arrival[] = [];
+    arrivals(
+      { call } as unknown as Client,
+      (a) => said.push(a),
+      () => "",
+    )({ seq: 1, kind: "copy.shared", ref: "p1", at: Date.now() });
+    await vi.advanceTimersByTimeAsync(GATHER_MS);
+    vi.useRealTimers();
+    expect(said).toEqual([{ text: "Mai Tran shared “Prices” with you", link: "https://x.test/p/p1", title: "Prices" }]);
+  });
+});
 
 describe("what arrives from someone you always accept", () => {
   beforeEach(() => void vi.useFakeTimers({ now: 1_000_000_000 }));
@@ -40,13 +86,13 @@ describe("what arrives from someone you always accept", () => {
   it("says who shared what, with its link, and never opens the copy to find out", async () => {
     const { fn, said } = await hear([copy("c2"), copy("c1")], [{ ref: "c1" }]);
     expect(said).toEqual([{ text: "Mai Tran shared “Plan c1” with you", link: "https://x.test/s/c1", title: "Plan c1" }]);
-    expect(fn.mock.calls.map((c) => c[0])).toEqual(["shared"]);
+    expect(fn.mock.calls.map((c) => c[0])).toEqual(["version", "shared"]);
   });
 
   it("makes one message of several, and reads the list once", async () => {
     const { fn, said } = await hear([copy("c1"), copy("c2")], [{ ref: "c1" }, { ref: "c2" }]);
     expect(said).toEqual([{ text: "Mai Tran shared 2 things with you" }]);
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(listed(fn)).toBe(1);
     const two = await hear([copy("c1"), copy("c2", { from: bao })], [{ ref: "c1" }, { ref: "c2" }]);
     expect(two.said).toEqual([{ text: "2 things were shared with you" }]);
   });
@@ -63,7 +109,7 @@ describe("what arrives from someone you always accept", () => {
     on({ seq: 9, kind: "copy.shared", ref: "c1", at: Date.now() });
     await vi.advanceTimersByTimeAsync(GATHER_MS);
     expect(said).toHaveLength(1);
-    expect(fn).toHaveBeenCalledTimes(1);
+    expect(listed(fn)).toBe(1);
     const none = await hear(
       [copy("c1", { state: "request" }), copy("c2")],
       [{ ref: "c1" }, { ref: "c2", ago: 2 * 60 * 60 * 1000 }, { ref: "c3" }, { ref: "c2", kind: "share.decided" }],
@@ -87,10 +133,5 @@ describe("removing a copy from your library", () => {
     expect(out.message).toBe("Removed “Plan” from your library");
     expect(await out.undo?.()).toBe("“Plan” is back");
     expect(fn).toHaveBeenLastCalledWith("shared-undo", { params: { id: "c1" } });
-  });
-
-  it("is offered only by a server that names it", async () => {
-    expect(await canRemoveReceived(fake(() => ({ features: ["remove-received"] })).client)).toBe(true);
-    expect(await canRemoveReceived(fake(() => ({})).client)).toBe(false);
   });
 });

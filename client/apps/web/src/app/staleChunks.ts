@@ -15,10 +15,28 @@ const NOT_LOADED =
 /** Why something the person opened isn't there: the server is away, another page answers for it, or only a reload by hand gets it. */
 type Trouble = "away" | "elsewhere" | "reload" | null;
 
-/** The server has this page's build: at once, or after a wait. Or the file is gone, and a reload didn't help. */
-type Answer = "here" | "back" | "gone";
+/** The server has this page's build: at once, or after a wait. Or it has another, and the file is gone. */
+type Answer = "here" | "back" | "old";
 
-let trouble: Trouble = null;
+/** A part that loads by itself: nothing is said of it, and nothing reloads for it, until somebody asks for it. */
+export interface Part {
+  ask: () => void;
+  asked: Promise<void>;
+}
+
+export function byItself(): Part {
+  let ask = () => {};
+  const asked = new Promise<void>((r) => (ask = r));
+  return { ask, asked };
+}
+
+/** What was last heard of the server, for whatever waits for it. */
+let server: "away" | "elsewhere" | null = null;
+/** How many files wait that somebody pressed or opened something for. */
+let wanted = 0;
+let reloads = false;
+/** The errors of parts that load by themselves. */
+const quiet = new WeakSet<Error>();
 const listeners = new Set<() => void>();
 /** Something was typed or a file picked since the page loaded. Not all of it is kept, so then only the person reloads. */
 let typed = false;
@@ -26,20 +44,26 @@ let failed = false;
 let loading = 0;
 let old = false;
 let answer: Promise<Answer> | undefined;
-let leaving: Promise<Answer> | undefined;
+let leaving: Promise<void> | undefined;
 
-export const getTrouble = (): Trouble => trouble;
+export const getTrouble = (): Trouble => (reloads ? "reload" : wanted ? server : null);
+
+/** The same for a part that says itself, in its own place, that it waits. */
+export const getServer = (): typeof server => server;
 
 export function onTrouble(f: () => void): () => void {
   listeners.add(f);
   return () => listeners.delete(f);
 }
 
-/** Says it once. What needs a reload still does after the next outage. */
-function tell(now: Trouble): void {
-  if (trouble === now || trouble === "reload") return;
-  trouble = now;
+function changed(): void {
   for (const f of listeners) f();
+}
+
+function heard(now: typeof server): void {
+  if (server === now) return;
+  server = now;
+  changed();
 }
 
 /** True for the one reload a tab gets until a page has loaded everything. */
@@ -53,9 +77,10 @@ function mayReload(): boolean {
   }
 }
 
-/** Leaves the reload to the person. Never resolves. */
+/** Leaves the reload to the person, also after the next outage. Never resolves. */
 export function needsReload(): Promise<never> {
-  tell("reload");
+  reloads = true;
+  changed();
   return new Promise(() => {});
 }
 
@@ -71,15 +96,15 @@ export function keepPage(): void {
 }
 
 /** Reloads the page, or leaves that to a person who typed. Resolves only when a reload didn't help before. */
-async function startOver(): Promise<Answer> {
+async function startOver(): Promise<void> {
   if (typed) return needsReload();
-  if (!mayReload()) return "gone";
+  if (!mayReload()) return;
   location.reload();
   return new Promise(() => {});
 }
 
 /** Starts over once for all files. */
-const leave = (): Promise<Answer> => (leaving ??= startOver());
+const leave = (): Promise<void> => (leaving ??= startOver());
 
 /** The entry script a page runs, when it is Cadenza's: only that one also asks for /config.js. */
 function entryOf(page: Document): string | null {
@@ -104,12 +129,12 @@ async function untilAnswer(): Promise<Answer> {
   let entry = await askForEntry();
   const waited = !entry;
   for (let ms = FIRST_WAIT_MS; !entry; ms = Math.min(ms * 2, MAX_WAIT_MS)) {
-    tell(entry === "" ? "elsewhere" : "away");
+    heard(entry === "" ? "elsewhere" : "away");
     await new Promise((r) => setTimeout(r, ms));
     entry = await askForEntry();
   }
-  if (waited) tell(null);
-  if (entry !== entryOf(document)) return leave();
+  heard(null);
+  if (entry !== entryOf(document)) return "old";
   return waited ? "back" : "here";
 }
 
@@ -117,6 +142,18 @@ async function untilAnswer(): Promise<Answer> {
 function askServer(): Promise<Answer> {
   failed = true;
   return (answer ??= untilAnswer().finally(() => (answer = undefined)));
+}
+
+/** The same for what somebody wants: the shared message shows as long as it waits. */
+async function askAloud(): Promise<Answer> {
+  wanted++;
+  changed();
+  try {
+    return await askServer();
+  } finally {
+    wanted--;
+    changed();
+  }
 }
 
 /**
@@ -141,8 +178,11 @@ async function askAgain(e: Error): Promise<void> {
 
 const notLoaded = (e: unknown): e is Error => e instanceof Error && NOT_LOADED.test(e.message);
 
-/** Loads a file, again when the server is back if it was away. Rejects with the file's own error, or when nothing helped. */
-export async function untilLoaded<T>(load: () => Promise<T>): Promise<T> {
+/**
+ * Loads a file, again when the server is back if it was away. Rejects with the file's own error, or when nothing helped.
+ * With `part`, for one that loads by itself, it waits without a word.
+ */
+export async function untilLoaded<T>(load: () => Promise<T>, part?: Part): Promise<T> {
   loading++;
   try {
     for (let tries = 0; ; tries++) {
@@ -150,11 +190,15 @@ export async function untilLoaded<T>(load: () => Promise<T>): Promise<T> {
         return await load();
       } catch (e) {
         if (!notLoaded(e)) throw e;
-        let said = await askServer();
+        if (part) quiet.add(e);
+        const said = await (part ? askServer() : askAloud());
         if (said === "here" && tries === 1) await askAgain(e);
-        // The server has the file and asking again didn't help: only a new page can load it.
-        else if (said === "here" && tries) said = await leave();
-        if (said === "gone") throw e;
+        // Gone, or the server has it and asking again didn't help: only a new page can load it.
+        else if (said === "old" || (said === "here" && tries)) {
+          await part?.asked;
+          await leave();
+          throw e;
+        }
       }
     }
   } finally {
@@ -162,6 +206,9 @@ export async function untilLoaded<T>(load: () => Promise<T>): Promise<T> {
     settle();
   }
 }
+
+/** The same for a part nobody asks for by name, such as work in the background. */
+export const quietly = <T>(load: () => Promise<T>): Promise<T> => untilLoaded(load, byItself());
 
 /** Once a page has loaded everything, a later deploy can reload again. */
 function settle(): void {
@@ -175,7 +222,12 @@ function settle(): void {
 
 export function watchStaleChunks(): void {
   window.addEventListener("vite:preloadError", (e) => {
-    if (notLoaded(e.payload)) void askServer();
+    const error = e.payload;
+    if (!notLoaded(error)) return;
+    // After whoever loads it has had the error too, and said whether it loads by itself.
+    setTimeout(async () => {
+      if (!quiet.has(error) && (await askServer()) === "old") await leave();
+    });
   });
   window.addEventListener("input", keepPage, true);
   window.setTimeout(() => {

@@ -1,6 +1,6 @@
 // What Recently viewed loses when a person leaves one source of a phone. Apart from the store, so the library's first
 // screen doesn't load it.
-import { sourceId } from "../sources/sources.ts";
+import { sourceId } from "../sources/address.ts";
 import type { RecentStore } from "./store.ts";
 
 /**

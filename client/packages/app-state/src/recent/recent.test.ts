@@ -11,7 +11,8 @@ import {
   serializeRecent,
   type RecentEntry,
 } from "./recent.ts";
-import { recentItem, recentLabel, recentLine, recentMatching, recentTitle, recentWhen, rowNewLabel } from "./wording.ts";
+import { recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./listWords.ts";
+import { recentItem, rowNewLabel } from "./wording.ts";
 import { RecentStore } from "./store.ts";
 
 const HOUR = 3600_000;
@@ -101,8 +102,8 @@ describe("wording", () => {
   it("says what each entry is and where", () => {
     expect(recentLine(art("a", 0, { what: "Plan · version 2" }))).toBe("Plan · version 2 · Home");
     expect(recentLine(art("a", 0))).toBe("Artifact · Home");
-    expect(recentLine(pub)).toBe("Public link · cadenza.mutex.solutions");
-    expect(recentTitle(pub)).toBe("Public link on cadenza.mutex.solutions");
+    expect(recentLine(pub)).toBe("Public page · cadenza.mutex.solutions");
+    expect(recentTitle(pub)).toBe("Public page on cadenza.mutex.solutions");
     expect(recentTitle({ ...pub, kind: "shared", title: "Plan" })).toBe("Plan");
   });
   it("says when it was opened", () => {

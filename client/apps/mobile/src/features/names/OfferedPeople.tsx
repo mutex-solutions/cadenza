@@ -2,7 +2,7 @@
  * Under a people field: whom the server offers for what is typed. It knows the text and who is pressed, nothing of the
  * field, so one that takes several people uses it the same way.
  */
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { offerLine, PeopleOffers } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
@@ -24,6 +24,8 @@ export function OfferedPeople(props: {
   /** Whether only people you know are offered here, which the list then says. */
   known?: boolean;
   onPick: (address: string) => void;
+  /** Shown while nobody is offered. */
+  otherwise?: ReactNode;
 }) {
   const { colors } = useTheme();
   const { client, typed } = props;
@@ -41,43 +43,46 @@ export function OfferedPeople(props: {
   }, [offers, typed]);
   useEffect(() => () => offers.close(), [offers]);
   const others = people.filter((p) => !props.chosen?.includes(`@${p.handle}`));
-  if (!others.length) return null;
+  if (!others.length) return props.otherwise ?? null;
   return (
-    <View testID="offered-people" style={[styles.list, { borderColor: colors.line, backgroundColor: colors.sheet }]}>
-      {others.slice(0, MOST).map((p, i) => {
-        const line = offerLine(p, props.server);
-        return (
-          <Pressable
-            key={p.id}
-            testID={`offer-${p.handle}`}
-            accessibilityRole="button"
-            accessibilityLabel={p.name ? `${p.name}, ${line}` : line}
-            onPress={() => {
-              offers.close();
-              props.onPick(`@${p.handle}`);
-            }}
-            style={({ pressed }) => [
-              styles.row,
-              i ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line } : null,
-              pressed ? { backgroundColor: colors.sheet2 } : null,
-            ]}
-          >
-            {p.name ? <Text style={[styles.name, { color: colors.text }]}>{p.name}</Text> : null}
-            <Text style={[styles.line, { color: colors.muted }]}>{line}</Text>
-          </Pressable>
-        );
-      })}
-      {props.known ? (
-        <Text style={[styles.line, styles.note, { color: colors.muted, borderTopColor: colors.line }]}>{S.names.known}</Text>
-      ) : null}
+    <View testID="offered-people" style={styles.all}>
+      <View style={[styles.list, { borderColor: colors.line, backgroundColor: colors.sheet }]}>
+        {others.slice(0, MOST).map((p, i) => {
+          const line = offerLine(p, props.server);
+          return (
+            <Pressable
+              key={p.id}
+              testID={`offer-${p.handle}`}
+              accessibilityRole="button"
+              accessibilityLabel={p.name ? `${p.name}, ${line}` : line}
+              onPress={() => {
+                offers.close();
+                props.onPick(`@${p.handle}`);
+              }}
+              style={({ pressed }) => [
+                styles.row,
+                i ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line } : null,
+                pressed ? { backgroundColor: colors.sheet2 } : null,
+              ]}
+            >
+              {/* A display name can be any length; the @name says who it is, so that one is never cut. */}
+              <Text numberOfLines={p.name ? 1 : undefined} style={[styles.name, { color: colors.text }]}>
+                {p.name || line}
+              </Text>
+              {p.name ? <Text style={[styles.line, { color: colors.muted }]}>{line}</Text> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      {props.known ? <Text style={[styles.line, { color: colors.muted }]}>{S.names.known}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  all: { gap: 8 },
   list: { borderWidth: 1, borderRadius: 12, overflow: "hidden" },
   row: { minHeight: 48, justifyContent: "center", paddingHorizontal: 12, paddingVertical: 6 },
   name: { fontFamily: MONO, fontSize: 15, lineHeight: 21 },
   line: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
-  note: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8 },
 });

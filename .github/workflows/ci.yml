@@ -128,8 +128,8 @@ jobs:
           pwsh -NoLogo -NoProfile -File scripts/test-install.ps1
           sh scripts/test-compose-up.sh
           sh scripts/test-modes-android.sh
-      - name: Phone speed script
-        run: python3 -m unittest scripts/phone_speed_test.py
+      - name: Phone speed and swipe scripts
+        run: python3 -m unittest scripts/phone_speed_test.py scripts/pictures_test.py
       - name: Hosted alert rules
         run: >-
           docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool
@@ -154,7 +154,7 @@ jobs:
         run: |
           (cd client && pnpm install --frozen-lockfile)
           go run ./cmd/cadenza-check licenses
-      - name: THIRD_PARTY_LICENSES has the licences of every dependency
+      - name: THIRD_PARTY_LICENSES and the phone app's list have the licences of every dependency
         if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true'
         run: go run ./cmd/cadenza-check notices
 

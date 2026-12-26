@@ -152,3 +152,29 @@ func TestDashHAsValueOrTextIsData(t *testing.T) {
 		t.Fatalf("agent reply = %q, want -h", view.Replies[0].AgentReply)
 	}
 }
+
+// Share gives an artifact in two ways, and the help calls them what the apps
+// do: publish a public page, send a copy.
+func TestShareHelpUsesTheWordsOfTheApps(t *testing.T) {
+	for command, wants := range map[string][]string{
+		"share": {"Publish a public page, or send a copy", "publish a public page on this host", "send a copy to this person"},
+		"hosts": {"Where public pages go"},
+		"wait":  {"a publish or send request (pr_…)"},
+	} {
+		a, stdout, stderr, _ := newHelpApp(t)
+		if code := a.Run([]string{command, "--help"}); code != 0 {
+			t.Fatalf("%s --help: exit %d, stderr %s", command, code, stderr.String())
+		}
+		out := strings.Join(strings.Fields(stdout.String()), " ")
+		for _, want := range wants {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s help lacks %q:\n%s", command, want, out)
+			}
+		}
+		for _, old := range []string{"public copy", "public copies", "public link", "share request"} {
+			if strings.Contains(strings.ToLower(out), old) {
+				t.Errorf("%s help still says %q:\n%s", command, old, out)
+			}
+		}
+	}
+}

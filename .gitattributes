@@ -1,5 +1,6 @@
 # Written by `make notices`.
 THIRD_PARTY_LICENSES linguist-generated
+client/apps/mobile/assets/licences.txt linguist-generated
 # Compared byte by byte with a real signature: no checkout may change their line ends.
 internal/selfupdate/testdata/goreleaser-checksums.txt -text
 internal/selfupdate/testdata/goreleaser-checksums.txt.sigstore.json -text

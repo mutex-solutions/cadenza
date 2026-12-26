@@ -1,5 +1,5 @@
 import type { Look } from "@cadenza/tokens";
-import { untilLoaded } from "../app/staleChunks.ts";
+import { quietly } from "../app/staleChunks.ts";
 
 /**
  * The faces a style brings, as separate stylesheets: a visit downloads only the
@@ -22,7 +22,7 @@ export function loadStyleFonts(style: Look["style"]): Promise<void> {
   if (!load) return Promise.resolve();
   let faces = loading.get(style);
   if (!faces) {
-    faces = untilLoaded(load).then(
+    faces = quietly(load).then(
       () => undefined,
       () => void loading.delete(style),
     );

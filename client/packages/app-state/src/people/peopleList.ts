@@ -129,6 +129,11 @@ export class PeopleList {
     this.take([name]);
   }
 
+  /** Somebody chosen beside the field; what is typed stays typed. */
+  put(name: string): void {
+    this.take([name], this.state.typed);
+  }
+
   private take(entries: string[], typed = ""): void {
     const { boxes, rest, said } = this.fill(entries);
     // A long list isn't read out name by name.
@@ -194,6 +199,12 @@ export class PeopleList {
     return this.fill(splitPeople(this.state.typed)).boxes.flatMap((b) => (usable(b) ? b.name : []));
   }
 
+  /** Marks every @name: on another server it can be somebody else, so each is looked at again. */
+  doubtHandles(why: string): void {
+    if (this.state.busy || !this.state.boxes.some((b) => b.name.startsWith("@"))) return;
+    this.set({ boxes: this.state.boxes.map((b) => (b.name.startsWith("@") ? { ...b, wrong: why } : b)), said: why });
+  }
+
   count(): number {
     return this.next().length;
   }
@@ -241,5 +252,8 @@ export function fullLine(state: PeopleState): string {
   return lines.join(" ");
 }
 
-/** What the empty field says; empty is what a server from before @names calls them. */
-export const peoplePlaceholder = ({ boxes }: PeopleState, empty = "Add @names or emails"): string => (boxes.length ? "Add more" : empty);
+/** What the empty field says when people are told about a page. */
+export const TELL_PEOPLE = "Tell people: @name or email";
+
+/** What the empty field says; empty is for one that isn't about sending, or for a server from before @names. */
+export const peoplePlaceholder = ({ boxes }: PeopleState, empty = "@name or email"): string => (boxes.length ? "Add more" : empty);

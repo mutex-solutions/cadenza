@@ -21,11 +21,13 @@ import (
 // across carries a sender's calls to a real receiving server, and can lose
 // answers, refuse, hold a call or behave like a server that keeps no ids.
 type across struct {
-	to   *sharing.Service
-	old  bool  // a server from before ids were kept
-	lose int   // answers to Create that get lost
-	deny error // what Create answers instead of taking the copy
-	away bool  // Remove can't reach the receiver
+	to      *sharing.Service
+	old     bool  // a server from before ids were kept
+	noPages bool  // a server from before pages had an end and a switch
+	loseSet bool  // the next answer to setting a page is lost
+	lose    int   // answers to Create that get lost
+	deny    error // what Create answers instead of taking the copy
+	away    bool  // Remove and Can can't reach the receiver
 
 	mu      sync.Mutex
 	made    map[string]bool // the ids of the copies the receiver answered with
@@ -101,6 +103,38 @@ func (a *across) Update(ctx context.Context, c sharing.Conn, id string, in shari
 		return sharing.IncomingCopyOutput{}, err
 	}
 	return a.to.ReceiveUpdate(ctx, k, id, in)
+}
+
+func (a *across) Can(ctx context.Context, _ sharing.Conn) (sharing.ShareHostCan, error) {
+	if a.away {
+		return sharing.ShareHostCan{}, kernel.Unavailable("can't reach the source")
+	}
+	in, err := a.to.IncomingUpload(ctx, &sharingdomain.HostKey{}, nil)
+	if err != nil || a.noPages {
+		return sharing.ShareHostCan{}, err
+	}
+	return in.Can, nil
+}
+
+func (a *across) TellPage(ctx context.Context, c sharing.Conn, id string, in sharing.PageTellInput) (sharing.PageTold, error) {
+	k, err := a.to.AuthenticateHostKey(ctx, c.Key)
+	if err != nil {
+		return sharing.PageTold{}, err
+	}
+	return a.to.ReceiveTell(ctx, k, id, in)
+}
+
+func (a *across) SetPage(ctx context.Context, c sharing.Conn, id string, in sharing.IncomingCopySet) (sharing.IncomingCopyOutput, error) {
+	k, err := a.to.AuthenticateHostKey(ctx, c.Key)
+	if err != nil {
+		return sharing.IncomingCopyOutput{}, err
+	}
+	out, err := a.to.ReceiveSet(ctx, k, id, in)
+	if a.loseSet && err == nil {
+		a.loseSet = false
+		return sharing.IncomingCopyOutput{}, kernel.Unavailable("no answer")
+	}
+	return out, err
 }
 
 func (a *across) Remove(ctx context.Context, c sharing.Conn, id string) error {

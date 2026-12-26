@@ -7,6 +7,7 @@ import {
   type SourceLibrary,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import type { ReceivedShare } from "./useShareRequests";
 
 /** What an empty library says: one message, never "can't reach" and "nothing here" together. */
 export interface EmptyMessage {
@@ -23,6 +24,7 @@ export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names
     return { title: `Can't reach ${one}.`, body: "Check your connection. The library updates as soon as it's back.", tone: "offline" };
   }
   if (filter.q.trim()) return { title: `Nothing matches “${filter.q.trim()}”.`, body: S.library.searchTip };
+  if (filter.who === "shared" && !isFiltering({ ...filter, who: "all" })) return { title: "Nothing shared with you yet." };
   if (isFiltering(filter)) return { title: `${sourceEmptyText(filter, names)}.`, body: "Remove a filter above, or clear them all." };
   return { title: "Nothing here yet.", body: "Agents add artifacts with cadenza post." };
 }
@@ -34,6 +36,15 @@ export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names
 export function signedOutOfAll(allLibs: SourceLibrary[], configured: number): SourceLibrary["source"][] {
   if (allLibs.length < configured || allLibs.some((l) => l.signedIn)) return [];
   return allLibs.map((l) => l.source);
+}
+
+/** The public pages to list: only where Shared with you is the one filter, and those a search or its source leaves. */
+export function listedPages(pages: ReceivedShare[], filter: LibraryFilter): ReceivedShare[] {
+  if (filter.who !== "shared" || filter.need || filter.star || filter.also.length || filter.where?.machine) return [];
+  const words = filter.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return pages.filter(
+    (p) => (!filter.where || filter.where.source === p.sourceId) && words.every((w) => (p.item.title ?? "").toLowerCase().includes(w)),
+  );
 }
 
 /** The rows to list: a search or filter that matches nothing shows the empty message alone, not empty source bands. */

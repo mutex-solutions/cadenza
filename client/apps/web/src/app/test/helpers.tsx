@@ -33,6 +33,9 @@ export function fakeFetch(routes: Routes) {
     calls.push(call);
     const path = url.startsWith("http") ? url : new URL(url, "http://x").pathname;
     const h = routes[`${method} ${url}`] ?? routes[`${method} ${path}`] ?? routes[`${method} ${new URL(url, "http://x").pathname}`];
+    // Every server says what it is; one a test says nothing about is an older one, without features.
+    if (!h && `${method} ${new URL(url, "http://x").pathname}` === "GET /api/v1/version")
+      return new Response(JSON.stringify({ server: "0.3.1" }));
     if (!h) return new Response(JSON.stringify({ error: { kind: "not_found", message: `no route ${method} ${url}` } }), { status: 404 });
     const r = await h(call);
     return new Response(r.body === undefined ? "{}" : JSON.stringify(r.body), { status: r.status ?? 200 });

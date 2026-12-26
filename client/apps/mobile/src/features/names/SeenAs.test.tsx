@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
+import { StyleSheet } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
@@ -7,6 +8,7 @@ import { fakeClient } from "../../test/artifact";
 import { Button } from "../../ui/Button";
 import { SeenAs } from "./SeenAs";
 import { sendAs, useNameLine } from "./useNameLine";
+import { textAt } from "../../test/textSize";
 
 const KEPT = { handle: "", people_field: "everybody", suggested: "long.dinh", suggested_from: "email" };
 const notFree = (...free: string[]) => new ApiError("conflict", "not free", 409, undefined, undefined, { reason: "handle_not_free", free });
@@ -44,9 +46,23 @@ const press = (name: string) => fireEvent.press(screen.getByRole("button", { nam
 const says = (what: string) => waitFor(() => expect(screen.getByRole("button", { name: `It says: ${what}` })).toBeTruthy());
 
 describe("SeenAs", () => {
+  it.each([
+    ["at the right of the words, however long the name is", 1, "row"],
+    ["under them with large text", 2, "column"],
+  ])("has Change %s", async (_, fontScale, direction) => {
+    textAt(fontScale);
+    await show({ people: () => ({ ...KEPT, suggested: "nguyen.thi.minh.khai.phuong.2026" }) });
+    const row = (await screen.findByTestId("seen-as-change")).parent;
+    const style = StyleSheet.flatten(row?.props.style as object) as { flexDirection?: string; flexWrap?: string } | undefined;
+    expect(style?.flexDirection ?? "column").toBe(direction);
+    expect(style?.flexWrap).toBeUndefined();
+    // At the right in both, where the cells of Share have theirs.
+    if (direction === "column") expect(row).toHaveStyle({ alignItems: "flex-end" });
+  });
+
   it("shows the kept name above the button, which sends it along, and is gone once the name is live", async () => {
     const s = await show({ people: () => KEPT });
-    expect(await screen.findByText("They will see you as @long.dinh.")).toBeTruthy();
+    expect(await screen.findByText("They will see you as @long.dinh")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await press("Send");
     await says("sent");
@@ -100,7 +116,7 @@ describe("SeenAs", () => {
     await act(async () => answer(KEPT));
     await says("not sent");
     expect(s.send).not.toHaveBeenCalled();
-    expect(screen.getByText("They will see you as @long.dinh.")).toBeTruthy();
+    expect(screen.getByText("They will see you as @long.dinh")).toBeTruthy();
     expect(screen.getByText("Look at the name others will see, then press again.")).toBeTruthy();
     await press("Send");
     await says("sent");
@@ -118,7 +134,7 @@ describe("SeenAs", () => {
     expect(screen.queryByTestId("seen-as")).toBeNull();
     await press("Send");
     await says("not sent");
-    expect(screen.getByText("They will see you as @reader.4821.")).toBeTruthy();
+    expect(screen.getByText("They will see you as @reader.4821")).toBeTruthy();
     await press("Send");
     await says("sent");
     expect(send).toHaveBeenLastCalledWith("reader.4821");
@@ -167,7 +183,7 @@ describe("SeenAs", () => {
     };
     const handle = (o: unknown) => answers[(o as { params: { id: string } }).params.id];
     await show({ "share-host-handle": handle }, undefined, "new");
-    expect(await screen.findByText("They will see you as @long on work.test.")).toBeTruthy();
+    expect(await screen.findByText("They will see you as @long on work.test")).toBeTruthy();
     await screen.unmount();
     const s = await show({ "share-host-handle": handle }, undefined, "old");
     await press("Send");
@@ -182,9 +198,9 @@ describe("SeenAs", () => {
         throw new ApiError("not_found", "nobody is @mai", 404);
       }),
     );
-    await screen.findByText("They will see you as @long.dinh.");
+    await screen.findByText("They will see you as @long.dinh");
     await press("Send");
     await says("failed");
-    expect(screen.getByText("They will see you as @long.dinh.")).toBeTruthy();
+    expect(screen.getByText("They will see you as @long.dinh")).toBeTruthy();
   });
 });

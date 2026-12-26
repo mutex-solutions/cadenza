@@ -1,4 +1,6 @@
 import type { Version } from "@cadenza/app-transport/api";
+import { Icon } from "@cadenza/ui-web";
+import { Link } from "../../app/router.tsx";
 import { useAskSignOut } from "../../app/useAskSignOut.tsx";
 
 /** Settings → Server and About: where this server is, its version, what Cadenza is, and Sign out. */
@@ -46,8 +48,19 @@ export function AboutSection({ version, onLogout }: { version: Version | null; o
           </li>
           <li className="set-cell">
             <span className="set-tx">
-              License<small>Open source, Apache 2.0</small>
+              Licence<small>Open source, Apache 2.0</small>
             </span>
+          </li>
+          <li>
+            <Link to="/settings/licences" className="set-cell">
+              <span className="set-tx">
+                <span className="set-ink">Open-source licences</span>
+                <small>The software and fonts in Cadenza</small>
+              </span>
+              <span className="set-chev" aria-hidden="true">
+                <Icon name="chev" size={18} />
+              </span>
+            </Link>
           </li>
         </ul>
         <p className="set-note">© 2026 Mutex Solutions</p>

@@ -1,6 +1,6 @@
 // Live Markdown: lines the caret is not on look finished, the line it is on shows its source. Everything here
 // is a decoration over the text, so the text itself is never touched.
-import { S } from "@cadenza/strings";
+import { noteEditor } from "@cadenza/strings/noteEditor";
 import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { noteConfig } from "./config.ts";
@@ -31,9 +31,9 @@ function activeLines(state: EditorState): Set<number> {
 function hint(state: EditorState, n: number): string {
   if (state.doc.line(n).length > 0) return "";
   const title = state.facet(noteConfig).titleLine;
-  if (title && n === 1) return S.library.untitledCanvas;
+  if (title && n === 1) return noteEditor.untitled;
   const bodyEmpty = title ? state.doc.lines === 2 && n === 2 : state.doc.lines === 1;
-  return bodyEmpty && !state.readOnly ? S.noteEditor.start : "";
+  return bodyEmpty && !state.readOnly ? noteEditor.start : "";
 }
 
 const hinted = (words: string, cls: string): Decoration =>
@@ -66,7 +66,7 @@ function decorateLine(out: Range<Decoration>[], state: EditorState, from: number
   }
   if (info.task) {
     const { from: a, to: b, checked } = info.task;
-    const label = state.doc.lineAt(from).text.slice(b).trim() || S.noteEditor.item;
+    const label = state.doc.lineAt(from).text.slice(b).trim() || noteEditor.item;
     out.push(
       active
         ? Decoration.mark({ class: "md-syntax" }).range(from + a, from + b)

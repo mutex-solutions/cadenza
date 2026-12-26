@@ -111,7 +111,7 @@ func (r *repo) ListBlocked(ctx context.Context, owner kernel.OwnerID) ([]sharing
 
 func (r *repo) CreateShareInvite(ctx context.Context, i *sharingdomain.Invite) error {
 	return wrap(r.q.CreateShareInvite(ctx, db.CreateShareInviteParams{ID: i.ID, SenderID: string(i.Sender), Email: i.Email, CopyID: i.CopyID,
-		TokenHash: i.TokenHash, CreatedAt: ms(i.CreatedAt), ExpiresAt: ms(i.ExpiresAt), ClaimedAt: nullMS(i.ClaimedAt)}), "store invite")
+		TokenHash: i.TokenHash, CreatedAt: ms(i.CreatedAt), ExpiresAt: ms(i.ExpiresAt), ClaimedAt: nullMS(i.ClaimedAt), EmailOnly: flag(i.EmailOnly)}), "store invite")
 }
 
 func (r *repo) ShareInviteByHash(ctx context.Context, hash string) (*sharingdomain.Invite, error) {
@@ -120,7 +120,7 @@ func (r *repo) ShareInviteByHash(ctx context.Context, hash string) (*sharingdoma
 		return nil, err
 	}
 	return &sharingdomain.Invite{ID: i.ID, Sender: kernel.OwnerID(i.SenderID), Email: i.Email, CopyID: i.CopyID, TokenHash: i.TokenHash,
-		CreatedAt: tm(i.CreatedAt), ExpiresAt: tm(i.ExpiresAt), ClaimedAt: nullTime(i.ClaimedAt)}, nil
+		CreatedAt: tm(i.CreatedAt), ExpiresAt: tm(i.ExpiresAt), ClaimedAt: nullTime(i.ClaimedAt), EmailOnly: i.EmailOnly != 0}, nil
 }
 
 func (r *repo) UpdateShareInvite(ctx context.Context, i *sharingdomain.Invite) error {
@@ -139,14 +139,19 @@ func (r *repo) CountShareInvitesSince(ctx context.Context, sender kernel.OwnerID
 	return int(n), wrap(err, "count invites")
 }
 
-func (r *repo) OpenShareInviteFor(ctx context.Context, copyID string, now time.Time) (bool, error) {
-	n, err := r.q.OpenShareInviteFor(ctx, db.OpenShareInviteForParams{CopyID: copyID, Now: ms(now)})
-	return n > 0, wrap(err, "read invite")
-}
-
 func (r *repo) OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error) {
 	n, err := r.q.OpenShareInviteTo(ctx, db.OpenShareInviteToParams{Email: email, Now: ms(now)})
 	return n > 0, wrap(err, "read invite")
+}
+
+func (r *repo) OpenCopyInviteTo(ctx context.Context, copyID, email string, now time.Time) (bool, error) {
+	n, err := r.q.OpenCopyInviteTo(ctx, db.OpenCopyInviteToParams{CopyID: copyID, Email: email, Now: ms(now)})
+	return n > 0, wrap(err, "read invite")
+}
+
+func (r *repo) AskedCopyInvite(ctx context.Context, copyID, email string, after time.Time) (bool, error) {
+	n, err := r.q.AskedCopyInvite(ctx, db.AskedCopyInviteParams{CopyID: copyID, Email: email, After: ms(after)})
+	return n > 0, wrap(err, "find whom a page was given to")
 }
 
 // CancelShareInvites closes the open invites to an address that stopped them.

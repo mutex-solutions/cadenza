@@ -83,7 +83,7 @@ describe("Recently viewed", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Recently viewed, 2" }));
     expect(screen.getByRole("header", { name: "Recently viewed" })).toBeTruthy();
     expect(screen.getByTestId("recent-0").props.accessibilityLabel).toBe(
-      "Public link on cadenza.mutex.solutions, Public link · cadenza.mutex.solutions, opened 1m ago",
+      "Public page on cadenza.mutex.solutions, Public page · cadenza.mutex.solutions, opened 1m ago",
     );
     expect(screen.getByTestId("recent-1").props.accessibilityLabel).toBe(
       "Checkout, Artifact · home, opened 1h ago, changed since you opened it",

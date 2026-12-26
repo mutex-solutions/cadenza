@@ -1,8 +1,8 @@
-/** Copies people sent you: the message when some arrive, and taking one out of your library. The same on the web and the phone. */
+/** Copies and public pages people sent you: the message when some arrive, and taking one out of your library. The same on the web and the phone. */
 import type { Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, SharedItem } from "@cadenza/app-transport/api";
 import type { Deleted } from "../artifact/remove.ts";
-import { serverHas } from "../serverFeatures.ts";
+import { receivedItems } from "./waiting.ts";
 import { personLabel } from "./wording.ts";
 
 /** What the message says. One copy has a link to open; several only say so. */
@@ -42,7 +42,7 @@ export function arrivals(client: Pick<Client, "call">, show: (a: Arrival) => voi
   const tell = async () => {
     const ids = waiting;
     waiting = new Set();
-    const { items } = await client.call("shared", { query: {} });
+    const items = await receivedItems(client);
     const arrival = arrivalOf(
       items.filter((i) => ids.has(i.id) && i.state === "accepted"),
       source(),
@@ -57,9 +57,6 @@ export function arrivals(client: Pick<Client, "call">, show: (a: Arrival) => voi
     if (waiting.size === 1) setTimeout(() => void tell().catch(() => undefined), GATHER_MS);
   };
 }
-
-/** Whether the server can take a copy out of your library. */
-export const canRemoveReceived = (client: Pick<Client, "call">): Promise<boolean> => serverHas(client, "remove-received");
 
 /** Takes a copy someone sent you out of your library. Undo brings it back; the sender hears of neither. */
 export async function removeReceived(client: Client, id: string, title = ""): Promise<Deleted> {

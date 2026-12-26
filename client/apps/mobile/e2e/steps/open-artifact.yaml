@@ -18,6 +18,17 @@ appId: solutions.mutex.cadenza
     text: "(★ )?${ARTIFACT}"
     below:
       id: "chip-filter"
+# A machine that stands still while the finger is down makes a long press of the tap, which opens the row's menu.
+- runFlow:
+    when:
+      visible:
+        id: "row-menu"
+    commands:
+      - back
+      - tapOn:
+          text: "(★ )?${ARTIFACT}"
+          below:
+            id: "chip-filter"
 - extendedWaitUntil:
     visible:
       id: "artifact-title"

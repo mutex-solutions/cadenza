@@ -39,7 +39,7 @@ describe("a request to edit", () => {
     );
     const card = await screen.findByRole("region", { name: "Codex · 3f2a wants to edit this" });
     expect(card.textContent).toContain("It can add versions and read your earlier answers here.");
-    expect(await within(card).findByText("This has a public link that updates by itself.")).toBeTruthy();
+    expect(await within(card).findByText("This has a public page that updates by itself.")).toBeTruthy();
     expect(within(card).getByText("A copy you sent updates by itself.")).toBeTruthy();
     key("a");
     await waitFor(() => expect(f.of("POST", decide)[0]?.body).toEqual({ decision: "allow-edit" }));

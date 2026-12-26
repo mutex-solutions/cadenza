@@ -3,6 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- First: what the page shows is asked for before the app has loaded. -->
+    <script src="/config.js"></script>
+    <script src="/start.js"></script>
     <title>Cadenza</title>
     <meta name="description" content="See what your coding agents did, and answer their questions." />
     <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)" />
@@ -19,7 +22,6 @@
   <body>
     <div id="root"></div>
     <noscript>Cadenza needs JavaScript.</noscript>
-    <script src="/config.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

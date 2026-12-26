@@ -31,7 +31,7 @@ export function AlsoUse(props: {
         />
         {who ? (
           <SwitchCell
-            title="Public links"
+            title="Publish there"
             sub={connectionLine(who)}
             value={value.publish}
             onChange={(publish) => props.onChange({ ...value, publish })}

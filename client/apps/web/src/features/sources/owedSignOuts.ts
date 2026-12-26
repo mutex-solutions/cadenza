@@ -3,16 +3,10 @@
 import { refreshTokens } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { RegistryDeps } from "./sourceModel.ts";
+import { keepOwed, readOwed, type Owed } from "./sourcesKept.ts";
 
-const OWED_KEY = "cadenza.source-signouts";
 /** A sign-in unused for this long is over on its server, so nothing is owed after it. */
 const OWED_MAX_MS = 30 * 24 * 60 * 60 * 1000;
-
-interface Owed {
-  url: string;
-  refresh: string;
-  since: number;
-}
 
 /** An answer that settles nothing: the server failed, or said to try again later. */
 const later = (status: number) => status === 0 || status === 429 || status >= 500;
@@ -29,21 +23,11 @@ export class OwedSignOuts {
   }
 
   private read(): Owed[] {
-    try {
-      const list = JSON.parse(this.d.shelf.getItem(OWED_KEY) ?? "[]") as Owed[];
-      return list.filter((o) => typeof o.url === "string" && typeof o.refresh === "string" && typeof o.since === "number");
-    } catch {
-      return [];
-    }
+    return readOwed(this.d.shelf);
   }
 
   private write(list: Owed[]): void {
-    try {
-      if (list.length > 0) this.d.shelf.setItem(OWED_KEY, JSON.stringify(list));
-      else this.d.shelf.removeItem(OWED_KEY);
-    } catch {
-      /* storage blocked: the source is asked once */
-    }
+    keepOwed(this.d.shelf, list);
   }
 
   /** Puts next in the place of the entry with this refresh token, or takes the entry out. */

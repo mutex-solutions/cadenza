@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { inKeyList } from "./keyList.ts";
 import { KeyProvider } from "./keys.tsx";
 import { singleKeysPref } from "./prefs.ts";
-import { useEnterList, useRowKeys } from "./rowKeys.ts";
+import { useEnterList } from "./enterList.ts";
+import { useRowKeys } from "./rowKeys.ts";
 
 afterEach(() => singleKeysPref.set(true));
 

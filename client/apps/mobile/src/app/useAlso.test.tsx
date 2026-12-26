@@ -55,7 +55,7 @@ describe("useAlso", () => {
     expect(t.homeCall).toHaveBeenCalledWith("connection-status", { params: { id: "cs1" } });
     // Only a Local source publishes elsewhere.
     expect(t.oldCall).not.toHaveBeenCalled();
-    expect(t.toast).toHaveBeenCalledWith("Public links can now be published on Acme");
+    expect(t.toast).toHaveBeenCalledWith("You can now publish on Acme");
     expect(t.nav).not.toHaveBeenCalled();
     // Once: a later render doesn't do it again.
     await view.rerender(t.tree({ ...t.after }));
@@ -76,7 +76,7 @@ describe("useAlso", () => {
     await render(t.tree(t.after));
     await act(async () => t.ref.current?.(ACME, { sync: true, publish: true }));
     await waitFor(() => expect(t.turnOn).toHaveBeenCalled());
-    expect(t.toast).toHaveBeenCalledWith("Couldn't set up public links on Acme. Connect it under Settings → Sharing.");
+    expect(t.toast).toHaveBeenCalledWith("Couldn't set up publishing on Acme. Connect it under Settings → Sharing.");
   });
 
   it("does nothing when nothing was chosen, and leaves sync alone when it already goes through that source", async () => {

@@ -110,7 +110,7 @@ describe("who can edit", () => {
   });
   it("says which copies follow an agent's versions", async () => {
     await setup({ copies: [{ audience: "public", sync: "auto", state: "live" }] }).show({ kind: "agent" });
-    expect(await screen.findByText("This has a public link that updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("This has a public page that updates by itself.")).toBeTruthy();
   });
   it.each([
     ["an upload", { kind: "upload" }, grant({ can_edit: false })],

@@ -173,7 +173,7 @@ describe("SendSection", () => {
     renderWith(<SendSection id="t_1" here={here} data={{ hosts: [], copies }} onDone={() => {}} />, services);
     expect(screen.getByText("@bao")).toBeTruthy();
     expect(screen.getByText("Sent · version 1")).toBeTruthy();
-    expect(screen.getByText("Sent as a request · version 1")).toBeTruthy();
+    expect(screen.getByText("Invited · version 1")).toBeTruthy();
     expect(screen.queryByText(/declined/i)).toBeNull();
     expect(screen.getAllByRole("switch")).toHaveLength(2);
     expect(screen.getByRole("switch", { name: "Keep the copy sent to @bao up to date" })).toBeTruthy();

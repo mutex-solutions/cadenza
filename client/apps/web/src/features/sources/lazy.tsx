@@ -2,12 +2,20 @@
 import { Suspense, type ComponentProps } from "react";
 import { lazy } from "../../app/lazy.ts";
 import { welcomePref } from "../../app/prefs.ts";
+import { byItself, quietly } from "../../app/staleChunks.ts";
 import { useSources } from "./useSources.ts";
 
-const Bands = lazy(() => import("./SourceBands.tsx").then((m) => ({ default: m.SourceBands })));
-const List = lazy(() => import("./SourceList.tsx").then((m) => ({ default: m.SourceList })));
-const Welcome = lazy(() => import("./WelcomeDialog.tsx"));
+const loadBands = () => import("./SourceBands.tsx").then((m) => ({ default: m.SourceBands }));
+const loadList = () => import("./SourceList.tsx").then((m) => ({ default: m.SourceList }));
+const Bands = lazy(loadBands, byItself());
+const List = lazy(loadList, byItself());
+const Welcome = lazy(() => import("./WelcomeDialog.tsx"), byItself());
 const Add = lazy(() => import("./AddSourceDialog.tsx").then((m) => ({ default: m.AddSourceDialog })));
+
+/** Asks for what shows the other servers before the library does: later it would wait behind everything the library loads. */
+export function loadSourceParts(): void {
+  for (const load of [loadBands, loadList]) void quietly<unknown>(load).catch(() => undefined);
+}
 
 export function LazySourceBands(props: ComponentProps<typeof Bands>) {
   const st = useSources();

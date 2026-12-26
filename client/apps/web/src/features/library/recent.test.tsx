@@ -120,7 +120,7 @@ describe("Recently viewed", () => {
     const rows = within(list).getAllByRole("link");
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
       "Checkout redesign, Artifact · Home, opened 1h ago, changed since you opened it",
-      "Release notes, Public link · cadenza.mutex.solutions, opened 3h ago",
+      "Release notes, Public page · cadenza.mutex.solutions, opened 3h ago",
     ]);
     expect(rows[0]?.getAttribute("href")).toBe("/a/t1");
     expect(rows[1]?.getAttribute("href")).toBe(pub.url);
@@ -164,7 +164,7 @@ describe("Recently viewed", () => {
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.click(screen.getByRole("button", { name: "Recently viewed, 1" }));
     expect((await screen.findByRole("region", { name: "Recently viewed" })).className).toContain("compact");
-    expect(screen.queryByText("Public link · cadenza.mutex.solutions")).toBeNull();
+    expect(screen.queryByText("Public page · cadenza.mutex.solutions")).toBeNull();
   });
 
   it("reloads when another tab or a public page saves the list", async () => {

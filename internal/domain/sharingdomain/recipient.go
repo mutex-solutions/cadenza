@@ -23,6 +23,12 @@ type Recipient struct {
 	Delivered bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Page is a public page the person was told about. Its sender is never
+	// told that it was opened, so OpenedAt and Delivered mean nothing.
+	Page bool
+	// ToldAt is when its owner first told them about the page by handle, zero
+	// when only an email address of theirs was used. It counts as one send.
+	ToldAt time.Time
 }
 
 // NewRecipient is a copy reaching person as d decided.
@@ -42,6 +48,13 @@ func NewRecipient(copyID string, person kernel.OwnerID, d Delivery, blocked bool
 // Visible reports whether the person sees the copy at all.
 func (r *Recipient) Visible() bool {
 	return r.State == ShareRequest || r.State == ShareAccepted
+}
+
+// TellAgain reports whether telling the person about the page once more
+// starts over. It does nothing while they have it or turned it down
+// themselves; one they took out, or that never reached them, asks again.
+func (r *Recipient) TellAgain() bool {
+	return !r.Visible() && (r.State != ShareDeclined || r.Prev == "")
 }
 
 // Decide answers a share request. Blocking also blocks the sender,

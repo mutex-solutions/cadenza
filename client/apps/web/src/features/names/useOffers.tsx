@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type Keyboard
 import { offerLine, PeopleOffers } from "@cadenza/app-state";
 import type { FoundPerson } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
+import { inView, sendButton } from "../../app/inView.ts";
 import { useServices } from "../../app/services.tsx";
 import { initials } from "../accounts/initials.ts";
 import "./names.css";
@@ -40,11 +41,11 @@ export function useOffers({
     if (at !== undefined) list.current?.children[at]?.scrollIntoView?.({ block: "nearest" });
   }, [at]);
   // The field is often the last thing in a sheet, where its list would open below the edge. The field comes last, so
-  // it stays in sight when both don't fit.
+  // it stays in sight when not all fit; Send, which the list pushes down, comes first.
   useEffect(() => {
     if (!open) return;
-    list.current?.scrollIntoView?.({ block: "nearest" });
-    document.activeElement?.scrollIntoView?.({ block: "nearest" });
+    const field = document.activeElement;
+    inView(sendButton(field), list.current, field);
   }, [open, people]);
   const leave = useLeave(open, () => offers.close());
   const pick = (p: FoundPerson) => {
@@ -143,8 +144,9 @@ function Offers(props: {
               {initials(p.name || p.handle)}
             </span>
             <span>
-              {p.name || `@${p.handle}`}
-              <small>{offerLine(p, props.server)}</small>
+              {/* A display name can be any length; the @name says who it is, so that one is never cut. */}
+              {p.name && <span className="offer-name">{p.name}</span>}
+              {p.name ? <small>{offerLine(p, props.server)}</small> : offerLine(p, props.server)}
             </span>
           </li>
         ))}

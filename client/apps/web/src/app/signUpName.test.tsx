@@ -24,7 +24,12 @@ function signUp(people: PeopleSettings | (() => ReturnType<Routes[string]>), rou
   const posts = () => s.f.of("POST", "/api/v1/people").map((c) => c.body);
   return { ...s, posts };
 }
-const screenShown = () => screen.findByRole("heading", { name: "Your @name" });
+/** The screen, once it has the focus: before that it doesn't listen yet, and what is typed shows a moment later. */
+const screenShown = async () => {
+  const title = await screen.findByRole("heading", { name: "Your @name" });
+  await waitFor(() => expect(document.activeElement).toBe(title));
+  return title;
+};
 const field = () => screen.getByLabelText("@name") as HTMLInputElement;
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 

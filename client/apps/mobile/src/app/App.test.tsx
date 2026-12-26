@@ -13,6 +13,7 @@ const mockShell: { nav?: Shell["nav"] } = {};
 const mockIncoming: { handlers?: Pick<IncomingHandlers, "onNotification"> } = {};
 const mockHooks: { on?: { waits(id: string): Promise<boolean>; kept(name: string): void; removed(id: string, elsewhere?: string): void } } =
   {};
+const mockSettings: { at?: number } = {};
 const mockBroken = { settings: false, home: false };
 const mockSources = {
   list: [{ id: "home", name: "Home", url: "https://home.test", addedAt: 0 }],
@@ -37,8 +38,9 @@ jest.mock("../native/secureStore", () => ({
 jest.mock("../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickPhotos: jest.fn(), pickMedia: jest.fn() }));
 jest.mock("../features/settings/SettingsScreen", () => ({
-  SettingsScreen: () => {
+  SettingsScreen: ({ at }: { at?: number }) => {
     if (mockBroken.settings) throw new Error("no list of people");
+    mockSettings.at = at;
     return null;
   },
 }));
@@ -48,6 +50,7 @@ jest.mock("../features/sources/SignInScreen", () => ({ SignInScreen: () => null 
 jest.mock("../native/disk", () => ({ sourceDisk: () => undefined }));
 jest.mock("react-native-webview", () => ({ WebView: () => null }));
 jest.mock("../features/note/notes", () => jest.requireActual<typeof import("../test/noteMocks")>("../test/noteMocks").notesModule);
+jest.mock("../native/licences", () => ({ licencesText: async () => "npm react@19.3.1" }));
 jest.mock("../native/editorPage", () => ({ editorPage: async () => "" }));
 jest.mock("../native/fontFiles", () => ({ fontFiles: async () => [] }));
 jest.mock("./useSources", () => ({
@@ -102,6 +105,27 @@ it("leads back to the library from the Settings a notification opened", async ()
   expect(screen.queryByTestId("home")).toBeNull();
   await act(async () => mockShell.nav?.({ type: "pop" }));
   expect(screen.getByTestId("home")).toBeTruthy();
+});
+
+it("opens the open-source licences, and Back leaves them", async () => {
+  await render(<App />);
+  await act(async () => mockShell.nav?.({ type: "push", screen: { name: "licences" } }));
+  expect(screen.getByRole("header", { name: "Open-source licences" })).toBeTruthy();
+  expect(await screen.findByText("npm react@19.3.1")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
+  expect(screen.getByTestId("home")).toBeTruthy();
+});
+
+it("comes back from the licences to the place in Settings", async () => {
+  await render(<App />);
+  await act(async () => {
+    mockShell.nav?.({ type: "push", screen: { name: "settings" } });
+    mockShell.nav?.({ type: "replace", screen: { name: "settings", at: 610 } });
+    mockShell.nav?.({ type: "push", screen: { name: "licences" } });
+  });
+  expect(mockSettings.at).toBeUndefined();
+  await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
+  expect(mockSettings.at).toBe(610);
 });
 
 it("leads from the @name after a sign-in to the library, by the phone's Back as by Not now", async () => {

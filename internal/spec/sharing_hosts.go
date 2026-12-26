@@ -34,6 +34,19 @@ type ShareHostInput struct {
 	Key  string `json:"key"`
 }
 
+// ShareHostCan is what a share host is able to do, asked from it now. An older
+// one does none of it: Unpublish works there.
+type ShareHostCan struct {
+	// SetPages: end a public page, switch it off and on, give it a new address.
+	SetPages bool `json:"set_pages"`
+	// Tell: tell people there about a public page.
+	Tell bool `json:"tell"`
+	// MatchEmail: an invite is for the invited address only.
+	MatchEmail bool `json:"match_email"`
+	// NoMail: it sends no email at all, so whoever is told has to look there.
+	NoMail bool `json:"no_mail,omitempty"`
+}
+
 // ShareHostSettings changes a host's name or switches; unset fields stay.
 type ShareHostSettings struct {
 	Name             *string `json:"name,omitempty"`

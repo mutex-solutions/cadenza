@@ -2,7 +2,7 @@
 // addresses a cookie names (webapp.AddedServers on the server), since only this browser knows the list. A server
 // may keep its files elsewhere (object storage), which shows in the links it gives, so that address goes there too.
 import { reloadUnlessTyped } from "../../app/staleChunks.ts";
-import type { SourceRegistry } from "./registry.ts";
+import type { Sources } from "./sources.ts";
 
 /** The ports of a host share cookies, so each server on this computer has its own name. */
 const COOKIE = location.port ? `cadenza_sources_${location.port}` : "cadenza_sources";
@@ -55,7 +55,7 @@ export function sawFile(address: string, link: string): void {
 }
 
 /** Keeps the cookie in step with the servers in the list, which is empty when this server allows no other sources. */
-export function followSources(r: Pick<SourceRegistry, "getState" | "scope">): void {
+export function followSources(r: Pick<Sources, "getState" | "scope">): void {
   const { enabled, homeMode, sources } = r.getState();
   if (!enabled && !homeMode) return; // this server has not said yet
   const had = read();

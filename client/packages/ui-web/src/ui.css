@@ -442,6 +442,7 @@ a.cell {
   color: var(--bad);
 }
 .cell .chev {
+  display: flex;
   flex: none;
   color: var(--lineStrong);
 }
@@ -485,6 +486,24 @@ a.cell {
 .menu-up {
   top: auto;
   bottom: calc(100% + 0.25rem);
+}
+/* In a menu's place while its file can't be had. The menus that wait are at the right edge. */
+.menu-waits {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: min(17rem, calc(100vw - 6rem));
+  padding: 0.5rem 0.75rem;
+  background: var(--sheet);
+  border-radius: 0.75rem;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 0.75rem 2rem rgb(0 0 0 / 0.22);
+  color: var(--ink);
+  font: 400 0.875rem/1.25rem var(--ui);
+  text-align: left;
 }
 .menu .lbl {
   margin: 0;
@@ -631,6 +650,13 @@ a.cell {
 .dlg-x {
   color: var(--muted);
 }
+.dlg-back {
+  flex: none;
+  margin-left: -0.625rem;
+}
+.dlg-back svg {
+  transform: rotate(180deg);
+}
 .dlg-b {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -643,6 +669,10 @@ a.cell {
 }
 .dlg-b > * {
   margin: 0;
+}
+/* Hidden overflow would let a dialog taller than the window squeeze the group to nothing instead of scrolling. */
+.dlg-b > .cell-g {
+  overflow: clip;
 }
 .dlg-hint {
   overflow-wrap: anywhere;
@@ -964,6 +994,15 @@ html:has(main.auth):not([data-text-size]) {
     width: auto;
     max-width: none;
     transform: translateY(1.25rem) scale(0.98);
+    /* With large text the button goes below: the words are never squeezed into a column. */
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .toast span {
+    flex-basis: 12rem;
+  }
+  .toast button {
+    margin-left: auto;
   }
   .toast.on {
     transform: none;

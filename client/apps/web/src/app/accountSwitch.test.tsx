@@ -1,5 +1,5 @@
 // What one person leaves in the browser must not reach the next one, and must still be there for the same person.
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { RECENT_KEY, artifactOpened, parseSyncChoice, readPictures, serializeRecent, sharpChoice } from "@cadenza/app-state";
 import { memoryStorage } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.t
 import { made, type FakeEditor } from "../features/artifact/note/test/fakeEditor.ts";
 import { shared } from "../features/sharing/fixtures.ts";
 import { App } from "./App.tsx";
+import { afterFirstScreen, firstScreenShows } from "./firstScreen.ts";
 import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
 import { shareDestPref } from "./prefs.ts";
 import { setSyncChoice } from "./settingsSync.ts";
@@ -318,6 +319,18 @@ describe("signing out", () => {
     expect(pushManager).not.toHaveBeenCalled();
   });
 
+  it("leaves the notifications of who signed in meanwhile", async () => {
+    const unsubscribe = vi.fn(async () => true);
+    const reg = { getNotifications: async () => [], pushManager: { getSubscription: async () => ({ unsubscribe }) } };
+    vi.stubGlobal("navigator", Object.create(navigator, { serviceWorker: { value: { getRegistration: async () => reg } } }));
+    vi.stubGlobal("Notification", { permission: "granted" });
+    const { dropTraces } = await import("./signedOut.ts");
+    // What drops them came late, and another tab signed in before it.
+    localStorage.setItem("cadenza.signedIn", "newer");
+    await dropTraces();
+    expect(unsubscribe).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["", false],
     [" without a connection", true],
@@ -423,17 +436,50 @@ describe("an emailed link while someone is signed in", () => {
     expect(at.account).toBe("ana");
     expect(localStorage.getItem("cadenza.signout-owed")).toBeNull();
   });
+
+  it("goes on saying so when what loads later has come", async () => {
+    history.replaceState(null, "", "/signin/email");
+    const { services } = makeServices(world("").routes);
+    renderWith(<App />, services);
+    const words = await screen.findByText(/This link has no sign-in code/);
+    // The link is out of the address by now, and the app draws again.
+    expect(location.pathname).toBe("/");
+    const later = new Promise<void>((ok) => afterFirstScreen(ok));
+    firstScreenShows();
+    await act(() => later);
+    expect(words.isConnected).toBe(true);
+  });
 });
 
 describe("another tab", () => {
+  // As a browser does it: what the other tab wrote is there before this one hears of it.
   const tell = (key: string, oldValue: string | null, newValue: string | null) =>
-    act(async () => void window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue })));
+    act(async () => {
+      if (newValue === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, newValue);
+      window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue }));
+    });
 
   it("signing out signs this one out", async () => {
     start();
     await screen.findByText(/Nothing here yet/);
     await tell("cadenza.signedIn", "1", null);
     expect(await screen.findByLabelText("Password")).toBeTruthy();
+  });
+
+  it("signing out and in again before this one hears of it does not end the new sign-in", async () => {
+    const { services } = start();
+    await screen.findByText(/Nothing here yet/);
+    const reset = vi.spyOn(services.sources, "resetSession");
+    localStorage.setItem("cadenza.signedIn", "newer");
+    // A tab the browser had stopped hears of both only when it goes on.
+    await act(
+      async () => void window.dispatchEvent(new StorageEvent("storage", { key: "cadenza.signedIn", oldValue: "1", newValue: null })),
+    );
+    await act(() => new Promise((ok) => setTimeout(ok)));
+    expect(localStorage.getItem("cadenza.signedIn")).toBe("newer");
+    expect(reset).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Password")).toBeNull();
   });
 
   it("signing in signs in this one, when it waits at sign-in", async () => {
@@ -448,11 +494,18 @@ describe("another tab", () => {
   });
 
   it("signing in leaves this one's page alone when it is signed in already", async () => {
+    const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
     const { f } = start();
-    await screen.findByText(/Nothing here yet/);
-    const asked = f.of("GET", "/api/v1/me").length;
+    const page = await screen.findByText(/Nothing here yet/);
+    // The app as it opens, then its menu and the passkey note, which load after the first screen and ask once each.
+    const asked = () => f.of("GET", "/api/v1/me").length;
+    await waitFor(() => expect(asked()).toBe(3));
     await tell("cadenza.signedIn", null, "1");
-    expect(f.of("GET", "/api/v1/me")).toHaveLength(asked);
+    // What follows other tabs has its own file: it has heard of it by now.
+    await act(() => import("./signedOut.ts").then(() => new Promise((ok) => setTimeout(ok))));
+    expect(screen.getByText(/Nothing here yet/)).toBe(page);
+    expect(asked()).toBe(3);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("letting someone else in starts this one over, without the offline copy or half-written answers", async () => {
@@ -487,5 +540,99 @@ describe("another tab", () => {
     await act(() => new Promise((ok) => setTimeout(ok)));
     expect(f.of("POST", "/api/v1/drafts")).toHaveLength(tried);
     expect(localStorage.getItem("cadenza.unsent/home/draft/ben")).toBe("{}");
+  });
+});
+
+describe("an answer from before a sign-in", () => {
+  it("does not sign out who signed in in another tab while this one opened", async () => {
+    let refuse = () => {};
+    const w = world("");
+    const me = w.routes["GET /api/v1/me"]!;
+    let asked = 0;
+    w.routes["GET /api/v1/me"] = (call) => (++asked === 1 ? new Promise((go) => (refuse = () => go(refused))) : me(call));
+    renderWith(<App />, makeServices(w.routes).services);
+    await waitFor(() => expect(asked).toBe(1));
+    // Ben signs in in another tab, which shares the cookie and what the browser keeps.
+    w.at.account = "ben";
+    document.cookie = "cadenza_csrf=ben-1";
+    localStorage.setItem("cadenza.signedIn", "1");
+    await act(async () => refuse());
+    // Taking the mark away would sign the other tab out.
+    expect(localStorage.getItem("cadenza.signedIn")).toBe("1");
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+  });
+
+  // The API's cookie is of its own host: the tabs share what the browser keeps, and can't read the session.
+  const twoHosts = { origin: "https://app.example.com", baseUrl: "https://api.example.com" };
+  const mark = () => localStorage.getItem("cadenza.signedIn");
+
+  it("does not sign out who signed in in another tab when the API is on another host", async () => {
+    let refuse = () => {};
+    const w = world("");
+    const me = w.routes["GET /api/v1/me"]!;
+    let asked = 0;
+    w.routes["GET /api/v1/me"] = (call) => (++asked === 1 ? new Promise((go) => (refuse = () => go(refused))) : me(call));
+    renderWith(<App />, makeServices(w.routes, twoHosts).services);
+    await waitFor(() => expect(asked).toBe(1));
+    w.at.account = "ben";
+    localStorage.setItem("cadenza.account", "ben");
+    localStorage.setItem("cadenza.signedIn", "1");
+    await act(async () => refuse());
+    expect(mark()).toBe("1");
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+  });
+
+  it("does not sign out the same person who signed in again in another tab when the API is on another host", async () => {
+    let refuse = () => {};
+    const held = { "GET /api/v1/auth/devices": () => new Promise<typeof refused>((go) => (refuse = () => go(refused))) };
+    const { services } = makeServices(world("ana", held).routes, twoHosts);
+    renderWith(<App />, services);
+    await screen.findByText(/Nothing here yet/);
+    const first = mark();
+    const late = services.client.call("signin-devices").catch((e: unknown) => e);
+    // The other tab: a new sign-in, after the session ran out.
+    const tab = makeServices(world("ana").routes, twoHosts).services;
+    const other = renderWith(<App />, tab);
+    await within(other.container).findByText(/Nothing here yet/);
+    act(() => tab.unauthorized.handler());
+    await signIn();
+    await waitFor(() => expect(mark()).toBeTruthy());
+    const second = mark();
+    expect(second).not.toBe(first);
+    other.unmount();
+    refuse();
+    await act(async () => void (await late));
+    expect(mark()).toBe(second);
+  });
+
+  it("a page opened again keeps the mark of its sign-in, a new sign-in over it gets its own", async () => {
+    localStorage.setItem("cadenza.signedIn", "first");
+    localStorage.setItem("cadenza.account", "ana");
+    const page = renderWith(<App />, makeServices(world("ana").routes).services);
+    await screen.findByText(/Nothing here yet/);
+    expect(mark()).toBe("first");
+    page.unmount();
+    // An emailed link signs in without a sign-out before it.
+    history.replaceState(null, "", "/signin/email#token=t");
+    const finish = "POST /api/v1/auth/email/finish";
+    renderWith(<App />, makeServices(world("ana", { [finish]: () => ({ body: { token: "t", expires: 1 } }) }).routes).services);
+    await screen.findByText(/Nothing here yet/);
+    expect(mark()).toBeTruthy();
+    expect(mark()).not.toBe("first");
+  });
+
+  it("does not take the page from who signs in while the last one's copy is still being emptied", async () => {
+    const { at, expire, services } = start();
+    await screen.findByText(/Nothing here yet/);
+    await expire();
+    let emptied = () => {};
+    vi.spyOn(services.sync, "clear").mockImplementationOnce(() => new Promise((ok) => (emptied = ok)));
+    act(() => services.unauthorized.handler());
+    at.next = "ben";
+    await signIn();
+    expect(await screen.findByText(/Nothing here yet/)).toBeTruthy();
+    await act(async () => emptied());
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.getByText(/Nothing here yet/)).toBeTruthy();
   });
 });

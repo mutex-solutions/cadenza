@@ -21,8 +21,8 @@ test("an agent publishes what it can open, and you remove the link in Settings",
   await app.settings("sources");
   const row = page.getByRole("listitem").filter({ hasText: title }).filter({ hasText: "on vm0" });
   await expect(row).toContainText("Mutex share · version 1");
-  await row.getByRole("button", { name: `Remove the link to ${title}` }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove link" }).click();
+  await row.getByRole("button", { name: `Unpublish ${title}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Unpublish" }).click();
   await expect(row).toHaveCount(0);
   expect((await fetch(link)).status).not.toBe(200);
 });

@@ -20,7 +20,7 @@ const (
 	CopySent    = "sent"    // sent to someone who always accepts from you, or through a share host
 	CopyPending = "pending" // sent to someone who hasn't accepted you: it shows only once they accept; a decline looks the same
 	CopyOpened  = "opened"  // a contact opened it
-	CopyInvited = "invited" // no account yet: an invite went out
+	CopyInvited = "invited" // sent to an email address, whether or not it has an account
 	CopyRemoved = "removed" // removed from the host, or taken back
 	// CopyUnconfirmed is a copy sent to another source whose answer never
 	// arrived: it may be there or not. Sending it again or removing it settles it.
@@ -28,6 +28,12 @@ const (
 	// CopyTakenDown is a copy an admin of its server took down after
 	// a report; it comes back if the admin restores it.
 	CopyTakenDown = "taken_down"
+)
+
+// What a row of Shared with you is.
+const (
+	ItemCopy = "copy" // a copy sent to the person
+	ItemPage = "page" // a public page the person was told about
 )
 
 // Where a copy stands for its recipient.
@@ -86,9 +92,12 @@ const (
 
 // Limits.
 const (
-	SendsPerHour  = 60 // copies one account sends to people in an hour
-	InvitesPerDay = 20 // invites one account sends in a day
-	InviteDays    = 14 // how long an invite stays open
+	SendsPerHour = 60 // copies one account sends to people in an hour
+	// TellAgainPerHour is how often one account tells people about a page again
+	// in an hour, whether or not they still have it.
+	TellAgainPerHour = 60
+	InvitesPerDay    = 20 // invites one account sends in a day
+	InviteDays       = 14 // how long an invite stays open
 	// AgentLinksPerHour is how many public links the agents of one computer
 	// make in an hour without asking.
 	AgentLinksPerHour = 30

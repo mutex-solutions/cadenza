@@ -1,4 +1,4 @@
-/** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it; or share one again that was not confirmed. */
+/** What you can do to a copy you sent: keep it up to date, update it when it is behind, take it down; or try one again that was not confirmed. */
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { copyWaitLine, shareAgain, type CopyWords } from "@cadenza/app-state";
@@ -32,7 +32,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   const newest = copy.version + copy.behind;
   // A canvas's copy takes new text ten quiet minutes after the last change.
   const waits = copy.sync === "auto" && copyWaitLine(copy).updateNow;
-  const remove = copy.audience === "public" ? "Remove link" : "Remove copy";
+  const remove = copy.audience === "public" ? "Unpublish" : "Take back";
   const sync = (on: boolean) => void act.run(() => client.call("copy-sync", { params, body: { sync: on } }));
   const answer = (yes: boolean) => {
     setAsking(undefined);
@@ -74,9 +74,9 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
         <View {...opening} style={styles.acts}>
           {again ? (
             <LinkButton
-              label="Share again"
+              label="Try again"
               disabled={act.busy}
-              accessibilityLabel={`Share again: the copy ${words.where}`}
+              accessibilityLabel={`Try again: the copy ${words.where}`}
               onPress={() => void act.run(() => sendAs(line, (as) => shareAgain(client, copy, as)))}
             />
           ) : null}
@@ -91,7 +91,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
             label={remove}
             danger
             disabled={act.busy}
-            accessibilityLabel={`Remove the copy ${words.where}`}
+            accessibilityLabel={`${remove}: the copy ${words.where}`}
             onPress={() => setAsking("remove")}
           />
         </View>

@@ -121,7 +121,7 @@ cadenza withdraw p_123
 cadenza wait <question-id|post-id|request-id> [--timeout 10m]
 ```
 
-Wait for a question's answer, a post's answers (p_…) or a share request (pr_…).
+Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…).
 
 Example:
 
@@ -278,7 +278,7 @@ Exit codes of its own:
 cadenza hosts
 ```
 
-Where public copies can go (Sharing); whether agents may publish there.
+Where public pages go; if agents may publish there.
 
 ### share
 
@@ -286,7 +286,7 @@ Where public copies can go (Sharing); whether agents may publish there.
 cadenza share <id> --to <host> [--sync] | --to-person <email|@handle> [--host <source>] [--reason "…"]
 ```
 
-Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2: your human must OK it; `cadenza wait <request_id>`.
+Publish a public page, or send a copy: `cadenza share t_123 --to-person @bao --reason "For review"`. Exit 2: your human must OK it; `cadenza wait <request_id>`.
 
 Example:
 

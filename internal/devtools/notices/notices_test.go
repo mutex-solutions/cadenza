@@ -48,6 +48,25 @@ func TestRenderCreditsEachComponentAndWritesEachTextOnce(t *testing.T) {
 	}
 }
 
+// The apps show the text on narrow screens, where a line ended by hand breaks a sentence in two.
+func TestTheOpeningIsForReaders(t *testing.T) {
+	for name, render := range map[string]func([]Component) ([]byte, error){"programs": Render, "phone": RenderPhone} {
+		got, err := render([]Component{{Ecosystem: "npm", Name: "a", Version: "1.0.0", License: "MIT", Texts: []Text{{File: "LICENSE", Body: "Do what you like."}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		opening, rest, _ := strings.Cut(string(got), "\nnpm a@1.0.0\n")
+		for _, p := range strings.Split(strings.TrimSpace(opening), "\n\n")[1:] {
+			if strings.Contains(p, "\n") || !strings.HasSuffix(p, ".") {
+				t.Errorf("%s: a paragraph of the opening is one line of whole sentences: %q", name, p)
+			}
+		}
+		if note := "This file is generated: go run ./cmd/cadenza-check notices -update\n"; strings.Contains(opening, "generated") || !strings.HasSuffix(rest, note) {
+			t.Errorf("%s: how the file is made stands at its end, not in the opening", name)
+		}
+	}
+}
+
 func TestTextsFindsTheLicencesBesideACopiedPackage(t *testing.T) {
 	root := t.TempDir()
 	for name, body := range map[string]string{

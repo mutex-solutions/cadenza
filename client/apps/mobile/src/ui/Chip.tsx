@@ -16,6 +16,8 @@ export function Chip(props: {
   accessibilityLabel: string;
   menu?: boolean;
   disabled?: boolean;
+  /** A suggestion beside a field, not a filter: lighter words. */
+  quiet?: boolean;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -42,7 +44,9 @@ export function Chip(props: {
       ]}
     >
       {props.icon?.(on ? fg : colors.accent)}
-      {props.label ? <Text style={[styles.label, { color: fg }]}>{props.label}</Text> : null}
+      {props.label ? (
+        <Text style={[styles.label, { color: props.quiet ? colors.text2 : fg }, props.quiet && styles.quiet]}>{props.label}</Text>
+      ) : null}
       {props.count !== undefined ? <Text style={[styles.count, { color: on ? fg : colors.muted }]}>{props.count}</Text> : null}
       {props.trailing?.(fg)}
     </Pressable>
@@ -56,7 +60,18 @@ export function Chip(props: {
 export const CHIP_SLOP = { top: 6, bottom: 6, left: 2, right: 2 };
 
 const styles = StyleSheet.create({
-  chip: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 32, paddingHorizontal: 9, borderRadius: 4, borderWidth: 1 },
-  label: { fontFamily: MONO, fontSize: 13, fontWeight: "600" },
+  chip: {
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 32,
+    paddingHorizontal: 9,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  // A long name wraps in its chip instead of running out of the row.
+  label: { flexShrink: 1, fontFamily: MONO, fontSize: 13, fontWeight: "600" },
+  quiet: { fontWeight: "400" },
   count: { fontFamily: MONO, fontSize: 11, fontWeight: "500" },
 });

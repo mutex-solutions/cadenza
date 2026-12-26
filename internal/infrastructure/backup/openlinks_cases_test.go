@@ -16,6 +16,12 @@ func takenDown(id, path string) string {
 	return `INSERT INTO reports (id, reason, path, name, email, details, status, created_at) VALUES ('` + id + `', 'other', '` + path + `', '', '', '', 'disabled', 1)`
 }
 
+// What v0.3.9 added to pages; an earlier server's database has neither.
+const (
+	withEnds   = `ALTER TABLE copies ADD COLUMN ends_at BIGINT NOT NULL DEFAULT 0`
+	withSwitch = `ALTER TABLE copies ADD COLUMN off_at BIGINT NOT NULL DEFAULT 0`
+)
+
 // What a server that saved its open links and one restored from its backup
 // differ in, and what is listed then.
 func TestWhatIsOpenAgain(t *testing.T) {
@@ -40,6 +46,16 @@ func TestWhatIsOpenAgain(t *testing.T) {
 			since: []string{`UPDATE copies SET content = '{"title":"without the name"}' WHERE id = 'news'`}, want: "[] [] [news/p/slug-news]"},
 		"another text by a clock that was set back": {
 			since: []string{`UPDATE copies SET content = '{"title":"without the name"}', updated_at = 0 WHERE id = 'news'`}, want: "[] [] [news/p/slug-news]"},
+		"a page switched off since": {
+			since: []string{withEnds, withSwitch, `UPDATE copies SET off_at = 5 WHERE id = 'keep'`}, want: "[keep/p/slug-keep] [] []"},
+		"a page that ended since": {
+			since: []string{withEnds, withSwitch, `UPDATE copies SET ends_at = 5 WHERE id = 'keep'`}, want: "[keep/p/slug-keep] [] []"},
+		"a page that is to end later": {
+			since: []string{withEnds, withSwitch, `UPDATE copies SET ends_at = 50 WHERE id = 'keep'`}, want: "[] [] [keep/p/slug-keep]"},
+		"a page that got a new address": {
+			since: []string{`UPDATE copies SET slug = 'slug-moved' WHERE id = 'keep'`}, want: "[keep/p/slug-keep] [] []"},
+		"a page that was off or ended before": {
+			before: []string{withEnds, withSwitch, `UPDATE copies SET off_at = 3 WHERE id = 'keep'`, `UPDATE copies SET ends_at = 3 WHERE id = 'news'`}, want: "[] [] []"},
 		"the same text at another time": {since: []string{`UPDATE copies SET updated_at = 5 WHERE id = 'news'`}, want: "[] [] []"},
 		"made or changed since it runs again": {
 			after: []string{`INSERT INTO accounts (id, email, name, role, created_at) VALUES ('since', 'since@x.test', '', 'member', 20)`,

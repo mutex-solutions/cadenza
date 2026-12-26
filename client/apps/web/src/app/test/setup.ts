@@ -1,6 +1,9 @@
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeAll } from "vitest";
+import { forgetFirstScreen } from "../firstScreen.ts";
 import { loadKeys } from "../keys.tsx";
+// Here from the start, as in a browser that has other servers; sources.late.test.ts is about before it has loaded.
+import "../../features/sources/registry.ts";
 import { forgetWords } from "../unsentWords.ts";
 
 // Screens load on demand (lazy chunks); the first load in a busy parallel
@@ -15,6 +18,7 @@ afterEach(() => {
   cleanup();
   // The next test is another page, which remembers nothing of what this one wrote.
   forgetWords();
+  forgetFirstScreen();
   try {
     localStorage.clear();
     sessionStorage.clear();

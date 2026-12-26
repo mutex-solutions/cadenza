@@ -6,7 +6,8 @@ import { AppContext, type AppContextValue } from "../context";
 /** A fake API client: answers holds one reply (or a function of the call's options) per endpoint. */
 export function fakeClient(answers: Record<string, unknown>) {
   const call = jest.fn(async (name: string, opts?: unknown) => {
-    const a = answers[name];
+    // Every server answers this one; an older one names no features.
+    const a = name === "version" && !(name in answers) ? {} : answers[name];
     if (a instanceof Error) throw a;
     return typeof a === "function" ? (a as (o: unknown) => unknown)(opts) : a;
   });

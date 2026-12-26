@@ -1,0 +1,314 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SentCopy } from "@cadenza/app-transport/api";
+import { shareDestPref, shareTabPref, syncNewCopiesPref } from "../../app/prefs.ts";
+import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
+import { host, mai, sent } from "./fixtures.ts";
+import { ShareDialog } from "./ShareDialog.tsx";
+
+const DAY = 86_400_000;
+const mutex = host({ id: "h1", name: "Mutex", url: "https://mutex.test" });
+const can = (x = {}) => ({ body: { set_pages: true, tell: true, match_email: true, ...x } });
+const clipboard = vi.fn(async (_: string) => undefined);
+
+/** Share on a server with pages of its own kind; `copies` is what its list has, and may change. */
+function open(routes: Routes = {}, { copies = [] as SentCopy[], features = ["several-links", "give"], mode = "local" } = {}) {
+  const list = { copies };
+  const made = makeServices({
+    "GET /api/v1/share-hosts": () => ({ body: { hosts: [mutex] } }),
+    "GET /api/v1/share-hosts/h1/can": () => can(),
+    "GET /api/v1/artifacts/t_1/copies": () => ({ body: { copies: list.copies } }),
+    "GET /api/v1/version": () => ({ body: { version: "1", api: "1", mode, features } }),
+    "GET /api/v1/people": () => ({
+      body: { handle: "long", name: "", who_can_send: "approve", contacts: [], blocked: [], sent_to: [mai] },
+    }),
+    ...routes,
+  });
+  const onClose = vi.fn();
+  renderWith(<ShareDialog id="t_1" title="Plan" link="http://c.test/a/t_1" version={4} latest={4} onClose={onClose} />, made.services);
+  return { ...made, list };
+}
+
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const publishTab = async () => fireEvent.click(await screen.findByRole("radio", { name: "Publish" }));
+
+beforeEach(() => {
+  clipboard.mockClear();
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: clipboard } });
+});
+afterEach(() => {
+  shareTabPref.set("copy");
+  shareDestPref.set("");
+  syncNewCopiesPref.set(false);
+});
+
+describe("the Share sheet", () => {
+  it("has Send a copy and Publish, no tab Share, and opens on the one used last", async () => {
+    open();
+    expect((await screen.findAllByRole("radio")).map((r) => r.textContent)).toEqual(["Send a copy", "Publish"]);
+    expect(screen.getByRole("dialog", { name: "Plan" })).toBeTruthy();
+    expect(screen.getByText(/^A private copy of version 4, as it is now\./)).toBeTruthy();
+    expect(screen.getByText("Link for yourself")).toBeTruthy();
+    await publishTab();
+    expect(screen.getByText(/^A public page of version 4\./)).toBeTruthy();
+    // A private link has no place where things are made public.
+    expect(screen.queryByText("Link for yourself")).toBeNull();
+    expect(shareTabPref.get()).toBe("publish");
+  });
+
+  it("is today's dialog with the new words on an older server", async () => {
+    open({}, { features: [] });
+    expect(await screen.findByRole("dialog", { name: "Share “Plan”" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Publish on Mutex" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Send a copy" })).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Change/ })).toBeNull();
+  });
+
+  it("offers those you sent to before, and sends a copy to them", async () => {
+    const { f } = open(
+      {
+        "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }),
+        "POST /api/v1/artifacts/t_1/send": () => ({ body: sent({ audience: "person" }) }),
+      },
+      { mode: "public" },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add @mai" }));
+    expect(screen.queryByRole("button", { name: "Add @mai" })).toBeNull();
+    click("Send");
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/send")[0]?.body).toMatchObject({ to: "@mai", version: 4 }));
+    expect(await screen.findByText("Sent to @mai")).toBeTruthy();
+  });
+
+  it("shows the copies people have in a view of its own, and goes back", async () => {
+    open({}, { copies: [sent({ id: "p1", audience: "person", to: "@thu", version: 3, state: "opened" })] });
+    fireEvent.click(await screen.findByRole("button", { name: /^Copies sent/ }));
+    expect(screen.getByRole("dialog", { name: "Copies sent" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Take back" })).toBeTruthy();
+    click("Back");
+    expect(screen.getByRole("dialog", { name: "Plan" })).toBeTruthy();
+  });
+});
+
+describe("publishing", () => {
+  it("publishes with the choices in force, copies the link once, and makes no second page", async () => {
+    const made = sent({ link: "https://mutex.test/p/new", version: 4, name: "Customer", ends_at: Date.now() + 7 * DAY, created_at: 9 });
+    const s = open({
+      "POST /api/v1/artifacts/t_1/copies": () => {
+        s.list.copies = [made];
+        return { body: made };
+      },
+    });
+    await publishTab();
+    expect(screen.getByText("Never ends")).toBeTruthy();
+    click("Change the end and more");
+    const change = screen.getByRole("dialog", { name: "Change" });
+    await waitFor(() => expect((within(change).getByRole("radio", { name: "7 days" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(within(change).queryByRole("button", { name: /Connect/ })).toBeNull();
+    expect(within(change).getByText("It stays open until you switch it off.")).toBeTruthy();
+    fireEvent.click(within(change).getByRole("radio", { name: "7 days" }));
+    fireEvent.change(within(change).getByRole("textbox", { name: "Name, only you see it" }), { target: { value: "Customer" } });
+    fireEvent.click(within(change).getByRole("button", { name: "Done" }));
+    expect(await screen.findByText("Ends in 7 days")).toBeTruthy();
+    click("Publish and copy link");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+    const body = s.f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body as { ends_at: number };
+    expect(body).toMatchObject({ host_id: "h1", version: 4, name: "Customer", sync: false, send_id: expect.any(String) });
+    expect(Math.abs(body.ends_at - Date.now() - 7 * DAY)).toBeLessThan(60_000);
+    expect(screen.getByText("Version 4 is public")).toBeTruthy();
+    expect(screen.getByText("“Customer”")).toBeTruthy();
+    click("Copied");
+    await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(2));
+    expect(clipboard).toHaveBeenLastCalledWith("https://mutex.test/p/new");
+    expect(s.f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(1);
+  });
+
+  it("copies the newest open page, not one that is off or ended", async () => {
+    open(
+      {},
+      {
+        copies: [
+          sent({ id: "off", link: "https://mutex.test/p/off", off: true, created_at: 9 }),
+          sent({ id: "ended", link: "https://mutex.test/p/ended", ended: true, ends_at: 1, created_at: 8 }),
+          sent({ id: "new", link: "https://mutex.test/p/b", created_at: 7 }),
+          sent({ id: "old", link: "https://mutex.test/p/a", created_at: 6 }),
+        ],
+      },
+    );
+    await publishTab();
+    click("Copy link");
+    await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://mutex.test/p/b"));
+    expect(screen.getByRole("button", { name: /^Public pages/ }).textContent).toContain("2 active · 2 not");
+  });
+
+  it("shows the address, selected, when the browser can't copy it", async () => {
+    clipboard.mockRejectedValue(new Error("not allowed"));
+    open({}, { copies: [sent()] });
+    await publishTab();
+    click("Copy link");
+    expect(((await screen.findByRole("textbox", { name: "Address" })) as HTMLInputElement).value).toBe("https://mutex.test/p/x");
+    clipboard.mockResolvedValue(undefined);
+  });
+
+  it("changes the page in force instead of making another", async () => {
+    const page = sent({ ends_at: Date.now() + 6 * DAY });
+    const { f } = open(
+      { "POST /api/v1/copies/sc1": () => ({ body: page }), "POST /api/v1/copies/sc1/sync": () => ({ body: page }) },
+      { copies: [page] },
+    );
+    await publishTab();
+    expect(screen.getByText("Ends in 6 days")).toBeTruthy();
+    click("Change the end and more");
+    const change = screen.getByRole("dialog", { name: "Change" });
+    // The end it has is none of the four, and stays unless one is chosen.
+    expect(within(change).queryByRole("radio", { checked: true })).toBeNull();
+    await waitFor(() => expect((within(change).getByRole("radio", { name: "Never" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(change).getByRole("radio", { name: "Never" }));
+    fireEvent.click(within(change).getByRole("switch", { name: "Keep up to date" }));
+    fireEvent.click(within(change).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
+    expect(f.of("POST", "/api/v1/copies/sc1")[0]?.body).toEqual({ ends_at: 0 });
+    expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(0);
+  });
+
+  it("offers no end on a host that can't end a page, and says what works there", async () => {
+    const { f } = open({
+      "GET /api/v1/share-hosts/h1/can": () => can({ set_pages: false, tell: false }),
+      "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }),
+    });
+    await publishTab();
+    click("Change the end and more");
+    expect(await screen.findByText("This host can't end or switch off a page. Unpublish works.")).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "7 days" })).toBeNull();
+    click("Done");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Change" })).toBeNull());
+    click("Publish and copy link");
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).not.toHaveProperty("ends_at"));
+    expect(screen.queryByRole("combobox", { name: /Tell people/ })).toBeNull();
+  });
+
+  it("publishes first, then tells people, and says when no email goes out", async () => {
+    const { f } = open({
+      "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent({ id: "sc9" }) }),
+      "POST /api/v1/copies/sc9/tell": () => ({ body: { to: "mai@x.com", state: "told", no_mail: true } }),
+    });
+    await publishTab();
+    fireEvent.change(await screen.findByRole("combobox", { name: "Tell people: email or @name" }), { target: { value: "mai@x.com" } });
+    click("Publish and send");
+    expect(await screen.findByText("Sent to mai@x.com. No email went out: this server sends none")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/copies/sc9/tell")[0]?.body).toEqual({ to: "mai@x.com" });
+    expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(1);
+  });
+
+  it("has no field for people while the server can't tell them", async () => {
+    open({}, { features: ["several-links"] });
+    await publishTab();
+    expect(screen.getByRole("button", { name: "Publish and copy link" })).toBeTruthy();
+    await act(async () => undefined);
+    expect(screen.queryByRole("combobox", { name: /Tell people/ })).toBeNull();
+  });
+
+  it("offers to connect a server when there is nowhere to publish", async () => {
+    open({ "GET /api/v1/share-hosts": () => ({ body: { hosts: [] } }) });
+    await publishTab();
+    expect(screen.getByRole("button", { name: "Publish: Connect Cadenza Hosted" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /copy link/ })).toBeNull();
+  });
+});
+
+describe("the public pages", () => {
+  const pages = () => [
+    sent({ id: "partners", name: "Partners", off: true, created_at: 3 }),
+    sent({ id: "customer", name: "Customer", ends_at: Date.now() + 6 * DAY, created_at: 2 }),
+    sent({ id: "sales", name: "Sales", ends_at: 1, ended: true, created_at: 1 }),
+  ];
+  const list = async (routes: Routes = {}) => {
+    const s = open(routes, { copies: pages() });
+    await publishTab();
+    click(/^Public pages/);
+    return s;
+  };
+
+  it("lists the active ones first, one line each, with Copy only on those", async () => {
+    await list();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Customerversion 1 · ends in 6 daysCopy",
+      "Partnersversion 1Off",
+      "Salesversion 1Ended",
+    ]);
+    click("Copy the link of Customer");
+    await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://mutex.test/p/x"));
+  });
+
+  it("makes another page only through New page", async () => {
+    const { f } = await list({ "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent({ id: "sc9", created_at: 9 }) }) });
+    click("New page");
+    expect(screen.getByRole("dialog", { name: "New page" })).toBeTruthy();
+    click("Publish and copy link");
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(1));
+  });
+
+  it("switches one page off and on", async () => {
+    const { f, list: l } = await list({ "POST /api/v1/copies/customer": () => ({ body: sent() }) });
+    click(/^Customer/);
+    expect(screen.getByRole("dialog", { name: "Customer" })).toBeTruthy();
+    const on = await screen.findByRole("switch", { name: "Anybody can open it" });
+    l.copies = pages().map((c) => (c.id === "customer" ? { ...c, off: true } : c));
+    fireEvent.click(on);
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/customer")[0]?.body).toEqual({ on: false }));
+    expect(await screen.findByText("Nobody can open it. The address stays.")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Anybody can open it" }).getAttribute("aria-checked")).toBe("false");
+    await waitFor(() => expect((screen.getByRole("switch") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/customer")[1]?.body).toEqual({ on: true }));
+  });
+
+  it("asks before a new address, and names the old one", async () => {
+    const { f } = await list({ "POST /api/v1/copies/customer/renew": () => ({ body: sent() }) });
+    click(/^Customer/);
+    fireEvent.click(await screen.findByRole("button", { name: /^New address/ }));
+    expect(screen.getByRole("dialog", { name: "Make a new address?" }).textContent).toContain("Customer");
+    expect(f.of("POST", "/api/v1/copies/customer/renew")).toHaveLength(0);
+    click("Make a new address");
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/customer/renew")[0]?.body).toEqual({ link: "https://mutex.test/p/x" }));
+  });
+
+  it("asks before Unpublish, then goes back to the list", async () => {
+    const { f, list: l } = await list({
+      "DELETE /api/v1/copies/customer": () => {
+        l.copies = pages().filter((c) => c.id !== "customer");
+        return { body: null };
+      },
+    });
+    click(/^Customer/);
+    click(/^Unpublish/);
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Unpublish this page?" })).getByRole("button", { name: "Unpublish" }));
+    expect(await screen.findByRole("dialog", { name: "Public pages" })).toBeTruthy();
+    expect(f.of("DELETE", "/api/v1/copies/customer")).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText("Customer")).toBeNull());
+  });
+
+  it("gives an ended page a later end, not a switch that opens nothing", async () => {
+    await list();
+    click(/^Sales/);
+    expect(await screen.findByRole("button", { name: /^New address/ })).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
+  });
+
+  it("has only Unpublish on a host from before pages had a switch", async () => {
+    await list({ "GET /api/v1/share-hosts/h1/can": () => can({ set_pages: false }) });
+    click(/^Customer/);
+    expect(await screen.findByText("This host can't end or switch off a page. Unpublish works.")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^New address/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Unpublish/ })).toBeTruthy();
+  });
+
+  it("moves the keyboard to each view, and back", async () => {
+    await list();
+    await waitFor(() => expect(document.activeElement?.className).toBe("share-view"));
+    click("Back");
+    expect(document.activeElement?.className).toBe("share-view");
+  });
+});

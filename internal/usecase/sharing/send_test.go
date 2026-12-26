@@ -79,8 +79,8 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	if err := f.Signin.VerifyEmail(ctx, squatter, strings.Fields(tok)[0]); err != nil {
 		t.Fatal(err)
 	}
-	if sent = f.send(t, "victim@acme.dev"); sent.State != sharingdomain.CopyPending {
-		t.Fatalf("after verification the address routes to the account: %+v", sent)
+	if after := f.sendOf(t, f.publish(t, ""), "victim@acme.dev"); after.State != sent.State {
+		t.Fatalf("after verification the answer is another: %+v", after)
 	}
 	if got := f.shared(t, squatter); len(got) != 1 || got[0].State != sharingdomain.ShareRequest {
 		t.Fatalf("verified account's shares = %+v", got)
@@ -194,7 +194,7 @@ func TestADirectSendDoesNotTellWhoseAnEmailIs(t *testing.T) {
 }
 
 // A copy sent to a second address of someone who already has that version
-// answers as the first did and tells them nothing again; a newer one does.
+// answers as any email does and tells them nothing again; a newer one does.
 func TestASecondAddressNotifiesOnlyOfANewerVersion(t *testing.T) {
 	f := setup(t)
 	must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), true))
@@ -211,7 +211,7 @@ func TestASecondAddressNotifiesOnlyOfANewerVersion(t *testing.T) {
 	}
 	first := f.send(t, "@bao")
 	second := f.send(t, "bao@example.com")
-	if second.State != first.State || second.ID == first.ID {
+	if second.State != sharingdomain.CopyInvited || second.ID == first.ID {
 		t.Fatalf("sent %+v, then %+v", first, second)
 	}
 	if n := told(); n != 1 {

@@ -131,7 +131,7 @@ var Commands = []Command{
 		Help: "Take back your open questions (q_…, or all of post p_…)."},
 	{Name: "wait", Agent: true,
 		Usage: "wait <question-id|post-id|request-id> [--timeout 10m]", Example: "wait q_123 --timeout 30m",
-		Help:  "Wait for a question's answer, a post's answers (p_…) or a share request (pr_…).",
+		Help:  "Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…).",
 		Flags: valued("timeout"),
 		Exits: []ExitCode{
 			{ExitAnswered, "answered (the answer is printed)"},
@@ -157,10 +157,10 @@ var Commands = []Command{
 			{ExitWaiting, "waiting for your human's OK"},
 			{ExitNotAllowed, "not found or not allowed (see stderr), or expired"},
 		}},
-	{Name: "hosts", Agent: true, Usage: "hosts", Help: "Where public copies can go (Sharing); whether agents may publish there."},
+	{Name: "hosts", Agent: true, Usage: "hosts", Help: "Where public pages go; if agents may publish there."},
 	{Name: "share", Agent: true, Usage: `share <id> --to <host> [--sync] | --to-person <email|@handle> [--host <source>] [--reason "…"]`,
 		Example: `share t_123 --to <host>`,
-		Help: "Publish a copy, or send one: `cadenza share t_123 --to-person @bao --reason \"For review\"`. " +
+		Help: "Publish a public page, or send a copy: `cadenza share t_123 --to-person @bao --reason \"For review\"`. " +
 			"Exit 2: your human must OK it; `cadenza wait <request_id>`.",
 		Flags: flags(valued("to", "to-person", "host", "reason"), switches("sync")),
 		Exits: []ExitCode{

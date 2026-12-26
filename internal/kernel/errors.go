@@ -54,6 +54,18 @@ const ReasonHandleChanged = "handle_changed"
 // ReasonHandleTooSoon is a conflict because a handle changed not long ago.
 const ReasonHandleTooSoon = "handle_too_soon"
 
+// ReasonOff is a not_found because the owner switched the link off or its end
+// passed: it may work again.
+const ReasonOff = "off"
+
+// ReasonOldHost is a conflict because the server that holds a page is too old
+// to end it, switch it off or give it a new address.
+const ReasonOldHost = "old_host"
+
+// ReasonOtherAddress is a forbidden because an invite went to another email
+// address than the account's.
+const ReasonOtherAddress = "other_address"
+
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
 type Error struct {

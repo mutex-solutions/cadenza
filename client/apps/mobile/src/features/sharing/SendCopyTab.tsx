@@ -1,0 +1,104 @@
+/** Share → Send a copy: to people, by @name or email. Where it goes through shows only with a choice. */
+import { StyleSheet } from "react-native";
+import {
+  copiesSentCount,
+  hasEmails,
+  limitLine,
+  openInviteLine,
+  personCopies,
+  sendCopies,
+  sendLabel,
+  type PeopleList,
+} from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { useApp } from "../../context";
+import { MONO, useTheme } from "../../theme";
+import { Button } from "../../ui/Button";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
+import { Note } from "../../ui/Note";
+import { Segmented } from "../../ui/Segmented";
+import { LiveText } from "../../ui/spoken";
+import { Text } from "../../ui/Text";
+import { SeenAs } from "../names/SeenAs";
+import { useNameLine } from "../names/useNameLine";
+import { versionWords, type GiveProps } from "./give";
+import { HostCanError } from "./HostCanError";
+import { Lately } from "./Lately";
+import { PeopleToReach } from "./PeopleToReach";
+import { useHostCan } from "./useHostCan";
+import { usePeopleSend } from "./usePeopleSend";
+import type { Via } from "./useVia";
+
+export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; onCopies: () => void }) {
+  const { colors } = useTheme();
+  const { client } = useApp();
+  const { id, here, data, version, latest, people, via } = props;
+  const { hostId } = via;
+  // An email address can become an invite, so it waits for what the other server does with those.
+  const host = useHostCan(via.gone || !hostId ? undefined : hostId);
+  const invites = !!hostId && hasEmails(people);
+  const waits = () => via.gone || (!!hostId && !host.can && hasEmails(people));
+  const line = useNameLine(client, hostId, via.gone);
+  const { busy, empty, failed, send } = usePeopleSend(
+    people,
+    async () => (waits() || !line ? undefined : sendCopies(client, people, { id, hostId, chosen: via.chosen, version, line })),
+    props.onChanged,
+  );
+  const limits = [limitLine(people, hostId, data.left), invites && host.can && !host.can.matchEmail && openInviteLine(via.name)];
+  const limit = limits.filter(Boolean).join(" ");
+  const sent = personCopies(data.copies);
+  return (
+    <>
+      <Text testID="share-version" style={[styles.line, { color: colors.text2 }]}>
+        {`A private copy of ${versionWords(version, latest)}, as it is now. It does not change when you write on.`}
+      </Text>
+      <PeopleToReach
+        people={people}
+        label={S.names.recipient}
+        hosts={data.hosts}
+        hostId={hostId}
+        server={via.pick ? via.name : undefined}
+        line={line}
+        onSubmit={() => void send()}
+      >
+        {!hostId && here.mode === "public" ? <Lately people={people} /> : null}
+      </PeopleToReach>
+      {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
+      <Text style={[styles.small, { color: colors.muted }]}>
+        {/* One place is nothing to choose, but whoever sends should know where the copy goes. */}
+        {via.pick && via.options.length === 1 && !via.gone ? `Sent through ${via.name}. ` : ""}
+        New people accept first.
+      </Text>
+      {via.options.length > 1 || via.gone ? (
+        <Segmented label="Via" options={via.options} value={hostId} onChange={via.setHostId} testID="share-via" />
+      ) : null}
+      {via.gone ? <Note tone="error">The server you chose is not connected any more. Choose another one.</Note> : null}
+      {invites ? <HostCanError of={host} /> : null}
+      <SeenAs line={line} where="send" busy={busy} />
+      <Button
+        title={sendLabel(people.count())}
+        kind="primary"
+        busy={busy}
+        disabled={empty || waits()}
+        onPress={() => void send()}
+        testID="share-send"
+      />
+      {failed ? (
+        <Note tone="error" testID="share-error">
+          {failed}
+        </Note>
+      ) : null}
+      {sent.length ? (
+        <CellGroup>
+          <Cell title="Copies sent" sub={copiesSentCount(sent)} chevron onPress={props.onCopies} testID="copies-sent" />
+        </CellGroup>
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
+  small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
+});

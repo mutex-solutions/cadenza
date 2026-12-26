@@ -42,11 +42,11 @@ var commandFlagHelp = map[string]map[string]string{
 		"edit":    "ask to add versions to it too; your human answers for this session and this artifact only",
 	},
 	"share": {
-		"to":        "publish a public copy on this host: a name from `cadenza hosts`",
+		"to":        "publish a public page on this host: a name from `cadenza hosts`",
 		"to-person": "send a copy to this person: an email or @handle; always waits for your human's OK",
-		"host":      "the source a send goes through, if there are several: a name from `cadenza hosts`",
+		"host":      "the source a copy to a person goes through, if there are several: a name from `cadenza hosts`",
 		"reason":    "why, shown to your human when they are asked",
-		"sync":      "the copy follows new versions by itself",
+		"sync":      "keep the page or the copy up to date with new versions",
 	},
 	"login": {
 		"console-key": "the server's console.key file: pairs without an approval step (Local mode, on the server's own computer)",
@@ -83,7 +83,7 @@ var commandNotes = map[string][]string{
 		"With --about, leave out --why, --if-yes and --if-no: the post is the context.",
 	},
 	"wait": {
-		"Takes a question (q_…), a post with questions (p_…) or a share request (pr_…). For a request to read (ar_…) run `cadenza open <artifact id> --wait`.",
+		"Takes a question (q_…), a post with questions (p_…) or a publish or send request (pr_…). For a request to read (ar_…) run `cadenza open <artifact id> --wait`.",
 		"For a post, exit 0 means nothing is open any more: each item's status says answered, dismissed, withdrawn or replaced (a newer version closed it).",
 		"For a question, exit 4 with replaced_by p_…: a newer version without --review closed the review. Other questions stay open.",
 		"With --json, a notice while it waits (the server is away, retrying) is a JSON line on stderr: {\"notice\": …}.",
@@ -107,7 +107,7 @@ var commandNotes = map[string][]string{
 	"share": {
 		"Exit 2 with request_id: your human must OK it. Run `cadenza wait <request_id>`: exit 0 allowed, 3 denied or nobody has that handle.",
 		"A send that ends with status pending (exit 0) went out; the person has not accepted it yet. Nothing more to wait for.",
-		"Status invited (exit 0): the person has no account there yet, and an invite went out. Nothing more to wait for.",
+		"Status invited (exit 0): it went to an email address, which may have an account there or not. Nothing more to wait for.",
 		"--to takes a name from `cadenza hosts`: \"Cadenza Hosted\" exists only if your human added it.",
 	},
 	"templates": {

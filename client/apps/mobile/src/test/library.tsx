@@ -94,6 +94,11 @@ export function shellWith(
   const shell = { sources: { library, list: sources, conns: all, onChange }, toast, recent } as unknown as Shell;
   /** Delivers a change event on a source, as its change feed would; no kind when changes may have been missed. */
   const change = (id: string, kind?: string) => listeners.forEach((f) => f(id, kind));
+  /** Signs a source out, or in with another client; the screen sees it with the next emit of the library. */
+  const reconnect = (id: string, conn: object) => {
+    const conns = { ...shell.sources.conns, [id]: { ...shell.sources.conns[id], ...conn } };
+    (shell as { sources: object }).sources = { ...shell.sources, conns };
+  };
   function Wrapper(props: { children: ReactNode }) {
     return (
       <SafeArea>
@@ -101,5 +106,5 @@ export function shellWith(
       </SafeArea>
     );
   }
-  return { Wrapper, toast, change };
+  return { Wrapper, toast, change, reconnect };
 }

@@ -1,5 +1,2 @@
-// Where this web app finds the Cadenza API. Empty: the server that serves
-// this page. The cadenza-web image (web.Dockerfile) answers /config.js itself
-// with CADENZA_API_URL, e.g. { apiUrl: "https://cadenza-api.example.com" },
-// and `cadenza-web pages` replaces this file the same way for Cloudflare Pages.
+// Where the API is; empty: here. The cadenza-web image and `cadenza-web pages` write their own.
 window.cadenzaConfig = { apiUrl: "" };

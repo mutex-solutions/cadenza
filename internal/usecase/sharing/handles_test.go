@@ -253,6 +253,7 @@ func TestAnInviteNamesAHandleThatWentLiveWithIt(t *testing.T) {
 	mai := f.joins(t, "mai@x.vn", "")
 	_, err := f.Sharing.Send(ctx, mai, f.work(t, mai), sharing.SendInput{To: "new@acme.dev"})
 	must(t, err)
+	f.Sharing.FinishMail()
 	if m := f.Mail.Last(); m.To != "new@acme.dev" || !strings.HasPrefix(m.Subject, "@mai on ") {
 		t.Fatalf("mail %+v", m)
 	}

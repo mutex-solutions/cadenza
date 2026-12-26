@@ -181,7 +181,7 @@ describe("allowing to edit before the copies are known", () => {
     const copies = [{ id: "c1", audience: "public", sync: "auto", state: "active" }];
     return { release, routes: { "GET /api/v1/artifacts/t1/copies": async () => (await held, { body: { copies } }) } };
   };
-  const warning = "This has a public link that updates by itself.";
+  const warning = "This has a public page that updates by itself.";
 
   it("waits for the line about a link that updates by itself; Don't allow does not", async () => {
     const decide = "/api/v1/access-requests/ar_1/decide";

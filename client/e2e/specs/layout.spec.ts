@@ -172,7 +172,7 @@ test("an error with a long address leaves Send on the screen", async ({ app, cad
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");
-  const dialog = app.dialog(/^Share/);
+  const dialog = app.share;
   await expect(dialog.getByText("They will see you as")).toBeVisible();
   await dialog.getByRole("combobox", { name: "Email or @name" }).fill("@bao");
   await dialog.getByRole("button", { name: "Send", exact: true }).click();

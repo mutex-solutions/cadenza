@@ -1,28 +1,7 @@
 /* Building blocks of the artifact feature: menus, dialogs, the message line,
    buttons, fields and radio lists. Sizes in rem. */
 
-.cz-icon-btn {
-  min-width: 2.25rem;
-  height: 2.25rem;
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--ink);
-  font-size: 1.125rem;
-  line-height: 1;
-  cursor: pointer;
-}
-.cz-icon-btn:hover,
-.cz-icon-btn[aria-expanded="true"] {
-  background: var(--sheet3);
-}
-
 /* Menus drop down under their button and stay on screen. */
-.cz-menu-wrap {
-  position: relative;
-  display: inline-block;
-}
 .cz-menu {
   position: absolute;
   top: calc(100% + 0.25rem);

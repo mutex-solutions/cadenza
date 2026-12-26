@@ -6,6 +6,7 @@ import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { Message } from "../../ui/Message";
 import { Text, TextInput } from "../../ui/Text";
+import { useLargeText } from "../../ui/useLargeText";
 
 export function NameField(props: {
   label: string;
@@ -21,6 +22,7 @@ export function NameField(props: {
   const { colors } = useTheme();
   const { error, offer, names } = props.refusal;
   const label = useId();
+  const large = useLargeText();
   const quiet = { color: props.inCard ? colors.mutedOnFill : colors.muted };
   return (
     <View>
@@ -55,11 +57,13 @@ export function NameField(props: {
       </View>
       {error ? <Message kind="error">{error}</Message> : null}
       {names.length ? (
-        <View style={styles.names}>
+        <View style={large ? null : styles.offers}>
           <Text style={[styles.offer, quiet]}>{offer}</Text>
-          {names.map((n) => (
-            <LinkButton key={n} label={`@${n}`} onPress={() => props.onPick(n)} testID={`name-free-${n}`} />
-          ))}
+          <View style={[styles.names, large ? null : styles.beside]}>
+            {names.map((n) => (
+              <LinkButton key={n} label={`@${n}`} onPress={() => props.onPick(n)} testID={`name-free-${n}`} />
+            ))}
+          </View>
         </View>
       ) : null}
     </View>
@@ -72,6 +76,10 @@ const styles = StyleSheet.create({
   // The @ and the name's first line stand at one height, however many lines follow.
   text: { fontFamily: MONO, fontSize: 15, lineHeight: 22, paddingVertical: 12 },
   input: { flex: 1, minWidth: 0, minHeight: 46, paddingLeft: 1, paddingRight: 12 },
-  names: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14 },
-  offer: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
+  offers: { flexDirection: "row", columnGap: 12 },
+  // On one line with the first name, which has 44 of height to press on.
+  offer: { fontFamily: MONO, fontSize: 13, lineHeight: 19, marginTop: 12 },
+  // Names that don't fit in one row stand under each other, not under the words before them.
+  names: { flexDirection: "row", flexWrap: "wrap", columnGap: 14 },
+  beside: { flex: 1 },
 });

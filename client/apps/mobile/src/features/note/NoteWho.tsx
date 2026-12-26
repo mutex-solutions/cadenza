@@ -2,7 +2,7 @@
 // and for a link that follows the note, when it takes the new text.
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { accessLine, copyWaitLine, noteWords } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, noteWords, pageState } from "@cadenza/app-state";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { ArtifactAccess, SentCopy } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
@@ -10,6 +10,9 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Text } from "../../ui/Text";
 import { useAct } from "../sharing/useAct";
+
+/** A page that is switched off or ended is not published now. */
+const OPEN = new Set(["active", "unconfirmed"]);
 
 interface Place {
   client: Client;
@@ -28,7 +31,7 @@ function useWho({ client, sync }: Place, artifactId: string) {
     () =>
       void client.call("artifact-copies", { params: { id: artifactId } }).then(
         ({ copies }) => {
-          const open = copies.filter((c) => c.audience === "public" && c.state !== "removed");
+          const open = copies.filter((c) => c.audience === "public" && c.state !== "removed" && OPEN.has(pageState(c)));
           setLink(open.find((c) => c.sync === "auto") ?? open[0]);
         },
         () => undefined,

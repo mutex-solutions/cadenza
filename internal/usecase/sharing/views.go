@@ -19,7 +19,15 @@ func (s *Service) hostView(h *sharingdomain.Host, copies []SentCopy) ShareHost {
 func sentView(s *sharingdomain.Sent, host string, latest int, seen sharingdomain.Seen) SentCopy {
 	return SentCopy{ID: s.ID, ArtifactID: s.ArtifactID, Title: s.Title, Audience: s.Audience, HostID: s.HostID, Host: host,
 		Link: s.Link, To: s.To, Version: s.Version, Behind: s.Behind(latest), Sync: s.Sync, State: s.State(seen), SentBy: s.SentBy, MachineID: s.MachineID,
-		CreatedAt: kernel.Millis(s.CreatedAt), UpdatedAt: kernel.Millis(s.UpdatedAt)}
+		CreatedAt: kernel.Millis(s.CreatedAt), UpdatedAt: kernel.Millis(s.UpdatedAt), Name: s.Name, Off: !s.Page.OffAt.IsZero(), EndsAt: endMillis(s.Page)}
+}
+
+// endMillis is the end of a page for the apps, 0 for never.
+func endMillis(p sharingdomain.Page) int64 {
+	if p.EndsAt.IsZero() {
+		return 0
+	}
+	return kernel.Millis(p.EndsAt)
 }
 
 // requestView is an agent's request as the app shows it.

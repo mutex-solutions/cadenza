@@ -72,6 +72,17 @@ button.set-cell {
   outline: 2px solid var(--pencil);
   outline-offset: -2px;
 }
+/* The group cuts its corners round: the ring of its first and last row follows them. */
+.set-cells > .set-cell:first-child:focus-visible,
+.set-cells > li:first-child > .set-cell:focus-visible {
+  border-top-left-radius: var(--group-radius, 0.875rem);
+  border-top-right-radius: var(--group-radius, 0.875rem);
+}
+.set-cells > .set-cell:last-child:focus-visible,
+.set-cells > li:last-child > .set-cell:focus-visible {
+  border-bottom-left-radius: var(--group-radius, 0.875rem);
+  border-bottom-right-radius: var(--group-radius, 0.875rem);
+}
 .set-tx {
   flex: 1;
   min-width: 0;
@@ -859,4 +870,16 @@ select.set-inline {
 .set-pane-body > .set-section:first-child > .set-lbl:first-child,
 .set-pane-body > .set-section:first-child > .set-note:first-child {
   margin-top: 0.75rem;
+}
+/* The licences as their authors laid them out, wrapped where the screen ends. */
+.set-licences {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text2);
+  font: 400 0.8125rem/1.25rem var(--prose);
+}
+.set-licences > div + div {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
 }
