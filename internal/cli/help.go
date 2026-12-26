@@ -52,7 +52,7 @@ func (a *App) unknownCommand(name string, args []string) {
 	_, asked := takeJSONFlag(args)
 	a.JSON = a.JSON || asked || a.wantsJSON(name)
 	if strings.HasPrefix(name, "-") {
-		a.fail(kernel.Invalid("%s is not a command: flags go after the command", name).WithFix("write it like `cadenza status --json`; `cadenza help` lists the commands"))
+		a.fail(kernel.Invalid("%s is no flag that may come before the command", name).WithFix("only the flags every command takes may, such as --json; write the others after it: `cadenza post --title \"…\"`; `cadenza help` lists the commands"))
 		return
 	}
 	fix := "`cadenza help` lists all commands"

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -29,7 +31,7 @@ func (a *ShowArgs) takeQuestions() error {
 		err = dec.Decode(&a.Questions)
 	}
 	if n := PlainQuestion(b); n > 0 {
-		return kernel.Invalid(`"$questions": question %d is plain text`, n).WithFix(`write each question as {"text": "…"}`)
+		return plainQuestion(`"$questions"`, n)
 	}
 	if err != nil {
 		return kernel.Invalid(`"$questions" is not a list of questions: %v`, err).WithFix(`pass "questions": [{"text": "…"}]`)
@@ -46,6 +48,22 @@ func PlainQuestion(list json.RawMessage) int {
 		return 0
 	}
 	return 1 + slices.IndexFunc(items, func(v any) bool { _, text := v.(string); return text })
+}
+
+// plainQuestion refuses question n of from, which is text.
+func plainQuestion(from string, n int) error {
+	return kernel.Invalid("%s: question %d is plain text", from, n).WithFix(`write each question as {"text": "…"}`)
+}
+
+// plainQuestionIn is PlainQuestion for the questions of a tool call.
+func plainQuestionIn(req mcp.Request) int {
+	var in struct {
+		Questions json.RawMessage `json:"questions"`
+	}
+	if p, ok := req.GetParams().(*mcp.CallToolParamsRaw); !ok || json.Unmarshal(p.Arguments, &in) != nil {
+		return 0
+	}
+	return PlainQuestion(in.Questions)
 }
 
 // RedactQuestions hides secret-looking text in questions sent with a post.

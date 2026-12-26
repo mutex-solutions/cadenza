@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -178,20 +179,20 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	start, starts := f.str("start"), len(f.all("start")) > 0
+	if starts && (len(f.pos) == 0 || strings.TrimSpace(start) == "") {
+		return kernel.Invalid("--start needs a template and a file to write").WithFix("cadenza templates web-page --start page.html")
+	}
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
-	}
-	start := f.str("start")
-	if start != "" && len(f.pos) == 0 {
-		return kernel.Invalid("--start needs a template").WithFix("cadenza templates web-page --start page.html")
 	}
 	if len(f.pos) > 0 {
 		var out spec.TemplateInfo
 		if err := c.call(ctx, "template", map[string]string{"name": f.pos[0]}, nil, nil, &out); err != nil {
 			return err
 		}
-		if start != "" {
+		if starts {
 			return a.writeStart(out, start)
 		}
 		if a.JSON {
@@ -232,7 +233,18 @@ func (a *App) writeStart(t spec.TemplateInfo, file string) error {
 	if err = errors.Join(err, out.Close()); err != nil {
 		return kernel.Invalid("writing the page: %v", err)
 	}
-	return a.print(map[string]string{"file": file, "next": "write your page between <body> and </body>, then run `cadenza post --title \"…\" " + file + "`"})
+	return a.print(map[string]string{"file": file, "next": "write your page between <body> and </body>, then run `cadenza post --title \"…\" -- " + shellWord(file) + "`"})
+}
+
+// plainWord is text every shell reads as one word, as it is.
+var plainWord = regexp.MustCompile(`^[\w./:@%+,=\-]+$`)
+
+// shellWord is s as one word of a command line: quoted when it needs to be.
+func shellWord(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
