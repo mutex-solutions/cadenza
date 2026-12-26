@@ -23,6 +23,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
 - Everybody gets an @name, made from the company account, the email or the profile name. Sharing no longer fails for a missing one. Nobody else sees it before its owner sends, accepts or allows something, or takes it.
 - Web, Phone: a new account sees its @name once, right after sign-up, and can change it there or later. Continue, Not now and Back all lead on, also without a connection. Settings → People shows your @name, changes it, and takes an old one back.
+- Phone: a long @name wraps in its field, so you read all of it before others can see it. With large text the answers to an agent's request stand below each other, whole.
 - Web, Phone: before your first send, accept or allow, a line says how others will see you, "They will see you as @mai.tran", with **Change** beside it. Nothing goes out under a name you have not seen.
 - Web, Phone: the field for a person offers people while you type, by name or @name.
 - After a change of an @name or a deleted account, the old @name is kept from others for 90 days. People who know you see "was @…" for that time, and a new holder of the name is marked for a year. An @name can change once in 30 days.
