@@ -3,7 +3,8 @@
 // No React and no editor code in here: the page hands in how to read and change the editor.
 import {
   isGone,
-  isRefused,
+  MEMBER_SAVE_AFTER_MS,
+  NoteClosed,
   NoteHold,
   NoteWaits,
   sameText,
@@ -13,18 +14,10 @@ import {
   type OldDraft,
 } from "@cadenza/app-state";
 import { NoteFiles } from "@cadenza/app-state/web";
-import type { Client } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
-import {
-  dropUnsentNote,
-  forgottenMark,
-  keepUnsentNote,
-  noteLeft,
-  unsentNote,
-  unsentNotes,
-  type UnsentNote,
-} from "../../../app/keptNotes.ts";
-import { claim, isNew, send, sendingEnded, tabLocks, untilForgotten, type KeptNote } from "./noteSending.ts";
+import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNote, type UnsentNote } from "../../../app/keptNotes.ts";
+import { tabLocks, type KeptNote } from "./noteSending.ts";
+import { editorId, type NoteStart } from "./noteStart.ts";
 
 /** @internal Exported for its tests. */
 export const SAVE_AFTER_MS = 800;
@@ -37,7 +30,8 @@ class DeletedElsewhere extends Error {
 }
 
 export interface NoteView {
-  status: "saved" | "saving" | "failed";
+  /** kept: this browser has it, and it goes to the server after a longer pause. */
+  status: "saved" | "saving" | "kept" | "failed";
   strip?: NoteStrip;
   old?: OldDraft;
   artifactId?: string;
@@ -49,6 +43,7 @@ export interface NoteView {
   error?: unknown;
   /** It was deleted somewhere else, and nothing was written since. */
   deleted: boolean;
+  needsSave?: boolean;
 }
 
 /** The editor as saving needs it: the title is its first line. */
@@ -61,112 +56,12 @@ export interface NotePaper {
 
 const noteKey = (state: NoteHoldState) => (state.artifactId ? `a:${state.artifactId}` : `d:${state.draftId ?? state.newId}`);
 
-/** An id of this browser's own. Not randomUUID: a page over plain HTTP has none. */
-function editorId(): string {
-  return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-export interface NoteStart {
-  hold: NoteHold;
-  text: DraftText;
-  /** The text is from this browser and the server may not have it. */
-  unsent: boolean;
-  editor: string;
-  release: () => void;
-  /** Whether the kept text was forgotten since (sign-out): then this editor neither stores nor sends. */
-  mark: string;
-  owner?: string;
-  /** What this browser had stored for the editor. */
-  stored?: string;
-}
-
-/** Goes on from an editor's kept text as it is now; the caller has claimed the editor. */
-function goOn(client: Client, scope: string, editor: string, release: () => void, mark: string): NoteStart | undefined {
-  const now = unsentNote<KeptNote>(scope, editor);
-  if (!now) return undefined;
-  const { kept, owner } = now.entry;
-  const hold = NoteHold.from(untilForgotten(client, scope, mark), kept.state);
-  return { hold, text: kept.text, unsent: true, editor, release, mark, owner, stored: now.stored };
-}
-
-/**
- * Where a note page starts: the newest text this browser kept for the note, else the server's. Older kept texts of
- * the same note are sent first, so they are merged in and not lost.
- */
-export async function startNote(
-  client: Client,
-  scope: string,
-  at: { artifactId?: string; draftId?: string; onlyYou?: boolean },
-  makeId: () => string = editorId,
-): Promise<NoteStart> {
-  const mark = forgottenMark(scope);
-  const key = at.artifactId ? `a:${at.artifactId}` : at.draftId ? `d:${at.draftId}` : undefined;
-  if (key) {
-    const mine: { editor: string; release: () => void }[] = [];
-    for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
-      if (entry.note !== key) continue;
-      const release = await claim(editor);
-      if (release) mine.push({ editor, release });
-    }
-    const newest = mine.pop();
-    for (const older of mine) {
-      await send(client, scope, older.editor).catch(() => undefined);
-      older.release();
-    }
-    const again = newest && goOn(client, scope, newest.editor, newest.release, mark);
-    if (again) return again;
-    // Without locks an open page stores on meanwhile, each time under another name.
-    const moved = newest && !tabLocks() && unsentNotes<KeptNote>(scope).findLast(({ entry }) => entry.note === key);
-    const latest = moved && goOn(client, scope, moved.editor, newest.release, mark);
-    if (latest) return latest;
-    newest?.release();
-  }
-  if (!key) {
-    const again = await refusedNewNote(client, scope, mark);
-    if (again) return again;
-  }
-  const hold = new NoteHold(untilForgotten(client, scope, mark), at);
-  // Whose text it will be, on another source. Not knowing it doesn't keep the page from opening.
-  const who =
-    scope === "home"
-      ? undefined
-      : client.call("me").then(
-          (me) => me.owner_id,
-          () => undefined,
-        );
-  const { text } = await hold.open();
-  const owner = await who;
-  const editor = makeId();
-  return { hold, text, unsent: false, editor, release: (await claim(editor)) ?? (() => undefined), mark, owner };
-}
-
-/**
- * A new note opens. New notes that closed tabs left here are sent first. One the server refuses, say for a title
- * that is too long, is the note that opens: the person changes it, or it would wait here unseen.
- */
-async function refusedNewNote(client: Client, scope: string, mark: string): Promise<NoteStart | undefined> {
-  // The app sends kept texts as it starts, and holds their places meanwhile.
-  await sendingEnded();
-  for (const { editor, entry } of unsentNotes<KeptNote>(scope).reverse()) {
-    if (!isNew(entry.kept)) continue;
-    const release = await claim(editor);
-    if (!release) continue;
-    try {
-      await send(client, scope, editor);
-    } catch (e) {
-      const again = isRefused(e) && goOn(client, scope, editor, release, mark);
-      if (again) return again;
-    }
-    release();
-  }
-  return undefined;
-}
-
 export class NoteSession {
   private chain: Promise<void> = Promise.resolve();
   private dirty: boolean;
   private busy = 0;
   private failed: unknown;
+  private needsSave = false;
   private strip: NoteStrip | undefined;
   /** Every file this editor holds, also one whose place in the text was deleted: Undo can bring it back. */
   private files: FileRef[];
@@ -202,9 +97,19 @@ export class NoteSession {
     this.own = start.stored === undefined ? start.editor : editorId();
     this.going.of(this.files, start.text.body);
     this.dirty = start.unsent;
-    if (start.hold.old) o.paper.setReadOnly(true);
+    if (start.closed) {
+      this.requireSave();
+      // Explain the current role without sending anything or delaying access to the kept text.
+      const warning = this.failed;
+      void this.hold.checkAccess().catch((e: unknown) => {
+        if (e instanceof NoteClosed && !this.closed && this.failed === warning) {
+          this.failed = e;
+          this.render();
+        }
+      });
+    } else if (start.hold.old) o.paper.setReadOnly(true);
     this.render();
-    if (this.dirty) void this.flush().catch(() => undefined);
+    if (this.dirty && !this.needsSave) void this.flush().catch(() => undefined);
   }
 
   get hold(): NoteHold {
@@ -219,7 +124,7 @@ export class NoteSession {
     clearTimeout(this.storeTimer);
     this.storeTimer = setTimeout(() => this.store(), STORE_AFTER_MS);
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => void this.flush().catch(() => undefined), SAVE_AFTER_MS);
+    this.saveTimer = setTimeout(() => void this.flush().catch(() => undefined), this.hold.owner ? MEMBER_SAVE_AFTER_MS : SAVE_AFTER_MS);
   }
 
   /** The files this editor holds now. */
@@ -237,6 +142,30 @@ export class NoteSession {
   wouldLose(): boolean {
     this.store();
     return !this.over && !this.kept && (this.dirty || this.sending);
+  }
+
+  private requireSave(error = new Error("Your words are still here to copy. Save to share them again.")): void {
+    this.needsSave = true;
+    this.failed = error;
+    if (!this.closed) this.o.paper.setReadOnly(true);
+  }
+
+  /** Only an explicit Save may resume a refused edit. */
+  saveRefused(): Promise<void> {
+    return this.inTurn(async () => {
+      if (!this.needsSave || !this.dirty || this.over) return;
+      try {
+        await this.hold.checkAccess();
+      } catch (e) {
+        this.failed = e;
+        this.render();
+        return;
+      }
+      this.needsSave = false;
+      this.failed = undefined;
+      this.o.paper.setReadOnly(false);
+      await this.once(true);
+    });
   }
 
   /** Saves now what is not saved. */
@@ -268,12 +197,15 @@ export class NoteSession {
     return saved.then(() => kept);
   }
 
-  /** Saves what was typed, throwing when that fails, and gives the text the server has: before a version is put back. */
-  async saved(): Promise<DraftText> {
+  /**
+   * Saves what was typed, throwing when that fails, and gives the text the server has, with the version that was made
+   * of it here: before a version is put back.
+   */
+  async saved(): Promise<{ text: DraftText; version?: number }> {
     await this.flush();
     if (this.dirty) throw new Error("What you typed isn't saved yet.");
     await this.leave();
-    return this.current();
+    return { text: this.current(), version: this.hold.ownVersion };
   }
 
   /** "Use this text" on the strip of an earlier draft. */
@@ -318,6 +250,17 @@ export class NoteSession {
     return true;
   }
 
+  /** Throws away what this browser keeps of the text, when the note is closed to you. Gives how to keep it again. */
+  throwAway(): () => void {
+    clearTimeout(this.retryTimer);
+    this.store();
+    const { scope } = this.o;
+    const was = unsentNote<KeptNote>(scope, this.editor);
+    dropUnsentNote(scope, this.editor, was?.stored);
+    this.dirty = false;
+    return () => void (was && keepUnsentNote(this.editor, was.entry, this.start.mark));
+  }
+
   hideStrip(): void {
     this.strip = undefined;
     this.render();
@@ -327,8 +270,21 @@ export class NoteSession {
   store(): void {
     clearTimeout(this.storeTimer);
     if (this.over || this.handedOver || !(this.dirty || this.sending)) return;
+    // Without locks the outbox of another tab can close the very text this page is about to replace.
+    if (this.hold.owner && !this.needsSave && this.stored && !tabLocks()) {
+      const now = unsentNote<KeptNote>(this.o.scope, this.editor);
+      if (now?.entry.kept.closed && now.stored !== this.stored) {
+        this.stored = now.stored;
+        this.requireSave();
+        this.render();
+      }
+    }
     const text = this.current();
-    const kept: KeptNote = { text, state: this.hold.snapshot(text) };
+    const kept: KeptNote = {
+      text,
+      state: this.hold.snapshot(text),
+      ...((this.needsSave || (this.sending && this.hold.owner)) && { closed: true }),
+    };
     const { owner } = this.start;
     const { scope } = this.o;
     const entry = { scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) };
@@ -360,7 +316,8 @@ export class NoteSession {
   /** The page is gone. What is not saved stays in the browser, and is sent when the note or the app opens again. */
   close(): void {
     this.store();
-    this.handedOver = !tabLocks() && (this.dirty || this.sending) && this.kept;
+    // A member save still has to record its outcome, even when leaving before the server answers.
+    this.handedOver = !this.hold.owner && !tabLocks() && (this.dirty || this.sending) && this.kept;
     this.closed = true;
     for (const t of [this.saveTimer, this.storeTimer, this.retryTimer]) clearTimeout(t);
     void this.chain.finally(() => {
@@ -389,12 +346,23 @@ export class NoteSession {
   private async once(save: boolean): Promise<void> {
     if (!save) this.news = false;
     // News waits for what is being typed: the save of it meets the change, and half a sentence isn't sent early.
-    if (this.hold.old || this.over || save !== this.dirty) return;
+    if (this.needsSave || this.failed instanceof NoteClosed || this.hold.old || this.over || save !== this.dirty) return;
     const mine = this.current();
     const wasDirty = this.dirty;
     // Kept before it goes: only the server's answer says that it arrived.
     this.sending = wasDirty;
     this.store();
+    if (this.needsSave) {
+      this.sending = false;
+      return;
+    }
+    if (wasDirty && this.hold.owner && !this.kept) {
+      this.sending = false;
+      this.failed = new Error("No room in this browser to save the note.");
+      this.retrySoon();
+      this.render();
+      throw this.failed;
+    }
     this.dirty = false;
     this.busy++;
     this.render();
@@ -415,10 +383,15 @@ export class NoteSession {
         if (e.text) await this.takeIn(e.text);
         this.dirty = this.dirty || wasDirty;
       } else if (wasDirty) {
-        this.failed = e;
-        this.retrySoon();
-      } else if (isGone(e)) this.failed = new DeletedElsewhere();
+        if (e instanceof NoteClosed) this.requireSave(e);
+        else {
+          this.failed = e;
+          this.retrySoon();
+        }
+      } else if (isGone(e)) this.failed = this.hold.owner ? new NoteClosed(this.hold.owner) : new DeletedElsewhere();
       else this.retrySoon();
+      // After a refusal the words are for copying, not for a later retry if access returns.
+      if (!wasDirty && !this.closed && this.failed instanceof NoteClosed) this.o.paper.setReadOnly(true);
       this.store();
       this.render();
       if (save) throw e;
@@ -477,10 +450,16 @@ export class NoteSession {
     this.retryAfter = Math.min(this.retryAfter * 2, RETRY_MOST_MS);
   }
 
+  private get status(): NoteView["status"] {
+    if (this.failed && this.dirty) return "failed";
+    if (this.hold.owner && this.dirty && !this.busy && this.kept) return "kept";
+    return this.dirty || this.busy ? "saving" : "saved";
+  }
+
   private render(): void {
     if (this.closed) return;
     this.o.show({
-      status: this.failed && this.dirty ? "failed" : this.dirty || this.busy ? "saving" : "saved",
+      status: this.status,
       strip: this.strip,
       old: this.hold.old,
       artifactId: this.hold.artifactId,
@@ -489,6 +468,7 @@ export class NoteSession {
       files: this.files,
       error: this.failed,
       deleted: this.failed instanceof DeletedElsewhere,
+      needsSave: this.needsSave,
     });
   }
 }

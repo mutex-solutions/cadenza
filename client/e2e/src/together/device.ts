@@ -1,4 +1,4 @@
-import { devices, expect, type Browser, type BrowserContext, type Locator } from "@playwright/test";
+import { devices, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Locator } from "@playwright/test";
 import { App } from "../app.ts";
 import { canvasText, expectSaved } from "../canvas.ts";
 import type { Cadenza } from "../fixtures.ts";
@@ -22,8 +22,18 @@ export class Device extends App {
   }
 
   static async open(browser: Browser, cadenza: Cadenza, look: keyof typeof looks): Promise<Device> {
-    const owner = await signInOwner(cadenza.server.url);
-    const context = await browser.newContext({ ...looks[look], baseURL: cadenza.server.url });
+    return Device.of(browser, cadenza, look, await signInOwner(cadenza.server.url));
+  }
+
+  /** The same for any account, signed in already. */
+  static async of(
+    browser: Browser,
+    cadenza: Cadenza,
+    look: keyof typeof looks,
+    owner: Owner,
+    more: BrowserContextOptions = {},
+  ): Promise<Device> {
+    const context = await browser.newContext({ ...looks[look], ...more, baseURL: cadenza.server.url });
     await context.addCookies([{ name: sessionCookie, value: owner.token, url: cadenza.server.url }]);
     return new Device(context, await context.newPage(), cadenza, owner);
   }

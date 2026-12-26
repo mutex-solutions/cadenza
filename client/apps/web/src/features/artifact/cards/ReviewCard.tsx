@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   agoText,
   answerWords,
@@ -17,12 +17,13 @@ import type { FileRef, PostView, QuestionView } from "@cadenza/app-transport/api
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Html } from "../post/Html.tsx";
-import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
+import { computerOf, GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import { ReviewComments } from "../questions/ReviewComments.tsx";
 import type { Questions } from "../questions/useQuestions.ts";
+import { WritersContext } from "../writers.ts";
 import { useAnswers } from "./answers.ts";
 import type { Notify } from "../notify.ts";
-import { WriteDialog } from "../WriteDialog.tsx";
+import { WriteDialog, type WithWords } from "../WriteDialog.tsx";
 
 /** Approve and Ask for changes on one version; again sends the verdict as a correction. a and c press the buttons. */
 export function Verdict({
@@ -52,6 +53,7 @@ export function Verdict({
   const { client } = useServices();
   const answers = useAnswers();
   const [changing, setChanging] = useState(false);
+  const { answering } = useContext(WritersContext);
   const goes = useGoes(to);
   const kept = again ? wordsKey.again(q.id) : wordsKey.changes(q.id);
   const collects = !!questions && !!post && !again && !stale;
@@ -60,12 +62,19 @@ export function Verdict({
   const held = along && !questions.canQueue;
   /** What waited when Send was pressed: its files may take a while to go up. */
   const pressed = useRef<Pressed>(undefined);
-  const submit = async (verdict: "approve" | "request_changes", text?: string, part?: PostPart, files: FileRef[] = []) => {
+  const submit = async (
+    verdict: "approve" | "request_changes",
+    text?: string,
+    part?: PostPart,
+    files: FileRef[] = [],
+    more: WithWords = {},
+  ) => {
     if (along) return questions.send({ questionId: q.id, verdict, text, part, files }, files.length ? pressed.current : undefined);
     const body = {
       verdict,
       ...(text ? await changesBody(client, text, part) : {}),
       ...(files.length ? { files } : {}),
+      ...more,
       ...(postId ? { post_id: postId } : {}),
       ...(again ? { again } : {}),
       ...(goes.session ? { session_id: goes.session } : {}),
@@ -93,6 +102,7 @@ export function Verdict({
         </p>
       )}
       <GoesTo goes={goes} />
+      {answering && !again && !stale && <p className="cz-hint cz-goes">{answering}</p>}
       <div className="cz-send two">
         <button
           type="button"
@@ -137,8 +147,9 @@ export function Verdict({
           optional={along}
           onClose={() => setChanging(false)}
           onPress={() => void (pressed.current = along ? questions.pressed() : undefined)}
-          onSend={async (text, part, _, files) => {
-            await submit("request_changes", text, part, files);
+          computer={along ? undefined : computerOf(goes, agent)}
+          onSend={async (text, part, _, files, more) => {
+            await submit("request_changes", text, part, files, more);
             setChanging(false);
           }}
         />

@@ -178,6 +178,9 @@ describe("the push relay", () => {
       badge: 2,
     });
     expect(JSON.stringify(n)).not.toContain("launch");
+    expect(relayNotification({ kind: "shared", id: "t_1" }).url).toBe("/a/t_1");
+    expect(relayNotification({ kind: "shared", id: "t_../" }).url).toBe("/shared");
+    expect(relayNotification({ kind: "shared" }).url).toBe("/shared");
     expect(relayNotification({ kind: "device" }).url).toBe("/settings");
     expect(relayNotification({ kind: "shared", id: "c_1", badge: "0" })).toEqual({
       title: "Someone shared something with you",
@@ -191,6 +194,13 @@ describe("the push relay", () => {
       body: "Open Cadenza to see it.",
       url: "/a/t_2",
       badge: 4,
+    });
+    // The screens call it a public page, so the takedown push does too.
+    expect(relayNotification({ kind: "takedown" })).toEqual({
+      title: "A public page of yours was taken down",
+      body: "Open the link to see why and to send a counter-notice.",
+      url: "/",
+      badge: null,
     });
     expect(relayNotification({ kind: "x", id: "../evil", badge: -1 })).toEqual({
       title: "Cadenza",

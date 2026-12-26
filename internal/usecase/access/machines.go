@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -54,21 +55,25 @@ func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, n
 // What it showed stays.
 func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.changeMachine(ctx, owner, id, func(r Repo, now time.Time) ([]EndedAccess, error) {
-		// Under the machine's request lock, taken first: an owner allowing
-		// its request, one of its sessions asking, or a new session key at
-		// the same moment either sees it removed or commits first and is
-		// ended here.
-		if err := r.LockRequests(ctx, owner, id); err != nil {
-			return nil, err
-		}
-		if err := r.RemoveMachine(ctx, owner, id, now); err != nil {
-			return nil, err
-		}
-		if err := r.RevokeMachineSessions(ctx, owner, id, now); err != nil {
-			return nil, err
-		}
-		return r.EndMachineAccess(ctx, owner, id, now)
+		return removeMachine(ctx, r, owner, id, now)
 	})
+}
+
+func removeMachine(ctx context.Context, r Repo, owner kernel.OwnerID, id string, now time.Time) ([]EndedAccess, error) {
+	// Under the machine's request lock, taken first: an owner allowing
+	// its request, one of its sessions asking, or a new session key at
+	// the same moment either sees it removed or commits first and is
+	// ended here.
+	if err := r.LockRequests(ctx, owner, id); err != nil {
+		return nil, err
+	}
+	if err := r.RemoveMachine(ctx, owner, id, now); err != nil {
+		return nil, err
+	}
+	if err := r.RevokeMachineSessions(ctx, owner, id, now); err != nil {
+		return nil, err
+	}
+	return r.EndMachineAccess(ctx, owner, id, now)
 }
 
 // changeMachine runs change on a machine that isn't removed, in one
@@ -129,15 +134,38 @@ func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id st
 	})
 }
 
-// appendEnded appends an event for each grant removed or request closed.
+// appendEnded appends an event for each grant removed or request closed, and
+// writes what agents may no longer do, and each question closed without an
+// answer, into the artifact's trace.
 func appendEnded(ctx context.Context, batch *eventlog.Batch, r Repo, owner kernel.OwnerID, ended []EndedAccess, now time.Time) error {
 	for _, e := range ended {
 		ev := eventlogdomain.Event{Owner: owner, Kind: e.Kind, ThreadID: e.ArtifactID, RefID: e.RefID, SessionID: e.SessionID, At: now}
 		if _, err := batch.Append(ctx, r, ev); err != nil {
 			return err
 		}
+		line, ok := endedLine(ev, e.QuestionNo)
+		if !ok {
+			continue
+		}
+		if err := line.Check(); err != nil {
+			return err
+		}
+		if err := r.AddTrace(ctx, line); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// endedLine is the line of the trace for an event of appendEnded; false for a
+// request, which changed nothing about the artifact.
+func endedLine(e eventlogdomain.Event, questionNo int) (librarydomain.TraceLine, bool) {
+	if e.Kind != eventlogdomain.EventQuestionChanged {
+		return librarydomain.AccessLine(e)
+	}
+	l := librarydomain.TraceLine{Owner: e.Owner, ArtifactID: e.ThreadID, By: librarydomain.ByPerson(e.Owner),
+		Action: librarydomain.TraceDismissed, QuestionNo: questionNo, At: e.At}
+	return l.About(librarydomain.SubjectQuestion, e.RefID), true
 }
 
 // Sessions lists live agent sessions, most recently used first.

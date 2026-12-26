@@ -49,8 +49,10 @@ import (
 // Publishing never blocks: a subscriber whose buffer is full is marked lagged
 // and must reload from the log.
 type Bus struct {
-	mu       sync.Mutex
-	subs     map[*Subscription]struct{}
+	mu sync.Mutex
+	// subs are the subscriptions by the account they follow, "" for all, so
+	// an event costs only those that want it, however many streams are open.
+	subs     map[kernel.OwnerID]map[*Subscription]struct{}
 	open     map[*Batch]struct{}
 	held     seqHeap
 	reported int64  // highest number committed and handed to the bus
@@ -88,12 +90,13 @@ type Subscription struct {
 	lagged chan struct{}
 	once   sync.Once
 	bus    *Bus
+	owner  kernel.OwnerID
 }
 
 // NewBus returns a bus with no subscribers. released is the highest number
 // already in storage when the process starts (no transaction is open then).
 func NewBus(released int64, opts ...Option) *Bus {
-	b := &Bus{subs: map[*Subscription]struct{}{}, open: map[*Batch]struct{}{}, reported: released, released: released,
+	b := &Bus{subs: map[kernel.OwnerID]map[*Subscription]struct{}{}, open: map[*Batch]struct{}{}, reported: released, released: released,
 		clock: kernel.SystemClock{}, log: slog.Default()}
 	for _, o := range opts {
 		o(b)
@@ -101,13 +104,21 @@ func NewBus(released int64, opts ...Option) *Bus {
 	return b
 }
 
-// Subscribe returns a subscription with a buffer of size n.
-func (b *Bus) Subscribe(n int) *Subscription {
-	s := &Subscription{c: make(chan eventlogdomain.Event, n), lagged: make(chan struct{}), bus: b}
+// Subscribe returns a subscription to every account's events with a buffer of
+// size n.
+func (b *Bus) Subscribe(n int) *Subscription { return b.SubscribeTo("", n) }
+
+// SubscribeTo is Subscribe for one account's events: what others do can't fill
+// its buffer. One change to an artifact with many people is an event for each.
+func (b *Bus) SubscribeTo(owner kernel.OwnerID, n int) *Subscription {
+	s := &Subscription{c: make(chan eventlogdomain.Event, n), lagged: make(chan struct{}), bus: b, owner: owner}
 	s.C, s.Lagged = s.c, s.lagged
 	b.mu.Lock()
 	s.From = b.released
-	b.subs[s] = struct{}{}
+	if b.subs[owner] == nil {
+		b.subs[owner] = map[*Subscription]struct{}{}
+	}
+	b.subs[owner][s] = struct{}{}
 	b.mu.Unlock()
 	return s
 }
@@ -115,7 +126,10 @@ func (b *Bus) Subscribe(n int) *Subscription {
 // Close stops delivery. It is safe to call more than once.
 func (s *Subscription) Close() {
 	s.bus.mu.Lock()
-	delete(s.bus.subs, s)
+	delete(s.bus.subs[s.owner], s)
+	if len(s.bus.subs[s.owner]) == 0 {
+		delete(s.bus.subs, s.owner)
+	}
 	s.bus.mu.Unlock()
 }
 
@@ -148,7 +162,7 @@ type Stats struct {
 func (b *Bus) Stats() Stats {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return Stats{Subscribers: len(b.subs), OpenBatches: len(b.open), Held: b.held.Len(),
+	return Stats{Subscribers: b.subscribers(), OpenBatches: len(b.open), Held: b.held.Len(),
 		Lag: b.reported - b.released, Lagged: b.lagged}
 }
 
@@ -156,7 +170,16 @@ func (b *Bus) Stats() Stats {
 func (b *Bus) Len() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return len(b.subs)
+	return b.subscribers()
+}
+
+// subscribers counts the live subscriptions. The caller holds mu.
+func (b *Bus) subscribers() int {
+	n := 0
+	for _, of := range b.subs {
+		n += len(of)
+	}
+	return n
 }
 
 // release delivers held events that no open batch can precede. The caller
@@ -209,7 +232,14 @@ func (b *Bus) horizon() (int64, bool) {
 }
 
 func (b *Bus) deliver(e eventlogdomain.Event) {
-	for s := range b.subs {
+	b.deliverTo(b.subs[""], e)
+	if e.Owner != "" {
+		b.deliverTo(b.subs[e.Owner], e)
+	}
+}
+
+func (b *Bus) deliverTo(subs map[*Subscription]struct{}, e eventlogdomain.Event) {
+	for s := range subs {
 		select {
 		case s.c <- e:
 		default:

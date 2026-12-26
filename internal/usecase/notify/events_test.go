@@ -244,10 +244,10 @@ func TestLinkNotificationNamesItsMaker(t *testing.T) {
 		private bool
 		want    [2][2]string // title and body: a frozen link, then one that keeps up to date
 	}{
-		{false, [2][2]string{{"Codex · macbook — Plan", "Made a public link to this."},
-			{"Codex · macbook — Plan", "Made a public link to this. It keeps up to date."}}},
-		{true, [2][2]string{{"Codex made a public link · macbook", "Open Cadenza to see it."},
-			{"Codex made a public link that keeps up to date · macbook", "Open Cadenza to see it."}}},
+		{false, [2][2]string{{"Codex · macbook — Plan", "Made a public page to this."},
+			{"Codex · macbook — Plan", "Made a public page to this. It keeps up to date."}}},
+		{true, [2][2]string{{"Codex made a public page · macbook", "Open Cadenza to see it."},
+			{"Codex made a public page that keeps up to date · macbook", "Open Cadenza to see it."}}},
 	} {
 		e, owner, a := setup(t)
 		show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Plan", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})

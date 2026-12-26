@@ -210,6 +210,9 @@ type AccountReportList struct {
 type ReportView struct {
 	ReportSummary
 	Snapshot string `json:"snapshot"` // text of the reported copy as it was
+	// Artifact says that the report is about an artifact shared with people:
+	// removed then closes it to everybody but its owner.
+	Artifact bool `json:"artifact,omitempty"`
 	// CopyState is what became of the copy since, while the report is open:
 	// same, changed (its sender updated it) or gone (taken back or removed).
 	CopyState string `json:"copy_state,omitempty"`

@@ -4,7 +4,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
 import { forgetWords } from "../../../apps/web/src/app/unsentWords.ts";
 import { sendUnsentNotes } from "../../../apps/web/src/features/artifact/note/noteSending.ts";
-import { NoteSession, startNote } from "../../../apps/web/src/features/artifact/note/noteSession.ts";
+import { NoteSession } from "../../../apps/web/src/features/artifact/note/noteSession.ts";
+import { startNote } from "../../../apps/web/src/features/artifact/note/noteStart.ts";
 import { Page, Running, wordsStored, type Device, type News, type World } from "./world.ts";
 
 /** localStorage as the app uses it: its keys are the object's own. */

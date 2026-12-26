@@ -12,12 +12,23 @@ describe("RequestRow", () => {
     });
     const answered = vi.fn();
     renderWith(<RequestRow item={shared()} onAnswered={answered} />, services);
-    expect(screen.getByText(/Mai wants to share a post/)).toBeTruthy();
+    expect(screen.getByText(/Mai wants to share an artifact/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show title" }));
     expect(await screen.findByText(/“Roadmap”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Always accept" }));
     await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ title: "Roadmap" }), "always"));
     expect(f.of("POST", "/api/v1/shared/c1/decide")[0]?.body).toEqual({ decision: "always" });
+  });
+  it("says what an invitation to an artifact itself gives, and what a block closes", () => {
+    const { services } = makeServices({});
+    renderWith(<RequestRow item={shared({ what: "original", kind: "canvas", role: "edit" })} onAnswered={() => {}} />, services);
+    expect(screen.getByText(/Mai wants to share a note/)).toBeTruthy();
+    expect(
+      screen.getByText("You can edit it. You will see everything in it, also older versions. Everybody who has it sees your name."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show title" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
+    expect(screen.getByRole("dialog").textContent).toContain("Everything they shared with you closes");
   });
   it("fills the answer that promises nothing for later", () => {
     renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, makeServices({}).services);

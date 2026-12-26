@@ -11,7 +11,15 @@ export const DELETE_TEXT = {
     "What agents already downloaded stays on their computers. Copies you published or sent stay too, unless you remove them in Settings → Sharing.",
   copies: "Also remove the copies",
   copiesHint: "If one can't be removed, the artifact isn't deleted.",
+  /** The sentence when people or share links are in it: Undo can't bring those back. */
+  peopleAndLinks: "People lose access and share links stop working. Undo won't bring those back.",
 };
+
+/** The message Delete shows, with the people-and-links sentence only when there are any. */
+export function deleteMessage(canRemoveCopies: boolean | undefined, people: number, links: number): string {
+  const base = canRemoveCopies === false ? DELETE_TEXT.messageOnly : DELETE_TEXT.message;
+  return people > 0 || links > 0 ? `${base} ${DELETE_TEXT.peopleAndLinks}` : base;
+}
 
 /** What Delete did: a message, and the undo when the server has one. The undo answers with the message to show next. */
 export interface Deleted {

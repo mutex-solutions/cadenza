@@ -186,9 +186,9 @@ test("the Share dialog", async ({ app, context }) => {
   await shot(context, app.dialog(), "share-an-artifact-dialog");
 });
 
-test("Who can read this", async ({ app, context }) => {
+test("Agent access", async ({ app, context }) => {
   await app.open("u1");
-  await app.moreMenu(/Who can read/);
+  await app.moreMenu(/Agent access/);
   await shot(context, app.dialog(), "control-what-agents-can-read-dialog");
 });
 

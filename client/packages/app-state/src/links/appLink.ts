@@ -8,10 +8,12 @@ export type LinkTarget =
   | { kind: "artifact"; origin: string; id: string; post?: string; place?: PagePlace }
   | { kind: "public"; origin: string; id: string; place?: PagePlace }
   | { kind: "shared"; origin: string; id: string; place?: PagePlace }
+  /** A link to somebody's artifact itself. The token is a secret: it is kept nowhere, also not in Recently viewed. */
+  | { kind: "door"; origin: string; token: string }
   | { kind: "signin"; code: string; state: string };
 
 /** A link target that has a web page. */
-export type WebTarget = Exclude<LinkTarget, { kind: "signin" }>;
+export type WebTarget = Exclude<LinkTarget, { kind: "signin" | "door" }>;
 
 const ID = /^[A-Za-z0-9_-]{4,64}$/;
 
@@ -38,6 +40,7 @@ function parseWeb(u: URL): LinkTarget | null {
   const parts = u.pathname.split("/").filter(Boolean);
   if (parts[0] === "app" && parts[1] === "signin" && parts.length === 2) return signinFrom(u);
   const [prefix, id, ...rest] = parts;
+  if (prefix === "l") return id && !rest.length && ID.test(id) ? { kind: "door", origin: u.origin, token: id } : null;
   const kind = prefix ? KIND_OF_PREFIX[prefix] : undefined;
   if (!kind || !id || rest.length > 0 || !ID.test(id)) return null;
   if (kind !== "artifact") return withPlace({ kind, origin: u.origin, id }, parsePlace(u.hash));
@@ -69,6 +72,9 @@ export function parseAppLink(text: string): LinkTarget | null {
 export function looksLikeLink(text: string): boolean {
   return /^(https?|cadenza):\/\//i.test(text.trim());
 }
+
+/** The web page of a link to somebody's artifact. */
+export const doorUrl = (t: { origin: string; token: string }): string => `${t.origin}/l/${t.token}`;
 
 /** The one link that works everywhere for a target. A copy's place goes after the #, which also works without script. */
 export function webUrl(target: WebTarget): string {

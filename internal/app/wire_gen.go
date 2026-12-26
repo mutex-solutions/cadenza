@@ -58,6 +58,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	updates := infrastructure.NewUpdates(settings)
 	place := infrastructure.DatabasePlace(database)
 	accountPorts := usecase.AccountPorts{
+		Bus:      bus,
 		Store:    accountStore,
 		Settings: accountSettings,
 		Mailer:   mailer,
@@ -126,6 +127,11 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	}
 	remote := infrastructure.NewHostClient(settings)
 	sharingMailer := usecase.SharingMailer(mailer)
+	sealer, err := infrastructure.AddressSealer(ctx, sqlstoreSettings)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
 	sharingPorts := usecase.SharingPorts{
 		Store:    sharingStore,
 		Library:  libraryService,
@@ -134,6 +140,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Remote:   remote,
 		Renderer: renderer,
 		Mailer:   sharingMailer,
+		Sealer:   sealer,
 		Clock:    clock,
 		Bus:      bus,
 		Log:      log,

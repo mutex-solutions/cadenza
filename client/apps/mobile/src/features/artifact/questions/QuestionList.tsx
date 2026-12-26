@@ -1,6 +1,16 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { StyleSheet } from "react-native";
-import { answerSummary, askedLine, questionWords, recommendedRest, waitingAnswer, wordsKey, type Asked } from "@cadenza/app-state";
+import {
+  answerSummary,
+  askedLine,
+  isAnothers,
+  questionWords,
+  recommendedRest,
+  waitingAnswer,
+  wordsKey,
+  type Asked,
+  type Who,
+} from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
@@ -13,6 +23,7 @@ import { ApprovedLine, useApprovals } from "./ApproveOpen";
 import { CommentRows } from "./CommentRows";
 import { ALL } from "./useAnswering";
 import type { Questions } from "./useQuestions";
+import { WritersContext } from "../writers";
 import { Row, WaitingRow } from "./WaitingRow";
 
 const FILTERS = [
@@ -22,17 +33,19 @@ const FILTERS = [
 
 const title = (a: Asked) => askedLine(a.q);
 
-function stateLine(a: Asked, post?: PostView): string {
+function stateLine(a: Asked, who: Who, post?: PostView): string {
   if (a.state === "open") return questionWords.notAnswered;
   if (a.state === "waiting") return questionWords.waiting;
   if (a.state === "withdrawn") return questionWords.withdrawn;
-  if (a.state === "skipped") return questionWords.skipped;
-  return a.reply ? answerSummary(a.reply, post ? [post] : []) : "";
+  if (!a.reply) return a.state === "skipped" ? questionWords.skipped : "";
+  const by = who(a.reply);
+  return a.state === "skipped" && !isAnothers(by) ? questionWords.skipped : answerSummary(a.reply, post ? [post] : [], by);
 }
 
 /** All questions of a version. First what waits to be sent, to change or take out; then the others, or only the open ones. */
 export function QuestionList(props: { questions: Questions; post?: PostView; visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
+  const { who } = useContext(WritersContext);
   const { questions: qs, post, onClose } = props;
   const [filter, setFilter] = useState<"all" | "open">("all");
   const waiting = qs.asked.filter((a) => a.state === "waiting");
@@ -111,7 +124,7 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
         <Row
           key={a.q.id}
           title={title(a)}
-          line={[a.q.group !== rows[i - 1]?.q.group ? a.q.group : "", stateLine(a, post)].filter(Boolean).join(" · ")}
+          line={[a.q.group !== rows[i - 1]?.q.group ? a.q.group : "", stateLine(a, who, post)].filter(Boolean).join(" · ")}
           onPress={() => goTo(a.q.id)}
         />
       ))}

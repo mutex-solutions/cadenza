@@ -1,5 +1,5 @@
 // The last answer about share requests, kept for when you come back to the library, whose rows wait for the first one.
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
 
 /** What the server last said about share requests; an error keeps the requests known before it. */
@@ -7,6 +7,10 @@ export interface Requests {
   items: SharedItem[];
   error: unknown;
 }
+
+/** Whether there is something to show. That the server is away, the library itself says. */
+export const showsRequests = ({ items, error }: Requests): boolean =>
+  items.length > 0 || (!!error && !(error instanceof ApiError && error.offline));
 
 const WAIT_MS = 3000;
 

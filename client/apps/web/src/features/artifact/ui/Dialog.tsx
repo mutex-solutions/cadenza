@@ -3,6 +3,9 @@ import { focusables, trapTab, useOpeningClick } from "@cadenza/ui-web";
 import "./iconButton.css";
 import "./ui.css";
 
+/** The open ones, the last opened on top: each listens on the page, and only that one acts. */
+const opened: HTMLElement[] = [];
+
 /**
  * A centred dialog that scrolls inside itself; Tab stays inside, and focus goes back to where it was on close. At an
  * edge it leaves what is under it in sight.
@@ -32,7 +35,9 @@ export function Dialog({
     const el = box.current;
     const first = el?.querySelector<HTMLElement>("[data-autofocus]") ?? (el && focusables(el)[0]);
     first?.focus();
+    if (el) opened.push(el);
     const onKey = (e: KeyboardEvent) => {
+      if (el !== opened.at(-1)) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         close.current();
@@ -41,6 +46,7 @@ export function Dialog({
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
+      if (el) opened.splice(opened.indexOf(el), 1);
       before?.focus?.();
     };
   }, []);

@@ -15,7 +15,7 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
-	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite/db"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store"
 )
 
 // Connection pools of a database file. SQLite runs one write at a time, so
@@ -30,6 +30,24 @@ const (
 	// another process (this one never contends with itself).
 	busyTimeoutMs = 5000
 )
+
+// Store is an open SQLite database.
+type Store struct {
+	*store.Store
+	p    *sqlstore.Pools
+	file *openWriterFence // the lock Open took, or nil in memory
+}
+
+func newStore(p *sqlstore.Pools, lock *os.File) *Store {
+	s := &Store{p: p}
+	engine := store.Engine{Dialect: dialect, FillHold: fillHold}
+	if lock != nil {
+		s.file = &openWriterFence{file: lock}
+		engine.Fence = s.file
+	}
+	s.Store = store.New(p, engine)
+	return s
+}
 
 // Open opens (creating if needed) the database file at path and applies the
 // schema. Use ":memory:" for a private in-memory database (tests).
@@ -71,26 +89,20 @@ func openWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, 
 		pools.Close()
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
-	s := &Store{p: pools, q: db.New(pools)}
-	s.fill = s.newSearchFill()
-	if path != ":memory:" {
-		lock := held
-		if lock == nil {
-			filePath, err := s.filePath(ctx)
+	lock := held
+	if path != ":memory:" && lock == nil {
+		filePath, err := filePath(ctx, pools)
+		if err != nil {
+			return nil, errors.Join(err, pools.Close())
+		}
+		if filePath != "" {
+			lock, err = lockDatabaseFile(filePath)
 			if err != nil {
 				return nil, errors.Join(err, pools.Close())
 			}
-			if filePath != "" {
-				lock, err = lockDatabaseFile(filePath)
-				if err != nil {
-					return nil, errors.Join(err, pools.Close())
-				}
-			}
-		}
-		if lock != nil {
-			s.writerFence = &openWriterFence{file: lock}
 		}
 	}
+	s := newStore(pools, lock)
 	if err := sqlstore.Migrate(ctx, pools.Write, "sqlite"); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}

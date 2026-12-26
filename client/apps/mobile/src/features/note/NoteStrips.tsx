@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { noteWords, oldDraftLine } from "@cadenza/app-state";
-import type { SessionState } from "../../lib/notes/session";
+import type { SessionState } from "../../lib/notes/sessionState";
 import { useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";

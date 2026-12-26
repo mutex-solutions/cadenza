@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // Config is how the server's operator set accounts up (CADENZA_* settings).
@@ -44,6 +45,7 @@ type Config struct {
 // Deps are the Service's collaborators. Archive, Blobs, Mailer and Remover
 // may be nil; the calls that need them then say so.
 type Deps struct {
+	Bus      *eventlog.Bus
 	Store    Store
 	Settings Settings
 	Mailer   Mailer
@@ -81,7 +83,7 @@ type Service struct {
 	// unended are the accounts whose sign-ins could not all be ended (endSignIns).
 	unended map[kernel.OwnerID]bool
 	// onRemoved tells the readers of a copy a report removed (OnCopyRemoved).
-	onRemoved func(ctx context.Context, copyID string) error
+	onRemoved func(ctx context.Context, owner kernel.OwnerID, ref string) error
 	// onReport tells the admins about a stored report (OnReport).
 	onReport         func(ctx context.Context, id string, by kernel.OwnerID)
 	onHandle         func(ctx context.Context, id kernel.OwnerID, handle string) error // OnHandleImported
@@ -115,6 +117,9 @@ func (s *Service) DefaultQuota() Quota { return s.d.Config.DefaultQuota }
 
 // NewService returns the service; call Load before serving.
 func NewService(d Deps) *Service {
+	if d.Bus == nil {
+		d.Bus = eventlog.NewBus(0)
+	}
 	if d.Config.InvitesPerDay <= 0 {
 		d.Config.InvitesPerDay = DefaultInvitesPerDay
 	}

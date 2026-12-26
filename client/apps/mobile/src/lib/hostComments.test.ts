@@ -8,7 +8,7 @@ interface Place {
   spot?: object;
 }
 interface Given {
-  readOnly: boolean;
+  readOnly: () => boolean;
   hint?: () => boolean;
   taken?: string[];
   open: (place: Place) => void;
@@ -100,11 +100,12 @@ describe("the comment buttons in the phone's page", () => {
     expect(show).toHaveBeenLastCalledWith({ Checks: 1 });
   });
 
-  it("only read for someone who can only read", () => {
+  it.each([true, false])("lets headings and attachments ask whether comments are read-only (write: %s)", (write) => {
     const cz = boot();
-    cz.comments(some({ write: false }));
-    cz.render([TEXT]);
-    expect(parts?.readOnly).toBe(true);
+    cz.comments(some({ write }));
+    cz.render([{ ...TEXT, attachments: [{ name: "notes.pdf" }] }]);
+    expect(parts?.readOnly()).toBe(!write);
+    expect(commentHeadings.mock.calls[0]?.[1].readOnly()).toBe(!write);
   });
 
   it("are not there where the app gives none, and an older viewer draws the post without them", () => {

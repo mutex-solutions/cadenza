@@ -17,12 +17,12 @@ import (
 // second server gets OtherWriterError. An in-memory database is private to
 // this process and needs no claim.
 func (s *Store) ClaimWriter(ctx context.Context) (release func() error, err error) {
-	if f, ok := s.writerFence.(*openWriterFence); ok {
-		if release := f.take(); release != nil {
+	if s.file != nil {
+		if release := s.file.take(); release != nil {
 			return release, nil
 		}
 	}
-	path, err := s.filePath(ctx)
+	path, err := filePath(ctx, s.p)
 	if err != nil || path == "" {
 		return func() error { return nil }, err
 	}
@@ -45,13 +45,13 @@ func lockDatabaseFile(path string) (*os.File, error) {
 }
 
 // WriterLost is nil: closing the lock file ends the claim with the process.
-func (s *Store) WriterLost() <-chan error { return s.writerLost }
+func (s *Store) WriterLost() <-chan error { return nil }
 
 // filePath is the main database's file, or "" for an in-memory one.
-func (s *Store) filePath(ctx context.Context) (string, error) {
+func filePath(ctx context.Context, p *sqlstore.Pools) (string, error) {
 	var seq int
 	var name, file string
-	if err := s.p.Write.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &name, &file); err != nil {
+	if err := p.Write.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &name, &file); err != nil {
 		return "", fmt.Errorf("find the database file: %w", err)
 	}
 	return file, nil

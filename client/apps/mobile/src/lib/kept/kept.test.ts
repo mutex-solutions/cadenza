@@ -223,7 +223,18 @@ describe("kept files", () => {
   it("asks for a link that downloads under the name the artifact gives the file", async () => {
     const { files, url } = setup();
     await files.get(A, { [A]: { type: "application/pdf", size: 4, name: "report.pdf" } });
-    expect(url).toHaveBeenCalledWith(A, "report.pdf");
+    expect(url).toHaveBeenCalledWith(A, "report.pdf", undefined);
+  });
+
+  it("asks for every file of somebody else's artifact, to show and to keep, through that artifact", async () => {
+    const { files, url, disk } = setup();
+    disk.remote = { [link(A)]: "full", [link(B)]: "pre" };
+    const file = { sha256: A, type: "image/png", size: 4, name: "shot.png", preview_sha256: B };
+    const hints = fileHints([{ index: 0, file }], "t_9");
+    await files.get(A, hints);
+    await files.keep(hints);
+    expect(url.mock.calls.length).toBeGreaterThan(2);
+    expect((url.mock.calls as unknown[][]).every((c) => c[2] === "t_9")).toBe(true);
   });
 
   it("keeps an opened artifact's images and pages, once", async () => {

@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // fileShareHandlers serve .cadenza files: export an artifact,
@@ -31,13 +32,19 @@ func (a *API) fileShareHandlers() map[string]handler {
 
 // threadView is one artifact with everything in it and, when it was opened
 // from a .cadenza file, where it came from.
-func (a *API) threadView(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-	out, err := a.d.Library.ThreadView(r.Context(), p.Owner, r.PathValue("id"))
+func (a *API) threadView(w http.ResponseWriter, r *http.Request, x library.Reach) error {
+	out, err := a.d.Library.OpenShared(r.Context(), x)
 	if err != nil {
 		return err
 	}
-	if out.Origin, err = a.d.FileShare.Origin(r.Context(), p.Owner, out.Thread.ID); err != nil {
+	if x.Owned() {
+		if out.Origin, err = a.d.FileShare.Origin(r.Context(), x.Owner(), out.Thread.ID); err != nil {
+			return err
+		}
+	}
+	view, err := a.viewWithAuthors(r, x, out)
+	if err != nil {
 		return err
 	}
-	return ok(w, specmap.ThreadViewToSpec(out))
+	return ok(w, view)
 }

@@ -186,6 +186,7 @@ func testDecideStale(t *testing.T, s Store) {
 			mID, _, sID, _ := keyed(t, s)
 			req, err := permission.NewRequest(permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, "t_"+sID, "", false, t0)
 			must(t, err)
+			requestTarget(t, s, req.ArtifactID)
 			must(t, s.Permission().CreateRequest(ctx, req))
 			must(t, c.first(perms, acc, req.ID, sID))
 			if err := late.DecideRequest(ctx, owner, req.ID, c.decision); !kernel.Is(err, kernel.KindConflict) {

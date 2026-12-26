@@ -45,7 +45,9 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
    upgrade: every row, column, index and trigger, and the words in SQLite's search index, with nothing doubled.
 9. Goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
    `close`, all before the server starts. A copy that is started without the closing shows what is missing then and which
-   links would be open. It checks that a link removed and a page taken down after the backup answer 404 while the others open.
+   links would be open. A second backup includes two people and two links on a shared artifact. One person leaves and one
+   link is switched off. Only those two close after restoring it. Going back to the old backup loses the other two.
+   It checks that a link removed and a page taken down after the backup answer 404 while the others open.
 
 A second server, which holds pages for the first one, stays on the old release while the first is upgraded and follows
 later: its pages must open all the time, and what an older server can't do must be refused before anything is made.

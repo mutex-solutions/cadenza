@@ -1,16 +1,14 @@
-/** A page's state in one word, with a dot: filled in the accent while anybody can open it. */
+/** The state of a page or a link in one word, with a dot: filled in the accent while it lets people in. */
 import { StyleSheet, View } from "react-native";
-import { pageStateLabels, type pageState } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../theme";
 import { Text } from "../../ui/Text";
 
-export function StateWord({ state }: { state: ReturnType<typeof pageState> }) {
+export function StateWord({ active, label }: { active: boolean; label: string }) {
   const { colors } = useTheme();
-  const active = state === "active";
   return (
     <View style={styles.row}>
       <View style={[styles.dot, { backgroundColor: active ? colors.accent : colors.lineStrong }]} />
-      <Text style={[styles.word, { color: active ? colors.text : colors.muted }]}>{pageStateLabels[state]}</Text>
+      <Text style={[styles.word, { color: active ? colors.text : colors.muted }]}>{label}</Text>
     </View>
   );
 }

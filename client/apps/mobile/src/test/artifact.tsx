@@ -19,10 +19,13 @@ afterEach(() => unsent.forget("src1"));
 type Handler = (opts: unknown) => unknown;
 export type CallMock = jest.Mock<(name: string, opts?: unknown) => Promise<unknown>>;
 
+/** What every server says of itself; this one is from before artifacts could be shared themselves. */
+const version = () => ({ server: "0.3.9", features: [] });
+
 /** A Client whose call answers from handlers (by endpoint name); unknown names reject. */
 export function fakeClient(handlers: Record<string, Handler> = {}): Client & { call: CallMock } {
   const call: CallMock = jest.fn(async (name: string, opts?: unknown) => {
-    const h = handlers[name];
+    const h = handlers[name] ?? (name === "version" ? version : undefined);
     if (!h) throw new Error(`unexpected call ${name}`);
     return h(opts);
   });

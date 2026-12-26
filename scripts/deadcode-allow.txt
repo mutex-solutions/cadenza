@@ -11,3 +11,7 @@
 # through these; programs use the defaults.
 ^internal/usecase/eventlog/bus\.go:[0-9]+:[0-9]+: unreachable func: WithClock$
 ^internal/spec/registry\.go:[0-9]+:[0-9]+: unreachable func: AgentReachable$
+# The same artifact for other people is built in parts: the calls that let a
+# person in write their rows themselves. The tests of who may open an artifact
+# store them with this.
+^internal/infrastructure/persistence/sqlstore/store/sharedoriginals\.go:[0-9]+:[0-9]+: unreachable func: repo\.SaveSharePerson$

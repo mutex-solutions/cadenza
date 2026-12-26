@@ -86,7 +86,7 @@ func connect(ctx context.Context, url string) (*Store, error) {
 	if err := sdb.PingContext(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("open postgres: %w", err), sdb.Close())
 	}
-	return &Store{p: sqlstore.SharedPool(sdb)}, nil
+	return newStore(sqlstore.SharedPool(sdb)), nil
 }
 
 // claim takes the advisory lock a running server holds, without the event

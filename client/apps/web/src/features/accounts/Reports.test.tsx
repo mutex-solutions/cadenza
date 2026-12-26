@@ -79,6 +79,29 @@ describe("Reports", () => {
     expect(await screen.findByText("The copy held this since 12 Dec 2026, 09:05. The reporter had version 2 open.")).toBeTruthy();
   });
 
+  it("closes a reported artifact to other people, and says what that does", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/admin/reports": () => ({ body: { reports: [summary] } }),
+      "GET /api/v1/admin/reports/rp_1": () => ({
+        body: { ...summary, snapshot: "snap", artifact: true, copy_state: "same", shown_at: new Date(2026, 11, 12, 9, 5).getTime() },
+      }),
+      "POST /api/v1/admin/reports/rp_1/resolve": () => ({ body: {} }),
+    });
+    renderWith(<Reports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("The artifact has had this since 12 Dec 2026, 09:05.")).toBeTruthy();
+    expect(screen.getByText("The artifact still has the reported version.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove the page" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close it to other people" }));
+    const confirm = screen.getByRole("dialog", { name: "Close it to other people?" });
+    expect(
+      within(confirm).getByText(/opens only for its owner. Its public pages and copies by link on this server close too/),
+    ).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Close it to other people" }));
+    expect(await screen.findByText("Closed to other people")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/admin/reports/rp_1/resolve")[0]?.body).toEqual({ action: "removed" });
+  });
+
   it("asks before removing the page, and keeps the error if it fails", async () => {
     let calls = 0;
     const { services, f } = makeServices({

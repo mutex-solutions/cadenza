@@ -1,6 +1,7 @@
 // The requests behind a library view: its pages again as far as they went, what lies below them, and the rest of a box.
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transport/api";
+import { askLibrary } from "./askLibrary.ts";
 import { boxKey, boxQuery } from "./boxKeys.ts";
 import type { GroupBy } from "./filters.ts";
 import { indexWords } from "./searchWords.ts";
@@ -11,7 +12,7 @@ type Lists = Pick<Client, "call">;
 
 /** The first page of a query, and further ones until they go as far down as the rows in `held`. */
 async function pagesOf(client: Lists, query: LibraryQuery, want: number, held: readonly LibraryItem[]) {
-  let page: LibraryPage = await client.call("library", { query: { ...query, limit: Math.min(MAX_LIMIT, want) } });
+  let page: LibraryPage = await askLibrary(client, { ...query, limit: Math.min(MAX_LIMIT, want) });
   const { counts, still_reading: stillReading } = page;
   let sessions = withSessions(undefined, page);
   const items = [...page.items];
@@ -22,7 +23,7 @@ async function pagesOf(client: Lists, query: LibraryQuery, want: number, held: r
     const missing = Math.max(held.length - items.length, below);
     if (missing <= 0) break;
     const cursor = page.next;
-    page = await client.call("library", { query: { ...query, limit: Math.min(MAX_LIMIT, missing), cursor } });
+    page = await askLibrary(client, { ...query, limit: Math.min(MAX_LIMIT, missing), cursor });
     items.push(...page.items.filter((i) => !have.has(i.id)));
     sessions = withSessions(sessions, page);
     if (page.next === cursor) break;
@@ -83,7 +84,7 @@ export async function eachOf<T>(list: readonly T[], f: (one: T) => Promise<void>
 export async function fetchNeeding(client: Lists, fresh: Fresh, had: LibraryItem[] = []): Promise<LibraryItem[]> {
   const here = new Set([...fresh.pages, ...fresh.starred].filter((i) => i.needs_you).map((i) => i.id));
   if (!fresh.next || (fresh.counts?.needs_you ?? 0) <= here.size) return [];
-  const ask = client.call("library", { query: { need: true, limit: MAX_LIMIT } });
+  const ask = askLibrary(client, { need: true, limit: MAX_LIMIT });
   return ask.then((page) => page.items.filter((i) => !here.has(i.id))).catch(() => had);
 }
 
@@ -100,7 +101,7 @@ export async function fetchBox(client: Lists, key: string, by: GroupBy, held: re
   const mine = () => page.items.filter((i) => boxKey(i, by) === key);
   // Starred rows, and those of a sibling group, came along without counting.
   while (page.next && mine().filter((i) => !i.starred).length < want) {
-    const more = await client.call("library", { query: { ...query, limit: query.session ? 50 : MAX_LIMIT, cursor: page.next } });
+    const more = await askLibrary(client, { ...query, limit: query.session ? 50 : MAX_LIMIT, cursor: page.next });
     if (!more.items.length) break;
     const have = new Set(page.items.map((i) => i.id));
     page = { ...page, items: [...page.items, ...more.items.filter((i) => !have.has(i.id))], next: more.next || undefined };
@@ -160,7 +161,7 @@ export async function fetchRow(client: Lists, id: string): Promise<LibraryItem |
   const q = indexWords(thread.title).length ? [...thread.title].slice(0, TITLE_MAX).join("") : undefined;
   // Many can share a title: every page is looked through.
   for (let cursor: string | undefined, more = true; more;) {
-    const page: LibraryPage = await client.call("library", { query: { ...(q && { q }), limit: MAX_LIMIT, ...(cursor && { cursor }) } });
+    const page: LibraryPage = await askLibrary(client, { ...(q && { q }), limit: MAX_LIMIT, ...(cursor && { cursor }) });
     const row = page.items.find((i) => i.id === id);
     if (row) return row;
     more = !!page.next && page.next !== cursor;

@@ -45,12 +45,23 @@ func (s *Service) listBoth(ctx context.Context, person, from kernel.OwnerID, aft
 }
 
 func (s *Service) received(ctx context.Context, owner kernel.OwnerID, from string, list lister) (SharedList, error) {
+	v, err := s.viewer(ctx, owner)
+	if err != nil {
+		return SharedList{}, err
+	}
+	return s.receivedItems(ctx, owner, from, list, v)
+}
+
+func (s *Service) receivedItems(ctx context.Context, owner kernel.OwnerID, from string, list lister, v *viewer) (SharedList, error) {
 	rows, err := s.inbox(ctx, owner, kernel.OwnerID(from), list)
 	if err != nil {
 		return SharedList{}, err
 	}
-	v, err := s.viewer(ctx, owner)
-	if err != nil {
+	ids := make([]kernel.OwnerID, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].Copy.Owner
+	}
+	if err := v.load(ctx, s.d.Store, ids); err != nil {
 		return SharedList{}, err
 	}
 	out := SharedList{Items: make([]SharedItem, 0, len(rows))}
@@ -126,11 +137,7 @@ func (s *Service) ownItem(ctx context.Context, row *Shared) (SharedItem, error) 
 
 // person is an account as the viewer sees it.
 func (s *Service) person(ctx context.Context, id kernel.OwnerID, v *viewer) (Person, error) {
-	p, err := s.d.Store.GetProfile(ctx, id)
-	if err != nil {
-		return Person{}, err
-	}
-	return v.person(p), nil
+	return v.lookup(ctx, s.d.Store, id)
 }
 
 // SharedCopy is an accepted copy with its content. Opening one from a contact
@@ -228,9 +235,10 @@ func (s *Service) accepted(ctx context.Context, r Repo, owner kernel.OwnerID, id
 }
 
 // checkOpens refuses a public page that is switched off or ended, which its
-// readers can't open here either.
+// readers can't open here either. Whoever accepted a copy by link keeps it:
+// there the switch and the end are of the link.
 func (s *Service) checkOpens(c *Copy) error {
-	if c.Page.Shut(s.d.Clock.Now()) {
+	if c.Audience == sharingdomain.AudiencePublic && c.Page.Shut(s.d.Clock.Now()) {
 		return errOff()
 	}
 	return nil

@@ -84,7 +84,7 @@ describe("a public page's words", () => {
       "Ends in 23 hours",
       "Ends in 2 hours",
       "Ends within an hour",
-      "Ended 25 Dec 2026",
+      "Ended 25 Dec",
     ]);
   });
 

@@ -49,7 +49,7 @@ func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error
 			}
 			v := row.LatestVersion
 			out = append(out, ArtifactUpdate{ArtifactVersion: ArtifactVersion{ArtifactID: row.ID, Version: v},
-				Title: row.Title, Text: fmt.Sprintf("%s: version %d", row.Title, v)})
+				Title: row.Title, Text: fmt.Sprintf("%s: version %d%s", row.Title, v, row.versionBy())})
 			if len(out) == maxUpdates {
 				break
 			}
@@ -59,6 +59,19 @@ func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error
 		}
 	}
 	return out, nil
+}
+
+// versionBy names only invited authors, using their handle, not their display name.
+func (r *UpdateRow) versionBy() string {
+	if r.VersionAuthor == "" {
+		return ""
+	}
+	name := PersonName{Handle: r.AuthorHandle}
+	did := "wrote it"
+	if r.RestoredFrom > 0 {
+		did = fmt.Sprintf("put version %d back", r.RestoredFrom)
+	}
+	return fmt.Sprintf(" (%s %s)", name.toAgents(r.VersionAuthor, r.ByAgent), did)
 }
 
 // recordSeen records the versions the agent acknowledged being told about.

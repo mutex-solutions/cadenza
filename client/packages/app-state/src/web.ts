@@ -2,10 +2,12 @@
 // stay out of the index.
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
 export { typedAddress } from "./links/typedAddress.ts";
+export { newId } from "./artifact/newId.ts";
 export { NoteFiles } from "./artifact/noteFiles.ts";
 export { needsYouNews } from "./library/needsYouNews.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
+export type { KeptRows, LibraryKeeper } from "./library/keptRows.ts";
 export { SourceTokens } from "./sources/sourceTokens.ts";
 export { dropToken, keptTokens, TOKEN_PREFIX } from "./sources/tokenShelf.ts";
 export type { TokenShelf } from "./sources/tokenShelf.ts";
@@ -35,4 +37,3 @@ export {
 export type { AdminSection, AdminUser } from "./accounts/admin.ts";
 export { updateCheckFixed, updateCheckHint, updateCheckNews, updateCheckStaleIn, updateCheckText } from "./accounts/updateCheck.ts";
 export { appRequest } from "./signin/appRequest.ts";
-export { heardFeatures } from "./serverFeatures.ts";

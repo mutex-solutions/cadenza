@@ -66,6 +66,12 @@
   line-height: 1.375rem;
   color: var(--ink);
 }
+.share-may {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  color: var(--text2);
+}
 .share-acts {
   display: flex;
   flex-wrap: wrap;
@@ -292,6 +298,9 @@
   font-size: 0.875rem;
   line-height: 1.375rem;
 }
+.share-line[data-wrong] {
+  color: var(--bad);
+}
 .share-line small {
   display: block;
   color: var(--muted);
@@ -386,6 +395,9 @@
 }
 .people-box:focus-within {
   box-shadow: inset 0 0 0 2px var(--pencil);
+}
+.people-box[data-wrong] {
+  box-shadow: inset 0 0 0 2px var(--bad);
 }
 .people ul {
   display: contents;
@@ -543,6 +555,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+/* Beside Back there is less room: "Who can see it" takes three lines with large text. */
+.share-dlg .dlg-back + h2 {
+  -webkit-line-clamp: 3;
+}
 /* The tabs stay where they were pressed: the sheet keeps its top, and on a phone, where it stands on the bottom edge, one
    height for both. A public page adds two rows to Publish. */
 @media (min-width: 40.01rem) {
@@ -558,6 +574,20 @@
   .share-first.has-pages {
     min-height: min(47.25rem, 100dvh - 0.75rem);
   }
+  /* What is said before the first share makes Share the tallest. */
+  .share-first.has-share {
+    min-height: min(49rem, 100dvh - 0.75rem);
+  }
+}
+/* While it loads the sheet has its height already, with the link for yourself at the bottom, where it stays. What
+   takes its place is the same sheet, so it doesn't slide in again. */
+.share-wait .dlg-b {
+  flex: 1;
+  grid-template-rows: 1fr;
+}
+.share-came,
+.dlg-scrim:has(> .share-came) {
+  animation: none;
 }
 /* With large text the words get the whole line, and what stands at the end of a row goes under them. */
 .share-dlg .cell {
@@ -743,4 +773,51 @@
 }
 .cell:has(.share-hand) {
   flex-wrap: wrap;
+}
+/* Before the first share: what people will see, and what the check for passwords found. */
+.share-note {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.625rem;
+  background: var(--warnSoft);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.share-note p {
+  margin: 0;
+}
+.share-note b,
+.share-note [data-warn] {
+  color: var(--warn);
+}
+.share-note [data-warn] {
+  font-weight: 600;
+}
+/* What was found is the one thing in colour. */
+.share-note:has([data-warn]) b {
+  color: inherit;
+}
+.share-note .linkbtn {
+  justify-self: start;
+  margin: 0;
+  font-size: inherit;
+}
+/* The switch in the question before somebody is removed. */
+.share-renew {
+  margin-top: 0.75rem;
+}
+/* What somebody may do, at the end of their row. */
+.share-may {
+  flex: none;
+  color: var(--text2);
+  font-size: 0.875rem;
+}
+.share-dlg .cell > .share-may {
+  margin-left: auto;
+}
+/* A row that leads nowhere keeps the room of the arrow, so what everybody may do stands in one column. */
+.share-dlg .cell-g:has(.chev) .cell > .share-may {
+  margin-right: 1.875rem;
 }

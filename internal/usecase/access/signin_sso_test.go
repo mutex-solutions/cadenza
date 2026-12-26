@@ -48,7 +48,9 @@ func ssoRound(t *testing.T, e *signinEnv, c access.Client, current kernel.OwnerI
 func TestSSOFirstSignInMakesAMember(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
+	beforeMail := len(e.SigninMail.Sent())
 	g, next, err := ssoRound(t, e, browser(), "", "good-code")
+	wantNoDeviceNotice(t, e.SigninMail, beforeMail)
 	if err != nil || next != "/settings" || g.Device.Method != access.MethodSSO || g.Device.Idle != accessdomain.SSOIdle {
 		t.Fatalf("sso sign-in: %+v %q %v", g, next, err)
 	}
@@ -186,7 +188,8 @@ func TestSSOOnlyKeepsTheOwnersRecovery(t *testing.T) {
 	if err := e.sg.SetEmail(ctx, member.Owner, "mai@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
-	if err := emailLink(e.sg, browser(), "mai@acme.dev"); err != nil || len(e.SigninMail.Sent()) != 0 {
+	before := len(e.SigninMail.Sent())
+	if err := emailLink(e.sg, browser(), "mai@acme.dev"); err != nil || len(e.SigninMail.Sent()) != before {
 		t.Fatalf("with SSO only, members get no email link: %v", err)
 	}
 	e.Clock.Advance(accessdomain.SSOIdle)

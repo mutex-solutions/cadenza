@@ -156,3 +156,8 @@ it("can't remove a copy while it is being shared again", async () => {
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
   expect(remove().disabled).toBe(false);
 });
+
+it("warns before resuming a paused copy", () => {
+  renderWith(<CopyControls copy={sent({ sync_paused: true })} words={words} onChanged={() => {}} />, makeServices({}).services);
+  expect(screen.getByText(/what they write appears there/i)).toBeTruthy();
+});

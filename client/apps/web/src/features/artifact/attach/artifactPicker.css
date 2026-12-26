@@ -1,0 +1,37 @@
+/* The list to pick an artifact from: one row each, tall enough for a finger. */
+body:has(.cz-pick-artifact) .cz-scrim:has(.cz-write) {
+  visibility: hidden;
+}
+.cz-dialog:has(.cz-pick-artifact) {
+  height: min(34rem, 100dvh - 2rem);
+}
+.cz-dialog-body:has(.cz-pick-artifact) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.cz-pick-artifact {
+  overflow-y: auto;
+  min-height: min(5.5rem, 25dvh);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cz-pick-artifact:empty {
+  display: none;
+}
+.cz-pick-artifact button {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.cz-pick-artifact button:hover {
+  background: var(--sheet2);
+}

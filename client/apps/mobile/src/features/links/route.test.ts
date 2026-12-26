@@ -67,6 +67,21 @@ describe("routeLink", () => {
     expect(routeLink("https://cadenza.mutex.solutions/s/trip1234", sources, signedIn)).toMatchObject({ kind: "sign-in" });
   });
 
+  it("opens a link to somebody's artifact in the app on a source you're signed in to, and asks for the sign-in elsewhere", () => {
+    expect(routeLink("https://home.example.com/l/tok_12345", sources, signedIn)).toEqual({
+      kind: "door",
+      source: sources[0]?.id,
+      origin: "https://home.example.com",
+      token: "tok_12345",
+      url: "https://home.example.com/l/tok_12345",
+    });
+    expect(routeLink("https://cadenza.mutex.solutions/l/tok_12345", sources, signedIn)).toMatchObject({ kind: "sign-in" });
+  });
+
+  it("accepts a pasted Share address without the scheme like the web app", () => {
+    expect(routeLink("home.example.com/l/tok_12345", sources, signedIn)).toMatchObject({ kind: "door", token: "tok_12345" });
+  });
+
   it("opens public pages on the web", () => {
     expect(routeLink("https://cadenza.mutex.solutions/p/pub12345", sources, signedIn)).toEqual({
       kind: "web",

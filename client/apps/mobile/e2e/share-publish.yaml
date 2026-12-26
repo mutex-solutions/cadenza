@@ -20,7 +20,7 @@ appId: solutions.mutex.cadenza
       id: "give-tabs"
     timeout: 15000
 - assertVisible: "A private copy of version .*"
-- assertVisible: "Link for yourself"
+- assertNotVisible: "Link for yourself"
 - tapOn: "Publish"
 - tapOn:
     id: "page-change"

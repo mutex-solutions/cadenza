@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // NewReport is something reported to the admins: by a person (Block and
@@ -281,6 +282,7 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 	if !rep.ShownAt.IsZero() {
 		view.ShownAt = kernel.Millis(rep.ShownAt)
 	}
+	view.Artifact = s.d.Remover != nil && s.d.Remover.OfArtifact(*rep)
 	if rep.Status == ReportOpen && s.d.Remover != nil && rep.TargetRef != "" {
 		view.CopyState, view.CopyNow, err = s.copySince(ctx, rep)
 	}
@@ -312,7 +314,8 @@ func (s *Service) copySince(ctx context.Context, rep *Report) (state, now string
 func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id string, in ReportResolveInput) error {
 	var done *Report // the report, once it is closed with this answer
 	first := false   // whether this call closed it
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
+	batch := s.d.Bus.Batch()
+	err := eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error {
 		rep, err := r.GetAccountReport(ctx, id)
 		if err != nil {
 			return err
@@ -341,7 +344,7 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 			done = rep
 			return answered(rep, in.Action)
 		}
-		if err := s.act(ctx, r, admin, rep, in.Action); err != nil {
+		if err := s.act(ctx, r, admin, rep, in.Action, batch); err != nil {
 			return err
 		}
 		done, first = rep, true
@@ -366,16 +369,19 @@ func (s *Service) actStored(ctx context.Context, rep *Report, action string, fir
 		return nil
 	case action == ReportRemoved && s.onRemoved != nil:
 		// The copy is gone whether or not its readers hear of it, so the answer stands.
-		if err := s.onRemoved(context.WithoutCancel(ctx), rep.TargetRef); err != nil {
+		if err := s.onRemoved(context.WithoutCancel(ctx), rep.AccountID, rep.TargetRef); err != nil {
 			s.d.Log.Error("the readers of a removed copy were not told", "copy", rep.TargetRef, "error", err)
 		}
 	}
 	return nil
 }
 
-// OnCopyRemoved sets what tells the people a copy was sent to that a report
-// removed it, so what they have open closes. Set it before the server serves.
-func (s *Service) OnCopyRemoved(f func(ctx context.Context, copyID string) error) { s.onRemoved = f }
+// OnCopyRemoved sets what tells the people a copy was sent to, or an artifact
+// was shared with, that a report removed it, so what they have open closes. ref
+// is Report.TargetRef. Set it before the server serves.
+func (s *Service) OnCopyRemoved(f func(ctx context.Context, owner kernel.OwnerID, ref string) error) {
+	s.onRemoved = f
+}
 
 // answered is what an admin hears who answers a closed report: nothing when
 // it was closed with the same answer, else where it stands.
@@ -394,13 +400,13 @@ func answered(rep *Report, action string) error {
 }
 
 // act stores what an answer does, in the transaction that closes the report.
-func (s *Service) act(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report, action string) error {
+func (s *Service) act(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report, action string, batch *eventlog.Batch) error {
 	switch action {
 	case ReportRemoved:
 		if s.d.Remover == nil {
 			return kernel.Unavailable("this server can't remove copies yet").WithFix("dismiss the report or suspend the account")
 		}
-		return s.d.Remover.RemoveReported(ctx, r, *rep)
+		return s.d.Remover.RemoveReported(ctx, r, *rep, batch)
 	case ReportSuspended:
 		return s.storeSuspended(ctx, r, admin, rep.AccountID, SuspendInput{Suspended: true, Reason: "report " + rep.ID})
 	}

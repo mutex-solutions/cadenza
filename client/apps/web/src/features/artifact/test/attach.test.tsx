@@ -55,6 +55,23 @@ describe("files attached to an answer", () => {
     expect(button("Attach")).toBe(first);
   });
 
+  it("keep the hint beside the artifact picker when the upload finishes", async () => {
+    const up = held();
+    openArtifact(asked(), {
+      ...up.routes,
+      ...version("share", "questions"),
+      "GET /api/v1/artifacts/t1/sharing": () => ({ body: { role: "owner", people: [], links: [], copies: [] } }),
+    });
+    await screen.findByRole("button", { name: "Attach an artifact" });
+    fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
+    await attachIn(await form(), pdf("plan.pdf"));
+    const hint = await screen.findByText("1 file still going up");
+    await up.end();
+    await screen.findByText("4 B · ready");
+    expect(hint.isConnected).toBe(true);
+    expect(hint.textContent).toBe("up to 20 files");
+  });
+
   it("go up at once and are sent with it", async () => {
     const { f } = openArtifact(asked(), { ...stored, ...answered });
     await attachIn(await form(), pdf("plan.pdf"));

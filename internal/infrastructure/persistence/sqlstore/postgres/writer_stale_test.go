@@ -30,7 +30,7 @@ func TestOtherWriterErrorNamesTheHolder(t *testing.T) {
 	}
 	reset(t, url)
 	first := openForTest(t, url)
-	pid := first.writerFence.(*openWriterFence).open.PID()
+	pid := first.writerFence.open.PID()
 	_, err := Open(context.Background(), url)
 	if !errors.Is(err, sqlstore.ErrOtherWriter) {
 		t.Fatalf("second open: %v", err)
@@ -54,7 +54,7 @@ func TestOpenWaitingStartsOnceTheHolderEnds(t *testing.T) {
 	reset(t, url)
 	admin := openAdmin(t, url)
 	dead := openForTest(t, url)
-	pid := dead.writerFence.(*openWriterFence).open.PID()
+	pid := dead.writerFence.open.PID()
 	opened := make(chan error, 1)
 	go func() {
 		s, err := OpenWaiting(ctx, url, nil, WriterWait{For: time.Minute, Every: 20 * time.Millisecond})
@@ -93,7 +93,7 @@ func TestClaimWriterEndsItsOwnVanishedSession(t *testing.T) {
 	reset(t, url)
 	admin := openAdmin(t, url)
 	s := openForTest(t, url)
-	conn := s.writerFence.(*openWriterFence).takeOpen()
+	conn := s.writerFence.takeOpen()
 	t.Cleanup(func() { conn.Close() })
 	c := &writerClaim{conn: vanishedConn{conn}, timeout: writerCheckTimeout, attempts: 1,
 		ping:      func(ctx context.Context, conn heldConn) error { return conn.PingContext(ctx) },
@@ -119,7 +119,7 @@ func TestEndStaleSessionLeavesOtherSessions(t *testing.T) {
 	reset(t, url)
 	admin := openAdmin(t, url)
 	s := openForTest(t, url)
-	held := s.writerFence.(*openWriterFence).open.(*lockConn)
+	held := s.writerFence.open.(*lockConn)
 	other := &lockConn{pid: held.pid, started: held.started.Add(-time.Second)}
 	ended, err := s.endStaleSession(ctx, other)
 	if err != nil || ended {
@@ -154,7 +154,7 @@ func TestWriterSessionSettings(t *testing.T) {
 	if appName != applicationName || idle != "0" {
 		t.Fatalf("pool connection: application_name %q, idle_session_timeout %q", appName, idle)
 	}
-	conn := s.writerFence.(*openWriterFence).takeOpen().(*lockConn)
+	conn := s.writerFence.takeOpen().(*lockConn)
 	t.Cleanup(func() { conn.Close() })
 	if err := armIdleTimeout(ctx, conn); err != nil {
 		t.Fatal(err)

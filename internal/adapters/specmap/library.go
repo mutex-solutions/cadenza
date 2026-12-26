@@ -182,12 +182,15 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		Starred:       v.Starred,
 		NeedsYou:      v.NeedsYou,
 		SharedURL:     v.SharedURL,
+		Role:          v.Role,
+		From:          (*spec.LibrarySharedBy)(v.From),
 		Groups:        LibraryGroupsToSpec(v.Groups),
 		Found:         (*spec.LibraryFound)(v.Found),
 		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, QuestionPosts: v.QuestionPosts, Template: v.Template,
 			Files: (*spec.LibraryRowFiles)(v.Files), CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
-			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK, ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy), AskedBy: v.AskedBy},
+			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK, ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy), AskedBy: v.AskedBy,
+			SharedWith: v.SharedWith},
 	}
 }
 
@@ -213,6 +216,7 @@ func LibraryQueryFromSpec(v spec.LibraryQuery) library.Query {
 // PostViewToSpec converts the use case's PostView to the contract's.
 func PostViewToSpec(v library.PostView) spec.PostView {
 	return spec.PostView{
+		SaveID:       v.SaveID,
 		QuestionOnly: v.QuestionOnly,
 		ID:           v.ID,
 		Seq:          v.Seq,
@@ -304,6 +308,7 @@ func ResponseToSpec(v library.Response) spec.Response {
 		PostID:     v.PostID,
 		QuestionID: v.QuestionID,
 		Question:   v.Question,
+		From:       v.From,
 		Correction: v.Correction,
 		Choice:     v.Choice,
 		Text:       v.Text,

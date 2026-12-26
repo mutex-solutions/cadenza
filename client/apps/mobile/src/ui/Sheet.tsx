@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { SheetScroll, useSheetScroller } from "./sheetScroll";
 import { useSheetOpen } from "./sheetsOpen";
 import { useKeyboardTop } from "./useKeyboardHeight";
+import { useLargeText } from "./useLargeText";
 import { useOpeningTap } from "./useOpeningTap";
 
 /**
@@ -30,9 +31,13 @@ export function Sheet(props: {
   clear?: boolean;
   /** Names the screen in the sheet: another one starts at its top, wherever the one before was scrolled to. */
   screen?: string;
+  /** The least height of what scrolls, for a sheet whose words come later: it does not jump up when they do. */
+  minBody?: number;
   testID?: string;
 }) {
   const { colors } = useTheme();
+  // A step's title can be the question its button answers: large text shows it whole.
+  const lines = useLargeText() && props.onBack ? 5 : 2;
   const insets = useSafeAreaInsets();
   // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own,
   // so a tall sheet stops below the status bar.
@@ -81,7 +86,7 @@ export function Sheet(props: {
                 <Icon name="back" size={22} color={colors.text} />
               </Pressable>
             ) : null}
-            <Text nativeID={props.titleId} accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+            <Text nativeID={props.titleId} accessibilityRole="header" numberOfLines={lines} style={[styles.title, { color: colors.text }]}>
               {props.title}
             </Text>
             <Pressable
@@ -100,7 +105,12 @@ export function Sheet(props: {
             testID={props.testID ? `${props.testID}-scroll` : undefined}
             keyboardShouldPersistTaps="handled"
           >
-            <View ref={content} collapsable={false} style={styles.body}>
+            <View
+              ref={content}
+              testID={props.testID ? `${props.testID}-body` : undefined}
+              collapsable={false}
+              style={[styles.body, { minHeight: props.minBody }]}
+            >
               <SheetScroll.Provider value={show}>{props.children}</SheetScroll.Provider>
             </View>
           </ScrollView>

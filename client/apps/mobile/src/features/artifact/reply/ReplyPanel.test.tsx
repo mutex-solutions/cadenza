@@ -4,6 +4,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { AccessibilityInfo, Pressable, ScrollView } from "react-native";
 import { Text } from "../../../ui/Text";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { writersOf } from "@cadenza/app-state";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { pickToAttach } from "../../../native/photos";
@@ -27,6 +28,7 @@ function ReplyPanel(props: Omit<ComponentProps<typeof Panel>, "questions">) {
     ...props,
     agent: "Claude Code",
     editors,
+    writers: { who: writersOf(props.view), answering: "" },
     place: {},
     setSheet: () => undefined,
     toTop: () => undefined,

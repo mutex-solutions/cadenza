@@ -36,10 +36,10 @@ const NO_ANSWER =
 /** How many texts whose save got no answer are remembered. */
 const REMEMBERED = 20;
 
-/** Whether a save failed for want of a connection or a working server, so that the same save can go through later. */
+/** A save can wait for a connection, a working server or the owner to finish writing. */
 export function canSaveLater(e: unknown): boolean {
-  const { status } = e as Partial<ApiError>;
-  return status !== undefined && (status === 0 || status === 408 || status === 429 || status >= 500);
+  const { status, reason } = e as Partial<ApiError>;
+  return reason === "writing" || (status !== undefined && (status === 0 || status === 408 || status === 429 || status >= 500));
 }
 
 /**

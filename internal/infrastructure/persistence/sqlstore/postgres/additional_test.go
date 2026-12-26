@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -25,8 +26,14 @@ func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) err
 func (storedFiles) ConfirmWith(_ context.Context, _ kernel.OwnerID, _ []media.FileRef, store func(files.RecordFiles) error) error {
 	return store(func(context.Context, files.Recorder) error { return nil })
 }
+func (f storedFiles) ConfirmFor(ctx context.Context, _, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error {
+	return f.ConfirmWith(ctx, owner, refs, store)
+}
 func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string, string) (files.FileURL, error) {
 	return files.FileURL{}, nil
+}
+func (storedFiles) Open(context.Context, kernel.OwnerID, string) (io.ReadCloser, error) {
+	return nil, kernel.NotFound("no bytes")
 }
 func (storedFiles) RowURL(context.Context, media.FileRef) (files.FileURL, error) {
 	return files.FileURL{}, nil

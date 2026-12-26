@@ -76,7 +76,7 @@ describe("PublishCard", () => {
     });
     expect(screen.getByText("“<b>finance</b> asked”")).toBeTruthy();
     const quiet = { color: colorsFor("light", null).colors.mutedOnFill };
-    for (const line of [/own words, not checked/, /Anyone with the link/, /min ago|m ago|5 min/])
+    for (const line of [/own words, not checked/, /Anyone with the address/, /A public page can't be taken back/, /min ago|m ago|5 min/])
       expect(screen.getByText(line)).toHaveStyle(quiet);
   });
 

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
-import { isFiltering, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
+import { isFiltering, isOriginal, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
@@ -155,9 +155,15 @@ export function LibraryScreen(props: LibraryScreenProps) {
   // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
   // Until a source you are signed in to has loaded, a count of 0 would be wrong.
-  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total + pages.length;
+  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
+  const all = total === undefined ? undefined : total + pages.length;
   const offline = cantReach(state.libs);
-  const actions = useRowMenu(menuItem?.source ?? "", props.menu, setManaged, menuItem?.item.author === "shared");
+  const actions = useRowMenu(
+    menuItem?.source ?? "",
+    props.menu,
+    setManaged,
+    menuItem?.item.author === "shared" && !isOriginal(menuItem.item),
+  );
   const loadMore = () => state.libs.forEach((l) => loadNext(l.source.id));
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
@@ -173,7 +179,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         ListHeaderComponent={
           <View testID="library-head" onLayout={onHead}>
             <PullStatus refreshing={state.refreshing} result={pullResult(state.libs, state.error, state.pullMissed)} />
-            <LibraryHeader compact={props.sidebar} total={total} needsYou={view.totals.needsYou} />
+            <LibraryHeader compact={props.sidebar} total={all} needsYou={view.totals.needsYou} />
             <SearchBox
               value={view.query}
               onChange={view.setQuery}
@@ -186,7 +192,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
               needsYou={view.totals.needsYou}
               starred={view.totals.starred}
               shown={view.totals.shown + pages.length}
-              total={total}
+              total={all}
               names={view.names}
               onChange={changeFilter}
               onOpenFilter={() => setSheet("filter")}

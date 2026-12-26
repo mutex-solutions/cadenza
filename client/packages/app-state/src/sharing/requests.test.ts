@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PublishRequest, SharedItem } from "@cadenza/app-transport/api";
-import { publishDecision, publishPages, publishScope, shareAnswerLine } from "./requests.ts";
+import { canUndoAnswer, publishDecision, publishPages, publishScope, shareAnswerLine } from "./requests.ts";
 
 const item = (x: Partial<SharedItem> = {}): SharedItem => ({
   id: "c",
@@ -14,7 +14,10 @@ const item = (x: Partial<SharedItem> = {}): SharedItem => ({
 
 describe("share requests", () => {
   it("say what an answer did, never that the sender is told of a decline", () => {
-    expect(shareAnswerLine(item({ title: "Plan" }), "once")).toBe("Accepted “Plan”");
+    expect(shareAnswerLine(item({ title: "Plan" }), "once")).toBe("Accepted");
+    expect(canUndoAnswer(item(), "once")).toBe(true);
+    expect(canUndoAnswer(item({ what: "original" }), "once")).toBe(false);
+    expect(canUndoAnswer(item({ what: "original" }), "decline")).toBe(true);
     expect(shareAnswerLine(item(), "once")).toBe("Accepted");
     expect(shareAnswerLine(item(), "always")).toBe("Mai can now share with you directly");
     expect(shareAnswerLine(item(), "decline")).toBe("Declined. Mai isn't told");

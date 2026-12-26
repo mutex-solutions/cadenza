@@ -23,7 +23,7 @@ export const COMMENTS_SCRIPT = `
     var c = commentsOf[postId];
     if (!c) return undefined;
     return {
-      readOnly: !c.write,
+      readOnly: function () { return !c.write; },
       hint: function () { return !!c.hint; },
       open: function (place) {
         var m = { type: "comment", postId: postId, label: place.label };

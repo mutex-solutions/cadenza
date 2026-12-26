@@ -55,3 +55,26 @@ it("opens nothing while that source can't say what it can do, and asks again", a
   screen.getByRole("button", { name: "Try again" }).click();
   await waitFor(() => expect(made.length).toBe(before + 1));
 });
+
+const theirs = { role: "view", owner: { id: "", handle: "long", name: "Long", server: "" }, people: [], links: [], copies: [] };
+
+it("opens somebody else's note to read, where its writing address was opened", async () => {
+  history.replaceState(null, "", "/a/t1/edit");
+  const server = noteServer();
+  const { services } = makeServices(
+    {},
+    {
+      fetch: async (input, init) => {
+        const path = new URL(String(input), "http://x").pathname;
+        if (path === "/api/v1/version") return Response.json({ features: ["share", "notes"] });
+        if (path === "/api/v1/artifacts/t1/sharing") return Response.json(theirs);
+        return server.fetch(input, init);
+      },
+    },
+  );
+  const before = made.length;
+  renderWith(<EditScreen id="t1" />, services);
+  await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+  expect(made.length).toBe(before);
+  history.replaceState(null, "", "/");
+});

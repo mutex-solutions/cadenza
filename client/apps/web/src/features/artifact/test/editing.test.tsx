@@ -64,12 +64,12 @@ describe("a request to edit", () => {
   });
 });
 
-describe("who can edit, in Who can read this", () => {
+describe("who can edit, in Agent access", () => {
   const open = async (acc: ArtifactAccess, routes = {}) => {
     const made = openArtifact(undefined, routes, { access: acc });
     await screen.findByRole("heading", { level: 1 });
     key("w");
-    return { ...made, dialog: await screen.findByRole("dialog", { name: "Who can read this" }) };
+    return { ...made, dialog: await screen.findByRole("dialog", { name: "Agent access" }) };
   };
 
   it("names the maker, and switches a session between Can edit and Can view", async () => {

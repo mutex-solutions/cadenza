@@ -52,6 +52,9 @@ func cmdPlanCheck(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := noArgs(f, "plan-check"); err != nil {
+		return err
+	}
 	var in hookInput
 	if err := json.NewDecoder(io.LimitReader(a.Stdin, 1<<20)).Decode(&in); err != nil {
 		return kernel.Invalid("plan-check reads Claude Code's hook input on stdin: %v", err).
@@ -209,6 +212,24 @@ func filesSaid(ans *spec.Response, sep string) string {
 	return sep + "Files: " + strings.Join(saved, ", ") + ". " + media.FilesStep(len(ans.Files))
 }
 
+// planSaid starts what Claude Code is told with who did it. An invited
+// person's words come with that already.
+func planSaid(ans *spec.Response, did string) string {
+	if ans.From != "" {
+		return "In Cadenza: "
+	}
+	return "Your human " + did
+}
+
+// changesSaid is what to change and where. An invited person's text starts with
+// whose it is, so the part they point at, their words too, comes after it.
+func changesSaid(ans *spec.Response) string {
+	if ans.From != "" {
+		return strings.TrimSpace(ans.Text + " " + spotPrefix(ans.Spot))
+	}
+	return spotPrefix(ans.Spot) + orDefault(ans.Text, "(no note; see the comments in Cadenza with `cadenza inbox`)")
+}
+
 // planVerdict tells Claude Code what the owner said.
 func (a *App) planVerdict(out spec.WaitOutput) error {
 	ans := out.Answer
@@ -217,11 +238,11 @@ func (a *App) planVerdict(out spec.WaitOutput) error {
 		var allow hookAllow
 		allow.HookSpecificOutput.HookEventName = "PreToolUse"
 		allow.HookSpecificOutput.PermissionDecision = "allow"
-		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace("Your human approved the plan in Cadenza. "+ans.Text) + filesSaid(ans, " ")
+		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace(planSaid(ans, "approved the plan in Cadenza. ")+ans.Text) + filesSaid(ans, " ")
 		return a.print(allow)
 	case out.Status == spec.QuestionAnswered && ans != nil:
-		fmt.Fprintf(a.errText(), "Your human asked for changes to the plan in Cadenza: %s\nRevise the plan, then present it again.\n",
-			spotPrefix(ans.Spot)+orDefault(ans.Text, "(no note; see the comments in Cadenza with `cadenza inbox`)")+filesSaid(ans, "\n"))
+		fmt.Fprintf(a.errText(), "%s%s\nRevise the plan, then present it again.\n",
+			planSaid(ans, "asked for changes to the plan in Cadenza: "), changesSaid(ans)+filesSaid(ans, "\n"))
 	case out.Status == spec.QuestionOpen:
 		fmt.Fprintf(a.errText(), "Your human has not answered the plan review in Cadenza yet (question %s). "+
 			"Present the plan again to keep waiting, or keep planning.\n", out.QuestionID)

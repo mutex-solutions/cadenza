@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -35,6 +36,10 @@ type held struct {
 	// session, and live which of the locked machines are still there.
 	machines map[string]string
 	live     map[string]bool
+	// by is who makes the change, and ownerRead when the owner had looked.
+	by          Reach
+	ownerRead   time.Time
+	authorAgent string
 }
 
 // makerLive is whether the machine of the agent that made the artifact is

@@ -29,6 +29,8 @@ type Query struct {
 	Archived bool `json:"archived,omitempty"`
 	// Sessions also counts the whole of each agent session on the page.
 	Sessions bool `json:"sessions,omitempty"`
+	// Originals also lists other people's artifacts that you may open.
+	Originals bool `json:"originals,omitempty"`
 }
 
 // Page is one page of the library, newest change first.
@@ -77,6 +79,9 @@ type Item struct {
 	NeedsYou   bool   `json:"needs_you,omitempty"`
 	// SharedURL opens an accepted copy shared with you.
 	SharedURL string `json:"shared_url,omitempty"`
+	// Role and From are set for somebody else's artifact, From alone for a copy.
+	Role string    `json:"role,omitempty"`
+	From *SharedBy `json:"from,omitempty"`
 	// Groups are this item's group keys for each Group by choice.
 	// Starred items also sit in Starred at the top, whatever the choice.
 	Groups GroupKeys `json:"groups"`
@@ -84,6 +89,13 @@ type Item struct {
 	// show it.
 	Found *Found `json:"found,omitempty"`
 	RowExtras
+}
+
+// SharedBy is whose artifact a row is, when it is somebody else's, or who sent the copy.
+type SharedBy struct {
+	ID     string `json:"id"`
+	Handle string `json:"handle"`
+	Name   string `json:"name"`
 }
 
 // Found is the place inside an artifact a search matched.
@@ -112,6 +124,7 @@ type RowExtras struct {
 	WantsOK       bool          `json:"wants_ok,omitempty"`
 	ArchivedBy    *ArchivedBy   `json:"archived_by,omitempty"`
 	AskedBy       string        `json:"asked_by,omitempty"`
+	SharedWith    int           `json:"shared_with,omitempty"`
 }
 
 // RowFiles sums up an upload's files, or the files an agent posted as they

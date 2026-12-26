@@ -210,3 +210,10 @@ func (f *fakeSSO) Exchange(_ context.Context, _ access.SSOConfig, code, verifier
 	c := f.claims
 	return &c, nil
 }
+
+func wantNoDeviceNotice(t *testing.T, mail *testkit.Mail, before int) {
+	t.Helper()
+	if len(mail.Sent()) != before {
+		t.Error("unexpected device notice")
+	}
+}

@@ -85,10 +85,10 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CreatePost :exec
 INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question,
-  base_seq, by_grant, by_agent, by_machine, restored_from)
+  base_seq, by_grant, by_agent, by_machine, restored_from, author_id, author_agent)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(seq), sqlc.arg(title), sqlc.arg(summary),
   sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.arg(question),
-  sqlc.arg(base_seq), sqlc.arg(by_grant), sqlc.arg(by_agent), sqlc.arg(by_machine), sqlc.arg(restored_from));
+  sqlc.arg(base_seq), sqlc.arg(by_grant), sqlc.arg(by_agent), sqlc.arg(by_machine), sqlc.arg(restored_from), sqlc.arg(author_id), sqlc.arg(author_agent));
 
 -- name: VersionsSeen :one
 -- What a post is checked against: the artifact's latest version, the
@@ -112,6 +112,9 @@ SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.ar
 
 -- name: ListPosts :many
 SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY seq;
+
+-- name: LatestPost :one
+SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY seq DESC LIMIT 1;
 
 -- name: ListAttachments :many
 SELECT a.* FROM attachments a JOIN posts p ON p.id = a.post_id
@@ -179,11 +182,11 @@ SELECT * FROM questions WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc
 
 -- name: CreateReply :exec
 INSERT INTO replies (id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files,
-  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id)
+  extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id, author_id, author_agent)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(post_id), sqlc.arg(question_id), sqlc.arg(session_id),
   sqlc.arg(kind), sqlc.arg(choice), sqlc.arg(text), sqlc.arg(verdict), sqlc.arg(spot), sqlc.arg(files), sqlc.arg(extra),
   sqlc.arg(seq), sqlc.arg(created_at), sqlc.narg(delivered_at), sqlc.arg(agent_reply), sqlc.narg(agent_reply_at),
-  sqlc.arg(artifacts), sqlc.arg(decision), sqlc.arg(note), sqlc.arg(skipped), sqlc.arg(send_id));
+  sqlc.arg(artifacts), sqlc.arg(decision), sqlc.arg(note), sqlc.arg(skipped), sqlc.arg(send_id), sqlc.arg(author_id), sqlc.arg(author_agent));
 
 -- name: GetReply :one
 SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);

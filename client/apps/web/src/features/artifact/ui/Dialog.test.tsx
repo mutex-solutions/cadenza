@@ -1,0 +1,28 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { Dialog } from "./Dialog.tsx";
+
+afterEach(cleanup);
+
+it("closes only the dialog on top with Escape, then the one under it", () => {
+  const under = vi.fn();
+  const over = vi.fn();
+  const both = (list: boolean) => (
+    <>
+      <Dialog title="Comment" onClose={under}>
+        <textarea />
+      </Dialog>
+      {list && (
+        <Dialog title="Attach an artifact" onClose={over}>
+          <input />
+        </Dialog>
+      )}
+    </>
+  );
+  const { rerender } = render(both(true));
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Attach an artifact" }), { key: "Escape" });
+  expect([over.mock.calls.length, under.mock.calls.length]).toEqual([1, 0]);
+  rerender(both(false));
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Comment" }), { key: "Escape" });
+  expect([over.mock.calls.length, under.mock.calls.length]).toEqual([1, 1]);
+});

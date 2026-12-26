@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { writingOn } from "@cadenza/app-state";
+import { writingOn, type Membership } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { subscribeAnswers, useAnswers } from "./cards/answers.ts";
 import { keepHere, readHere } from "./here.ts";
@@ -22,7 +22,7 @@ function asksOn(view: ThreadView | undefined, postId: string | undefined): boole
  * version you picked. A version only seen in the saved copy
  * doesn't: what the server has by now shows first.
  */
-export function useShownPost(view: ThreadView | undefined, dialogOpen: boolean, saved = false) {
+export function useShownPost(view: ThreadView | undefined, dialogOpen: boolean, saved = false, owner?: Membership["owner"]) {
   const answers = useAnswers();
   // The version picked, and which was the latest then.
   const [picked, setPicked] = useState(readHere);
@@ -32,7 +32,7 @@ export function useShownPost(view: ThreadView | undefined, dialogOpen: boolean, 
   const posts = view?.posts ?? [];
   const latest = posts[posts.length - 1]?.id;
   const has = (id?: string) => posts.some((p) => p.id === id);
-  const words = useSyncExternalStore(subscribeAnswers, () => !!view && !!following && writingOn(view, following, answers.read));
+  const words = useSyncExternalStore(subscribeAnswers, () => !!view && !!following && writingOn(view, following, answers.read, owner));
   // A question about no version moves along with the latest one.
   const atForm = () => {
     const id = answering();

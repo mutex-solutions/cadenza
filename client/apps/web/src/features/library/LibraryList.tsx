@@ -7,7 +7,7 @@ import { ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { DraftRow } from "./DraftRow.tsx";
 import { Block, GroupHead, Older } from "./LibraryGroups.tsx";
-import { LibraryEmpty } from "./lazy.tsx";
+import { ClosedNoteRows, LibraryEmpty } from "./lazy.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
 import { useDrafts } from "./useDrafts.ts";
 import { useFolded } from "./useFolded.ts";
@@ -131,6 +131,7 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
           </button>
         </p>
       )}
+      {!isFiltered(state.filters) && <ClosedNoteRows now={now} />}
       {draftRows && (
         <section className="lsec" aria-label={S.library.yours}>
           <h2 className="mach">{S.library.yours}</h2>

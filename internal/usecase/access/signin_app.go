@@ -233,20 +233,23 @@ func (s *Signin) emailCodeApp(ctx context.Context, c Client, in AppTokenInput) (
 		return AppTokenOutput{}, err
 	}
 	var out AppTokenOutput
+	var device *accessdomain.Device
 	t := codeTry{purpose: CodeSignin, attempt: in.Attempt, code: in.Code, appKey: in.AppKey}
 	_, err := s.checkEmailCode(ctx, c, t, func(r Repo, b *eventlog.Batch, acct *Account, _ bool) error {
 		var err error
-		out, err = s.mintApp(ctx, r, b, c, acct.ID, appCode{Method: MethodEmail})
+		out, device, err = s.mintApp(ctx, r, b, c, acct.ID, appCode{Method: MethodEmail})
 		return err
 	})
 	if err != nil {
 		return AppTokenOutput{}, err
 	}
+	s.notifySignin(ctx, device)
 	return out, nil
 }
 
 func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (AppTokenOutput, error) {
 	var out AppTokenOutput
+	var device *accessdomain.Device
 	err := s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		var ac appCode
 		st, err := s.takeStep(ctx, r, StepAppCode, in.Code, "", &ac)
@@ -259,19 +262,20 @@ func (s *Signin) redeemCode(ctx context.Context, c Client, in AppTokenInput) (Ap
 		if s.d.Gate != nil && s.d.Gate.Suspended(st.Account) {
 			return errSigninStep()
 		}
-		out, err = s.mintApp(ctx, r, b, c, st.Account, ac)
+		out, device, err = s.mintApp(ctx, r, b, c, st.Account, ac)
 		return err
 	})
 	if err != nil {
 		return AppTokenOutput{}, signinStepError(err)
 	}
+	s.notifySignin(ctx, device)
 	return out, nil
 }
 
 // mintApp signs an app in for account: a new app device with its access
 // and refresh tokens. ac says how the sign-in was proved, and the browser
 // sign-in it came from, if any.
-func (s *Signin) mintApp(ctx context.Context, r Repo, b *eventlog.Batch, c Client, account kernel.OwnerID, ac appCode) (AppTokenOutput, error) {
+func (s *Signin) mintApp(ctx context.Context, r Repo, b *eventlog.Batch, c Client, account kernel.OwnerID, ac appCode) (AppTokenOutput, *accessdomain.Device, error) {
 	now := s.d.Clock.Now()
 	name := clipName(c.DeviceName)
 	if name == "" {
@@ -289,11 +293,11 @@ func (s *Signin) mintApp(ctx context.Context, r Repo, b *eventlog.Batch, c Clien
 	access, refresh := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
 	d.TokenHash, d.TokenExpiresAt = kernel.HashSecret(access), now.Add(accessdomain.AppAccessTTL)
 	if err := s.addDevice(ctx, r, b, d); err != nil {
-		return AppTokenOutput{}, err
+		return AppTokenOutput{}, nil, err
 	}
 	err := r.CreateRefreshToken(ctx, &RefreshToken{TokenHash: kernel.HashSecret(refresh), DeviceID: d.ID, Account: d.Account,
 		CreatedAt: now, ExpiresAt: d.ExpiresAt})
-	return AppTokenOutput{AccessToken: access, Expires: kernel.Millis(d.TokenExpiresAt), RefreshToken: refresh}, err
+	return AppTokenOutput{AccessToken: access, Expires: kernel.Millis(d.TokenExpiresAt), RefreshToken: refresh}, d, err
 }
 
 // refresh renews an app's sign-in. Each refresh token works once; using one

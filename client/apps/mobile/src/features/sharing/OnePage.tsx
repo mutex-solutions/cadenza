@@ -19,6 +19,7 @@ import {
   setPage,
   shareAgain,
   unpublishWords,
+  syncHint,
 } from "@cadenza/app-state";
 import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
 import { useApp } from "../../context";
@@ -132,11 +133,12 @@ export function OnePage(
           onChange={(v) => setForm(v.days === 0 && !page.ends_at ? { ...v, days: undefined } : v)}
           canEnd={can?.setPages}
           endNow={endLine(page.ends_at)}
-          syncLine={
+          syncLine={syncHint(
+            page,
             page.behind > 0 && form.sync && page.sync !== "auto"
               ? `Updates the page to version ${newest} now, then with every new version.`
-              : "New versions go to the page on their own."
-          }
+              : "New versions go to the page on their own.",
+          )}
         />
         <HostCanError of={host} />
         {error}
@@ -180,7 +182,7 @@ export function OnePage(
           <Cell
             title={place.name}
             sub={place.disconnected && state !== "taken_down" ? `${place.name} is not connected any more.` : pageStateLine(page)}
-            right={<StateWord state={state} />}
+            right={<StateWord active={state === "active"} label={pageStateLabels[state]} />}
             testID="page-state"
           />
         )}

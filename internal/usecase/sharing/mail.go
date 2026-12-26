@@ -14,14 +14,15 @@ import (
 // content, and each opens with the server's own words: the sender is named by
 // handle, which holds no spaces, and their name follows on a line of its own.
 
-// sharedMail is an email to to about c, with rest after the opening.
+// sharedMail is an email to to about c, nil for an artifact itself, with rest
+// after the opening.
 func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest string) *account.Mail {
 	who := "Someone on " + s.server()
 	if from.Handle != "" {
 		who = "@" + from.Handle + " on " + s.server()
 	}
 	subject := who + " shared something with you"
-	if c.Audience == sharingdomain.AudiencePublic {
+	if c != nil && c.Audience == sharingdomain.AudiencePublic {
 		subject = who + " shared a public page with you"
 	}
 	text := subject + " on Cadenza.\n"

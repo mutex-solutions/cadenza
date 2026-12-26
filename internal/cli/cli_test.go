@@ -188,6 +188,30 @@ func TestLoginErrors(t *testing.T) {
 	}
 }
 
+// A command that takes no positional arguments refuses a stray one, as logout
+// does: `cadenza list extra` used to run normally and ignore "extra".
+func TestCommandsThatTakeNoneRefuseArguments(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	for _, args := range [][]string{
+		{"list", "extra"},
+		{"inbox", "extra"},
+		{"artifacts", "bogus"},
+		{"hosts", "extra"},
+		{"status", "extra"},
+		{"version", "extra"},
+		{"mcp", "extra"},
+		{"upgrade", "extra"},
+		{"plan-check", "extra"},
+	} {
+		out, code := w.run(args...)
+		if code != spec.ExitError || !strings.Contains(w.stderr.String(), "takes no arguments, got") {
+			t.Errorf("cadenza %v: exit %d, stderr %q, stdout %q", args, code, w.stderr.String(), out)
+		}
+		w.stderr.Reset()
+	}
+}
+
 // Post, ask, wait and read the responses, end to end through the CLI.
 func TestShowAskWaitResponses(t *testing.T) {
 	w := newWorld(t)

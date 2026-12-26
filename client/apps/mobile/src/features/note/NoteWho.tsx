@@ -2,9 +2,10 @@
 // and for a link that follows the note, when it takes the new text.
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { accessLine, copyWaitLine, noteWords, pageState } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, noteWords, pageState, watchCount } from "@cadenza/app-state";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { ArtifactAccess, SentCopy } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
@@ -48,13 +49,19 @@ function useWho({ client, sync }: Place, artifactId: string) {
       if (mine || e.kind.startsWith("copy.")) loadLink();
     });
   }, [sync, artifactId, loadAccess, loadLink]);
-  return { access, link, loadLink };
+  const [people, setPeople] = useState(1);
+  useEffect(() => watchCount({ client, id: artifactId, onChange: sync.onChange }, setPeople), [client, sync, artifactId]);
+  return { access, link, people, loadLink };
 }
 
 /** `artifactId` is missing for a note without a version, `place` for one on this phone only: both are only the person's. */
-export function NoteWho(props: { place?: Place; artifactId?: string; onOpen: () => void }) {
+interface Actions {
+  onOpen: () => void;
+  onAgents: (line: string | undefined) => void;
+}
+export function NoteWho(props: Actions & { place?: Place; artifactId?: string }) {
   const { colors } = useTheme();
-  if (props.place && props.artifactId) return <Kept place={props.place} artifactId={props.artifactId} onOpen={props.onOpen} />;
+  if (props.place && props.artifactId) return <Kept {...props} place={props.place} artifactId={props.artifactId} />;
   return (
     <Text testID="note-who" style={[styles.text, { color: colors.muted }]}>
       {noteWords.onlyYou}
@@ -62,13 +69,18 @@ export function NoteWho(props: { place?: Place; artifactId?: string; onOpen: () 
   );
 }
 
-function Kept({ place, artifactId, onOpen }: { place: Place; artifactId: string; onOpen: () => void }) {
-  const { access, link, loadLink } = useWho(place, artifactId);
+function Kept({ place, artifactId, onOpen, onAgents }: Actions & { place: Place; artifactId: string }) {
+  const { access, link, people, loadLink } = useWho(place, artifactId);
+  useEffect(() => onAgents(access && accessLine(access)), [access, onAgents]);
   const update = useAct(loadLink);
   const wait = link?.sync === "auto" ? copyWaitLine(link) : undefined;
   return (
     <View style={styles.kept}>
-      <LinkButton label={access || link ? accessLine(access, { publicLink: !!link }) : "…"} onPress={onOpen} testID="note-who" />
+      <LinkButton
+        label={access || link ? S.member.withPeople(accessLine(access, { publicLink: !!link }), people) : "…"}
+        onPress={onOpen}
+        testID="note-who"
+      />
       {wait && link ? (
         <View style={styles.wait}>
           <Note testID="note-link">{wait.text}</Note>

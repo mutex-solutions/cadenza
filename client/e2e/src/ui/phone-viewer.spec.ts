@@ -294,6 +294,7 @@ const question = (id: string, attachment: number, block: string): HostQuestion =
   id,
   at: { attachment, block },
   head: "2 of 3 · Claude Code asks",
+  before: "Who can answer.\n\nWho can read it.\n\nNo queue.",
   html: "<p>Which way should the migration run, and who watches it?</p>",
   open: true,
   choices: [
@@ -324,6 +325,9 @@ for (const [name, size] of Object.entries(SIZES)) {
     expect(card.y + card.height).toBeLessThanOrEqual(cost.y);
     expect(card.x + card.width).toBeLessThanOrEqual(size.width);
     await phone.fit();
+    const notice = phone.web.locator(".cz-q-note").filter({ hasText: "Who can answer." });
+    const lines = await notice.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+    expect(lines).toBeGreaterThanOrEqual(4.9);
     if (process.env.SHOTS) await phone.web.locator(".cz-q").screenshot({ path: `${process.env.SHOTS}/${name}.png` });
     for (const b of await phone.web.locator(".cz-q button").all()) {
       const box = (await b.boundingBox())!;

@@ -1,4 +1,4 @@
-import { sourceId, type AddressPlace, type PagePlace } from "@cadenza/app-state";
+import { sharedOriginal, sourceId, type AddressPlace, type PagePlace } from "@cadenza/app-state";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 
 /** The app's screens. An artifact is named by its source and id. */
@@ -8,6 +8,8 @@ export type Screen =
   | { name: "artifact"; source: string; id: string; at?: AddressPlace; version?: number }
   /** A copy someone sent you on one source, by the slug of its /s/ link. */
   | { name: "shared-copy"; source: string; slug: string; place?: PagePlace }
+  /** A link to somebody's artifact, on a source you are signed in to: who shares it, and Accept. */
+  | { name: "share-door"; source: string; origin: string; token: string }
   /** at: how far down it was when one of its rows led on, for Back. */
   | { name: "settings"; at?: number }
   | { name: "licences" }
@@ -16,9 +18,9 @@ export type Screen =
   | { name: "source-settings"; source: string }
   /**
    * trusted: chosen in the app (a known source, the hosted one); a link's address is not. toOpen: on the way to
-   * something a link names, so signing in asks nothing else.
+   * something a link names, so signing in asks nothing else. link: that link, which opens once you are signed in there.
    */
-  | { name: "add-source"; url?: string; trusted?: boolean; toOpen?: boolean }
+  | { name: "add-source"; url?: string; trusted?: boolean; toOpen?: boolean; link?: string }
   /** The @name made for a new account, once after signing in. people: what the source said of it. */
   | { name: "your-name"; source: string; people: PeopleSettings; owner: boolean }
   | { name: "welcome" }
@@ -98,7 +100,6 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   let origin = named && /^https?:\/\/[^/]+$/.test(named) ? named : undefined;
   const server = named && !origin && ID.test(named) ? named : undefined;
   const withServer = <T extends object>(t: T): T => (server ? { ...t, server } : t);
-  if (d.kind === "shared" || d.url === "/shared") return withServer(origin ? { shared: true, origin } : { shared: true });
   if (d.kind === "device" || d.url === "/settings") return withServer(origin ? { settings: true, origin } : { settings: true });
   let id: string | undefined;
   if (typeof d.url === "string") {
@@ -110,6 +111,8 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   }
   if (!id && typeof d.thread_id === "string") id = d.thread_id;
   if (!id && typeof d.id === "string") id = d.id; // a push relay's signal: kind, id, badge
+  if ((d.kind === "shared" || d.url === "/shared") && !sharedOriginal(id))
+    return withServer(origin ? { shared: true, origin } : { shared: true });
   if (!id || !ID.test(id)) return null;
   return withServer(origin ? { id, origin } : { id });
 }

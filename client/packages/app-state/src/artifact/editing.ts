@@ -3,6 +3,7 @@
 import type { AccessRequest, ArtifactAccess, Grant, PostView, Session, ThreadSummary } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { machineName, type Names } from "./access.ts";
+import { onlyYou, type Who } from "./authors.ts";
 import { workVersion } from "./versions.ts";
 
 /** An agent session as an artifact names it, with the names it had then. */
@@ -132,17 +133,24 @@ export function surelyOut(sessionId: string, access: EditAccess, level: number |
 }
 
 /**
- * Who made a version: "By Codex on vm-03" or "By you". Nothing for a question, for your own work with one version, or on a
- * server that doesn't say.
+ * Who made a version: "By Codex on vm-03", "By you" or "By Mai". Nothing for a question, for your own work with one
+ * version, or on a server that doesn't say. who names the people in it (writersOf).
  */
 export function versionBy(
-  posts: readonly (Pick<PostView, "id"> & { made_by?: AgentRef & { kind: string } })[],
+  posts: readonly (Pick<PostView, "id" | "author"> & { made_by?: AgentRef & { kind: string } })[],
   postId: string | undefined,
   thread: Thread,
+  who: Who = onlyYou,
 ): string | undefined {
-  const by = posts.find((p) => p.id === postId)?.made_by;
+  const post = posts.find((p) => p.id === postId);
+  const by = post?.made_by;
   if (!by || !workVersion(posts, postId)) return undefined;
-  if (by.kind === "owner") return posts.length > 1 ? "By you" : undefined;
+  if (by.kind === "owner" || by.kind === "person") {
+    const name = who(post);
+    if (!name) return undefined;
+    if (name !== "You") return `By ${name}`;
+    return posts.length > 1 ? "By you" : undefined;
+  }
   // A version from before names were kept is by the artifact's agent.
   return `By ${agentOn(by.agent ? by : { agent: thread.agent, machine: thread.machine })}`;
 }
@@ -158,10 +166,12 @@ export interface Recipient {
   line: string;
   /** The session that line names: sent along, so that nobody else gets it. None when it can't. */
   session_id?: string;
+  /** Whose other agents will also be able to read an attached artifact. */
+  machine?: string;
   /** That agent can't get it: nothing is sent until the person picks one of the choices. */
   blocked: boolean;
   /** The sessions that can get it instead. */
-  choices: { session_id: string; label: string }[];
+  choices: { session_id: string; label: string; machine?: string }[];
 }
 
 /** Who gets something, with the one picked instead when that agent can't. */
@@ -187,8 +197,10 @@ export function goesWith(who: Recipient | undefined, picked: string | null | und
   };
 }
 
-function choicesOf(editors: readonly AgentRef[]): { session_id: string; label: string }[] {
-  const found = editors.flatMap((e) => (e.session_id && !e.ended ? [{ session_id: e.session_id, label: agentOn(e) }] : []));
+function choicesOf(editors: readonly AgentRef[]): Recipient["choices"] {
+  const found = editors.flatMap((e) =>
+    e.session_id && !e.ended ? [{ session_id: e.session_id, label: agentOn(e), machine: e.machine }] : [],
+  );
   // Two sessions of one agent on one computer: the short id tells them apart.
   return found.map((f) =>
     found.some((o) => o !== f && o.label === f.label) ? { ...f, label: `${f.label} · ${f.session_id.replace(/^s_/, "").slice(0, 4)}` } : f,
@@ -220,7 +232,13 @@ export function recipient(to: AgentRef | undefined, access: Pick<EditAccess, "ed
   if (!to?.session_id) return undefined;
   const why = whyNot(to, access?.editors);
   if (why) return pickInstead(why, access?.editors);
-  return { line: `Goes to ${to.agent ? agentOn(to) : "that agent"}`, session_id: to.session_id, blocked: false, choices: [] };
+  return {
+    line: `Goes to ${to.agent ? agentOn(to) : "that agent"}`,
+    session_id: to.session_id,
+    machine: to.machine,
+    blocked: false,
+    choices: [],
+  };
 }
 
 /** Who gets a correction: only the agent that has the first answer, so no other is offered. */

@@ -20,8 +20,13 @@ SELECT created_at FROM stars WHERE owner_id = sqlc.arg(owner_id) AND artifact_id
 SELECT reply_id FROM reply_grants WHERE owner_id = sqlc.arg(owner_id) AND grant_id = sqlc.arg(grant_id) ORDER BY reply_id;
 
 -- name: LockReply :execrows
--- Taking a reply back deletes it, so it waits for this transaction.
-UPDATE replies SET kind = kind WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+-- Taking a reply back deletes it, so it waits for this transaction. A reply of
+-- an invited person opens nothing any more once they were out, also when they
+-- came back since, or may only view now.
+UPDATE replies SET kind = kind WHERE replies.owner_id = sqlc.arg(owner_id) AND replies.id = sqlc.arg(id)
+  AND (replies.author_id = '' OR EXISTS (SELECT 1 FROM share_people p
+    WHERE p.artifact_id = replies.thread_id AND p.person_id = replies.author_id AND p.owner_id = replies.owner_id AND p.state = 'in'
+      AND p.role = 'edit' AND p.accepted_at <= replies.created_at));
 
 -- name: LockThreadQuestions :exec
 -- Removing a machine closes questions of deleted artifacts too; the counts

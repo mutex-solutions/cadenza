@@ -146,12 +146,12 @@ func TestDeleteWithCopiesReportsPartialRemoval(t *testing.T) {
 			must(t, err)
 			f.Clock.Advance(time.Minute)
 			link, local, slug := f.link(t)
-			want := "Already removed: the public link on “" + local.Name + "”."
+			want := "Already removed: the public page on “" + local.Name + "”."
 			count := 1
 			if many {
 				f.Clock.Advance(time.Minute)
 				f.send(t, "@bao")
-				want = "Already removed: the copy sent to @bao on this server; the public link on “" + local.Name + "”."
+				want = "Already removed: the copy sent to @bao on this server; the public page on “" + local.Name + "”."
 				count++
 			}
 

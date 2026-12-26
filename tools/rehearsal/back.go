@@ -23,6 +23,7 @@ func (r *run) wayBack(ctx context.Context, b before, used site) {
 		return
 	}
 	defer r.drop(ctx, s)
+	r.restoreOriginal(ctx, s)
 	r.goBack(ctx, b, s)
 	r.lostOnTheWayBack(ctx, b, used)
 }
@@ -71,6 +72,7 @@ func (r *run) closeAgain(ctx context.Context, s site, saved string) {
 		return
 	}
 	r.report.check(len(listed.list("links")) >= len(r.closed), "open-links check lists %d links that are open again, and %d that show an older text", len(listed.list("links")), len(listed.list("older")))
+	r.checkLostShares(listed)
 	if _, err := r.host.command(ctx, r.newServer, s, "open-links", "close", saved); r.report.failed(err, "close them again") {
 		return
 	}
@@ -78,7 +80,9 @@ func (r *run) closeAgain(ctx context.Context, s site, saved string) {
 	if r.report.failed(err, "list what is still open") {
 		return
 	}
-	r.report.check(len(left.list("links"))+len(left.list("accounts")) == 0, "after open-links close, check lists %d links and %d accounts", len(left.list("links")), len(left.list("accounts")))
+	r.report.check(len(left.list("links"))+len(left.list("accounts"))+len(left.list("shares")) == 0,
+		"after open-links close, check lists %d links, %d accounts and %d changes to Share",
+		len(left.list("links")), len(left.list("accounts")), len(left.list("shares")))
 	srv, _, err := r.host.start(ctx, r.oldServer, s)
 	if r.report.failed(err, "start the old release after closing links") {
 		return
@@ -181,6 +185,7 @@ var use = regexp.MustCompile(`^last_|_seen_at$|^sign_count$`)
 
 // madeByPeople are the tables whose rows somebody would miss.
 var madeByPeople = map[string]string{
+	"share_people": "people on shared artifacts", "share_links": "share links",
 	"threads": "artifacts", "posts": "versions", "questions": "questions", "replies": "answers and comments", "drafts": "drafts",
 	"copies": "public links and sent copies", "machines": "paired computers", "agent_sessions": "agent sessions", "web_sessions": "sign-ins",
 	"passkeys": "passkeys", "accounts": "accounts", "grants": "permissions", "devices": "phones for notifications",
@@ -223,4 +228,69 @@ func hashes(dir string) (map[string]string, error) {
 		return nil
 	})
 	return out, err
+}
+
+// The old release need not know Share. Exercise a backup that does, too.
+func (r *run) shareOriginal(ctx context.Context) {
+	owner := r.people[1]
+	r.original = r.write(ctx, owner, "", "Cùng viết", "Bản chung")
+	for i, who := range r.people[2:4] {
+		link := r.do(ctx, owner.token, "POST", "/artifacts/"+r.original+"/links", obj{"role": "view", "send_id": "rehearsal-" + who.handle})
+		if i == 0 {
+			r.shareLink = link.str("id")
+		}
+		r.do(ctx, who.token, "POST", "/share-links/accept", obj{"token": link.str("address")})
+	}
+}
+
+// One person leaves and one link is switched off. The others must survive
+// this restore, and be reported lost only on the way back to the old release.
+func (r *run) restoreOriginal(ctx context.Context, s site) {
+	archive, saved := filepath.Join(s.dir, "shared.tar.gz"), filepath.Join(s.dir, "shared.json")
+	if _, err := r.host.command(ctx, r.newServer, s, "backup", archive); r.report.failed(err, "back up shared artifacts") {
+		return
+	}
+	srv, _, err := r.host.start(ctx, r.newServer, s)
+	if r.report.failed(err, "start to change Share") {
+		return
+	}
+	r.do(ctx, r.people[2].token, "DELETE", "/shared-artifacts/"+r.original, nil)
+	r.do(ctx, r.people[1].token, "POST", "/share-links/"+r.shareLink, obj{"on": false})
+	if r.report.failed(srv.stop(), "stop after changing Share") {
+		return
+	}
+	for _, args := range [][]string{{"open-links", "save", saved}, {"restore", archive, "--force"}, {"open-links", "close", saved}, {"open-links", "check", saved}} {
+		out, err := r.host.command(ctx, r.newServer, s, args...)
+		if r.report.failed(err, "restore shared artifacts: "+strings.Join(args[:2], " ")) {
+			return
+		}
+		switch args[1] {
+		case "close":
+			changes := out.list("shares")
+			closed := slices.ContainsFunc(changes, func(c obj) bool { return c.str("link") == r.shareLink })
+			r.report.check(out.num("people_removed") == 1 && len(changes) == 2 && closed,
+				"restore removes the person who left and closes the share link that was switched off")
+		case "check":
+			r.report.check(len(out.list("shares"))+len(out.list("missing_shares")) == 0, "the other person and share link stayed")
+		}
+	}
+}
+
+func (r *run) checkLostShares(listed obj) {
+	if r.original == "" {
+		return
+	}
+	var people, links int
+	for _, item := range listed.list("missing_shares") {
+		if item.str("artifact") != r.original {
+			continue
+		}
+		if item.str("person") != "" {
+			people++
+		}
+		if item.str("link") != "" {
+			links++
+		}
+	}
+	r.report.check(people == 1 && links == 1, "the older backup loses the remaining person and share link (people: %d, links: %d)", people, links)
 }

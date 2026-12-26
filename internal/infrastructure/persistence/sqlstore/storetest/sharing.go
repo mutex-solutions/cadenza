@@ -211,6 +211,11 @@ func testPeople(t *testing.T, s Store) {
 		t.Fatalf("default profile: %+v %v", p, err)
 	}
 	must(t, st.SaveProfile(ctx, sharingdomain.Profile{Owner: "mai", Handle: "mai", Email: "mai@example.com", WhoCanSend: sharingdomain.SendersApprove}))
+	profiles, err := st.Profiles(ctx, []kernel.OwnerID{"mai", "nobody", "mai"})
+	must(t, err)
+	if len(profiles) != 2 || profiles["mai"].Handle != "mai" || profiles["nobody"] != sharingdomain.DefaultProfile("nobody") {
+		t.Fatalf("profiles: %+v", profiles)
+	}
 	if err := st.SaveProfile(ctx, sharingdomain.Profile{Owner: "bao", Handle: "mai", WhoCanSend: sharingdomain.SendersApprove}); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("a taken handle: %v", err)
 	}

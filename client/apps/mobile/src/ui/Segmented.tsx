@@ -3,6 +3,9 @@ import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 import { useLargeText } from "./useLargeText";
 
+/** Letters of a word that a third of a phone's width holds at twice the size. */
+const THIRD_FITS = 6;
+
 /**
  * A segmented control, read as tabs. "round" sizes it like the reading view's
  * round tabs: only as wide as its labels.
@@ -18,10 +21,13 @@ export function Segmented<T extends string>(props: {
   /** Where each segment sits in the track, for a scrolling parent to bring the chosen one into view. */
   onItemLayout?: (value: T, x: number, width: number) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  // In the dark the two fills are close, and no shadow tells them apart.
+  const ring = scheme === "dark" ? colors.edge : "transparent";
   const round = props.size === "round";
-  // With large text a word would break in the middle: more than three stand two by two.
-  const pairs = useLargeText() && !round && props.options.length > 3;
+  // With large text a word would break in the middle: more than three stand two by two, and so do three with a long word.
+  const long = props.options.some((o) => o.label.split(" ").some((word) => word.length > THIRD_FITS));
+  const pairs = useLargeText() && !round && (props.options.length > 3 || (props.options.length === 3 && long));
   return (
     <View
       testID={props.testID}
@@ -41,7 +47,11 @@ export function Segmented<T extends string>(props: {
             onLayout={
               props.onItemLayout ? (e) => props.onItemLayout?.(o.value, e.nativeEvent.layout.x, e.nativeEvent.layout.width) : undefined
             }
-            style={[round ? styles.roundItem : styles.item, pairs && styles.half, on && [styles.on, { backgroundColor: colors.segment }]]}
+            style={[
+              round ? styles.roundItem : styles.item,
+              pairs && styles.half,
+              on && [styles.on, { backgroundColor: colors.segment, borderColor: ring }],
+            ]}
           >
             <Text
               numberOfLines={round ? 1 : undefined}
@@ -60,12 +70,29 @@ const shadow = { shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 1.5, sha
 
 const styles = StyleSheet.create({
   track: { flexDirection: "row", borderRadius: 11, padding: 3 },
-  item: { flex: 1, minHeight: 42, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  item: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "transparent",
+    minHeight: 42,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
   pairs: { flexWrap: "wrap" },
   half: { flexBasis: "40%" },
   text: { fontFamily: MONO, fontSize: 14, fontWeight: "600", textAlign: "center" },
   roundTrack: { flexDirection: "row", alignSelf: "flex-start", borderRadius: 10, padding: 3 },
-  roundItem: { minHeight: 30, borderRadius: 7, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  roundItem: {
+    borderWidth: 1,
+    borderColor: "transparent",
+    minHeight: 30,
+    borderRadius: 7,
+    paddingHorizontal: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   roundText: { fontFamily: MONO, fontSize: 13, fontWeight: "600" },
   on: shadow,
 });

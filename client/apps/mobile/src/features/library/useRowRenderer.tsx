@@ -19,7 +19,7 @@ interface Options {
   selected?: { source: string; id: string } | null;
   /** What this phone opened, for the new marks. */
   opened: RecentEntry[];
-  /** Who sent a shared row, by "source/artifact". */
+  /** "From Long", for each copy sent to you, by "source/artifact". */
   senders: Record<string, string>;
   boxes: BoxActions;
   /** The row Back returns a screen reader to: which one it was, and that one is opened now. */

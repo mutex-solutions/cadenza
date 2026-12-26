@@ -9,8 +9,23 @@
   margin: 0;
 }
 /* Who gets it stands apart from the button above it. */
-.cz-attach + .cz-goes {
+.cz-attach + .cz-hint,
+.cz-att-file-list.cz-artifacts,
+.cz-artifacts + .cz-hint {
   margin-top: 0.5rem;
+}
+.cz-attach-artifact {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.cz-attach-artifact .cz-link {
+  min-height: 2.75rem;
+  text-align: start;
+}
+.cz-artifacts .cz-att-file-text b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .cz-attach .icon {
   fill: none;
@@ -111,11 +126,11 @@
 }
 /* With large text the name gets the whole width, under the picture and the X. */
 @container (max-width: 13rem) {
-  .cz-att-file {
+  .cz-att-file:has(.cz-att-file-pic) {
     flex-wrap: wrap;
     justify-content: space-between;
   }
-  .cz-att-file-text {
+  .cz-att-file-pic + .cz-att-file-text {
     order: 1;
     flex-basis: 100%;
   }
@@ -138,13 +153,13 @@
   .cz-attach-touch {
     display: inline;
   }
-  .cz-attach .cz-link,
-  .cz-attach .cz-icon-btn {
+  .cz-att-file .cz-link,
+  .cz-att-file .cz-icon-btn {
     min-width: 2.75rem;
     height: 2.75rem;
   }
   /* The box doesn't grow with it: the room it takes above and below is taken back. */
-  .cz-attach .cz-link {
+  .cz-att-file .cz-link {
     margin-block: -0.8125rem;
   }
 }

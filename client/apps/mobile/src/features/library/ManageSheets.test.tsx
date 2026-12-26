@@ -122,7 +122,7 @@ describe("ManageSheets", () => {
       version: { features: ["delete-with-copies"] },
       "artifact-delete-copies": new ApiError(
         "unavailable",
-        "Could not reach “Team site”. The artifact was not deleted. Already removed: the public link on “Studio”.",
+        "Could not reach “Team site”. The artifact was not deleted. Already removed: the public page on “Studio”.",
         503,
         "try again when “Team site” answers",
       ),
@@ -131,7 +131,7 @@ describe("ManageSheets", () => {
     await waitFor(() => expect(copies().props.accessibilityState.disabled).toBe(false));
     await fireEvent.press(copies());
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText(/already removed: the public link on “Studio”\. Try again when “Team site” answers\./i)).toBeTruthy();
+    expect(await screen.findByText(/already removed: the public page on “Studio”\. Try again when “Team site” answers\./i)).toBeTruthy();
     expect(s.onClose).not.toHaveBeenCalled();
     expect(copies().props.accessibilityState.checked).toBe(true);
     expect(s.sources.library.reload).toHaveBeenCalledWith(HOME.id);
@@ -141,5 +141,20 @@ describe("ManageSheets", () => {
     await show("delete", { version: { server: "0.3.1" } });
     await waitFor(() => expect(screen.queryByRole("switch")).toBeNull());
     expect(screen.getByText(/stay too, unless you remove them in Settings → Sharing\./)).toBeTruthy();
+  });
+
+  it("warns of people and share links when there are any", async () => {
+    await show("delete", {
+      version: { features: ["share", "delete-with-copies"] },
+      sharing: {
+        role: "owner",
+        owner: { id: "o_mai", name: "Mai", server: "s" },
+        people: [{ state: "in" }],
+        links: [{ id: "l1", state: "open", role: "view", created_at: 0 }],
+      },
+    });
+    await waitFor(() =>
+      expect(screen.getByText(/People lose access and share links stop working\. Undo won't bring those back\./)).toBeTruthy(),
+    );
   });
 });

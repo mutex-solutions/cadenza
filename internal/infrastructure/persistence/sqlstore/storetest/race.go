@@ -2,18 +2,29 @@ package storetest
 
 import (
 	"fmt"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"sync"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // raceCalls is how many requests run at once in the race tests.
 const raceCalls = 40
+
+// The permission transaction locks the actual artifact for each request.
+func requestTarget(t *testing.T, s Store, id string) {
+	t.Helper()
+	th, err := library.NewOwnerArtifact(owner, librarydomain.KindCanvas, "Plan", t0)
+	must(t, err)
+	th.ID = id
+	must(t, s.Library().CreateThread(ctx, th))
+}
 
 // Requests made at the same moment still respect the 20-per-machine limit,
 // and the same session asking for the same artifact at once ends with one
@@ -25,6 +36,7 @@ func testRequestRace(t *testing.T, s Store) {
 		return permissiondomain.Artifact{ID: fmt.Sprintf("t_race_%d", i), Owner: owner, Author: permissiondomain.AuthorOwner}
 	}
 	for i := range raceCalls {
+		requestTarget(t, s, canvas(i).ID)
 		liveSession(t, s, "m_race", fmt.Sprintf("s_race_%d", i))
 	}
 	liveSession(t, s, "m_same", "s_same")

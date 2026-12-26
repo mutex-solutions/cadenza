@@ -465,6 +465,19 @@ describe("words whose send was cut off as the page closed", () => {
     expect((within(screen.getByRole("dialog")).getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
   });
 
+  it("are cleared too when this page still holds what somebody wrote there before signing out", async () => {
+    open(threadView("t1"));
+    await screen.findByRole("heading", { level: 1 });
+    key("c");
+    type(within(screen.getByRole("dialog")).getByRole("textbox"), "Ana's words");
+    forgetWords();
+    cleanup();
+    cutOff("p_1.comment", { text: "Too long" });
+    open(threadView("t1", { replies: [reply({ kind: "note", text: "Too long" })] }));
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(kept("p_1.comment")).toBeNull());
+  });
+
   it("say so in the comment box when they did not", async () => {
     cutOff("p_1.comment", { text: "Too long" });
     open(threadView("t1"));

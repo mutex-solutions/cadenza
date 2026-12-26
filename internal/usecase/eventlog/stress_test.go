@@ -24,6 +24,11 @@ func (l *fakeLog) AppendEvent(_ context.Context, e *eventlogdomain.Event) error 
 	return nil
 }
 
+func (l *fakeLog) AppendEventForAll(ctx context.Context, e, _ eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	err := l.AppendEvent(ctx, &e)
+	return []eventlogdomain.Event{e}, err
+}
+
 func (l *fakeLog) commit(events []int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

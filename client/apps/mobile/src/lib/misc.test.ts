@@ -32,6 +32,15 @@ describe("FileUrlCache", () => {
     expect(await c.get("x", "a.pdf")).toBe("https://s3/x?name=a.pdf");
     expect(await c.get("x", "b.pdf")).toBe("https://s3/x?name=b.pdf");
   });
+  it("keeps the link of a file apart for each artifact it was asked through", async () => {
+    const fetchUrl = vi.fn(async (sha: string, _name?: string, of?: string) => ({
+      url: `https://s3/${of ?? "own"}/${sha}`,
+      expires: Date.now() + 600_000,
+    }));
+    const c = new FileUrlCache(fetchUrl);
+    expect(await c.get("x")).toBe("https://s3/own/x");
+    expect(await c.get("x", undefined, "t_9")).toBe("https://s3/t_9/x");
+  });
   it("does not cache failures", async () => {
     const fetchUrl = vi
       .fn()
@@ -180,6 +189,12 @@ describe("navigation", () => {
     ["t_1", null],
   ])("finds what notification data %j opens", (data, want) => {
     expect(notificationTarget(data)).toEqual(want);
+  });
+
+  it("opens the original for a relayed Share notification just as for a direct push", () => {
+    const id = "t_abcdefghijklmnopqrstuvwxyz";
+    const server = "relay-server-id";
+    expect(notificationTarget({ kind: "shared", id, server })).toEqual(notificationTarget({ url: `/a/${id}`, thread_id: id, server }));
   });
 
   it("routes a relay notification to the source whose push route registered that relay server", () => {

@@ -111,11 +111,7 @@ func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {
 func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	viewer, err := p.viewer(r.Context(), r)
 	if kernel.Is(err, kernel.KindUnauthorized) {
-		// Every address gets this answer, also one that leads nowhere: a
-		// stranger must not learn which exist.
-		back := url.QueryEscape("/s/" + r.PathValue("slug"))
-		p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "Pages like this one are shared with one person. " +
-			"If that is you, sign in to Cadenza here.", Link: &link{"/signin?return=" + back, "Sign in"}, App: p.appBar(r)})
+		p.signInFirst(w, r, r.PathValue("slug"))
 		return
 	}
 	if err != nil {
@@ -152,11 +148,23 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	p.render(w, http.StatusOK, v)
 }
 
+// signInFirst is what every address under /s/ answers somebody signed out,
+// also one that leads nowhere: a stranger must not learn which exist.
+func (p *Pages) signInFirst(w http.ResponseWriter, r *http.Request, slug string) {
+	back := url.QueryEscape("/s/" + slug)
+	p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "Pages like this one are shared with certain people. " +
+		"If you are one of them, sign in to Cadenza here.", Link: &link{Href: "/signin?return=" + back, Text: "Sign in"}, App: p.appBar(r)})
+}
+
 // request explains a copy that waits for the viewer to accept it: who sent
 // it and what kind of thing, and where to answer. The page itself
 // never accepts: the answer, with its Undo, is in the app.
 func (p *Pages) request(w http.ResponseWriter, r *http.Request, viewer kernel.OwnerID, slug string) {
 	it, err := p.d.Sharing.PersonRequest(r.Context(), viewer, slug)
+	if kernel.Is(err, kernel.KindNotFound) {
+		p.invitation(w, r, viewer, slug)
+		return
+	}
 	if err != nil {
 		p.fail(w, err)
 		return

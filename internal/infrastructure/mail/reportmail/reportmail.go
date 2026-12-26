@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/url"
 	"strings"
 
@@ -74,7 +75,8 @@ func (n *Notifier) tellAdmins(ctx context.Context, report string, m account.Mail
 }
 
 // TakenDown emails the account whose content was taken down: what went
-// down, the report's number and where to send a counter-notice.
+// down, the reason, the date and where to send a counter-notice. It carries
+// none of the reporter's words or address.
 func (n *Notifier) TakenDown(ctx context.Context, r legal.Report, id kernel.OwnerID) error {
 	if n.mail == nil || !n.mail.Enabled() {
 		return nil
@@ -86,13 +88,33 @@ func (n *Notifier) TakenDown(ctx context.Context, r legal.Report, id kernel.Owne
 	if a.Email == "" {
 		return nil
 	}
-	return n.mail.Send(ctx, account.Mail{To: a.Email, Subject: "Your link on Cadenza was taken down",
-		Text: "An admin took down something you shared, after a report.\n\n" +
-			"Taken down: " + n.page(r) + "\n" +
-			"Reason: " + reasonLabel(r.Reason) + "\n" +
-			"Report: " + r.ID + "\n\n" +
-			"Nobody can open the link while it is taken down. Your artifact itself is untouched.\n\n" +
-			"If you think this is a mistake, send a counter-notice: " + n.web + "/report/counter?id=" + url.QueryEscape(r.ID) + "\n"})
+	return n.mail.Send(ctx, n.takenDownMail(a.Email, r))
+}
+
+// takenDownMail is the takedown notice as the account reads it, in plain text
+// and in HTML. Only the reported page, the reason label, the notice's date and
+// the report id go in; the reporter's name, email and free text never do.
+func (n *Notifier) takenDownMail(to string, r legal.Report) account.Mail {
+	page := n.page(r)
+	reason := reasonLabel(r.Reason)
+	date := legal.DateText(r.CreatedAt)
+	counter := n.web + "/report/counter?id=" + url.QueryEscape(r.ID)
+	text := "An admin took down something you shared, after a report.\n\n" +
+		"Taken down: " + page + "\n" +
+		"Reason: " + reason + "\n" +
+		"Date: " + date + "\n" +
+		"Report: " + r.ID + "\n\n" +
+		"Nobody can open the link while it is taken down. Your artifact itself is untouched.\n\n" +
+		"If you think this is a mistake, send a counter-notice: " + counter + "\n"
+	rich := "<p>An admin took down something you shared, after a report.</p>" +
+		"<p>Taken down: " + html.EscapeString(page) + "<br>" +
+		"Reason: " + html.EscapeString(reason) + "<br>" +
+		"Date: " + html.EscapeString(date) + "<br>" +
+		"Report: " + html.EscapeString(r.ID) + "</p>" +
+		"<p>Nobody can open the link while it is taken down. Your artifact itself is untouched.</p>" +
+		"<p>If you think this is a mistake, send a counter-notice: <a href=\"" + html.EscapeString(counter) +
+		"\">" + html.EscapeString(counter) + "</a></p>"
+	return account.Mail{To: to, Subject: "Your link on Cadenza was taken down", Text: text, HTML: rich}
 }
 
 // CounterReceived passes the counter-notice on to the reporter, as its form

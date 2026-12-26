@@ -1,6 +1,7 @@
 // The merged library of every source; it keeps what it had when a source can't be reached.
 import type { LibraryItem, LibraryQuery } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
+import { askLibrary } from "./askLibrary.ts";
 import { BOX_ROWS, boxKey } from "./boxKeys.ts";
 import { boxPart, boxTotal } from "./boxes.ts";
 import { bringRest, fillSessions, type ShownView } from "./bringRest.ts";
@@ -249,7 +250,7 @@ export class SourcesLibraryStore {
     if (this.loadingMore.get(id) === asking) return;
     this.loadingMore.set(id, asking);
     try {
-      const page = await conn.client.call("library", { query: { ...this.asked(query), limit: this.pageSize, cursor } });
+      const page = await askLibrary(conn.client, { ...this.asked(query), limit: this.pageSize, cursor });
       if (gen !== this.gen) return;
       const cur = this.loaded.get(id);
       if (!cur || cur.query !== queryKey) return;

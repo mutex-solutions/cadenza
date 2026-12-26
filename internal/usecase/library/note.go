@@ -164,11 +164,11 @@ func (s *Service) keepVersion(ctx context.Context, r Repo, rec *recorder, t *Thr
 
 // latestPost is the latest version of t, nil when it has none.
 func latestPost(ctx context.Context, r Repo, t *Thread) (*Post, error) {
-	posts, err := r.ListPosts(ctx, t.Owner, t.ID)
-	if err != nil || len(posts) == 0 {
-		return nil, err
+	p, err := r.LatestPost(ctx, t.Owner, t.ID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil, nil
 	}
-	return &posts[len(posts)-1], nil
+	return p, err
 }
 
 // lockNote locks the canvas a draft belongs to, then the draft: the order

@@ -186,7 +186,7 @@ func (r *run) finish(ctx context.Context, s site, srv *server, whole tables) (ti
 	if err := srv.stop(); err != nil {
 		return 0, err
 	}
-	return took.Round(time.Millisecond), s.sameAs(ctx, whole, volatileRows)
+	return took.Round(time.Millisecond), s.sameAs(ctx, whole, from(r.options.release, killedRows))
 }
 
 // killAnywhere kills the first start at moments spread over all it does,

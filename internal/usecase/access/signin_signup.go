@@ -54,7 +54,7 @@ func (s *Signin) joinable(ctx context.Context) (bool, error) {
 // app can't show one), so a script posing as the app could otherwise make
 // accounts in bulk. Past it, new addresses get the same answer and no email
 // until the hour is over; sign-up in the browser is not affected.
-const AppSignupsPerHour = 30
+const AppSignupsPerHour = 100
 
 // AppSignupsPerAddress is one client address's share of AppSignupsPerHour, so
 // that one caller can't use up everybody's.

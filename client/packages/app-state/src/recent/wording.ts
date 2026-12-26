@@ -1,5 +1,6 @@
 // What library and Recently viewed rows say about openings and changes.
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { isOriginal } from "../sharing/theirRow.ts";
 import { sharedKey, type RecentEntry } from "./recent.ts";
 
 const CHANGED_SINCE_OPENED = "changed since you opened it";
@@ -20,6 +21,6 @@ export function rowNewLabel(item: LibraryItem, entries: readonly RecentEntry[], 
 
 /** The loaded library row an entry stands for: the artifact on its source, or the shared row with its link. */
 export function recentItem(e: RecentEntry, items: readonly LibraryItem[]): LibraryItem | undefined {
-  if (e.kind === "artifact") return items.find((i) => i.id === e.id && i.author !== "shared");
+  if (e.kind === "artifact") return items.find((i) => i.id === e.id && (i.author !== "shared" || isOriginal(i)));
   return items.find((i) => i.author === "shared" && sharedKey(i) === e.url);
 }

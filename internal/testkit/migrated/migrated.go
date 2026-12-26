@@ -56,7 +56,7 @@ func (c copying) Open(dsn string) (driver.Conn, error) {
 	if err != nil {
 		return nil, errors.Join(err, conn.Close())
 	}
-	return conn, nil
+	return &preparedConn{conn.(sqliteConn), make(map[string]*statement)}, nil
 }
 
 func load(conn any, img []byte) error {

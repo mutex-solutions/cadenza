@@ -62,7 +62,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
   const changes = useChangeListeners();
-  const conns = useConnections(store, savedSources, { libraryRef, changes, diskOf });
+  const conns = useConnections(store, savedSources, { libraryRef, changes, diskOf, recent: on.recent });
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const library = useLibraryStore(list, conns, { libraryRef, filterRef, diskOf });
@@ -155,15 +155,17 @@ function useConnections(
   o: {
     libraryRef: { current: SourcesLibraryStore | null };
     changes: ReturnType<typeof useChangeListeners>;
+    recent: SourceHooks["recent"];
     diskOf: (id: string) => Disk;
   },
 ): Record<string, SourceConn> {
   const { saved, tokens, signedOut } = savedSources;
-  const { libraryRef, changes, diskOf } = o;
+  const { libraryRef, changes, diskOf, recent } = o;
   return useMemo(() => {
     const out: Record<string, SourceConn> = {};
     for (const s of saved?.sources ?? []) {
       out[s.id] = connect(s, {
+        recent,
         token: (id) => tokens.current[id] ?? null,
         saveToken: async (id, t) => {
           tokens.current[id] = t;
@@ -187,7 +189,7 @@ function useConnections(
     }
     return out;
     // saved.tokens changes when a source signs in or out: rebuild then.
-  }, [saved, store, signedOut, tokens, changes, diskOf, libraryRef]);
+  }, [saved, store, signedOut, tokens, changes, diskOf, libraryRef, recent]);
 }
 
 /** The merged library over the signed-in sources, rebuilt when they change; it keeps the person's filter. */

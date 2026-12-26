@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PostView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
-import { keepSpotDraft, moveSpotDraft, settleSpots, spotDraft, onSpots, spotOnce } from "../questions/queue.ts";
+import { endSpotTry, keepSpotDraft, moveSpotDraft, settleSpots, spotDraft, onSpots, spotOnce } from "../questions/queue.ts";
 import {
   commentButtonName,
   commenting,
@@ -168,6 +168,32 @@ describe("words begun on a place", () => {
     expect(ids[1]).toBe(ids[0]);
     const arrived = reply("n", { kind: "note", text: "On “Checks”: Why?", send_id: ids[0] });
     settleSpots({ posts: [post()], replies: [arrived] } as unknown as ThreadView, store);
+    expect(words.read(at)).toEqual({});
+  });
+
+  it("keep the artifacts attached to them, on the same part and on another, until those went", () => {
+    const store = device();
+    const words = onSpots(store);
+    const picture = { attachment: 0, block: "before", x: 0.5, y: 0.5 };
+    const [one, two] = [
+      { id: "a1", title: "Price list" },
+      { id: "a2", title: "Plan" },
+    ].map((a) => JSON.stringify([a]));
+    // Attached before a word is written.
+    words.keep(wordsKey.spot("p", checks), { artifacts: one });
+    keepSpotDraft(store, "p", checks, "See this");
+    expect(words.read(wordsKey.spot("p", checks))).toEqual({ text: "See this", artifacts: one });
+    moveSpotDraft(store, "p", checks, picture);
+    const at = wordsKey.spot("p", picture);
+    expect(words.read(at).artifacts).toBe(one);
+    const sent = spotOnce(store, "p", picture, { kind: "comment", text: "See this", spot: picture, artifacts: ["a1"] });
+    // Another one picked while it was on its way stays, for a new comment.
+    words.keep(at, { ...words.read(at), artifacts: two });
+    const there = { posts: [post()], replies: [reply("n", { send_id: sent.send_id })] } as unknown as ThreadView;
+    settleSpots(there, store);
+    expect(words.read(at).artifacts).toBe(two);
+    words.keep(at, { ...words.read(at), artifacts: one });
+    endSpotTry(store, "p", picture, sent.send_id, "See this");
     expect(words.read(at)).toEqual({});
   });
 

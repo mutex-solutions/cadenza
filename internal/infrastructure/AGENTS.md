@@ -6,7 +6,7 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
 
 | Package | What it does |
 |---|---|
-| `persistence/sqlstore` | SQL storage: schema and migrations, the `sqlite` engine, the `postgres` engine generated from it, and `storetest`, the conformance suite both pass |
+| `persistence/sqlstore` | SQL storage: schema and migrations, `store` (the code both engines share), the engines `sqlite` and `postgres`, and `storetest`, the conformance suite both pass |
 | `blob/diskblob`, `blob/s3` | File storage on disk (trial mode, with signed links) or S3 |
 | `push/webpush`, `push/expopush`, `push/fcm` | Push providers |
 | `mail/smtpmail` | Email over SMTP |
@@ -21,9 +21,11 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
 ## Rules here
 
 - SQL lives only in `persistence/sqlstore`, in the file for its aggregate. Queries are in `queries/`; sqlc
-  writes `sqlite/db` and `postgres/db`.
-- Edit `sqlite/*.go`, never `postgres/*.go` with a "Code generated" header: `scripts/gen-postgres-repo.sh`
-  (run by `make gen`) copies them. Files without that header (opening, the dialect, backup, statistics) are written by hand per engine.
+  writes `store/db` from SQLite's schema, and `pgstatements` keeps Postgres's SQL for them in `postgres/statements.go`.
+- `store/` is in the program once, for both engines; what differs is asked of the dialect or is in `sqlite/` and `postgres/`
+  (opening, the writer claim, backup, statistics). A copy per engine took 3 MB. sqlc must write the same Go for both:
+  `make gen` fails otherwise. What only SQLite has is hidden from sqlc in `sqlc/sqlite_only.sql`.
+- A store with transactions embeds its port's `Repo`, never `*repo`: a wrapper per method took 1.5 MB.
 - A new store method gets a `storetest` case, so both engines are checked the same way.
 - Migrations are numbered and forward-only, tested from the previous release's schema. What SQL can't do the same
   way on both engines is a Go step that runs just before the file, in its transaction (`sqlstore/makewords.go`).
@@ -45,7 +47,7 @@ part (`store.go`, `repositories.go`, `blobs.go`, `push.go`, `mail.go`, `signin.g
 ## Commands
 
 ```sh
-make gen                                   # sqlc, the Postgres copies, wiring
+make gen                                   # sqlc, Postgres's SQL, wiring
 go test ./internal/infrastructure/...      # SQLite and fakes only
 make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 ```

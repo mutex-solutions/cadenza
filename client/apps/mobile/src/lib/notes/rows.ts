@@ -22,7 +22,7 @@ const titleOf = (r: NoteRecord) =>
 
 /**
  * The notes only this phone has: those that live here, and those a source has not got yet. A note its source knows
- * as a canvas is in the library already. Newest first.
+ * as a canvas is in the library already, unless its owner closed it to you. Newest first.
  */
 export function phoneNoteRows(
   byPlace: Record<string, readonly NoteRecord[]>,
@@ -32,13 +32,18 @@ export function phoneNoteRows(
   for (const [place, records] of Object.entries(byPlace)) {
     for (const r of records) {
       if (place === PHONE) rows.push({ place, key: r.key, title: titleOf(r), updatedAt: r.updatedAt, line: "This phone only" });
-      else if (!r.artifactId && r.unsent)
+      else if (r.unsent && (r.closed || !r.artifactId))
         rows.push({
           place,
           key: r.key,
           title: titleOf(r),
           updatedAt: r.updatedAt,
-          line: `Saved on this phone · goes to ${nameOf(place) ?? "its source"}`,
+          line:
+            r.closed === "view"
+              ? "Saved on this phone · you can only view the note now"
+              : r.closed
+                ? "Saved on this phone · no longer shared with you"
+                : `Saved on this phone · goes to ${nameOf(place) ?? "its source"}`,
         });
     }
   }

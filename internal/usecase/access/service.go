@@ -103,7 +103,8 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 		return err
 	}
 	hash := HashPassword(password)
-	return s.store.InTx(ctx, func(r Repo) error {
+	batch := s.pub.Batch()
+	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		o, err := r.GetOwner(ctx)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return s.newOwner(ctx, r, hash, "")
@@ -111,7 +112,10 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 		if err != nil {
 			return err
 		}
-		return r.UpdateOwnerPassword(ctx, o.ID, hash)
+		if err := r.UpdateOwnerPassword(ctx, o.ID, hash); err != nil {
+			return err
+		}
+		return s.endOwnerAccess(ctx, r, batch, o.ID)
 	})
 }
 

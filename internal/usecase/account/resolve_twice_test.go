@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // reported is a server with one report, opened by its handler.
@@ -150,7 +151,7 @@ type remover struct {
 	fail  error
 }
 
-func (r *remover) RemoveReported(context.Context, account.Repo, account.Report) error {
+func (r *remover) RemoveReported(context.Context, account.Repo, account.Report, *eventlog.Batch) error {
 	r.times++
 	return r.fail
 }

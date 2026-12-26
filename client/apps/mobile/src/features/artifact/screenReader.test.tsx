@@ -115,10 +115,10 @@ describe("a field to write in has a name", () => {
     expect(nameOf("reply-note")).toBe("Your note");
   });
   it("for an answer, with that it is optional beside choices", async () => {
-    const view = await renderInApp(<QuestionCard q={aQuestion({ choices: ["Red"] })} colors={colors} onSent={jest.fn()} />, app);
+    const view = await renderInApp(<QuestionCard q={aQuestion({ choices: ["Red"] })} mine colors={colors} onSent={jest.fn()} />, app);
     expect(nameOf("reply-answer")).toBe("Add a note (optional)");
     await view.unmount();
-    await renderInApp(<QuestionCard q={aQuestion({ choices: undefined })} colors={colors} onSent={jest.fn()} />, app);
+    await renderInApp(<QuestionCard q={aQuestion({ choices: undefined })} mine colors={colors} onSent={jest.fn()} />, app);
     expect(nameOf("reply-answer")).toBe("Your answer");
   });
   it("in the sheet for your own words, by its title, and by a label when you answer again", async () => {
@@ -139,7 +139,7 @@ it("draws quiet text on tinted cards strong enough", async () => {
     client: fakeClient(),
     shell: fakeShell(),
   });
-  expect(screen.getByText(/It can't see the name or contents/)).toHaveStyle(strong);
+  expect(screen.getByText(/It can't see the contents/)).toHaveStyle(strong);
   await screen.unmount();
   await openArtifact(aView({ questions: [answered], replies: [answer] }));
   expect(screen.getByTestId("asked")).toHaveStyle(strong);

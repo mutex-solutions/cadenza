@@ -111,7 +111,7 @@ func TestRegistrationOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if o.RP.ID != "cadenza.example.com" || len(o.Exclude) != 1 || o.Sel.ResidentKey != "required" ||
-		o.Sel.UserVerification != "preferred" || len(o.Params) != 3 || o.Params[0].Alg != -7 {
+		o.Sel.UserVerification != "required" || len(o.Params) != 3 || o.Params[0].Alg != -7 {
 		t.Fatalf("options = %s", opts)
 	}
 	if o.Attestation != "" && o.Attestation != "none" {
@@ -223,5 +223,31 @@ func TestAuthenticatorThatDoesNotCount(t *testing.T) {
 func TestNewRefusesBadConfig(t *testing.T) {
 	if _, err := webauthn.New(webauthn.Config{RPID: "cadenza.example.com"}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("no origins: %v", err)
+	}
+}
+
+func TestVerificationRequired(t *testing.T) {
+	p, dev, u := newPasskeys(t), softauthn.New(), owner()
+	u.Credentials = []access.Passkey{*register(t, p, dev, u)}
+	dev.PresenceOnly = true
+	if _, err := login(t, p, dev, u, origin); err == nil {
+		t.Error("accepted presence alone at sign-in")
+	}
+	u.Credentials[0].RequireVerification = false
+	if _, err := login(t, p, dev, u, origin); err != nil {
+		t.Fatalf("older key: %v", err)
+	}
+	other := softauthn.New()
+	other.PresenceOnly = true
+	opts, state, err := p.BeginRegistration(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := other.Create(opts, origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.FinishRegistration(u, state, resp); err == nil {
+		t.Error("accepted presence alone at registration")
 	}
 }

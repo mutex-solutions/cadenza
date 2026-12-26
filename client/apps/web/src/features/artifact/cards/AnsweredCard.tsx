@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
+  agoText,
   answerSummary,
   type AnsweredCard as Answered,
   answerWords,
   askedText,
   correctionArrived,
+  isAnothers,
   notPickedUp,
   questionWords,
   type Recipient,
@@ -13,8 +15,10 @@ import {
 import type { PostView } from "@cadenza/app-transport/api";
 import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
+import { S } from "@cadenza/strings";
 import type { Notify } from "../notify.ts";
 import { SentFiles } from "../post/SentFiles.tsx";
+import { WritersContext } from "../writers.ts";
 import { useAnswers } from "./answers.ts";
 import { AnswerForm } from "./AnswerForm.tsx";
 import { AskedText } from "./AskedText.tsx";
@@ -37,7 +41,7 @@ function useCut(box: RefObject<HTMLElement | null>, html: string): boolean {
 }
 
 /**
- * An answer you sent. Until the agent has it, Change takes it back: the question opens again, or the answer it
+ * An answer you or somebody else gave; on somebody else's artifact only your own can be changed. Until the agent has it, Change takes it back: the question opens again, or the answer it
  * corrected stands again. Once the agent has it, Answer again sends a correction; one half written is open again.
  * When that session has ended, it says so instead.
  */
@@ -57,6 +61,9 @@ export function AnsweredCard({
 }) {
   const { client } = useServices();
   const { question: q, reply } = card;
+  const { who } = useContext(WritersContext);
+  const by = who(reply);
+  const others = isAnothers(by);
   const box = useRef<HTMLElement>(null);
   const answers = useAnswers();
   const [opened, setOpened] = useState(() => {
@@ -91,7 +98,7 @@ export function AnsweredCard({
     <section
       className={`cz-ask answered${again ? " again" : ""}${whole ? " whole" : ""}`}
       id={`answered-${q.id}`}
-      aria-label="Your answer"
+      aria-label={others ? S.member.answered : "Your answer"}
       aria-labelledby={`answered-${q.id} asked-${q.id}`}
       ref={box}
     >
@@ -108,15 +115,15 @@ export function AnsweredCard({
       </span>
       <span className="cz-answered-text">
         {/* With a part named, the words show at its pin in the document. */}
-        {answerSummary({ ...reply, files: undefined, ...(reply.spot ? { text: undefined } : {}) }, posts)}
+        {answerSummary({ ...reply, files: undefined, ...(reply.spot ? { text: undefined } : {}) }, posts, by)}
         <SentFiles files={reply.files} />
         <small className={reply.delivered ? "cz-deliv got" : "cz-deliv"}>
-          {reply.correction ? `${answerWords.correction} · ${picked}` : picked}
+          {[others && agoText(reply.created_at), reply.correction && answerWords.correction, picked].filter(Boolean).join(" · ")}
         </small>
       </span>
       {card.canTakeBack && (
         <button type="button" className="cz-link" onClick={() => void takeBack.run()} disabled={takeBack.busy}>
-          {reply.skipped ? questionWords.answerAfterAll : "Change"}
+          {reply.skipped ? questionWords.answerAfterAll : others ? answerWords.takeBack : "Change"}
         </button>
       )}
       {card.canAnswerAgain && (
@@ -140,7 +147,7 @@ export function AnsweredCard({
       <ErrorText error={takeBack.error} />
       {again && (
         <p className="cz-hint" role={ended ? "status" : undefined}>
-          {ended ? answerWords.sessionEnded(agent) : answerWords.correctionHint(agent)}
+          {ended ? answerWords.sessionEnded(agent) : answerWords.correctionHint(agent, others)}
         </p>
       )}
       {again &&

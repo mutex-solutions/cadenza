@@ -46,8 +46,11 @@ func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Act
 	if err := r.SetAgentReply(ctx, a.Owner, rep.ID, in.text, in.at); err != nil {
 		return orTakenBack(err, rep.ID)
 	}
-	_, err = rec.add(ctx, s.event(a, eventlogdomain.EventAgentReplied, rep.ThreadID, rep.ID, in.at))
-	return err
+	if _, err = rec.add(ctx, s.event(a, eventlogdomain.EventAgentReplied, rep.ThreadID, rep.ID, in.at)); err != nil {
+		return err
+	}
+	return rec.trace(ctx, TraceLine{Owner: a.Owner, ArtifactID: rep.ThreadID, By: byAgent(a), Action: librarydomain.TraceReplied,
+		SubjectKind: librarydomain.SubjectReply, SubjectID: rep.ID, At: in.at})
 }
 
 // Done marks a thread ready for review. An empty id or LatestThread means
@@ -76,8 +79,10 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) (
 			if out.OpenQuestions, out.NextStep, err = stillAsked(ctx, r, a, t); err != nil {
 				return err
 			}
-			_, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadReady, t.ID, t.ID, now))
-			return err
+			if _, err = rec.add(ctx, s.event(a, eventlogdomain.EventThreadReady, t.ID, t.ID, now)); err != nil {
+				return err
+			}
+			return rec.trace(ctx, t.did(byAgent(a), librarydomain.TraceReady, now))
 		})
 	})
 	return out, err

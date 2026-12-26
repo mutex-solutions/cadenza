@@ -64,3 +64,11 @@ func (c counted) MakeTemplate(ctx context.Context, def json.RawMessage) (any, er
 func (c counted) Upload(ctx context.Context, refs []media.FileRef) (any, error) {
 	return c.write(func() (any, error) { return c.backend.Upload(ctx, refs) })
 }
+
+func (c counted) Comment(ctx context.Context, id string, in spec.SharedCommentInput) (any, error) {
+	return c.write(func() (any, error) { return c.backend.Comment(ctx, id, in) })
+}
+
+func (c counted) SaveNote(ctx context.Context, id string, in spec.SharedNoteInput) (any, error) {
+	return c.write(func() (any, error) { return c.backend.SaveNote(ctx, id, in) })
+}

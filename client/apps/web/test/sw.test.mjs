@@ -128,6 +128,23 @@ describe("service worker", () => {
     expect(await e.responded).toBe(shell);
   });
 
+  it("uses the saved shell on gateway errors only for the app, and only if available", async () => {
+    const shell = new Response('<div id="root"></div>');
+    for (const status of [502, 503, 504, 522, 404]) {
+      const response = new Response("Unavailable", { status, headers: { "content-type": "text/html" } });
+      const { handlers, store } = load({ fetchImpl: async () => response });
+      const visit = (path) => {
+        const e = event({ request: { method: "GET", url: `https://cz.test${path}`, mode: "navigate" } });
+        handlers.fetch(e);
+        return e.responded;
+      };
+      expect(await visit("/")).toBe(response);
+      store.set("/", shell);
+      for (const path of ["/p/copy", "/s/copy", "/invites/id", "/invite/id", "/healthz"]) expect(await visit(path)).toBe(response);
+      for (const path of ["/", "/a/id"]) expect(await visit(path)).toBe(status === 404 ? response : shell);
+    }
+  });
+
   it("saves the shell after a successful page load", async () => {
     const fetchImpl = vi.fn(async () => new Response('<html><body><div id="root"></div></body></html>', { status: 200 }));
     const { handlers, cache } = load({ fetchImpl });
@@ -147,6 +164,7 @@ describe("service worker", () => {
       }),
       "/p/pub123": new Response("<html><main>copy</main></html>", { status: 200, headers: { "content-type": "text/html" } }),
       "/s/priv123": new Response("<html><main>copy</main></html>", { status: 200, headers: { "content-type": "text/html" } }),
+      "/l/token123": new Response("<html><main>link</main></html>", { status: 200, headers: { "content-type": "text/html" } }),
       "/elsewhere": new Response("<html><body>other page</body></html>", { status: 200 }),
     };
     const fetchImpl = vi.fn(async (req) => responses[new URL(req.url).pathname]);

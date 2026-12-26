@@ -20,7 +20,7 @@ func TestSharedWithYouShowsTheTitleOnlyWhenNotPrivate(t *testing.T) {
 func TestPublishAndRequestMessages(t *testing.T) {
 	info := library.EventInfo{ThreadID: "t_2", Agent: "Codex", Machine: "build-1", Title: "Release notes"}
 	pub := note{kind: notifydomain.KindPublish, info: info, phrase: phrasePublish, body: bodyPublish}
-	if m := pub.message(true); m.Title != "Codex made a public link · build-1" || m.Body != bodyPrivate {
+	if m := pub.message(true); m.Title != "Codex made a public page · build-1" || m.Body != bodyPrivate {
 		t.Fatalf("publish, private: %+v", m)
 	}
 	if m := pub.message(false); m.Title != "Codex · build-1 — Release notes" || m.Body != bodyPublish {
@@ -56,10 +56,10 @@ func TestSummaryMessageCounts(t *testing.T) {
 // private titles are off.
 func TestTakedownNamesTheLinkOnlyWhenNotPrivate(t *testing.T) {
 	n := note{kind: notifydomain.KindTakedown, info: library.EventInfo{ThreadID: "t_3", Title: "Onboarding flow"}}
-	if m := n.message(true); m.Title != "A public link of yours was taken down" || m.URL != "/a/t_3" || m.Body != bodyTakedown || m.Titled {
+	if m := n.message(true); m.Title != "A public page of yours was taken down" || m.URL != "/a/t_3" || m.Body != bodyTakedown || m.Titled {
 		t.Fatalf("private: %+v", m)
 	}
-	if m := n.message(false); m.Title != "Your public link to “Onboarding flow” was taken down" || m.URL != "/a/t_3" || !m.Titled {
+	if m := n.message(false); m.Title != "Your public page to “Onboarding flow” was taken down" || m.URL != "/a/t_3" || !m.Titled {
 		t.Fatalf("not private: %+v", m)
 	}
 	away := note{kind: notifydomain.KindTakedown, info: library.EventInfo{Title: "Onboarding flow"}}

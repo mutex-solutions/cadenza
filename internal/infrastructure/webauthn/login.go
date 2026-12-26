@@ -14,6 +14,7 @@ import (
 // of this server answers: the browser offers the person's passkeys, and the
 // answer names its account (discoverable login).
 func (p *Passkeys) BeginLogin() (json.RawMessage, []byte, error) {
+	// Discovery must also offer older keys. Enforce the registered policy on the signed response below.
 	assertion, session, err := p.w.BeginDiscoverableLogin(gowebauthn.WithUserVerification(protocol.VerificationPreferred))
 	if err != nil {
 		return nil, nil, kernel.Internal(err, "could not start signing in with a passkey")
@@ -54,9 +55,11 @@ func (p *Passkeys) FinishLogin(state, response []byte, find func(userHandle, cre
 	}
 	pk := toPasskey(cred)
 	pk.Account = account.Account
-	if stored := storedPasskey(account, cred.ID); stored != nil {
-		pk.Name, pk.CreatedAt = stored.Name, stored.CreatedAt
+	stored := storedPasskey(account, cred.ID)
+	if stored == nil || (stored.RequireVerification && !parsed.Response.AuthenticatorData.Flags.HasUserVerified()) {
+		return nil, kernel.Unauthorized("this passkey needs a PIN or biometric check").WithFix("verify on your device or sign in another way")
 	}
+	pk.Name, pk.CreatedAt, pk.RequireVerification = stored.Name, stored.CreatedAt, stored.RequireVerification
 	return pk, nil
 }
 

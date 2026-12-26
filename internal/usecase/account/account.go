@@ -79,7 +79,7 @@ type Report struct {
 	ID        string
 	Kind      string // spec.ReportCopy or spec.ReportAccount
 	AccountID kernel.OwnerID
-	TargetRef string // the copy's id, or the reported account's
+	TargetRef string // the copy's id, what the sharing context names an artifact by, or the reported account's
 	Title     string
 	Reason    string
 	Reporter  string

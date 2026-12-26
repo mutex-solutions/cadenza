@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  canUndoAnswer,
+  givenLine,
+  heardHas,
   newestOnly,
   ofSignedIn,
   personLabel,
@@ -36,7 +39,8 @@ type Conns = NonNullable<ReturnType<typeof useShell>["sources"]["conns"]>;
 
 /** Shows a request's title, and answers it, on the source it came from. */
 function useShareActions(conns: Conns, load: (id: string) => Promise<void>, setError: (id: string, text: string) => void) {
-  const { toast } = useShell();
+  const { toast, sources } = useShell();
+  const { library } = sources;
   return useCallback(
     (id: string): ShareActions => ({
       client: conns[id]?.client,
@@ -49,16 +53,19 @@ function useShareActions(conns: Conns, load: (id: string) => Promise<void>, setE
         const client = conns[id]?.client;
         if (!client) return;
         const out = await client.call("shared-decide", { params: { id: item.id }, body: { decision, as } });
+        // The library shows it at once, not when it next asks for changes.
+        if (out.state === "accepted") library.returned(id, item.id);
         await load(id);
-        toast(shareAnswerLine({ ...out, title: out.title ?? shownTitle }, decision), () => {
+        const undo = () => {
           client.call("shared-undo", { params: { id: item.id } }).then(
             () => load(id),
             (err: unknown) => setError(id, errorText(err)),
           );
-        });
+        };
+        toast(shareAnswerLine({ ...out, title: out.title ?? shownTitle }, decision), canUndoAnswer(item, decision) ? undo : undefined);
       },
     }),
-    [conns, load, toast, setError],
+    [conns, load, toast, setError, library],
   );
 }
 
@@ -133,11 +140,24 @@ export function useShareRequests() {
   const requests = listed(shareRequests);
   /** The public pages you were told about and took: the library's rows are copies only. */
   const pages = listed((items) => items.filter((i) => i.what === "page" && i.state === "accepted"));
-  /** Who sent each shared artifact, by "source/id". */
-  const senders = useMemo(
-    () => Object.fromEntries(Object.entries(bySource).flatMap(([id, items]) => items.map((i) => [`${id}/${i.id}`, personLabel(i.from)]))),
-    [bySource],
-  );
+  const senders = useSenders(bySource, conns);
   const error = Object.entries(errors).find(([id, text]) => text && conns[id]?.signedIn)?.[1] ?? "";
   return { requests, pages, senders, error, load, reload, actions };
+}
+
+/** "From Long" for each copy, by "source/id"; "Copy from Long · version 1" where there are artifacts themselves too. */
+function useSenders(bySource: Record<string, SharedItem[]>, conns: Conns) {
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(bySource).flatMap(([id, items]) => {
+          const client = conns[id]?.client;
+          const many = !!client && heardHas(client, "share");
+          return items
+            .filter((i) => i.what !== "original")
+            .map((i) => [`${id}/${i.id}`, many ? givenLine(i) : `From ${personLabel(i.from)}`]);
+        }),
+      ),
+    [bySource, conns],
+  );
 }

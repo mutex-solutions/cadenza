@@ -145,6 +145,8 @@ var Commands = []Command{
 	{Name: "files", Agent: true, Usage: "files <reply-id>", Example: "files r_123", Help: "Get a reply's files again."},
 	{Name: "done", Agent: true, Usage: "done [artifact-id] [--summary S]", Example: `done --summary "Checkout redesign shipped"`,
 		Flags: flags(valued("artifact", "summary"), []Flag{{Name: "thread", Value: true, RenamedTo: "artifact"}})},
+	{Name: "comment", Agent: true, Usage: `comment ID "text"`, Help: "Comment on work shared with Can edit. @names share nothing."},
+	{Name: "note-save", Agent: true, Usage: `note-save ID VERSION "text"`, Help: "Shared note: replace the text, keep pictures. Use the version from open."},
 	{Name: "archive", Agent: true, Usage: "archive <artifact-id>", Example: "archive t_123"},
 	{Name: "artifacts", Agent: true, Usage: "artifacts", Help: "Open artifacts you can continue with --artifact."},
 	{Name: "list", Agent: true, Usage: "list", Help: "What exists at your access level, marked read or ask. Never content."},

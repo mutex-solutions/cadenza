@@ -170,7 +170,7 @@ function PersonSheet(props: { person: Person | null; onClose: () => void }) {
             sub={copyWhere(c)}
             right={
               <LinkButton
-                label="Remove"
+                label="Take back"
                 danger
                 accessibilityLabel={`Take back ${c.title}`}
                 onPress={() => void act(() => client.call("copy-remove", { params: { id: c.id } }), S.people.copyTakenBack)}
@@ -181,7 +181,7 @@ function PersonSheet(props: { person: Person | null; onClose: () => void }) {
         {sent.length > 1 ? (
           <Cell
             tone="danger"
-            title={`Remove from all ${sent.length}`}
+            title={`Take back all ${sent.length}`}
             onPress={() =>
               void act(() => client.call("person-take-back", { params: { id: p.id } }), `Took back ${sent.length} from ${first}`)
             }

@@ -23,8 +23,17 @@ type Snapshot struct {
 // PageCount is how many pages the version has, 0 without pages. A post takes
 // one set of them.
 func (s Snapshot) PageCount() int {
+	atts := make([]Attachment, 0, len(s.Post.Attachments))
 	for _, a := range s.Post.Attachments {
-		if n := len(layoutOf(Attachment{Template: a.Template, View: a.Data}).Pages); n > 0 {
+		atts = append(atts, Attachment{Template: a.Template, View: a.Data})
+	}
+	return pageCount(atts)
+}
+
+// pageCount is how many pages a version with these attachments has.
+func pageCount(atts []Attachment) int {
+	for _, a := range atts {
+		if n := len(layoutOf(a).Pages); n > 0 {
 			return n
 		}
 	}

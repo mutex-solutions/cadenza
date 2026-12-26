@@ -126,7 +126,7 @@ check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md
   your work. Without those settings, in Local mode, in the phone apps and anywhere you are signed in, Turnstile is
   never loaded. See [Cloudflare's Turnstile privacy addendum](https://www.cloudflare.com/turnstile-privacy-policy/).
 - No access to your location or contacts, and none to the microphone except to record a video (above).
-- No data is sold or shared with anyone other than your own server, the share hosts you publish or send to (see
+- No data is sold. Apart from people you share with, data goes to your server, the share hosts you publish or send to (see
   Publishing and sharing), the update service (see App updates), and for notifications only the push services
   described above (which may include the Cadenza push relay if your server uses it). The daily update check of a
   server goes to the update service, and a copy of it to PostHog
@@ -143,6 +143,12 @@ check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md
   `CADENZA_DISCOVERY=off` to turn discovery off.
 
 ## Publishing and sharing
+
+**Share** lets other accounts on the same server read every version of one artifact, including files, comments,
+questions and answers. Everyone on it sees who else is there and what they may do. People with **Can edit** can
+answer your agents and approve plans. Agents see who answered. The owner's **Trace**
+records actions, who took them and when, not the words they wrote. Leaving or being removed ends access but
+doesn't erase contributions or take back what someone has already read or saved.
 
 When you connect a source to your account on a share host, that source can publish pages and send copies
 to people under your name. The connection does not let it read your library.
@@ -176,10 +182,12 @@ the database, and the uploaded files: in trial mode they are stored on the serve
 storage they are stored in the bucket the operator configured (apps and agents fetch them through short-lived
 signed links directly from that storage). Whoever operates the server, its database or its bucket can read what is
 stored there; on a Public-mode server, admin roles in the app never open other people's content, with one
-exception: a reported copy (see Reports above). Roles do not change what the operator can access on the infrastructure.
+exception: reported content (see Reports above). Roles do not change what the operator can access on the infrastructure.
 
 Backups the operator made keep what was in them, also what you delete later. When an operator goes back to a backup, it can
 be there again; from v0.3.8 on the server has a command that closes public links and accounts again before it starts.
+That command does not undo restored access to shared artifacts. See
+[Go back to an earlier version](docs/reference/server-commands.md#go-back-to-an-earlier-version).
 
 Your account export includes a read-only file, `sharing.jsonl`, with your handle, contacts, blocks and references
 to copies you sent or received. It does not include other people's email addresses or the contents of copies.

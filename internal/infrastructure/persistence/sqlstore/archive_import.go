@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // importChunk is how many ids one existence check names.
@@ -88,6 +89,9 @@ func importTable(ctx context.Context, in importTarget, t ArchiveTable, rows []ac
 	for _, c := range t.kept(all) {
 		cols[c.Name] = c
 	}
+	if t.carriesCredit() {
+		cols["author_id"] = Column{Name: "author_id"}
+	}
 	if _, ok := cols["id"]; ok {
 		if err := checkIDsFree(ctx, tx, d, t.Name, rows); err != nil {
 			return err
@@ -121,6 +125,11 @@ func prepareRow(t ArchiveTable, cols map[string]Column, r account.Row, owner ker
 		if !contains(t.Skip, k) {
 			out[k] = v
 		}
+	}
+	// Never take an account id from the archive, even for a local account.
+	if t.carriesCredit() && out[otherAuthor] == true {
+		delete(out, otherAuthor)
+		out["author_id"] = string(library.AnonymousAuthor)
 	}
 	if _, ok := cols["owner_id"]; ok {
 		out["owner_id"] = string(owner)

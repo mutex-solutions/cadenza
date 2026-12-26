@@ -32,6 +32,10 @@ type LibraryQuery struct {
 	Archived bool `json:"archived,omitempty"`
 	// Sessions also counts the whole of each agent session on the page.
 	Sessions bool `json:"sessions,omitempty"`
+	// Originals also lists other people's artifacts that you may open, with
+	// your role and whose they are, and counts them with shared. Without it
+	// only copies are in shared, as before v0.3.10.
+	Originals bool `json:"originals,omitempty"`
 }
 
 // Values of LibraryQuery.Who and .Also.
@@ -92,6 +96,11 @@ type LibraryItem struct {
 	NeedsYou   bool   `json:"needs_you,omitempty"`
 	// SharedURL opens an accepted copy shared with you.
 	SharedURL string `json:"shared_url,omitempty"`
+	// Role is edit or view on somebody else's artifact, which opens by its id
+	// like your own; From is whose it is. A copy you were sent has From alone:
+	// who sent it.
+	Role string           `json:"role,omitempty"`
+	From *LibrarySharedBy `json:"from,omitempty"`
 	// Groups are this item's group keys for each Group by choice.
 	// Starred items also sit in Starred at the top, whatever the choice.
 	Groups LibraryGroups `json:"groups"`
@@ -99,6 +108,13 @@ type LibraryItem struct {
 	// without a search, and when the title has every word.
 	Found *LibraryFound `json:"found,omitempty"`
 	LibraryRowExtras
+}
+
+// LibrarySharedBy is whose artifact a library row is, or who sent the copy.
+type LibrarySharedBy struct {
+	ID     string `json:"id"`
+	Handle string `json:"handle"`
+	Name   string `json:"name"`
 }
 
 // LibraryFound is the place inside an artifact that a search matched.
@@ -153,6 +169,8 @@ type LibraryRowExtras struct {
 	// AskedBy is the agent (its id) whose review waits, else the one whose
 	// question does: not always the agent that made it.
 	AskedBy string `json:"asked_by,omitempty"`
+	// SharedWith is how many people you opened it to: those who can open it now.
+	SharedWith int `json:"shared_with,omitempty"`
 }
 
 // LibraryRowFiles sums up an upload: how many files, the first one's

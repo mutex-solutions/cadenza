@@ -183,14 +183,14 @@ func testRefreshTokens(t *testing.T, a access.Store) {
 
 func testPasskeys(t *testing.T, a access.Store) {
 	t.Helper()
-	pk := &access.Passkey{ID: []byte{1, 2, 3}, Account: owner, Name: "Laptop", PublicKey: []byte{9, 9}, SignCount: 4,
+	pk := &access.Passkey{ID: []byte{1, 2, 3}, Account: owner, Name: "Laptop", RequireVerification: true, PublicKey: []byte{9, 9}, SignCount: 4,
 		AAGUID: make([]byte, 16), Transports: []string{"internal", "hybrid"}, BackupEligible: true, CreatedAt: t0, LastUsedAt: t0}
 	must(t, a.CreatePasskey(ctx, pk))
 	pk.SignCount, pk.BackupState, pk.LastUsedAt = 5, true, t0.Add(time.Hour)
 	must(t, a.UsePasskey(ctx, pk))
 	got, err := a.GetPasskey(ctx, []byte{1, 2, 3})
 	must(t, err)
-	if got.SignCount != 5 || !got.BackupState || len(got.Transports) != 2 || string(got.PublicKey) != string([]byte{9, 9}) {
+	if !got.RequireVerification || got.SignCount != 5 || !got.BackupState || len(got.Transports) != 2 || string(got.PublicKey) != string([]byte{9, 9}) {
 		t.Fatalf("passkey = %+v", got)
 	}
 	if ok, _ := a.DeletePasskey(ctx, "o_other", pk.ID); ok {
@@ -210,11 +210,21 @@ func testRecoveryCodes(t *testing.T, a access.Store) {
 	t.Helper()
 	must(t, a.ReplaceRecoveryCodes(ctx, owner, []string{"c1", "c2"}, t0))
 	must(t, a.ReplaceRecoveryCodes(ctx, owner, []string{"c3"}, t0))
-	_, err := a.UseRecoveryCode(ctx, "c1", t0)
+	old, err := a.HasOldRecoveryCodes(ctx, owner)
+	must(t, err)
+	if !old {
+		t.Fatal("missing reminder")
+	}
+	_, err = a.UseRecoveryCode(ctx, "c1", t0)
 	wantNotFound(t, err)
 	who, err := a.UseRecoveryCode(ctx, "c3", t0)
 	if err != nil || who != owner {
 		t.Fatalf("use code: %q %v", who, err)
+	}
+	old, err = a.HasOldRecoveryCodes(ctx, owner)
+	must(t, err)
+	if old {
+		t.Fatal("no unused codes left")
 	}
 	_, err = a.UseRecoveryCode(ctx, "c3", t0)
 	wantNotFound(t, err)

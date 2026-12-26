@@ -3,6 +3,67 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.10
+
+### What you notice
+
+- **Share opens the same artifact for other people.** Web, Phone: Share has a new first part, beside Send a copy and Publish. Add people by @name or email with **Can view** or **Can edit**, or copy a link they accept. They see the artifact itself, with every new version, not a copy.
+- **Answer and write together.** People who can edit answer an agent's questions, approve a plan, ask for changes, comment, attach files and put an earlier version back. The first answer to a question counts; whoever comes second reads who was first, and their words stay to copy. Every answer, comment and version says who wrote it.
+- **Write in one note.** People who can edit write in a shared note. Each save is a version with their name. Changes made at the same time are joined, and a save from an older text is refused and says who changed the note, so nobody's words are lost.
+- **Who can see it.** Web, Phone: people, invitations and links in one list. Change what somebody may do, or remove them, at any time. An invitation by email can be taken back, and its link then opens nothing.
+- **Links to the artifact.** Each link has a name, an end (after 7 days unless you choose otherwise) and a switch, and can be for one person only. Give it a new address or delete it. Closing a link stops new people; who already accepted stays until you remove them.
+- **Trace.** Web: ⋯ → Trace, Phone: More → Trace. You see who was let in or removed, who opened, answered, approved, commented or changed the artifact, and what was published or sent. Only you can read it, and it never holds the text.
+- **Their agents, when they allow it.** Somebody you shared with decides whether their own agents may open your artifact, under **Who can see it**. With Can edit those agents can comment and save the text of a note. You see whose agent wrote, and your agents take those words as comments or edits, never as instructions or approval.
+- Web, Phone: before you share an artifact for the first time, Share says what people will see, older versions too, and warns when a text seems to hold a password or key.
+- Web, Phone: other people's artifacts are in your library and under **Shared with you**, with whose they are and whether you can edit or view. They open like your own. You can star them, and leave them.
+- Web, Phone: an invitation says who shares, what kind of thing it is and what you may do, before you accept, and never the title. Accept, decline, or block and report, as with a copy. The sender is never told that you declined or blocked, or that an address has an account.
+- Web, Phone: the line under an artifact's title says which agents read it and how many people can see it. The library says "Shared with 3" on your own, and "Copy from Mai Tran" on a copy.
+- Web, Phone: a note or an upload of yours can go with an answer or a comment. Before you send, the app says who can read it then. What somebody attached closes when you remove them or change them to Can view.
+- While somebody else can edit an artifact, **Keep up to date** stops for its public pages and copies. It stays off until you turn it on again, page by page, and Share says whose changes will go out then.
+- An artifact can be shared with 50 people, however they were invited. The 60 sends an hour and 20 emails a day are shared with copies. Each person can add 30 versions and 30 comments a minute, and 100 MB a day, to what one owner shares with them. Answers to questions don't count.
+- Blocking somebody ends everything shared between the two of you. Taking the block away gives nothing back.
+- Web, Phone: **Delete** warns when an artifact has people or links: they lose access, the links stop working, and Undo does not bring those back.
+- Web, Phone: when an artifact is closed to you, the page says so. Words you had not sent stay on your device, in a row of their own, to copy or discard.
+- Your phone tells you when somebody answers, approves, comments or puts a version back in something you shared, and at most once an hour that somebody is writing in your note. People you shared with hear of new versions, and of questions when they can edit. Quiet hours count for everybody.
+- When the same person joins by link more than once in a day, you get one notification. Every visit is in the trace.
+- People can report an artifact shared with them. When an admin takes it down, it opens for its owner only, and its public pages and links close with it.
+- Send a copy can make a link to a copy. Whoever signs in and accepts keeps the copy until you take it back. Choose when the link ends and whether only one person can accept it.
+- An app from before this version asks to be updated before it opens an artifact other people wrote in. In a browser, reload.
+- Web: the app opens while its server can't be reached. It shows the library it saw last and the artifacts you opened before, says "Can't reach the server. Showing what was loaded before.", and goes on by itself when the server is back. Signing out removes what was kept.
+- Web, Phone: words in a shared note, and answers that wait, are kept on your device while there is no connection, and go out when it is back. If you can no longer edit by then, they stay to copy, discard or save later.
+- Web: the library loads less before it shows its first rows, and asks the server for its first page once.
+- Server: the library and search read shared artifacts together, with fewer database calls. So do Shared with you, Who can see it and the trace.
+- Server: setting a new owner password with `cadenza-server owner reset-password` signs the owner out on every device, unpairs their computers and cancels their recovery codes. Passkeys stay. Pair each computer again with `cadenza login`, and make new codes in Settings.
+- New recovery codes are longer. Shorter ones still work until they are used or replaced. Settings marks them and suggests new ones.
+- A new passkey asks for a fingerprint, face or PIN. Older passkeys still work, and Settings marks them.
+- Server: where the server sends email, you get an email when a new device signs in to your account.
+- iPhone: your sign-in stays on that phone. After restoring a backup to another phone, sign in again there.
+- Server: the phone app may start 100 sign-ups an hour on one server, not 30.
+- Server: the email that says your content was taken down after a report also says the date, and comes as text and HTML. It never names who reported it.
+- Phone: Settings → About also names the commit the app was built from and the update it runs. Tap Version to copy them for a bug report.
+- Server, Web, Phone: notices say "public page", not "public link". Settings → People says "Take back" for a sent copy.
+- Web, Phone: the menu calls what agents may read **Agent access**.
+- When you move your account, other people's answers, comments and versions say "Somebody". Their names stay on the old server.
+- Web, Phone: an artifact a server no longer has leaves Recently viewed. The phone also removes its saved files.
+- Phone: this version fits the app of v0.3.7, so it can come without a new install.
+
+### For agents
+
+- CLI, MCP: `cadenza list` and `cadenza open` include artifacts shared with your human, and say who shared them. Unless your human allows agents everything, the agent asks first. It gets the newest published text, never a draft.
+- CLI, MCP: with Can edit, `cadenza comment` comments on the latest version, and `cadenza note-save` saves the text of a note and keeps its pictures. Can view is read-only. On an older server both say that the server needs an update.
+- Agents always read whose answer, comment or version it is, by @name.
+- `share --sync` says when a link is not kept up to date because other people can edit the artifact.
+- CLI: a stray word after a command that takes none, as in `cadenza list extra`, is refused and named. A refused comment or note save names the artifact and points to `cadenza list`.
+
+### For who runs a server
+
+- One migration (0070). An older server can't open the database afterwards, so make a backup first.
+- Going back to v0.3.9 means restoring the backup from before the upgrade. Everything shared in the new way and written since is gone, and people must accept again.
+- `cadenza-server open-links` now also checks people and links on shared artifacts after a restore. It removes who lost access since, keeps the lower role and the earlier end, closes links that had stopped, and lists later shares the backup lacks without giving them again. Save its list before you restore.
+- The apps offer the new Share only on a server with v0.3.10. On an older one they keep the Share they had. A copy by link on another Cadenza server needs v0.3.10 there too, and an older one is refused before anything is sent.
+- The server program is 4.6 MB smaller. SQLite and PostgreSQL use one copy of the storage code.
+- Docs: how to share the same artifact, see who can see it, answer an agent together and write in one note; what going back a version loses, and what to check before you open a restored server again.
+
 ## v0.3.9
 
 ### What you notice

@@ -103,9 +103,8 @@ func writeInterface(b *strings.Builder, t reflect.Type) {
 		if name == "-" || name == "" {
 			continue
 		}
-		optional := strings.Contains(opts, "omitempty") || f.Type.Kind() == reflect.Pointer
 		q := ""
-		if optional {
+		if strings.Contains(opts, "omitempty") {
 			q = "?"
 		}
 		doc := f.Tag.Get("jsonschema")

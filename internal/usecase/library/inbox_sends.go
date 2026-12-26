@@ -1,5 +1,7 @@
 package library
 
+import "github.com/mutex-solutions/cadenza/internal/kernel"
+
 // A send reaches the agent whole. The inbox reads a page of replies, and the
 // page ends where the bus has released events; either end could fall inside
 // a send, so the page is cut back to before that send, which then comes whole
@@ -12,13 +14,21 @@ const (
 	maxSend = MaxSendAnswers + MaxSendComments + 1
 )
 
+// sendKey is one send: two people's may have the same id.
+type sendKey struct {
+	author kernel.OwnerID
+	id     string
+}
+
+func (rep *Reply) sendKey() sendKey { return sendKey{rep.Author, rep.SendID} }
+
 // wholeSends is how many of all, the session's unread replies in order, one
 // inbox read gives, when the first released of them may be given.
 func wholeSends(all []Reply, released int) int {
 	end := min(released, inboxPage, len(all))
-	first := map[string]int{}
+	first := map[sendKey]int{}
 	for i := 0; i < end; i++ {
-		if id := all[i].SendID; id != "" {
+		if id := all[i].sendKey(); id.id != "" {
 			if _, ok := first[id]; !ok {
 				first[id] = i
 			}
@@ -28,7 +38,7 @@ func wholeSends(all []Reply, released int) int {
 	for {
 		before := cut
 		for i := cut; i < len(all); i++ {
-			if j, ok := first[all[i].SendID]; ok && j < cut {
+			if j, ok := first[all[i].sendKey()]; ok && j < cut {
 				cut = j
 			}
 		}
@@ -43,7 +53,7 @@ func wholeSends(all []Reply, released int) int {
 	// once all of it is released.
 	last := 0
 	for i := range all {
-		if all[i].SendID == all[0].SendID {
+		if all[i].sendKey() == all[0].sendKey() {
 			last = i
 		}
 	}

@@ -237,18 +237,40 @@ describe("the queue", () => {
     expect(s.read("a")).toEqual({ note: "why" });
   });
 
+  it("takes no answer with an artifact, which it can't send, and leaves the words", () => {
+    const artifacts = '[{"id":"t_1","title":"Price list"}]';
+    const s = store({ a: { choice: "A", artifacts } });
+    expect(() => queueAnswer(s, q("a"), s.read("a"))).toThrow(/can't wait in the queue/);
+    expect(() => queueAnswer(s, q("a"), { choice: "A" })).toThrow(/can't wait in the queue/);
+    expect(s.read("a")).toEqual({ choice: "A", artifacts });
+  });
+
   it("says in one line what waits", () => {
     expect(waitingAnswer(q("a"), { choice: "Fixed", note: "until Monday" })).toBe("Fixed · “until Monday”");
     expect(waitingAnswer(proposal, { decision: "change", note: "Sync" })).toBe("Change · “Sync”");
   });
 
+  it.each(["recommended", "approvals", "direct"])("keeps attached artifacts out of %s queues", (how) => {
+    const draft = { artifacts: JSON.stringify([{ id: "plan", title: "Plan" }]) };
+    const s = store({ a: draft });
+    const item = q("a", how === "approvals" ? { proposal_html: "Plan" } : { choices: ["A"], recommend: "A" });
+    const list = asked([item], s);
+    if (how === "direct") expect(() => queueAnswer(s, item, { ...draft, choice: "A" })).toThrow(/can't wait in the queue/);
+    else if (how === "recommended") expect(queueRecommended(s, list)).toBe(0);
+    else expect(queueApprovals(s, list)).toEqual([]);
+    expect(s.read("a")).toEqual(draft);
+    expect(asked([item], s)[0]?.state).toBe("open");
+  });
+
   it("fills the recommended answer only where you said nothing, and never approves a proposal", () => {
-    const s = store({ mine: { choice: "B" }, typed: { note: "well" } });
+    const attached = { artifacts: '[{"id":"t_1","title":"Price list"}]' };
+    const s = store({ mine: { choice: "B" }, typed: { note: "well" }, attached });
     const pick = { choices: ["A", "B"], recommend: "A" };
-    const list = [q("x", pick), q("mine", pick), q("typed", pick), q("none"), q("odd", { ...pick, recommend: "Z" })];
+    const list = [q("x", pick), q("mine", pick), q("typed", pick), q("attached", pick), q("none"), q("odd", { ...pick, recommend: "Z" })];
     expect(queueRecommended(s, asked([...list, { ...proposal, recommend: "A", choices: ["A"] }], s))).toBe(1);
     expect(s.read("x")).toMatchObject({ choice: "A", queued: "1" });
     expect(s.read("mine")).toEqual({ choice: "B" });
+    expect(s.read("attached")).toEqual(attached);
     expect(s.read("p")).toEqual({});
   });
 
@@ -263,6 +285,7 @@ describe("the queue", () => {
         noted: { note: "hm" },
         reasoned: { why: "too long" },
         going: { sending: "1" },
+        attached: { artifacts: '[{"id":"t_1","title":"Price list"}]' },
       };
       const s = store({ ...said, routed: { to: "s_2" } });
       const list = asked(
@@ -601,6 +624,13 @@ describe("sending the queue", () => {
     expect(w.bodies[1]?.send_id).not.toBe(w.bodies[0]?.send_id);
   });
 
+  const delivered = (send_id: string) => [
+    reply("margin", { send_id, kind: "comment", question: undefined, text: "Too long" }),
+    reply("general", { send_id, kind: "note", question: undefined, text: "General" }),
+    reply("a", { send_id, choice: "A" }),
+    reply("c", { send_id, decision: "reject", text: "no" }),
+  ];
+
   it("finds out what arrived before sending a queue that changed after a lost answer", async () => {
     const s = filled();
     let id = "";
@@ -611,7 +641,7 @@ describe("sending the queue", () => {
         if (n === 1) throw failure(0);
         return ok(1);
       },
-      () => view([q("a", { status: "answered" }), q("b"), q("c", { status: "answered" })], [reply("a", { send_id: id })]),
+      () => view([q("a", { status: "answered" }), q("b"), q("c", { status: "answered" })], delivered(id)),
     );
     await expect(w.send(open)).rejects.toThrow();
     queueAnswer(s, q("b"), { note: "late" });
@@ -648,10 +678,7 @@ describe("sending the queue", () => {
     keepComment(s, "p1", { ...general, text: "General, twice" });
     changeWaiting(s, q("a"));
     s.keep("a", { choice: "B" });
-    const after = view(
-      [q("a", { status: "answered" }), q("c", { status: "answered" })],
-      [reply("a", { send_id: id, choice: "A" }), reply("c", { send_id: id, decision: "reject", text: "no" })],
-    );
+    const after = view([q("a", { status: "answered" }), q("c", { status: "answered" })], delivered(id));
     expect(settleSend(view([]), s)).toBe(false);
     expect(settleSend(after, s)).toBe(true);
     expect(commentsOf(s.read, "p1").map((c) => c.text)).toEqual(["General, twice"]);

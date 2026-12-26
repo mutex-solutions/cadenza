@@ -50,4 +50,8 @@ export interface SyncOptions {
    * restarted: changes were missed without an onEvent, so whatever follows onEvent should reload too.
    */
   onResync?: () => void;
+  /** Called by clear(): drops what else is kept of the same person. */
+  onClear?: () => Promise<void>;
+  /** A current read confirmed the artifact is gone, even if its view is no longer cached. */
+  onGone?: (id: string, previous: ThreadView | undefined) => void;
 }

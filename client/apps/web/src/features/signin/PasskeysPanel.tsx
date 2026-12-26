@@ -25,6 +25,7 @@ export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url
       throw e;
     }
   };
+  const [oldCodes, setOldCodes] = useState(false);
   const [list, setList] = useState<PasskeyView[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [removing, setRemoving] = useState<PasskeyView | null>(null);
@@ -32,7 +33,10 @@ export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url
   const load = useCallback(() => {
     setError(null);
     client.call("passkeys").then(
-      (r) => setList(r.passkeys),
+      (r) => {
+        setList(r.passkeys);
+        setOldCodes(!!r.old_recovery_codes);
+      },
       (e: unknown) => {
         setList(null);
         setError(e);
@@ -47,8 +51,13 @@ export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url
   const add = usePasskeyAdder((c) => {
     if (c?.length) setCodes(c);
   }, guarded);
-  const fresh = useAction(() => guarded(async () => setCodes((await client.call("recovery-codes-new")).codes)));
-  if (!canAdd && !error && !list?.length) return null;
+  const fresh = useAction(() =>
+    guarded(async () => {
+      setCodes((await client.call("recovery-codes-new")).codes);
+      setOldCodes(false);
+    }),
+  );
+  if (!canAdd && !error && !oldCodes && !list?.length) return null;
   return (
     <section className="set-section" aria-labelledby="passkeys-title">
       <h2 id="passkeys-title" className="set-lbl">
@@ -61,6 +70,7 @@ export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url
             <span className="set-tx">
               <span className="set-ink">{p.name}</span>
               <small>
+                {p.legacy && "May work without a PIN or biometric check · "}
                 {p.synced ? "Synced" : "This device only"} · added {timeAgo(p.created_at)}
               </small>
             </span>
@@ -84,11 +94,11 @@ export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url
             </button>
           </li>
         )}
-        {list && list.length > 0 && (
+        {list && (list.length > 0 || oldCodes) && (
           <li>
             <button type="button" className="set-cell" onClick={() => void fresh.run()} disabled={fresh.busy}>
               <span className="set-tx">
-                New recovery codes<small>The old ones stop working.</small>
+                New recovery codes<small>{oldCodes && "Replace your shorter codes. "}The old ones stop working.</small>
               </span>
             </button>
           </li>

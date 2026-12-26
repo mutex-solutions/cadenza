@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   answerSummary,
   approvedLine,
   askedLine,
   changeWaiting,
+  isAnothers,
   questionWords,
   recommendedRest,
   takeOut,
   waitingAnswer,
   type Asked,
+  type Who,
 } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { Segmented } from "@cadenza/ui-web";
 import { useAnswers } from "../cards/answers.ts";
+import { WritersContext } from "../writers.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { CommentRows } from "./ReviewComments.tsx";
 import { SendAll, SendProblem } from "./SendAll.tsx";
@@ -25,7 +28,7 @@ const FILTERS = [
   { value: "open", label: questionWords.open },
 ] as const;
 
-function stateLine(a: Asked, posts: PostView[]): string {
+function stateLine(a: Asked, posts: PostView[], who: Who): string {
   switch (a.state) {
     case "open":
       return questionWords.notAnswered;
@@ -34,9 +37,9 @@ function stateLine(a: Asked, posts: PostView[]): string {
     case "withdrawn":
       return questionWords.withdrawn;
     case "skipped":
-      return questionWords.skipped;
+      return a.reply && isAnothers(who(a.reply)) ? answerSummary(a.reply, posts, who(a.reply)) : questionWords.skipped;
     case "answered":
-      return a.reply ? answerSummary(a.reply, posts) : "";
+      return a.reply ? answerSummary(a.reply, posts, who(a.reply)) : "";
   }
 }
 
@@ -137,6 +140,7 @@ export default function QuestionsDialog({
   postId?: string;
   onClose: () => void;
 }) {
+  const { who } = useContext(WritersContext);
   const [filter, setFilter] = useState<"all" | "open">("all");
   const go = (id: string) => {
     onClose();
@@ -155,7 +159,7 @@ export default function QuestionsDialog({
             {a.q.group && a.q.group !== rows[i - 1]?.q.group && <h3>{a.q.group}</h3>}
             <button type="button" className="cz-qlist-row" onClick={() => go(a.q.id)}>
               <span>{askedLine(a.q)}</span>
-              <small>{stateLine(a, posts)}</small>
+              <small>{stateLine(a, posts, who)}</small>
             </button>
           </li>
         ))}

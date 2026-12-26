@@ -30,6 +30,8 @@ function readToHost(raw: string): ToHost | null {
 
 export interface EditorOpen {
   text: string;
+  /** The first line is the note's title; it is, unless this says no. */
+  titleLine?: boolean;
   readOnly?: boolean;
   vim?: boolean;
 }
@@ -188,7 +190,7 @@ export class EditorLink {
     // A page that opens another text forgets the pictures it was told of.
     const pictures = this.opened ? { pictures: this.urls } : {};
     this.opened = true;
-    this.post({ type: "open", text: w.text, titleLine: true, readOnly: w.readOnly, vim: w.vim, ...pictures });
+    this.post({ type: "open", text: w.text, titleLine: w.titleLine ?? true, readOnly: w.readOnly, vim: w.vim, ...pictures });
   }
 
   private keep(message: ToPage): void {

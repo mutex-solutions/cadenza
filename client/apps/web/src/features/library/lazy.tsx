@@ -53,6 +53,7 @@ export const GroupByMenu = part((m) => m.GroupByMenu, {
     </button>
   ),
 });
+export const ClosedNoteRows = part((m) => m.ClosedNoteRows);
 export const LibraryEmpty = part((m) => m.LibraryEmpty, { needed: true, opened: true });
 /** What changes after the rows show; what is there before is no news. */
 export const NeedsYouNews = part((m) => m.NeedsYouNews);

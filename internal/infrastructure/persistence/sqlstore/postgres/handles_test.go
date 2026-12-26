@@ -103,7 +103,7 @@ func TestAnInviteNamesTheHandleShown(t *testing.T) {
 func TestADeletionHoldsTheLastHandle(t *testing.T) {
 	s := zane(t)
 	deleted := make(chan error, 1)
-	must(t, s.inTx(t.Context(), func(r *repo) error {
+	must(t, s.Sharing().InTx(t.Context(), func(r sharing.Repo) error {
 		if err := r.LockHandles(t.Context()); err != nil {
 			return err
 		}

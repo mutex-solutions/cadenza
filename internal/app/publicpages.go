@@ -11,7 +11,7 @@ import (
 )
 
 // handlePublicPages serves the pages people read without the app: public
-// copies at /p/, copies sent to a person at /s/, share invite links and
+// copies at /p/, copies sent to a person at /s/, links to an artifact at /l/, share invite links and
 // account invites.
 func (s *Server) handlePublicPages(mux *http.ServeMux, svc adapters.Services) {
 	origins := s.cfg.storageOrigins()
@@ -23,7 +23,7 @@ func (s *Server) handlePublicPages(mux *http.ServeMux, svc adapters.Services) {
 		SigninCookie: httpapi.BindingCookieName, SecureCookies: s.cfg.Secure(), PublicURL: s.cfg.PublicURL,
 		AppURL: s.cfg.webAppURL(), Human: svc.Human, GetApp: s.cfg.GetApp,
 		ClientIP: func(r *http.Request) string { return httpapi.ClientIP(r, s.cfg.TrustedProxies) }})
-	for _, prefix := range []string{"/p/", "/s/", "/invites/", "/invite/"} {
+	for _, prefix := range []string{"/p/", "/s/", "/l/", "/invites/", "/invite/"} {
 		mux.Handle(prefix, pages)
 	}
 }

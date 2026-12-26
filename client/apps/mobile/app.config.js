@@ -13,6 +13,7 @@
 // and, for the development app, which installs beside the official one:
 //   CADENZA_APP_VARIANT=dev       its own app id, name, icon and cadenza-dev:// links; no web links, updates or push
 // Local builds keep the values in app.json.
+// Every build and every over-the-air update also carries the commit it is made from: extra.commit.
 
 const DEFAULT_LINK_HOST = "cadenza.mutex.solutions";
 
@@ -41,6 +42,24 @@ function withVersion(config, env) {
     android: { ...config.android, versionCode: code ? Number(code) : (config.android?.versionCode ?? 1) },
     ios: { ...config.ios, buildNumber: code || config.ios?.buildNumber || "1" },
   };
+}
+
+/** The commit checked out here, for Settings → About; none outside a git checkout. */
+function checkedOut() {
+  try {
+    const git = require("node:child_process").execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: __dirname,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return git.toString().trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/** withCommit names the commit in extra, where Constants.expoConfig has it. It stays out of the native projects, so updates still fit. */
+function withCommit(config, commit) {
+  return commit ? { ...config, extra: { ...config.extra, commit } } : config;
 }
 
 /** withLinks makes links on the link domain open the app: verified App Links on Android, Universal Links and passkeys on iOS. */
@@ -115,9 +134,10 @@ function withVariant(config, env) {
 
 module.exports = ({ config }) => {
   const env = process.env;
-  return withVariant(withUpdates(withGoogleServices(withLinks(withVersion(config, env), env), env), env), env);
+  return withCommit(withVariant(withUpdates(withGoogleServices(withLinks(withVersion(config, env), env), env), env), env), checkedOut());
 };
 module.exports.withVersion = withVersion;
+module.exports.withCommit = withCommit;
 module.exports.withLinks = withLinks;
 module.exports.withGoogleServices = withGoogleServices;
 module.exports.withUpdates = withUpdates;

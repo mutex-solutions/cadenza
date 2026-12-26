@@ -5,12 +5,17 @@ import (
 	"io"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Repo is the storage accounts need. Get* methods return a kernel NotFound
 // error when nothing matches.
 type Repo interface {
+	library.MemberRequests
 	// LockOwner serializes count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
@@ -74,6 +79,14 @@ type Repo interface {
 	// RemoveCopy removes a copy sent from this server, unless it is gone
 	// already.
 	RemoveCopy(ctx context.Context, id string, at time.Time) error
+	// What a removal after a report changes beside a copy: the artifact it was
+	// about, and the trace of the artifact a copy was made of.
+	TakeDownArtifact(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
+	CloseHeldPages(ctx context.Context, owner kernel.OwnerID, artifactID string, at time.Time) ([]string, error)
+	RemoveSent(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
+	ListActiveSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
+	AddTrace(ctx context.Context, l librarydomain.TraceLine) error
 
 	// Handles are the live handles by account.
 	Handles(ctx context.Context) (map[kernel.OwnerID]string, error)
@@ -104,11 +117,13 @@ type Settings interface {
 // original.
 type Place func(ctx context.Context) (string, error)
 
-// Mail is one email.
+// Mail is one email. HTML, when set, is the rich version of Text; the mailer
+// sends both parts, and sends Text alone when HTML is empty.
 type Mail struct {
 	To      string
 	Subject string
 	Text    string
+	HTML    string
 }
 
 // Mailer sends email. Enabled is false when the server has no way to send;
@@ -151,6 +166,8 @@ type Archive interface {
 
 // Deletion is one account deletion as the store carries it out.
 type Deletion struct {
+	// Bus numbers member decisions in a separate batch for each transaction attempt.
+	Bus   *eventlog.Bus
 	Owner kernel.OwnerID
 	// Email and Role are the account as it was checked; the deletion is
 	// refused if either changed meanwhile.
@@ -184,11 +201,15 @@ type BlobSweeper interface {
 // Remover shows and takes down what a report was about (a copy on a share
 // host); share hosts provide it. Nil until they do.
 type Remover interface {
-	// RemoveReported removes the reported copy in repo's transaction, the one
+	// RemoveReported removes the reported copy, or closes the reported artifact
+	// to everybody but its owner, in repo's transaction, the one
 	// that closes the report. A copy already gone counts as removed.
-	RemoveReported(ctx context.Context, repo Repo, r Report) error
+	RemoveReported(ctx context.Context, repo Repo, r Report, batch *eventlog.Batch) error
 	// ReportedNow is the reported copy's text as it is now, made as the
 	// report's snapshot was, and when its sender last updated it. A NotFound
 	// error if the copy is gone.
 	ReportedNow(ctx context.Context, r Report) (text string, updated time.Time, err error)
+	// OfArtifact reports whether r is about an artifact that is shared, not
+	// about a copy or a page.
+	OfArtifact(r Report) bool
 }

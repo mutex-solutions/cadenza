@@ -91,6 +91,9 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err := s.checkHosted(h.URL); err != nil {
 		return SentCopy{}, err
 	}
+	if err := notDown(ctx, s.d.Store, owner, artifactID); err != nil {
+		return SentCopy{}, err
+	}
 	sent := sharingdomain.NewSent(original(owner, artifactID, snap), sharingdomain.AudiencePublic, o.sync, s.d.Clock.Now())
 	if o.sentID != "" {
 		sent.ID = o.sentID

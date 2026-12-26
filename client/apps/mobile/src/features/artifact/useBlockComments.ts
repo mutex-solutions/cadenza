@@ -40,16 +40,19 @@ export function useBlockComments(
   comment: CommentTarget | null,
   open: (target: CommentTarget) => void,
   setPicking: (postId: string | null) => void,
+  /** You can only view somebody else's artifact: its comments are read, none is added. */
+  viewsOnly = false,
 ) {
   const store = useWordsStore();
   const from = useRef<CommentTarget>(null);
   const pick =
-    shown &&
-    ((at: CommentTarget | null) => {
-      from.current = at;
-      setPicking(shown.id);
-    });
-  const may = view ? commenting(view, shown) : "none";
+    shown && !viewsOnly
+      ? (at: CommentTarget | null) => {
+          from.current = at;
+          setPicking(shown.id);
+        }
+      : undefined;
+  const may = view ? commenting(view, shown, viewsOnly) : "none";
   const { hint, over } = useCommentHint(may === "write");
   const postId = shown?.id;
   const replies = view?.replies;

@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { headingCounts, pinnedReplies, postPages } from "@cadenza/app-state";
+import { useContext, useEffect, useRef } from "react";
+import { headingCounts, isAnothers, pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import {
   backCloses,
@@ -13,11 +13,12 @@ import {
   type Marker,
   type PostViewer,
 } from "@cadenza/viewer";
-import { useServices } from "../../../app/services.tsx";
+import { useFileLinks } from "../member/useMembership.ts";
 import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 import { barBottom, watchBars } from "./pagesHost.ts";
+import { WritersContext } from "../writers.ts";
 import type { Pictures } from "../usePictures.tsx";
 import { ReplyItem } from "./ReplyItem.tsx";
 
@@ -58,23 +59,24 @@ export function PostCard({
   /** Hears of an opened picture, and writes the comments on one. */
   pictures: Pictures;
 }) {
-  const { resolveFile } = useServices();
+  const resolveFile = useFileLinks();
   const box = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   const inline = inlineNames(post.summary_html ?? "");
   const shown = post.attachments.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
   const viewer = useRef<PostViewer | null>(null);
   const headings = useRef<HeadingButtons>(undefined);
-  const press = useRef(comments?.open);
+  const host = useRef(comments);
   const isLatest = useRef(latest);
   useEffect(() => {
     isLatest.current = latest;
-    press.current = comments?.open;
+    host.current = comments;
   }, [latest, comments]);
   const over = useRef(pictures);
   useEffect(() => {
     over.current = pictures;
   }, [pictures]);
+  const readOnly = !!comments?.readOnly?.();
   const markers = markersFor(replies);
   const markerKey = markers.map((m) => m.id).join(",");
 
@@ -92,9 +94,14 @@ export function PostCard({
           onHead: watchBars,
         })
       : undefined;
-    const host = comments && { ...comments, open: (at: Parameters<CommentsHost["open"]>[0]) => press.current?.(at) };
+    // What you may do can change, or be known only later: it is asked at each use.
+    const buttons = comments && {
+      ...comments,
+      open: (at: Parameters<CommentsHost["open"]>[0]) => host.current?.open(at),
+      readOnly: () => !!host.current?.readOnly?.(),
+    };
     const text = summary.current?.querySelector<HTMLElement>(".post-summary");
-    headings.current = host && text ? commentHeadings(text, host, !shown.length) : undefined;
+    headings.current = buttons && text ? commentHeadings(text, buttons, !shown.length) : undefined;
     const v = renderPost(el, shown, {
       resolveFile,
       pageFrame: "/page-frame.html",
@@ -104,10 +111,12 @@ export function PostCard({
       media: {
         back: (close) => backCloses(close),
         onOpen: (on) => over.current.onOpen(on),
-        ...(pictures.comment ? { comment: async (spot) => over.current.comment?.(post.id, spot) } : {}),
+        get comment() {
+          return over.current.comment && (async (spot: Spot) => over.current.comment?.(post.id, spot));
+        },
       },
       // The first button of the post says what it is; the text comes first.
-      ...(host ? { comments: withText(host, headings.current) } : {}),
+      ...(buttons ? { comments: withText(buttons, headings.current) } : {}),
     });
     viewer.current = v;
     onViewer(post.id, v);
@@ -139,15 +148,17 @@ export function PostCard({
   useEffect(() => {
     viewer.current?.setMarkers(markers);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- markerKey stands for markers, which is a new array each render
-  }, [markerKey, post.id]);
+  }, [markerKey, post.id, readOnly]);
 
   // One note in the place of another changes neither the pins nor how many replies there are.
   useEffect(() => {
     const counts = headingCounts(replies, post.id);
     headings.current?.show(counts);
     viewer.current?.countHeadings(counts);
-  }, [replies, post.id]);
+  }, [replies, post.id, readOnly]);
 
+  const { who } = useContext(WritersContext);
+  const others = replies.some((r) => isAnothers(who(r)));
   const labels = new Map(markers.map((m) => [m.id, m.label]));
   return (
     <article className="post" id={`post-${post.id}`} aria-labelledby={`post-title-${post.id}`}>
@@ -161,7 +172,7 @@ export function PostCard({
       )}
       <div className="post-body" ref={box} />
       {replies.length > 0 && (
-        <div className="post-replies" aria-label="Your replies on this post">
+        <div className="post-replies" aria-label={others ? "Replies on this post" : "Your replies on this post"}>
           {replies.map((r) => (
             <ReplyItem
               key={r.id}

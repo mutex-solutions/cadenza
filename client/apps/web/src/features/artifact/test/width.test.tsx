@@ -38,7 +38,7 @@ describe("how wide an artifact is", () => {
     key("W");
     expect(column().dataset.width).toBe("medium");
     expect(screen.getByText("Width: Medium").getAttribute("role")).toBe("status");
-    // w alone stays Who can read this.
+    // w alone stays Agent access.
     key("w");
     expect(column().dataset.width).toBe("medium");
   });

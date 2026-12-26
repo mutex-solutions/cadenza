@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
-import { newCopySync, personCopies, personCopy, sendVia, shareRows, shareVersions, viaChoice, type ShareSource } from "./destinations.ts";
+import {
+  ownLink,
+  newCopySync,
+  personCopies,
+  personCopy,
+  sendVia,
+  shareRows,
+  shareVersions,
+  viaChoice,
+  type ShareSource,
+} from "./destinations.ts";
 import { copyStateLabel } from "./wording.ts";
 
 const home: ShareSource = { name: "Home", url: "http://192.168.100.102:7380", mode: "local" };
@@ -325,4 +335,8 @@ describe("what there is to share", () => {
     expect(shareVersions(posts, posts[0])).toEqual({ version: 1, latest: 2, note: "All 2 pages are shared, also folded parts." });
     expect(shareVersions(posts, posts[2])).toEqual({ version: 2, latest: 2, note: "All 9 pages are shared, also folded parts." });
   });
+});
+
+it("describes the original address without claiming only its owner can open it", () => {
+  expect(ownLink(hosted).line).toBe("For people who already have access on Cadenza Hosted.");
 });

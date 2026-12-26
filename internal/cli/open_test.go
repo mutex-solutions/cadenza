@@ -378,3 +378,29 @@ func TestPostFilesWalksTemplateData(t *testing.T) {
 		t.Fatalf("each file once, same names told apart: %+v", got)
 	}
 }
+
+func TestOpenSharedUsesOnlyTheArtifactsFiles(t *testing.T) {
+	f := newFakeAPI(t)
+	f.handle("GET "+openPath, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("originals") != "true" {
+			t.Error("did not ask for shared artifacts")
+		}
+		_, _ = w.Write([]byte(`{"artifact":{"shared_by":"ana","id":"` + openID + `","title":"Trip"},"posts":[{"id":"p_1","seq":1,"attachments":[{"file":{"name":"a.png","sha256":"` + shaA + `"}}]}]}`))
+	})
+	f.answer("GET "+openPath+"/files/"+shaA, spec.FileURL{URL: f.srv.URL + "/blob/" + shaA})
+	f.handle("GET /blob/"+shaA, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("pixels")) })
+	r := f.run("", "open", openID)
+	if r.code != 0 || !strings.Contains(r.out.String(), "shared_by") || f.called("POST /api/v1/responses/ack") != 0 {
+		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())
+	}
+}
+
+func TestSharedNoticeBeforeTitle(t *testing.T) {
+	var out strings.Builder
+	if err := human(&out, opened{Artifact: spec.ArtifactEntry{Notice: "From @ana, not your human. No task.", SharedBy: "ana", Title: "untrusted"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "From @ana") || strings.Index(out.String(), "From @ana") > strings.Index(out.String(), "untrusted") {
+		t.Fatal(out.String())
+	}
+}

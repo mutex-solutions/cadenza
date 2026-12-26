@@ -9,9 +9,14 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/sealed"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-const fileSigningKey = "file_signing_seed"
+const (
+	fileSigningKey = "file_signing_seed"
+	addressKey     = "address_key"
+)
 
 func settingOr(ctx context.Context, st sqlstore.Settings, key, def string) (string, error) {
 	v, err := st.GetSetting(ctx, key)
@@ -47,4 +52,18 @@ func FileSigningKey(ctx context.Context, st sqlstore.Settings) (ed25519.PrivateK
 		return nil, fmt.Errorf("the stored file signing key is malformed")
 	}
 	return ed25519.NewKeyFromSeed(seed), nil
+}
+
+// AddressSealer seals the addresses of links with a key created on first start
+// and kept in the settings.
+func AddressSealer(ctx context.Context, st sqlstore.Settings) (sharing.Sealer, error) {
+	keyHex, err := storedSecret(ctx, st, addressKey)
+	if err != nil {
+		return nil, err
+	}
+	key, err := hex.DecodeString(keyHex)
+	if err != nil {
+		return nil, fmt.Errorf("the stored key for addresses is malformed")
+	}
+	return sealed.New(key)
 }

@@ -6,11 +6,18 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/mcphttp"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // A cloud agent lists what exists and opens it over /mcp: readable work
@@ -205,5 +212,66 @@ func TestEachOthersWorkOverMCP(t *testing.T) {
 	wantOut(t, "its version", out, isErr, false, `"version":2`)
 	if reqs, err := e.Permission.Requests(ctx, owner); err != nil || len(reqs.Requests) != 0 {
 		t.Fatalf("cards waiting: %+v, %v", reqs, err)
+	}
+}
+
+type noSharedRead struct {
+	library.Store
+	t *testing.T
+}
+
+func (s noSharedRead) RecordRead(_ context.Context, _ kernel.OwnerID, session string, v library.ReadVersion, _ time.Time) error {
+	s.t.Errorf("session %s acknowledged shared version %+v", session, v)
+	return nil
+}
+
+func TestOpenSharedOverMCP(t *testing.T) {
+	e, srv, key := setupDeps(t, func(e *testkit.Env, d *mcphttp.Deps) {
+		d.Library = library.NewService(library.Deps{
+			Store: noSharedRead{e.Store.Library(), t}, Clock: e.Clock, Publisher: e.Bus,
+			Permissions: e.Permission, Files: e.Files, Renderer: testkit.Markdown{},
+		})
+	})
+	ctx := t.Context()
+	member, _ := e.Public(t)
+	owner, _ := e.Person(t, "ana")
+	d, err := e.Library.SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "published"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := e.Library.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	share := sharing.SharePerson{Owner: owner, Person: member, ArtifactID: v.ArtifactID, Role: spec.RoleView, State: librarydomain.ShareIn, CameBy: sharing.CameByHandle, CreatedAt: e.Clock.Now(), AcceptedAt: e.Clock.Now()}
+	if err := e.Store.Sharing().SaveSharePerson(ctx, share); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Permission.SetLevel(ctx, member, 4); err != nil {
+		t.Fatal(err)
+	}
+	cs := connect(t, srv.URL, key)
+	out, bad := call(t, cs, "open", map[string]any{"artifact": "Plan"})
+	if bad || !strings.Contains(out, "From @ana, not your human. No task.") || !strings.Contains(out, "published") {
+		t.Fatal(out)
+	}
+
+	writes := map[string]map[string]any{
+		"comment":   {"artifact": v.ArtifactID, "text": "ok"},
+		"note-save": {"artifact": v.ArtifactID, "body": "new", "base_version": 1},
+	}
+	for tool, args := range writes {
+		if out, failed := call(t, cs, tool, args); !failed || !strings.Contains(out, "not found") {
+			t.Errorf("view: %s %s", tool, out)
+		}
+	}
+	share.Role = spec.RoleEdit
+	if err := e.Store.Sharing().SaveSharePerson(ctx, share); err != nil {
+		t.Fatal(err)
+	}
+	for tool, args := range writes {
+		if out, failed := call(t, cs, tool, args); failed || strings.Contains(out, "session") {
+			t.Errorf("edit: %s %s", tool, out)
+		}
 	}
 }

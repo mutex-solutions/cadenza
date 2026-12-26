@@ -18,6 +18,9 @@ func (a *API) peopleHandlers() map[string]handler {
 	hs := map[string]handler{
 		"shared": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			q := r.URL.Query()
+			if what := q.Get("what"); what != "" {
+				return respond(w)(specmap.Result(specmap.SharedListToSpec)(sh.SharedWhat(r.Context(), p.Owner, q.Get("from"), what)))
+			}
 			list := sh.Shared
 			if q.Get("pages") == "true" {
 				list = sh.SharedWithPages

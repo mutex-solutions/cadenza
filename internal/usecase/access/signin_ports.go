@@ -38,13 +38,14 @@ type PasskeyUser struct {
 
 // Passkey is one registered WebAuthn credential.
 type Passkey struct {
-	ID         []byte // the credential id
-	Account    kernel.OwnerID
-	Name       string
-	PublicKey  []byte // COSE-encoded
-	SignCount  uint32
-	AAGUID     []byte
-	Transports []string
+	RequireVerification bool   // set at registration, never changed by a sign-in
+	ID                  []byte // the credential id
+	Account             kernel.OwnerID
+	Name                string
+	PublicKey           []byte // COSE-encoded
+	SignCount           uint32
+	AAGUID              []byte
+	Transports          []string
 	// Backup flags as the authenticator reported them at registration.
 	BackupEligible bool
 	BackupState    bool

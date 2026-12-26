@@ -44,7 +44,7 @@ import { versionWords, type GiveProps } from "./give";
 import { Lately } from "./Lately";
 import { PeopleToReach } from "./PeopleToReach";
 import { useAct } from "./useAct";
-import { useCopyLink } from "./useCopyLink";
+import { useBeginCopy } from "./useCopyLink";
 import { useHostCan } from "./useHostCan";
 import { usePeopleSend } from "./usePeopleSend";
 
@@ -79,7 +79,7 @@ export function PublishTab(
 ) {
   const { colors } = useTheme();
   const { client } = useApp();
-  const copyLink = useCopyLink();
+  const beginCopy = useBeginCopy();
   // A page whose answer got lost may be there: it is read again after a failure too.
   const act = useAct(props.onChanged, props.onChanged);
   const { data, places, version, latest, people, onPages, at, inForce: page } = props;
@@ -100,6 +100,7 @@ export function PublishTab(
   };
   const copy = async () => {
     if (over()) return;
+    const copyLink = beginCopy();
     const it = page ?? (await publish());
     if (it.link) await copyLink(it.link, page ? undefined : "Published. Link copied");
     props.onFinished?.(it);

@@ -3,6 +3,25 @@ INSERT INTO events (owner_id, kind, thread_id, ref_id, session_id, at)
 VALUES (sqlc.arg(owner_id), sqlc.arg(kind), sqlc.arg(thread_id), sqlc.arg(ref_id), sqlc.arg(session_id), sqlc.arg(at))
 RETURNING seq;
 
+-- name: AppendEventForAll :many
+-- The owner's event, and a row for each other person who can open the artifact
+-- now: the conditions are ReachShared's (sharedoriginals.sql). One statement,
+-- so an artifact nobody else opens costs no second trip to the database.
+INSERT INTO events (owner_id, kind, thread_id, ref_id, session_id, at)
+SELECT CAST(sqlc.arg(owner_id) AS TEXT), CAST(sqlc.arg(kind) AS TEXT), CAST(sqlc.arg(thread_id) AS TEXT), CAST(sqlc.arg(ref_id) AS TEXT),
+  CAST(sqlc.arg(session_id) AS TEXT), CAST(sqlc.arg(at) AS BIGINT)
+UNION ALL
+SELECT p.person_id, CAST(sqlc.arg(member_kind) AS TEXT), p.artifact_id, CAST(sqlc.arg(member_ref_id) AS TEXT), '', CAST(sqlc.arg(at) AS BIGINT)
+FROM share_people p
+JOIN accounts o ON o.id = p.owner_id AND o.suspended_at IS NULL
+JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
+WHERE p.artifact_id = CAST(sqlc.arg(thread_id) AS TEXT) AND p.owner_id = CAST(sqlc.arg(owner_id) AS TEXT)
+  AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+  AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
+  AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
+  AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id)
+RETURNING seq, owner_id;
+
 -- name: ListEvents :many
 SELECT * FROM events WHERE owner_id = sqlc.arg(owner_id) AND seq > sqlc.arg(after_seq) ORDER BY seq LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
@@ -34,7 +53,7 @@ DELETE FROM events WHERE at < sqlc.arg(before);
 -- name: GetFile :one
 SELECT * FROM files WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256);
 
--- name: SaveFile :exec
+-- name: SaveFile :execrows
 INSERT INTO files (owner_id, sha256, size, type, name, created_at)
 VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(size), sqlc.arg(type), sqlc.arg(name), sqlc.arg(created_at))
 ON CONFLICT (owner_id, sha256) DO NOTHING;
@@ -158,6 +177,25 @@ SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizin
 -- name: CountHeldNotifications :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
 
+-- name: DropClosedClaimed :execrows
+-- Check the fixed batch after claiming, so nothing new can join unchecked.
+-- Keep non-artifact messages and the recipient's own work (even if deleted).
+-- For other people's work require current access, exactly as in ReachShared.
+DELETE FROM notifications
+WHERE notifications.owner_id = sqlc.arg(owner_id) AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
+  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
+  AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
+  AND NOT EXISTS (
+    SELECT 1 FROM share_people p
+    JOIN threads t ON t.id = p.artifact_id AND t.owner_id = p.owner_id
+    JOIN accounts o ON o.id = p.owner_id AND o.suspended_at IS NULL
+    JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
+    WHERE p.artifact_id = notifications.thread_id AND p.person_id = notifications.owner_id
+      AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+      AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
+      AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
+      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id));
+
 -- name: ClaimHeldNotifications :execrows
 UPDATE notifications SET status = 'summarizing' WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
 
@@ -177,7 +215,8 @@ SELECT * FROM notifications WHERE owner_id = sqlc.arg(owner_id) ORDER BY created
 
 -- name: LastNotificationForThread :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
-WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND status = 'sent';
+WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND status = 'sent'
+  AND (kind = sqlc.arg(kind) OR sqlc.arg(kind) = '');
 
 -- name: LastFailedNotificationForDevice :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications

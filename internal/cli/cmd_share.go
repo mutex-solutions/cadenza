@@ -17,6 +17,9 @@ func cmdHosts(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := noArgs(f, "hosts"); err != nil {
+		return err
+	}
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err

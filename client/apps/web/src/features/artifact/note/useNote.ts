@@ -1,7 +1,7 @@
 // The note page's link between the editor, which loads late, and the saving (NoteSession): starts both, hears the
 // server's changes, and saves on every way out of the page.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { retryDelay } from "@cadenza/app-state";
+import { retryDelay, type NoteOwner } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { NoteEditor, NoteSelection, VimMode } from "@cadenza/note-editor";
@@ -9,17 +9,28 @@ import { draftsChanged } from "../../../app/drafts.ts";
 import { useServices, type Services } from "../../../app/services.tsx";
 import { loadEditor } from "./loadEditor.ts";
 import { notesStartPref, notesVimPref } from "../../../app/notePrefs.ts";
-import { NoteSession, startNote, type NotePaper, type NoteStart, type NoteView } from "./noteSession.ts";
+import { NoteSession, type NotePaper, type NoteView } from "./noteSession.ts";
+import { startNote, type NoteStart } from "./noteStart.ts";
 
 /** The server's news that may change an open note. */
-const NEWS = new Set(["draft.changed", "post.added", "artifact.published", "thread.created", "artifact.deleted", "artifact.restored"]);
+const NEWS = new Set([
+  "draft.changed",
+  "post.added",
+  "artifact.published",
+  "thread.created",
+  "artifact.deleted",
+  "artifact.restored",
+  "shared.changed",
+]);
 
 export interface Note {
   phase: "loading" | "load-error" | "ready";
   error: unknown;
   view: NoteView | undefined;
-  /** Its first line, as of the last change it told of. */
+  /** Its title, as of the last change it told of: the first line of your own. */
   title: string;
+  /** Whose note it is, when it is somebody else's. */
+  owner?: NoteOwner;
   /** The element the editor fills. */
   host: RefObject<HTMLDivElement | null>;
   editor: NoteEditor | undefined;
@@ -41,16 +52,24 @@ function freeName(name: string, taken: Set<string>): string {
 
 /**
  * Follows the pictures' addresses as files come and go: the editor draws a picture only from here. The server gives a
- * file only once the text that has it is saved, so what it refused is asked for again then.
+ * file only once the text that has it is saved, so what it refused is asked for again then. of: somebody else's note,
+ * whose files open through it; one that was only just added is still among your own.
  */
-function usePictures(files: FileRef[] | undefined, editor: NoteEditor | undefined, urls: Map<string, string>, saved: boolean): void {
+function usePictures(
+  files: FileRef[] | undefined,
+  editor: NoteEditor | undefined,
+  urls: Map<string, string>,
+  saved: boolean,
+  of: string | undefined,
+): void {
   const { resolveFile } = useServices();
   useEffect(() => {
     let live = true;
     for (const f of files ?? []) {
       const key = `${f.sha256} ${f.name}`;
       if (urls.has(key)) continue;
-      void resolveFile(f.sha256, f.name).then(
+      const own = () => resolveFile(f.sha256, f.name);
+      void (of ? resolveFile(f.sha256, f.name, of).catch(own) : own()).then(
         (url) => {
           if (!live) return;
           urls.set(key, url);
@@ -63,7 +82,7 @@ function usePictures(files: FileRef[] | undefined, editor: NoteEditor | undefine
     return () => {
       live = false;
     };
-  }, [files, editor, urls, resolveFile, saved]);
+  }, [files, editor, urls, resolveFile, saved, of]);
 }
 
 /** No connection, or a proxy answering for a server that is starting. */
@@ -86,22 +105,32 @@ interface PageParts {
   leave: () => void;
 }
 
-/** The editor as saving needs it. Once `end` was called the editor may go: saving goes on with the text it had. */
-function paperOf(editor: NoteEditor, mod: PageParts["mod"]): NotePaper & { title: () => string; end: () => void } {
+/**
+ * The editor as saving needs it. kept is the title of somebody else's note, which stands over the text and not in it.
+ * Once `end` was called the editor may go: saving goes on with the text it had.
+ */
+function paperOf(editor: NoteEditor, mod: PageParts["mod"], kept?: string): NotePaper & { title: () => string; end: () => void } {
   let last: { title: string; body: string } | undefined;
-  const text = () => last ?? mod.splitNote(editor.text());
+  let title = kept;
+  const split = (raw: string) => (title === undefined ? mod.splitNote(raw) : { title, body: raw });
+  const text = () => last ?? split(editor.text());
   return {
     text,
-    title: () => last?.title ?? editor.firstLine(),
-    apply: (next, from) => {
+    title: () => last?.title ?? title ?? editor.firstLine(),
+    apply: async (next, from) => {
       // The very text of the editor: a title without a line after it is not the same as one with an empty line.
       const raw = last ? "" : editor.text();
-      const { title, body } = text();
-      if (title !== from.title || body !== from.body) return Promise.resolve(false);
-      if (!last) return editor.applyVersion(mod.joinNote(next.title, next.body), raw);
+      const now = text();
+      if (now.title !== from.title || now.body !== from.body) return false;
+      if (!last) {
+        if (title === undefined) return editor.applyVersion(mod.joinNote(next.title, next.body), raw);
+        if (next.body !== now.body && !(await editor.applyVersion(next.body, raw))) return false;
+        title = next.title;
+        return true;
+      }
       // The page is gone, and what it had is still saved from here: the other side's lines go in all the same.
       last = { title: next.title, body: next.body };
-      return Promise.resolve(true);
+      return true;
     },
     setReadOnly: (ro) => editor.setReadOnly(ro),
     end: () => void (last = text()),
@@ -112,11 +141,12 @@ function paperOf(editor: NoteEditor, mod: PageParts["mod"]): NotePaper & { title
 function makePage(p: PageParts): Live & { stop: () => void } {
   const { mod, start, urls } = p;
   // The editor is made first and tells the session of every change.
+  const theirs = !!start.hold.owner;
   const late: { session?: NoteSession } = {};
   const editor = mod.createNoteEditor({
     parent: p.host,
-    text: mod.joinNote(start.text.title, start.text.body),
-    titleLine: true,
+    text: theirs ? start.text.body : mod.joinNote(start.text.title, start.text.body),
+    titleLine: !theirs,
     vim: notesVimPref.get(),
     pictureUrl: (name) => urls.get(name) ?? null,
     onChange: (c) => {
@@ -126,7 +156,7 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     onVimMode: p.onVimMode,
     onVimCommand: (c) => (c === "save" ? void late.session?.leave() : p.leave()),
   });
-  const paper = paperOf(editor, mod);
+  const paper = paperOf(editor, mod, theirs ? start.text.title : undefined);
   const session = new NoteSession({ scope: p.scope, paper, show: (view) => p.show(view, paper.title()), onSaved: draftsChanged }, start);
   late.session = session;
   const stop = () => {
@@ -267,7 +297,8 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
   const fresh = phase === "ready" && !artifactId ? live?.editor : undefined;
   useEffect(() => fresh?.focus(), [fresh]);
   useWaysOut(live?.session);
-  usePictures(view?.files, live?.editor, urls, view?.status === "saved");
+  const owner = live?.session.hold.owner;
+  usePictures(view?.files, live?.editor, urls, view?.status === "saved", owner && artifactId);
 
   const addPictures = useCallback(
     async (picked: File[]) => {
@@ -281,5 +312,5 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     setAttempt((n) => n + 1);
   }, []);
 
-  return { phase, error, view, title, host, editor: live?.editor, session: live?.session, vimMode, task, reload, addPictures };
+  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, vimMode, task, reload, addPictures };
 }

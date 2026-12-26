@@ -14,6 +14,7 @@ export function PeopleField({
   tell,
   input,
   offers,
+  wrong,
 }: {
   people: PeopleList;
   /** What the field takes, for a screen reader. */
@@ -23,6 +24,8 @@ export function PeopleField({
   input: RefObject<HTMLInputElement | null>;
   /** Whom the server offers for what is typed. */
   offers?: Pick<ReturnType<typeof useOffers>, "input" | "onKey" | "ask" | "close">;
+  /** Together they can't be sent to; the form says why. */
+  wrong?: boolean;
 }) {
   const state = useSyncExternalStore(people.subscribe, people.getState);
   // A long list pushes the input down the dialog: it stays in view.
@@ -64,7 +67,7 @@ export function PeopleField({
       <span className="people-hint" aria-hidden="true">
         {hint}
       </span>
-      <div className="people-box">
+      <div className="people-box" data-wrong={wrong ? "" : undefined}>
         {state.boxes.length > 0 && (
           <ul aria-label="People added">
             {state.boxes.map((b) => (
@@ -90,6 +93,7 @@ export function PeopleField({
           onPaste={onPaste}
           placeholder={hint}
           aria-label={label}
+          aria-invalid={wrong || undefined}
           autoCapitalize="none"
           autoComplete="off"
           spellCheck={false}

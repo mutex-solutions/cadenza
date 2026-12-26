@@ -1,4 +1,5 @@
 // What the library needs only after its rows are on screen, as one later file (bundle budget).
+export { ClosedNoteRows } from "./ClosedNoteRow.tsx";
 export { FilterMenu } from "./FilterMenu.tsx";
 export { GroupByMenu } from "./GroupByMenu.tsx";
 export { LibraryEmpty } from "./LibraryEmpty.tsx";

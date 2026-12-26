@@ -373,6 +373,7 @@ export class SourceRegistry {
       onUnauthorized: () => {
         if (this.scope(s.id)?.client === client) this.tokens.clear(s.id);
       },
+      showsAuthors: "asked",
     });
     const { client, own } = ownWork(direct, (id) => library.changed(id));
     const library = new LibraryStore({ client, groupBy: this.groupBy });
@@ -386,6 +387,7 @@ export class SourceRegistry {
         this.d.onEvent?.(client, e, s.id);
       },
       onResync: () => library.changed(),
+      onGone: (id) => this.d.recent?.gone(s.id, id),
     });
     library.subscribe(() => this.libraryChanged(s.id));
     this.scopes.set(s.id, { source: s, client, library, sync });

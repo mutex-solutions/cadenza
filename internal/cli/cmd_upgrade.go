@@ -69,6 +69,9 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := noArgs(f, "upgrade"); err != nil {
+		return err
+	}
 	exe, err := a.Self.Executable()
 	if err != nil {
 		return kernel.Internal(err, "find the running cadenza")

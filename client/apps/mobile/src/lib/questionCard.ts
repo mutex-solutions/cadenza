@@ -5,7 +5,11 @@ import {
   answerSummary,
   askedText,
   answerWords,
+  attachArtifactWords,
+  keptArtifacts,
   canSend,
+  isAnothers,
+  mayChange,
   countFiles,
   doneLine,
   keptFiles,
@@ -17,6 +21,8 @@ import {
   withdrawnLine,
   wordsKey,
   type Asked,
+  type Membership,
+  type Who,
   type Goes,
   type Place,
   type ProposalDecision,
@@ -59,6 +65,12 @@ export interface CardContext {
   goingUp?: boolean;
   /** Who gets the answer. */
   goes?: Goes;
+  /** Names who answered. */
+  who: Who;
+  /** Set on somebody else's artifact. */
+  owner?: Membership["owner"];
+  /** Who can answer beside you: a line, "" for nobody. */
+  answering: string;
 }
 
 const DECISIONS: readonly ProposalDecision[] = ["approve", "change", "reject"];
@@ -97,6 +109,18 @@ function filesOf(words: Words): string {
   return length ? countFiles(length) : "";
 }
 
+/** What to know before you answer: who else can, and what an attached artifact does. */
+function beforeOf(words: Words, c: CardContext): Partial<HostQuestion> {
+  const list = keptArtifacts(words);
+  const lines = [
+    c.answering,
+    list.length ? attachArtifactWords.reads(list, "that computer", true) : "",
+    list.length && c.canQueue ? attachArtifactWords.notQueued : "",
+  ];
+  const before = lines.filter(Boolean).join("\n\n");
+  return before ? { before } : {};
+}
+
 /** The form of an open question, or of an answer given again. */
 function formOf(q: QuestionView, words: Words, c: CardContext): Partial<HostQuestion> {
   const label = wordsLabel(q, words);
@@ -109,7 +133,7 @@ function formOf(q: QuestionView, words: Words, c: CardContext): Partial<HostQues
     words: { text: [note || label, whyOf(words), filesOf(words)].filter(Boolean).join("\n"), empty: !note, label },
     buttons: [
       ...(c.together ? [{ act: "skip" as const, label: questionWords.skip, off: c.busy || nobody }] : []),
-      ...(c.canQueue ? [{ act: "queue" as const, label: questionWords.addToQueue, off }] : []),
+      ...(c.canQueue ? [{ act: "queue" as const, label: questionWords.addToQueue, off: off || !!words.artifacts }] : []),
       { act: "send", label: questionWords.send, main: true, off },
     ],
   };
@@ -121,15 +145,15 @@ function answeredOf(a: Asked, c: CardContext): Partial<HostQuestion> {
   if (!reply) return {};
   const skipped = a.state === "skipped";
   const again = skipped ? questionWords.answerAfterAll : answerWords.again;
+  const who = c.who(reply);
+  const change = isAnothers(who) ? answerWords.takeBack : questionWords.change;
   const got = reply.delivered ? `${c.agent} has it` : notPickedUp(reply);
   return {
-    said: answerSummary(reply, c.posts),
+    said: answerSummary(reply, c.posts, who),
     state: [agoText(reply.created_at), reply.correction ? answerWords.correction : "", got].filter(Boolean).join(" · "),
-    buttons: [
-      reply.delivered
-        ? { act: "again", label: again, off: c.busy }
-        : { act: "take-back", label: skipped ? again : questionWords.change, off: c.busy },
-    ],
+    buttons: mayChange(reply, c.owner)
+      ? [reply.delivered ? { act: "again", label: again, off: c.busy } : { act: "take-back", label: skipped ? again : change, off: c.busy }]
+      : [],
   };
 }
 
@@ -157,7 +181,7 @@ export function questionCard(a: Asked, read: (key: string) => Words, c: CardCont
   // Beside the choice it recommends, or here for a proposal.
   if (q.reason && q.proposal_html) card.reason = q.reason;
   if (c.goes?.who) card.goes = c.goes;
-  if (a.state === "open") return { ...card, ...formOf(q, words, c) };
+  if (a.state === "open") return { ...card, ...beforeOf(words, c), ...formOf(q, words, c) };
   return {
     ...card,
     said: waitingAnswer(q, words),

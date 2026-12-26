@@ -98,13 +98,34 @@ func (s *Service) tx(ctx context.Context, fn func(r Repo, rec *recorder) error) 
 	})
 }
 
-// txWithFiles is tx for a change by the owner that uses files. fn calls record
-// once it holds its locks: the files are the owner's, and count against the
+// txWithFiles is tx for a change by x that uses files. fn calls record
+// once it holds its locks: the files are the owner's, and count against their
 // account, only if the change is stored. refs hold the previews too; one that is
 // refused is a files.RefusedFile.
-func (s *Service) txWithFiles(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, fn func(r Repo, rec *recorder, record files.RecordFiles) error) error {
-	return s.files.ConfirmWith(ctx, owner, refs, func(record files.RecordFiles) error {
-		return s.tx(ctx, func(r Repo, rec *recorder) error { return fn(r, rec, record) })
+func (s *Service) txWithFiles(ctx context.Context, x Reach, refs []media.FileRef, fn func(r Repo, rec *recorder, record files.RecordFiles) error) error {
+	confirm := func(store func(files.RecordFiles) error) error { return s.files.ConfirmWith(ctx, x.owner, refs, store) }
+	if !x.Owned() {
+		// They uploaded the files to their own account; the owner gets them too.
+		confirm = func(store func(files.RecordFiles) error) error {
+			return s.files.ConfirmFor(ctx, x.caller, x.owner, refs, store)
+		}
+	}
+	return confirm(func(record files.RecordFiles) error {
+		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			if x.Owned() {
+				return fn(r, rec, record)
+			}
+			return fn(r, rec, func(ctx context.Context, to files.Recorder) error {
+				m := &metered{Recorder: to, uses: r, owner: x.owner}
+				if err := record(ctx, m); err != nil {
+					return err
+				}
+				if err := keepFiles(ctx, r, x.caller, refs); err != nil {
+					return err
+				}
+				return countUse(ctx, r, x, MemberUse{Bytes: m.bytes}, s.clock.Now())
+			})
+		})
 	})
 }
 

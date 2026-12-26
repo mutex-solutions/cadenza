@@ -1,4 +1,4 @@
-import { ownWork, type Source } from "@cadenza/app-state";
+import { fileLink, ownWork, type RecentStore, type Source } from "@cadenza/app-state";
 import { createClient, SyncEngine, withTimeLimit, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
@@ -38,6 +38,7 @@ export interface SourceConn {
 }
 
 export interface ConnectDeps {
+  recent?: RecentStore;
   token: (id: string) => SourceToken | null;
   saveToken: (id: string, t: SourceToken) => Promise<void>;
   /** A 401: the source shows as signed out. */
@@ -67,6 +68,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     baseUrl: api,
     token: auth.token,
     session: auth.session,
+    showsAuthors: "always",
     onUnauthorized: () => d.onSignedOut(source.id),
   });
   const { client, own } = ownWork(direct, (id) => d.onOwn(source.id, id));
@@ -74,19 +76,23 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   const sync = new SyncEngine({
     client,
     storage: diskKV(disk),
+    onGone: (id, previous) => {
+      files.forget(id, previous?.posts.flatMap((p) => p.attachments) ?? []);
+      d.recent?.gone(source.id, id);
+    },
     eventSource: null,
     pollMs: POLL_MS,
     onEvent: (e) => d.onChange(source.id, e.kind, e, own(e)),
     onResync: () => d.onResync(source.id),
   });
   const saw = (url: string) => sawFileLink(api, url);
-  const urls = new FileUrlCache(async (sha256, name) => {
-    const link = await client.call("file-url", { params: { sha256 }, query: name ? { name } : {} });
+  const urls = new FileUrlCache(async (sha256, name, of) => {
+    const link = await fileLink(client, sha256, name, of);
     saw(link.url);
     return link;
   });
   const offline = () => sync.getState().connection === "offline";
-  const files = new KeptFiles({ url: (sha256, name) => urls.get(sha256, name), disk, offline });
+  const files = new KeptFiles({ url: (sha256, name, of) => urls.get(sha256, name, of), disk, offline });
   const thumbs = new KeptThumbs({ disk, offline, saw });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js`, fetch: scriptFetch });
   const drafts = new KeptDrafts({ client, disk });

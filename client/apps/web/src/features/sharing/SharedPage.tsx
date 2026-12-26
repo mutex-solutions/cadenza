@@ -1,6 +1,6 @@
 /** Shared with you: accepted copies and public pages, share requests (which never notify) and agents' publish requests. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { receivedItems, shareEvent, versionIn, type CopyToReport } from "@cadenza/app-state";
+import { canUndoAnswer, heardHas, receivedItems, shareAnswerLine, shareEvent, versionIn, type CopyToReport } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
@@ -40,10 +40,10 @@ function useAsked() {
 }
 
 export default function SharedPage() {
-  const { client, onChange } = useServices();
+  const { client, onChange, toaster } = useServices();
   const [items, setItems] = useState<SharedItem[] | null>(null);
   const [from, setFrom] = useState("");
-  const [last, setLast] = useState<SharedItem | null>(null);
+  const [last, setLast] = useState<{ id: string; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const { reporting, setReporting, removing, setRemoving } = useAsked();
@@ -83,8 +83,13 @@ export default function SharedPage() {
     setLast(null);
     load();
   });
-  const answered = (item: SharedItem) => {
-    setLast(item);
+  const answered = (item: SharedItem, decision: string) => {
+    const message = shareAnswerLine(item, decision);
+    if (canUndoAnswer(item, decision)) setLast({ id: item.id, message });
+    else {
+      setLast(null);
+      toaster.show(message);
+    }
     load();
   };
   const list = useRef<HTMLUListElement>(null);
@@ -102,7 +107,7 @@ export default function SharedPage() {
         <ErrorText error={undo.error} />
         {last && (
           <p className="set-box" role="status">
-            Answered.{" "}
+            {last.message}{" "}
             <Button variant="link" busy={undo.busy} onClick={() => void undo.run(last.id)}>
               Undo
             </Button>
@@ -133,7 +138,14 @@ export default function SharedPage() {
         )}
         <ul ref={list} className="set-cells share-copies" aria-label="Shared with you" data-keylist>
           {accepted.map((i) => (
-            <SharedRow key={i.id} item={i} onFilter={setFrom} onReport={setReporting} onRemove={remove && ((it) => void remove(it))} />
+            <SharedRow
+              key={i.id}
+              item={i}
+              mixed={heardHas(client, "share")}
+              onFilter={setFrom}
+              onReport={setReporting}
+              onRemove={remove && ((it) => void remove(it))}
+            />
           ))}
           {items !== null && !error && accepted.length === 0 && requests.length === 0 && (
             <li className="set-cell">

@@ -58,6 +58,7 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
           )
         }
       />
+      {card.before ? <Text style={[cardStyles.small, { color: colors.mutedOnFill }]}>{card.before}</Text> : null}
       {card.error ? (
         <LiveText accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
           {card.error}

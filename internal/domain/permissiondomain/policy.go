@@ -97,11 +97,26 @@ func (p *Policy) Decide(a Artifact) Decision {
 		return Unseen
 	}
 	s := p.settings[a.ID]
+	if a.Shared {
+		return p.shared(a.ID, s)
+	}
 	if a.ownSession() == v.SessionID || p.granted(a.ID) || s.readRule(p.level, a).covers(v) {
 		return Read
 	}
 	if s.Hidden {
 		return Unseen
+	}
+	return Ask
+}
+
+// A member's narrower rule or Hidden beats even an earlier Allow. Otherwise
+// a shared original needs its own Allow below Everything.
+func (p *Policy) shared(id string, s Setting) Decision {
+	if s.Hidden || !s.Rule.Follows() && s.Rule.Kind() != RuleAllAgents {
+		return Unseen
+	}
+	if p.level == LevelEverything || p.granted(id) {
+		return Read
 	}
 	return Ask
 }
