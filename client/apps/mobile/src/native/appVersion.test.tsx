@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { appDetails, appVersion, runningVersion } from "./appVersion";
+import { appDetails, runningVersion } from "./appVersion";
 
 const mockApp: { native: string | null; bundle: string | undefined; commit?: string } = { native: null, bundle: undefined };
 const mockUpdates: { updateId?: string; isEmbeddedLaunch?: boolean } = {};
@@ -38,7 +38,7 @@ it.each([
 ])("tells the version of %s", (_name, native, bundle, running, shown) => {
   Object.assign(mockApp, { native, bundle });
   expect(runningVersion()).toBe(running);
-  expect(appVersion()).toBe(shown);
+  expect(appDetails().split("\n")[0]).toBe(shown);
 });
 
 describe("the details for a bug report", () => {
