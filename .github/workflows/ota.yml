@@ -1,7 +1,8 @@
 name: Phone app update (OTA)
 
 # Publishes an over-the-air update of the phone app's JavaScript to
-# https://updates.mutex.solutions, or rolls one back. Run by hand from main:
+# https://updates.mutex.solutions, or rolls one back. Started by phone-release.yml
+# after an approval, or by hand from main:
 # the secrets live in the `updates` environment, which only main may use. It
 # exports the release tag given in `ref`, never main itself. The update reaches
 # the store builds with that tag's app.json expo.runtimeVersion, which all

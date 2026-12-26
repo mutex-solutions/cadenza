@@ -20,8 +20,8 @@ The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.m
 |---|---|---|---|
 | `v0.4.0-rc.1`, a candidate | No | Test builds only | No |
 | `v0.4.0`, a new minor | Updates itself | Test builds; the store builds are submitted by hand | Yes |
-| `v0.4.1`, a patch for the newest line | Updates itself | Test builds; over the air by hand | Yes |
-| `v0.3.6`, a patch for an older line | No, it runs v0.4 | Over the air by hand, no test builds | No |
+| `v0.4.1`, a patch for the newest line | Updates itself | Test builds; over the air after an approval | Yes |
+| `v0.3.6`, a patch for an older line | No, it runs v0.4 | Over the air after an approval, no test builds | No |
 
 `scripts/release-line.sh` decides what is newest, from the releases that are out. While `v0.4.0-rc.1` is with testers, a
 `v0.3.6` still becomes Latest and reaches the hosted server, but sends testers no builds.
@@ -91,15 +91,17 @@ the number (it compares commits, so commit first): `go run ./cmd/cadenza-check p
    git push origin vX.Y.Z
    ```
 
-5. When the phone app changed and `expo.runtimeVersion` is one the stores have, send the update to phones, in this order:
+5. When the phone app changed, send the update to phones. The run **Phone release** of the tag says which way it goes. When
+   the App Store has a build with the tag's `expo.runtimeVersion`, the run waits for an approval:
 
    1. The tag makes the test builds: TestFlight, and Google Play's internal track once its key is set
       ([android-play-setup.md](docs/maintainers/android-play-setup.md), step 5). Wait for them.
    2. Try the app there. This is where a release is tried: updates have no channel for testers.
    3. Make sure that no store is reviewing a build with that `expo.runtimeVersion`: the reviewer would get the update, too.
-   4. Run **Phone app update (OTA)** with the tag, for both platforms: [Phone app updates](#phone-app-updates-ota).
+   4. Approve the run (**Review deployments** on its page): [Phone app updates](#phone-app-updates-ota). When nothing
+      changed for phones, leave it: the next release takes its place.
 
-   A release with a new `expo.runtimeVersion` is submitted to the stores by hand instead.
+   When the App Store has no such build, there is nothing to approve: the release is submitted to the stores by hand.
 
 `.github/workflows/release.yml` then:
 
@@ -288,15 +290,31 @@ next minor: TestFlight hides a build whose version is below one testers already 
 
 ## Phone app updates (OTA)
 
-A patch release reaches the phones that have a store build with its `expo.runtimeVersion` without a store release. It never happens by
-itself: run `.github/workflows/ota.yml` by hand from `main` (its secrets are in the `updates` environment, which only
-`main` may use), giving the release's tag:
+A patch release reaches the phones that have a store build with its `expo.runtimeVersion` without a store release. It never
+happens by itself. After each stable release `.github/workflows/phone-release.yml` compares the native side of the tag with
+the version the App Store has now (`scripts/phone-release.sh`):
+
+- **The same:** the run waits until one of the required reviewers of the environment `phone-release` approves it, and then
+  starts `.github/workflows/ota.yml` for both platforms. The page of the run says what goes out and what to check first.
+- **An older one:** the release needs a store build. The run says so and ends.
+- **This very build, or a later native side,** or a newer release with the same native side is out: nothing goes out. Most phones
+  have something newer, and an older update would take them back.
+
+A run waits for up to 30 days and then fails, which changes nothing. When a newer release can go over the air, the older run is
+cancelled. To ask again, for example when the App Store has released the build that was in review:
+
+```sh
+gh workflow run phone-release.yml --ref main -f ref=vX.Y.Z
+```
+
+The approval is a last look, not a lock: whoever may write to this repository can still run `ota.yml` by hand from `main`, for
+one platform, or to roll back at once. Its secrets are in the `updates` environment, which only `main` may use.
 
 ```sh
 gh workflow run ota.yml --ref main -f ref=vX.Y.Z -f platform=all -f message="What it fixes"
 ```
 
-The workflow takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews a
+`ota.yml` takes only a published stable release. There is no test channel: every phone with that `runtimeVersion` gets it. Don't run it while a store reviews a
 build with that `runtimeVersion`, or the reviewer gets it too. Native changes need a store build: a release that has some sets a `runtimeVersion` of its own. How it works, rolling back and what needs a store build: [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md). The update service
 (`/cadenza-updates`) ships in the server image.
 
@@ -325,7 +343,8 @@ with an older app get nothing: they install the new app from the store, or the A
    done
    ```
 
-**Send it**, Android first, and iPhone when Android is good:
+**Send it**, Android first, and iPhone when Android is good. Do it by hand this time: **Phone release** sends both at once. If
+it waits with v0.3.8, reject that run.
 
 ```sh
 gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=android -f message="v0.3.8"

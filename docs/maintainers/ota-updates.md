@@ -49,7 +49,9 @@ Expo account or EAS is involved.
 ## Publish an update
 
 1. Release the fix as a patch from the release branch ([RELEASING.md](../../RELEASING.md)).
-2. In Actions, run **Phone app update (OTA)** (`.github/workflows/ota.yml`) from `main`. Its secrets live in
+2. Approve the run **Phone release** of the tag, which then starts the next workflow for both platforms
+   ([RELEASING.md](../../RELEASING.md#phone-app-updates-ota)). Or, in Actions, run **Phone app update (OTA)**
+   (`.github/workflows/ota.yml`) yourself from `main`. Its secrets live in
    the GitHub environment `updates`, which only `main` may use. It exports the release tag given as
    **ref**, such as `v0.3.5`, and that tag's `expo.runtimeVersion` says which builds get it. `main` itself is never
    exported: it carries the *next* minor and changes nobody has released. Pick the platform and write a message.
@@ -78,6 +80,8 @@ Always export with `--source-maps`: without it Hermes keeps what the map would s
 Run the same workflow with **rollback** set and the tag of the broken update as **ref**, or
 `cadenza-updates rollback` by hand. The tag only says which runtime to roll back; v0.3.0 to v0.3.2 each had one of
 their own, so theirs would leave the phones on 0.3.3 as they are.
+
+Reject a run of **Phone release** that still waits with that tag: its approval would send the broken update again.
 
 - `embedded`: phones go back to the bundle built into their store build (`--embedded`), without any earlier update.
 - an earlier update id, from the summary of its run: that update is published again under a new id (`--to <id>`). Each platform has its own
@@ -132,6 +136,6 @@ Copy `certificate.pem` (never the key) to `client/apps/mobile/certs/updates-cert
 
 ## Not automatic after a release
 
-The workflow does not run after a release tag. A new minor needs no update, because its store builds embed the same
-bundle. A patch does, and somebody decides when: it goes to every phone at once, and not while a store is reviewing the
-line's first build.
+After a release tag, **Phone release** only asks. A new minor needs no update, because its store builds embed the same
+bundle. A patch does, and somebody decides when: it goes to every phone at once, and not while a store is reviewing a
+build with its runtime version.
