@@ -169,8 +169,6 @@ function useAnswerFiles(asked: readonly Asked[], store: WordsStore) {
       await all.settle(place);
       await filesMayWait(client, { files: place.read() });
     },
-    /** The answer waits now: the phone needs the files that are up no more. */
-    queued: (place: AttachPlace) => all.queued(place),
   };
 }
 
@@ -218,7 +216,7 @@ function useSendOne({ store, asked }: At, o: Answering, { run, attached, taking:
 
 /** Sending what waits, all at once. */
 function useSendAll({ store, asked }: At, o: Answering, { run, taking: { refresh } }: Sending) {
-  const { client } = useApp();
+  const { client, sourceId } = useApp();
   const { toast } = useShell();
 
   /** What waits now, for a send that brings its files up first. */
@@ -230,7 +228,18 @@ function useSendAll({ store, asked }: At, o: Answering, { run, taking: { refresh
     if (!view || !postId) return Promise.resolve(false);
     return run(ALL, async () => {
       const sessionFor = sessionsFor(asked, o);
-      const out = await sendQueue({ client, store, view, postId, refresh, sessionFor, pressed: waited, ...(review ? { review } : {}) });
+      const files = attachingOf(client, sourceId);
+      const out = await sendQueue({
+        client,
+        store,
+        view,
+        postId,
+        refresh,
+        sessionFor,
+        files,
+        pressed: waited,
+        ...(review ? { review } : {}),
+      });
       if (out) toast(sentLine(namesOf(out.to, o.agent), out.open));
       await refresh().catch(() => undefined);
     }).then((ok) => {
@@ -287,7 +296,6 @@ export function useAnswering(at: At, o: Answering) {
         const now = store.read(key);
         if (!canSend(q, now)) return;
         queueAnswer(store, q, now);
-        attached.queued(wordsPlace(store, key));
         o.setSheet(null);
       };
       if (!words.files) return wait();

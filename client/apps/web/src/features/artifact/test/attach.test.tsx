@@ -264,7 +264,7 @@ describe("files in the queue", () => {
     expect((await screen.findByRole("region", { name: "Waiting to be sent" })).textContent).toContain("Later");
   });
 
-  it("are not held in the tab while they wait", async () => {
+  it("stay in the tab while they wait: the server lets go of them after a day", async () => {
     openArtifact(asked(), { ...stored, ...version("questions", "queued-files") });
     await attachIn(await form(), new File(["shot"], "shot.png", { type: "image/png" }));
     await screen.findByText("4 B · ready");
@@ -274,7 +274,7 @@ describe("files in the queue", () => {
     const waiting = await screen.findByRole("region", { name: "Waiting to be sent" });
     fireEvent.click(within(waiting).getByRole("button", { name: /^Change/ }));
     expect((await list()).textContent).toContain("shot.png");
-    expect(document.querySelector(".cz-att-file img")).toBeNull();
+    expect(document.querySelector(".cz-att-file img")).toBeTruthy();
   });
 
   it("don't on an older server, which says so instead of losing them; without files the queue works as before", async () => {

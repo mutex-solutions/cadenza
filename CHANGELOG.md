@@ -10,13 +10,18 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
 - **Pictures and videos open over the artifact.** Tap one to see it large: go through the set, zoom, swipe, and close it with Back. Download, Share and Comment are right under it. It works on the web, on public links and on the phone, there also in a copy kept for offline.
 - **Answers and comments take files.** Web, Phone: attach them to an answer, a comment or a request for changes: up to 20, of any kind. On the web pick, paste or drop them; on the phone take a photo or video, or choose from your photos or files. Each shows how far it is, and Send waits until all are up.
+- Web, Phone: files that wait in the queue for more than a day go up again from your device when you press Send all. When they are not on the device any more, the app names them and sends nothing until you add them again or remove them.
+- Web, Phone: a file you add to a comment after a lost send stays, also when it has the same content as one that went.
+- Phone: closing a waiting comment while its change is still being kept leaves the comment and its files as they were.
 - **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
 - **Comment on any part.** Web, Phone: each block, file, web page, picture and heading of a text has a comment button at the end of its title line. It opens the comments on that part and a field for a new one, and says how many there are. A comment on a heading tells the agent which heading it is about, and one you began stays with its part until you send it.
 - **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
 - **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud, also when the same happens again. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
 - Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
-- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first. Nor does a copy meant for one source go through another by itself.
+- Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
+- Web, Phone: a copy meant for one source is never sent again through another by itself, where the same @name can be somebody else. When that source is gone, the box says so and waits until you add the name again.
+- Phone: after a lost answer, Send all goes to the agent you picked since, not once more to the first one.
 - Web, Phone: everybody in one Send gets the same version, also when you press Send again after a newer one came in.
 - Phone: a pasted list replaces exactly the text you had selected in the field.
 - Web, Phone: before sending, Share says when the list is over what may still go out this hour, or over today's invites.
@@ -28,8 +33,9 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Somebody you blocked goes on seeing your old @name when you change it after the block. When an account is deleted, those who sent to its @name read "Deleted account" in their list.
 - Sending to a person on another server: your list takes over their new @name with the next update, and they no longer get a second copy under it.
 - A request to accept something waits while its sender has no @name, instead of coming from nobody.
-- An @name that is taken, kept, reserved or looks like one of those gets one answer, "@mai is not free here", with two free ones. Ten such tries, or ten sends to @names nobody has, and you wait up to an hour. Emails still go.
+- An @name that is taken, kept, reserved or looks like one of those gets one answer, "@mai is not free here", with two free ones. Ten such tries, or ten sends to @names nobody has, and you wait up to an hour. Emails still go, also those in the same Send.
 - Web: reloading the library keeps your search. It is in the address now.
+- Web: Back to a library without a search shows it without one. It took over the search you had typed since.
 - A search for signs only, like `%`, no longer shows everything: it finds only the computers, agents and repos with that sign in their name.
 - Web, Phone: a very long text pasted into the search is cut to 256 letters. It gave an error before.
 - Web: **Delete account** waits until the export you started there has ended, and says so. The server refuses to delete your account while its export runs, also from older apps. Deleting too early left files out of the export, and they were gone.

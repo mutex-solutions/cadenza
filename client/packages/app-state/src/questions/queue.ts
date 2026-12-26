@@ -3,7 +3,7 @@
 import type { FileRef, PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { saidOn } from "../artifact/commenting.ts";
 import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
-import { countFiles, fileSaid, filesText, keptFiles, refsOf, type KeptFile } from "../artifact/keptFiles.ts";
+import { countFiles, fileSaid, filesText, keptFiles, refsOf, type KeptFile, type QueuedFile } from "../artifact/keptFiles.ts";
 import { newId } from "../artifact/newId.ts";
 import { tryOf, wordsKey, written, type Words } from "../artifact/unsent.ts";
 import { decisionNames } from "../artifact/wording.ts";
@@ -154,8 +154,8 @@ export interface QueuedComment {
   spot?: Spot;
   /** The session picked for it, when the agent that made the version can't get it. */
   to?: string;
-  /** All of them up. */
-  files?: FileRef[];
+  /** All of them went up. */
+  files?: QueuedFile[];
 }
 
 function isComment(v: unknown): v is QueuedComment {

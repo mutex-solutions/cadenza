@@ -23,6 +23,8 @@ export interface Attached {
   uriOf: (id: string) => string | undefined;
   /** Waits until all of them are up and returns them; fails when one can't go. */
   settle: () => Promise<FileRef[]>;
+  /** The words wait in the queue, and their files with them: they may have to come up again before they are sent. */
+  queued: () => void;
   /** The words with these files went. */
   sent: () => void;
 }
@@ -65,6 +67,7 @@ export function useAttached(place: AttachPlace = NOWHERE, onRemove?: () => void)
     },
     uriOf: (id) => all.sourceOf(id)?.uri,
     settle: () => all.settle(place),
+    queued: () => say([]),
     sent: () => {
       say([]);
       all.sent(place, files);

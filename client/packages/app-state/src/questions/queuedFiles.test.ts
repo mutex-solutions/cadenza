@@ -1,10 +1,11 @@
 // Files attached to answers, comments and a decision that are sent together.
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@cadenza/app-transport";
 import type { FileRef, QuestionView, SendAnswersInput } from "@cadenza/app-transport/api";
 import { threadView } from "@cadenza/app-transport/test/fakes";
+import { Attaching } from "../artifact/attaching.ts";
 import { attachWords } from "../artifact/attachWords.ts";
-import { filesText, keptOf } from "../artifact/keptFiles.ts";
+import { filesText, keptOf, queuedOf } from "../artifact/keptFiles.ts";
 import { wordsKey, type Words } from "../artifact/unsent.ts";
 import {
   answerBody,
@@ -242,4 +243,101 @@ it.each([
   // The answer to the try, come after all, takes only what went with it.
   endSpotTry(store, "p_1", spot, send_id, "Here");
   expect(on.read(key).files).toBe(filesText([more]));
+});
+
+describe("that waited longer than the server keeps them", () => {
+  const HOUR = 3_600_000;
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  /** A phone: what it holds stays when the app starts anew. The server takes a file up to a day after it went up. */
+  function phone() {
+    const d = device(["questions", "queued-files"]);
+    const held = new Map<string, string>();
+    const upAt = new Map<string, number>();
+    const start = () =>
+      new Attaching<string>({
+        send: async (_, f) => {
+          upAt.set(ref(f.name).sha256, Date.now());
+          return ref(f.name);
+        },
+        hold: async (source, f) => {
+          held.set(f.id, source);
+          return source;
+        },
+        restore: (f) => held.get(f.id),
+        drop: (f) => void held.delete(f.id),
+      });
+    const call = d.client.call;
+    d.client.call = (async (name: string, init: { body: SendAnswersInput }) => {
+      const { answers = [], comments = [] } = init?.body ?? {};
+      for (const f of [...answers, ...comments].flatMap((x) => x.files ?? []))
+        if (Date.now() - (upAt.get(f.sha256) ?? 0) > 24 * HOUR) throw new ApiError("invalid", `file "${f.name}" is not uploaded`, 400);
+      return (call as (name: string, init: unknown) => Promise<unknown>)(name, init);
+    }) as never;
+    const place = (key: string) => ({
+      read: () => d.store.read(key).files,
+      keep: (kept: string | undefined) => d.store.keep(key, { ...d.store.read(key), files: kept }),
+    });
+    const pick = (name: string) => ({ name, size: 3, type: "image/png", source: `bytes of ${name}` });
+    /** Queues an answer and a comment, each with a new photo. */
+    const queue = async () => {
+      const all = start();
+      for (const [key, name] of [
+        [wordsKey.answer("q_1"), "a.png"],
+        ["draft", "b.png"],
+      ] as const) {
+        all.add(place(key), [pick(name)]);
+        await all.settle(place(key));
+      }
+      queueAnswer(d.store, d.q, { ...d.store.read(wordsKey.answer("q_1")), choice: "A" });
+      keepComment(d.store, "p_1", { text: "Like this", files: queuedOf(d.store.read("draft")) });
+      d.store.keep("draft", {});
+    };
+    const sendAll = (all: Attaching<string>) =>
+      sendQueue({ client: d.client, store: d.store, view: d.view, postId: "p_1", refresh: async () => d.view, files: all });
+    return { ...d, held, start, queue, sendAll, place, pick };
+  }
+
+  it("go up again from the device, also after the app was closed, and leave it once they are sent", async () => {
+    const p = phone();
+    await p.queue();
+    vi.advanceTimersByTime(25 * HOUR);
+    await p.sendAll(p.start());
+    expect(p.sent).toHaveLength(1);
+    expect(p.sent[0]!.answers![0]!.files).toEqual([ref("a.png")]);
+    expect(p.sent[0]!.comments![0]!.files).toEqual([ref("b.png")]);
+    expect(p.held.size).toBe(0);
+    expect(commentsOf(p.store.read, "p_1")).toEqual([]);
+  });
+
+  it("hold everything back when the device has them no more, and are named, until they are added again", async () => {
+    const p = phone();
+    await p.queue();
+    p.held.clear();
+    vi.advanceTimersByTime(25 * HOUR);
+    const all = p.start();
+    await expect(p.sendAll(all)).rejects.toThrow("a.png, b.png waited more than a day");
+    expect(p.sent).toEqual([]);
+    const answer = p.place(wordsKey.answer("q_1"));
+    expect(all.list(answer).map((f) => f.state)).toEqual(["gone"]);
+    all.add(answer, [p.pick("a.png")]);
+    await all.settle(answer);
+    const [comment] = commentsOf(p.store.read, "p_1");
+    keepComment(p.store, "p_1", { ...comment!, files: undefined });
+    await p.sendAll(all);
+    expect(p.sent[0]!.answers![0]!.files).toEqual([ref("a.png")]);
+  });
+
+  it("stay on the device while the send can't get through, and are not sent up twice within the day", async () => {
+    const p = phone();
+    await p.queue();
+    const call = p.client.call;
+    p.client.call = (async (name: string, init: unknown) => {
+      if (name === "send-answers") throw new ApiError("offline", "Can't reach the server.", 0);
+      return (call as (name: string, init: unknown) => Promise<unknown>)(name, init);
+    }) as never;
+    await expect(p.sendAll(p.start())).rejects.toThrow("Can't reach");
+    expect(p.held.size).toBe(2);
+  });
 });

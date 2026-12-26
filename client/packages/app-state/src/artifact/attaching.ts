@@ -3,7 +3,7 @@
 import { ApiError, errorLine } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { attachWords } from "./attachWords.ts";
-import { filesText, keptFiles, MAX_FILES, refsOf, type AttachedFile, type FileState, type KeptFile } from "./keptFiles.ts";
+import { filesText, isUp, keptFiles, MAX_FILES, refsOf, type AttachedFile, type FileState, type KeptFile } from "./keptFiles.ts";
 import { newId } from "./newId.ts";
 import { attachProblem } from "./uploads.ts";
 
@@ -71,7 +71,7 @@ export class Attaching<S> {
 
   list(place: AttachPlace): AttachedFile[] {
     return keptFiles(place.read()).map((f) => {
-      if (f.ref) return { ...f, state: "ready", part: 1 };
+      if (isUp(f)) return { ...f, state: "ready", part: 1 };
       const live = this.known(f, place);
       if (!live) return { ...f, state: "gone", part: 0 };
       // Up, and the words that say so are about to be kept.
@@ -115,7 +115,7 @@ export class Attaching<S> {
   retry(place: AttachPlace, id: string): void {
     const file = keptFiles(place.read()).find((f) => f.id === id);
     const live = file && this.known(file, place);
-    if (file && live && live.state !== "up" && !isRefusal(live) && !file.ref) this.start(place, file, live.source);
+    if (file && live && live.state !== "up" && !isRefusal(live) && !isUp(file)) this.start(place, file, live.source);
   }
 
   remove(place: AttachPlace, id: string): void {
@@ -140,18 +140,31 @@ export class Attaching<S> {
     this.free(files.filter((f) => !left.has(f.id)));
   }
 
-  /** The words wait with others: they name what is up, and its bytes are not needed here any more. */
-  queued(place: AttachPlace): void {
-    this.free(keptFiles(place.read()).filter((f) => f.ref));
+  /**
+   * Before words that waited are sent: brings up once more the files the server let go of meanwhile. Returns those, by
+   * id, as they are now; fails when the bytes of one are not here.
+   */
+  async again(files: readonly KeptFile[]): Promise<Map<string, KeptFile>> {
+    const old = files.filter((f) => !isUp(f)).map((file) => ({ file, source: this.live.get(file.id)?.source ?? this.how.restore?.(file) }));
+    const lost = old.filter((f) => f.source === undefined).map((f) => f.file.name);
+    if (lost.length) throw new Error(attachWords.late(lost));
+    const { signal } = new AbortController();
+    const up = old.map(async ({ file, source }) => {
+      const at = Date.now();
+      const ref = await this.inTurn(() => this.how.send(source as S, file, { signal, onPart: () => undefined }));
+      return [file.id, { ...file, ref, at }] as const;
+    });
+    return new Map(await Promise.all(up));
   }
 
   /** Before words are sent: waits for their files, and tries the ones that failed once more. Returns them; fails when one isn't up. */
   async settle(place: AttachPlace): Promise<FileRef[]> {
     for (const f of this.list(place)) if (f.state === "waits" || f.state === "failed") this.retry(place, f.id);
-    await Promise.all(this.list(place).map((f) => (f.ref ? undefined : this.live.get(f.id)?.run)));
-    const left = this.list(place).filter((f) => !f.ref);
-    const lost = left.filter((f) => f.state === "gone").map((f) => f.name);
-    if (lost.length) throw new Error(attachWords.lost(lost));
+    await Promise.all(this.list(place).map((f) => (f.state === "ready" ? undefined : this.live.get(f.id)?.run)));
+    const left = this.list(place).filter((f) => f.state !== "ready");
+    const gone = left.filter((f) => f.state === "gone");
+    const names = (of: readonly KeptFile[]) => of.map((f) => f.name);
+    if (gone.length) throw new Error(gone.every((f) => f.ref) ? attachWords.late(names(gone)) : attachWords.lost(names(gone)));
     for (const f of left) throw this.live.get(f.id)?.error ?? new Error(attachWords.lost([f.name]));
     return refsOf({ files: place.read() });
   }
@@ -160,6 +173,8 @@ export class Attaching<S> {
     const live = this.live.get(file.id);
     if (live) {
       live.place = place;
+      // The server let go of it since.
+      if (file.ref && live.state === "ready") live.state = "waits";
       return live;
     }
     const source = this.how.restore?.(file);
@@ -181,9 +196,11 @@ export class Attaching<S> {
     try {
       // A device without room for a copy still has the file it was picked from.
       if (this.how.hold) live.source = await this.how.hold(live.source, file).catch(() => live.source);
-      const ref = await this.inTurn(() =>
-        signal.aborted ? undefined : this.how.send(live.source, file, { signal, onPart: this.follow(live) }),
-      );
+      let at = 0;
+      const ref = await this.inTurn(() => {
+        at = Date.now();
+        return signal.aborted ? undefined : this.how.send(live.source, file, { signal, onPart: this.follow(live) });
+      });
       if (signal.aborted || !ref) return;
       const { place } = live;
       const files = keptFiles(place.read());
@@ -194,7 +211,7 @@ export class Attaching<S> {
       }
       live.state = "ready";
       live.part = 1;
-      place.keep(filesText(files.map((f) => (f.id === file.id ? { ...f, ref } : f))), false);
+      place.keep(filesText(files.map((f) => (f.id === file.id ? { ...f, ref, at } : f))), false);
     } catch (e) {
       live.state = e instanceof ApiError && e.offline ? "waits" : "failed";
       live.error = e;

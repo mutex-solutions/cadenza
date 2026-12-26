@@ -13,7 +13,18 @@ export interface KeptFile {
   type: string;
   /** Set once the server has it. */
   ref?: FileRef;
+  /** When it went up. None for a file something on the server uses already. */
+  at?: number;
 }
+
+/** A file of a comment that waits: what the comment says, and what the device needs to bring it up once more. */
+export type QueuedFile = FileRef & { kept?: Omit<KeptFile, "ref"> };
+
+/** The server lets go of a file a day after it went up, unless something was sent with it. The hour is for a slow send. */
+const UP_FOR_MS = 23 * 60 * 60 * 1000;
+
+/** Whether the server has a file, and still has it when it is sent now. */
+export const isUp = ({ ref, at }: KeptFile): boolean => !!ref && (at === undefined || Date.now() - at < UP_FOR_MS);
 
 /** waits: there was no connection. gone: its bytes are not here any more, it has to be picked again. */
 export type FileState = "up" | "ready" | "waits" | "failed" | "gone";
@@ -63,9 +74,24 @@ export function refsOf(words: WithFiles): FileRef[] {
   return keptFiles(words.files).flatMap((f) => (f.ref ? [f.ref] : []));
 }
 
+/** The same for a comment that is to wait. */
+export function queuedOf(words: WithFiles): QueuedFile[] {
+  return keptFiles(words.files).flatMap(({ ref, ...kept }) => (ref ? [{ ...ref, kept }] : []));
+}
+
+/** What is sent for a file that waited. */
+export function sentRef({ kept: _, ...ref }: QueuedFile): FileRef {
+  return ref;
+}
+
 /** Files the server has, to keep with words again. */
-export function keptOf(refs: readonly FileRef[] | undefined): string | undefined {
-  return filesText((refs ?? []).map((ref, i) => ({ id: `${i}-${ref.sha256}`, name: ref.name, size: ref.size, type: ref.type, ref })));
+export function keptOf(files: readonly QueuedFile[] | undefined): string | undefined {
+  return filesText(
+    (files ?? []).map((f, i) => {
+      const ref = sentRef(f);
+      return { ...(f.kept ?? { id: `${i}-${ref.sha256}`, name: ref.name, size: ref.size, type: ref.type }), ref };
+    }),
+  );
 }
 
 /** Which files some words have, however far they are up. */

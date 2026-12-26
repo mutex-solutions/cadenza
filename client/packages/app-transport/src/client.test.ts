@@ -133,7 +133,13 @@ describe("createClient", () => {
       fetch: (async () =>
         new Response(
           JSON.stringify({
-            error: { kind: "rate_limited", message: "too many attempts", fix: "try again in 42 s", retry_after: 42, reason: "nobody_too_often" },
+            error: {
+              kind: "rate_limited",
+              message: "too many attempts",
+              fix: "try again in 42 s",
+              retry_after: 42,
+              reason: "nobody_too_often",
+            },
           }),
           { status: 429, headers: { "Retry-After": "42" } },
         )) as typeof fetch,

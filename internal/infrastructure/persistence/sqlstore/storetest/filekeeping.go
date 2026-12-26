@@ -12,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -19,6 +20,7 @@ func fileKeepingTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"SentToOthers":    testSentToOthers,
 		"SweepKeepsFiles": testSweepKeepsFiles,
+		"UploadedAgain":   testUploadedAgain,
 		"ReplyPreviews":   testReplyPreviews,
 	}
 }
@@ -123,6 +125,26 @@ func looksUnused(t *testing.T, w *fileWorld) []keptFile {
 		{why: "upload never confirmed", ref: never, upload: true},
 		{why: "file of another database", ref: other, upload: true},
 	}
+}
+
+// A file nothing used within a day of its upload is refused with a reason the
+// apps know, and counts again once it was uploaded again.
+func testUploadedAgain(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	_, postID := w.artifact(t, w.stored(t, "base"))
+	photo := w.uploaded(t, "waited")
+	reply := func() error {
+		_, err := w.lib.AddReply(ctx, owner, library.ReplyInput{PostID: postID, Kind: "note", Text: "see", Files: []media.FileRef{photo}})
+		return err
+	}
+	w.clock.Advance(files.UploadGrantTTL + time.Minute)
+	if err := reply(); !kernel.HasReason(err, kernel.ReasonNotUploaded) {
+		t.Fatalf("a file that waited too long: %v", err)
+	}
+	if again := w.uploaded(t, "waited"); again != photo {
+		t.Fatalf("uploaded again it is %+v, was %+v", again, photo)
+	}
+	must(t, reply())
 }
 
 // A photo reply records the photo's preview too, and is refused when that

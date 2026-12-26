@@ -23,6 +23,7 @@ import type { ThreadView } from "@cadenza/app-transport/api";
 import type { PostViewer } from "@cadenza/viewer";
 import { useAction } from "@cadenza/ui-web";
 import { useServices, useSync } from "../../../app/services.tsx";
+import { attachingOf } from "../attach/useAttached.ts";
 import { aloneInBrowser, subscribeAnswers, useAnswers } from "../cards/answers.ts";
 import { keepHere, readHere } from "../here.ts";
 import type { Notify } from "../notify.ts";
@@ -87,7 +88,8 @@ function useSending(
   notify: Notify,
 ): Pick<Questions, "pressed" | "send" | "sending"> {
   const answers = useAnswers();
-  const { client, sync } = useServices();
+  const services = useServices();
+  const { client, sync } = services;
   const pressed = () => (postId ? waitingNow({ store: answers, view, postId }) : undefined);
   const send = useCallback(
     async (review?: ReviewDecision, waited?: Pressed) => {
@@ -99,12 +101,13 @@ function useSending(
         postId,
         review,
         pressed: waited,
+        files: attachingOf(services),
         alone: aloneInBrowser,
         refresh: () => sync.refreshThread(view.thread.id),
       });
       if (out) notify.done(sentLine(agent, out.open));
     },
-    [client, sync, answers, view, postId, agent, notify],
+    [services, client, sync, answers, view, postId, agent, notify],
   );
   const sending = useAction(useCallback(() => send(), [send]));
   const { setError } = sending;

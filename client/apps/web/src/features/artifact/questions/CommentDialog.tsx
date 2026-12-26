@@ -7,6 +7,7 @@ import {
   keptOf,
   postParts,
   questionWords,
+  queuedOf,
   wordsKey,
   written,
   type QueuedComment,
@@ -47,7 +48,9 @@ export function CommentDialog({ post, comment, onClose }: { post: PostView; comm
       action={questionWords.addToQueue}
       parts={postParts(post)}
       onClose={close}
-      onSend={async (text, part, _, files) => {
+      waits
+      onSend={async (text, part) => {
+        const files = queuedOf(answers.read(keepAs));
         await filesMayWait(client, answers.read(keepAs));
         // Sent or taken out in another tab meanwhile: it goes back in as a new one.
         const known = comment && commentsOf(answers.read, post.id).some((c) => c.id === comment.id);

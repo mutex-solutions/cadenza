@@ -27,6 +27,9 @@ export const attachWords = {
   needsWords: "Write a few words to go with the files.",
   lost: (names: readonly string[]) =>
     `Add ${names.join(", ")} again, or remove ${names.length === 1 ? "it" : "them"}: not all of it was up.`,
+  /** They were up, but a day went by before they were sent, and their bytes are not on the device any more. */
+  late: (names: readonly string[]) =>
+    `${names.join(", ")} waited more than a day and ${names.length === 1 ? "isn't" : "aren't"} on the server any more. Change what ${names.length === 1 ? "it goes" : "they go"} with: add ${names.length === 1 ? "it" : "them"} again, or remove ${names.length === 1 ? "it" : "them"}.`,
   /** A server from before 0.3.8 would drop them. */
   notTogether: "This server can't take files with several answers at once. Send what has files on its own, or remove the files.",
   notTogetherReview: "This server can't take files with a decision that has others with it. Send the queue first, then send these files.",

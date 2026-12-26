@@ -7,7 +7,7 @@ import { subscribeAnswers, useAnswers } from "../cards/answers.ts";
 /** What goes up in this tab, by server. It goes on while a dialog is closed or another screen is open. */
 const running = new WeakMap<object, Attaching<File>>();
 
-function attachingOf({ client, upload }: Services): Attaching<File> {
+export function attachingOf({ client, upload }: Services): Attaching<File> {
   const known = running.get(client);
   if (known) return known;
   const all = new Attaching<File>({
@@ -47,7 +47,7 @@ export interface Attached {
   sourceOf: (id: string) => File | undefined;
   /** Waits until all of them are up and returns them; fails when one can't go. */
   settle: () => Promise<FileRef[]>;
-  /** The words wait in the queue: their files are not read again here. */
+  /** The words wait in the queue, and their files with them: they may have to come up again before they are sent. */
   queued: () => void;
   /** The words with these files went. */
   sent: () => void;
@@ -124,7 +124,7 @@ export function useAttached(key: string, onRemove?: () => void): Attached {
     },
     sourceOf: (id) => all.sourceOf(id),
     settle: () => all.settle(place),
-    queued: () => all.queued(place),
+    queued: () => setRefused([]),
     sent: () => {
       setRefused([]);
       all.sent(place, files);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { filesMayWait, keepComment, keptOf, questionWords, refsOf, type QueuedComment, type WordsStore } from "@cadenza/app-state";
+import { filesMayWait, keepComment, keptOf, questionWords, queuedOf, type QueuedComment, type WordsStore } from "@cadenza/app-state";
 import { errorText, useApp } from "../../../context";
 import { Button } from "../../../ui/Button";
 import { Field } from "../../../ui/Field";
@@ -17,7 +17,7 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
   const [error, setError] = useState("");
   const [files, setFiles] = useState(() => keptOf(comment.files));
   // Read at once by what goes up, so it isn't the state of the last render.
-  const [now] = useState(() => ({ files, closed: false }));
+  const [now] = useState(() => ({ files, closed: false, kept: false }));
   const place = useMemo(
     () => ({
       read: () => now.files,
@@ -36,10 +36,11 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
     now.closed = false;
     return () => {
       now.closed = true;
-      now.files = undefined;
+      // Those of the comment as it waits are still needed.
+      if (!now.kept) now.files = keptOf(comment.files);
       last.current.sent();
     };
-  }, [now]);
+  }, [now, comment]);
   const keep = async () => {
     setBusy(true);
     setError("");
@@ -48,7 +49,8 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
       await filesMayWait(client, { files: now.files });
       // Closed meanwhile: it waits as it was.
       if (now.closed) return;
-      keepComment(props.store, props.postId, { ...comment, text, files: refsOf({ files: now.files }) });
+      keepComment(props.store, props.postId, { ...comment, text, files: queuedOf({ files: now.files }) });
+      now.kept = true;
       onClose();
     } catch (e) {
       setError(errorText(e));

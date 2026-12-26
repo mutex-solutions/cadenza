@@ -4,12 +4,16 @@ import {
   commentWords,
   dropComment,
   keepComment,
+  keptFiles,
+  keptOf,
   questionWords,
   type Goes,
   type QueuedComment,
   type WordsStore,
 } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
+import { useApp } from "../../../context";
+import { attachingOf } from "../attach/attaching";
 import { ChangeComment } from "./ChangeComment";
 import { WaitingRow } from "./WaitingRow";
 
@@ -23,6 +27,7 @@ export function CommentRows(props: {
   busy: boolean;
 }) {
   const { post, store } = props;
+  const { client, sourceId } = useApp();
   const [changing, setChanging] = useState<QueuedComment | null>(null);
   return (
     <>
@@ -35,7 +40,10 @@ export function CommentRows(props: {
           goes={props.goesOf(c)}
           onGoes={(to) => keepComment(store, post.id, { ...c, to })}
           onChange={() => setChanging(c)}
-          onTakeOut={() => dropComment(store, post.id, c.id)}
+          onTakeOut={() => {
+            dropComment(store, post.id, c.id);
+            attachingOf(client, sourceId).free(keptFiles(keptOf(c.files)));
+          }}
         />
       ))}
       {changing ? <ChangeComment comment={changing} postId={post.id} store={store} onClose={() => setChanging(null)} /> : null}
