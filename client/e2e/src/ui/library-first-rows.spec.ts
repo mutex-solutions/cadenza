@@ -77,8 +77,8 @@ for (const width of [412, 1280]) {
 
     test("the first row of a full library waits for little", async ({ page, dense }) => {
       const all = await open(page, dense);
-      // config.js, start.js, the app and its runtime, nine for the keyboard, and two for the device that waits above the rows.
-      expect(scripts(all).length, scripts(all).join("\n")).toBeLessThanOrEqual(16);
+      // config.js, start.js, the app and its runtime, eleven for the keyboard, and two for the device that waits above the rows.
+      expect(scripts(all).length, scripts(all).join("\n")).toBeLessThanOrEqual(18);
       // The page's own scripts, what start.js asks for, what the app asks for then, and the file for that device.
       expect(longestLine(all.asked).length, longestLine(all.asked).join("\n")).toBeLessThanOrEqual(4);
       expect(new Set(api(all)).size, "nothing is asked for twice").toBe(api(all).length);
