@@ -31,7 +31,7 @@ func answerLinks() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
 	s := http.Server{Addr: os.Getenv("CADENZA_ADDR"), ReadHeaderTimeout: time.Minute, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := os.Stat(filepath.Join(os.Getenv("CADENZA_DATA_DIR"), "closed")); err == nil && r.URL.Path == "/p/closed" {
+		if _, err := os.Stat(filepath.Join(os.Getenv("CADENZA_DATA_DIR"), "closed")); err == nil && r.URL.Path == "/p/closed" { //nolint:gosec // the test's own folder
 			http.NotFound(w, r)
 			return
 		}
@@ -55,7 +55,7 @@ func TestGoingBackClosesLinksBeforeTheServerStarts(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
 	for _, name := range []string{"old", "new"} {
-		if err := os.WriteFile(filepath.Join(dir, name), fmt.Appendf(nil, program, log, self), 0o700); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), fmt.Appendf(nil, program, log, self), 0o700); err != nil { //nolint:gosec // a program must be executable
 			t.Fatal(err)
 		}
 	}
