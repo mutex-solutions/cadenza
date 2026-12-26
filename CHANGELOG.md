@@ -27,6 +27,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: the empty field for people says "@name or email".
 - Phone: **Change** beside "They will see you as @…" stays at the right, however long the name is. With large text it stands under the words.
 - Phone: free @names offered in place of a taken one start at one edge.
+- Phone: **New page** can tell people about the page it makes, as on the web. If somebody could not be told, their name stays beside the new page, so you can try again without making another one.
+- Web: signing out in one tab no longer signs you out of other servers you signed in to since in another tab.
+- Phone: **Shared with you** drops everything a server sent the moment you are signed out of it, and closes what was open about it.
+- Phone: a copy that is taken back, or a page that is unpublished, leaves **Shared with you** at once.
+- Phone and web: a server that restarts no longer makes **Shared with you** look empty or hides what it can do; the apps ask it again.
 - Web: if you added other servers, their list in the library shows much sooner on a slow connection.
 - Web, Phone: Settings → About → Open-source licences shows the licences of the software and fonts in Cadenza. On the phone it opens without a network.
 - Phone: Settings → About → Open-source licences names everything of others that is in the phone app itself: the packages in its code, the Android and iPhone libraries, the fonts and the icons.
