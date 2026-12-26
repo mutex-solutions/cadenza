@@ -16,7 +16,7 @@ concurrency:
 jobs:
   ipa:
     name: Build the unsigned app
-    runs-on: xcode-27  # the same Xcode as the TestFlight build
+    runs-on: ${{ fromJSON(vars.CI_OWN_MACS == 'on' && '{"group":"macos","labels":["self-hosted","macOS"]}' || '"xcode-27"') }}  # as the TestFlight build
     timeout-minutes: 90
     env:
       CADENZA_APP_VARIANT: dev
