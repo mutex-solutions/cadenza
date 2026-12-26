@@ -34,6 +34,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
 - Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
 - Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web, Phone: when somebody else signs in on the same browser or phone, nothing the person before wrote or was just sending reaches the new account, even if both happen at the same moment.
+- Web: a late "not signed in" answer meant for the person before no longer signs out the next one.
+- Web: on a server without HTTPS, a browser whose storage is full now warns before you close a canvas that isn't saved yet.
+- Phone: when you move a canvas again as "Only you" and an earlier try already left a version on the source, the app says that it is still there for whoever could read it.
+- Web: words left in a tab you closed while the server was away are sent by another open tab as soon as the connection is back.
+- Phone: a word you take back just after a save whose answer got lost is taken back on the source too.
+- Phone: a canvas moved to another source after a first try leaves no copy on the phone for the first one.
 - Web, Phone: an artifact says its version once, in the tabs. An older version says "version 1 of 3" and when it was made. Under the tabs stands only who made it.
 - Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
 - Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
