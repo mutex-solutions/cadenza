@@ -71,7 +71,7 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
       }
     >
       <Field label="Comment" value={text} onChangeText={setText} editable={!busy} multiline testID="change-comment-text" />
-      <AttachRow attached={attached} off={busy} needsWords={!text.trim() && !!(comment.spot || comment.part)} />
+      <AttachRow attached={attached} off={busy} needsWords={!text.trim() && !!(comment.spot || comment.part)} said={error} />
       {error ? <Note tone="error">{error}</Note> : null}
     </Sheet>
   );

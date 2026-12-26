@@ -1,7 +1,7 @@
 /** An open question from the agent: pick a choice, write an answer, attach files, or dismiss it. */
 import { Pressable, View } from "react-native";
 import { Text } from "../../../ui/Text";
-import { askedText, questionWords, recipient, sendWithFiles, wordsKey } from "@cadenza/app-state";
+import { askedText, questionWords, recipient, wordsKey } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
@@ -76,13 +76,13 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
         onChangeText={setText}
         style={styles.input}
       />
-      <AttachRow attached={attached} off={busy} needsWords={!enough} />
+      <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} />
       <RecipientLine {...to.line} />
       {error ? <Message kind="error">{error}</Message> : null}
       {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
       <View style={styles.row}>
         <Button
-          title={sendWithFiles("Send answer", attached.files)}
+          title="Send answer"
           kind="primary"
           onPress={() => void send()}
           busy={busy}

@@ -15,7 +15,6 @@ import {
   onSpots,
   placeName,
   questionWords,
-  sendWithFiles,
   spotDraft,
   spotOnce,
   stillThere,
@@ -180,14 +179,7 @@ export function CommentSheet(props: {
           {props.onQueue ? (
             <Button testID="comment-queue" title={questionWords.addToQueue} disabled={off} onPress={() => void queue()} />
           ) : null}
-          <Button
-            title={sendWithFiles("Send", attached.files)}
-            kind="accent"
-            busy={busy}
-            disabled={off}
-            onPress={() => void send()}
-            testID="comment-send"
-          />
+          <Button title="Send" kind="accent" busy={busy} disabled={off} onPress={() => void send()} testID="comment-send" />
         </>
       }
     >
@@ -206,7 +198,7 @@ export function CommentSheet(props: {
           testID="comment-point"
         />
       ) : null}
-      <AttachRow attached={attached} off={busy} needsWords={empty} />
+      <AttachRow attached={attached} off={busy} needsWords={empty} said={error} />
       <RecipientLine {...to.line} />
       {error ? <Note tone="error">{error}</Note> : null}
     </Sheet>

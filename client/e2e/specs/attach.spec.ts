@@ -84,17 +84,45 @@ test("on a narrow dark screen Send waits for a file that goes up, and the keyboa
   );
   await card.getByRole("textbox").fill("See this");
   await card.locator('input[type="file"]').setInputFiles(text("a-very-long-name-".repeat(8) + ".txt"));
-  await expect(card.getByRole("button", { name: /^Send · 1 file still going up/ })).toBeDisabled();
+  const send = card.getByRole("button", { name: /^Send/ });
+  await expect(card.getByText("1 file still going up")).toBeVisible();
+  await expect(send).toBeDisabled();
   await expect(card.getByRole("progressbar")).toBeVisible();
+  // The buttons stand where they will stand once the file is up.
+  const places = async () => [await send.boundingBox(), await card.getByRole("button", { name: /^Add to queue/ }).boundingBox()];
+  const before = await places();
   await expect.poll(() => !!held).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await held!.continue();
   await expect(card.getByText(/· ready$/)).toBeVisible();
-  await expect(card.getByRole("button", { name: /^Send/ })).toBeEnabled();
+  await expect(send).toBeEnabled();
+  expect(await places()).toEqual(before);
   await card.getByRole("button", { name: /^Remove a-very/ }).focus();
   await page.keyboard.press("Enter");
   await expect(card.getByRole("button", { name: "Attach" })).toBeFocused();
   await expect(card.getByRole("listitem")).toHaveCount(0);
+});
+
+test("with large text on a narrow screen a file's name has the whole width, and nothing leaves the dialog", async () => {
+  const { page } = await artifact({ width: 390, dark: false });
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" });
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/uploads"),
+    (r) => r.abort(),
+  );
+  await page.keyboard.press("c");
+  const dialog = page.getByRole("dialog", { name: "Comment" });
+  await dialog.locator('input[type="file"]').setInputFiles(text("hoa-don-thang-12.txt"));
+  await expect(dialog.getByText(/· waits$/)).toBeVisible();
+  const list = (await dialog.getByRole("list", { name: "Attached files" }).boundingBox())!;
+  const name = (await dialog.locator("li b").boundingBox())!;
+  expect(name.width).toBeGreaterThan(list.width * 0.8);
+  const edge = (await dialog.boundingBox())!;
+  for (const b of await dialog.getByRole("button").all()) {
+    const at = (await b.boundingBox())!;
+    expect(at.x + at.width).toBeLessThanOrEqual(edge.x + edge.width);
+  }
+  expect(await dialog.evaluate((d) => [d, ...d.querySelectorAll("form")].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
 });
 
 test("the files of a sent answer stand apart, each with its own room", async () => {

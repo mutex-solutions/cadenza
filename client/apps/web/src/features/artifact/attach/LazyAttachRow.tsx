@@ -1,6 +1,6 @@
 import { Suspense, type ComponentProps } from "react";
-import { attachWords } from "@cadenza/app-state";
 import { lazy } from "../../../app/lazy.ts";
+import { AttachButton } from "./AttachButton.tsx";
 import type Row from "./AttachRow.tsx";
 
 const AttachRow = lazy(() => import("./AttachRow.tsx"));
@@ -11,9 +11,7 @@ export function LazyAttachRow(props: ComponentProps<typeof Row>) {
     <Suspense
       fallback={
         <div className="cz-attach">
-          <button type="button" className="cz-btn" disabled>
-            {attachWords.attach}
-          </button>
+          <AttachButton off />
         </div>
       }
     >

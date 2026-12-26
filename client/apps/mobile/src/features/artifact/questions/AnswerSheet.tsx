@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
 import { StyleSheet } from "react-native";
-import { answerWords, askedText, canSend, questionWords, sendWithFiles, wordsKey } from "@cadenza/app-state";
+import { answerWords, askedText, canSend, questionWords, wordsKey } from "@cadenza/app-state";
 import { choicesOf, wordsLabel } from "../../../lib/questionCard";
 import { MONO, SANS, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
@@ -66,7 +66,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
             ) : null}
             <Button
               testID="answer-send"
-              title={sendWithFiles(questionWords.send, attached.files)}
+              title={questionWords.send}
               kind="accent"
               busy={busy}
               disabled={!ready || attached.goingUp || goes.blocked}
@@ -120,7 +120,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
           onChangeText={(why) => keep({ ...words, why, sending: undefined, failed: undefined })}
         />
       ) : null}
-      {ended ? null : <AttachRow attached={attached} off={busy} needsWords={!ready} />}
+      {ended ? null : <AttachRow attached={attached} off={busy} needsWords={!ready} said={questions.errors[id]} />}
       {ended ? null : <RecipientLine who={goes.who} sessionId={goes.sessionId} pick={(to) => keep({ ...words, to })} />}
       {questions.errors[id] ? <Note tone="error">{questions.errors[id]}</Note> : null}
     </Sheet>

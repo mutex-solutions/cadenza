@@ -48,7 +48,7 @@ export { cadenzaFileName } from "./artifact/cadenzaFileName.ts";
 export { attachFiles } from "./artifact/attached.ts";
 export { Attaching } from "./artifact/attaching.ts";
 export type { AttachPlace, PickedFile } from "./artifact/attaching.ts";
-export { attachWords, fileState, sendWithFiles, spokenFiles } from "./artifact/attachWords.ts";
+export { attachNote, attachWords, fileState, spokenFiles, whyFailed } from "./artifact/attachWords.ts";
 export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, refsOf } from "./artifact/keptFiles.ts";
 export type { AttachedFile, KeptFile } from "./artifact/keptFiles.ts";
 export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";

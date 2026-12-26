@@ -15,6 +15,8 @@ export function FileBox(props: { file: AttachedFile; attached: Attached; off: bo
   // The address that failed, not only that one did: a picked file moves to the app's folder while it is being shown.
   const [unseen, setUnseen] = useState<string>();
   const bad = state === "failed" || state === "gone";
+  const again =
+    state === "gone" ? attachWords.addAgain : (state === "failed" || state === "waits") && !file.refused ? attachWords.again : undefined;
   const uri = file.type.startsWith("image/") ? attached.uriOf(id) : undefined;
   return (
     <View testID="attached-file" style={[styles.box, { backgroundColor: colors.sheet2, borderColor: bad ? colors.danger : colors.sheet2 }]}>
@@ -30,11 +32,19 @@ export function FileBox(props: { file: AttachedFile; attached: Attached; off: bo
         )}
       </View>
       <View style={styles.words}>
-        <View accessible accessibilityLabel={`${name}, ${fileState(file)}`}>
-          <Text numberOfLines={2} style={[styles.name, { color: colors.text }]}>
-            {name}
-          </Text>
+        <Text style={[styles.name, { color: colors.text }]}>{name}</Text>
+        <View style={styles.line}>
           <Text style={[styles.state, { color: bad ? colors.danger : colors.mutedOnFill }]}>{fileState(file)}</Text>
+          {again ? (
+            <View style={styles.link}>
+              <LinkButton
+                label={again}
+                accessibilityLabel={state === "gone" ? attachWords.addAgainLabel(name) : attachWords.againLabel(name)}
+                disabled={off}
+                onPress={state === "gone" ? props.onAddAgain : () => attached.retry(id)}
+              />
+            </View>
+          ) : null}
         </View>
         {state === "up" ? (
           <View
@@ -46,22 +56,6 @@ export function FileBox(props: { file: AttachedFile; attached: Attached; off: bo
           >
             <View style={[styles.part, { backgroundColor: colors.accent, width: `${Math.round(file.part * 100)}%` }]} />
           </View>
-        ) : null}
-        {(state === "failed" || state === "waits") && !file.refused ? (
-          <LinkButton
-            label={attachWords.again}
-            accessibilityLabel={attachWords.againLabel(name)}
-            disabled={off}
-            onPress={() => attached.retry(id)}
-          />
-        ) : null}
-        {state === "gone" ? (
-          <LinkButton
-            label={attachWords.addAgain}
-            accessibilityLabel={attachWords.addAgainLabel(name)}
-            disabled={off}
-            onPress={props.onAddAgain}
-          />
         ) : null}
       </View>
       <Pressable
@@ -83,10 +77,14 @@ const styles = StyleSheet.create({
   pic: { width: 36, height: 36, borderRadius: 6, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   image: { width: 36, height: 36 },
   kind: { fontFamily: MONO, fontSize: 10, fontWeight: "700" },
-  words: { flex: 1, paddingVertical: 6, gap: 4 },
+  words: { flex: 1, paddingVertical: 6, gap: 2 },
   name: { fontFamily: MONO, fontSize: 14, lineHeight: 19, fontWeight: "600" },
+  // A link is as tall as a finger needs, and the box is not: the room it takes above and below is taken back.
+  line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 },
+  link: { marginVertical: -13 },
   state: { fontFamily: MONO, fontSize: 12, lineHeight: 17 },
-  bar: { height: 4, borderRadius: 2, overflow: "hidden", maxWidth: 160 },
+  // It lies in the box's own edge, so that nothing moves when the file is up.
+  bar: { marginBottom: -6, height: 4, borderRadius: 2, overflow: "hidden", maxWidth: 160 },
   part: { height: 4 },
   x: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

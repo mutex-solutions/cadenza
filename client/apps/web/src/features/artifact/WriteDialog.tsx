@@ -1,15 +1,6 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import {
-  answerWords,
-  lastTry,
-  sameWords,
-  sendWithFiles,
-  sendWords,
-  TakenBackError,
-  written,
-  type Once,
-  type PostPart,
-} from "@cadenza/app-state";
+import { answerWords, lastTry, sameWords, sendWords, TakenBackError, written, type Once, type PostPart } from "@cadenza/app-state";
+import { errorLine } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { LazyAttachRow } from "./attach/LazyAttachRow.tsx";
@@ -143,7 +134,7 @@ export function WriteDialog({
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ok) void send.run();
           }}
         />
-        <LazyAttachRow attached={attached} off={send.busy} needsWords={!enough} />
+        <LazyAttachRow attached={attached} off={send.busy} needsWords={!enough} said={send.error ? errorLine(send.error) : undefined} />
         {typeof hint === "string" ? <p className="cz-hint">{hint}</p> : hint}
         {warning && (
           <p className="cz-hint" role="status">
@@ -157,7 +148,7 @@ export function WriteDialog({
           </p>
         )}
         <button type="submit" className="cz-btn primary wide" disabled={!ok}>
-          {sendWithFiles(action, attached.files)}
+          {action}
         </button>
       </form>
     </Dialog>

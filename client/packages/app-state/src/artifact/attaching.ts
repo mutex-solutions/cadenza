@@ -5,7 +5,7 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { attachWords } from "./attachWords.ts";
 import { filesText, keptFiles, MAX_FILES, refsOf, type AttachedFile, type FileState, type KeptFile } from "./keptFiles.ts";
 import { newId } from "./newId.ts";
-import { uploadProblem } from "./uploads.ts";
+import { attachProblem } from "./uploads.ts";
 
 /** Where the files of one answer or comment are kept. */
 export interface AttachPlace {
@@ -75,7 +75,7 @@ export class Attaching<S> {
       const live = this.known(f, place);
       if (!live) return { ...f, state: "gone", part: 0 };
       // Up, and the words that say so are about to be kept.
-      const why = live.state === "failed" ? errorLine(live.error) : undefined;
+      const why = live.error ? errorLine(live.error) : undefined;
       return { ...f, state: live.state, part: live.part, ...(why ? { why } : {}), ...(isRefusal(live) ? { refused: true } : {}) };
     });
   }
@@ -93,14 +93,15 @@ export class Attaching<S> {
   /** Adds files and starts to bring them up; the first takes the place of the lost one with the id instead. Returns why some were not added. */
   add(place: AttachPlace, picked: readonly PickedFile<S>[], instead?: string): string[] {
     const refused: string[] = [];
+    const over: string[] = [];
     let lost = instead;
     for (const { source, name, size, type } of picked) {
       const files = keptFiles(place.read());
       // Picked again because its bytes were lost: it takes its old place.
       const again = this.list(place).find((f) => f.state === "gone" && (lost ? f.id === lost : f.name === name));
-      const problem = uploadProblem({ name, size, type });
-      if (problem) refused.push(`${name}: ${problem}`);
-      else if (!again && files.length >= MAX_FILES) refused.push(attachWords.tooMany(name));
+      const problem = attachProblem({ name, size, type });
+      if (problem) refused.push(problem);
+      else if (!again && files.length >= MAX_FILES) over.push(name);
       else {
         const file: KeptFile = { id: again?.id ?? newId(), name, size, type };
         place.keep(filesText(again ? files.map((f) => (f.id === file.id ? file : f)) : [...files, file]), true);
@@ -108,7 +109,7 @@ export class Attaching<S> {
         lost = undefined;
       }
     }
-    return refused;
+    return over.length ? [...refused, attachWords.tooMany(over)] : refused;
   }
 
   retry(place: AttachPlace, id: string): void {

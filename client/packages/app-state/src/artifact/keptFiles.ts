@@ -22,7 +22,7 @@ export interface AttachedFile extends KeptFile {
   state: FileState;
   /** How much of it is up, from 0 to 1. */
   part: number;
-  /** Why it failed. */
+  /** Why it failed, or waits. */
   why?: string;
   /** The server doesn't take it: trying again can't help. */
   refused?: boolean;

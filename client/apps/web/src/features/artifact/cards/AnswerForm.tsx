@@ -8,13 +8,13 @@ import {
   questionWords,
   recommendedNote,
   sameWords,
-  sendWithFiles,
   sendWords,
   wordsKey,
   type ProposalDecision,
   type Recipient,
   type Words,
 } from "@cadenza/app-state";
+import { errorLine } from "@cadenza/app-transport";
 import type { QuestionView, ReplyOutput } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -142,6 +142,7 @@ export function AnswerForm({
     queueAnswer(answers, q, now);
     attached.queued();
   });
+  const failed = send.error ?? skip.error ?? queue.error;
   const busy = send.busy || skip.busy || queue.busy;
   useHoldPage(busy);
   const goingUp = attached.files.some((f) => f.state === "up");
@@ -190,7 +191,7 @@ export function AnswerForm({
           }}
         />
       )}
-      <LazyAttachRow attached={attached} off={busy} needsWords={!enough} />
+      <LazyAttachRow attached={attached} off={busy} needsWords={!enough} said={failed ? errorLine(failed) : undefined} />
       <GoesTo goes={goes} />
       {canQueue && explain && <QueueHint />}
       <div className="cz-send">
@@ -209,12 +210,12 @@ export function AnswerForm({
             </button>
           )}
           <button type="submit" className="cz-btn primary" disabled={!ready}>
-            {send.busy ? "Sending…" : sendWithFiles(questionWords.send, attached.files)}
+            {send.busy ? "Sending…" : questionWords.send}
             <kbd aria-hidden="true">enter</kbd>
           </button>
         </span>
       </div>
-      <ErrorText error={send.error ?? skip.error ?? queue.error} />
+      <ErrorText error={failed} />
       {!busy && !send.error && !skip.error && !!answers.read(key).failed && (
         <p className="cz-hint" role="status">
           {answerWords.notSentYet}

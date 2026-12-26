@@ -20,16 +20,16 @@ export const attachWords = {
   addAgainLabel: (name: string) => `Add ${name} again`,
   goingUp: (name: string) => `${name} going up`,
   removed: (name: string) => `${name} removed`,
-  tooMany: (name: string) => `${name} wasn't added: ${MAX_FILES} files is the most.`,
+  tooMany: (names: readonly string[]) =>
+    `${names[0]}${names.length > 1 ? ` and ${names.length - 1} more weren't` : " wasn't"} added: ${MAX_FILES} files is the most.`,
   /** Once a video is attached: its own data isn't taken out. */
-  videos: "Videos are sent as they are, with the place and time your camera saved in them.",
-  goesAlong: "The agent gets the files to look at.",
+  videos: "Videos keep the place and time they were filmed.",
   needsWords: "Write a few words to go with the files.",
   lost: (names: readonly string[]) =>
     `Add ${names.join(", ")} again, or remove ${names.length === 1 ? "it" : "them"}: not all of it was up.`,
   /** A server from before 0.3.8 would drop them. */
   notTogether: "This server can't take files with several answers at once. Send what has files on its own, or remove the files.",
-  notTogetherReview: "This server can't take files with a decision that has other answers with it. Send those first.",
+  notTogetherReview: "This server can't take files with a decision that has others with it. Send the queue first, then send these files.",
 };
 
 /** The line under a file's name: "241 KB · ready", "8.0 MB · 62%". */
@@ -43,16 +43,25 @@ export function fileState(f: AttachedFile): string {
     case "up":
       return `${size} · ${Math.round(f.part * 100)}%`;
     case "gone":
-      return "Not sent up";
     case "failed":
-      return f.why ? `Not sent up. ${f.why}` : "Not sent up";
+      return "Not sent up";
   }
 }
 
-/** On the send button while files go up: "Send · 1 file still going up". */
-export function sendWithFiles(label: string, files: readonly AttachedFile[]): string {
+/** Beside Attach: what Send waits for. Nothing when it waits for nothing. needsWords: the files can't go alone. */
+export function attachNote(files: readonly AttachedFile[], needsWords: boolean): string | undefined {
   const up = files.filter((f) => f.state === "up").length;
-  return up ? `${label} · ${countFiles(up)} still going up` : label;
+  if (up) return `${countFiles(up)} still going up`;
+  if (files.length && needsWords) return attachWords.needsWords;
+  const away = files.filter((f) => f.state === "waits" && f.why).length;
+  return away ? `${countFiles(away)} ${away === 1 ? "waits" : "wait"} for a connection` : undefined;
+}
+
+/** Why files failed, each reason once; with several reasons each names its files. said: what the form says already. */
+export function whyFailed(files: readonly AttachedFile[], said = ""): string[] {
+  const names = new Map<string, string[]>();
+  for (const { state, why, name } of files) if (state === "failed" && why) names.set(why, [...(names.get(why) ?? []), name]);
+  return [...names].map(([why, of]) => (names.size > 1 ? `${of.join(", ")}: ${why}` : why)).filter((line) => line !== said);
 }
 
 /** What a screen reader says once nothing goes up any more. Empty while something does, and without files. */

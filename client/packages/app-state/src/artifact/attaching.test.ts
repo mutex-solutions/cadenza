@@ -78,12 +78,14 @@ describe("attached files", () => {
   it("are refused with the reason: a secret, too large, empty, and after the twentieth", () => {
     const { all, place } = setup();
     const refused = all.add(place, [picked(".env"), picked("big.pdf", { size: 26 << 20 }), picked("none.pdf", { size: 0 })]);
-    expect(refused).toHaveLength(3);
-    expect(refused[0]).toMatch(/^\.env: /);
-    expect(refused[1]).toContain("Over 25 MB");
+    expect(refused).toEqual([
+      ".env looks like a secret. Not added.",
+      "big.pdf is over 25 MB, the limit for this kind of file. Not added.",
+      "none.pdf is empty. Not added.",
+    ]);
     expect(place.read()).toBeUndefined();
-    const many = Array.from({ length: 21 }, (_, i) => picked(`${i + 1}.pdf`));
-    expect(all.add(place, many)).toEqual(["21.pdf wasn't added: 20 files is the most."]);
+    const many = Array.from({ length: 23 }, (_, i) => picked(`${i + 1}.pdf`));
+    expect(all.add(place, many)).toEqual(["21.pdf and 2 more weren't added: 20 files is the most."]);
     expect(all.list(place)).toHaveLength(20);
   });
 

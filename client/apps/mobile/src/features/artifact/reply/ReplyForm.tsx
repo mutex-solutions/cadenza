@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { View } from "react-native";
 import { Text } from "../../../ui/Text";
-import { answerWords, commentRecipient, sendWithFiles, stillThere, wordsKey } from "@cadenza/app-state";
+import { answerWords, commentRecipient, stillThere, wordsKey } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PostView } from "@cadenza/app-transport/api";
 import type { Colors } from "../../../theme";
@@ -62,13 +62,13 @@ export function ReplyForm(props: ReplyFormProps) {
         onChangeText={setText}
         style={styles.input}
       />
-      <AttachRow attached={attached} off={busy} needsWords={false} />
+      <AttachRow attached={attached} off={busy} needsWords={false} said={error} />
       <RecipientLine {...to.line} />
       {error ? <Message kind="error">{error}</Message> : null}
       {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
       <View style={styles.row}>
         <Button
-          title={sendWithFiles(S.artifact.sendNote, attached.files)}
+          title={S.artifact.sendNote}
           kind="primary"
           onPress={() => void send()}
           busy={busy}

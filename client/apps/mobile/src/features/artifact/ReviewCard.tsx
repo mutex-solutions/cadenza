@@ -12,7 +12,6 @@ import {
   questionWords,
   recipient,
   sameWords,
-  sendWithFiles,
   sendWords,
   wordsKey,
   type AgentRef,
@@ -224,7 +223,7 @@ export function ReviewCard(props: {
           style={[styles.note, { borderColor: colors.muted, backgroundColor: colors.sheet }]}
         />
       ) : null}
-      {changes ? <AttachRow attached={attached} off={busy} needsWords={!enough} /> : null}
+      {changes ? <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} /> : null}
       <RecipientLine {...to.line} />
       {error ? (
         <LiveText accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
@@ -250,7 +249,7 @@ export function ReviewCard(props: {
         ) : null}
         {changes ? (
           <Button
-            title={sendWithFiles(S.artifact.send, attached.files)}
+            title={S.artifact.send}
             kind="accent"
             size="small"
             grow

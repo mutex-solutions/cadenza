@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { attachWords, fileKind, fileState, isVideoFile, spokenFiles, type AttachedFile } from "@cadenza/app-state";
+import { attachNote, attachWords, fileKind, fileState, isVideoFile, spokenFiles, whyFailed, type AttachedFile } from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
+import { AttachButton } from "./AttachButton.tsx";
 import type { Attached } from "./useAttached.ts";
-import "./attach.css";
 
 /** A small picture of a picture that was picked in this tab, else what kind of file it is. */
 function Thumb({ file, source }: { file: AttachedFile; source?: File }) {
@@ -28,12 +28,27 @@ function Thumb({ file, source }: { file: AttachedFile; source?: File }) {
 function FileBox({ file, attached, off, onAddAgain }: { file: AttachedFile; attached: Attached; off: boolean; onAddAgain: () => void }) {
   const { name, state } = file;
   const bad = state === "failed" || state === "gone";
+  const again =
+    state === "gone" ? attachWords.addAgain : (state === "failed" || state === "waits") && !file.refused ? attachWords.again : undefined;
   return (
     <li className={bad ? "cz-att-file bad" : "cz-att-file"}>
       <Thumb file={file} source={attached.sourceOf(file.id)} />
       <span className="cz-att-file-text">
         <b>{name}</b>
-        <small>{fileState(file)}</small>
+        <span className="cz-att-file-line">
+          <small>{fileState(file)}</small>
+          {again && (
+            <button
+              type="button"
+              className="cz-link"
+              disabled={off}
+              aria-label={state === "gone" ? attachWords.addAgainLabel(name) : attachWords.againLabel(name)}
+              onClick={state === "gone" ? onAddAgain : () => attached.retry(file.id)}
+            >
+              {again}
+            </button>
+          )}
+        </span>
         {state === "up" && (
           <span
             className="cz-att-file-bar"
@@ -47,22 +62,6 @@ function FileBox({ file, attached, off, onAddAgain }: { file: AttachedFile; atta
           </span>
         )}
       </span>
-      {(state === "failed" || state === "waits") && !file.refused && (
-        <button
-          type="button"
-          className="cz-link"
-          disabled={off}
-          aria-label={attachWords.againLabel(name)}
-          onClick={() => attached.retry(file.id)}
-        >
-          {attachWords.again}
-        </button>
-      )}
-      {state === "gone" && (
-        <button type="button" className="cz-link" disabled={off} aria-label={attachWords.addAgainLabel(name)} onClick={onAddAgain}>
-          {attachWords.addAgain}
-        </button>
-      )}
       <button
         type="button"
         className="cz-icon-btn"
@@ -82,12 +81,23 @@ function FileBox({ file, attached, off, onAddAgain }: { file: AttachedFile; atta
   );
 }
 
-/** Attach, and the files attached so far. needsWords: the files can't go alone. */
-export default function AttachRow({ attached, off, needsWords }: { attached: Attached; off: boolean; needsWords: boolean }) {
+/** Attach, and the files attached so far. needsWords: the files can't go alone. said: what the form says went wrong. */
+export default function AttachRow({
+  attached,
+  off,
+  needsWords,
+  said,
+}: {
+  attached: Attached;
+  off: boolean;
+  needsWords: boolean;
+  said?: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   /** The lost file that Add again is about. */
   const instead = useRef<string>(undefined);
   const { files, refused } = attached;
+  const failed = whyFailed(files, said);
   const open = (lost?: string) => {
     instead.current = lost;
     input.current?.click();
@@ -101,15 +111,7 @@ export default function AttachRow({ attached, off, needsWords }: { attached: Att
           ))}
         </ul>
       )}
-      <div className="cz-attach-row">
-        <button type="button" className="cz-btn" disabled={off} onClick={() => open()}>
-          <svg className="icon" width={16} height={16} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.4a2 2 0 0 1-2.8-2.8l7.8-7.8" />
-          </svg>
-          {attachWords.attach}
-        </button>
-        <span className="cz-hint">{attachWords.pasteOrDrop}</span>
-      </div>
+      <AttachButton off={off} note={attachNote(files, needsWords)} onClick={() => open()} />
       <input
         ref={input}
         type="file"
@@ -130,12 +132,12 @@ export default function AttachRow({ attached, off, needsWords }: { attached: Att
           ))}
         </div>
       )}
-      {files.length > 0 && (
-        <p className="cz-hint">
-          {needsWords ? attachWords.needsWords : attachWords.goesAlong}
-          {files.some(isVideoFile) && ` ${attachWords.videos}`}
+      {failed.map((why) => (
+        <p key={why} className="cz-attach-no">
+          {why}
         </p>
-      )}
+      ))}
+      {files.some(isVideoFile) && <p className="cz-hint">{attachWords.videos}</p>}
       <p className="sr-only" aria-live="polite">
         {spokenFiles(files)}
       </p>

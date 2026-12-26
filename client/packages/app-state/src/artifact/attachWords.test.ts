@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { attachWords, fileState, sendWithFiles, spokenFiles } from "./attachWords.ts";
+import { attachNote, attachWords, fileState, spokenFiles, whyFailed } from "./attachWords.ts";
 import type { AttachedFile } from "./keptFiles.ts";
 
 const file = (state: AttachedFile["state"], more: Partial<AttachedFile> = {}): AttachedFile => ({
@@ -18,16 +18,32 @@ it.each([
   ["waits", {}, "241 KB · waits"],
   ["gone", {}, "Not sent up"],
   ["failed", {}, "Not sent up"],
-  ["failed", { why: "The file store is full." }, "Not sent up. The file store is full."],
+  ["failed", { why: "The file store is full." }, "Not sent up"],
 ] as const)("says how far a file is that is %s", (state, more, line) => {
   expect(fileState(file(state, more))).toBe(line);
 });
 
-it("says on the send button how many files still go up", () => {
-  expect(sendWithFiles("Send", [])).toBe("Send");
-  expect(sendWithFiles("Send", [file("ready"), file("failed")])).toBe("Send");
-  expect(sendWithFiles("Send", [file("up"), file("ready")])).toBe("Send · 1 file still going up");
-  expect(sendWithFiles("Send", [file("up"), file("up")])).toBe("Send · 2 files still going up");
+it("says beside Attach what Send waits for", () => {
+  expect(attachNote([], true)).toBeUndefined();
+  expect(attachNote([file("ready"), file("failed")], false)).toBeUndefined();
+  expect(attachNote([file("up"), file("ready")], true)).toBe("1 file still going up");
+  expect(attachNote([file("up"), file("up")], false)).toBe("2 files still going up");
+  expect(attachNote([file("ready")], true)).toBe(attachWords.needsWords);
+  const away = file("waits", { why: "Can't reach the server." });
+  expect(attachNote([away], false)).toBe("1 file waits for a connection");
+  expect(attachNote([away, away], false)).toBe("2 files wait for a connection");
+  // After a restart nothing was tried yet: there may be a connection.
+  expect(attachNote([file("waits")], false)).toBeUndefined();
+});
+
+it("says each reason files failed for once, and whose it is when there are several", () => {
+  const full = { why: "The file store is full." };
+  expect(whyFailed([file("ready"), file("gone"), file("waits", full)])).toEqual([]);
+  expect(whyFailed([file("failed", full), file("failed", full)])).toEqual(["The file store is full."]);
+  expect(whyFailed([file("failed", full)], "The file store is full.")).toEqual([]);
+  expect(
+    whyFailed([file("failed", { ...full, name: "a" }), file("failed", { ...full, name: "b" }), file("failed", { why: "No.", name: "c" })]),
+  ).toEqual(["a, b: The file store is full.", "c: No."]);
 });
 
 it("tells a screen reader the outcome once, and nothing while files go up", () => {

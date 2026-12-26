@@ -76,7 +76,7 @@ describe("files with an answer", () => {
     expect(pickToAttach).toHaveBeenLastCalledWith("library");
     await attach("Files", a("plan.pdf"));
     expect(await screen.findAllByText("4 B · ready")).toHaveLength(3);
-    expect(screen.getByText(/Videos are sent as they are/)).toBeTruthy();
+    expect(screen.getByText(/Videos keep the place and time/)).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByTestId("answer-send"));
     expect(s.sent("answer")).toEqual([
@@ -98,7 +98,7 @@ describe("files with an answer", () => {
     await act(async () => part(0.62));
     expect(screen.getByText("4 B · 62%")).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "plan.pdf going up" }).props.accessibilityValue).toEqual({ min: 0, max: 100, now: 62 });
-    expect(screen.getByText("Send · 1 file still going up")).toBeTruthy();
+    expect(screen.getByText("1 file still going up")).toBeTruthy();
     expect([off("answer-send"), off("answer-queue")]).toEqual([true, true]);
     // Closed, it goes on.
     await fireEvent.press(within(screen.getByTestId("answer-sheet")).getByRole("button", { name: "Close" }));
@@ -122,7 +122,8 @@ describe("files with an answer", () => {
     upload.mockRejectedValueOnce(new Error("The disk is full"));
     await answering();
     await attach("Files", a("plan.pdf"));
-    expect(await screen.findByText("Not sent up. The disk is full.")).toBeTruthy();
+    expect(await screen.findByText("The disk is full.")).toBeTruthy();
+    expect(screen.getByText("Not sent up")).toBeTruthy();
     await fireEvent.press(button("Try again: plan.pdf"));
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
   });
@@ -195,7 +196,7 @@ describe("files with an answer", () => {
   it("are refused with the reason: a secret, or the camera is off; nothing is said when you pick none", async () => {
     await answering();
     await attach("Files", a(".env"));
-    expect(screen.getByRole("alert")).toHaveTextContent(/^\.env: /);
+    expect(screen.getByRole("alert")).toHaveTextContent(".env looks like a secret. Not added.");
     await attach("Files");
     expect(screen.queryByRole("alert")).toBeNull();
     jest.mocked(pickToAttach).mockRejectedValueOnce(new Error("Camera access is off"));
@@ -208,7 +209,7 @@ describe("files with an answer", () => {
     upload.mockRejectedValue(new ApiError("invalid", "big.gif is over the 25 MB limit", 400));
     await answering();
     await attach("Files", a("big.gif"));
-    expect(await screen.findByText(/^Not sent up\. big\.gif is over/)).toBeTruthy();
+    expect(await screen.findByText(/^big\.gif is over/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Try again: big.gif" })).toBeNull();
     await fireEvent.press(screen.getByTestId("answer-send"));
     expect((await screen.findAllByText(/^big\.gif is over/)).length).toBeGreaterThan(0);

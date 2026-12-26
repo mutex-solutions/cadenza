@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { attachWords, isVideoFile, spokenFiles } from "@cadenza/app-state";
+import { attachNote, attachWords, isVideoFile, spokenFiles, whyFailed } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { LiveText } from "../../../ui/spoken";
@@ -9,8 +9,8 @@ import { AttachSheet } from "./AttachSheet";
 import { FileBox } from "./FileBox";
 import type { Attached } from "./useAttached";
 
-/** Attach, and the files attached so far. needsWords: the files can't go alone. */
-export function AttachRow({ attached, off, needsWords }: { attached: Attached; off: boolean; needsWords: boolean }) {
+/** Attach, and the files attached so far. needsWords: the files can't go alone. said: what the form says went wrong. */
+export function AttachRow({ attached, off, needsWords, said }: { attached: Attached; off: boolean; needsWords: boolean; said?: string }) {
   const { colors } = useTheme();
   const { files, refused } = attached;
   const [open, setOpen] = useState(false);
@@ -38,20 +38,19 @@ export function AttachRow({ attached, off, needsWords }: { attached: Attached; o
       ) : null}
       <View style={styles.row}>
         <Button testID="attach" title={attachWords.attach} icon="clip" size="small" disabled={off} onPress={() => show()} />
-        <Text style={[styles.hint, { color: colors.mutedOnFill }]}>{attachWords.upTo}</Text>
+        <Text style={[styles.hint, styles.note, { color: colors.mutedOnFill }]}>{attachNote(files, needsWords) ?? attachWords.upTo}</Text>
       </View>
       {refused.map((why) => (
         <LiveText key={why} accessibilityRole="alert" style={[styles.hint, { color: colors.danger }]}>
           {why}
         </LiveText>
       ))}
-      {files.length ? (
-        <Text style={[styles.hint, { color: colors.mutedOnFill }]}>
-          {[needsWords ? attachWords.needsWords : attachWords.goesAlong, files.some(isVideoFile) ? attachWords.videos : ""]
-            .filter(Boolean)
-            .join(" ")}
+      {whyFailed(files, said).map((why) => (
+        <Text key={why} style={[styles.hint, { color: colors.danger }]}>
+          {why}
         </Text>
-      ) : null}
+      ))}
+      {files.some(isVideoFile) ? <Text style={[styles.hint, { color: colors.mutedOnFill }]}>{attachWords.videos}</Text> : null}
       {spoken ? (
         <LiveText quiet={quiet} testID="attach-spoken" style={styles.spoken}>
           {spoken}
@@ -66,7 +65,9 @@ const styles = StyleSheet.create({
   box: { gap: 8 },
   files: { gap: 6 },
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
-  hint: { fontFamily: MONO, fontSize: 13, lineHeight: 19, flexShrink: 1 },
+  hint: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
+  // Beside the button, so that its changing words move nothing; below it when the text is large.
+  note: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
   // For a screen reader: each file says the same where it is.
   spoken: { position: "absolute", width: 1, height: 1, opacity: 0.01, overflow: "hidden" },
 });

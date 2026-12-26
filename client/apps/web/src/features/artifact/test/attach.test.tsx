@@ -56,7 +56,7 @@ describe("files attached to an answer", () => {
     expect(screen.getByText("Write a few words to go with the files.")).toBeTruthy();
     expect(within(await card()).getByRole("textbox")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
-    expect(screen.getByText("The agent gets the files to look at.")).toBeTruthy();
+    expect(screen.queryByText("Write a few words to go with the files.")).toBeNull();
     fireEvent.click(send());
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
     expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]!.body).toMatchObject({
@@ -71,7 +71,9 @@ describe("files attached to an answer", () => {
     const { f } = openArtifact(asked(), { ...up.routes, ...answered });
     await attachIn(await form(), pdf("plan.pdf"));
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
-    expect(send("Send · 1 file still going up").disabled).toBe(true);
+    // The button keeps its words, so that nothing beside it moves.
+    expect(send(/^Sendenter$|^Send$/).disabled).toBe(true);
+    expect(screen.getByText("1 file still going up")).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "plan.pdf going up" }).getAttribute("aria-valuenow")).toBe("0");
     fireEvent.keyDown(within(await card()).getByRole("textbox"), { key: "Enter", ctrlKey: true });
     expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
@@ -89,11 +91,25 @@ describe("files attached to an answer", () => {
         full ? { status: 507, body: { error: { kind: "unavailable", message: "The disk is full" } } } : { body: { uploads: [] } },
     });
     await attachIn(await form(), pdf("plan.pdf"));
-    expect(await screen.findByText(/^Not sent up\. The disk is full/)).toBeTruthy();
+    expect(await screen.findByText(/^The disk is full/)).toBeTruthy();
     expect(document.querySelector(".cz-attach [aria-live]")!.textContent).toBe("plan.pdf not sent up");
     full = false;
     fireEvent.click(button("Try again: plan.pdf"));
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
+  });
+
+  it("that failed for one reason say it once, and each only that it is not up", async () => {
+    openArtifact(asked(), {
+      [UPLOAD]: () => ({ status: 507, body: { error: { kind: "unavailable", message: "The disk is full" } } }),
+    });
+    await attachIn(await form(), pdf("a.pdf"), pdf("b.pdf"));
+    await waitFor(() => expect(screen.getAllByText("Not sent up")).toHaveLength(2));
+    expect(screen.getAllByText(/The disk is full/)).toHaveLength(1);
+    // The form says it after a Send, and then not the row as well.
+    fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
+    fireEvent.click(send());
+    expect((await within(await card()).findByRole("alert")).textContent).toContain("The disk is full");
+    expect(screen.getAllByText(/The disk is full/)).toHaveLength(1);
   });
 
   it("wait without a connection, and go with the next Send", async () => {
@@ -152,7 +168,7 @@ describe("files attached to an answer", () => {
     const tooLarge = { error: { kind: "invalid", message: "big.gif is 26 MB, over the 25 MB limit for files" } };
     openArtifact(asked(), { [UPLOAD]: () => ({ status: 400, body: tooLarge }) });
     await attachIn(await form(), pdf("big.gif"));
-    expect(await screen.findByText(/^Not sent up\. big\.gif is 26 MB/)).toBeTruthy();
+    expect(await screen.findByText(/^big\.gif is 26 MB/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Try again: big.gif" })).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     fireEvent.click(send());
@@ -187,8 +203,8 @@ describe("files attached to an answer", () => {
     openArtifact(asked(), stored);
     await attachIn(await form(), pdf(".env"), pdf("none.pdf", 0));
     const said = await waitFor(() => document.querySelector(".cz-attach [role=alert]")!.textContent);
-    expect(said).toContain(".env: ");
-    expect(said).toContain("none.pdf: ");
+    expect(said).toContain(".env looks like a secret. Not added.");
+    expect(said).toContain("none.pdf is empty. Not added.");
     await attachIn(await form(), ...Array.from({ length: 21 }, (_, i) => pdf(`${i + 1}.pdf`)));
     expect(await screen.findByText("21.pdf wasn't added: 20 files is the most.")).toBeTruthy();
     expect(within(await list()).getAllByRole("listitem")).toHaveLength(20);
@@ -216,7 +232,7 @@ describe("files attached to an answer", () => {
   it("that are videos say what goes along with them", async () => {
     openArtifact(asked(), stored);
     await attachIn(await form(), new File(["film"], "walk.mov", { type: "video/quicktime" }));
-    expect(await screen.findByText(/Videos are sent as they are, with the place and time/)).toBeTruthy();
+    expect(await screen.findByText(/Videos keep the place and time/)).toBeTruthy();
   });
 });
 
