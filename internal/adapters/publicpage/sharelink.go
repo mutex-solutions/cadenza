@@ -32,7 +32,7 @@ func (p *Pages) shareLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who, meta := sharer(it.From)
-	v := view{Title: who + " shares " + article(kindName(it.Kind)) + " with you", Meta: meta}
+	v := view{Title: who + " shares " + article(it.Kind) + " with you", Meta: meta}
 	if viewer == "" {
 		v.Message = offer(it) + " Sign in to see it."
 		v.Link = &link{Href: "/signin?return=" + url.QueryEscape("/l/"+token), Text: "Sign in or create an account", Button: true}
@@ -42,11 +42,10 @@ func (p *Pages) shareLink(w http.ResponseWriter, r *http.Request) {
 			p.fail(w, err)
 			return
 		}
-		seen := "sees your name"
+		v.Message = offer(it) + " You will see everything in it, also older versions. Everybody who has it sees your name."
 		if as != "" {
-			seen = "will see you as @" + as
+			v.Message += " Your name: @" + as + "."
 		}
-		v.Message = offer(it) + " You will see everything in it, also older versions. Everybody who has it " + seen + "."
 		v.Form = &form{Action: "/l/accept", Token: token, CSRF: p.formToken(w, r), Button: "Accept", As: as, Decline: strings.TrimRight(p.d.AppURL, "/") + "/"}
 	}
 	report, err := p.d.Sharing.ReportShareLink(r.Context(), token)
@@ -138,15 +137,4 @@ func offer(it sharing.SharedItem) string {
 		may = "edit"
 	}
 	return "You can " + may + " it."
-}
-
-// kindName is the kind of a thing in a title.
-func kindName(kind string) string {
-	switch kind {
-	case "":
-		return "artifact"
-	case librarydomain.KindCanvas:
-		return "note"
-	}
-	return kind
 }

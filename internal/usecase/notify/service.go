@@ -212,6 +212,9 @@ func (s *Service) Log(ctx context.Context, owner kernel.OwnerID) (NotificationLo
 	}
 	out := NotificationLog{Items: []NotificationEntry{}}
 	for _, e := range es {
+		if e.Kind == writingKind {
+			e.Kind = notifydomain.KindShared
+		}
 		out.Items = append(out.Items, NotificationEntry{ID: e.ID, Device: e.DeviceID, Provider: e.Provider, Kind: e.Kind,
 			Title: e.Title, Body: e.Body, Status: e.Status, Error: e.Error, CreatedAt: kernel.Millis(e.CreatedAt)})
 	}
@@ -301,6 +304,9 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	now := s.clock.Now()
 	entry := &notifydomain.Entry{ID: kernel.NewID("n"), Owner: d.Owner, DeviceID: d.ID, Provider: d.Provider, Kind: msg.Kind,
 		Title: msg.Title, Body: msg.Body, ThreadID: msg.ThreadID, Status: notifydomain.StatusSent, CreatedAt: now}
+	if msg.writing {
+		entry.Kind = writingKind
+	}
 	if ok, first := s.pace.allow(d.Owner, now); !ok {
 		// Not sent, but tried: a quiet-hours summary is kept for the next tick.
 		return oneSend{attempted: true}, s.notePaced(ctx, entry, first)

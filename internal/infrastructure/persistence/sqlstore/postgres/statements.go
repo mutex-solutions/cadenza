@@ -172,6 +172,7 @@ SELECT id FROM access_requests WHERE owner_id = $1 AND artifact_id = $2 AND stat
 `
 	case "ArtifactUpdates":
 		return `-- name: ArtifactUpdates :many
+WITH updates AS (
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions, r.version AS known_version,
@@ -185,6 +186,13 @@ WHERE r.owner_id = $1 AND r.session_id = $2 AND CASE WHEN t.question_posts = 0 T
   ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version
 ORDER BY t.updated_at DESC, t.id DESC
 LIMIT CAST($4 AS BIGINT) OFFSET CAST($3 AS BIGINT)
+)
+SELECT u.id, u.owner_id, u.session_id, u.machine_id, u.title, u.status, u.next_seq, u.created_at, u.updated_at, u.read_at, u.author, u.kind, u.unpublished, u.summary, u.machine_name, u.agent, u.post_count, u.open_questions, u.known_version, u.latest_version, COALESCE(v.author_id, '') AS author_id, COALESCE(v.author_agent, '') AS author_agent,
+  CAST(COALESCE(v.restored_from, 0) AS BIGINT) AS restored_from, COALESCE(h.handle, '') AS handle
+FROM updates u
+LEFT JOIN posts v ON v.owner_id = u.owner_id AND v.thread_id = u.id AND v.seq = u.latest_version
+LEFT JOIN share_profiles h ON h.owner_id = v.author_id
+ORDER BY u.updated_at DESC, u.id DESC
 `
 	case "AskedCopyInvite":
 		return `-- name: AskedCopyInvite :one
@@ -441,6 +449,10 @@ WHERE owner_id = $1 AND sent_to_sealed <> '' AND created_at >= $2
 SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
 WHERE owner_id = $1
   AND ((scope = 'session' AND subject_id = $2) OR (scope = 'machine' AND subject_id = $3))
+`
+	case "CountOldRecoveryCodes":
+		return `-- name: CountOldRecoveryCodes :one
+SELECT COUNT(*) FROM recovery_codes WHERE owner_id = $1 AND used_at IS NULL AND code_hash NOT LIKE 'v2:%'
 `
 	case "CountOpenAccessRequests":
 		return `-- name: CountOpenAccessRequests :one
@@ -806,6 +818,10 @@ DELETE FROM mutes WHERE owner_id = $1 AND id = $2
 		return `-- name: DeleteOldEmailCodes :execrows
 DELETE FROM email_codes WHERE expires_at <= $1 OR used_at IS NOT NULL
 `
+	case "DeleteOwnerWebSessions":
+		return `-- name: DeleteOwnerWebSessions :exec
+DELETE FROM web_sessions WHERE owner_id = $1
+`
 	case "DeletePasskey":
 		return `-- name: DeletePasskey :execrows
 DELETE FROM passkeys WHERE owner_id = $1 AND id = $2
@@ -893,9 +909,22 @@ WHERE owner_id = $2 AND id = $3 AND signin_ref = $4 AND disabled_at IS NULL
 		return `-- name: DisablingReports :many
 SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', 'upheld')
 `
-	case "DropHeldNotifications":
-		return `-- name: DropHeldNotifications :exec
-DELETE FROM notifications WHERE owner_id = $1 AND thread_id = $2 AND status = 'held'
+	case "DropClosedClaimed":
+		return `-- name: DropClosedClaimed :execrows
+DELETE FROM notifications
+WHERE notifications.owner_id = $1 AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
+  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
+  AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
+  AND NOT EXISTS (
+    SELECT 1 FROM share_people p
+    JOIN threads t ON t.id = p.artifact_id AND t.owner_id = p.owner_id
+    JOIN accounts o ON o.id = p.owner_id AND o.suspended_at IS NULL
+    JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
+    WHERE p.artifact_id = notifications.thread_id AND p.person_id = notifications.owner_id
+      AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+      AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
+      AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
+      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))
 `
 	case "DropOldHandle":
 		return `-- name: DropOldHandle :exec
@@ -1305,6 +1334,11 @@ VALUES ($1, $2, $3, $4, $5, $6)
 SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) AS bytes FROM upload_grants
 WHERE owner_id = $1 AND created_at >= $2
 `
+	case "HasOpened":
+		return `-- name: HasOpened :one
+SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM trace WHERE owner_id = $1 AND artifact_id = $2
+  AND action = 'opened' AND actor_kind = 'agent' AND actor_id = $3 AND version = $4) THEN 1 ELSE 0 END AS BIGINT) AS opened
+`
 	case "HostKeyByHash":
 		return `-- name: HostKeyByHash :one
 SELECT id, owner_id, label, key_hash, created_at, last_used_at FROM host_keys WHERE key_hash = $1
@@ -1377,6 +1411,7 @@ WHERE owner_id = $1 AND device_id = $2 AND kind = $3 AND status = 'failed'
 		return `-- name: LastNotificationForThread :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
 WHERE owner_id = $1 AND thread_id = $2 AND status = 'sent'
+  AND (kind = $3 OR $3 = '')
 `
 	case "LatestEventSeq":
 		return `-- name: LatestEventSeq :one
@@ -1522,13 +1557,6 @@ SELECT seq, owner_id, kind, thread_id, ref_id, session_id, at FROM events WHERE 
 SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created_at, reply_id, can_edit FROM grants
 WHERE owner_id = $1 AND (CAST($2 AS TEXT) = '' OR artifact_id = $2)
 ORDER BY created_at, id
-`
-	case "ListHeldOfOthers":
-		return `-- name: ListHeldOfOthers :many
-SELECT DISTINCT n.thread_id FROM notifications n
-WHERE n.owner_id = $1 AND n.status = 'held' AND n.thread_id <> ''
-  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = n.thread_id AND t.owner_id = n.owner_id)
-  AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = n.thread_id AND d.owner_id = n.owner_id)
 `
 	case "ListHeldOwners":
 		return `-- name: ListHeldOwners :many
@@ -2033,11 +2061,6 @@ SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
 FROM access_requests x
 WHERE x.owner_id = $1 AND (CAST($2 AS TEXT) = '' OR x.artifact_id = $2)
   AND x.session_id = $3 AND x.status = 'denied' AND x.wants = 'edit'
-`
-	case "PostAuthor":
-		return `-- name: PostAuthor :one
-SELECT author_id, author_agent, restored_from FROM posts
-WHERE owner_id = $1 AND thread_id = $2 AND seq = $3
 `
 	case "PostBefore":
 		return `-- name: PostBefore :one
@@ -2584,6 +2607,12 @@ WHERE events.owner_id = $1 AND events.thread_id = $2 AND events.kind IN ('thread
     AND a.kind = 'reply.added' AND a.ref_id = $3)
   AND events.seq < (SELECT b.seq FROM events b WHERE b.owner_id = $1 AND b.thread_id = $2
     AND b.kind = 'reply.added' AND b.ref_id = $4)
+`
+	case "StopWaitingComments":
+		return `-- name: StopWaitingComments :exec
+UPDATE replies SET session_id = ''
+WHERE owner_id = $1 AND thread_id = $2 AND author_id = $3
+  AND delivered_at IS NULL AND kind IN ('note', 'comment', 'sketch')
 `
 	case "SumAllFileBytes":
 		return `-- name: SumAllFileBytes :one

@@ -280,7 +280,7 @@ func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w hel
 		return SentReply{}, err
 	}
 	if p.ThreadID != t.ID {
-		return SentReply{}, kernel.Invalid("post %s is in another artifact", c.PostID)
+		return SentReply{}, elsewhere(w.by, "post", c.PostID)
 	}
 	if err := checkSpot(c.Spot, p); err != nil {
 		return SentReply{}, err
@@ -314,7 +314,7 @@ func (s *Service) storeQueued(ctx context.Context, r Repo, rec *recorder, w held
 	}
 	switch {
 	case q.ThreadID != t.ID:
-		return nil, kernel.Invalid("question %s is in another artifact", a.id)
+		return nil, elsewhere(w.by, "question", a.id)
 	case q.Review && !a.review:
 		return nil, kernel.Invalid("question %s asks for your OK", a.id).WithFix("send it as the review, with a verdict")
 	case !q.Review && a.review:

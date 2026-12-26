@@ -53,7 +53,7 @@ export { artifactsBody, artifactsText, attachable, attachArtifactWords, keptArti
 export type { KeptArtifact } from "./artifact/attachArtifacts.ts";
 export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, queuedOf } from "./artifact/keptFiles.ts";
 export type { AttachedFile, KeptFile, QueuedFile } from "./artifact/keptFiles.ts";
-export { DELETE_TEXT, deleteArtifact, showDeleted } from "./artifact/remove.ts";
+export { DELETE_TEXT, deleteArtifact, deleteMessage, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
@@ -231,14 +231,8 @@ export {
   withQuietHours,
 } from "./notifications/preferences.ts";
 export type { TypedTimes } from "./notifications/preferences.ts";
-export {
-  RELAY_HANDLE_RENEW_BEFORE_MS,
-  RELAY_HANDLE_TTL_MS,
-  relayDeviceToken,
-  relayHandleRequest,
-  relayNotification,
-  relayProbeUrl,
-} from "./notifications/relay.ts";
+export { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "./notifications/relay.ts";
+export { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl, sharedOriginal } from "./notifications/relay.ts";
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
 export { BOX_ROWS } from "./library/boxKeys.ts";
@@ -350,6 +344,7 @@ export {
   leaveOriginal,
   leaveWords,
   needsUpdate,
+  sharedOut,
   topLine,
   watchCount,
   watchMembership,
@@ -394,15 +389,16 @@ export {
 } from "./sharing/publicPages.ts";
 export { choicesLine, endsAfter, holdsLine, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
-export { firstShareWords, kindWord, neverShared } from "./sharing/firstShare.ts";
+export { kindWord } from "./sharing/wording.ts";
+export { firstShareWords, neverShared } from "./sharing/firstShare.ts";
 export {
+  beginLinkCopy,
   cameBy,
   deleteShareLink,
   linkAddress,
   readLinkAddress,
   linkHolds,
   LinkMaker,
-  mayWord,
   renewShareLink,
   roleLabel,
   setShareLink,

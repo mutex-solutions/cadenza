@@ -17,8 +17,8 @@ const (
 	phrasePosted   = "posted work to look at"
 	phraseReady    = "has finished"
 	phraseRequest  = "wants to read, edit or publish something of yours"
-	phrasePublish  = "made a public link"
-	phraseSynced   = "made a public link that keeps up to date"
+	phrasePublish  = "made a public page"
+	phraseSynced   = "made a public page that keeps up to date"
 )
 
 // Bodies with private titles off, under the agent's own title. They never
@@ -30,8 +30,8 @@ const (
 	bodyPosted   = "Posted work to look at."
 	bodyReady    = "Finished: ready for your review."
 	bodyRequest  = "Wants to read, edit or publish an artifact. Open the request to answer."
-	bodyPublish  = "Made a public link to this."
-	bodySynced   = "Made a public link to this. It keeps up to date."
+	bodyPublish  = "Made a public page to this."
+	bodySynced   = "Made a public page to this. It keeps up to date."
 	bodyPrivate  = "Open Cadenza to see it."
 	// bodyOpenRequest never offers to approve: the app does that.
 	bodyOpenRequest = "Open the request to answer."
@@ -109,13 +109,13 @@ func (n note) message(private bool) Message {
 // bodyTakedown says where the way to answer is: the link itself.
 const bodyTakedown = "Open the link to see why and to send a counter-notice."
 
-// takedownTitle is "A public link of yours was taken down", naming the copy
+// takedownTitle is "A public page of yours was taken down", naming the copy
 // only when private titles are off.
 func takedownTitle(info library.EventInfo, private bool) string {
 	if private || info.Title == "" {
-		return "A public link of yours was taken down"
+		return "A public page of yours was taken down"
 	}
-	return cut("Your public link to “" + info.Title + "” was taken down")
+	return cut("Your public page to “" + info.Title + "” was taken down")
 }
 
 // sharedTitle is "Mai shared something with you", with the title only when

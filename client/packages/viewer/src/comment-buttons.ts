@@ -49,7 +49,9 @@ class CommentButton {
 
   show(n: number): void {
     this.n = n;
-    const readOnly = !!this.host.readOnly?.();
+    // Phone apps pass a boolean to viewer.js. The web app asks again as permissions change.
+    const { readOnly: mode } = this.host;
+    const readOnly = typeof mode === "function" ? mode() : !!mode;
     // Somebody who may comment only now, as when it wasn't known yet whose this is, gets the hint then.
     if (this.fresh && !readOnly) {
       this.fresh = false;

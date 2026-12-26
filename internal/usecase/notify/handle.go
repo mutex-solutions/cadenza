@@ -2,9 +2,12 @@ package notify
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -36,11 +39,12 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	if err != nil || !set.Wants(n.kind) || n.unless != "" && set.Wants(n.unless) {
 		return err
 	}
-	first, err := s.repo.ClaimEvent(ctx, e.Owner, e.Seq, s.clock.Now())
+	first, err := s.repo.ClaimEvent(ctx, e.Owner, n.claimSequence(e), s.clock.Now())
 	if err != nil || !first {
 		return err
 	}
 	msg := n.message(set.PrivateTitles)
+	msg.writing = n.info.Did == librarydomain.TraceVersion
 	if n.kind == notifydomain.KindRequest && e.RefID != "" {
 		msg.Data = map[string]string{"request": e.RefID}
 	}
@@ -50,6 +54,17 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	}
 	_, err = s.sendAll(ctx, e.Owner, msg)
 	return err
+}
+
+func (n note) claimSequence(e eventlogdomain.Event) int64 {
+	if n.came && n.info.ByLink {
+		// Claim one notification per person, artifact and UTC day, even
+		// across restarts. Real event numbers are positive. The events
+		// themselves still reach every app and the trace keeps every visit.
+		key := sha256.Sum256([]byte(e.ThreadID + "\x00" + e.RefID + "\x00" + e.At.UTC().Format(time.DateOnly)))
+		return -1 - int64(binary.BigEndian.Uint64(key[:])>>1)
+	}
+	return e.Seq
 }
 
 func notifies(e eventlogdomain.Event) bool {
@@ -134,7 +149,11 @@ func (s *Service) cooling(ctx context.Context, e eventlogdomain.Event, info libr
 	if info.FirstPost {
 		return false, nil
 	}
-	last, err := s.repo.LastSentForThread(ctx, e.Owner, e.ThreadID)
+	kind := ""
+	if info.Did == librarydomain.TraceVersion {
+		kind = writingKind
+	}
+	last, err := s.repo.LastSentForThread(ctx, e.Owner, e.ThreadID, kind)
 	if err != nil {
 		return false, err
 	}

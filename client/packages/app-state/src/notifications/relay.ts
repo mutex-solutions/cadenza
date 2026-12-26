@@ -62,18 +62,23 @@ const WORDING: Record<string, { title: string; body: string }> = {
   request: { title: "An agent wants to read, edit or publish something of yours", body: "Open the request to answer." },
   publish: { title: "An agent published something", body: "Open Cadenza to see it." },
   shared: { title: "Someone shared something with you", body: "Open Cadenza to see it." },
-  takedown: { title: "A public link of yours was taken down", body: "Open the link to see why and to send a counter-notice." },
+  takedown: { title: "A public page of yours was taken down", body: "Open the link to see why and to send a counter-notice." },
   device: { title: "New sign-in to your Cadenza account", body: "If this wasn't you, sign that device out in Settings." },
   summary: { title: "Notifications arrived during quiet hours", body: "Open Cadenza to see them." },
   test: { title: "Test notification from Cadenza", body: "Notifications are working." },
 };
+
+/** Shared originals carry a thread id; copies and old pushes open the shared list. */
+export function sharedOriginal(id: unknown): boolean {
+  return typeof id === "string" && /^t_[A-Za-z0-9_-]{1,62}$/.test(id);
+}
 
 /** What a relay push shows and opens. Unknown kinds still open Cadenza; an id only ever opens its artifact. */
 export function relayNotification(data: unknown): { title: string; body: string; url: string; badge: number | null } {
   const d = (data ?? {}) as { kind?: unknown; id?: unknown; badge?: unknown; title?: unknown; body?: unknown };
   const kind = typeof d.kind === "string" ? d.kind : "";
   const id = typeof d.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.id) ? d.id : "";
-  const url = kind === "device" ? "/settings" : kind === "shared" ? "/shared" : id ? `/a/${id}` : "/";
+  const url = kind === "device" ? "/settings" : kind === "shared" && !sharedOriginal(id) ? "/shared" : id ? `/a/${id}` : "/";
   // FCM data values are strings, APNs sends a number.
   const count = typeof d.badge === "string" && /^\d+$/.test(d.badge) ? Number(d.badge) : d.badge;
   const badge = typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;

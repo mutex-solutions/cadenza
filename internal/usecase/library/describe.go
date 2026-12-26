@@ -31,6 +31,7 @@ type EventInfo struct {
 	SharedBy string
 	// ViewOnly: the person can't answer, so a question asks them nothing.
 	ViewOnly bool
+	ByLink   bool // the person came in by a share link
 
 	// Person is the invited person who did it, and Did what, as a trace
 	// action; both empty when the owner did it or it needs no word.

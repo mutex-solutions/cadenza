@@ -1152,6 +1152,7 @@ export interface NoteDraft {
 }
 
 export interface NoteSaveInput {
+  save_id?: string;
   base_version: number;
   body: string;
   files?: FileRef[];
@@ -1292,6 +1293,7 @@ export interface PasskeyAdded {
 }
 
 export interface PasskeyList {
+  old_recovery_codes?: boolean;
   passkeys: PasskeyView[];
 }
 
@@ -1300,6 +1302,7 @@ export interface PasskeyStartInput {
 }
 
 export interface PasskeyView {
+  legacy?: boolean;
   id: string;
   name: string;
   created_at: number;
@@ -1434,6 +1437,7 @@ export interface PostQuestion {
 }
 
 export interface PostView {
+  save_id?: string;
   question_only?: boolean;
   id: string;
   seq: number;

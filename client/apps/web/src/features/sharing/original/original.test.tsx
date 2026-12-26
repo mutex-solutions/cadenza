@@ -171,14 +171,14 @@ describe("Who can see it", () => {
     const { onDialog } = open({ ...start(), copies: [sent({ name: "Lan" })] });
     await toWho();
     const rows = inDialog("Who can see it").getAllByRole("listitem");
-    expect(rows.map((r) => r.textContent)).toEqual([
+    expect(rows.map((r) => r.textContent?.replaceAll("\u00a0", " "))).toEqual([
       "You@longOwner",
-      expect.stringMatching(/^Mai@mai · invited by you · today.*Can edit$/),
+      expect.stringMatching(/^Mai@mai · you sent it · today.*Can edit$/),
       expect.stringMatching(/^Khoa@khoa · link “Binh” · today.*Can edit$/),
       expect.stringMatching(/^Hoa@hoa · link “Customer” · today.*Can view$/),
       expect.stringMatching(/^thu@example\.com.*invited.*Can view$/),
     ]);
-    expect((await button(/^Links/)).textContent).toContain("1 active · 1 not active");
+    expect((await button(/^Links/)).textContent?.replaceAll("\u00a0", " ")).toContain("1 active · 1 not active");
     await press(/^Public pages/);
     await press("Back");
     await press(/^Agents/);
@@ -244,7 +244,9 @@ describe("Who can see it", () => {
     await toWho();
     await press(/^thu@example\.com/);
     // The heading may have no room for a long address: the first row says it, once.
-    expect(inDialog("Invite").getByText("thu@example.com").nextSibling?.textContent).toMatch(/^invited · today/);
+    expect(inDialog("Invite").getByText("thu@example.com").nextSibling?.textContent?.replaceAll("\u00a0", " ")).toMatch(
+      /^invited, not accepted yet · today/,
+    );
     await press(/^Take back/);
     fireEvent.click(inDialog("Take it back?").getByRole("button", { name: "Take back" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/people/sl_m")[0]?.body).toEqual({ removed: true }));
@@ -255,7 +257,7 @@ describe("Who can see it", () => {
     await toWho();
     expect((await button(/^Agents/)).textContent).toBe("AgentsNo agent reads it");
     await press(/^Mai/);
-    expect(inDialog("Mai").getByText("Invited").nextSibling?.textContent).toMatch(/^@mai · today/);
+    expect(inDialog("Mai").getByText("Invited").nextSibling?.textContent?.replaceAll("\u00a0", " ")).toMatch(/^@mai · today/);
   });
 
   it("shows the people alone to somebody it is shared with", async () => {
@@ -286,7 +288,7 @@ describe("the links", () => {
   it("have one line and one word of state each, and Copy on those that let people in", async () => {
     const { f } = open(start());
     await toLinks();
-    expect(screen.getAllByRole("listitem").map((r) => r.textContent)).toEqual([
+    expect(screen.getAllByRole("listitem").map((r) => r.textContent?.replaceAll("\u00a0", " "))).toEqual([
       expect.stringMatching(/^Customercan\sview · Hoa came · ends\sin\s7\sdays.*Copy$/),
       expect.stringMatching(/^Binh.*Used$/),
       expect.stringMatching(/^Partners.*Off$/),
@@ -360,7 +362,7 @@ describe("the links", () => {
     await toLinks();
     await press(/^Customer/);
     // On the link's own page nobody needs to hear which link it was.
-    expect((await button(/^Hoa/)).textContent).toMatch(/^Hoa@hoa · today/);
+    expect((await button(/^Hoa/)).textContent?.replaceAll("\u00a0", " ")).toMatch(/^Hoa@hoa · today/);
     await press(/^Hoa/);
     await press("Back");
     expect(screen.getByRole("dialog", { name: "Customer" })).toBeTruthy();

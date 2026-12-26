@@ -262,8 +262,8 @@ describe("several sources in the library", () => {
     const path = await screen.findByRole("navigation", { name: "Where this is" });
     await waitFor(() => expect(path.textContent).toContain("Acme›build-1›shop-web›Nightly"));
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Who can read this/ }));
-    const who = await screen.findByRole("dialog", { name: "Who can read this" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Agent access/ }));
+    const who = await screen.findByRole("dialog", { name: "Agent access" });
     expect(within(who).getByText("Agents on Acme")).toBeTruthy();
     fireEvent.click(within(who).getByRole("button", { name: "Close" }));
     fireEvent.click(within(path).getByRole("button", { name: "Acme" }));

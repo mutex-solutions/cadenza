@@ -20,9 +20,12 @@ import (
 func (f *fixture) adminCloses(t *testing.T) {
 	t.Helper()
 	r := account.Report{AccountID: f.ana, TargetRef: f.artifact + "/1/" + string(f.bao)}
+	batch := f.Bus.Batch()
+	defer batch.Abort()
 	must(t, f.Store.Account().InTx(ctx, func(repo account.Repo) error {
-		return sharing.NewTakedowns(f.Store.Sharing(), f.Clock).RemoveReported(ctx, repo, r)
+		return sharing.NewTakedowns(f.Store.Sharing(), f.Clock).RemoveReported(ctx, repo, r, batch)
 	}))
+	batch.Commit()
 	down, err := f.Store.Sharing().ArtifactDown(ctx, f.ana, f.artifact)
 	if !down && !kernel.Is(err, kernel.KindNotFound) { // a deleted one can't be asked
 		t.Fatalf("it is not down: %v", err)

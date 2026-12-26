@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // No line of an invited person's words starts as if the server said it, also
@@ -16,5 +17,14 @@ func TestTheWordsWithAChoiceAreQuotedToo(t *testing.T) {
 		if !strings.HasPrefix(line, "> ") {
 			t.Errorf("the line %q reads as said by somebody else, in:\n%s", line, text)
 		}
+	}
+}
+
+func TestMovedContributorToAgents(t *testing.T) {
+	who := sayers{seen: map[kernel.OwnerID]PersonName{AnonymousAuthor: {}}}
+	from, err := who.of(t.Context(), AnonymousAuthor, "")
+	text, _ := said(from, &Reply{Verdict: librarydomain.VerdictApprove})
+	if err != nil || text != "Somebody approved." {
+		t.Fatalf("%s %v", text, err)
 	}
 }

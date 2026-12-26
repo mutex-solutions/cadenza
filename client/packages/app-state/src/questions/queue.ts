@@ -149,6 +149,8 @@ export function undoApprovals(store: WordsStore, asked: readonly Asked[], ids: r
 /** A comment you collected on a version, to go with your decision. */
 export interface QueuedComment {
   id: string;
+  /** A new receipt after a take-back. The local id still holds edits to the comment. */
+  sendId?: string;
   text: string;
   /** The part it is about (PostPart.key); none for the whole version. */
   part?: string;
@@ -164,6 +166,7 @@ function isComment(v: unknown): v is QueuedComment {
   const c = v as Partial<QueuedComment> | null;
   return (
     typeof c?.id === "string" &&
+    (c.sendId === undefined || typeof c.sendId === "string") &&
     typeof c.text === "string" &&
     (c.part === undefined || typeof c.part === "string") &&
     (c.to === undefined || typeof c.to === "string") &&
@@ -352,7 +355,7 @@ function notSent({ body, files }: SpotDraft): KeptFile[] {
 /** Whether the server has a begun comment as it stands now, and not as it was before a change. */
 function spotArrived(draft: SpotDraft, view: ThreadView): boolean {
   const { id, send_id, body, text } = draft;
-  if (!send_id || !view.replies.some((r) => r.send_id === send_id)) return false;
+  if (!send_id || !view.replies.some((r) => r.send_id === send_id && (!r.author || r.author.you))) return false;
   return saidOn(triedBody(body), text.trim(), (spot) => spotPart(spot) === id) && !notSent(draft).length && !artifactsNotSent(draft);
 }
 

@@ -74,9 +74,10 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** A date or time that never breaks at the end of a line. */
 export const unbroken = (s: string): string => s.replaceAll(" ", "\u00a0");
 
-export function dayText(ms: number): string {
+export function dayText(ms: number, now?: number): string {
   const d = new Date(ms);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  const day = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return now !== undefined && d.getUTCFullYear() === new Date(now).getUTCFullYear() ? day : `${day} ${d.getUTCFullYear()}`;
 }
 
 /** A moment on this device's clock, e.g. "5 Jan 2027, 09:05". */

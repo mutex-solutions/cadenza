@@ -1,10 +1,11 @@
 // Sends the notes that wait on this phone to their source while none of them is open: what was written without a
 // connection goes out when the source is back, also when the person never opens the note again.
-import type { DraftText } from "@cadenza/app-state";
+import type { DraftText, NoteOwner } from "@cadenza/app-state";
 import type { NoteRecord, NoteStore } from "./store";
 
 /** The hold on one note, made again from its file (NoteHold fits). @internal Exported for its tests. */
 export interface OutboxLink {
+  readonly owner?: NoteOwner;
   readonly artifactId: string | undefined;
   save(mine: DraftText): Promise<{ text: DraftText }>;
   /** The text the save gave is the file's from here on. */
@@ -52,17 +53,18 @@ async function sendOne(store: NoteStore, key: string, o: Outbox): Promise<boolea
   const link = o.link(record);
   if (!link) return false;
   // Before it goes out: after a close in the middle the text may be on the source, and is the phone's own there.
-  const going: NoteRecord = { ...record, state: link.snapshot(record.text) };
+  // A member save publishes immediately. If we cannot record its outcome, require Save on restart.
+  const going: NoteRecord = { ...record, state: link.snapshot(record.text), closed: link.owner && true };
   if (!(await store.replace(record, going))) return false;
   const { text } = await link.save(record.text).catch(async (e: unknown) => {
     const closed = o.closed?.(e);
-    if (closed) await store.replace(going, { ...going, closed });
+    if (closed || going.closed) await store.replace(going, { ...going, closed });
     throw e;
   });
   link.shown();
   const sent = (): NoteRecord => {
     const state = link.snapshot();
-    return { ...going, text, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };
+    return { ...going, closed: undefined, text, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };
   };
   const first = sent();
   if (!(await store.replace(going, first))) return false;

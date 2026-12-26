@@ -18,7 +18,7 @@ export type LinkRoute =
  * its link can carry another address than the one this phone uses. A sign-in return is handled by the sign-in waiting for it.
  */
 export function routeLink(text: string, sources: Source[], signedIn: (id: string) => boolean, rowSource?: string): LinkRoute {
-  const t = parseAppLink(text);
+  const t = parseAppLink(text.includes("://") ? text : `https://${text.trim()}`);
   if (!t) return { kind: "invalid" };
   if (t.kind === "signin") return { kind: "ignore" };
   if (t.kind === "public") return { kind: "web", url: webUrl(t) };

@@ -48,9 +48,12 @@ export function useWords(key: string): [Words, (words: Words) => void, (sent: Wo
  * What was written for a version (any version without one) and can't be sent any more. An open review's card keeps its
  * own words in view. owner is given on somebody else's artifact.
  */
-export function useUnsent(view: ThreadView | undefined, postId?: string, owner?: Membership["owner"]): Unsent[] {
+export function useUnsent(view: ThreadView | undefined, postId?: string, owner?: Membership["owner"], viewsOnly = false): Unsent[] {
   const store = useWordsStore();
-  const read = useCallback(() => (view ? unsentWords(view, store.read, postId, owner) : undefined), [view, store, postId, owner]);
+  const read = useCallback(
+    () => (view ? unsentWords(view, store.read, postId, owner, viewsOnly) : undefined),
+    [view, store, postId, owner, viewsOnly],
+  );
   const snapshot = useSyncExternalStore(unsent.subscribe, () => {
     const kept = read();
     return view && kept ? `${kept.unsent.map((u) => u.key).join()}:${kept.arrived.join()}:${arrivedSpots(view, store.read).join()}` : "";
@@ -59,7 +62,7 @@ export function useUnsent(view: ThreadView | undefined, postId?: string, owner?:
     for (const key of read()?.arrived ?? []) store.keep(key, {});
     if (view) settleSpots(view, store);
   }, [read, snapshot, view, store]);
-  return read()?.unsent.filter((u) => u.question.status !== "open") ?? [];
+  return read()?.unsent.filter((u) => viewsOnly || u.question.status !== "open") ?? [];
 }
 
 /** Whether a version still has questions to answer. A review is closed by the next version, so it holds nobody. */

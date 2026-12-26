@@ -18,7 +18,7 @@ export interface KeptNote {
   text: DraftText;
   state: NoteHoldState;
   /** The note takes nothing from you any more: the text waits for you to copy it, or to be let in again. */
-  closed?: true;
+  closed?: boolean;
 }
 
 /** Web Locks, which let one tab hold an editor's place. A page over plain HTTP has none. */
@@ -48,18 +48,20 @@ export function untilForgotten(client: Client, scope: string, mark = forgottenMa
 export async function send(client: Client, scope: string, editor: string): Promise<void> {
   const own = untilForgotten(client, scope);
   const now = unsentNote<KeptNote>(scope, editor);
-  if (!now) return;
+  // Another tab may have learned of a refusal while this pass waited for the editor.
+  if (!now || now.entry.kept.closed) return;
   const { text, state } = now.entry.kept;
   const hold = NoteHold.from(own, state);
+  // If storage fills while the server decides, a refusal must already be safe on disk.
+  const stored = state.member ? keepUnsentNote(editor, { ...now.entry, kept: { ...now.entry.kept, closed: true } }) : now.stored;
+  if (!stored) throw new Error("No room in this browser to save the note.");
   try {
     await hold.save(text);
   } catch (e) {
-    // From here on the app lists it. A text written since is not this one.
-    if (e instanceof NoteClosed && unsentNote(scope, editor)?.stored === now.stored)
-      keepUnsentNote(editor, { ...now.entry, kept: { ...now.entry.kept, closed: true } });
+    if (state.member && !(e instanceof NoteClosed) && unsentNote(scope, editor)?.stored === stored) keepUnsentNote(editor, now.entry);
     throw e;
   }
-  dropUnsentNote(scope, editor, now.stored);
+  dropUnsentNote(scope, editor, stored);
   await hold.keep();
 }
 
@@ -86,7 +88,7 @@ async function sendKept(client: Client, scope: string, note?: string, say?: (mes
   for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
     // Signed out meanwhile: this text is not for whoever is signed in now.
     if (forgottenMark(scope) !== mark) return 0;
-    // Closed to the person: were they let in again, it would be published by surprise. Opening the note sends it.
+    // Closed to the person: were they let in again, it would be published by surprise. Only Save can send it.
     if (entry.kept.closed || (note && entry.note !== note) || named.has(editorOf(editor))) continue;
     const release = await claim(editor);
     if (!release) continue;

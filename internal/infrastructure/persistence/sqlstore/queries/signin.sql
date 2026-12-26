@@ -75,6 +75,9 @@ WHERE id = sqlc.arg(id);
 -- name: DeletePasskey :execrows
 DELETE FROM passkeys WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: CountOldRecoveryCodes :one
+SELECT COUNT(*) FROM recovery_codes WHERE owner_id = sqlc.arg(owner_id) AND used_at IS NULL AND code_hash NOT LIKE 'v2:%';
+
 -- name: DeleteRecoveryCodes :exec
 DELETE FROM recovery_codes WHERE owner_id = sqlc.arg(owner_id);
 

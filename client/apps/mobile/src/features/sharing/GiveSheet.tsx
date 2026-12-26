@@ -24,6 +24,7 @@ import { useShell } from "../../app/shell";
 import { useApp } from "../../context";
 import { useShareDest } from "../../native/shareDest";
 import { useSyncNewCopies } from "../../native/syncNewCopies";
+import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
@@ -65,6 +66,8 @@ type Step =
   | { at: "page"; id: string; changing?: boolean };
 
 interface GiveSheetProps extends GiveProps {
+  clearSaid: () => void;
+  startAtPeople?: boolean;
   title: string;
   /** What kind of artifact it is, for the words about it. */
   kind?: string;
@@ -82,14 +85,15 @@ interface GiveSheetProps extends GiveProps {
 export function GiveSheet(props: GiveSheetProps) {
   const { id, here, version, latest, onChanged, onConnected, pollMs } = props;
   const { data, put, setMade } = useMade(props.data, props.onPut);
-  const of = useSharing(id, !!data.share);
+  const app = useApp();
+  const of = useSharing(app, id, !!data.share);
   const { sharing } = of;
   const redraw = useNextEnd([...data.copies, ...(sharing?.links ?? [])]);
   const via = useVia(here, data.hosts);
   const [tab, setTab] = useState<Tab>(data.share && here.mode !== "local" ? "share" : "copy");
   const [step, setStep] = useState<Step>({ at: "give" });
   // The steps behind the tab Share, the last one on screen. Public pages and copies opened from there lead back to it.
-  const [trail, setTrail] = useState<OriginalStep[]>([]);
+  const [trail, setTrail] = useState<OriginalStep[]>(props.startAtPeople ? [{ at: "who" }] : []);
   const steps = sharing ? standing(trail, sharing) : [];
   const original = step.at === "give" ? steps.at(-1) : undefined;
   // Whoever is in a field stays there while you look at a step or the other tab.
@@ -99,7 +103,7 @@ export function GiveSheet(props: GiveSheetProps) {
   // Another page is for other people, each time.
   const [toTellNew, setToTellNew] = useState(() => new PeopleList(readRecipient));
   const steady = useSteadyBody();
-  const { client, sourceId } = useApp();
+  const { client, sourceId } = app;
   const { nav } = useShell();
   const [publisher] = useState(() => new Publisher(client));
   const [maker] = useState(() => new LinkMaker(client));
@@ -231,7 +235,16 @@ export function GiveSheet(props: GiveSheetProps) {
       ) : null}
       {on === "give" && !original ? (
         <>
-          <Segmented label="How to give it" options={data.share ? TABS : TABS.slice(1)} value={tab} onChange={setTab} testID="give-tabs" />
+          <Segmented
+            label="How to give it"
+            options={data.share ? TABS : TABS.slice(1)}
+            value={tab}
+            onChange={(next) => {
+              props.clearSaid();
+              setTab(next);
+            }}
+            testID="give-tabs"
+          />
           {props.note && tab !== "share" ? <Note testID="share-note">{props.note}</Note> : null}
           {tab === "share" ? (
             <ShareTab
@@ -257,10 +270,7 @@ export function GiveSheet(props: GiveSheetProps) {
               onLook={look}
             />
           ) : tab === "copy" ? (
-            <>
-              <SendCopyTab {...give} people={toSend} via={via} onCopies={() => setStep({ at: "copies" })} />
-              <OwnLink id={id} here={here} query={props.linkQuery} />
-            </>
+            <SendCopyTab {...give} people={toSend} via={via} onCopies={() => setStep({ at: "copies" })} />
           ) : (
             <PublishTab
               {...publish}
@@ -272,12 +282,16 @@ export function GiveSheet(props: GiveSheetProps) {
               onPages={() => setStep({ at: "pages" })}
             />
           )}
+          {tab === "share" && sharing ? <OwnLink id={id} here={here} query={props.linkQuery} /> : null}
         </>
       ) : null}
       {props.error || of.error ? (
-        <Note tone="error" testID="share-load-error">
-          {props.error || of.error}
-        </Note>
+        <>
+          <Note tone="error" testID="share-load-error">
+            {props.error || of.error}
+          </Note>
+          <LinkButton inset label="Try again" onPress={props.error ? onChanged : of.reload} />
+        </>
       ) : null}
     </Sheet>
   );

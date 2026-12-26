@@ -18,6 +18,7 @@ export class RecentStore {
   private state: RecentState = { entries: [], showing: false };
   private readonly listeners = new Set<() => void>();
   private loaded = false;
+  private readonly goneBeforeLoad: { source: string; id: string }[] = [];
 
   constructor(private readonly o: { shelf: RecentShelf; now?: () => number }) {}
 
@@ -37,10 +38,12 @@ export class RecentStore {
       // Unreadable: start from what is in memory.
     }
     let entries = parseRecent(raw);
+    const gone = this.goneBeforeLoad.splice(0);
+    for (const { source, id } of gone) entries = entries.filter((e) => e.source !== source || e.id !== id);
     const early = this.loaded ? [] : this.state.entries;
     for (const e of [...early].reverse()) entries = rememberOpened(entries, e);
     this.loaded = true;
-    if (early.length) this.save(entries);
+    if (early.length || gone.length) this.save(entries);
     else this.set({ entries });
   }
 
@@ -53,6 +56,13 @@ export class RecentStore {
   retitle(url: string, title: string): void {
     if (!title || !this.state.entries.some((e) => e.url === url && e.title !== title)) return;
     this.save(this.state.entries.map((e) => (e.url === url ? { ...e, title } : e)));
+  }
+
+  /** The source confirmed an artifact is gone. Another source may use the same id. */
+  gone(source: string, id: string): void {
+    if (!this.loaded) this.goneBeforeLoad.push({ source, id });
+    const entry = this.state.entries.find((e) => e.source === source && e.id === id);
+    if (entry) this.remove(entry.url);
   }
 
   /** Clear one. */

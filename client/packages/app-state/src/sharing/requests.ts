@@ -14,7 +14,7 @@ export function shareAnswerLine(it: SharedItem, decision: string): string {
     case "block":
       return `Blocked ${who} and reported them. They can't send to you again`;
     default:
-      return it.title ? `Accepted “${it.title}”` : "Accepted";
+      return "Accepted";
   }
 }
 

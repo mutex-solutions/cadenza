@@ -129,7 +129,7 @@ func TestDeleteWithCopiesDistinguishesSourceNames(t *testing.T) {
 	}
 	_, err = svc.DeleteWithCopies(ctx, f.ana, f.artifact)
 	problem, ok := errors.AsType[*kernel.Error](err)
-	if !ok || !strings.Contains(problem.Msg, "“Team” (127.0.0.1:1) answered") || !strings.Contains(problem.Msg, "the public link on “Team” (127.0.0.1:2)") {
+	if !ok || !strings.Contains(problem.Msg, "“Team” (127.0.0.1:1) answered") || !strings.Contains(problem.Msg, "the public page on “Team” (127.0.0.1:2)") {
 		t.Fatalf("the two sources were not distinguished: %v", err)
 	}
 }
@@ -171,7 +171,7 @@ func TestDeleteWithCopiesHidesTimeoutDetails(t *testing.T) {
 			if lookupFailed {
 				where = "cadenza.test"
 			}
-			want := "Can't reach " + label + ". The artifact was not deleted. Already removed: the public link on " + where + "."
+			want := "Can't reach " + label + ". The artifact was not deleted. Already removed: the public page on " + where + "."
 			if n != 1 || !ok || problem.Msg != want || problem.Fix != fix || !strings.Contains(log.String(), detail) {
 				t.Fatalf("removed %d; safe message and logged cause wanted, got %v; log = %s", n, err, log.String())
 			}
@@ -200,7 +200,7 @@ func TestDeleteWithCopiesReportsProgressWhenCopiesKeepAppearing(t *testing.T) {
 	must(t, makeCopy())
 	n, err := svc.DeleteWithCopies(ctx, f.ana, f.artifact)
 	wantKind(t, err, kernel.KindConflict, "copies keep appearing")
-	if n != 5 || !strings.Contains(err.Error(), "Already removed: the public link on") {
+	if n != 5 || !strings.Contains(err.Error(), "Already removed: the public page on") {
 		t.Fatalf("removed %d: %v", n, err)
 	}
 	if f.activeCopies(t) != 1 {

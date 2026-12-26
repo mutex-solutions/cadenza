@@ -4,6 +4,7 @@ import { LinkMaker, NameLine, SHARE_START } from "@cadenza/app-state";
 import type { ArtifactSharing, ShareLink } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { useLinkCopy } from "./useLinkCopy.ts";
 import { copyText } from "../../../app/clipboard.ts";
 import { useServices } from "../../../app/services.tsx";
 import { SeenAs } from "../../names/SeenAs.tsx";
@@ -15,24 +16,32 @@ export function NewLink({
   what: { id, kind },
   data,
   onLook,
+  onPut,
   onMade,
 }: {
   what: Pick<Shared, "id" | "kind">;
   data: ArtifactSharing;
   /** Closes Share, so the artifact can be looked through. */
   onLook: () => void;
+  onPut: (link: ShareLink) => void;
   onMade: (link: ShareLink) => void;
 }) {
+  const beginCopy = useLinkCopy();
   const { client, toaster } = useServices();
   const [choices, setChoices] = useState(SHARE_START);
   const [maker] = useState(() => new LinkMaker(client));
   const [line] = useState(() => new NameLine(client));
   const { first, isFirst } = useFirstShare(id, data);
   const make = useAction(async () => {
+    const current = beginCopy();
     const got = await line.go(({ as }) => maker.make(id, choices, as));
     if (!got) return;
+    onPut(got.out);
+    if (!current()) return;
     // When the browser can't copy, the page of the link shows its address.
-    if (await copyText(got.out.address ?? "")) toaster.show("Link copied");
+    const copied = await copyText(got.out.address ?? "");
+    if (!current()) return;
+    if (copied) toaster.show("Link copied");
     onMade(got.out);
   });
   return (

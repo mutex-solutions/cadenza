@@ -55,8 +55,8 @@ guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, 
 
 guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app }) => {
   await app.open("u3");
-  await app.moreMenu("Who can read this");
-  await app.choose(app.dialog("Who can read this").getByRole("radio", { name: /Follow the level/ }));
+  await app.moreMenu("Agent access");
+  await app.choose(app.dialog("Agent access").getByRole("radio", { name: /Follow the level/ }));
   await app.page.keyboard.press("Escape");
   await expect(app.artifact).toContainText("Readable by Only you");
 });

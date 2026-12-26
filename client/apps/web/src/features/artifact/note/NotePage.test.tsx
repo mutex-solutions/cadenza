@@ -204,7 +204,7 @@ describe("a note with versions", () => {
     expect(view.container.querySelector(".cz-note")).toBeNull();
   });
 
-  it("opens Who can read this from the line under the title", async () => {
+  it("opens Agent access from the line under the title", async () => {
     await open({ id: "t_1" });
     fireEvent.click(await screen.findByRole("button", { name: /Agents see the title/ }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
@@ -492,11 +492,12 @@ describe("the page over time", () => {
     world.access = { ...world.access, rule: "owner", hidden: true };
     world.people = [{ state: "in" }, { state: "in" }];
     const { news } = await open({ id: "t_1" });
-    expect(await screen.findByText("Agents: Only you · 3 people")).toBeTruthy();
+    expect(await screen.findByText("Agents: Only you")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Shared with 2" })).toBeTruthy();
     world.people = [...world.people, { state: "in" }];
     await news("sharing.changed", { thread: "t_1" });
     await pause();
-    expect(await screen.findByText("Agents: Only you · 4 people")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Shared with 3" })).toBeTruthy();
   });
 
   it("asks nothing when another canvas changed", async () => {

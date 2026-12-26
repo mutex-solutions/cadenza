@@ -281,8 +281,16 @@ func testAskEndRaces(t *testing.T, s Store) {
 				raceSidesOf(askPairs, func(p int) { acted[p] = c.act(x, works[p], ids[p]) },
 					func(p int) { ended[p] = x.end(works[p], removed) })
 				mustAll(t, ended)
-				for _, err := range acted {
-					checkAct(t, c, err)
+				for i, err := range acted {
+					act := c
+					// Delete can win between checking the version and locking the artifact for the send.
+					// A missing artifact is never expected when only the CLI was removed.
+					if !removed && c.name == "allow a share that fails" && kernel.Is(err, kernel.KindNotFound) {
+						_, gone := s.Library().GetThread(ctx, owner, works[i].thread)
+						wantNotFound(t, gone)
+						act.refused = []kernel.Kind{kernel.KindNotFound}
+					}
+					checkAct(t, act, err)
 				}
 				wantNothingAsked(t, x, removed, works...)
 			})

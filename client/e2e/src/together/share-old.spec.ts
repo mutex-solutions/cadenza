@@ -70,9 +70,11 @@ test.describe(`the web app of ${oldWebRelease}`, () => {
     const fresh = await oldTab(town, browser, long, before);
     await fresh.page.goto(`/a/${thread}`);
     await expect(fresh.page.getByText(/update the app to open this/i)).toBeVisible();
-    const refused = longs.page.waitForResponse((r) => r.url().endsWith(`/threads/${thread}`) && r.status() === 409);
+    const refused = longs.page.waitForResponse((r) => r.url().endsWith(`/threads/${thread}`));
     await longs.page.goto(`/a/${thread}`);
-    await refused;
+    const response = await refused;
+    expect(response.status()).toBe(403);
+    expect(await response.json()).toMatchObject({ error: { reason: "needs_update" } });
     for (const tab of [fresh, longs]) await expect(tab.page.getByText("Two trucks")).toHaveCount(0);
     await longs.page.goto("/");
     await expect(longs.row("Checkout plan")).toBeVisible();

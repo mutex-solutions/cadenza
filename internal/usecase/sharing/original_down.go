@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -83,7 +84,7 @@ func (t *Takedowns) originalNow(ctx context.Context, r account.Report, id string
 // its line; once. It takes the locks of whatever lets somebody in, so nobody
 // comes in beside it. What an address on this server opens of it, a public page
 // or a copy by link, is removed too. A copy sent to a person stays with them.
-func takeDownOriginal(ctx context.Context, r account.Repo, owner kernel.OwnerID, id string, now time.Time) error {
+func takeDownOriginal(ctx context.Context, r account.Repo, owner kernel.OwnerID, id string, now time.Time, batch *eventlog.Batch) error {
 	if err := r.LockOwner(ctx, owner); err != nil {
 		return err
 	}
@@ -92,6 +93,10 @@ func takeDownOriginal(ctx context.Context, r account.Repo, owner kernel.OwnerID,
 	}
 	first, err := r.TakeDownArtifact(ctx, owner, id, now)
 	if err != nil || !first {
+		return err
+	}
+	members := library.MemberAccess{Owner: owner, ArtifactID: id}
+	if err := members.EndRequests(ctx, r, batch, now); err != nil {
 		return err
 	}
 	if err := closePages(ctx, r, owner, id, now); err != nil {

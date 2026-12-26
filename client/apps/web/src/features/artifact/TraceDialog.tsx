@@ -1,6 +1,6 @@
 /** The trace of one of your artifacts: who did what, and when, newest first, under their days. It loads when opened. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { traceDays, traceWords } from "@cadenza/app-state";
+import { traceDays, traceWords, wrapLine } from "@cadenza/app-state";
 import type { ArtifactSharing, PostView, TraceLine } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Dialog, ErrorText, useAction } from "@cadenza/ui-web";
@@ -45,7 +45,10 @@ export function TraceDialog({ id, title, posts, onClose }: { id: string; title: 
   const next = read?.next;
   const words = useMemo(() => read && traceWords({ sharing: read.sharing, posts, lines: read.lines }), [read, posts]);
   return (
-    <Dialog title={`Trace of “${title}”`} onClose={onClose}>
+    <Dialog title={S.artifact.trace} label={`Trace of “${title}”`} onClose={onClose}>
+      <p className="dlg-hint" dir="auto">
+        {title}
+      </p>
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {!error && !read && (
         <p className="dlg-hint" role="status">
@@ -66,7 +69,7 @@ export function TraceDialog({ id, title, posts, onClose }: { id: string; title: 
                         <time dateTime={new Date(l.at).toISOString()}>{time(l.at)}</time>
                         <span>
                           <b>{who}</b>
-                          {of && `, ${of},`} {what}
+                          {of && `, ${of},`} {wrapLine(what)}
                         </span>
                       </li>
                     );
@@ -82,9 +85,7 @@ export function TraceDialog({ id, title, posts, onClose }: { id: string; title: 
               Show earlier
             </button>
           )}
-          <p className="dlg-hint">
-            Kept as long as the artifact. Who, what and when; never the text, an address or an email. Only you can read it.
-          </p>
+          <p className="dlg-hint">{S.artifact.traceNote}</p>
         </>
       )}
     </Dialog>

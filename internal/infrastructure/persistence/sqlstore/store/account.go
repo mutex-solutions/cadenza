@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 type accountStore struct {
@@ -216,10 +217,20 @@ func (a archive) DeleteAccountOnce(ctx context.Context, del account.Deletion) ([
 		return nil, kernel.Internal(err, "begin transaction")
 	}
 	defer done()
-	files, err := sqlstore.DeleteAccountRows(ctx, tx, a.s.dialect, del)
+	if del.Bus == nil {
+		del.Bus = eventlog.NewBus(0)
+	}
+	batch := del.Bus.Batch()
+	defer batch.Abort()
+	r := &repo{dialect: a.s.dialect, q: a.s.queries(tx), tx: tx, read: tx, write: tx}
+	files, err := sqlstore.DeleteAccountRows(ctx, tx, a.s.dialect, del, r, batch)
 	if err != nil {
 		tx.Rollback()
 		return nil, err
 	}
-	return files, a.s.commit(ctx, tx, "commit account deletion")
+	err = a.s.commit(ctx, tx, "commit account deletion")
+	if !sqlstore.IsRetryable(err) {
+		batch.Commit()
+	}
+	return files, err
 }

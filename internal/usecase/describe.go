@@ -53,7 +53,7 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 	}
 	if e.Kind == eventlogdomain.EventSharedChanged {
 		// It also says that a role changed; only what is new notifies.
-		if _, err := d.sh.CameIn(ctx, info.Owner, e.ThreadID, e.Owner, e.At); err != nil {
+		if _, _, err := d.sh.CameIn(ctx, info.Owner, e.ThreadID, e.Owner, e.At); err != nil {
 			return library.EventInfo{}, err
 		}
 	}
@@ -63,12 +63,12 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 
 // cameIn names the person who can open the owner's artifact since the event.
 func (d eventDescriber) cameIn(ctx context.Context, e eventlogdomain.Event) (library.EventInfo, error) {
-	name, err := d.sh.CameIn(ctx, e.Owner, e.ThreadID, kernel.OwnerID(e.RefID), e.At)
+	name, byLink, err := d.sh.CameIn(ctx, e.Owner, e.ThreadID, kernel.OwnerID(e.RefID), e.At)
 	if err != nil {
 		return library.EventInfo{}, err
 	}
 	info, err := d.lib.Describe(ctx, e)
-	info.Agent, info.Machine = name, ""
+	info.Agent, info.Machine, info.ByLink = name, "", byLink
 	return info, err
 }
 

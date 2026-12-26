@@ -124,4 +124,5 @@ ALTER TABLE copies ADD COLUMN token_hash TEXT NOT NULL DEFAULT '';
 ALTER TABLE copies ADD COLUMN address_sealed TEXT NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX copies_token ON copies (token_hash) WHERE token_hash <> '';
 ALTER TABLE copy_recipients ADD COLUMN accepted_at BIGINT NOT NULL DEFAULT 0;
+CREATE INDEX copy_readers ON copy_recipients (copy_id, accepted_at, person_id);
 ALTER TABLE sent_copies ADD COLUMN accepted_at BIGINT NOT NULL DEFAULT 0;

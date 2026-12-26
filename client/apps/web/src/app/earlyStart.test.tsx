@@ -49,11 +49,27 @@ describe("what the page asks for before the app has loaded", () => {
       "GET /api/v1/me": never,
       "GET /api/v1/library": never,
     });
+    await window.cadenzaEarly?.answers["/api/v1/version"];
     expect(page.calls).toHaveLength(3);
     // Asked by the app itself, none of the three is ever answered.
     renderWith(<App />, services);
     expect(await screen.findByRole("link", { name: /^Early plan/ })).toBeTruthy();
     expect(window.cadenzaEarly?.answers).toEqual({});
+  });
+
+  it("asks for the first library page only once when the server offers shared originals", async () => {
+    const sharedRoutes: Routes = {
+      ...routes,
+      "GET /api/v1/version": () => ({
+        body: { server: "1.0.0", api: 1, mode: "public", setup_needed: false, features: ["give", "share"] },
+      }),
+    };
+    const { page, services, f } = open(fakeFetch(sharedRoutes), sharedRoutes);
+    renderWith(<App />, services);
+    expect(await screen.findByRole("link", { name: /^Early plan/ })).toBeTruthy();
+    const lists = [...asked(page), ...asked(f)].filter((url) => url.startsWith("/api/v1/library?"));
+    expect(lists, lists.join(", ")).toHaveLength(1);
+    expect(asked(page)).toContain(`${library}&originals=true`);
   });
 
   it("leaves the list to the app when the address has a search, and beside an artifact", () => {
@@ -83,11 +99,12 @@ describe("what the page asks for before the app has loaded", () => {
     expect(window.cadenzaEarly).toBeUndefined();
   });
 
-  it("goes to the API that /config.js names, with its cookies", () => {
+  it("goes to the API that /config.js names, with its cookies", async () => {
     vi.stubGlobal("cadenzaConfig", { apiUrl: "https://api.example.com/" });
     const fetched = vi.fn<typeof fetch>(async () => new Response("{}"));
     vi.stubGlobal("fetch", fetched);
     new Function(start)();
+    await window.cadenzaEarly?.answers["https://api.example.com/api/v1/version"];
     expect(fetched.mock.calls.map(([url]) => url)).toContain(`https://api.example.com${library}`);
     for (const [, init] of fetched.mock.calls) expect(init?.credentials).toBe("include");
   });

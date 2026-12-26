@@ -247,6 +247,15 @@ func (s *Service) shareLinks(ctx context.Context, owner kernel.OwnerID, artifact
 	if err != nil {
 		return nil, err
 	}
+	var ids []kernel.OwnerID
+	for i := range links {
+		if links[i].UsedBy != "" {
+			ids = append(ids, links[i].UsedBy)
+		}
+	}
+	if err := v.load(ctx, s.d.Store, ids); err != nil {
+		return nil, err
+	}
 	out := make([]ShareLinkView, 0, len(links))
 	for i := range links {
 		l, err := s.linkFor(ctx, &links[i], v)

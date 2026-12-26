@@ -10,6 +10,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+// writingKind distinguishes note saves in storage only. The relay and the
+// delivery log use the shared kind.
+const writingKind = "writing"
+
 // writingCooldown is how long the owner hears nothing more of somebody writing
 // in a note: it saves itself all the time.
 const writingCooldown = time.Hour

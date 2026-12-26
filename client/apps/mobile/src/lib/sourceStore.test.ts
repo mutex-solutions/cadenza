@@ -3,7 +3,17 @@ import { addSource } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore } from "./sourceStore";
-import { STORE_KEYS, accountKey, shareDestKey, signInKey, syncNewCopiesKey, unsavedCanvasKey, unsentKey } from "./storeKeys";
+import {
+  STORE_KEYS,
+  staysHere,
+  tokenKey,
+  accountKey,
+  shareDestKey,
+  signInKey,
+  syncNewCopiesKey,
+  unsavedCanvasKey,
+  unsentKey,
+} from "./storeKeys";
 
 const { sources: SOURCES_KEY, legacyServer: SERVER_KEY, legacyToken: TOKEN_KEY, legacyDevice: DEVICE_KEY } = STORE_KEYS;
 
@@ -264,4 +274,26 @@ it("writes no token of an earlier sign-in after the next one's", async () => {
   free();
   await Promise.all([first, next]);
   expect([...mem.data.values()].join()).toContain("next");
+});
+
+it("keeps tokens and queued sign-outs on this phone", () => {
+  expect(staysHere(tokenKey("a"))).toBe(true);
+  expect(staysHere(STORE_KEYS.signOutsOwed)).toBe(true);
+});
+
+it("writes the existing sign-in once with this phone's protection", async () => {
+  const mem = memStore();
+  const a = addSource([], "https://a.example.com", 1);
+  if (!a.ok) throw new Error(a.error);
+  await createSourceStore(mem).saveSources(a.list);
+  const key = tokenKey(a.source.id);
+  const token = { kind: "app", access: "acc", refresh: "ref", expiresAt: 99 };
+  mem.data.set(key, JSON.stringify(token));
+  const writes: string[] = [];
+  mem.setItemAsync = async (k, v) => {
+    if (k === key) writes.push(v);
+    mem.data.set(k, v);
+  };
+  for (let i = 0; i < 2; i++) expect((await createSourceStore(mem).load()).tokens[a.source.id]).toEqual(token);
+  expect(writes).toEqual([JSON.stringify(token)]);
 });

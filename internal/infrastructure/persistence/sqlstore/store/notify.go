@@ -57,16 +57,9 @@ func (r *repo) CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
 	return int(n), wrap(err, "count held notifications")
 }
 
-// HeldOfOthers lists the artifacts of other people that what quiet hours hold
-// back for owner is about.
-func (r *repo) HeldOfOthers(ctx context.Context, owner kernel.OwnerID) ([]string, error) {
-	ids, err := r.q.ListHeldOfOthers(ctx, string(owner))
-	return ids, wrap(err, "list held notifications")
-}
-
-// DropHeld forgets what quiet hours hold back for owner about one artifact.
-func (r *repo) DropHeld(ctx context.Context, owner kernel.OwnerID, artifactID string) error {
-	return wrap(r.q.DropHeldNotifications(ctx, db.DropHeldNotificationsParams{OwnerID: string(owner), ThreadID: artifactID}), "drop held notifications")
+func (r *repo) DropClosedClaimed(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	n, err := r.q.DropClosedClaimed(ctx, string(owner))
+	return int(n), wrap(err, "drop closed notifications")
 }
 
 // ClaimHeld moves the owner's held notifications to summarizing and returns

@@ -11,7 +11,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import type { OriginalStep } from "./originalSteps";
 import { StateWord } from "./StateWord";
 import { useAct } from "./useAct";
-import { useCopyLink } from "./useCopyLink";
+import { useBeginCopy } from "./useCopyLink";
 
 const words = S.shareOriginal;
 
@@ -27,7 +27,7 @@ export function ShareLinksList({
   onChanged: () => void;
 }) {
   const { client } = useApp();
-  const copyLink = useCopyLink();
+  const beginCopy = useBeginCopy();
   const act = useAct(() => undefined, onChanged);
   const { active, shut } = shareLinks(sharing.links);
   const row = (l: ShareLink) => {
@@ -35,7 +35,12 @@ export function ShareLinksList({
     const line = shareLinkLine(l, sharing.people);
     const state = shareLinkState(l);
     const label = `${words.copy}: ${title}`;
-    const copy = () => void act.run(async () => copyLink((await linkAddress(client, l.id)).address ?? ""));
+    const copy = () =>
+      void act.run(async () => {
+        const copyLink = beginCopy();
+        const { address } = await linkAddress(client, l.id);
+        if (address) await copyLink(address);
+      });
     const copies = !closed && state === "active";
     return (
       <Cell

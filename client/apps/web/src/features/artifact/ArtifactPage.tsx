@@ -6,6 +6,7 @@ import {
   artifactMeta,
   closedWords,
   holdsOnlyQuestions,
+  leaveWords,
   isOwnArtifact,
   commenting,
   hasReader,
@@ -18,7 +19,7 @@ import {
 import type { KeyId } from "@cadenza/keys";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
-import { ErrorText } from "@cadenza/ui-web";
+import { Dialog, ErrorText } from "@cadenza/ui-web";
 import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
 import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
 import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
@@ -114,7 +115,7 @@ const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
 };
 
 // Opened now and then: they load on use.
-const PeopleDialog = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.PeopleDialog })));
+const PeopleList = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.PeopleList })));
 const LeaveDialog = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.LeaveDialog })));
 
 /** Takes the action a link asked for out of the address, so a reload doesn't ask again. */
@@ -143,8 +144,9 @@ export default function ArtifactPage({ id }: { id: string }) {
   const listed = [...items, ...starred].find((it) => it.id === id);
   const whose = useMembership(id, listed, view?.thread.machine);
   const failed = !!whose.error;
-  const { member, count: inside, answering, pending, unsure, known, filesOf, ask: askWhose } = whose;
+  const { member, count: inside, answering, pending, unsure, known, filesOf, ask: askWhose, links } = whose;
   const count = inside ?? 1;
+  const people = count > 1 ? count - 1 : 0;
   const edits = member?.role === "edit";
   const viewsOnly = unsure || (!!member && member.role !== "edit");
   const access = useArtifactAccess(id, member?.agents ? "requests" : member || pending ? "off" : "owner");
@@ -156,7 +158,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   // The part whose comments are open.
   const [place, setPlace] = useState<OpenPlace | null>(null);
   useUnsentMark(id, view);
-  const pictures = usePictures();
+  const pictures = usePictures(viewsOnly);
   const shown = useShownPost(view, dialog !== null || place !== null || pictures.busy, saved, member?.owner);
   const { round, pick } = shown;
   const setRound = useVersionInAddress(view, round, pick);
@@ -223,7 +225,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       leave: !!member,
       heard: !!view && hasReader(view, view.posts[round]) && !viewsOnly,
       unpublished: t?.unpublished,
-      access: accessText,
+      access: count > 1 && accessText ? `${S.member.agents} ${accessText}` : accessText,
       id,
       trace,
       starred: listed?.starred,
@@ -309,7 +311,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       <div className="cz-col">
         {error instanceof ApiError && error.kind === "not_found" ? (
           <div className="cz-gone" role="alert">
-            <b>{closed?.title ?? "That artifact isn't here (any more)"}</b>
+            <b>{closed?.title ?? "This isn't here any more"}</b>
             <span>{closed?.message ?? "It was deleted, or it isn't shared with you."}</span>
           </div>
         ) : needsUpdate(error) ? (
@@ -360,18 +362,18 @@ export default function ArtifactPage({ id }: { id: string }) {
         </div>
         {t.summary && <div className="cz-summary">Finished: {t.summary}</div>}
         {view.origin && <OriginLine origin={view.origin} />}
-        {member && <MemberLine member={member} count={count} onOpen={() => setDialog("members")} />}
+        {member && <MemberLine member={member} onOpen={() => setDialog("members")} />}
         <ClosedNoteLine id={id} />
         {!member && (
           <AccessLines
             readers={access.access && (own || access.access.rule !== "follow") ? accessText : undefined}
             count={count}
             onReaders={() => setDialog("who")}
-            onPeople={() => setDialog("share")}
+            onPeople={() => setDialog("people")}
           />
         )}
-        {failed && <ErrorText error={S.member.checkFailed} onRetry={() => askWhose()} />}
-        {access.error ? <ErrorText error={access.error} onRetry={retry} /> : null}
+        {failed && dialog !== "members" && <ErrorText error={S.member.checkFailed} onRetry={() => askWhose()} />}
+        {access.error ? <ErrorText error={member ? S.member.requestsFailed : access.error} onRetry={retry} /> : null}
         {t.status === "archived" && (
           <div className="cz-archived" role="note">
             {view.archived_by ? archivedLine(view.archived_by) : "Archived"}. It's out of the library; Library ⋯ → Archived lists it.
@@ -421,17 +423,19 @@ export default function ArtifactPage({ id }: { id: string }) {
           />
         </FilesOf.Provider>
       </div>
+      {member && dialog === "members" && (
+        <Dialog title={S.member.people} className="share-dlg share-sheet share-came" onClose={() => setDialog(null)}>
+          <Suspense fallback={<p className="cz-hint">{S.app.loading}</p>}>
+            <PeopleList id={id} member={member} failed={failed} onAsk={askWhose} />
+          </Suspense>
+          <div className="cz-send">
+            <button type="button" className="btn" onClick={() => setDialog("leave")}>
+              {leaveWords.action}
+            </button>
+          </div>
+        </Dialog>
+      )}
       <Suspense fallback={null}>
-        {member && dialog === "members" && (
-          <PeopleDialog
-            id={id}
-            member={member}
-            error={whose.error}
-            onAsk={askWhose}
-            onLeave={() => setDialog("leave")}
-            onClose={() => setDialog(null)}
-          />
-        )}
         {member && dialog === "leave" && <LeaveDialog id={id} title={t.title} member={member} onClose={() => setDialog(null)} />}
       </Suspense>
       <ArtifactDialogs
@@ -444,6 +448,8 @@ export default function ArtifactPage({ id }: { id: string }) {
         origin={view.origin}
         accessLine={accessText || undefined}
         access={access}
+        people={people}
+        links={links ?? 0}
         agent={agent}
         notify={notify}
       />

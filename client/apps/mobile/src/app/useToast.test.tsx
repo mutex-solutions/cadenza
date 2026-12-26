@@ -23,6 +23,13 @@ async function shown(readerOn: boolean, undo?: () => void) {
 const pass = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
 
 describe("useToast", () => {
+  it("lets a reminder with no timeout be dismissed", async () => {
+    const t = await shown(false);
+    await act(async () => t.result.current.show("Reminder", undefined, 0));
+    expect(t.result.current.toast?.close).toBeDefined();
+    await act(async () => t.result.current.toast?.close?.());
+    expect(t.text()).toBeUndefined();
+  });
   it("goes after a moment", async () => {
     const t = await shown(false, jest.fn());
     await pass(TOAST_MS - 1);

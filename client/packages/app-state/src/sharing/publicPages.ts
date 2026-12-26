@@ -40,7 +40,7 @@ export function publicPages(copies: readonly SentCopy[], now: number = Date.now(
 export function endLine(endsAt: number | undefined, now: number = Date.now()): string {
   if (!endsAt) return "Never ends";
   const left = endsAt - now;
-  if (left <= 0) return `Ended ${dayText(endsAt)}`;
+  if (left <= 0) return `Ended ${dayText(endsAt, now)}`;
   if (left <= HOUR) return "Ends within an hour";
   // "1 day" chosen a moment ago reads "1 day", not "24 hours".
   const [n, unit] = left <= DAY - HOUR ? [Math.ceil(left / HOUR), "hour"] : [Math.ceil(left / DAY), "day"];
@@ -53,7 +53,7 @@ export const pageTitle = (c: SentCopy, place: { name: string }): string => c.nam
 /** The line under a page in the list: "version 3 of 4 · ends in 6 days". One without a name also says its day. */
 export function pageLine(c: SentCopy, now: number = Date.now()): string {
   const end = c.ends_at ? endLine(c.ends_at, now) : "";
-  const day = c.name ? "" : `made ${dayText(c.created_at)}`;
+  const day = c.name ? "" : `made ${dayText(c.created_at, now)}`;
   const version = `version ${c.version}${c.behind > 0 ? ` of ${c.version + c.behind}` : ""}`;
   return [version, day, end.toLowerCase().replace(/^ended .*/, ""), c.sent_by && `by ${c.sent_by}`].filter(Boolean).join(" · ");
 }
@@ -112,6 +112,7 @@ export function unpublishWords(place: { name: string; url: string; disconnected:
 export const OLD_HOST = "This host can't end or switch off a page. Unpublish works.";
 
 export interface HostCan {
+  copyLinks?: boolean;
   setPages: boolean;
   tell: boolean;
   /** An invite opens only for an account with the address it went to. */
@@ -122,7 +123,7 @@ export interface HostCan {
 export async function hostCan(client: Caller, hostId: string): Promise<HostCan> {
   if (!hostId) return { setPages: true, tell: true, matchEmail: true };
   const can = await client.call("share-host-can", { params: { id: hostId } });
-  return { setPages: can.set_pages, tell: can.tell, matchEmail: can.match_email };
+  return { setPages: can.set_pages, tell: can.tell, matchEmail: can.match_email, copyLinks: can.copy_links };
 }
 
 /** No answer came, so what was asked may have been done all the same. */

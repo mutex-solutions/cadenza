@@ -300,7 +300,7 @@ describe("who gets what you write", () => {
 const old = { session_id: "s_old1", agent: "claude-code", machine: "laptop" };
 
 describe("editing by the setting", () => {
-  it("tells two sessions of one agent on one computer apart in Who can read this", () => {
+  it("tells two sessions of one agent on one computer apart in Agent access", () => {
     const rows = settingEditors({
       editors: [
         { session_id: "s_aaaa1", agent: "codex", machine: "vm-03", by: "setting" },

@@ -22,6 +22,7 @@ import { ApiError } from "@cadenza/app-transport";
 import type { ArtifactSharing, ShareLink } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Confirm, Switch, useAction } from "@cadenza/ui-web";
+import { useLinkCopy } from "./useLinkCopy.ts";
 import { copyText } from "../../../app/clipboard.ts";
 import { useServices } from "../../../app/services.tsx";
 import { Cell } from "../Cell.tsx";
@@ -47,6 +48,7 @@ export function LinkView({
   /** It is deleted. */
   onGone: () => void;
 }) {
+  const beginCopy = useLinkCopy();
   const { client, toaster } = useServices();
   const [asking, setAsking] = useState<"change" | "address" | "delete" | null>(null);
   const { id } = link;
@@ -72,7 +74,11 @@ export function LinkView({
       live = false;
     };
   }, [client, id, down, link, tries]);
-  const check = useAction(() => linkAddress(client, id, address));
+  const check = useAction(async () => {
+    const current = beginCopy();
+    await linkAddress(client, id, address);
+    return current();
+  });
   const flip = useAction(async () => onPut(await setShareLink(client, id, { on: state !== "active" })));
   const came = cameBy(link, data.people);
   const holds = linkHolds(link);

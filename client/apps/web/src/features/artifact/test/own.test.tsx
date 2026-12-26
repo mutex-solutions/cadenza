@@ -170,7 +170,7 @@ describe("your own artifacts", () => {
 describe("routes and menus", () => {
   it.each([
     ["share", /^Share/],
-    ["access", "Who can read this"],
+    ["access", "Agent access"],
     ["rename", "Rename"],
     ["delete", "Delete “Copy rules”?"],
   ] as const)("opens the %s dialog from the row menu's ?do= address", async (action, dialogName) => {
@@ -196,7 +196,7 @@ describe("routes and menus", () => {
       .map((m) => m.textContent ?? "");
     expect(within(screen.getByRole("menu")).getByText("Nothing to share yet")).toBeTruthy();
     expect(labels.some((l) => l.startsWith("Share"))).toBe(false);
-    expect(labels.some((l) => l.startsWith("Who can read this"))).toBe(true);
+    expect(labels.some((l) => l.startsWith("Agent access"))).toBe(true);
     key("S");
     expect(screen.queryByRole("dialog")).toBeNull();
   });

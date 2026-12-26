@@ -3,6 +3,7 @@ import {
   decisionMessage,
   expiresIn,
   machineName,
+  repoName,
   sessionName,
   editWords,
   wantsEdit,
@@ -62,7 +63,7 @@ export function AccessRequestCard({
       </div>
       <p className="cz-rq">
         <b>{who}</b> on <span className="cz-mono">{machine}</span> {wants}
-        {session?.repo && <small className="cz-mono">{session.repo}</small>}
+        {session?.repo && <small className="cz-mono">{repoName(session.repo)}</small>}
         {edit ? <EditGives following={following} /> : <small>{S.artifact.readRequest}</small>}
       </p>
       {req.denied_at && (
@@ -99,17 +100,13 @@ export function AccessRequestCard({
       </div>
       <div className="cz-more-acts">
         {!edit && (
-          <>
-            <button type="button" onClick={() => void decide.run("allow-session")} disabled={decide.busy}>
-              Only this session
-            </button>
-            <span aria-hidden="true">·</span>
-          </>
+          <button type="button" onClick={() => void decide.run("allow-session")} disabled={decide.busy}>
+            Only this session
+          </button>
         )}
         <button type="button" onClick={() => void decide.run("deny-mute-session")} disabled={decide.busy}>
           Don't allow and mute this session
         </button>
-        <span aria-hidden="true">·</span>
         <button type="button" onClick={() => void decide.run("deny-mute-machine")} disabled={decide.busy}>
           Mute {machine}
         </button>

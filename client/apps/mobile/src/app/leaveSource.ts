@@ -1,10 +1,11 @@
 // How a source leaves this phone: removed here, or on another device.
-import { markRemovedElsewhere, removeSource, type Source } from "@cadenza/app-state";
+import { markRemovedElsewhere, removeSource, type RecentStore, type Source } from "@cadenza/app-state";
 import { oweSignOut, unreached } from "../lib/owedSignOuts";
 import type { SourceStore, SourceToken } from "../lib/sourceStore";
 import type { SourceConn } from "./connections";
 
 export interface SourceHooks {
+  recent?: RecentStore;
   /** Hears of each source that is no longer on this phone; with its name when another device removed it. */
   removed?: (id: string, elsewhere?: string) => void;
   /** Whether something written for the source was not sent, or may be. */

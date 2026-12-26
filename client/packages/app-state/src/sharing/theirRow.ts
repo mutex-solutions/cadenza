@@ -38,7 +38,7 @@ export function lineParts(line: string): [name: string, rest: string] {
   return name && rest ? [name, rest] : [line, ""];
 }
 
-/** Such a line for a place where it may wrap: a long name takes the lines it needs, "· can edit" never breaks. */
+/** Such a line for a place where it may wrap: a long name takes the lines it needs, the dot stays with the name. */
 export function wrapLine(line: string): string {
-  return line.replace(/ · can (edit|view)$/, " ·\u00a0can\u00a0$1");
+  return line.replaceAll(" · ", "\u00a0· ").replace(/· can (edit|view)$/, "· can\u00a0$1");
 }

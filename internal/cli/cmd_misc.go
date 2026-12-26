@@ -21,6 +21,9 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := noArgs(f, "inbox"); err != nil {
+		return err
+	}
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
@@ -163,6 +166,9 @@ func cmdThreads(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := noArgs(f, "artifacts"); err != nil {
+		return err
+	}
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
@@ -282,7 +288,11 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 }
 
 func cmdVersion(_ context.Context, a *App, args []string) error {
-	if _, err := parseCommandFlags("version", args); err != nil {
+	f, err := parseCommandFlags("version", args)
+	if err != nil {
+		return err
+	}
+	if err := noArgs(f, "version"); err != nil {
 		return err
 	}
 	return a.print(map[string]string{"cadenza": a.Version})
@@ -291,6 +301,9 @@ func cmdVersion(_ context.Context, a *App, args []string) error {
 func cmdStatus(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("status", args)
 	if err != nil {
+		return err
+	}
+	if err := noArgs(f, "status"); err != nil {
 		return err
 	}
 	cfg, mk, err := a.loadConfig(f.str("server"))

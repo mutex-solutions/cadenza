@@ -165,7 +165,7 @@ func TestEmailLink(t *testing.T) {
 	for range 3 {
 		_ = emailLink(e.sg, browser(), "long@example.com")
 	}
-	if n := len(e.SigninMail.Sent()); n != 7 { // one verification mail, then six sign-in links
+	if n := len(e.SigninMail.Sent()); n != 7 { // verification and six sign-in links
 		t.Fatalf("at most 3 links per address per 10 minutes, sent %d", n)
 	}
 }

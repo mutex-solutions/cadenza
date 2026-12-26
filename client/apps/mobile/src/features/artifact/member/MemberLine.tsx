@@ -4,32 +4,29 @@ import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../../theme";
 import { Icon } from "../../../ui/Icon";
 import { Text } from "../../../ui/Text";
-import { useLargeText } from "../../../ui/useLargeText";
 
-/**
- * At the top of somebody else's artifact: whose it is, what you may do and how many are in it. A tap shows who is in it. Only a long name is
- * shortened; with large text what you may do goes under it.
- */
-export function MemberLine({ member, count = 1, onPress }: { member: Membership; count?: number; onPress: () => void }) {
+/** The owner's full name above your role, or the number of other people on your own artifact. */
+export function MemberLine({
+  member,
+  count,
+  onPress,
+}: ({ member: Membership; count?: never } | { member?: never; count: number }) & { onPress: () => void }) {
   const { colors } = useTheme();
-  const large = useLargeText();
-  const { whose, may } = topLine(member);
-  const people = count > 1 ? S.member.count(count) : "";
-  const countLine = people && ` ·\u00a0${people.replace(" ", "\u00a0")}`;
+  const { whose, may } = member ? topLine(member) : { whose: S.member.count(count), may: "" };
   return (
     <Pressable
-      testID="member-line"
+      testID={member ? "member-line" : "artifact-who"}
       accessibilityRole="button"
-      accessibilityLabel={[whose, may, people].filter(Boolean).join(", ")}
+      accessibilityLabel={may ? `${whose}, ${may}` : whose}
       onPress={onPress}
       style={({ pressed }) => [styles.line, { opacity: pressed ? 0.6 : 1 }]}
     >
       <Icon name="users" size={16} color={colors.text2} />
-      <View style={large ? styles.under : styles.beside}>
-        <Text testID="member-name" numberOfLines={1} style={[styles.text, styles.whose, { color: colors.text }]}>
+      <View style={styles.under}>
+        <Text testID={member ? "member-name" : undefined} style={[styles.text, styles.whose, { color: colors.text }]}>
           {whose}
         </Text>
-        <Text style={[styles.text, { color: colors.text2 }]}>{`${large ? "" : " · "}${may}${countLine}`}</Text>
+        {may ? <Text style={[styles.text, { color: colors.text2 }]}>{may}</Text> : null}
       </View>
       <Icon name="chev" size={16} color={colors.muted} />
     </Pressable>
@@ -38,7 +35,6 @@ export function MemberLine({ member, count = 1, onPress }: { member: Membership;
 
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%", gap: 8, minHeight: 44 },
-  beside: { flexShrink: 1, flexDirection: "row" },
   under: { flexShrink: 1 },
   text: { flexShrink: 0, fontFamily: MONO, fontSize: 14, lineHeight: 21 },
   whose: { flexShrink: 1, fontWeight: "600" },

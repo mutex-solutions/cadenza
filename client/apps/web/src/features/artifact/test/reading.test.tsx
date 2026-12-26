@@ -231,7 +231,7 @@ describe("reading an artifact", () => {
     openArtifact(undefined, {
       "GET /api/v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no such artifact" } } }),
     });
-    expect(await screen.findByText("That artifact isn't here (any more)")).toBeTruthy();
+    expect(await screen.findByText("This isn't here any more")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to the library" })).toBeTruthy();
   });
 
@@ -256,7 +256,7 @@ describe("reading an artifact", () => {
     gone = true;
     await act(() => services.sync.refreshThread("t1").catch(() => undefined));
     expect(screen.queryByText(/Promo field/)).toBeNull();
-    expect(await screen.findByText("That artifact isn't here (any more)")).toBeTruthy();
+    expect(await screen.findByText("This isn't here any more")).toBeTruthy();
     gone = false;
     await act(() => services.sync.refreshThread("t1").then(() => undefined));
     expect(await screen.findByText(/Promo field/)).toBeTruthy();

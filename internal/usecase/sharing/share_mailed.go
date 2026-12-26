@@ -112,7 +112,7 @@ func (s *Service) askByMail(ctx context.Context, r Repo, rec *recorder, had Shar
 		if had.CameBy == CameByEmail && had.EndsAt.Before(l.EndsAt) {
 			had.EndsAt = l.EndsAt
 		}
-		return had.State == librarydomain.ShareInvited, r.PutSharePerson(ctx, had)
+		return had.State == librarydomain.ShareInvited && had.Role != g.role, r.PutSharePerson(ctx, had)
 	}
 	p := g.row(CameByEmail)
 	p.LinkID, p.SentToSealed = l.ID, l.SentToSealed

@@ -23,6 +23,8 @@ describe("ServerMode", () => {
     expect(confirm.textContent).toContain("this server can't send any yet");
     expect(confirm.textContent).not.toContain("CADENZA_SMTP");
     expect(confirm.textContent).toContain("you invite them");
+    expect(confirm.textContent).toContain("The server also serves public pages");
+    expect(confirm.textContent).not.toContain("public links");
     fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Public" }));
     expect(await screen.findByText(/You invite them, and each signs in/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/server/mode")[0]?.body).toEqual({ mode: "public" });
@@ -57,6 +59,14 @@ describe("ServerMode", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Public" }));
     expect(await screen.findByText(/Anyone who proves an email address can make one/)).toBeTruthy();
     expect(screen.queryByText(/You invite them/)).toBeNull();
+  });
+
+  it("says a Public server serves public pages, not public links", async () => {
+    const open = (m: string) => ({ ...mode(m), open_signup: true });
+    const { services } = makeServices({ "GET /api/v1/server/mode": () => ({ body: open("public") }) });
+    renderWith(<ServerMode />, services);
+    expect(await screen.findByText(/Serves public pages and what you send to people/)).toBeTruthy();
+    expect(screen.queryByText(/public links/)).toBeNull();
   });
 
   it("has no switch when CADENZA_MODE sets it", async () => {

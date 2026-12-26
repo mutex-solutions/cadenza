@@ -80,31 +80,6 @@ func (q *Queries) AttachedByPerson(ctx context.Context, arg AttachedByPersonPara
 	return items, nil
 }
 
-const postAuthor = `-- name: PostAuthor :one
-SELECT author_id, author_agent, restored_from FROM posts
-WHERE owner_id = ?1 AND thread_id = ?2 AND seq = ?3
-`
-
-type PostAuthorParams struct {
-	OwnerID  string
-	ThreadID string
-	Seq      int64
-}
-
-type PostAuthorRow struct {
-	AuthorID     string
-	AuthorAgent  string
-	RestoredFrom int64
-}
-
-// Who made a version, and which one it puts back.
-func (q *Queries) PostAuthor(ctx context.Context, arg PostAuthorParams) (PostAuthorRow, error) {
-	row := q.db.QueryRowContext(ctx, postAuthor, arg.OwnerID, arg.ThreadID, arg.Seq)
-	var i PostAuthorRow
-	err := row.Scan(&i.AuthorID, &i.AuthorAgent, &i.RestoredFrom)
-	return i, err
-}
-
 const postPlace = `-- name: PostPlace :one
 SELECT owner_id, thread_id FROM posts WHERE id = ?1
 `
@@ -154,4 +129,22 @@ func (q *Queries) ReplyPlace(ctx context.Context, id string) (ReplyPlaceRow, err
 	var i ReplyPlaceRow
 	err := row.Scan(&i.OwnerID, &i.ThreadID)
 	return i, err
+}
+
+const stopWaitingComments = `-- name: StopWaitingComments :exec
+UPDATE replies SET session_id = ''
+WHERE owner_id = ?1 AND thread_id = ?2 AND author_id = ?3
+  AND delivered_at IS NULL AND kind IN ('note', 'comment', 'sketch')
+`
+
+type StopWaitingCommentsParams struct {
+	OwnerID  string
+	ThreadID string
+	AuthorID string
+}
+
+// Keep the words on the artifact but remove the delivery address for good.
+func (q *Queries) StopWaitingComments(ctx context.Context, arg StopWaitingCommentsParams) error {
+	_, err := q.db.ExecContext(ctx, stopWaitingComments, arg.OwnerID, arg.ThreadID, arg.AuthorID)
+	return err
 }

@@ -25,7 +25,7 @@ export interface ShareChoices {
 export const SHARE_START: ShareChoices = { role: "view", days: 7, onePerson: false, name: "" };
 
 export const roleLabel = (role: string): string => (role === "edit" ? "Can edit" : "Can view");
-export const mayWord = (role: string): string => unbroken(role === "edit" ? "can edit" : "can view");
+const mayWord = (role: string): string => unbroken(role === "edit" ? "can edit" : "can view");
 const lower = (line: string): string => line.charAt(0).toLowerCase() + line.slice(1);
 
 /** The choices in force, or what holds for a link: "Can view", "ends in 7 days · several people". */
@@ -34,8 +34,10 @@ export function shareChoicesLine(c: ShareChoices, now: number = Date.now()): { l
 }
 
 export function linkHolds(l: ShareLink, now: number = Date.now()): { line: string; more: string } {
-  // Nobody else can come by a used one, so its end says nothing.
-  return heldBy(l.role, shareLinkState(l, now) === "used" ? null : l.ends_at, !!l.one_person, "", now);
+  // The status above this row already says the date.
+  const state = shareLinkState(l, now);
+  const skip = state === "used" || (state === "active" && l.ends_at);
+  return heldBy(l.role, skip ? null : l.ends_at, !!l.one_person, "", now);
 }
 
 /** endsAt: null leaves the end out, undefined is never. */
@@ -89,7 +91,7 @@ const names = (people: readonly SharedWith[]): string => {
 export function shareLinkLine(l: ShareLink, people: readonly SharedWith[], now: number = Date.now()): string {
   const came = cameBy(l, people);
   const end = l.ends_at && shareLinkState(l, now) === "active" ? unbroken(lower(endLine(l.ends_at, now))) : "";
-  return [mayWord(l.role), came.length > 0 && `${names(came)} came`, end, !l.name && `made ${unbroken(dayText(l.created_at))}`]
+  return [mayWord(l.role), came.length > 0 && `${names(came)} came`, end, !l.name && `made ${unbroken(dayText(l.created_at, now))}`]
     .filter(Boolean)
     .join(" · ");
 }
@@ -99,7 +101,7 @@ export function shareLinkStateLine(l: ShareLink, now: number = Date.now()): stri
   switch (shareLinkState(l, now)) {
     case "active": {
       const who = l.one_person ? "One person can come in" : "New people can come";
-      return l.ends_at ? `${who} until ${unbroken(dayText(l.ends_at))}.` : `${who}.`;
+      return l.ends_at ? `${who} until ${unbroken(dayText(l.ends_at, now))}.` : `${who}.`;
     }
     case "off":
       return "Nobody new can come. The address stays.";
@@ -126,6 +128,21 @@ function fits(l: ShareLink, c: ShareChoices): boolean {
   if (c.onePerson && !c.name.trim()) return false;
   if (!c.days || !l.ends_at) return !c.days && !l.ends_at;
   return Math.abs(l.ends_at - endsAfter(c.days, l.created_at)) < HOUR && l.ends_at - Date.now() >= (c.days * DAY) / 2;
+}
+
+// All the link buttons write to one clipboard, even across visits to Share.
+let latestCopy = 0;
+
+/** Start at the press. Check before copying and again before announcing it or opening the link. */
+export function beginLinkCopy() {
+  const press = ++latestCopy;
+  const current = () => press === latestCopy;
+  return {
+    current,
+    cancel: () => {
+      if (current()) latestCopy++;
+    },
+  };
 }
 
 /** Makes links. A press that got no answer and the next one with the same choices ask for the same link. */

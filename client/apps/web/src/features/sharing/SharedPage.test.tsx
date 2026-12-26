@@ -159,10 +159,10 @@ describe("removing an accepted copy", () => {
     });
     renderWith(<SharedPage />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Accept this time" }));
-    expect(await screen.findByText("Answered.")).toBeTruthy();
+    expect(await screen.findByText("Accepted")).toBeTruthy();
     await rowMenu("Plan", "Remove from my library");
     expect(await screen.findByText("Nothing shared with you yet.")).toBeTruthy();
-    expect(screen.queryByText("Answered.")).toBeNull();
+    expect(screen.queryByText("Accepted")).toBeNull();
   });
 
   it("keeps the person chosen meanwhile when Undo loads the list again", async () => {
@@ -278,9 +278,9 @@ describe("artifacts opened to you", () => {
     expect(await screen.findByText("From Mai · can view")).toBeTruthy();
     expect(screen.getByText("Copy from Mai · version 2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Accept this time" }));
-    await waitFor(() => expect(services.toaster.getState()?.text).toMatch(/^Accepted/));
+    await waitFor(() => expect(services.toaster.getState()?.text).toBe("Accepted"));
     expect(services.toaster.getState()?.undo).toBeUndefined();
-    expect(screen.queryByText("Answered.")).toBeNull();
+    expect(screen.queryByText("Accepted")).toBeNull();
   });
 
   it("change nothing on an older server", async () => {

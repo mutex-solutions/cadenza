@@ -72,10 +72,11 @@ func (s *Signin) SSOFinish(ctx context.Context, c Client, state, code string) (G
 	if err := checkClaims(claims, st.SSO.Issuer, step.Nonce); err != nil {
 		return Grant{}, "", err
 	}
-	acct, err := s.ssoAccount(ctx, st.SSO, claims, step.Link)
+	acct, made, err := s.ssoAccount(ctx, st.SSO, claims, step.Link)
 	if err != nil {
 		return Grant{}, "", err
 	}
+	c.signup = made
 	g, err := s.open(ctx, c, acct, MethodSSO)
 	return g, step.Return, err
 }
@@ -97,7 +98,7 @@ func checkClaims(c *SSOClaims, issuer, nonce string) error {
 // subject, never by email alone. A first sign-in links to the account
 // signed in in this browser, or makes a new account if the person may join
 // and nobody has their email yet. Roles follow the groups each time.
-func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, error) {
+func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, bool, error) {
 	var acct *Account
 	made := false
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
@@ -130,7 +131,7 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 			s.onSSOJoin(ctx, acct.ID, c.Username)
 		}
 	}
-	return acct, err
+	return acct, made, err
 }
 
 // OnSSOJoin sets what runs once a first SSO sign-in made an account, with

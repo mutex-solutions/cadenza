@@ -1,4 +1,5 @@
 import { Component, Suspense, useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { lazy } from "../lazy.ts";
 import { tabTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -154,7 +155,7 @@ export function Shell() {
       <ShellErrorBoundary resetKey={path}>{body}</ShellErrorBoundary>
       <UploadHost />
       <AddSourceDialog />
-      <ToastView toaster={toaster} />
+      {createPortal(<ToastView toaster={toaster} />, document.getElementById("notices") ?? document.body)}
       <Suspense fallback={null}>
         {help && <KeysHelp />}
         {commandBar && <CommandBar />}

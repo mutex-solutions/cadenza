@@ -78,6 +78,10 @@ describe("routeLink", () => {
     expect(routeLink("https://cadenza.mutex.solutions/l/tok_12345", sources, signedIn)).toMatchObject({ kind: "sign-in" });
   });
 
+  it("accepts a pasted Share address without the scheme like the web app", () => {
+    expect(routeLink("home.example.com/l/tok_12345", sources, signedIn)).toMatchObject({ kind: "door", token: "tok_12345" });
+  });
+
   it("opens public pages on the web", () => {
     expect(routeLink("https://cadenza.mutex.solutions/p/pub12345", sources, signedIn)).toEqual({
       kind: "web",

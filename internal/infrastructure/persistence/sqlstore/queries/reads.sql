@@ -30,6 +30,7 @@ SELECT CAST(COALESCE((SELECT c.acked_seq FROM session_cursors c WHERE c.session_
 -- name: ArtifactUpdates :many
 -- Artifacts the session read that have a newer version since, newest change
 -- first. A post that is only a question is no version (see ListThreadsPage).
+WITH updates AS (
 SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
   t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
   t.post_count, t.open_questions, r.version AS known_version,
@@ -42,4 +43,11 @@ LEFT JOIN agent_sessions s ON s.id = t.session_id
 WHERE r.owner_id = sqlc.arg(owner_id) AND r.session_id = sqlc.arg(session_id) AND CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
   ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version
 ORDER BY t.updated_at DESC, t.id DESC
-LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BIGINT);
+LIMIT CAST(sqlc.arg(row_limit) AS BIGINT) OFFSET CAST(sqlc.arg(row_offset) AS BIGINT)
+)
+SELECT u.*, COALESCE(v.author_id, '') AS author_id, COALESCE(v.author_agent, '') AS author_agent,
+  CAST(COALESCE(v.restored_from, 0) AS BIGINT) AS restored_from, COALESCE(h.handle, '') AS handle
+FROM updates u
+LEFT JOIN posts v ON v.owner_id = u.owner_id AND v.thread_id = u.id AND v.seq = u.latest_version
+LEFT JOIN share_profiles h ON h.owner_id = v.author_id
+ORDER BY u.updated_at DESC, u.id DESC;

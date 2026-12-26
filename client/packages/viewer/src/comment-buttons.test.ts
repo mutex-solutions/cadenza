@@ -204,6 +204,19 @@ describe("where there is no comment button", () => {
     expect(open).toHaveBeenCalledOnce();
   });
 
+  it.each([false, true])("shows the phone's design review with readOnly set to %s", (readOnly) => {
+    const review = toView(BUILTINS.find((t) => t.name === "design-review")!);
+    // The phone calls viewer.js from JavaScript with a flag, not the web app's callback.
+    const { el, viewer } = draw([templateAttachment(review)], { readOnly } as unknown as Partial<CommentsHost>);
+    expect(el.querySelector("h3")!.textContent).toBe("Mockups");
+    expect(el.querySelector(".cz-gallery img")).not.toBeNull();
+    const [button] = buttons(el);
+    expect(button!.hidden).toBe(readOnly);
+    viewer.setMarkers([pin("1", { attachment: 0, block: "mockups" })]);
+    expect(button!.hidden).toBe(false);
+    expect(button!.getAttribute("aria-label")).toBe("1 comment on Mockups");
+  });
+
   it("comes and goes when what you may do changes while you read", () => {
     let reads = true;
     const { el, viewer } = draw([slotAttachment("text", md("x"), "a", "A")], { readOnly: () => reads });

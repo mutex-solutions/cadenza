@@ -58,3 +58,44 @@ it("opens a link to somebody's artifact in the app where the server shares artif
     expect(opened).not.toHaveBeenCalled();
   }
 });
+
+async function pendingShare(features: string[]) {
+  let finish!: () => void;
+  const version = new Promise<void>((resolve) => (finish = resolve));
+  const client = fakeClient({
+    version: async () => {
+      await version;
+      return { features };
+    },
+  });
+  const { Wrapper, shell } = shellOf([aSource("https://home.test")], { signedIn: ["home.test"], client });
+  let open!: (text: string) => boolean;
+  function Probe() {
+    open = useLinkOpener().open;
+    return null;
+  }
+  const view = await render(
+    <Wrapper>
+      <Probe />
+    </Wrapper>,
+  );
+  await act(async () => void open("https://home.test/l/tok_12345"));
+  return { open, shell, view, finish };
+}
+
+it("does not cover a newer artifact link when a Share feature check finishes late", async () => {
+  const { open, shell, finish } = await pendingShare(["share"]);
+  await act(async () => void open("https://home.test/a/a_81"));
+  expect(shell.nav).toHaveBeenCalledTimes(1);
+  await act(async () => finish());
+  expect(shell.nav).toHaveBeenLastCalledWith(expect.objectContaining({ type: "open", id: "a_81" }));
+});
+
+it("does not open the browser after leaving when a Share feature check finishes late", async () => {
+  const { view, shell, finish } = await pendingShare([]);
+  await view.unmount();
+  jest.mocked(WebBrowser.openBrowserAsync).mockClear();
+  await act(async () => finish());
+  expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+  expect(shell.nav).not.toHaveBeenCalled();
+});

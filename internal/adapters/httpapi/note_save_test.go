@@ -217,7 +217,7 @@ func TestTheOwnersOldPhoneLosesNothing(t *testing.T) {
 	if _, v, _ := w.view(t, note, w.maiToken, spec.ShowsAuthors); len(v.Posts) != 4 || v.Posts[2].Summary != "ana's, mai's" || v.Posts[3].Summary != "ana's more, mai's" || v.Posts[3].Author != nil {
 		t.Errorf("the versions: %+v", v.Posts)
 	}
-	if code, _, e := w.view(t, note, w.anaToken, ""); code != 409 || e.Reason != kernel.ReasonNeedsUpdate {
+	if code, _, e := w.view(t, note, w.anaToken, ""); code != 403 || e.Reason != kernel.ReasonNeedsUpdate {
 		t.Errorf("the old phone opens the note: %d %+v", code, e)
 	}
 }
@@ -464,5 +464,26 @@ func TestARemovalDuringSaves(t *testing.T) {
 	}
 	if day, _ := w.usage(t, x); day.Versions != int64(saved) {
 		t.Errorf("%d versions are counted, %d were saved", day.Versions, saved)
+	}
+}
+
+func TestOnlyTheWriterSeesTheNoteSaveReceipt(t *testing.T) {
+	w, note, _ := newSharedNote(t)
+	in := spec.NoteSaveInput{BaseVersion: 1, Body: "new text", SaveID: "save-0001"}
+	if code, _, e := w.save(t, note, w.maiToken, in); code != 200 {
+		t.Fatalf("save: %d %+v", code, e)
+	}
+	_, other := w.Person(t, "khoa")
+	w.place(t, w.ana, note, w.accountOf(t, other), librarydomain.RoleEdit, librarydomain.ShareIn)
+	for _, reader := range []struct{ name, token, want string }{
+		{"writer", w.maiToken, in.SaveID}, {"owner", w.anaToken, ""}, {"other editor", other, ""},
+	} {
+		code, v, e := w.view(t, note, reader.token, spec.ShowsAuthors)
+		if code != 200 || len(v.Posts) != 2 {
+			t.Fatalf("view: %d %+v", code, e)
+		}
+		if got := v.Posts[1].SaveID; got != reader.want {
+			t.Errorf("%s sees save_id %q, want %q", reader.name, got, reader.want)
+		}
 	}
 }

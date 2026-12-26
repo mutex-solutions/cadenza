@@ -245,14 +245,18 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent, by libra
 				return err
 			}
 		}
-		if err := r.RemoveSent(ctx, sent.Owner, sent.ID, now); err != nil {
-			return err
-		}
-		if err := traceSent(ctx, r, sent, sentAct{removedOf(sent), by}, now); err != nil {
-			return err
-		}
-		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
+		return removeSent(ctx, r, rec, sent, by, now)
 	})
+}
+
+func removeSent(ctx context.Context, r Repo, rec *recorder, sent *sharingdomain.Sent, by library.TraceActor, now time.Time) error {
+	if err := r.RemoveSent(ctx, sent.Owner, sent.ID, now); err != nil {
+		return err
+	}
+	if err := traceSent(ctx, r, sent, sentAct{removedOf(sent), by}, now); err != nil {
+		return err
+	}
+	return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, now)
 }
 
 // removeRemote removes the copy on its host. A source that was removed here,

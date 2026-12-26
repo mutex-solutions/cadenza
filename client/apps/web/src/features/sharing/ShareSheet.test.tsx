@@ -48,7 +48,7 @@ describe("the Share sheet", () => {
     expect((await screen.findAllByRole("radio")).map((r) => r.textContent)).toEqual(["Send a copy", "Publish"]);
     expect(screen.getByRole("dialog", { name: "Plan" })).toBeTruthy();
     expect(screen.getByText(/^A private copy of version 4, as it is now\./)).toBeTruthy();
-    expect(screen.getByText("Link for yourself")).toBeTruthy();
+    expect(screen.queryByText("Link for yourself")).toBeNull();
     await publishTab();
     expect(screen.getByText(/^A public page of version 4\./)).toBeTruthy();
     // A private link has no place where things are made public.
@@ -138,7 +138,7 @@ describe("publishing", () => {
     await publishTab();
     click("Copy link");
     await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://mutex.test/p/b"));
-    expect(screen.getByRole("button", { name: /^Public pages/ }).textContent).toContain("2 active · 2 not");
+    expect(screen.getByRole("button", { name: /^Public pages/ }).textContent?.replaceAll("\u00a0", " ")).toContain("2 active · 2 not");
   });
 
   it("shows the address, selected, when the browser can't copy it", async () => {
@@ -232,7 +232,7 @@ describe("the public pages", () => {
   it("lists the active ones first, one line each, with Copy only on those", async () => {
     await list();
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "Customerversion 1 · ends in 6 daysCopy",
+      "Customerversion 1\u00a0· ends in 6 daysCopy",
       "Partnersversion 1Off",
       "Salesversion 1Ended",
     ]);
@@ -320,4 +320,30 @@ it("explains whose words will go public when resuming a paused page", async () =
   const change = within(screen.getByRole("dialog", { name: "Change" }));
   fireEvent.click(change.getByRole("switch", { name: "Keep up to date" }));
   expect(change.queryByText(/what they write appears there/i)).not.toBeNull();
+});
+
+it("copies a frozen version with a one-person link and an end on a capable host", async () => {
+  shareTabPref.set("copy");
+  const { f } = open(
+    {
+      "GET /api/v1/artifacts/t_1/sharing": () => ({ body: { role: "owner", owner: mai, links: [], copies: [], people: [] } }),
+      "GET /api/v1/share-hosts/h1/can": () => can({ copy_links: true }),
+      "POST /api/v1/artifacts/t_1/copy-links": () => ({ body: sent({ link: "https://mutex.test/s/one" }) }),
+    },
+    { features: ["several-links", "give", "share"] },
+  );
+  await screen.findByText(/^A private copy/);
+  fireEvent.click(await screen.findByRole("switch", { name: "Only for one person" }));
+  click("Copy link");
+  await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://mutex.test/s/one"));
+  expect(f.of("POST", "/api/v1/artifacts/t_1/copy-links")[0]?.body).toMatchObject({
+    host_id: "h1",
+    version: 4,
+    one_person: true,
+    ends_at: expect.any(Number),
+    send_id: expect.any(String),
+  });
+  click("Copied");
+  await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(2));
+  expect(f.of("POST", "/api/v1/artifacts/t_1/copy-links")).toHaveLength(1);
 });

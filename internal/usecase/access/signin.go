@@ -103,6 +103,8 @@ type Client struct {
 	Binding string
 	// OldToken is a session the browser already had; signing in replaces it.
 	OldToken string
+	// The provider made a new account during this sign-in.
+	signup bool
 	// Loopback is a request from the server's own computer, not forwarded.
 	Loopback bool
 	// Origin is the web origin a browser named on the request (its Origin
@@ -116,7 +118,8 @@ type Grant struct {
 	Device       *accessdomain.Device
 	NeedsPasskey bool
 	// NewOwner is set when this sign-in made the owner (ClaimByEmail).
-	NewOwner bool
+	NewOwner     bool
+	knownBrowser bool
 }
 
 // Output is the grant as the API returns it.
@@ -263,12 +266,15 @@ func (s *Signin) openWith(ctx context.Context, c Client, method string, prove fu
 		g, err = s.openBrowser(ctx, r, b, c, acct, method)
 		return err
 	})
-	return s.finishBrowser(c, g, err)
+	return s.finishBrowser(ctx, c, g, err)
 }
 
-func (s *Signin) finishBrowser(c Client, g Grant, err error) (Grant, error) {
+func (s *Signin) finishBrowser(ctx context.Context, c Client, g Grant, err error) (Grant, error) {
 	if err != nil {
 		return Grant{}, err
+	}
+	if !c.signup && !g.knownBrowser {
+		s.notifySignin(ctx, g.Device)
 	}
 	s.tries.markKnown(failKey(g.Device.Account, c.IP))
 	s.tries.clear(accountFailKey(g.Device.Account))
@@ -292,13 +298,15 @@ func (s *Signin) openBrowser(ctx context.Context, r Repo, b *eventlog.Batch, c C
 	if err != nil {
 		return Grant{}, err
 	}
-	if err := s.endOld(ctx, r, b, c.OldToken, now); err != nil {
+	old, err := s.endOld(ctx, r, b, c.OldToken, now)
+	if err != nil {
 		return Grant{}, err
 	}
 	if err := s.addDevice(ctx, r, b, d); err != nil {
 		return Grant{}, err
 	}
-	return Grant{Token: token, Device: d, NeedsPasskey: method == MethodRecovery || len(pks) == 0}, nil
+	known := old != nil && old.Kind == accessdomain.DeviceBrowser && old.Account == acct.ID
+	return Grant{Token: token, Device: d, knownBrowser: known, NeedsPasskey: method == MethodRecovery || len(pks) == 0}, nil
 }
 
 // addDevice stores a new device, logs it and tells the account's apps.
@@ -314,21 +322,22 @@ func (s *Signin) addDevice(ctx context.Context, r Repo, b *eventlog.Batch, d *ac
 }
 
 // endOld signs out the session a browser had before signing in again.
-func (s *Signin) endOld(ctx context.Context, r Repo, b *eventlog.Batch, token string, now time.Time) error {
+// Even an ended session identifies a returning browser for the mail notice.
+func (s *Signin) endOld(ctx context.Context, r Repo, b *eventlog.Batch, token string, now time.Time) (*accessdomain.Device, error) {
 	if token == "" {
-		return nil
+		return nil, nil
 	}
 	old, err := r.GetSigninDeviceByToken(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if ended, err := r.EndSigninDevice(ctx, old.Account, old.ID, now); err != nil || !ended {
-		return err
+		return old, err
 	}
-	return s.tellEnded(ctx, r, b, old.Account, old.ID)
+	return old, s.tellEnded(ctx, r, b, old.Account, old.ID)
 }
 
 // ownerHasPasskey reports whether the server has an owner with a passkey.

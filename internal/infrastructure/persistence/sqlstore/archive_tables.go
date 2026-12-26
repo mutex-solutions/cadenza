@@ -28,6 +28,11 @@ type ArchiveTable struct {
 	Place string
 }
 
+// A move carries only whether somebody else wrote this reply or version.
+func (t ArchiveTable) carriesCredit() bool { return t.Name == "posts" || t.Name == "replies" }
+
+const otherAuthor = "other_author"
+
 // authorColumns name invited people and their agents: accounts of this server
 // that the importing one doesn't have.
 var authorColumns = []string{"author_id", "author_agent"}

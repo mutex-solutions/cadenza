@@ -14,6 +14,7 @@ export interface NoteStart {
   text: DraftText;
   /** The text is from this browser and the server may not have it. */
   unsent: boolean;
+  closed?: boolean;
   editor: string;
   release: () => void;
   /** Whether the kept text was forgotten since (sign-out): then this editor neither stores nor sends. */
@@ -29,7 +30,7 @@ function goOn(client: Client, scope: string, editor: string, release: () => void
   if (!now) return undefined;
   const { kept, owner } = now.entry;
   const hold = NoteHold.from(untilForgotten(client, scope, mark), kept.state);
-  return { hold, text: kept.text, unsent: true, editor, release, mark, owner, stored: now.stored };
+  return { hold, text: kept.text, unsent: true, closed: kept.closed, editor, release, mark, owner, stored: now.stored };
 }
 
 /**

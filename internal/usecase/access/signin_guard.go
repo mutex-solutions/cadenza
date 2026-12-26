@@ -49,10 +49,22 @@ func (s *Signin) byCode(ctx context.Context, p *accessdomain.Principal) (bool, e
 // noticeWindow is how long an emailed notice may wait in the outbox.
 const noticeWindow = time.Hour
 
+// Only after a new device commits, never on renewal or a failed attempt.
+func (s *Signin) notifySignin(ctx context.Context, d *accessdomain.Device) {
+	if d.Method == MethodEmail {
+		return
+	}
+	_ = s.deviceMail(ctx, CodeApproval{Account: d.Account, Device: d.Name, Where: d.Where})
+}
+
 // ApprovedByCode emails the account that a device was signed in to it by
 // code: the in-app notice reaches only devices that the new one can sign
 // out. Best effort: the sign-in has already happened.
 func (s *Signin) ApprovedByCode(ctx context.Context, n CodeApproval) error {
+	return s.deviceMail(ctx, n)
+}
+
+func (s *Signin) deviceMail(ctx context.Context, n CodeApproval) error {
 	if !s.mailReady() {
 		return nil
 	}
@@ -73,7 +85,11 @@ func codeSigninText(n CodeApproval, server string) string {
 	if n.Where != "" {
 		where = " from " + n.Where
 	}
-	return fmt.Sprintf("%s was signed in to your Cadenza account at %s%s. It was approved with its code on %s.\n\n"+
+	approval := ""
+	if n.By != "" {
+		approval = " It was approved with its code on " + n.By + "."
+	}
+	return fmt.Sprintf("%s was signed in to your Cadenza account at %s%s.%s\n\n"+
 		"If that wasn't you, sign in, open Settings → Clients, sign it out and sign out everywhere else. "+
-		"Then make new recovery codes.\n", n.Device, server, where, n.By)
+		"Then make new recovery codes.\n", strings.Join(strings.Fields(n.Device), " "), server, where, approval)
 }

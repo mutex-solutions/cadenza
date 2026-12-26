@@ -55,7 +55,7 @@ export interface ClosedNote {
 }
 
 interface MaybeClosed {
-  closed?: true;
+  closed?: boolean;
   text: { title: string };
   state: { artifactId?: string; member?: ClosedNote["owner"] };
 }
@@ -81,7 +81,9 @@ export function useClosedNotes(scope: string): ClosedNote[] {
  * sign-in the text belongs to.
  */
 export function keepUnsentNote(editor: string, entry: UnsentNote, mark = markOf(entry.scope)): string | undefined {
-  const stored = JSON.stringify(entry);
+  // Reserve the flag while there is room for the words. Marking a shared save closed must never need more space.
+  const keptNote = entry.kept as Partial<MaybeClosed>;
+  const stored = JSON.stringify(keptNote.state?.member ? { ...entry, kept: { closed: false, ...keptNote } } : entry);
   const kept = words.keep(entry.scope, "note", editor, stored, signInAt(mark));
   tell();
   return kept ? stored : undefined;

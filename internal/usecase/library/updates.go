@@ -48,12 +48,8 @@ func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error
 				continue
 			}
 			v := row.LatestVersion
-			by, err := s.versionBy(ctx, a.Owner, row.ID, v)
-			if err != nil {
-				return nil, err
-			}
 			out = append(out, ArtifactUpdate{ArtifactVersion: ArtifactVersion{ArtifactID: row.ID, Version: v},
-				Title: row.Title, Text: fmt.Sprintf("%s: version %d%s", row.Title, v, by)})
+				Title: row.Title, Text: fmt.Sprintf("%s: version %d%s", row.Title, v, row.versionBy())})
 			if len(out) == maxUpdates {
 				break
 			}
@@ -65,21 +61,17 @@ func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error
 	return out, nil
 }
 
-// versionBy says who made version v and how, when an invited person did.
-func (s *Service) versionBy(ctx context.Context, owner kernel.OwnerID, id string, v int) (string, error) {
-	author, agent, from, err := s.store.VersionAuthor(ctx, owner, id, v)
-	if err != nil || author == "" {
-		return "", err
+// versionBy names only invited authors, using their handle, not their display name.
+func (r *UpdateRow) versionBy() string {
+	if r.VersionAuthor == "" {
+		return ""
 	}
-	name, err := s.store.PersonName(ctx, author)
-	if err != nil {
-		return "", err
-	}
+	name := PersonName{Handle: r.AuthorHandle}
 	did := "wrote it"
-	if from > 0 {
-		did = fmt.Sprintf("put version %d back", from)
+	if r.RestoredFrom > 0 {
+		did = fmt.Sprintf("put version %d back", r.RestoredFrom)
 	}
-	return fmt.Sprintf(" (%s %s)", name.toAgents(agent), did), nil
+	return fmt.Sprintf(" (%s %s)", name.toAgents(r.VersionAuthor, r.ByAgent), did)
 }
 
 // recordSeen records the versions the agent acknowledged being told about.

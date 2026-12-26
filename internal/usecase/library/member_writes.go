@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // holdMemberAgent is only for comments and text saves. Keep holdFor closed
@@ -14,7 +15,7 @@ import (
 // and the member's switch take these same locks before changing access.
 func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach) (held, error) {
 	if !x.Agent() || x.role != librarydomain.RoleEdit {
-		return held{}, kernel.NotFound("artifact not found")
+		return held{}, permission.NotFound(x.id)
 	}
 	if err := LockBoth(ctx, r, x.owner, x.caller); err != nil {
 		return held{}, err
@@ -28,7 +29,7 @@ func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach) (held, e
 		return held{}, err
 	}
 	if d != permissiondomain.Read || o.Owner != x.owner || o.Role != librarydomain.RoleEdit {
-		return held{}, kernel.NotFound("artifact not found")
+		return held{}, permission.NotFound(x.id)
 	}
 	session, err := r.GetAgentSession(ctx, x.caller, x.session)
 	if err != nil {
@@ -74,7 +75,7 @@ func (s *Service) SharedComment(ctx context.Context, x Reach, text string) (stri
 // supplies no file references and cannot revive files of an older version.
 func (s *Service) SharedNoteSave(ctx context.Context, x Reach, base int, body string) (NoteSaved, error) {
 	if !x.Agent() || x.role != librarydomain.RoleEdit {
-		return NoteSaved{}, kernel.NotFound("artifact not found")
+		return NoteSaved{}, permission.NotFound(x.id)
 	}
 	p, err := s.store.LatestPost(ctx, x.owner, x.id)
 	if err != nil {

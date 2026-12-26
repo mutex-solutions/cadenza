@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
-import { isOriginal, isOwnArtifact, leaveWords, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
+import { accessLabel, isOriginal, isOwnArtifact, leaveWords, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -54,7 +54,14 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
               <SheetItem icon="share" testID="row-share" label="Share" onPress={run(() => props.actions.share?.(x))} />
             )
           ) : null}
-          {!shared ? <SheetItem icon="lock" label="Who can read this" onPress={run(() => props.actions.access(x))} /> : null}
+          {!shared ? (
+            <SheetItem
+              icon="lock"
+              label={S.menu.whoCanRead}
+              hint={accessLabel(x, "agents") || undefined}
+              onPress={run(() => props.actions.access(x))}
+            />
+          ) : null}
           {!copied ? (
             <SheetItem
               icon="star"

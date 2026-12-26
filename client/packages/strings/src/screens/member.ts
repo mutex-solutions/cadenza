@@ -1,9 +1,10 @@
-const count = (n: number) => `${n} people`;
+const count = (n: number) => `Shared with ${n - 1}`;
 
 /** An artifact with other people in it: yours, or somebody else's opened to you as itself. */
 export const member = {
   crumb: "Shared with you",
   checkFailed: "Could not check sharing.",
+  requestsFailed: "Could not check agent requests.",
   people: "Who can see it",
   all: "You see everything in it, also older versions. Everybody who has it sees your name.",
   owner: "Owner",
@@ -18,9 +19,9 @@ export const member = {
   readBy: "Readable by",
   /** The same once people are in it, who are counted beside it. */
   agents: "Agents:",
-  /** Everybody who can open it, its owner too. */
+  /** The server count includes the owner; the label counts only others. */
   count,
-  /** The two in one line, "Agents: Only you · 4 people". With nobody in, only who reads it: "Only you". */
+  /** The two in one line, "Agents: Only you · Shared with 3". With nobody in, only who reads it: "Only you". */
   withPeople: (readers: string, n = 1) => (n > 1 ? `${readers === "Only you" ? `Agents: ${readers}` : readers} · ${count(n)}` : readers),
   /** Words in somebody else's note that it doesn't take any more: on its page, and as a row of the library. */
   notSaved: "Not saved",
@@ -28,7 +29,7 @@ export const member = {
   notSavedRow: (title: string) => `${title}, not saved`,
   notSavedWhy: (owner: string) => `Not saved · ${owner} no longer lets you edit it`,
   wordsToCopy: "Your words are still here to copy.",
-  deleteWords: "Delete my words",
+  deleteWords: "Discard",
   wordsDeleted: "Your words were deleted",
   /** The web page is older than its server and can't show who wrote what. The phone says the server's words. */
   oldPage: "This page needs an update to open this artifact: others wrote in it, and the page can't show who.",

@@ -50,7 +50,7 @@ describe("the line after Remove", () => {
     });
     await screen.findByRole("heading", { level: 1 });
     key("w");
-    const dialog = await screen.findByRole("dialog", { name: "Who can read this" });
+    const dialog = await screen.findByRole("dialog", { name: "Agent access" });
     fireEvent.click(await within(dialog).findByRole("button", { name: "Remove" }));
     await within(dialog).findByText(/can still read this/);
     fireEvent.click(within(dialog).getByRole("radio", { name: /Only you/ }));
@@ -199,7 +199,7 @@ describe("allowing to edit before the copies are known", () => {
     await waitFor(() => expect(f.of("POST", decide)[0]?.body).toEqual({ decision: "allow-edit" }));
   }, 15_000);
 
-  it("holds Can edit in Who can read this too", async () => {
+  it("holds Can edit in Agent access too", async () => {
     const { release, routes } = heldCopies();
     const grant = { id: "g_1", artifact_id: "t1", scope: "session", subject_id: codex.session_id, origin: "request", created_at: 0 };
     const edit = "/api/v1/grants/g_1/edit";
@@ -210,7 +210,7 @@ describe("allowing to edit before the copies are known", () => {
     );
     await screen.findByRole("heading", { level: 1 });
     key("w");
-    const dialog = await screen.findByRole("dialog", { name: "Who can read this" });
+    const dialog = await screen.findByRole("dialog", { name: "Agent access" });
     const role = await within(dialog).findByRole("combobox", { name: /can edit or view/ });
     fireEvent.change(role, { target: { value: "Can edit" } });
     await settled();

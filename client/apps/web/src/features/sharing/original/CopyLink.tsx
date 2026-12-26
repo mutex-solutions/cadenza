@@ -2,16 +2,21 @@
 import { useState } from "react";
 import { linkAddress } from "@cadenza/app-state";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { useLinkCopy } from "./useLinkCopy.ts";
 import { copyText } from "../../../app/clipboard.ts";
 import { useServices } from "../../../app/services.tsx";
 import { ByHand } from "../ByHand.tsx";
 
 export function CopyLink({ id, label }: { id: string; label: string }) {
+  const beginCopy = useLinkCopy();
   const { client } = useServices();
   const [copied, setCopied] = useState<{ address: string; ok: boolean }>();
   const copy = useAction(async () => {
+    const current = beginCopy();
     const { address = "" } = await linkAddress(client, id);
-    setCopied({ address, ok: await copyText(address) });
+    if (!current()) return;
+    const ok = await copyText(address);
+    if (current()) setCopied({ address, ok });
   });
   return (
     <>

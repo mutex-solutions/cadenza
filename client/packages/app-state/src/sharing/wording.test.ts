@@ -74,7 +74,7 @@ describe("people and requests", () => {
     expect(looksLikeWarning({ id: "o", handle: "bao", name: "", server: "x" })).toBe("");
   });
   it("hide a request's title until asked", () => {
-    expect(sharedLine(item())).toBe("Mai wants to share a post");
+    expect(sharedLine(item())).toBe("Mai wants to share an artifact");
     expect(sharedLine(item(), "Plan")).toBe("Mai wants to share “Plan”");
   });
   it("say who gave it, which version it is, and that a page is public", () => {
@@ -150,7 +150,7 @@ describe("removing one copy", () => {
 
 describe("a share request", () => {
   it("names the kind of thing with the right article", () => {
-    expect(sharedLine(item({ kind: "canvas" }))).toBe("Mai wants to share a canvas");
+    expect(sharedLine(item({ kind: "canvas" }))).toBe("Mai wants to share a note");
     expect(sharedLine(item({ kind: "upload" }))).toBe("Mai wants to share an upload");
   });
 });

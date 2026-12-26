@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ArtifactSharing, ThreadView } from "@cadenza/app-transport/api";
-import type { Routes } from "../../../app/test/helpers.tsx";
+import { libItem, libPage, type Routes } from "../../../app/test/helpers.tsx";
 import { openArtifact, ownView, question, request, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", async () => ({ ...(await import("./idleViewer.ts")), downloadFile: () => undefined }));
@@ -31,6 +31,36 @@ beforeEach(() => history.replaceState(null, "", "/a/t1"));
 afterEach(() => history.replaceState(null, "", "/"));
 
 describe("somebody else's artifact", () => {
+  it("shows a pending people list inside the dialog and retries a failed check there", async () => {
+    const held = Promise.withResolvers<void>();
+    let down = true;
+    const { services } = openArtifact(
+      note(),
+      received(
+        "view",
+        {
+          "GET /api/v1/library": () => libPage([libItem("t1", { role: "view", from: long })]),
+          [`GET ${SHARING}`]: async () => {
+            await held.promise;
+            return down ? gone : { body: { role: "view", owner: long, people: [] } };
+          },
+        },
+        ["share", "member-agents"],
+      ),
+    );
+    await act(() => services.library.reload());
+    fireEvent.click(await topLine());
+    const people = within(await screen.findByRole("dialog", { name: "Who can see it" }));
+    expect((await people.findByRole("status")).textContent).toBe("Loading…");
+    await act(async () => held.resolve());
+    expect(people.getByRole("alert").textContent).toContain("Could not check sharing.");
+    down = false;
+    fireEvent.click(people.getByRole("button", { name: "Try again" }));
+    expect(await people.findByRole("switch")).toBeTruthy();
+    expect(people.queryByRole("alert")).toBeNull();
+    expect(people.queryByText("Loading…")).toBeNull();
+  });
+
   it("keeps each saved switch change even when the next read fails", async () => {
     let saved = false;
     const { f } = openArtifact(
@@ -49,7 +79,7 @@ describe("somebody else's artifact", () => {
     );
     fireEvent.click(await topLine());
     await screen.findByRole("dialog", { name: "Who can see it" });
-    const toggle = screen.getByRole("switch", { name: "Your agents can open this" });
+    const toggle = await screen.findByRole("switch", { name: "Your agents can open this" });
     for (const on of [false, true]) {
       fireEvent.click(toggle);
       await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe(String(on)));
@@ -122,6 +152,7 @@ describe("somebody else's artifact", () => {
     );
     await topLine();
     const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByRole("alert").textContent).toContain("Could not check agent requests.");
     down = false;
     fireEvent.click(retry);
     expect(await screen.findByRole("button", { name: "Allow on vm0" })).toBeTruthy();
@@ -168,6 +199,9 @@ describe("somebody else's artifact", () => {
         "view",
         {
           "GET /api/v1/artifacts/t1/access": () => gone,
+          "GET /api/v1/sessions": () => ({
+            body: { sessions: [{ id: "s_3f2abc", agent: "codex", repo: "https://example.org/team/field-research.git" }] },
+          }),
           [`POST ${path}`]: () => ({ body: {} }),
         },
         ["share", "member-agents"],
@@ -175,23 +209,22 @@ describe("somebody else's artifact", () => {
       { requests: [request("ar_1")] },
     );
     await topLine();
-    fireEvent.click(await screen.findByRole("button", { name: "Allow on vm0" }));
+    const allow = await screen.findByRole("button", { name: "Allow on vm0" });
+    expect(screen.getByText(/field-research/).textContent).toBe("field-research");
+    fireEvent.click(allow);
     await waitFor(() => expect(f.of("POST", path)[0]?.body).toEqual({ decision: "allow" }));
   });
 
   it("says at the top whose it is and what you may do, and lists who can see it", async () => {
     openArtifact(note(), received("edit"));
     const line = await topLine();
-    expect(line.textContent).toBe("Long's · you can edit · 2 people");
+    expect(line.textContent?.replace(/\s/g, " ")).toBe("Long's · you can edit");
     expect(screen.queryByText(/Readable by/)).toBeNull();
     fireEvent.click(line);
     const dialog = await screen.findByRole("dialog", { name: "Who can see it" });
+    const rows = await within(dialog).findAllByRole("listitem");
     expect(within(dialog).queryByRole("switch")).toBeNull();
-    expect(
-      within(dialog)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["Long@longOwner", "Mai@maiCan view"]);
+    expect(rows.map((li) => li.textContent)).toEqual(["Long@longOwner", "Mai@maiCan view"]);
   });
 
   it("offers in the menu only what is yours to do", async () => {
@@ -267,7 +300,7 @@ describe("somebody else's artifact", () => {
     const { f, services } = openArtifact(note(), received("edit", { [`DELETE ${LEAVE}`]: () => ({ body: {} }) }));
     await topLine();
     fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^Leave/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Leave “Copy rules”?" });
+    const dialog = await screen.findByRole("dialog", { name: "Leave?" });
     expect(dialog.textContent).toContain("Long sees that you left. What you wrote in it stays.");
     expect(f.of("DELETE", LEAVE)).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
@@ -321,7 +354,10 @@ describe("somebody else's artifact", () => {
     openArtifact(note(), own("in"));
     expect(await screen.findByRole("button", { name: "Agents: Only you" })).toBeTruthy();
     expect(screen.queryByText(/Readable by/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "3 people" }));
+    const more = await menu();
+    expect(within(more).getByRole("menuitem", { name: /^Agent access/ }).textContent).toContain("Agents: Only you");
+    fireEvent.keyDown(more, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Shared with 2" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
@@ -401,9 +437,9 @@ describe("somebody else's artifact", () => {
     act(() => void window.dispatchEvent(new Event("online")));
     await waitFor(() => expect(answers).toHaveLength(2));
     await act(async () => answers[1]!());
-    expect((await topLine()).textContent).toBe("Long's · you can view · 2 people");
+    expect((await topLine()).textContent?.replace(/\s/g, " ")).toBe("Long's · you can view");
     await act(async () => answers[0]!());
-    expect((await topLine()).textContent).toBe("Long's · you can view · 2 people");
+    expect((await topLine()).textContent?.replace(/\s/g, " ")).toBe("Long's · you can view");
   });
 
   it("asks who can see it again each time that opens", async () => {
@@ -466,4 +502,12 @@ describe("somebody else's artifact", () => {
       document.body.innerHTML = "";
     }
   });
+});
+
+it("marks only my handle in the shared People list", async () => {
+  openArtifact(note(), received("view", { "GET /api/v1/people": () => ({ body: { handle: "mai" } }) }));
+  fireEvent.click(await topLine());
+  const dialog = within(await screen.findByRole("dialog", { name: "Who can see it" }));
+  expect(await dialog.findByText("You")).toBeTruthy();
+  expect(dialog.getByRole("list", { name: "People" }).classList.contains("cell-g")).toBe(true);
 });

@@ -199,6 +199,15 @@ func (q *Queries) CreateWebSession(ctx context.Context, arg CreateWebSessionPara
 	return err
 }
 
+const deleteOwnerWebSessions = `-- name: DeleteOwnerWebSessions :exec
+DELETE FROM web_sessions WHERE owner_id = ?1
+`
+
+func (q *Queries) DeleteOwnerWebSessions(ctx context.Context, ownerID string) error {
+	_, err := q.db.ExecContext(ctx, deleteOwnerWebSessions, ownerID)
+	return err
+}
+
 const deleteWebSession = `-- name: DeleteWebSession :exec
 DELETE FROM web_sessions WHERE token_hash = ?1
 `

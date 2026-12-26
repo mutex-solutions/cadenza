@@ -78,7 +78,14 @@ export function wereReplaced(now: NoteNow, mine: DraftText, before: number, afte
 }
 
 /** What is said when lines of mine and of this version met. */
-export function stripOf(view: ThreadView, version: number, member?: NoteOwner) {
+export function stripOf(view: ThreadView, version: number, before: number, base: DraftText, member?: NoteOwner) {
+  if (version > before + 1) {
+    // Keeping the owner's draft can add a version before the agent writes. It changed no lines from our base.
+    const kept = view.posts.find((p) => p.seq === version - 1);
+    if (member || version !== before + 2 || !kept || kept.summary !== base.body || kept.title !== base.title) {
+      return mergeStrip(undefined, version, "Somebody");
+    }
+  }
   const post = view.posts.find((p) => p.seq === version);
   return mergeStrip(post?.made_by, version, writersOf(view, member)(post));
 }

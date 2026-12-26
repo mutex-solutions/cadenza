@@ -1,7 +1,7 @@
 // What a row's ⋯ menu offers. The artifact screen runs Share, Who can read, Rename and Delete; the menu opens it with
 // the action in the address.
 import { useContext } from "react";
-import { isOriginal, isOwn, leaveWords, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
+import { accessLabel, isOriginal, isOwn, leaveWords, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, MenuItem } from "@cadenza/ui-web";
@@ -56,7 +56,12 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
               {S.menu.share}
             </MenuItem>
           )}
-          <MenuItem hotkey="w" icon={<Icon name="lock" size={15} />} onSelect={run(() => go("access"))}>
+          <MenuItem
+            hint={accessLabel(item, "agents") || undefined}
+            hotkey="w"
+            icon={<Icon name="lock" size={15} />}
+            onSelect={run(() => go("access"))}
+          >
             {S.menu.whoCanRead}
           </MenuItem>
         </>

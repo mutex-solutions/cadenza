@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { DELETE_TEXT, whenServerSays } from "@cadenza/app-state";
+import { DELETE_TEXT, deleteMessage, whenServerSays } from "@cadenza/app-state";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
@@ -7,10 +7,15 @@ import { Dialog } from "./ui/Dialog.tsx";
 /** Delete one of your artifacts: it goes for you and for every agent, and its copies go too when you say so and the server can do it. */
 export function DeleteDialog({
   title,
+  people = 0,
+  links = 0,
   onClose,
   onDelete,
 }: {
   title: string;
+  /** People who can open it, the owner not counted, and its working share links. */
+  people?: number;
+  links?: number;
   onClose: () => void;
   onDelete: (withCopies: boolean) => Promise<void>;
 }) {
@@ -22,7 +27,7 @@ export function DeleteDialog({
   useEffect(() => whenServerSays(client, "delete-with-copies", setCanCopies), [client]);
   return (
     <Dialog title={`Delete “${title}”?`} onClose={onClose}>
-      <p className="cz-hint">{canCopies === false ? DELETE_TEXT.messageOnly : DELETE_TEXT.message}</p>
+      <p className="cz-hint">{deleteMessage(canCopies, people, links)}</p>
       {canCopies === false ? null : (
         <div className="check-row">
           <input

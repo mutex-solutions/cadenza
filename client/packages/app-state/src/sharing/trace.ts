@@ -17,7 +17,7 @@ export interface TraceDay {
 }
 
 interface Around {
-  sharing: Pick<ArtifactSharing, "owner" | "copies">;
+  sharing: Pick<ArtifactSharing, "owner" | "copies"> & Partial<Pick<ArtifactSharing, "links">>;
   posts: readonly PostView[];
   /** Every line on screen: two people of one name are told apart. */
   lines: readonly TraceLine[];
@@ -51,7 +51,7 @@ function namer(you: string, lines: readonly TraceLine[]): (p?: Person) => string
 }
 
 /** What a line says after the name. */
-function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCopy | undefined): string {
+function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCopy | undefined, linkName?: string): string {
   const version = n ? `version ${n}` : undefined;
   const question = l.question ? `question ${l.question}` : "a question";
   const role = ROLES[l.role_to ?? ""];
@@ -60,6 +60,7 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
   const to = copy?.to && !/\S@\S/.test(copy.to) ? ` to ${copy.to}` : "";
   const page = `the public page${name}`;
   const synced = !copy ? "a public page or copy" : copy.audience === "public" ? page : `the copy sent${to || " to somebody"}`;
+  const link = linkName ? `link “${linkName}”` : "a link";
   const closed = l.subject_kind === "link" || l.link_id ? "a link" : l.subject_kind === "copy" ? synced : "this artifact";
   const words: Record<string, string> = {
     opened: "opened it",
@@ -98,12 +99,12 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
     access_changed: "changed which agents can read it",
     access_removed: "took access away from agents",
     person_invited: join(l.about ? `shared with ${about}` : "invited somebody by email", role),
-    person_joined: join(l.link_id ? "accepted a link" : "accepted", role),
+    person_joined: join(l.link_id ? `accepted ${link}` : "accepted", role),
     person_removed: l.about ? `removed ${about}` : "took back an invitation by email",
     role_changed: join(l.about ? `changed what ${about} can do` : "changed an invitation by email", role),
     person_left: "left",
-    link_made: "made a link",
-    link_changed: "changed a link",
+    link_made: `made ${link}`,
+    link_changed: `changed ${link}`,
     link_deleted: "deleted a link",
     // An admin's doing after a report; without a subject it is the artifact itself.
     taken_down: `took ${closed} down after a report`,
@@ -119,9 +120,10 @@ export function traceWords({ sharing, posts, lines }: Around): (l: TraceLine) =>
   // The server counts a version by its post; the tabs leave out the posts that only ask.
   const numbers = new Map(versionTabs(posts).map((t, i) => [posts[i]?.seq, t.n]));
   const copies = new Map(sharing.copies.map((c) => [c.id, c]));
+  const links = new Map(sharing.links?.map((l) => [l.id, l.name]));
   return (l) => {
     const copy = l.subject_kind === "copy" ? copies.get(l.subject_id ?? "") : undefined;
-    const what = whatOf(l, numbers.get(l.version), name(l.about), copy);
+    const what = whatOf(l, numbers.get(l.version), name(l.about), copy, links.get(l.link_id ?? l.subject_id ?? ""));
     if (l.by_kind === "server") return { who: ["page_updated", "copy_updated", "sync_off"].includes(l.action) ? SYNC : SERVER, what };
     const person = name(l.person);
     if (l.by_kind !== "agent") return { who: person, what };

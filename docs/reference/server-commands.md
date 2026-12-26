@@ -17,7 +17,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's, or moved to `blobs/damaged-before-restore` when the backup does not have it. |
 | `cadenza-server open-links save \| check \| close <file>` | Closes restored access to shared artifacts, copies, public pages and accounts; see [Go back to an earlier version](#go-back-to-an-earlier-version). |
 | `cadenza-server host-copies <backup or time>` | Before a restore: lists what was shared, changed or removed on other servers since that backup, as JSON; see [Other servers and a restore](#other-servers-and-a-restore). It only reads; safe while the server runs. |
-| `cadenza-server owner reset-password` | Sets the owner password, read from stdin; stop the server first. |
+| `cadenza-server owner reset-password` | Stop the server first. Reads the new owner password from stdin, signs out all the owner's devices and agents, unpairs computers, cancels recovery codes and keeps passkeys. |
 | `cadenza-server owner remove-passkeys` | Removes the owner's passkeys when they are lost, and says how the owner signs in now; stop the server first. |
 | `cadenza-server device list \| approve <code> \| deny <code>` | Local mode: lists, approves or denies phones and browsers asking to connect. |
 | `cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]` | Saves an artifact as a signed `.cadenza` file. If it fails, a file already at that path stays as it was. |
@@ -70,6 +70,10 @@ approved on a Local server.
 - **An owner who set the server up by email** signs in with a code sent to their address. If **Email code** is off, the
   command turns it on for the whole server. If the server can't send email, it removes nothing: set `CADENZA_SMTP_URL`
   and `CADENZA_SMTP_FROM` first.
+
+After a password reset, check **Settings → Account**. If you don't recognize the email address, change it and verify
+an address you control before removing passkeys. Remove any unfamiliar passkeys and make new recovery codes. Pair each
+computer again with `cadenza login <server address>`.
 
 With company sign-in only, press **Owner sign-in** on the sign-in page first.
 

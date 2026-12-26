@@ -7,7 +7,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 )
@@ -189,31 +188,26 @@ func (s *Service) foundItems(ctx context.Context, words []string, rows []PageRow
 	return items, nil
 }
 
-// foundIn reads where inside the page's artifacts the words of a search are,
-// in one go for each owner. A copy shared with you is found by its title only.
+// foundIn reads the matches for all the page's artifacts in one statement.
 func (s *Service) foundIn(ctx context.Context, words []string, rows []PageRow) (map[string][]FoundPart, error) {
-	return perOwner(rows, func(r PageRow) bool {
-		return r.original() || r.SharedSlug == "" && r.Author != permissiondomain.AuthorShared
-	},
-		func(owner kernel.OwnerID, ids []string) (map[string][]FoundPart, error) {
-			return s.store.LibraryFound(ctx, owner, ids, words)
-		})
+	owner, ids, originals := pageKeys(rows, true)
+	if len(ids)+len(originals) == 0 {
+		return nil, nil
+	}
+	return s.store.LibraryFound(ctx, owner, ids, words, originals...)
 }
 
-// rowFacts reads the page's row facts in one go for each owner; shared copies
-// have none, and somebody else's artifact only what an invited person may know.
 func (s *Service) rowFacts(ctx context.Context, rows []PageRow) (map[string]RowFacts, error) {
-	facts, err := perOwner(rows, func(r PageRow) bool { return r.SharedSlug == "" },
-		func(owner kernel.OwnerID, ids []string) (map[string]RowFacts, error) {
-			return s.store.LibraryRowFacts(ctx, owner, ids, s.clock.Now())
-		})
+	owner, ids, originals := pageKeys(rows, false)
+	if len(ids)+len(originals) == 0 {
+		return nil, nil
+	}
+	facts, err := s.store.LibraryRowFacts(ctx, owner, ids, s.clock.Now(), originals...)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range rows {
-		if r.original() {
-			facts[r.ID] = memberFacts(facts[r.ID])
-		}
+	for _, key := range originals {
+		facts[key.ID] = memberFacts(facts[key.ID])
 	}
 	return facts, nil
 }

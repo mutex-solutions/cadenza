@@ -70,6 +70,7 @@ function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
 }
 jest.mock("../features/library/LibraryScreen", () => ({ LibraryScreen: mockStub("Library") }));
 jest.mock("../features/artifact/ArtifactScreen", () => ({ ArtifactScreen: mockStub("Artifact") }));
+jest.mock("../features/artifact/ShareSheet", () => ({ ShareSheet: mockStub("Share") }));
 jest.mock("../features/artifact/AccessSheet", () => ({ AccessSheet: mockStub("Access") }));
 jest.mock("../features/library/CreateSheet", () => ({ CreateSheet: mockStub("Create", (p) => !!p.visible) }));
 jest.mock("../features/library/LibraryMenuSheet", () => ({ LibraryMenuSheet: mockStub("Menu", (p) => !!p.visible) }));
@@ -316,6 +317,23 @@ describe("Home", () => {
     expect(screen.getByText("Access cadenza.work.example t7")).toBeTruthy();
     await act(() => last("Access").onClose());
     expect(screen.queryByText(/^Access/)).toBeNull();
+  });
+
+  it("closes the agent sheet when another source opens", async () => {
+    const { setUpload } = await renderHome({ sources: [HOME, WORK] });
+    await act(() => last("Library").menu.access(HOME.id, "t1"));
+    expect(screen.getByText("Access cz.local t1")).toBeTruthy();
+    await screen.rerender(<Home open={{ source: WORK.id, id: "t1" }} upload={null} setUpload={setUpload} />);
+    expect(screen.queryByText(/^Access/)).toBeNull();
+  });
+
+  it("closes the library's Share sheet when a notification opens a different artifact", async () => {
+    const { setUpload } = await renderHome();
+    await act(() => last("Library").menu.share?.(HOME.id, "t1", "First", "canvas"));
+    expect(screen.getByText("Share cz.local t1")).toBeTruthy();
+    await screen.rerender(<Home open={{ source: HOME.id, id: "t2" }} upload={null} setUpload={setUpload} />);
+    expect(screen.getByText("Artifact cz.local t2")).toBeTruthy();
+    expect(screen.queryByText("Share cz.local t1")).toBeNull();
   });
 
   it("opens a finished upload", async () => {

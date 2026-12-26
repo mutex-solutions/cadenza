@@ -67,6 +67,7 @@ func TestVersionSaysTheSignupMode(t *testing.T) {
 func TestOpenSignupNeedsTheTerms(t *testing.T) {
 	h, e, svc, browser := signupHarness(t, true, nil)
 	e.Member(t, "mai@acme.dev", account.RoleMember)
+	before := len(h.SigninMail.Sent()) // The fixture signed in the existing member.
 	email := h.srv.URL + "/api/v1/auth/email"
 	for _, addr := range []string{"mai@acme.dev", "new@acme.dev"} {
 		for _, accepted := range []string{"", "2026-01"} {
@@ -74,7 +75,7 @@ func TestOpenSignupNeedsTheTerms(t *testing.T) {
 		}
 		postWant(t, addr+" from the phone", http.StatusBadRequest, browser, email, spec.EmailLinkInput{Email: addr, AppKey: testAppKey})
 	}
-	if len(h.SigninMail.Sent()) != 0 {
+	if len(h.SigninMail.Sent()) != before {
 		t.Fatal("an email went out without the terms")
 	}
 	code, body := emailCode(t, h, browser, "new@acme.dev", signupTerms)

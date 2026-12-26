@@ -45,7 +45,7 @@ export function RequestCards({
   const { judge } = useContext(WritersContext);
   const cards = artifactCards(view, postId, judge);
   const verdicts = cards.answered.filter((c) => c.question.review);
-  const unsent = useUnsent(view, postId, judge);
+  const unsent = useUnsent(view, postId, judge, viewsOnly);
   return (
     <div className="cz-cards" id="requests">
       {cards.reviews.map((q) =>

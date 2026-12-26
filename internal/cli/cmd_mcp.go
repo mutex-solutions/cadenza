@@ -26,6 +26,9 @@ func cmdMCP(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := noArgs(f, "mcp"); err != nil {
+		return err
+	}
 	if f.bool("remote") {
 		return printRemoteMCP(ctx, a, f)
 	}

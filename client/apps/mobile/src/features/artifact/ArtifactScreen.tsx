@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { type AddressPlace, agentLabel, artifactCards, heardHas, keepComment, postPages } from "@cadenza/app-state";
+import { accessLabel, type AddressPlace, agentLabel, artifactCards, heardHas, keepComment, postPages } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
@@ -64,7 +64,16 @@ function useArtifactPeople(id: string, view: ThreadView | undefined) {
   };
   // Its agents are its owner's: who can edit is not yours to ask.
   const editors = useEditors(received ? undefined : view, !!member);
-  return { row, member, count, pending, unsure, askWhose, received, viewsOnly, writers, editors, openPeople, dialog, setDialog };
+  const bar = {
+    agentAccess: row ? accessLabel(row, "agents") || undefined : undefined,
+    closePeople: !received && dialog === "people" ? () => setDialog(null) : undefined,
+    received: member
+      ? { edits: !viewsOnly, onPeople: openPeople, onLeave: () => setDialog("leave") }
+      : pending
+        ? { edits: false }
+        : undefined,
+  };
+  return { bar, row, member, count, pending, unsure, askWhose, received, viewsOnly, writers, editors, openPeople, dialog, setDialog };
 }
 
 function useAnswerable(
@@ -177,6 +186,7 @@ export function ArtifactScreen(props: {
   const kept = useKeptFiles(pending && !unsure ? undefined : shown?.attachments, filesOf);
   const out = useFilesOut(shown?.attachments, kept.resolveFile, kept.copyKept);
   useOpenAt(props.at === linked ? undefined : props.at, all, setRound, pages.goTo);
+  const note = { offline, source: props.sourceName, error: error || req.error, missing: notSaved(kept.notKept) };
 
   const t = view?.thread;
   // A comment can wait where something is sent later: your decision, or answers.
@@ -210,10 +220,8 @@ export function ArtifactScreen(props: {
           onReply={() => setPanel({})}
           onComment={blocks.pickPart}
           onChanged={() => void refresh()}
+          {...people.bar}
           canTrace={!received && count !== undefined && heardHas(client, "member-agents")}
-          received={
-            member ? { edits: !viewsOnly, onPeople: openPeople, onLeave: () => setDialog("leave") } : pending ? { edits: false } : undefined
-          }
         />
         <PagesBar nav={pages.nav} />
       </View>
@@ -264,7 +272,7 @@ export function ArtifactScreen(props: {
                 onPeople={openPeople}
                 onChanged={() => void refresh()}
               />
-              <StateNote offline={offline} source={props.sourceName} error={error || req.error} missing={notSaved(kept.notKept)} />
+              <StateNote {...note} retryRequests={!error && member?.agents ? req.reload : undefined} />
               {unsure ? (
                 <View style={styles.retry}>
                   <LinkButton label="Try again" onPress={() => askWhose()} />

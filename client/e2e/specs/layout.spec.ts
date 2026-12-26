@@ -77,15 +77,16 @@ test("a draft row says it is a draft under its title, on one line", async ({ cad
 test("an access request from a project with a long address fits at 390", async ({ cadenza, page }) => {
   const { requests } = await cadenza.owner.client.call("access-requests");
   const asked = requests[0]!;
+  const project = "averylongprojectname".repeat(5);
   await page.route("**/api/v1/sessions", async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as { sessions: object[] };
-    const repo = `https://git.example.com/${"averylongteamname".repeat(4)}/shop.git`;
+    const repo = `https://git.example.com/${"averylongteamname".repeat(4)}/${project}.git`;
     await route.fulfill({ response, json: { sessions: body.sessions.map((s) => ({ ...s, repo })) } });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/a/${asked.artifact_id}`);
-  await expect(page.getByText(/averylongteamname/).first()).toBeVisible();
+  await expect(page.getByRole("region").getByText(project, { exact: true })).toBeVisible();
   expect(await sideways(page)).toBeLessThanOrEqual(0);
 });
 

@@ -40,6 +40,17 @@ func (q *Queries) AppendSecurityLog(ctx context.Context, arg AppendSecurityLogPa
 	return err
 }
 
+const countOldRecoveryCodes = `-- name: CountOldRecoveryCodes :one
+SELECT COUNT(*) FROM recovery_codes WHERE owner_id = ?1 AND used_at IS NULL AND code_hash NOT LIKE 'v2:%'
+`
+
+func (q *Queries) CountOldRecoveryCodes(ctx context.Context, ownerID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOldRecoveryCodes, ownerID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createPasskey = `-- name: CreatePasskey :exec
 INSERT INTO passkeys (id, owner_id, name, public_key, sign_count, aaguid, transports, backup_eligible, backup_state, created_at, last_used_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,

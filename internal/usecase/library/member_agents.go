@@ -106,7 +106,9 @@ func (s *Service) readOriginal(ctx context.Context, a Actor, id string) (Artifac
 		if err != nil {
 			return err
 		}
-		return WriteTrace(ctx, r, o.did(byAgent(a), librarydomain.TraceOpened, s.clock.Now()))
+		line := o.did(byAgent(a), librarydomain.TraceOpened, s.clock.Now())
+		line.Version = latestVersion(posts)
+		return WriteTrace(ctx, r, line)
 	})
 	if err != nil {
 		return ArtifactContent{}, err

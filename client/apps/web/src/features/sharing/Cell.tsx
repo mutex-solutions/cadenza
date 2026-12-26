@@ -1,5 +1,6 @@
 /** One row of the Share sheet: a line, a smaller one, and what stands at its end. With onOpen the whole row leads on. */
 import type { ReactNode } from "react";
+import { wrapLine } from "@cadenza/app-state";
 import { Icon } from "@cadenza/ui-web";
 
 export function Cell({
@@ -23,7 +24,7 @@ export function Cell({
   const text = (
     <span className="tx">
       <span className={danger ? "danger" : undefined}>{line}</span>
-      {more ? <small>{more}</small> : null}
+      {more ? <small>{typeof more === "string" ? wrapLine(more) : more}</small> : null}
     </span>
   );
   if (!onOpen)

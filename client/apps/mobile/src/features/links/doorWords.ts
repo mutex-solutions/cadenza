@@ -1,18 +1,15 @@
 /** The words at a link to somebody's artifact: what it offers, and why it lets you not in. */
-import { personLabel } from "@cadenza/app-state";
+import { invitationWords } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
-
-const KINDS: Record<string, string> = { canvas: "a note", upload: "an upload" };
 
 /** Who shares what, never its title: the server names that only once you are in. */
 export function doorWords(it: SharedItem): { title: string; from: string; may: string } {
   const { from } = it;
   return {
-    title: S.door.shares(from.name || from.handle ? personLabel(from) : S.door.someone, KINDS[it.kind] ?? "an artifact"),
+    ...invitationWords(it),
     from: S.door.on(from.handle, from.server),
-    may: [it.role === "edit" ? S.door.edit : S.door.view, S.door.all, S.door.seen].join(" "),
   };
 }
 

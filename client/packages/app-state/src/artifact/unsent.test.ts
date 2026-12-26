@@ -61,6 +61,17 @@ describe("words that can't be sent any more", () => {
     unsentWords(v, reader(kept), at).unsent.map((u) => [u.key, u.text, u.why]);
   const { newVersion, answered, closed } = answerWords.unsent;
 
+  it("shows a queued answer for copying when only viewing an open question", () => {
+    const v = view(["p1"], [question()]);
+    const kept = reader({ q: { choice: "Yes", note: "After lunch", queued: "1" } });
+    const owner = { name: "Lea", handle: "lea" };
+    expect(unsentWords(v, kept, "p1", owner, true)).toMatchObject({
+      arrived: [],
+      unsent: [{ key: "q", text: "Yes\nAfter lunch", why: expect.stringContaining("only view") }],
+    });
+    expect(unsentWords(v, kept, "p1", owner)).toEqual({ unsent: [], arrived: [] });
+  });
+
   it("are none while the question is open or its answer can be corrected", () => {
     expect(why(view(["p1"], [question()]), { q: { note: "Hm" } })).toEqual([]);
     expect(why(view(["p1", "p2"], [question({ status: "answered" })], [answer()]), { "q.again": { note: "Hm" } })).toEqual([]);

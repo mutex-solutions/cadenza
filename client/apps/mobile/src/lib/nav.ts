@@ -1,4 +1,4 @@
-import { sourceId, type AddressPlace, type PagePlace } from "@cadenza/app-state";
+import { sharedOriginal, sourceId, type AddressPlace, type PagePlace } from "@cadenza/app-state";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 
 /** The app's screens. An artifact is named by its source and id. */
@@ -100,7 +100,6 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   let origin = named && /^https?:\/\/[^/]+$/.test(named) ? named : undefined;
   const server = named && !origin && ID.test(named) ? named : undefined;
   const withServer = <T extends object>(t: T): T => (server ? { ...t, server } : t);
-  if (d.kind === "shared" || d.url === "/shared") return withServer(origin ? { shared: true, origin } : { shared: true });
   if (d.kind === "device" || d.url === "/settings") return withServer(origin ? { settings: true, origin } : { settings: true });
   let id: string | undefined;
   if (typeof d.url === "string") {
@@ -112,6 +111,8 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   }
   if (!id && typeof d.thread_id === "string") id = d.thread_id;
   if (!id && typeof d.id === "string") id = d.id; // a push relay's signal: kind, id, badge
+  if ((d.kind === "shared" || d.url === "/shared") && !sharedOriginal(id))
+    return withServer(origin ? { shared: true, origin } : { shared: true });
   if (!id || !ID.test(id)) return null;
   return withServer(origin ? { id, origin } : { id });
 }

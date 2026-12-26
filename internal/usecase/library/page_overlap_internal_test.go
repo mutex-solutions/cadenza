@@ -75,12 +75,12 @@ func (factsStore) LibraryPage(context.Context, kernel.OwnerID, PageQuery) ([]Pag
 	return []PageRow{{ThreadRow: ThreadRow{Thread: Thread{ID: "t"}}}}, nil
 }
 
-func (s factsStore) LibraryFound(context.Context, kernel.OwnerID, []string, []string) (map[string][]FoundPart, error) {
+func (s factsStore) LibraryFound(context.Context, kernel.OwnerID, []string, []string, ...OriginalKey) (map[string][]FoundPart, error) {
 	close(s.finding)
 	return map[string][]FoundPart{"t": {{Kind: librarydomain.FoundText, Matches: []bool{true}}}}, nil
 }
 
-func (s factsStore) LibraryRowFacts(context.Context, kernel.OwnerID, []string, time.Time) (map[string]RowFacts, error) {
+func (s factsStore) LibraryRowFacts(context.Context, kernel.OwnerID, []string, time.Time, ...OriginalKey) (map[string]RowFacts, error) {
 	<-s.finding
 	return map[string]RowFacts{}, nil
 }

@@ -1,7 +1,6 @@
 import { StyleSheet, View } from "react-native";
-import { accessLabel, newerLine, shortAgo, type Membership, type RowItem } from "@cadenza/app-state";
+import { newerLine, shortAgo, type Membership, type RowItem } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
@@ -63,11 +62,10 @@ export function ArtifactHead(props: {
         <Text testID="artifact-meta">{metaLine(t, view.posts, shownId, shortAgo(t.updated_at), row)}</Text>
         {!pending && <MadeBy posts={view.posts} id={shownId} thread={t} />}
       </Text>
-      {member ? <MemberLine member={member} count={count} onPress={props.onPeople} /> : null}
-      {!member && count > 1 ? (
-        <Text testID="artifact-who" style={[styles.meta, { color: colors.text2 }]}>
-          {row?.access ? S.member.withPeople(accessLabel(row), count) : S.member.count(count)}
-        </Text>
+      {member ? (
+        <MemberLine member={member} onPress={props.onPeople} />
+      ) : !pending && count > 1 ? (
+        <MemberLine count={count} onPress={props.onPeople} />
       ) : null}
       {view.origin ? <OriginLine origin={view.origin} /> : null}
       <StateLines view={view} onRestore={received ? undefined : props.onRestore} />

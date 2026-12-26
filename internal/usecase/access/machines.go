@@ -55,21 +55,25 @@ func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, n
 // What it showed stays.
 func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string) error {
 	return s.changeMachine(ctx, owner, id, func(r Repo, now time.Time) ([]EndedAccess, error) {
-		// Under the machine's request lock, taken first: an owner allowing
-		// its request, one of its sessions asking, or a new session key at
-		// the same moment either sees it removed or commits first and is
-		// ended here.
-		if err := r.LockRequests(ctx, owner, id); err != nil {
-			return nil, err
-		}
-		if err := r.RemoveMachine(ctx, owner, id, now); err != nil {
-			return nil, err
-		}
-		if err := r.RevokeMachineSessions(ctx, owner, id, now); err != nil {
-			return nil, err
-		}
-		return r.EndMachineAccess(ctx, owner, id, now)
+		return removeMachine(ctx, r, owner, id, now)
 	})
+}
+
+func removeMachine(ctx context.Context, r Repo, owner kernel.OwnerID, id string, now time.Time) ([]EndedAccess, error) {
+	// Under the machine's request lock, taken first: an owner allowing
+	// its request, one of its sessions asking, or a new session key at
+	// the same moment either sees it removed or commits first and is
+	// ended here.
+	if err := r.LockRequests(ctx, owner, id); err != nil {
+		return nil, err
+	}
+	if err := r.RemoveMachine(ctx, owner, id, now); err != nil {
+		return nil, err
+	}
+	if err := r.RevokeMachineSessions(ctx, owner, id, now); err != nil {
+		return nil, err
+	}
+	return r.EndMachineAccess(ctx, owner, id, now)
 }
 
 // changeMachine runs change on a machine that isn't removed, in one

@@ -1,12 +1,6 @@
-/** What a link to somebody's artifact shows before you accept. The server's own page at the link says the same (internal/adapters/publicpage/sharelink.go). */
+/** The address, actions and failures at a link to somebody's artifact. */
 export const door = {
-  shares: (who: string, what: string) => `${who} shares ${what} with you`,
-  someone: "Someone",
   on: (handle: string, server: string) => (handle ? `@${handle} on ${server}` : server),
-  view: "You can view it.",
-  edit: "You can edit it.",
-  all: "You will see everything in it, also older versions.",
-  seen: "Everybody who has it sees your name.",
   accept: "Accept",
   decline: "Decline",
   report: "Report on its web page",

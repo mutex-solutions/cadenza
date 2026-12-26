@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -18,6 +19,28 @@ func (w *together) invitedAgent(t *testing.T) string {
 		w.mustCall(t, "POST", "/api/v1/access/level", token, spec.AccessLevelInput{Level: 4}, nil)
 	}
 	return key
+}
+
+// A member agent refused a write is told the id it named and how to go on,
+// like archive and done, without learning whether the artifact exists.
+func TestMemberAgentWriteRefusalNamesTheArtifact(t *testing.T) {
+	w := newTogether(t)
+	note, _ := w.sharedNote(t, w.anaToken, "Trip")
+	w.place(t, w.ana, note, w.mai, librarydomain.RoleView, librarydomain.ShareIn)
+	key := w.invitedAgent(t)
+	base := "/api/v1/shared-artifacts/" + note
+	for _, tc := range []struct {
+		path string
+		in   any
+	}{
+		{"/comments", map[string]string{"text": "hello"}},
+		{"/note", map[string]any{"base_version": 1, "body": "hello"}},
+	} {
+		code, e := w.call(t, "POST", base+tc.path, key, tc.in, nil)
+		if code != http.StatusNotFound || !strings.Contains(e.Message, note) || e.Fix == "" {
+			t.Errorf("%s: %d %+v", tc.path, code, e)
+		}
+	}
 }
 
 func TestMemberAgentCommentsAsAnAgent(t *testing.T) {

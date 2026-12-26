@@ -17,6 +17,7 @@ var memberSees = map[string]bool{
 	"Thread.ID": true, "Thread.Title": true, "Thread.Status": true, "Thread.Machine": false, "Thread.Agent": true, "Thread.Posts": true,
 	"Thread.Open": true, "Thread.Unread": true, "Thread.UpdatedAt": true, "Thread.Kind": true, "Thread.Unpublished": false, "Thread.Summary": true,
 
+	"Posts.SaveID":       true, // only filled for the writer by threadView
 	"Posts.QuestionOnly": true, "Posts.ID": true, "Posts.Seq": true, "Posts.Title": true, "Posts.Summary": true, "Posts.SummaryHTML": true,
 	"Posts.Attachments": true, "Posts.CreatedAt": true, "Posts.MadeBy": true, "Posts.BaseVersion": true, "Posts.RestoredFrom": true,
 	"Posts.MadeBy.Kind": true, "Posts.MadeBy.SessionID": false, "Posts.MadeBy.Agent": true, "Posts.MadeBy.Machine": false, "Posts.MadeBy.Ended": true, "Posts.MadeBy.From": false, "Posts.AuthorID": true, "Posts.AuthorAgent": true,
@@ -36,7 +37,7 @@ var memberSees = map[string]bool{
 	"Replies.Response.ID": true, "Replies.Response.Kind": true, "Replies.Response.ThreadID": true, "Replies.Response.PostID": true,
 	"Replies.Response.QuestionID": true, "Replies.Response.Question": true, "Replies.Response.Correction": true, "Replies.Response.Choice": true,
 	"Replies.Response.Text": true, "Replies.Response.Verdict": true, "Replies.Response.Decision": true, "Replies.Response.Note": true,
-	"Replies.Response.Skipped": true, "Replies.Response.Key": true, "Replies.Response.SendID": false, "Replies.Response.Spot": true,
+	"Replies.Response.Skipped": true, "Replies.Response.Key": true, "Replies.Response.SendID": true, "Replies.Response.Spot": true,
 	"Replies.Response.Files": true, "Replies.Response.Extra": true, "Replies.Response.Artifacts": true, "Replies.Response.CreatedAt": true,
 	"Replies.Response.Files.FileRef.SHA256": true, "Replies.Response.Files.FileRef.Size": true, "Replies.Response.Files.FileRef.Type": true, "Replies.Response.Files.FileRef.Name": true, "Replies.Response.Files.FileRef.PreviewSHA256": true, "Replies.Response.Files.FileRef.Width": true, "Replies.Response.Files.FileRef.Height": true, "Replies.Response.Files.FileRef": true,
 	"Replies.Response.Files.URL": false, "Replies.Response.Files.Path": false,

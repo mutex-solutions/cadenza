@@ -75,14 +75,20 @@ func (s *Service) sharedOriginals(ctx context.Context, person, from kernel.Owner
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]kernel.OwnerID, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].Owner
+	}
+	profiles, err := s.d.Store.Profiles(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	people := map[kernel.OwnerID]Person{}
 	out := make([]SharedItem, 0, len(rows))
 	for _, o := range rows {
 		who, known := people[o.Owner]
 		if !known {
-			if who, err = s.person(ctx, o.Owner, v); err != nil {
-				return nil, err
-			}
+			who = v.person(profiles[o.Owner])
 			people[o.Owner] = who
 		}
 		if o.State != librarydomain.ShareIn && who.Handle == "" && s.publicMode() {

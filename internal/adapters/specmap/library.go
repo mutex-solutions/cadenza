@@ -216,6 +216,7 @@ func LibraryQueryFromSpec(v spec.LibraryQuery) library.Query {
 // PostViewToSpec converts the use case's PostView to the contract's.
 func PostViewToSpec(v library.PostView) spec.PostView {
 	return spec.PostView{
+		SaveID:       v.SaveID,
 		QuestionOnly: v.QuestionOnly,
 		ID:           v.ID,
 		Seq:          v.Seq,

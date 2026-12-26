@@ -22,6 +22,7 @@ func noteSaveTests() map[string]func(*testing.T, Store) {
 		"NoteSavesLimited":        testNoteSavesLimited,
 		"NoteSavesBothWays":       testNoteSavesBothWays,
 		"MemberAgentWriteOrClose": testMemberAgentWriteOrClose,
+		"LeavingKeepsComments":    testLeavingKeepsCommentsButStopsDelivery,
 		"MemberAgentUse":          testMemberAgentUse,
 		"MemberUse":               testMemberUse,
 		"MemberUseTime":           testMemberUseAfterWaiting,
@@ -102,7 +103,7 @@ func testNoteSavesAtOnce(t *testing.T, s Store) {
 		xs := []library.Reach{editor(t, s, owner, id, guest), editor(t, s, owner, id, third)}
 		errs := make([]error, 6)
 		concurrently(len(errs), func(i int) {
-			_, errs[i] = lib.SaveNote(ctx, xs[i%2], library.NoteSave{BaseVersion: 1, Body: fmt.Sprint("from ", i)})
+			_, errs[i] = lib.SaveNote(ctx, xs[i%2], library.NoteSave{BaseVersion: 1, Body: fmt.Sprint("writer", i)})
 		})
 		won := -1
 		for i, err := range errs {
@@ -117,8 +118,15 @@ func testNoteSavesAtOnce(t *testing.T, s Store) {
 		}
 		posts, err := s.Library().ListPosts(ctx, owner, id)
 		must(t, err)
-		if won < 0 || len(posts) != 2 || posts[1].Summary != fmt.Sprint("from ", won) || posts[1].Author != xs[won%2].Caller() {
+		if won < 0 || len(posts) != 2 || posts[1].Summary != fmt.Sprint("writer", won) || posts[1].Author != xs[won%2].Caller() {
 			t.Errorf("round %d: %d won and the versions are %+v", round, won, posts)
+		}
+		for i := range errs {
+			found, err := s.Library().LibraryFound(ctx, owner, []string{id}, []string{fmt.Sprint("writer", i)})
+			must(t, err)
+			if (len(found[id]) > 0) != (i == won) {
+				t.Errorf("round %d: %d won but the index for writer%d has %v", round, won, i, found[id])
+			}
 		}
 		latest, err := s.Library().LatestPost(ctx, owner, id)
 		must(t, err)

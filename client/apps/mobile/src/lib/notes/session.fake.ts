@@ -1,6 +1,10 @@
 // The source side of an open note, with a reply chosen by the test.
 import { mergeNote, showAhead, type DraftText, type NoteSaved } from "@cadenza/app-state";
-import type { NoteLink } from "./sessionState";
+import { memoryDisk } from "../../test/noteDisk";
+import { NoteSession } from "./session";
+import type { NoteLink, SessionDeps, SessionState } from "./sessionState";
+import { NoteStore, type NoteRecord } from "./store";
+import { NOTE_PAUSE_MS } from "./timing";
 
 export const T = (title: string, body = ""): DraftText => ({ title, body, files: [] });
 /** An older app's draft appeared; `text` is what was typed, with the latest version in it. */
@@ -83,3 +87,83 @@ export function fakeLink(start: { text?: DraftText; old?: { text: DraftText; upd
   };
   return link satisfies NoteLink;
 }
+
+export class Away extends Error {}
+export class Gone extends Error {}
+export class Closed extends Error {}
+/** A promise and what ends it. */
+export function gate(): { wait: Promise<void>; open: () => void } {
+  let open = () => {};
+  const wait = new Promise<void>((r) => (open = r));
+  return { wait, open };
+}
+
+export function open(o: { link?: ReturnType<typeof fakeLink>; record?: NoteRecord; store?: NoteStore; resumed?: boolean } = {}) {
+  const disk = memoryDisk(o.record && new Map([[`${o.record.key}.json`, JSON.stringify(o.record)]]));
+  const store = o.store ?? new NoteStore(disk);
+  const timers: { f: () => void; ms: number }[] = [];
+  const states: SessionState[] = [];
+  /** The editor's text, as the page would hold it. */
+  const editor = { text: o.record?.text ?? T(""), refuse: 0, applied: [] as DraftText[] };
+  let now = 1000;
+  const deps: SessionDeps = {
+    store,
+    key: o.record?.key ?? "n1",
+    link: o.link,
+    record: o.record,
+    resumed: o.resumed,
+    apply: async (next, from) => {
+      if (editor.refuse > 0 || JSON.stringify(editor.text) !== JSON.stringify(from)) {
+        editor.refuse = Math.max(0, editor.refuse - 1);
+        return false;
+      }
+      editor.text = next;
+      editor.applied.push(next);
+      return true;
+    },
+    merge: mergeNote,
+    away: (e) => e instanceof Away,
+    waits: (e) => (e instanceof Waits ? e : undefined),
+    deleted: (e) => e instanceof Gone,
+    closed: (e) => e instanceof Closed,
+    errorText: (e) => (e instanceof Error ? e.message : String(e)),
+    now: () => now++,
+    setTimer: (f, ms) => {
+      const t = { f, ms };
+      timers.push(t);
+      return t;
+    },
+    clearTimer: (t) => {
+      const i = timers.indexOf(t as (typeof timers)[number]);
+      if (i >= 0) timers.splice(i, 1);
+    },
+    onChange: (s) => states.push(s),
+  };
+  const session = new NoteSession(deps);
+  /** The person types: the editor holds the text and tells the session. */
+  const type = (text: DraftText) => {
+    editor.text = text;
+    session.typed(text);
+  };
+  /** The pause in typing is over. */
+  const pause = async (ms = NOTE_PAUSE_MS) => {
+    for (const t of timers.filter((x) => x.ms === ms)) {
+      timers.splice(timers.indexOf(t), 1);
+      t.f();
+    }
+    await settle();
+  };
+  const file = async (key = deps.key) => (await new NoteStore(diskOf(store)).get(key)) ?? undefined;
+  return { session, store, timers, states, editor, type, pause, file, disk };
+}
+
+// The store under test and a fresh one read the same files.
+const disks = new WeakMap<NoteStore, ReturnType<typeof memoryDisk>>();
+export function diskOf(store: NoteStore): ReturnType<typeof memoryDisk> {
+  return disks.get(store) ?? (store as unknown as { disk: ReturnType<typeof memoryDisk> }).disk;
+}
+
+export const settle = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  await new Promise((r) => setTimeout(r, 0));
+};

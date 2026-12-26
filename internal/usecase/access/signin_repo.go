@@ -51,6 +51,7 @@ type SigninRepo interface {
 	// DeletePasskey removes one; false if the account has no such passkey.
 	DeletePasskey(ctx context.Context, account kernel.OwnerID, id []byte) (bool, error)
 
+	HasOldRecoveryCodes(ctx context.Context, account kernel.OwnerID) (bool, error)
 	// ReplaceRecoveryCodes drops the account's codes and stores these hashes.
 	ReplaceRecoveryCodes(ctx context.Context, account kernel.OwnerID, hashes []string, at time.Time) error
 	// UseRecoveryCode marks an unused code used and returns its account;

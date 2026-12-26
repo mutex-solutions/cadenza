@@ -127,6 +127,11 @@ RETURNING bytes, versions;
 DELETE FROM member_usage WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id)
   AND day <> sqlc.arg(day) AND day < sqlc.arg(minute);
 
+-- name: HasOpened :one
+-- The reader holds the artifact lock until it writes the line.
+SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM trace WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
+  AND action = 'opened' AND actor_kind = 'agent' AND actor_id = sqlc.arg(actor_id) AND version = sqlc.arg(version)) THEN 1 ELSE 0 END AS BIGINT) AS opened;
+
 -- name: AddTrace :exec
 INSERT INTO trace (owner_id, artifact_id, actor_kind, actor_id, for_person, action, subject_kind, subject_id,
   link_id, version, question_no, role_from, role_to, at)

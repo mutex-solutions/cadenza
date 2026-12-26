@@ -9,3 +9,7 @@
 .cz-not-saved {
   margin-block: 0.5rem;
 }
+
+.cz-member-line span > span {
+  white-space: nowrap;
+}

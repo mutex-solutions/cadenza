@@ -12,7 +12,7 @@ describe("RequestRow", () => {
     });
     const answered = vi.fn();
     renderWith(<RequestRow item={shared()} onAnswered={answered} />, services);
-    expect(screen.getByText(/Mai wants to share a post/)).toBeTruthy();
+    expect(screen.getByText(/Mai wants to share an artifact/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show title" }));
     expect(await screen.findByText(/“Roadmap”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Always accept" }));

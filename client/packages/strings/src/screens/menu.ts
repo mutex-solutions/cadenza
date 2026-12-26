@@ -6,7 +6,7 @@ export const menu = {
   copyLinkHint: "For people who already have access",
   nothingToShare: "Nothing to share yet",
   reply: "Reply",
-  whoCanRead: "Who can read this",
+  whoCanRead: "Agent access",
   copyId: "Copy id for agents",
   rename: "Rename",
   archive: "Archive",

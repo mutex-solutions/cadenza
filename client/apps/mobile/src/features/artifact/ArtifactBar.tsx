@@ -39,6 +39,9 @@ export function ArtifactBar(props: {
   onComment?: () => void;
   onChanged: () => void;
   canTrace?: boolean;
+  agentAccess?: string;
+  /** The owner tapped the count in the heading. */
+  closePeople?: () => void;
   /** Somebody else's artifact, or it isn't known yet whose: what only its owner does isn't offered. */
   received?: { edits: boolean; onPeople?: () => void; onLeave?: () => void };
 }) {
@@ -141,8 +144,8 @@ export function ArtifactBar(props: {
             ) : (
               <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(openShare)} />
             )}
-            <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
-            {props.canTrace ? <SheetItem label={S.artifact.trace} onPress={run(() => setTrace(true))} /> : null}
+            <SheetItem icon="lock" label={S.menu.whoCanRead} hint={props.agentAccess} onPress={run(() => t && setAccess(t.id))} />
+            {props.canTrace ? <SheetItem icon="clock" label={S.artifact.trace} onPress={run(() => setTrace(true))} /> : null}
             {t ? <StarItem id={t.id} onPick={() => setMenu(false)} /> : null}
             <SheetItem
               icon="copy"
@@ -159,7 +162,7 @@ export function ArtifactBar(props: {
                 onPress={run(() => setCopying(true))}
               />
             ) : null}
-            <SheetItem icon="upload" label="Export as a file" testID="menu-export" onPress={run(() => t && setExporting(t.id))} />
+            <SheetItem icon="dl" label="Export as a file" testID="menu-export" onPress={run(() => t && setExporting(t.id))} />
             {t && isOwnArtifact(t) ? (
               <SheetItem
                 icon="lock"
@@ -188,15 +191,20 @@ export function ArtifactBar(props: {
       />
       <ShareSheet
         {...share}
-        id={share?.id ?? null}
+        startAtPeople={!!props.closePeople}
+        id={share?.id ?? (props.closePeople ? t?.id : undefined) ?? null}
         title={t?.title || "Untitled"}
         kind={t?.kind}
         latest={shareVersions(posts).latest}
         onAgents={() => {
+          props.closePeople?.();
           setShare(null);
           if (t) setAccess(t.id);
         }}
-        onClose={() => setShare(null)}
+        onClose={() => {
+          props.closePeople?.();
+          setShare(null);
+        }}
       />
     </View>
   );

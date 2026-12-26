@@ -12,7 +12,7 @@ import { FirstShareCard, type BeforeFirst } from "./FirstShareCard";
 import { ShareChoicesForm } from "./ShareChoicesForm";
 import { useSay } from "./said";
 import { useAct } from "./useAct";
-import { useCopyLink } from "./useCopyLink";
+import { useBeginCopy } from "./useCopyLink";
 
 export function NewShareLink(props: {
   before: BeforeFirst;
@@ -26,12 +26,13 @@ export function NewShareLink(props: {
   const { isFirst, first } = props.before;
   const { client } = useApp();
   const say = useSay();
-  const copyLink = useCopyLink();
+  const beginCopy = useBeginCopy();
   const line = useNameLine(client);
   const act = useAct(props.onChanged, props.onChanged);
   const [choices, setChoices] = useState<ShareChoices>(SHARE_START);
   const make = () =>
     act.run(async () => {
+      const copyLink = beginCopy();
       const got = await line?.go((as) => props.maker.make(props.id, choices, as.as));
       if (!got) return;
       props.onMade(got.out);

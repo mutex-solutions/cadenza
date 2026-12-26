@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
 // Who may open an artifact that is somebody else's. Resolve is the only way
@@ -90,7 +91,7 @@ func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reac
 			return Reach{}, err
 		}
 		if d != permissiondomain.Read || !librarydomain.RoleMay(o.Role, least) {
-			return Reach{}, kernel.NotFound("artifact not found")
+			return Reach{}, permission.NotFound(id)
 		}
 		return Reach{owner: o.Owner, caller: c.Account, session: c.SessionID, id: id, role: o.Role, least: least}, nil
 	}
@@ -150,4 +151,14 @@ func holdShared(ctx context.Context, r Repo, x Reach) (Reach, error) {
 		return Reach{}, err
 	}
 	return resolve(ctx, r, Caller{Account: x.caller}, x.id, x.least)
+}
+
+// elsewhere is what a part of another of the owner's artifacts answers to
+// somebody who is not the owner: the same as a part nobody has. The owner and
+// their agents keep the helpful "is in another artifact".
+func elsewhere(by Reach, what, id string) error {
+	if by.Owned() {
+		return kernel.Invalid("%s %s is in another artifact", what, id)
+	}
+	return kernel.NotFound("%s not found", what)
 }

@@ -50,7 +50,7 @@ describe("wording", () => {
     expect(kinds).toContain("takedown");
     for (const kind of kinds) expect(await shownFor(kind), kind).not.toEqual(NEUTRAL);
     expect(await shownFor("takedown")).toEqual({
-      title: "A public link of yours was taken down",
+      title: "A public page of yours was taken down",
       body: "Open the link to see why and to send a counter-notice.",
     });
   });

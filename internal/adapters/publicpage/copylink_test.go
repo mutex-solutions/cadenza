@@ -79,7 +79,7 @@ func (lp *linkPage) form(t *testing.T, session string) string {
 func TestALinksPageAsksBeforeItShowsTheCopy(t *testing.T) {
 	lp := newLinkPage(t, false)
 	w := lp.ask("GET", lp.path(), lp.chiToken, "")
-	for _, want := range []string{"Accept this copy?", "ana (@ana on cadenza.test) shares a post", `action="` + lp.path() + `/accept"`, "/report?url="} {
+	for _, want := range []string{"Accept this copy?", "ana (@ana on cadenza.test) shares an artifact", `action="` + lp.path() + `/accept"`, "/report?url="} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("the page lacks %q: %s", want, w.Body)
 		}

@@ -1,10 +1,13 @@
-import { useState, type ComponentProps } from "react";
+import { useContext, useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 import { artifactCards, questionWords } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { LinkButton } from "../../../ui/LinkButton";
 import { AccessCards } from "../AccessCards";
 import { RequestCards } from "../RequestCards";
+import { UnsentCard } from "../UnsentCard";
+import { useUnsent } from "../useWords";
+import { WritersContext } from "../writers";
 import { ReadCard } from "./ReadCard";
 
 /**
@@ -14,6 +17,8 @@ import { ReadCard } from "./ReadCard";
 export function MemberCards(props: ComponentProps<typeof RequestCards> & { whole: ThreadView; edits: boolean }) {
   const { whole, edits, ...rest } = props;
   const [all, setAll] = useState(false);
+  const { owner } = useContext(WritersContext);
+  const unsent = useUnsent(edits ? undefined : whole, props.postId, owner, true);
   const cards = artifactCards(whole, props.postId);
   const open = edits ? [] : [...cards.reviews, ...cards.questions];
   const items = [
@@ -24,6 +29,9 @@ export function MemberCards(props: ComponentProps<typeof RequestCards> & { whole
   return (
     <>
       {edits ? <RequestCards {...rest} whole={whole} received /> : <AccessCards received req={rest.requests} above={0} />}
+      {unsent.map((u) => (
+        <UnsentCard key={u.key} unsent={u} />
+      ))}
       {toggle ? (
         <View style={styles.more}>
           <LinkButton testID="read-more" label={toggle} onPress={() => setAll(!all)} />

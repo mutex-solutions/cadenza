@@ -32,7 +32,9 @@ createRoot(root).render(
   <StrictMode>
     <ServicesProvider value={services}>
       <App />
-      <ServerAway />
+      <div id="notices">
+        <ServerAway />
+      </div>
     </ServicesProvider>
   </StrictMode>,
 );

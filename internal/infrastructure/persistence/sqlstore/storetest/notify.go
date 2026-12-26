@@ -217,7 +217,7 @@ func testNotify(t *testing.T, s Store) {
 		t.Fatalf("device: %+v", got)
 	}
 	testDeviceChanges(t, n)
-	last, err := n.LastSentForThread(ctx, owner, "t_1")
+	last, err := n.LastSentForThread(ctx, owner, "t_1", "")
 	must(t, err)
 	if !last.IsZero() {
 		t.Fatal("no sends yet")
@@ -226,9 +226,14 @@ func testNotify(t *testing.T, s Store) {
 		must(t, n.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: "d_1", Provider: "expo",
 			Title: "x", ThreadID: "t_1", Status: st, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}))
 	}
-	last, _ = n.LastSentForThread(ctx, owner, "t_1")
+	last, _ = n.LastSentForThread(ctx, owner, "t_1", "")
 	if !last.Equal(t0) {
 		t.Fatalf("failed sends do not count: last = %v", last)
+	}
+	last, err = n.LastSentForThread(ctx, owner, "t_1", "writing")
+	must(t, err)
+	if !last.IsZero() {
+		t.Fatal("a different kind of send counted as writing")
 	}
 	log, err := n.ListNotifications(ctx, owner, 10)
 	must(t, err)

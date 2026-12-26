@@ -83,7 +83,11 @@ function linkPlace(link: ShareLink, { sharing, data, go }: Around): Place {
         key={link.id}
         link={link}
         data={data}
-        onPut={sharing.put}
+        onPut={(now) => {
+          sharing.put(now);
+          // A newer change may already have been read while this reply was on its way.
+          sharing.reload();
+        }}
         onPerson={(key) => go({ at: "person", key, link: link.id })}
         onGone={() => {
           sharing.dropLink(link.id);
@@ -98,12 +102,11 @@ function linkPlace(link: ShareLink, { sharing, data, go }: Around): Place {
 
 function newLinkPlace({ what, sharing, data, go, onClose }: Around): Place {
   const made = (link: ShareLink) => {
-    sharing.put(link);
     go({ at: "link", id: link.id });
   };
   return {
     title: S.shareOriginal.newLink,
-    content: <NewLink what={what} data={data} onLook={onClose} onMade={made} />,
+    content: <NewLink what={what} data={data} onLook={onClose} onPut={sharing.put} onMade={made} />,
     back: () => go({ at: "links" }),
   };
 }

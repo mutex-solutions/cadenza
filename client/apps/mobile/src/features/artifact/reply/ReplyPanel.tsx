@@ -160,9 +160,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 10,
     padding: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  h: { fontSize: 18, fontWeight: "700", marginLeft: 6 },
+  h: { flexShrink: 1, fontSize: 18, fontWeight: "700", marginLeft: 6 },
   section: { fontSize: 13, marginVertical: 8 },
 });

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -52,15 +53,27 @@ func cmdNoteSave(ctx context.Context, a *App, args []string) error {
 	return a.print(out)
 }
 
+func (c *client) sharedWrite(ctx context.Context, name, id string, in, out any) error {
+	v, err := c.version(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(v.Features, spec.FeatureMemberAgents) {
+		return kernel.Invalid("this server (%s) is too old for agents to comment or save shared notes; nothing was sent", v.Server).
+			WithFix("ask the administrator to update the server")
+	}
+	return c.call(ctx, name, map[string]string{"id": id}, nil, in, out)
+}
+
 func (c *client) comment(ctx context.Context, id string, in spec.SharedCommentInput) (spec.SharedCommentOutput, error) {
 	var out spec.SharedCommentOutput
-	err := c.call(ctx, "shared-comment", map[string]string{"id": id}, nil, in, &out)
+	err := c.sharedWrite(ctx, "shared-comment", id, in, &out)
 	return out, err
 }
 
 func (c *client) saveNote(ctx context.Context, id string, in spec.SharedNoteInput) (spec.NoteSaved, error) {
 	var out spec.NoteSaved
-	err := c.call(ctx, "shared-note-save", map[string]string{"id": id}, nil, in, &out)
+	err := c.sharedWrite(ctx, "shared-note-save", id, in, &out)
 	return out, err
 }
 

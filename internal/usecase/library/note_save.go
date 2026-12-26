@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -12,6 +13,8 @@ import (
 
 // NoteSave is a note's text as somebody who may edit it wrote it.
 type NoteSave struct {
+	// SaveID identifies an invited writer’s save, visible only to that writer.
+	SaveID string
 	// BaseVersion is the version the text was made from (NoteText.Version).
 	BaseVersion int
 	Body        string
@@ -25,6 +28,9 @@ type NoteSaved struct {
 }
 
 func (in NoteSave) check() error {
+	if in.SaveID != "" && !sendIDForm.MatchString(in.SaveID) {
+		return kernel.Invalid("save_id must be 8 to 64 letters, digits, underscores or hyphens")
+	}
 	if in.BaseVersion < 1 {
 		return kernel.Invalid("saving a note needs the version the text was made from").WithFix("send base_version, from 1")
 	}
@@ -85,6 +91,10 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 		}
 		post := &Post{ID: kernel.NewID("p"), Title: w.t.Title, Author: x.author(), AuthorAgent: w.authorAgent, Summary: in.Body, SummaryHTML: html,
 			CreatedAt: now, Attachments: version{files: in.Files}.attachments()}
+		// Keep the retry key unique even if two writers pick the same receipt.
+		if in.SaveID != "" && !x.Owned() {
+			post.RetryID = "note:" + post.ID + ":" + in.SaveID
+		}
 		if err := s.addSaved(ctx, r, rec, w, post, in.Files); err != nil {
 			return err
 		}
@@ -92,6 +102,16 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 		return w.wrote(ctx, r, now)
 	})
 	return out, err
+}
+
+// noteSaveID returns only this reader's receipt, never another kind of retry key.
+func (p *Post) noteSaveID(reader kernel.OwnerID) string {
+	if reader != "" && reader == p.Author {
+		if id, ok := strings.CutPrefix(p.RetryID, "note:"+p.ID+":"); ok {
+			return id
+		}
+	}
+	return ""
 }
 
 // readySave does what a save needs no locks for: it settles in's files, and

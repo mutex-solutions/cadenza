@@ -61,18 +61,28 @@ func (w *ownersArtifact) checkMemberOpens(t *testing.T, key, path string) {
 			t.Fatal(got)
 		}
 	}
+	w.checkOpenTrace(t, path)
+	if got := w.answer(t, "GET", "/api/v1/responses", key); !strings.HasPrefix(got, "200") || strings.Contains(got, w.page) {
+		t.Fatal(got)
+	}
+}
+
+func (w *ownersArtifact) checkOpenTrace(t *testing.T, path string) {
+	t.Helper()
 	var trace spec.Trace
 	w.mustCall(t, "GET", path+"/trace", w.ownerToken, nil, &trace)
-	if len(trace.Lines) < 2 {
-		t.Fatal(trace)
-	}
-	for _, l := range trace.Lines[:2] {
-		if l.Action != "opened" || l.ByKind != "agent" || l.Person == nil || l.Person.Handle != "eve" {
+	opens := 0
+	for _, l := range trace.Lines {
+		if l.Action != "opened" {
+			continue
+		}
+		opens++
+		if l.Version != 1 || l.ByKind != "agent" || l.Person == nil || l.Person.Handle != "eve" {
 			t.Fatal(l)
 		}
 	}
-	if got := w.answer(t, "GET", "/api/v1/responses", key); !strings.HasPrefix(got, "200") || strings.Contains(got, w.page) {
-		t.Fatal(got)
+	if opens != 1 {
+		t.Fatalf("two reads of version 1 left %d opens", opens)
 	}
 }
 
@@ -147,6 +157,7 @@ func TestMemberAgentOnlyPublishedFiles(t *testing.T) {
 }
 
 func TestMemberAgentRoutesByRole(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWith(t, func(d *httpapi.Deps) { d.Clock = &hurriedClock{} })
 	for _, who := range standings(t, h) {
 		if who.role == librarydomain.RoleOwner {
@@ -170,7 +181,7 @@ func (h *harness) checkAgentRoute(t *testing.T, who standing, key string, e spec
 		return strings.NewReplacer("{id}", id, "{sha256}", who.file).Replace(e.Path) + "?originals=true"
 	}
 	if e.Name == "shared-comment" || e.Name == "shared-note-save" {
-		h.checkAgentWrite(t, who, key, e, path(who.id), path(kernel.NewID("t")))
+		h.checkAgentWrite(t, who, key, e, path)
 		return
 	}
 	got := h.answer(t, e.Method, path(who.id), key)
@@ -193,8 +204,9 @@ func (h *harness) checkAgentRoute(t *testing.T, who standing, key string, e spec
 	}
 }
 
-func (h *harness) checkAgentWrite(t *testing.T, who standing, key string, e spec.Endpoint, path, missing string) {
+func (h *harness) checkAgentWrite(t *testing.T, who standing, key string, e spec.Endpoint, route func(string) string) {
 	t.Helper()
+	path := route(who.id)
 	body := `{"text":"hello"}`
 	if e.Name == "shared-note-save" {
 		body = `{"base_version":1,"body":"changed"}`
@@ -204,7 +216,9 @@ func (h *harness) checkAgentWrite(t *testing.T, who standing, key string, e spec
 	}
 	got := h.answerTo(t, e.Method, path, key, body)
 	if who.role != librarydomain.RoleEdit {
-		if none := h.answerTo(t, e.Method, missing, key, body); !strings.HasPrefix(got, "404") || got != none {
+		missingID := kernel.NewID("t")
+		if none := h.answerTo(t, e.Method, route(missingID), key, body); !strings.HasPrefix(got, "404") ||
+			strings.ReplaceAll(got, who.id, "ID") != strings.ReplaceAll(none, missingID, "ID") {
 			t.Errorf("%s %s: %s vs %s", who.name, e.Name, got, none)
 		}
 		return

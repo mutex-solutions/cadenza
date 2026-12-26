@@ -27,6 +27,10 @@ func (s *Service) Authors(ctx context.Context, x library.Reach, v library.Thread
 		if _, ok := out[id]; ok || id == "" {
 			continue
 		}
+		if id == library.AnonymousAuthor {
+			out[id] = Person{Name: "Somebody"}
+			continue
+		}
 		var err error
 		if who == nil {
 			if who, err = s.viewer(ctx, x.Caller()); err != nil {

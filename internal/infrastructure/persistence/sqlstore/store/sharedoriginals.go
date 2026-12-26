@@ -57,6 +57,14 @@ func (r *repo) AddMemberUse(ctx context.Context, x library.Reach, at time.Time, 
 	if err != nil {
 		return day, minute, wrap(err, "forget what a person added before")
 	}
+	if add.Comments != 0 {
+		// A separate minute bucket sorts after this minute and before the next,
+		// so ForgetMemberUsage retires it alongside the version count.
+		row, err := r.q.AddMemberUsage(ctx, db.AddMemberUsageParams{OwnerID: string(x.Owner()), PersonID: string(x.Caller()),
+			Day: now + ":comments", Versions: add.Comments})
+		minute.Comments = row.Versions
+		return day, minute, wrap(err, "count comments")
+	}
 	for in, sum := range map[string]*library.MemberUse{today: &day, now: &minute} {
 		row, err := r.q.AddMemberUsage(ctx, db.AddMemberUsageParams{OwnerID: string(x.Owner()), PersonID: string(x.Caller()), Day: in,
 			Bytes: add.Bytes, Versions: add.Versions})
@@ -69,6 +77,12 @@ func (r *repo) AddMemberUse(ctx context.Context, x library.Reach, at time.Time, 
 }
 
 func (r *repo) AddTrace(ctx context.Context, l library.TraceLine) error {
+	if l.Action == librarydomain.TraceOpened && l.By.Kind == librarydomain.ActorAgent {
+		opened, err := r.q.HasOpened(ctx, db.HasOpenedParams{OwnerID: string(l.Owner), ArtifactID: l.ArtifactID, ActorID: l.By.ID, Version: int64(l.Version)})
+		if err != nil || opened != 0 {
+			return wrap(err, "check whether the agent opened this version")
+		}
+	}
 	return wrap(r.q.AddTrace(ctx, db.AddTraceParams{OwnerID: string(l.Owner), ArtifactID: l.ArtifactID, ActorKind: l.By.Kind,
 		ActorID: l.By.ID, ForPerson: string(l.By.ForPerson), Action: l.Action, SubjectKind: l.SubjectKind, SubjectID: l.SubjectID,
 		LinkID: l.LinkID, Version: int64(l.Version), QuestionNo: int64(l.QuestionNo), RoleFrom: l.RoleFrom, RoleTo: l.RoleTo, At: ms(l.At)}), "write the trace")

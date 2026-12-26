@@ -23,13 +23,18 @@ export function PasskeyBanner() {
   const { client } = useServices();
   // The account to ask, or "".
   const [asking, setAsking] = useState("");
+  const [checkCodes, setCheckCodes] = useState("");
+  const [remind, setRemind] = useState(false);
   const later = laterPref.use();
   const inLibrary = usePath() === "/";
   const [codes, setCodes] = useState<string[] | null>(null);
   useEffect(() => {
     const ask = () => {
       client.call("me").then(
-        (me) => setAsking(me.needs_passkey ? me.owner_id : ""),
+        (me) => {
+          setAsking(me.needs_passkey ? me.owner_id : "");
+          setCheckCodes(me.mode && me.mode !== "local" ? me.owner_id : "");
+        },
         () => setAsking(""),
       );
     };
@@ -37,13 +42,35 @@ export function PasskeyBanner() {
     // Settings can add one too: the server is asked again then.
     return passkeyUsedPref.subscribe(ask);
   }, [client]);
+  useEffect(() => {
+    if (!inLibrary || !checkCodes) return;
+    const seen = makePref<boolean>(`cadenza.recovery-seen.${checkCodes}`, false, () => true);
+    if (seen.get()) return;
+    let live = true;
+    client.call("passkeys").then(
+      (list) => {
+        if (!live) return;
+        setCheckCodes("");
+        if (!list.old_recovery_codes) return;
+        setRemind(true);
+        seen.set(true);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, checkCodes, inLibrary]);
+  useEffect(() => {
+    if (!inLibrary) setRemind(false);
+  }, [inLibrary]);
   const add = usePasskeyAdder((c) => {
     setAsking("");
     if (c?.length) setCodes(c);
   });
   return (
     <>
-      {inLibrary && asking && asking !== later && canAddPasskey() && (
+      {inLibrary && !remind && asking && asking !== later && canAddPasskey() && (
         <CornerNote label="Add a passkey" waits>
           <p>Add a passkey: it's the safest way to sign in, and nothing to remember.</p>
           <div className="corner-acts">
@@ -55,6 +82,16 @@ export function PasskeyBanner() {
             </button>
           </div>
           <ErrorText error={add.error} />
+        </CornerNote>
+      )}
+      {inLibrary && remind && (
+        <CornerNote label="Recovery codes" waits>
+          <p>Your shorter recovery codes still work. Make longer ones in Settings → Account.</p>
+          <div className="corner-acts">
+            <button className="btn sm" onClick={() => setRemind(false)}>
+              Dismiss
+            </button>
+          </div>
         </CornerNote>
       )}
       {codes && <RecoveryCodesDialog codes={codes} onClose={() => setCodes(null)} />}

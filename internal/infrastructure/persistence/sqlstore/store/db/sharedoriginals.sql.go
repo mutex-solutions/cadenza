@@ -307,6 +307,31 @@ func (q *Queries) GetMemberMarks(ctx context.Context, arg GetMemberMarksParams) 
 	return i, err
 }
 
+const hasOpened = `-- name: HasOpened :one
+SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM trace WHERE owner_id = ?1 AND artifact_id = ?2
+  AND action = 'opened' AND actor_kind = 'agent' AND actor_id = ?3 AND version = ?4) THEN 1 ELSE 0 END AS BIGINT) AS opened
+`
+
+type HasOpenedParams struct {
+	OwnerID    string
+	ArtifactID string
+	ActorID    string
+	Version    int64
+}
+
+// The reader holds the artifact lock until it writes the line.
+func (q *Queries) HasOpened(ctx context.Context, arg HasOpenedParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hasOpened,
+		arg.OwnerID,
+		arg.ArtifactID,
+		arg.ActorID,
+		arg.Version,
+	)
+	var opened int64
+	err := row.Scan(&opened)
+	return opened, err
+}
+
 const listSharePeople = `-- name: ListSharePeople :many
 SELECT p.owner_id, p.artifact_id, p.person_id, p.role, p.state, p.came_by, p.link_id, p.sent_to_sealed, p.ends_at, p.owner_set, p.agents_off, p.created_at, p.accepted_at, CAST(CASE WHEN m.id IS NULL OR m.suspended_at IS NOT NULL
     OR EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)

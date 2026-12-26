@@ -93,6 +93,23 @@ func TestPublishHereMakesAPublicLinkOnThisServer(t *testing.T) {
 	must(t, f.Sharing.RemoveCopy(ctx, f.ana, c.ID))
 }
 
+// The word on screen is "public page" (internal/kernel/words.md), so the
+// Local-mode fix tells a person to make public pages, not public links.
+func TestPublishHereSaysPublicPages(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	_, err := e.Sharing.PublishHere(ctx, owner)
+	if err == nil {
+		t.Fatal("PublishHere on a Local server should refuse")
+	}
+	if !strings.Contains(err.Error(), "make public pages") {
+		t.Fatalf("the fix should say public pages: %v", err)
+	}
+	if strings.Contains(err.Error(), "public link") {
+		t.Fatalf("the fix uses the old word public link: %v", err)
+	}
+}
+
 // A server that publishes on itself is not listed among the servers that
 // publish to it: its own key is not another server's.
 func TestPublishHereIsNotAServerThatPublishesHere(t *testing.T) {

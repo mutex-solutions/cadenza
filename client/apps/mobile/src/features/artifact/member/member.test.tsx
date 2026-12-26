@@ -2,7 +2,10 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { ICONS } from "../../../ui/icons";
+import { unsent } from "../../../lib/unsent";
 import { screenReaderProblems } from "../../../test/a11y";
 import { anAccessRequest, aQuestion, aReply, aThread, aView } from "../../../test/artifact";
 import { libItem } from "../../../test/library";
@@ -70,6 +73,24 @@ describe("somebody else's artifact", () => {
     expect(screen.queryByTestId("also-links")).toBeNull();
   });
 
+  it("names a missed agent request check and lets a reader try again", async () => {
+    let down = true;
+    await show({
+      role: "view",
+      features,
+      answers: {
+        "access-requests": () => {
+          if (down) throw new ApiError("internal", "Unavailable", 503);
+          return { requests: [anAccessRequest()] };
+        },
+      },
+    });
+    expect(screen.getByText("Could not check agent requests.")).toBeTruthy();
+    down = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Allow on m1" })).toBeTruthy();
+  });
+
   it("lets a reader allow their own agent", async () => {
     let requested = false;
     const { client, tell } = await show({
@@ -84,12 +105,67 @@ describe("somebody else's artifact", () => {
     expect(client.call).toHaveBeenCalledWith("access-request-decide", { params: { id: "ar1" }, body: { decision: "allow" } });
   });
 
+  it("names the agent rule in the menu", async () => {
+    await show({ role: "owner", features, row: libItem("t1", { access: { mode: "owner", grants: 0 } } as Partial<LibraryItem>) });
+    await menu();
+    expect(screen.getByRole("menuitem", { name: "Agent access, Only you" })).toBeTruthy();
+  });
+
+  it("uses the download icon for export", async () => {
+    await show({ role: "owner", features, row: libItem("t1") });
+    await menu();
+    const paths = JSON.stringify(screen.getByTestId("menu-export").toJSON());
+    for (const shape of ICONS.dl) if (shape.t === "p") expect(paths).toContain(shape.d);
+  });
+
+  it("lines up Trace with the other menu icons", async () => {
+    await show({ role: "owner", features, row: libItem("t1") });
+    await menu();
+    const item = (name: string) => screen.getByRole("menuitem", { name });
+    expect(item("Trace").children.length).toBe(item("Agent access").children.length);
+  });
+
   it("tells the owner when there is nothing in Trace yet", async () => {
     await show({ role: "owner", features, row: libItem("t1"), answers: { trace: () => ({ lines: [] }) } });
     await menu();
     await fireEvent.press(screen.getByText("Trace"));
     expect(await screen.findByText(/Nothing yet/)).toBeTruthy();
+    expect(screen.getByText(/Only you can read it\./)).toBeTruthy();
     expect(screen.queryByText("Loading…")).toBeNull();
+  });
+
+  it("aligns both trace actions with the events", async () => {
+    let down = true;
+    await show({
+      role: "owner",
+      features,
+      row: libItem("t1"),
+      answers: {
+        trace: () => {
+          if (down) throw new Error("Unavailable");
+          return { lines: [{ seq: 2, at: 2, by_kind: "person", person: thu, action: "person_joined" }], next: 2 };
+        },
+      },
+    });
+    await menu();
+    await fireEvent.press(screen.getByText("Trace"));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(retry).toHaveStyle({ paddingHorizontal: 16 });
+    down = false;
+    await fireEvent.press(retry);
+    expect(await screen.findByRole("button", { name: "Show earlier" })).toHaveStyle({ paddingHorizontal: 16 });
+  });
+
+  it("emphasizes who acted in Trace", async () => {
+    await show({
+      role: "owner",
+      features,
+      row: libItem("t1"),
+      answers: { trace: () => ({ lines: [{ seq: 1, at: 1, by_kind: "person", person: thu, action: "person_joined" }] }) },
+    });
+    await menu();
+    await fireEvent.press(screen.getByText("Trace"));
+    expect(screen.getByText("Thu")).toHaveStyle({ fontWeight: "700" });
   });
 
   it("shows the owner whose agent opened it", async () => {
@@ -115,25 +191,34 @@ describe("somebody else's artifact", () => {
     expect(client.call).toHaveBeenCalledWith("trace", { params: { id: "t1" }, query: { before: 2 } });
     expect(screen.getByText(opened)).toBeTruthy();
     expect(screen.queryByText("Show earlier")).toBeNull();
+    expect(screen.getAllByRole("header", { name: /1969|1970/ })).toHaveLength(1);
+    expect(screen.getAllByText(/^\d\d:\d\d$/)).toHaveLength(2);
   });
 
   it("says whose it is and what you may do, not whose machine it is from", async () => {
     await show();
-    expect(screen.getByTestId("member-line")).toHaveTextContent("Long's · you can edit · 2 people");
-    expect(screen.getByText(/2 people/).props.children).toContain(" ·\u00a02\u00a0people");
+    expect(screen.getByTestId("member-line")).toHaveAccessibleName("Long's, you can edit");
+    expect(screen.getByTestId("member-line")).not.toHaveTextContent(/people/);
+    expect(screen.queryByText(/2 people/)).toBeNull();
     expect(screen.getByText("Home · Shared with you")).toBeTruthy();
     expect(screen.queryByText(/laptop/)).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("says on your own that Only you means the agents once people are in, and how many can open it", async () => {
+  it("opens Who can see it from the count on your own artifact", async () => {
     const mine = { ...sharing("owner"), people: [{ person: thu, role: "view", state: "invited" } as never] };
     const own = libItem("t1", { access: { mode: "owner", grants: 0 } } as Partial<LibraryItem>);
-    const s = await show({ answers: { sharing: () => mine }, row: own });
+    const s = await show({
+      features: ["share", "give", "several-links"],
+      answers: { sharing: () => mine, "artifact-copies": () => ({ copies: [] }), "share-hosts": () => ({ hosts: [] }) },
+      row: own,
+    });
     expect(screen.queryByTestId("artifact-who")).toBeNull();
     mine.people = [{ person: thu, role: "view", state: "in" } as never];
     await s.tell({ kind: "sharing.changed", thread: "t1", at: 1, seq: 1 });
-    expect(screen.getByTestId("artifact-who")).toHaveTextContent("Agents: Only you · 2 people");
+    expect(screen.getByTestId("artifact-who")).toHaveAccessibleName(S.member.count(2));
+    await fireEvent.press(screen.getByTestId("artifact-who"));
+    expect(await screen.findByRole("header", { name: "Who can see it" })).toBeTruthy();
     expect(screen.queryByTestId("member-line")).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -152,17 +237,17 @@ describe("somebody else's artifact", () => {
     expect(screen.queryByTestId("artifact-closed")).toBeNull();
   });
 
-  it("shortens only a long name in its top line", async () => {
+  it("keeps the whole name above the role", async () => {
     await show();
-    expect(screen.getByTestId("member-name")).toHaveProp("numberOfLines", 1);
-    expect(screen.getByText("· you can edit · 2 people")).toHaveStyle({ flexShrink: 0 });
+    expect(screen.getByTestId("member-name")).not.toHaveProp("numberOfLines");
+    expect(screen.getByText("you can edit")).toHaveStyle({ flexShrink: 0 });
   });
 
   describe("with large text", () => {
     beforeEach(() => textAt(2));
     it("has what you may do on a line of its own, without the dot", async () => {
       await show();
-      expect(screen.getByText("you can edit · 2 people")).toBeTruthy();
+      expect(screen.getByText("you can edit")).toBeTruthy();
       await fireEvent.press(screen.getByTestId("member-line"));
       expect(screen.getByText("Owner")).toBeTruthy();
       expect(screen.getByText("Can view")).toBeTruthy();
@@ -184,9 +269,35 @@ describe("somebody else's artifact", () => {
     expect(await menu()).toEqual(["Reply", "Who can see it", "Star", "Leave"]);
   });
 
+  it("shows queued words to copy when an editor comes back as a viewer", async () => {
+    unsent.keep("src1", "q1", { choice: "Red", note: "After lunch", queued: "1" });
+    try {
+      await show({ role: "view" });
+      expect(screen.queryByTestId("read-more")).toBeNull();
+      expect(unsent.read("src1", "q1").note).toBe("After lunch");
+      expect(screen.queryByTestId("question-bar")).toBeNull();
+      expect(screen.queryByText(/After lunch/)).toBeTruthy();
+      expect(screen.getByText("Copy")).toBeTruthy();
+      await fireEvent.press(screen.getByText("Discard"));
+      expect(screen.queryByTestId("unsent-card")).toBeNull();
+    } finally {
+      await screen.unmount();
+      unsent.keep("src1", "q1", {});
+    }
+  });
+
+  it("leaves Close room beside the reader heading", async () => {
+    textAt(2);
+    await show({ role: "view" });
+    await menu();
+    await fireEvent.press(screen.getByTestId("menu-said"));
+    expect(screen.getByRole("header", { name: "Comments and answers" })).toHaveStyle({ flexShrink: 1 });
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+  });
+
   it("offers no Reply where you can only view, and nothing to answer", async () => {
     await show({ role: "view" });
-    expect(screen.getByTestId("member-line")).toHaveTextContent("Long's · you can view · 2 people");
+    expect(screen.getByTestId("member-line")).toHaveAccessibleName("Long's, you can view");
     const cards = screen.getAllByTestId("read-card");
     expect(cards).toHaveLength(2);
     expect(cards[0]).toHaveTextContent(/Which colour\?.*Red.*Blue.*Not answered yet/);
@@ -262,6 +373,13 @@ describe("somebody else's artifact", () => {
     expect(screen.queryByTestId("artifact-unpublished")).toBeNull();
   });
 
+  it("labels your own row by the current handle", async () => {
+    await show({ role: "view", answers: { people: () => ({ handle: "thu" }) } });
+    await fireEvent.press(screen.getByTestId("member-line"));
+    expect(await screen.findByText("You")).toBeTruthy();
+    expect(screen.getByText("@thu")).toBeTruthy();
+  });
+
   it("shows who is in it, and leaves", async () => {
     const s = await show({ answers: { "shared-leave": () => ({}) } });
     await fireEvent.press(screen.getByTestId("member-line"));
@@ -285,9 +403,9 @@ describe("somebody else's artifact", () => {
     const s = await show({ answers: { sharing: () => sharing(role) } });
     role = "view";
     await s.tell({ kind: "shared.changed", ref: "another", at: 1, seq: 1 });
-    expect(screen.getByTestId("member-line")).toHaveTextContent("Long's · you can edit · 2 people");
+    expect(screen.getByTestId("member-line")).toHaveAccessibleName("Long's, you can edit");
     await s.tell({ kind: "shared.changed", ref: "t1", at: 2, seq: 2 });
-    expect(screen.getByTestId("member-line")).toHaveTextContent("Long's · you can view · 2 people");
+    expect(screen.getByTestId("member-line")).toHaveAccessibleName("Long's, you can view");
   });
 
   it("explains a missing artifact even when its old library row is gone", async () => {
@@ -310,7 +428,8 @@ describe("somebody else's artifact", () => {
     state.unavailable.t1 = gone;
     await s.tell({ kind: "shared.changed", ref: "t1", at: 2, seq: 2 });
     await s.again();
-    expect(screen.getByRole("header", { name: "This isn't shared with you any more" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "This isn't here any more" })).toHaveStyle({ fontSize: 24 });
+    expect(screen.getByTestId("artifact-closed")).toHaveStyle({ maxWidth: 560 });
     expect(screen.getByText(/^It was deleted, or Long no longer shares it with you\./)).toBeTruthy();
     expect(screen.queryByText(/No such artifact/)).toBeNull();
   });
@@ -320,7 +439,7 @@ describe("your own artifact", () => {
   it("offers all of it where the server names sharing", async () => {
     await show({ role: "owner", listed: false });
     expect(screen.queryByTestId("member-line")).toBeNull();
-    expect(await menu()).toEqual(expect.arrayContaining(["Reply", "Share", "Who can read this", "Archive"]));
+    expect(await menu()).toEqual(expect.arrayContaining(["Reply", "Share", "Agent access", "Archive"]));
   });
   it("asks an older server nothing about sharing", async () => {
     const s = await show({ listed: false, features: ["questions"] });

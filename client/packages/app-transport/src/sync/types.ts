@@ -52,4 +52,6 @@ export interface SyncOptions {
   onResync?: () => void;
   /** Called by clear(): drops what else is kept of the same person. */
   onClear?: () => Promise<void>;
+  /** A current read confirmed the artifact is gone, even if its view is no longer cached. */
+  onGone?: (id: string, previous: ThreadView | undefined) => void;
 }

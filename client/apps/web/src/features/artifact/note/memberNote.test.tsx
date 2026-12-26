@@ -53,7 +53,7 @@ it("shows the title over the text, whose it is, and nothing about the owner's ag
   const { editor } = await open("edit", "one");
   expect((await editor()).text()).toBe("one");
   expect(screen.getByRole("heading", { level: 1 }).className).not.toContain("sr-only");
-  expect(screen.getByText(/you can edit/).textContent).toBe("Long's · you can edit");
+  expect(screen.getByText(/you can edit/).textContent?.replace(/\s/g, " ")).toBe("Long's · you can edit");
   expect(screen.queryByText(/Only you|agents/i)).toBeNull();
   expect(await screen.findByRole("button", { name: "Versions, now v1 · Long" })).toBeTruthy();
 });
@@ -97,7 +97,9 @@ it("says that the owner is writing, keeps the text, and saves it later by itself
   server.state.ownerWrites = true;
   await type(e, "mine");
   await wait(MEMBER_SAVE_AFTER_MS);
-  expect(screen.getByRole("alert").textContent).toContain("Long is writing in this canvas now");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+  expect(screen.getByText("Long is writing now. Your words will go out automatically.")).toBeTruthy();
   expect(hasUnsentNotes()).toBe(true);
   server.state.ownerWrites = false;
   await wait(6_000);
@@ -116,8 +118,14 @@ it("says that you can only view it now, and where your words wait, until they ar
   expect.soft(screen.queryByRole("button", { name: /retry/i })).toBeNull();
   expect(screen.getByText("Not saved")).toBeTruthy();
   expect(screen.getByText("Your words are still here to copy.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Copy" }).classList.contains("primary")).toBe(true);
   expect(screen.queryByText(/no longer shares/)).toBeNull();
-  expect(screen.getByText(/^Long's/).closest("p")?.textContent).toBe("Long's · you can view");
+  expect(
+    screen
+      .getByText(/^Long's/)
+      .closest("p")
+      ?.textContent?.replace(/\s/g, " "),
+  ).toBe("Long's · you can view");
   view.unmount();
   await wait(0);
   renderWith(<ClosedNoteLine id="t_1" />, services);
@@ -140,11 +148,64 @@ it("keeps refused words read-only even if edit access returns before leaving", a
   expect(hasUnsentNotes()).toBe(true);
 });
 
+it("does not automatically publish refused words when edit access returns while the page stays open", async () => {
+  const { server, editor, now } = await open("edit", "one");
+  const e = await editor();
+  await type(e, "mine");
+  now.role = "view";
+  await wait(MEMBER_SAVE_AFTER_MS);
+  expect(screen.getByText("Your words are still here to copy.")).toBeTruthy();
+  now.role = "edit";
+  await wait(6_000);
+  expect(server.versions("t_1")).toEqual(["one"]);
+  expect(hasUnsentNotes()).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await wait(0);
+  expect(server.versions("t_1")).toEqual(["one", "mine"]);
+});
+
+it("checks a reopened note's role without sending refused words", async () => {
+  const { server, editor, now, view, services } = await open("edit", "one");
+  await type(await editor(), "mine");
+  now.role = "view";
+  await wait(MEMBER_SAVE_AFTER_MS);
+  view.unmount();
+  await wait(0);
+  renderWith(<NotePage id="t_1" />, services);
+  await screen.findByRole("heading", { level: 1 });
+  await wait(0);
+  expect(
+    screen
+      .queryByText(/^Long's/)
+      ?.closest("p")
+      ?.textContent?.replace(/\s/g, " "),
+  ).toBe("Long's · you can view");
+  expect(server.versions("t_1")).toEqual(["one"]);
+});
+
+it("requires Save after leaving and reopening a refused note", async () => {
+  const { server, editor, now, view, services } = await open("edit", "one");
+  await type(await editor(), "mine");
+  now.role = "view";
+  await wait(MEMBER_SAVE_AFTER_MS);
+  view.unmount();
+  await wait(0);
+  now.role = "edit";
+  renderWith(<NotePage id="t_1" />, services);
+  await screen.findByRole("heading", { level: 1 });
+  await wait(6_000);
+  expect(server.versions("t_1")).toEqual(["one"]);
+  expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await wait(0);
+  expect(server.versions("t_1")).toEqual(["one", "mine"]);
+});
+
 it("throws away the words of a note that is closed to you, with Undo", async () => {
   const { editor, now, services } = await open("edit", "one");
   renderWith(<ClosedNoteLine id="t_1" />, services);
   const e = await editor();
-  expect(screen.queryByRole("button", { name: "Delete my words" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
   now.role = "out";
   await type(e, "mine");
   await wait(MEMBER_SAVE_AFTER_MS);
@@ -155,7 +216,7 @@ it("throws away the words of a note that is closed to you, with Undo", async () 
   expect.soft(screen.queryByRole("toolbar")).toBeNull();
   expect(e.text()).toBe("mine");
   expect(screen.getByRole("link", { name: "Show my words" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Delete my words" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
   expect(hasUnsentNotes()).toBe(false);
   expect(screen.queryByRole("link", { name: "Show my words" })).toBeNull();
   act(() => services.toaster.undo());

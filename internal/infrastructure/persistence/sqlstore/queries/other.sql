@@ -177,15 +177,24 @@ SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizin
 -- name: CountHeldNotifications :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
 
--- name: ListHeldOfOthers :many
--- The artifacts of other people the person's held notifications are about.
-SELECT DISTINCT n.thread_id FROM notifications n
-WHERE n.owner_id = sqlc.arg(owner_id) AND n.status = 'held' AND n.thread_id <> ''
-  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = n.thread_id AND t.owner_id = n.owner_id)
-  AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = n.thread_id AND d.owner_id = n.owner_id);
-
--- name: DropHeldNotifications :exec
-DELETE FROM notifications WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND status = 'held';
+-- name: DropClosedClaimed :execrows
+-- Check the fixed batch after claiming, so nothing new can join unchecked.
+-- Keep non-artifact messages and the recipient's own work (even if deleted).
+-- For other people's work require current access, exactly as in ReachShared.
+DELETE FROM notifications
+WHERE notifications.owner_id = sqlc.arg(owner_id) AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
+  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
+  AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
+  AND NOT EXISTS (
+    SELECT 1 FROM share_people p
+    JOIN threads t ON t.id = p.artifact_id AND t.owner_id = p.owner_id
+    JOIN accounts o ON o.id = p.owner_id AND o.suspended_at IS NULL
+    JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
+    WHERE p.artifact_id = notifications.thread_id AND p.person_id = notifications.owner_id
+      AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+      AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
+      AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
+      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id));
 
 -- name: ClaimHeldNotifications :execrows
 UPDATE notifications SET status = 'summarizing' WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
@@ -206,7 +215,8 @@ SELECT * FROM notifications WHERE owner_id = sqlc.arg(owner_id) ORDER BY created
 
 -- name: LastNotificationForThread :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
-WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND status = 'sent';
+WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND status = 'sent'
+  AND (kind = sqlc.arg(kind) OR sqlc.arg(kind) = '');
 
 -- name: LastFailedNotificationForDevice :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications

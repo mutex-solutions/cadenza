@@ -45,7 +45,7 @@ func (h *harness) answerTo(t *testing.T, method, path, token, in string) string 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := h.srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +101,7 @@ func (c *hurriedClock) Now() time.Time {
 // To another account, an id that exists answers every call exactly as one
 // that was made up.
 func TestAnotherAccountsIDsLookMadeUp(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWith(t, func(d *httpapi.Deps) { d.Clock = &hurriedClock{} })
 	owner, token := h.Public(t)
 	_, stranger := h.Member(t, "mai@acme.dev", account.RoleMember)

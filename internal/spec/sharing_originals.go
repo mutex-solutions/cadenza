@@ -64,6 +64,8 @@ type NoteText struct {
 // NoteSaveInput is a note's text as somebody who may edit it wrote it. The note
 // keeps its name.
 type NoteSaveInput struct {
+	// SaveID identifies an invited writer’s save, visible only to that writer.
+	SaveID string `json:"save_id,omitempty"`
 	// BaseVersion is the version the text was made from (NoteText.Version). When
 	// the note has another one by now nothing is stored, and the conflict's
 	// reason is "stale".

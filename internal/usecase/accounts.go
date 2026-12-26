@@ -7,11 +7,13 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // AccountPorts are what the account context is built from.
 type AccountPorts struct {
+	Bus      *eventlog.Bus
 	Store    account.Store
 	Settings account.Settings
 	Mailer   account.Mailer
@@ -38,7 +40,7 @@ func NewAccount(ctx context.Context, s Settings, p AccountPorts) (*account.Servi
 	bytes, _ := p.Blobs.(account.Blobs) // disk and S3 storage both read and write bytes
 	svc := account.NewService(account.Deps{Store: p.Store, Settings: p.Settings, Mailer: p.Mailer, Archive: p.Archive,
 		Blobs: bytes, Sweeper: p.Sweeper, Remover: p.Remover, Renderer: p.Renderer, Updates: p.Updates, Place: p.Place,
-		Clock: p.Clock, Config: s.Account, Log: p.Log})
+		Bus: p.Bus, Clock: p.Clock, Config: s.Account, Log: p.Log})
 	if err := svc.Load(ctx); err != nil {
 		return nil, fmt.Errorf("accounts: %w", err)
 	}

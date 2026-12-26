@@ -16,7 +16,12 @@ export function OwnLink({ id, here, query = "" }: { id: string; here: ShareSourc
         title={title}
         sub={line}
         right={
-          <LinkButton label="Copy" accessibilityLabel={`Copy: ${title}`} onPress={() => void copyLink(link)} testID="share-copy-private" />
+          <LinkButton
+            label="Copy"
+            accessibilityLabel={`Copy: ${title}`}
+            onPress={() => void copyLink(link, "Personal link copied")}
+            testID="share-copy-private"
+          />
         }
       />
     </CellGroup>

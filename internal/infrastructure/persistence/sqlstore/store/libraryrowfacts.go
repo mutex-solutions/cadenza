@@ -19,22 +19,24 @@ import (
 // statement for the whole page (see library.RowFacts): each fact is a
 // branch of a UNION ALL, tagged with its kind and sorted within it.
 func (a libraryStore) LibraryRowFacts(ctx context.Context, owner kernel.OwnerID, ids []string,
-	now time.Time) (map[string]library.RowFacts, error) {
+	now time.Time, originals ...library.OriginalKey) (map[string]library.RowFacts, error) {
 	out := make(map[string]library.RowFacts, len(ids))
-	level, err := a.GetLevel(ctx, owner)
-	if err != nil {
-		return nil, err
+	level := int(permissiondomain.DefaultLevel)
+	args := make([]any, 0, len(ids)+2+2*len(originals))
+	if len(ids) > 0 {
+		args = append(args, string(owner))
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		args = append(args, ms(now))
 	}
-	for _, id := range ids {
-		out[id] = library.RowFacts{Level: int(level)}
+	for _, key := range originals {
+		args = append(args, string(key.Owner), key.ID)
 	}
-	args := make([]any, 0, len(ids)+2)
-	args = append(args, string(owner))
-	for _, id := range ids {
-		args = append(args, id)
+	if len(args) == 0 {
+		return out, nil
 	}
-	args = append(args, ms(now))
-	rows, err := a.s.p.QueryContext(ctx, RowFactsSQL(a.s.dialect, len(ids)), args...)
+	rows, err := a.s.p.QueryContext(ctx, RowFactsSQL(a.s.dialect, len(ids), len(originals)), args...)
 	if err != nil {
 		return nil, wrap(err, "read library row facts")
 	}
@@ -48,6 +50,10 @@ func (a libraryStore) LibraryRowFacts(ctx context.Context, owner kernel.OwnerID,
 		if err := rows.Scan(&kind, &id, &c[0], &c[1], &c[2], &c[3], &order, &tie); err != nil {
 			return nil, wrap(err, "read library row fact")
 		}
+		if kind == -1 { // Applies even to owned rows with no other facts.
+			level = int(order)
+			continue
+		}
 		if kind < 0 || kind >= len(rowFactScans) {
 			continue
 		}
@@ -55,6 +61,11 @@ func (a libraryStore) LibraryRowFacts(ctx context.Context, owner kernel.OwnerID,
 		if err := rowFactScans[kind](c, &f); err != nil {
 			return nil, err
 		}
+		out[id] = f
+	}
+	for _, id := range ids {
+		f := out[id]
+		f.Level = level
 		out[id] = f
 	}
 	return out, wrap(rows.Err(), "read library row facts")
@@ -69,10 +80,10 @@ func arg(d sqlstore.Dialect, n int) string {
 	return "?" + strconv.Itoa(n)
 }
 
-// RowFactsSQL is the row facts' statement for n ids: the owner is
-// argument 1, the ids 2 to n+1 and now n+2. Every branch has the columns
-// kind, artifact id, four text values and two sort keys.
-func RowFactsSQL(d sqlstore.Dialect, n int) string {
+// RowFactsSQL takes an owner, n ids and now (omitted if n is zero),
+// then one owner and id pair per invited row. Only attachments and
+// questions may use the combined set of keys.
+func RowFactsSQL(d sqlstore.Dialect, n, invited int) string {
 	owner, now := arg(d, 1), arg(d, n+2)
 	list := make([]string, n)
 	for i := range list {
@@ -80,45 +91,70 @@ func RowFactsSQL(d sqlstore.Dialect, n int) string {
 	}
 	in := strings.Join(list, ", ")
 	const empty = "CAST('' AS TEXT)"
-	branches := []string{
-		`SELECT 0, p.thread_id, CAST(a.template AS TEXT), CAST(a.file AS TEXT), ` + empty + `, ` + empty + `,
-CAST(a.idx AS BIGINT), ` + empty + ` FROM posts p JOIN attachments a ON a.post_id = p.id
-WHERE p.owner_id = ` + owner + ` AND p.thread_id IN (` + in + `)
-AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = p.thread_id)`,
-		`SELECT 1, aa.artifact_id, CAST(aa.rule AS TEXT), CAST(COALESCE(m.name, '') AS TEXT), CAST(aa.hidden AS TEXT), ` + empty + `,
+	var branches []string
+	var prefix string
+	posts := "p.owner_id = " + owner + " AND p.thread_id IN (" + in + ")"
+	questions := "q.owner_id = " + owner + " AND q.thread_id IN (" + in + ")"
+	if invited > 0 {
+		offset := 0
+		pairs := make([]string, 0, n+invited)
+		if n > 0 {
+			offset = n + 2
+			for _, id := range list {
+				pairs = append(pairs, "("+owner+", "+id+")")
+			}
+		}
+		for i := range invited {
+			pairs = append(pairs, "("+arg(d, offset+2*i+1)+", "+arg(d, offset+2*i+2)+")")
+		}
+		prefix = "WITH page_keys(owner_id, thread_id) AS (VALUES " + strings.Join(pairs, ", ") + ") "
+		posts = "(p.owner_id, p.thread_id) IN (SELECT * FROM page_keys)"
+		questions = "(q.owner_id, q.thread_id) IN (SELECT * FROM page_keys)"
+	}
+	if n > 0 {
+		branches = []string{
+			`SELECT -1, '', '', '', '', '', CAST(level AS BIGINT), '' FROM access_levels WHERE owner_id = ` + owner,
+			`SELECT 1, aa.artifact_id, CAST(aa.rule AS TEXT), CAST(COALESCE(m.name, '') AS TEXT), CAST(aa.hidden AS TEXT), ` + empty + `,
 CAST(0 AS BIGINT), ` + empty + ` FROM artifact_access aa LEFT JOIN machines m ON m.id = aa.machine_id
 WHERE aa.owner_id = ` + owner + ` AND aa.artifact_id IN (` + in + `)`,
-		`SELECT 2, g.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), CAST(COALESCE(m.name, '') AS TEXT), ` + empty + `, ` + empty + `,
+			`SELECT 2, g.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), CAST(COALESCE(m.name, '') AS TEXT), ` + empty + `, ` + empty + `,
 CAST(g.created_at AS BIGINT), CAST(g.id AS TEXT) FROM grants g
 LEFT JOIN agent_sessions s ON g.scope = '` + permissiondomain.ScopeSession + `' AND s.id = g.subject_id
 LEFT JOIN machines m ON g.scope = '` + permissiondomain.ScopeMachine + `' AND m.id = g.subject_id
 WHERE g.owner_id = ` + owner + ` AND g.artifact_id IN (` + in + `)`,
-		`SELECT 3, artifact_id, CAST(audience AS TEXT), CAST(host_id AS TEXT),
+			`SELECT 3, artifact_id, CAST(audience AS TEXT), CAST(host_id AS TEXT),
 CAST(CASE WHEN host_id <> '' AND remote_id = '' THEN '' ELSE sent_by END AS TEXT), CAST(created_at AS TEXT),
 CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM sent_copies
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND removed_at IS NULL`,
-		`SELECT 4, ar.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
+			`SELECT 4, ar.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(ar.created_at AS BIGINT), CAST(ar.id AS TEXT) FROM access_requests ar LEFT JOIN agent_sessions s ON s.id = ar.session_id
 WHERE ar.owner_id = ` + owner + ` AND ar.artifact_id IN (` + in + `) AND ar.status = '` + permissiondomain.RequestOpen + `'
 AND ar.expires_at > ` + now,
-		`SELECT 5, artifact_id, CAST(agent AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
+			`SELECT 5, artifact_id, CAST(agent AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM publish_requests
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` + sharingdomain.RequestOpen + `'`,
-		`SELECT 6, q.thread_id, CAST(COALESCE(s.agent, '') AS TEXT), CASE WHEN q.review THEN 'review' ELSE '' END, ` + empty + `, ` + empty + `,
-CAST(q.created_at AS BIGINT), CAST(q.id AS TEXT) FROM questions q LEFT JOIN agent_sessions s ON s.id = q.session_id
-WHERE q.owner_id = ` + owner + ` AND q.thread_id IN (` + in + `) AND q.status = '` + librarydomain.QuestionOpen + `'`,
-		`SELECT 7, artifact_id, CAST(agent AS TEXT), CAST(archived_at AS TEXT), ` + empty + `, ` + empty + `,
+			`SELECT 7, artifact_id, CAST(agent AS TEXT), CAST(archived_at AS TEXT), ` + empty + `, ` + empty + `,
 CAST(archived_at AS BIGINT), ` + empty + ` FROM agent_archives
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `)`,
-		// Who can open it now, as ListSharePeople tells with closed.
-		`SELECT 8, sp.artifact_id, CAST(COUNT(*) AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
+			// Who can open it now, as ListSharePeople tells with closed.
+			`SELECT 8, sp.artifact_id, CAST(COUNT(*) AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(0 AS BIGINT), ` + empty + ` FROM share_people sp JOIN accounts m ON m.id = sp.person_id AND m.suspended_at IS NULL
 WHERE sp.owner_id = ` + owner + ` AND sp.artifact_id IN (` + in + `) AND sp.state = '` + librarydomain.ShareIn + `'
 AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.owner_id AND b.person_id = sp.person_id)
 AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)
 GROUP BY sp.artifact_id`,
+		}
 	}
-	return strings.Join(branches, "\nUNION ALL\n") + "\nORDER BY 1, 2, 7, 8"
+	branches = append(branches,
+		`SELECT 0, p.thread_id, CAST(a.template AS TEXT), CAST(a.file AS TEXT), `+empty+`, `+empty+`,
+CAST(a.idx AS BIGINT), `+empty+` FROM posts p JOIN attachments a ON a.post_id = p.id
+WHERE (`+posts+`)
+AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = p.thread_id)`,
+		`SELECT 6, q.thread_id, CAST(COALESCE(s.agent, '') AS TEXT), CASE WHEN q.review THEN 'review' ELSE '' END, `+empty+`, `+empty+`,
+CAST(q.created_at AS BIGINT), CAST(q.id AS TEXT) FROM questions q LEFT JOIN agent_sessions s ON s.id = q.session_id
+WHERE (`+questions+`) AND q.status = '`+librarydomain.QuestionOpen+`'`,
+	)
+	return prefix + strings.Join(branches, "\nUNION ALL\n") + "\nORDER BY 1, 2, 7, 8"
 }
 
 // rowFactScans apply one row of each fact kind (RowFactsSQL) to the facts.

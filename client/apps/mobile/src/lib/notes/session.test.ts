@@ -1,90 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { MEMBER_SAVE_AFTER_MS, mergeNote, retryDelay, type DraftText, type NoteSaved } from "@cadenza/app-state";
-import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, NoteSession } from "./session";
-import type { SessionDeps, SessionState } from "./sessionState";
-import { NoteStore, type NoteRecord } from "./store";
-import { memoryDisk } from "../../test/noteDisk";
-import { fakeLink, T, Waits } from "./session.fake";
-
-class Away extends Error {}
-class Gone extends Error {}
-class Closed extends Error {}
-/** A promise and what ends it. */
-function gate(): { wait: Promise<void>; open: () => void } {
-  let open = () => {};
-  const wait = new Promise<void>((r) => (open = r));
-  return { wait, open };
-}
-
-function open(o: { link?: ReturnType<typeof fakeLink>; record?: NoteRecord; store?: NoteStore; resumed?: boolean } = {}) {
-  const disk = memoryDisk(o.record && new Map([[`${o.record.key}.json`, JSON.stringify(o.record)]]));
-  const store = o.store ?? new NoteStore(disk);
-  const timers: { f: () => void; ms: number }[] = [];
-  const states: SessionState[] = [];
-  /** The editor's text, as the page would hold it. */
-  const editor = { text: o.record?.text ?? T(""), refuse: 0, applied: [] as DraftText[] };
-  let now = 1000;
-  const deps: SessionDeps = {
-    store,
-    key: o.record?.key ?? "n1",
-    link: o.link,
-    record: o.record,
-    resumed: o.resumed,
-    apply: async (next, from) => {
-      if (editor.refuse > 0 || JSON.stringify(editor.text) !== JSON.stringify(from)) {
-        editor.refuse = Math.max(0, editor.refuse - 1);
-        return false;
-      }
-      editor.text = next;
-      editor.applied.push(next);
-      return true;
-    },
-    merge: mergeNote,
-    away: (e) => e instanceof Away,
-    waits: (e) => (e instanceof Waits ? e : undefined),
-    deleted: (e) => e instanceof Gone,
-    closed: (e) => e instanceof Closed,
-    errorText: (e) => (e instanceof Error ? e.message : String(e)),
-    now: () => now++,
-    setTimer: (f, ms) => {
-      const t = { f, ms };
-      timers.push(t);
-      return t;
-    },
-    clearTimer: (t) => {
-      const i = timers.indexOf(t as (typeof timers)[number]);
-      if (i >= 0) timers.splice(i, 1);
-    },
-    onChange: (s) => states.push(s),
-  };
-  const session = new NoteSession(deps);
-  /** The person types: the editor holds the text and tells the session. */
-  const type = (text: DraftText) => {
-    editor.text = text;
-    session.typed(text);
-  };
-  /** The pause in typing is over. */
-  const pause = async (ms = NOTE_PAUSE_MS) => {
-    for (const t of timers.filter((x) => x.ms === ms)) {
-      timers.splice(timers.indexOf(t), 1);
-      t.f();
-    }
-    await settle();
-  };
-  const file = async (key = deps.key) => (await new NoteStore(diskOf(store)).get(key)) ?? undefined;
-  return { session, store, timers, states, editor, type, pause, file, disk };
-}
-
-// The store under test and a fresh one read the same files.
-const disks = new WeakMap<NoteStore, ReturnType<typeof memoryDisk>>();
-function diskOf(store: NoteStore): ReturnType<typeof memoryDisk> {
-  return disks.get(store) ?? (store as unknown as { disk: ReturnType<typeof memoryDisk> }).disk;
-}
-
-const settle = async () => {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
-  await new Promise((r) => setTimeout(r, 0));
-};
+import { MEMBER_SAVE_AFTER_MS, retryDelay, type NoteSaved } from "@cadenza/app-state";
+import type { NoteRecord } from "./store";
+import { LOOK_AGAIN_MS, NOTE_IDLE_MS } from "./timing";
+import { Away, Closed, diskOf, fakeLink, gate, Gone, open, settle, T, Waits } from "./session.fake";
 
 describe("somebody else's note", () => {
   const theirs = () => Object.assign(fakeLink({ text: T("Plan", "one") }), { artifactId: "art1", owner: { handle: "long", name: "Long" } });
@@ -136,6 +54,54 @@ describe("somebody else's note", () => {
     await n.pause(MEMBER_SAVE_AFTER_MS);
     expect(n.session.state).toMatchObject({ closed: true, status: "onPhone", error: "Long no longer shares this with you." });
     expect(await n.file()).toMatchObject({ text: T("Plan", "my words"), unsent: true, closed: true });
+  });
+
+  it("keeps a refusal in an open editor across a restart when the disk fills during the save", async () => {
+    const link = theirs();
+    const n = open({ link });
+    await n.session.start();
+    link.answer = async () => {
+      n.disk.write = async () => {
+        throw new Error("full");
+      };
+      throw new Closed("closed");
+    };
+    n.type(T("Plan", "mine"));
+    await n.pause(MEMBER_SAVE_AFTER_MS);
+    expect(await n.file()).toMatchObject({ closed: true, unsent: true, text: T("Plan", "mine") });
+  });
+
+  it("protects unsent words if a permission check refuses them as the disk fills", async () => {
+    const link = theirs();
+    const record = { key: "n1", text: T("Plan", "mine"), updatedAt: 5, unsent: true, state: {}, artifactId: "art1" };
+    const n = open({ link, record, resumed: true });
+    Object.assign(link, {
+      checkAccess: async () => {
+        n.disk.write = async () => {
+          throw new Error("full");
+        };
+        throw new Closed("closed");
+      },
+    });
+    await n.session.start();
+    expect(await n.file()).toMatchObject({ closed: true, unsent: true });
+  });
+
+  it("respects an outbox refusal received while the editor was opening", async () => {
+    const record = { key: "n1", text: T("Plan", "mine"), updatedAt: 5, unsent: true, state: {}, artifactId: "art1" };
+    const link = theirs();
+    const n = open({ link, record, resumed: true });
+    const answer = gate();
+    const sending = n.store.request(record.key, async () => {
+      await answer.wait;
+      await n.store.put({ ...record, closed: true });
+    });
+    const opening = n.session.start();
+    answer.open();
+    await sending;
+    await opening;
+    expect(link.saved).toEqual([]);
+    expect(n.session.state.closed).toBe(true);
   });
 
   it("that is closed to you with nothing unsent leaves none of it on the phone", async () => {

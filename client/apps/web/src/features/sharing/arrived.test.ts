@@ -86,6 +86,21 @@ it.each([
   expect(go).toHaveBeenCalledWith("/a/t1");
 });
 
+it("does not offer Open for the shared artifact already on screen", async () => {
+  const at = Date.now();
+  const item = shared({ id: "t1", what: "original", role: "edit", state: "accepted", title: "Plan", created_at: at });
+  const { services } = makeServices({ "GET /api/v1/shared": () => ({ body: { items: [item] } }) });
+  heardFeatures(services.client, ["share"]);
+  history.replaceState(null, "", "/a/t1");
+  try {
+    arrived(services.client, { seq: 1, kind: "shared.changed", ref: "t1", thread: "t1", at }, { ...services, go: vi.fn() });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(services.toaster.getState()?.open).toBeUndefined();
+  } finally {
+    history.replaceState(null, "", "/");
+  }
+});
+
 it("opens an artifact somebody opened to you in the app, on the server it is on", async () => {
   const at = Date.now();
   const item = shared({ id: "t1", what: "original", role: "edit", state: "accepted", title: "Plan", created_at: at });

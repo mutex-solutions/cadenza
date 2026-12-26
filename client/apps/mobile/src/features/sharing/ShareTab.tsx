@@ -38,7 +38,7 @@ import { Lately } from "./Lately";
 import type { OriginalStep } from "./originalSteps";
 import { PeopleToReach } from "./PeopleToReach";
 import type { useAct } from "./useAct";
-import { useCopyLink } from "./useCopyLink";
+import { useBeginCopy } from "./useCopyLink";
 import { usePeopleSend } from "./usePeopleSend";
 import type { Sharing } from "./useSharing";
 
@@ -71,7 +71,7 @@ export function ShareTab(
   const { colors } = useTheme();
   const { client } = useApp();
   const large = useLargeText();
-  const copyLink = useCopyLink();
+  const beginCopy = useBeginCopy();
   const { id, here, data, people, choices, of, kind, onStep, before, went, copying: act } = props;
   const { sharing } = of;
   const local = here.mode === "local";
@@ -108,6 +108,7 @@ export function ShareTab(
   const again = !!last && shareLinkState(last) === "active";
   const copy = () =>
     act.run(async () => {
+      const copyLink = beginCopy();
       if (last && again) {
         const { address } = await linkAddress(client, last.id);
         if (address) await copyLink(address, `Link copied. ${endLine(last.ends_at)}`);

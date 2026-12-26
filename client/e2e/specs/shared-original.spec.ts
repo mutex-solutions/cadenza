@@ -20,20 +20,20 @@ test("you accept a note, read it as it is now, and leave it", async ({ app, page
   await app.serverNames("share");
 
   await page.goto("/shared");
-  const request = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note" });
+  const request = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note with you" });
   await expect(request).toContainText("You can edit it. You will see everything in it, also older versions.");
   await expect(request).not.toContainText("Trip");
   await request.getByRole("button", { name: "Always accept" }).click();
   const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Trip" });
   await expect(row).toContainText("From Ben · can edit");
-  await expect(page.getByText(/^Copy from Mai Tran · version/)).toBeVisible();
+  await expect(page.getByText(/^Copy from Mai Tran\s· version/)).toBeVisible();
 
   await page.goto("/");
   await expect(app.row("Trip")).toContainText("From Ben · can edit");
   await app.row("Trip").click();
   await expect(page).toHaveURL(new RegExp(`/a/${trip}$`));
   const line = page.getByRole("button", { name: "Ben's · you can edit" });
-  await expect(line).toHaveText("Ben's · you can edit · 2 people");
+  await expect(line).toHaveText("Ben's · you can edit");
   await expect(page.getByText("Ten days, two bags.")).toBeVisible();
   await newVersion(ben, trip);
   await expect(
@@ -49,12 +49,14 @@ test("you accept a note, read it as it is now, and leave it", async ({ app, page
   await page.keyboard.press("Escape");
   await expect(line).toBeFocused();
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addStyleTag({ content: "html{font-size:200%!important}" });
   await app.moreMenu(/^Leave/);
-  await app.dialog("Leave “Trip”?").getByRole("button", { name: "Leave" }).click();
+  await app.dialog("Leave?").getByRole("button", { name: "Leave" }).click();
   await expect(page.getByText("You left “Trip”")).toBeVisible();
   await expect(app.row("Trip")).toHaveCount(0);
   await page.goto(`/a/${trip}`);
-  await expect(page.getByRole("alert")).toContainText("That artifact isn't here (any more)");
+  await expect(page.getByRole("alert")).toContainText("This isn't here any more");
 });
 
 test("a note that is closed while you read it goes from the screen, and says whose it was", async ({ app, page, cadenza }) => {
@@ -212,15 +214,16 @@ for (const size of [16, 32]) {
       expect(right).toBeLessThanOrEqual(390);
     };
     await page.goto("/shared");
-    await whole(page.getByRole("listitem").filter({ hasText: `Trip ${size}` }), "· can view");
+    await whole(page.getByRole("listitem").filter({ hasText: `Trip ${size}` }), "can view");
     await page.goto("/");
-    await whole(app.row(`Trip ${size}`), "· can view");
+    await whole(app.row(`Trip ${size}`), "can view");
     await page.goto(`/a/${id}`);
-    const line = page.getByRole("button", { name: /· you can view · 2 people$/ });
-    await whole(line, "· you can view");
+    const line = page.getByRole("button", { name: /· you can view$/ });
+    await whole(line, "you can view");
     await line.click();
     const rows = app.dialog("Who can see it").getByRole("listitem");
     await expect(rows).toHaveCount(2);
+    await expect(rows.last()).toContainText("You");
     const owner = await drawn(rows.first(), "Owner");
     const you = await drawn(rows.last(), "Can view");
     expect(Math.abs(owner.right - you.right)).toBeLessThan(2);
@@ -231,7 +234,7 @@ test("a server that doesn't name sharing shows none of it", async ({ app, page, 
   const { client: dan } = await cadenza.people!.join("dan", "Dan");
   await give(dan, "Plan", "view");
   await page.goto("/shared");
-  await expect(page.getByText(/^From Mai Tran · version/)).toBeVisible();
+  await expect(page.getByText(/^From Mai Tran\s· version/)).toBeVisible();
   await expect(page.getByText(/Dan/)).toHaveCount(0);
   await page.goto("/");
   await expect(app.row("Onboarding flow v2")).toBeVisible();
@@ -255,25 +258,56 @@ test("a reader allows their agent, the owner sees the open, and switching off cl
   expect((await laptop.run(session, ["open", id, "--reason", "Check the packing list"])).code).toBe(2);
   const allow = page.getByRole("button", { name: "Allow on laptop" });
   await expect(allow).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const actions = app.card(/wants to read/).getByRole("button", { name: /Only this session|mute this session|Mute laptop/ });
+  await expect(actions).toHaveCount(3);
+  expect.soft(await actions.first().evaluate((el) => el.parentElement!.textContent)).not.toContain("·");
+  for (const button of await actions.all()) expect.soft(await button.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44);
   // At twice the text size the sidebar must still leave room for the request.
   await page.setViewportSize({ width: 768, height: 960 });
   await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
   expect.soft(await app.card(/wants to read/).evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(320);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await allow.click();
   await expect(allow).toHaveCount(0);
+  const confirmation = app.toast(/can read it/);
+  await expect(confirmation).toBeVisible();
+  // The first visit to the list needs a script. Neither message may cover the other.
+  await page.context().setOffline(true);
+  try {
+    await line.press("Enter");
+    const away = app.toast(/Cadenza keeps trying/);
+    await expect(away).toBeVisible();
+    expect
+      .soft(await away.evaluate((el) => el.getBoundingClientRect().bottom))
+      .toBeLessThan(await confirmation.evaluate((el) => el.getBoundingClientRect().top));
+  } finally {
+    await page.context().setOffline(false);
+  }
   const open = () => laptop.run(session, ["open", id]);
   expect((await open()).stdout).toContain("Ten days, two bags.");
   const { lines } = await ben.call("trace", { params: { id } });
   expect(lines).toContainEqual(
     expect.objectContaining({ action: "opened", by_kind: "agent", person: expect.objectContaining({ handle: "yuki" }) }),
   );
-  await line.click();
   const toggle = page.getByRole("switch", { name: "Your agents can open this" });
-  await expect(toggle).toBeChecked();
-  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toggle).toBeChecked({ timeout: 15_000 });
+  await app.dialog("Who can see it").getByRole("button", { name: "Close" }).press("Tab");
+  await expect(toggle).toBeFocused();
+  expect
+    .soft(await toggle.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius)))
+    .toBeGreaterThanOrEqual(await toggle.evaluate((el) => el.clientHeight / 2));
   expect
     .soft(await page.getByText("Your agents can open this", { exact: true }).evaluate((el) => el.getBoundingClientRect().width))
     .toBeGreaterThanOrEqual(180);
+  await page.route("**/shared-artifacts/*/agents", (route) => route.abort(), { times: 1 });
+  await toggle.click();
+  const error = app.dialog("Who can see it").getByRole("alert");
+  await expect(error).toBeVisible();
+  expect
+    .soft(await error.evaluate((el) => el.getBoundingClientRect().top - el.previousElementSibling!.getBoundingClientRect().bottom))
+    .toBeGreaterThanOrEqual(8);
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   expect((await open()).code).not.toBe(0);
@@ -286,7 +320,7 @@ test("a missed sharing read recovers the member's switch and pending request wit
   const laptop = await Machine.pair(server.url, owner, "laptop", server.dir);
   await app.serverNames("share");
   await page.goto("/shared");
-  const invitation = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note" });
+  const invitation = page.getByRole("listitem").filter({ hasText: "Ben wants to share a note with you" });
   await invitation.getByRole("button", { name: "Always accept" }).click();
   const path = `/api/v1/artifacts/${id}/sharing`;
   await page.route(`**${path}`, (route) => route.fulfill({ status: 503, contentType: "text/html", body: "Unavailable" }), { times: 1 });
@@ -298,4 +332,32 @@ test("a missed sharing read recovers the member's switch and pending request wit
   await expect(page.getByRole("button", { name: "Allow on laptop" })).toBeVisible();
   await page.getByRole("button", { name: "Ben's · you can view" }).click();
   await expect(page.getByRole("switch", { name: "Your agents can open this" })).toBeChecked();
+});
+
+test("the owner count bypasses Publish and Leave keeps the title in its body", async ({ app, page, cadenza }) => {
+  const mai = await cadenza.people!.join("mai2", "Mai");
+  const title = "Dates and prices for delivery to all countries during the last month of the year";
+  const id = await makeCanvas(cadenza.owner.client, title, "Monday");
+  await app.serverNames("share");
+  await page.goto(`/a/${id}`);
+  await app.moreMenu("Share");
+  await page.getByRole("radio", { name: "Publish" }).click();
+  await page.keyboard.press("Escape");
+  await cadenza.owner.client.call("share-give", { params: { id }, body: { to: "@mai2", role: "view" } });
+  await mai.client.call("shared-decide", { params: { id }, body: { decision: "once" } });
+  await page.getByRole("button", { name: "Shared with 1" }).click();
+  await expect.soft(page.getByRole("dialog")).toHaveAccessibleName("Who can see it");
+  await page.keyboard.press("Escape");
+  await app.moreMenu("Share");
+  await expect(page.getByRole("radio", { name: "Publish" })).toBeChecked();
+  await app.become(mai.token);
+  await page.goto(`/a/${id}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addStyleTag({ content: "html{font-size:200%!important}" });
+  await page.locator(".cz-member-line").click();
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("Leave?");
+  await expect(dialog).toContainText(title);
+  await dialog.getByRole("button", { name: "Leave" }).click({ trial: true });
 });

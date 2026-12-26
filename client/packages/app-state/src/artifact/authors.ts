@@ -30,15 +30,20 @@ export const onlyYou: Who = () => YOU;
  * beside one that could be taken for you.
  */
 export function writersOf(view: Pick<ThreadView, "posts" | "replies">, owner?: Named): Who {
-  // The server gives ids to the owner only.
-  const people = new Map<string, Named>();
+  // An agent and the person who sent it have the same account but different displayed names.
+  const people = new Map<string, Set<string>>();
+  function count(p: Named, id: string) {
+    const name = calledBy(p).toLowerCase();
+    const accounts = people.get(name) ?? new Set<string>();
+    accounts.add(id);
+    people.set(name, accounts);
+  }
+  if (owner && owner !== unknownOwner) count(owner, "");
   for (const { author } of [...view.posts, ...view.replies])
-    if (author && !author.you) people.set(author.id || author.handle || author.name, author);
-  const all = [...people.values(), ...(owner && owner !== unknownOwner ? [owner] : [])];
-  const same = (name: string) => all.filter((p) => calledBy(p).toLowerCase() === name.toLowerCase()).length > 1;
+    if (author && !author.you) count(author, author.id || author.handle || author.name);
   const say = (p: Named) => {
     const name = calledBy(p);
-    const unsure = name.toLowerCase() === YOU.toLowerCase() || same(name);
+    const unsure = name.toLowerCase() === YOU.toLowerCase() || (people.get(name.toLowerCase())?.size ?? 0) > 1;
     return unsure && p.handle && p.name.trim() ? `${name} (@${p.handle})` : name;
   };
   return (item) => {

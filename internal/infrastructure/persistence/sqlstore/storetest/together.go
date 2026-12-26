@@ -63,13 +63,13 @@ func testTogetherAuthors(t *testing.T, s Store) {
 	must(t, s.Library().CreatePost(ctx, &library.Post{ID: "p_two", Owner: owner, ThreadID: w.thread, Seq: 2, Title: "Two", Author: guest, RestoredFrom: 1, CreatedAt: t0}))
 	p, err := s.Library().GetPost(ctx, owner, "p_two")
 	must(t, err)
-	author, _, from, err := s.Library().VersionAuthor(ctx, owner, w.thread, 2)
-	must(t, err)
-	if p.Author != guest || author != guest || from != 1 {
-		t.Errorf("%+v, %s put %d back", p, author, from)
+	if p.Author != guest || p.RestoredFrom != 1 {
+		t.Errorf("restored version: %+v", p)
 	}
-	if author, _, _, err := s.Library().VersionAuthor(ctx, owner, w.thread, 1); err != nil || author != "" {
-		t.Errorf("the agent's version is by %q %v", author, err)
+	first, err := s.Library().GetPost(ctx, owner, w.post)
+	must(t, err)
+	if first.Author != "" {
+		t.Errorf("the agent's version is by %q", first.Author)
 	}
 }
 

@@ -332,6 +332,10 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 	out := Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID, QuestionID: r.QuestionID,
 		Choice: r.Choice, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra, Artifacts: r.Artifacts,
 		Decision: r.Decision, Skipped: r.Skipped, SendID: r.SendID, CreatedAt: kernel.Millis(r.CreatedAt)}
+	// An agent can group an invited person's replies without seeing their receipt.
+	if r.Author != "" && r.SendID != "" {
+		out.SendID = kernel.HashSecret(string(r.Author) + ":" + r.SendID)
+	}
 	var err error
 	if out.From, err = s.sayers().of(ctx, r.Author, r.AuthorAgent); err != nil {
 		return out, err

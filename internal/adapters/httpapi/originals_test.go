@@ -172,6 +172,7 @@ func sharedPersonCall(e spec.Endpoint) bool {
 // least role the spec gives it or more, and to all the others, those with a
 // lesser role too, the artifact answers exactly as one that was never there.
 func TestEverySharedCallByEverybody(t *testing.T) {
+	t.Parallel()
 	h := newHarnessWith(t, func(d *httpapi.Deps) { d.Clock = &hurriedClock{} })
 	all := standings(t, h)
 	guarded := 0
@@ -325,6 +326,7 @@ func (w *ownersArtifact) kept(t *testing.T) string {
 // to every other call, whatever Eve names of what she may even edit answers as
 // something made up does, and nothing of the owner's changes.
 func TestNothingElseOpensToAnInvitedPerson(t *testing.T) {
+	t.Parallel()
 	w := newOwnersArtifact(t)
 	before := w.kept(t)
 	same := func(name, method, path, in, kind, id string) {

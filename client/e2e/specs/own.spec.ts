@@ -57,18 +57,18 @@ guideCase("acc-levels", "What agents read without asking", ["settings", "artifac
     await expect(levels.getByRole("radio", { name: /Same computer/ })).toBeChecked();
   }
   await app.open("a1");
-  await app.moreMenu("Who can read this");
-  await expect(app.dialog("Who can read this")).toContainText("Same computer");
+  await app.moreMenu("Agent access");
+  await expect(app.dialog("Agent access")).toContainText("Same computer");
 });
 
-guideCase("own-who", "Who can read this", ["artifact", "canvas"], async ({ app, page }) => {
+guideCase("own-who", "Agent access", ["artifact", "canvas"], async ({ app, page }) => {
   await app.open("u1");
-  await app.moreMenu("Who can read this");
-  const dialog = app.dialog("Who can read this");
+  await app.moreMenu("Agent access");
+  const dialog = app.dialog("Agent access");
   await app.choose(dialog.getByRole("radio", { name: "Only you" }));
   await page.keyboard.press("Escape");
   await expect(app.artifact).toContainText("Only you");
-  await app.moreMenu("Who can read this");
+  await app.moreMenu("Agent access");
   const hidden = dialog.getByRole("switch", { name: "Hidden from agents' list" });
   await app.setSwitch(hidden, true);
   await expect(dialog).toContainText("Agents that can't read it don't know it exists.");

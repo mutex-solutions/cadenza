@@ -11,10 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // The purge of a deleted artifact leaves nothing of its sharing, and leaves
@@ -70,12 +74,69 @@ func testOriginalAccountDeleted(t *testing.T, s Store) {
 	if len(people) != 1 || people[0].Person != "o_third" || marks != (library.Marks{}) {
 		t.Errorf("after the invited account is gone: %+v %+v", people, marks)
 	}
+	v := pv1
+	v.Owner = "o_third"
+	req, err := permission.NewRequest(v, id, "read", false, t0)
+	must(t, err)
+	must(t, s.Permission().CreateRequest(ctx, req))
 	_, err = s.Archive().DeleteAccount(ctx, account.Deletion{Owner: owner, Email: "ana@example.com", Role: account.RoleMember, Actor: owner, Log: account.Action{ID: "al_2", At: t0}})
 	must(t, err)
+	_, err = s.Permission().OpenRequest(ctx, v.Owner, v.SessionID, id)
+	wantNotFound(t, err)
+	events, err := s.Events().ListEvents(ctx, v.Owner, 0, 10)
+	must(t, err)
+	if len(events) != 1 || events[0].Kind != eventlogdomain.EventAccessDecided || events[0].RefID != req.ID {
+		t.Errorf("member decisions: %+v", events)
+	}
 	people, err = s.Sharing().ListSharePeople(ctx, owner, id)
 	must(t, err)
 	if len(people) != 0 || len(traceOf(t, s, id)) != 0 {
 		t.Errorf("after the owner's account is gone: %+v %+v", people, traceOf(t, s, id))
+	}
+}
+
+// A report closes the member's request only when the takedown commits.
+func testOriginalTakedownRequests(t *testing.T, s Store) {
+	withAccounts(t, s)
+	id := newAgentWork(t, s, "Trip", false).thread
+	must(t, s.Sharing().SaveSharePerson(ctx, opened(owner, id, guest)))
+	v := pv1
+	v.Owner = guest
+	req, err := permission.NewRequest(v, id, "read", false, t0)
+	must(t, err)
+	must(t, s.Permission().CreateRequest(ctx, req))
+	td := sharing.NewTakedowns(s.Sharing(), kernel.NewFakeClock(t0))
+	report := account.Report{AccountID: owner, TargetRef: id + "/1/" + string(guest)}
+	bus := eventlog.NewBus(0)
+	stop := kernel.Conflict("stop")
+	for _, rollback := range []bool{true, false} {
+		batch := bus.Batch()
+		err := eventlog.InTx(ctx, batch, s.Account().InTx, func(r account.Repo) error {
+			if err := td.RemoveReported(ctx, r, report, batch); err != nil {
+				return err
+			}
+			if rollback {
+				return stop
+			}
+			return nil
+		})
+		if rollback && !errors.Is(err, stop) {
+			t.Fatal(err)
+		}
+		if !rollback {
+			must(t, err)
+		}
+		_, err = s.Permission().OpenRequest(ctx, guest, v.SessionID, id)
+		if rollback {
+			must(t, err)
+		} else {
+			wantNotFound(t, err)
+		}
+		events, err := s.Events().ListEvents(ctx, guest, 0, 10)
+		must(t, err)
+		if rollback && len(events) != 0 || !rollback && (len(events) != 1 || events[0].RefID != req.ID || events[0].Kind != eventlogdomain.EventAccessDecided) {
+			t.Fatalf("rollback %v: %+v", rollback, events)
+		}
 	}
 }
 
@@ -106,6 +167,44 @@ func testOriginalExport(t *testing.T, s Store) {
 		if len(rows[table]) != 0 {
 			t.Errorf("%s is exported", table)
 		}
+	}
+	t.Run("import keeps an editor's approval distinct from the owner's", func(t *testing.T) {
+		checkImportedApproval(t, s)
+	})
+}
+
+func checkImportedApproval(t *testing.T, s Store) {
+	w := newAgentWork(t, s, "Review", true)
+	x := editor(t, s, owner, w.thread, guest)
+	_, err := libraryOver(s.Library()).AnswerAs(ctx, x, w.review, library.AnswerInput{Verdict: librarydomain.VerdictApprove, PostID: w.post})
+	must(t, err)
+	must(t, s.Library().CreatePost(ctx, &library.Post{ID: "p_two", Owner: owner, ThreadID: w.thread, Seq: 2, Title: "Two", Author: guest, AuthorAgent: "private-label", CreatedAt: t0}))
+	moved := export(t, s, owner)
+	for _, table := range []string{"posts", "replies"} {
+		for _, row := range moved[table] {
+			for col, v := range row {
+				if col == "author_id" || col == "author_agent" || v == string(guest) || v == "private-label" {
+					t.Errorf("%s.%s carries the contributor's identity", table, col)
+				}
+			}
+		}
+	}
+	tables := tablesOf(moved)
+	_, err = s.Archive().DeleteAccount(ctx, account.Deletion{Owner: owner, Email: "ana@example.com", Role: account.RoleMember, Actor: owner, Log: account.Action{ID: "al_move", At: t0}})
+	must(t, err)
+	must(t, s.Archive().ImportRows(ctx, mover, tables))
+	replies, err := s.Library().ListReplies(ctx, mover, w.thread)
+	must(t, err)
+	if len(replies) != 1 || replies[0].Verdict != librarydomain.VerdictApprove {
+		t.Fatal("missing imported approval")
+	}
+	post, err := s.Library().GetPost(ctx, mover, "p_two")
+	must(t, err)
+	if post.Author == "" || post.Author == guest || post.AuthorAgent != "" {
+		t.Error("import lost anonymous version credit")
+	}
+	if replies[0].Author == "" {
+		t.Error("import credited the editor's approval to the owner")
 	}
 }
 

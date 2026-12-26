@@ -389,8 +389,17 @@ p {
   letter-spacing: -0.03em;
 }
 
-/* The server is away: above the toast, which may have something to say meanwhile. Also above an opened picture's buttons. */
-.toast.away,
-body:has(.cz-over) .toast {
+/* Keep the server notice above a confirmation, however many lines either needs. */
+#notices {
+  position: fixed;
+  inset: auto 0.75rem 1.5rem;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+body:has(.cz-over) #notices {
   bottom: 5.5rem;
 }

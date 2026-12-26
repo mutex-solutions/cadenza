@@ -47,9 +47,6 @@ type Together interface {
 	// ResolvePart decides who may know.
 	PartPlace(ctx context.Context, p Part) (owner kernel.OwnerID, artifactID string, err error)
 	PersonName(ctx context.Context, person kernel.OwnerID) (PersonName, error)
-	// VersionAuthor is the invited person who made a version ("" for none),
-	// whether their agent wrote it, and the version put back (0 for none).
-	VersionAuthor(ctx context.Context, owner kernel.OwnerID, artifactID string, version int) (kernel.OwnerID, bool, int, error)
 	// DeleteAttachedBy takes away what the person's replies on the artifact
 	// gave agents and nobody else's reply did, and returns those grants; with
 	// "" what everybody but the owner gave.

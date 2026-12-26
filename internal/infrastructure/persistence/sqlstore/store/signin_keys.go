@@ -21,19 +21,25 @@ func toPasskey(p db.Passkey) (*access.Passkey, error) {
 	if err1 != nil || err2 != nil || err3 != nil {
 		return nil, kernel.Internal(nil, "passkey %s is stored wrongly", p.ID)
 	}
+	// Version the transport list, leaving credentials from earlier servers readable.
+	raw, verified := strings.CutPrefix(p.Transports, "uv:")
 	var transports []string
-	if p.Transports != "" {
-		transports = strings.Split(p.Transports, ",")
+	if raw != "" {
+		transports = strings.Split(raw, ",")
 	}
 	return &access.Passkey{ID: id, Account: kernel.OwnerID(p.OwnerID), Name: p.Name, PublicKey: key, SignCount: uint32(p.SignCount), //nolint:gosec // stored from a uint32
-		AAGUID: aaguid, Transports: transports, BackupEligible: p.BackupEligible, BackupState: p.BackupState,
+		AAGUID: aaguid, Transports: transports, RequireVerification: verified, BackupEligible: p.BackupEligible, BackupState: p.BackupState,
 		CreatedAt: tm(p.CreatedAt), LastUsedAt: tm(p.LastUsedAt)}, nil
 }
 
 func (r *repo) CreatePasskey(ctx context.Context, p *access.Passkey) error {
+	transports := strings.Join(p.Transports, ",")
+	if p.RequireVerification {
+		transports = "uv:" + transports
+	}
 	return wrap(r.q.CreatePasskey(ctx, db.CreatePasskeyParams{ID: b64.EncodeToString(p.ID), OwnerID: string(p.Account), Name: p.Name,
 		PublicKey: b64.EncodeToString(p.PublicKey), SignCount: int64(p.SignCount), Aaguid: hex.EncodeToString(p.AAGUID),
-		Transports: strings.Join(p.Transports, ","), BackupEligible: p.BackupEligible, BackupState: p.BackupState,
+		Transports: transports, BackupEligible: p.BackupEligible, BackupState: p.BackupState,
 		CreatedAt: ms(p.CreatedAt), LastUsedAt: ms(p.LastUsedAt)}), "create passkey")
 }
 
@@ -151,4 +157,9 @@ func (r *repo) SigninSettings(ctx context.Context) ([]byte, error) {
 
 func (r *repo) SaveSigninSettings(ctx context.Context, data []byte, at time.Time) error {
 	return wrap(r.q.SaveSigninSettings(ctx, db.SaveSigninSettingsParams{Data: string(data), UpdatedAt: ms(at)}), "save sign-in settings")
+}
+
+func (r *repo) HasOldRecoveryCodes(ctx context.Context, account kernel.OwnerID) (bool, error) {
+	n, err := r.q.CountOldRecoveryCodes(ctx, string(account))
+	return n > 0, wrap(err, "check recovery codes")
 }

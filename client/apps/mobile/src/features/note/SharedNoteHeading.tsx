@@ -2,32 +2,73 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { topLine, type NoteOwner } from "@cadenza/app-state";
+import type { Client, SyncEngine } from "@cadenza/app-transport";
+import { useSharing } from "../sharing/useSharing";
+import { Note } from "../../ui/Note";
+import { Sheet } from "../../ui/Sheet";
+import { Button } from "../../ui/Button";
+import { S } from "@cadenza/strings";
+import { MemberLine } from "../artifact/member/MemberLine";
+import { PeopleRows } from "../sharing/PeopleRows";
 import { MONO, SANS, useTheme } from "../../theme";
 import { Text } from "../../ui/Text";
 
-export function SharedNoteHeading(props: { owner: NoteOwner; closed: boolean; title: string; source?: string }) {
+interface Place {
+  name: string;
+  client: Client;
+  sync: SyncEngine;
+}
+
+export function SharedNoteHeading(props: { owner: NoteOwner; closed: boolean; title: string; place?: Place; id?: string }) {
   const { colors } = useTheme();
   const [whole, setWhole] = useState(false);
-  const { whose, may } = topLine({ owner: props.owner, role: "edit" });
+  const [open, setOpen] = useState(false);
+  const { whose } = topLine({ owner: props.owner, role: "edit" });
   return (
-    <ScrollView testID="note-heading" style={styles.heading}>
-      <View style={styles.meta}>
-        {props.source ? <Text style={[styles.words, { color: colors.muted }]}>In {props.source} ·</Text> : null}
-        <Text testID="note-whose" style={[styles.words, { color: colors.muted }]}>
-          {props.closed ? whose : `${whose} · ${may}`}
+    <>
+      <ScrollView testID="note-heading" style={styles.heading}>
+        <View style={styles.meta}>
+          {props.place?.name ? <Text style={[styles.words, { color: colors.muted }]}>In {props.place.name}</Text> : null}
+          {props.closed ? (
+            <Text testID="note-whose" style={[styles.words, { color: colors.muted }]}>
+              {whose}
+            </Text>
+          ) : (
+            <MemberLine member={{ owner: props.owner, role: "edit" }} onPress={() => setOpen(true)} />
+          )}
+        </View>
+        <Text
+          accessibilityRole="header"
+          accessibilityState={{ expanded: whole }}
+          accessibilityHint={whole ? "Collapse title" : "Show full title"}
+          numberOfLines={whole ? undefined : 2}
+          onPress={() => setWhole(!whole)}
+          style={[styles.title, { color: colors.text }]}
+        >
+          {props.title}
         </Text>
-      </View>
-      <Text
-        accessibilityRole="header"
-        accessibilityState={{ expanded: whole }}
-        accessibilityHint={whole ? "Collapse title" : "Show full title"}
-        numberOfLines={whole ? undefined : 2}
-        onPress={() => setWhole(!whole)}
-        style={[styles.title, { color: colors.text }]}
-      >
-        {props.title}
-      </Text>
-    </ScrollView>
+      </ScrollView>
+      {open && !props.closed && props.place && props.id ? (
+        <NotePeople place={props.place} id={props.id} close={() => setOpen(false)} />
+      ) : null}
+    </>
+  );
+}
+
+function NotePeople({ place, id, close }: { place: Place; id: string; close: () => void }) {
+  const { sharing, error, reload } = useSharing(place, id);
+  return (
+    <Sheet visible title={S.member.people} onClose={close}>
+      {sharing ? <PeopleRows owner={sharing.owner} people={sharing.people} client={place.client} /> : null}
+      {error ? (
+        <>
+          <Note tone="error">{error}</Note>
+          <Button title="Try again" onPress={reload} />
+        </>
+      ) : !sharing ? (
+        <Note>Loading…</Note>
+      ) : null}
+    </Sheet>
   );
 }
 

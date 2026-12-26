@@ -18,7 +18,6 @@ import { AboveKeyboard } from "../../ui/AboveKeyboard";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { IconButton } from "../../ui/IconButton";
 import { LinkButton } from "../../ui/LinkButton";
-import { Note } from "../../ui/Note";
 import { Text } from "../../ui/Text";
 import { useSpokenOnIOS } from "../../ui/spoken";
 import { useKeyboardCover } from "../../ui/useKeyboardHeight";
@@ -29,6 +28,7 @@ import { LocalVersionsSheet, MoveNoteSheet, NoteMenuSheet } from "./NoteSheets";
 import { NoteStrips } from "./NoteStrips";
 import { NoteToolbar } from "./NoteToolbar";
 import { NoteWho } from "./NoteWho";
+import { NoteProblem } from "./NoteProblem";
 import { SharedNoteHeading } from "./SharedNoteHeading";
 import { notes } from "./notes";
 import { sourceLink } from "./sourceLink";
@@ -126,6 +126,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const keyboardUp = useKeyboardCover() > 0;
   const [sel, setSel] = useState<NoteSelection>();
   const [sheet, setSheet] = useState<"menu" | "move" | "versions" | "access" | "delete" | null>(null);
+  const [agentAccess, setAgentAccess] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState(false);
   const { problem, attaching, attach, pictures } = useAttachments(place, n, editor);
@@ -198,7 +199,6 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const { blank, status } = headOf(state, props.at);
   useSpokenOnIOS(status);
   const owner = state?.owner;
-  const waiting = owner && !state.closed && state.status === "onPhone" && !problem;
   const failed = state?.status === "failed";
   const readOnly = busy || moving || !!state?.old || !!state?.closed;
   return (
@@ -224,7 +224,8 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             owner={owner}
             closed={!!state.closed}
             title={state.text.title.trim() || S.library.untitledCanvas}
-            source={place?.name}
+            place={place}
+            id={state.artifactId}
           />
         )
       ) : (
@@ -237,7 +238,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
           />
           <Text style={[styles.metaText, { color: colors.muted }]}>·</Text>
-          <NoteWho place={place} artifactId={state?.artifactId} onOpen={() => setSheet("access")} />
+          <NoteWho onAgents={setAgentAccess} place={place} artifactId={state?.artifactId} onOpen={() => setSheet("access")} />
         </View>
       )}
       {state ? (
@@ -267,13 +268,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           }
         />
       ) : null}
-      {state?.error || problem ? (
-        <View style={styles.problem}>
-          <Note tone={waiting ? "done" : "error"} testID="note-error">
-            {state?.closed ? state.error : problem || state?.error}
-          </Note>
-        </View>
-      ) : null}
+      <NoteProblem state={state} problem={problem} discard={() => setSheet("delete")} save={() => n.session.current?.saveRefused()} />
       {n.opening !== undefined ? (
         <NoteEditorView
           ref={editor}
@@ -330,6 +325,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         onFind={() => editor.current?.act("find")}
         onMove={n.local && state?.loaded ? () => setSheet("move") : undefined}
         onVersions={n.local ? () => void openVersions() : undefined}
+        agentAccess={agentAccess}
         onAccess={state?.artifactId && !owner ? () => setSheet("access") : undefined}
         onOpen={
           place && state?.artifactId && !state.closed
@@ -372,7 +368,6 @@ const styles = StyleSheet.create({
   statusText: { fontFamily: MONO, fontSize: 13 },
   meta: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, minHeight: 32 },
   metaText: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
-  problem: { width: "100%", maxWidth: 720, alignSelf: "center", paddingHorizontal: 16, paddingBottom: 6 },
   wait: { flex: 1, alignItems: "center", justifyContent: "center" },
   files: { paddingHorizontal: 12, paddingVertical: 6, gap: 6, borderTopWidth: StyleSheet.hairlineWidth },
   file: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 10, paddingLeft: 10, minHeight: 40 },

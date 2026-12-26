@@ -110,7 +110,9 @@ describe("access line", () => {
       "Codex on macbook + 1 more",
     );
     // "Only you" would be wrong beside "Shared with 3".
-    expect(accessLabel(item({ access: { mode: "only_you", grants: 0 }, shared_with: 3 }))).toBe("");
+    const shared = item({ access: { mode: "only_you", grants: 0 }, shared_with: 3 });
+    expect(accessLabel(shared)).toBe("");
+    expect(accessLabel(shared, "agents")).toBe("Only you");
   });
 });
 

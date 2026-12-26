@@ -68,10 +68,9 @@ func traceSent(ctx context.Context, r Repo, sent *sharingdomain.Sent, act sentAc
 		SubjectKind: librarydomain.SubjectCopy, SubjectID: sent.ID, Version: sent.Version, At: at})
 }
 
-// tracePageGone writes that viewer removed the page c by its own button, when
-// the artifact it shows is on this server. An admin who did it is not named to
-// the owner: the trace says the server.
-func (s *Service) tracePageGone(ctx context.Context, r Repo, c *Copy, viewer kernel.OwnerID, at time.Time) error {
+// removePageSent closes the local sent record when viewer removes a page
+// on the page itself. The trace names the server instead of an admin.
+func (s *Service) removePageSent(ctx context.Context, r Repo, rec *recorder, c *Copy, viewer kernel.OwnerID, at time.Time) error {
 	artifact := s.artifactHere(c)
 	if artifact == "" {
 		return nil
@@ -86,7 +85,7 @@ func (s *Service) tracePageGone(ctx context.Context, r Repo, c *Copy, viewer ker
 	}
 	for i := range sent {
 		if sent[i].RemoteID == c.ID {
-			return traceSent(ctx, r, &sent[i], sentAct{removedOf(&sent[i]), by}, at)
+			return removeSent(ctx, r, rec, &sent[i], by, at)
 		}
 	}
 	return nil

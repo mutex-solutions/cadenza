@@ -202,6 +202,125 @@ describe("the links, while they change", () => {
     expect((await button(CHANGE)).disabled).toBe(false);
   });
 
+  it("a late switch reply does not undo a newer change from another tab", async () => {
+    const answer = held();
+    const off = { ...customer(), state: "off" };
+    const { now, changed } = open(
+      { links: [customer()] },
+      {
+        "POST /api/v1/share-links/sl_1": async () => {
+          now.links = [off];
+          await answer.until;
+          return { body: off };
+        },
+      },
+    );
+    await toLinks();
+    await press(/^Customer/);
+    const toggle = () => screen.getByRole<HTMLButtonElement>("switch", { name: "It lets new people in" });
+    fireEvent.click(toggle());
+    await waitFor(() => expect(now.links[0]).toBe(off));
+    await changed();
+    await screen.findByText("Nobody new can come. The address stays.");
+    now.links = [customer()];
+    await changed();
+    await screen.findByText("Active");
+    await answer.go();
+    await waitFor(() => expect(toggle().disabled).toBe(false));
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("stops offering the old address for manual copying after the link is deleted elsewhere", async () => {
+    clipboard.mockRejectedValueOnce(new Error("No clipboard"));
+    const { now, changed } = open();
+    await press("Copy link");
+    await waitFor(() => expect(address()).toBe("https://c.test/l/sl_1"));
+    await button(/^Who can see it/);
+    now.links = [];
+    await changed();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Who can see it/ })).toBeNull());
+    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+  });
+
+  it("finishing New link after Back does not replace a later copy or reopen its details", async () => {
+    const answer = held();
+    const made = link("sl_2", { name: "Later", address: "https://c.test/l/sl_2" });
+    const { f } = open({ links: [customer()] }, { [`POST ${LINKS}`]: async () => (await answer.until, { body: made }) });
+    await toLinks();
+    await press("New link");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Later" } });
+    await press("Make and copy link");
+    await waitFor(() => expect(f.of("POST", LINKS)).toHaveLength(1));
+    await press("Back");
+    await press("Copy Customer");
+    await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://c.test/l/sl_1"));
+    await answer.go();
+    expect.soft(clipboard).toHaveBeenLastCalledWith("https://c.test/l/sl_1");
+    expect(screen.queryByRole("dialog", { name: "Links" })).not.toBeNull();
+    await button(/^Later/);
+  });
+
+  it("keeps the newer copy when two link rows answer out of order", async () => {
+    const answer = held();
+    open(
+      { links: [customer(), link("sl_2", { name: "Team" })] },
+      { "POST /api/v1/share-links/sl_1/address": async () => (await answer.until, { body: { ...customer(), address: "older" } }) },
+    );
+    await toLinks();
+    await press("Copy Customer");
+    await press("Copy Team");
+    await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://c.test/l/sl_2"));
+    await answer.go();
+    expect(clipboard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["list", "details"])("does not copy after leaving the link %s", async (place) => {
+    const answer = held();
+    let reads = 0;
+    const { f } = open(
+      { links: [customer()] },
+      {
+        "POST /api/v1/share-links/sl_1/address": async () => {
+          if (++reads === (place === "list" ? 1 : 2)) await answer.until;
+          return { body: { ...customer(), address: "https://c.test/l/sl_1" } };
+        },
+      },
+    );
+    await toLinks();
+    if (place === "details") {
+      await press(/^Customer/);
+      await waitFor(() => expect(address()).toBe("https://c.test/l/sl_1"));
+    }
+    await press(place === "list" ? "Copy Customer" : "Copy");
+    await waitFor(() => expect(f.of("POST", "/api/v1/share-links/sl_1/address")).toHaveLength(place === "list" ? 1 : 2));
+    await press("Back");
+    await answer.go();
+    expect(clipboard).not.toHaveBeenCalled();
+  });
+
+  it("keeps a one-person link without copying after leaving the Share tab", async () => {
+    const answer = held();
+    const made = link("sl_1", { one_person: true, address: "https://c.test/l/sl_1" });
+    const { f } = open(
+      {},
+      {
+        [`POST ${LINKS}`]: async () => (await answer.until, { body: made }),
+        "POST /api/v1/share-links/sl_1/address": () => ({ body: made }),
+      },
+    );
+    await forOne();
+    await press("Copy link");
+    await waitFor(() => expect(f.of("POST", LINKS)).toHaveLength(1));
+    fireEvent.click(screen.getByRole("radio", { name: "Send a copy" }));
+    await answer.go();
+    expect(clipboard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Share" }));
+    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+    await press("Copy link");
+    await button("Copied");
+    expect(f.of("POST", LINKS)).toHaveLength(1);
+  });
+
   it("Copied copies the address the link has now", async () => {
     const { services } = open();
     await press("Copy link");

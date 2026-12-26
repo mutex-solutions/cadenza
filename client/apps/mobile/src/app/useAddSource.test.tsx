@@ -20,6 +20,11 @@ jest.mock("@cadenza/app-transport", () => ({
   createClient: () => ({ call: mockCall }),
 }));
 
+jest.mock("../native/secureStore", () => {
+  let seen: string | null = null;
+  return { secureStore: { getItemAsync: async () => seen, setItemAsync: async (_key: string, value: string) => void (seen = value) } };
+});
+
 const URL_ = "https://cz.test";
 const TOKEN: SourceToken = { kind: "password", token: "t" };
 const NEW: PeopleSettings = {
@@ -79,6 +84,17 @@ describe("useAddSource", () => {
     mockCall.mockClear();
   });
   afterEach(() => void jest.useRealTimers());
+
+  it("offers longer recovery codes once after signing in, not on every sign-in", async () => {
+    mockAnswers.me = { owner_id: "short", mode: "public" };
+    mockAnswers.people = { ...NEW, ask_handle: false };
+    mockAnswers.passkeys = { old_recovery_codes: true };
+    const first = await signIn({ name: "library" });
+    expect(first.toast).toHaveBeenCalledWith(expect.stringContaining("shorter recovery codes"), undefined, 0);
+    const again = await signIn({ name: "library" });
+    expect(again.toast).toHaveBeenCalledTimes(1);
+    expect(again.toast).toHaveBeenCalledWith("Signed in to Work");
+  });
 
   it("shows a new account its name, over the library, after the first sign-in", async () => {
     const s = await signIn({ name: "library" });

@@ -57,6 +57,13 @@ func (s *Service) receivedItems(ctx context.Context, owner kernel.OwnerID, from 
 	if err != nil {
 		return SharedList{}, err
 	}
+	ids := make([]kernel.OwnerID, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].Copy.Owner
+	}
+	if err := v.load(ctx, s.d.Store, ids); err != nil {
+		return SharedList{}, err
+	}
 	out := SharedList{Items: make([]SharedItem, 0, len(rows))}
 	for i := range rows {
 		item, err := s.item(ctx, &rows[i], v)
@@ -130,11 +137,7 @@ func (s *Service) ownItem(ctx context.Context, row *Shared) (SharedItem, error) 
 
 // person is an account as the viewer sees it.
 func (s *Service) person(ctx context.Context, id kernel.OwnerID, v *viewer) (Person, error) {
-	p, err := s.d.Store.GetProfile(ctx, id)
-	if err != nil {
-		return Person{}, err
-	}
-	return v.person(p), nil
+	return v.lookup(ctx, s.d.Store, id)
 }
 
 // SharedCopy is an accepted copy with its content. Opening one from a contact

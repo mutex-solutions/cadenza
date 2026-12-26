@@ -74,7 +74,7 @@ function commentBody(c: QueuedComment, post: PostView, session?: string): NonNul
     ...(spot ? { spot } : {}),
     ...withFiles(c.files?.map(sentRef)),
     ...goes(session),
-    send_id: c.id,
+    send_id: c.sendId ?? c.id,
   };
 }
 
@@ -187,7 +187,10 @@ function parseBatch(text: string | null | undefined): Batch | undefined {
  */
 export function settleSend(view: ThreadView, store: WordsStore): boolean {
   const last = unsettled(store, view.thread.id);
-  if (!last || !view.replies.some((r) => r.send_id === last.send_id)) return false;
+  if (!last) return false;
+  // One reply proves the whole send arrived, not that the others are still there. Wait for the receipt if any are missing.
+  const count = last.comments.length + (last.batch.answers?.length ?? 0) + Number(!!last.batch.review);
+  if (!count || view.replies.filter((r) => r.send_id === last.send_id && (!r.author || r.author.you)).length !== count) return false;
   clearSent(store, last.postId, last.batch, last.comments, last.changes);
   forgetSend(store, wordsKey.send(view.thread.id), last.send_id);
   return true;
@@ -268,6 +271,23 @@ async function filesUpAgain({ store, postId, files }: SendQueue, { answers, comm
   );
 }
 
+/** A replay is a historical receipt. Comments come first in send order; answers and the review name their question. */
+function stillThere(d: Delivery, out: SendAnswersOutput, now: ThreadView): Delivery {
+  const ids = new Set(now.replies.map((r) => r.id));
+  const kept = out.replies.filter((r) => ids.has(r.reply));
+  if (kept.length === out.replies.length) return d;
+  const questions = new Set(kept.map((r) => r.question_id));
+  const { answers, review } = d.batch;
+  return {
+    ...d,
+    comments: d.comments.filter((_, i) => ids.has(out.replies[i]?.reply ?? "")),
+    batch: {
+      answers: answers?.filter((a) => questions.has(a.question_id)),
+      review: review && questions.has(review.question_id) ? review : undefined,
+    },
+  };
+}
+
 async function deliver({ client, store, view, refresh, files }: SendQueue, d: Delivery): Promise<SendAnswersOutput> {
   const { send_id, batch, comments } = d;
   await mayCarry(client, batch);
@@ -286,9 +306,20 @@ async function deliver({ client, store, view, refresh, files }: SendQueue, d: De
   mark(store, batch, "1");
   try {
     const out = await client.call("send-answers", { params: { id: thread }, body: { send_id, ...batch } });
-    const answered = (batch.answers ?? []).map((a) => a.question_id);
-    const went = filesIn(store, answered, comments);
-    clearSent(store, d.postId, batch, comments, d.changes);
+    const current = out.replayed ? stillThere(d, out, await refresh()) : d;
+    const answered = (current.batch.answers ?? []).map((a) => a.question_id);
+    const went = filesIn(store, answered, current.comments);
+    clearSent(store, d.postId, current.batch, current.comments, d.changes);
+    if (current.comments.length < comments.length) {
+      // Comments have their own receipts, even across batches. Retire those taken back as well.
+      const missing = new Set(comments.filter((c) => !current.comments.includes(c)).map((c) => c.id));
+      const waiting = commentsOf((k) => store.read(k), d.postId);
+      keepComments(
+        store,
+        d.postId,
+        waiting.map((c) => (missing.has(c.id) ? { ...c, sendId: newId() } : c)),
+      );
+    }
     const left = new Set(
       filesIn(
         store,
@@ -298,6 +329,7 @@ async function deliver({ client, store, view, refresh, files }: SendQueue, d: De
     );
     files?.free(went.filter((f) => !left.has(f.id)));
     forgetSend(store, key, send_id);
+    if (current !== d) throw new Error("A reply was taken back. Its words are still here. Check them before sending again.");
     return out;
   } catch (e) {
     mark(store, batch, undefined);

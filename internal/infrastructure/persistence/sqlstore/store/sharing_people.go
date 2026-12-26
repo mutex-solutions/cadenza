@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -25,6 +26,37 @@ func (r *repo) GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdom
 		return sharingdomain.Profile{}, err
 	}
 	return toProfile(p), nil
+}
+
+func (r *repo) Profiles(ctx context.Context, ids []kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Profile, error) {
+	out := make(map[kernel.OwnerID]sharingdomain.Profile, len(ids))
+	var args []any
+	var marks []string
+	for _, id := range ids {
+		if _, ok := out[id]; ok {
+			continue
+		}
+		out[id] = sharingdomain.DefaultProfile(id)
+		args = append(args, string(id))
+		marks = append(marks, arg(r.dialect, len(args)))
+	}
+	if len(args) == 0 {
+		return out, nil
+	}
+	rows, err := r.read.QueryContext(ctx, `SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, asked, changed_at, taken
+FROM share_profiles WHERE owner_id IN (`+strings.Join(marks, ",")+`)`, args...)
+	if err != nil {
+		return nil, wrap(err, "read profiles")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p db.ShareProfile
+		if err := rows.Scan(&p.OwnerID, &p.Handle, &p.Name, &p.Email, &p.WhoCanSend, &p.Kept, &p.KeptFrom, &p.Asked, &p.ChangedAt, &p.Taken); err != nil {
+			return nil, wrap(err, "read profile")
+		}
+		out[kernel.OwnerID(p.OwnerID)] = toProfile(p)
+	}
+	return out, wrap(rows.Err(), "read profiles")
 }
 
 func (r *repo) SaveProfile(ctx context.Context, p sharingdomain.Profile) error {

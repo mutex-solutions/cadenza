@@ -3,6 +3,7 @@ package storetest
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -101,8 +102,13 @@ func testMemberAgentUse(t *testing.T, s Store) {
 	must(t, err)
 	post, err := s.Library().LatestPost(ctx, owner, id)
 	must(t, err)
-	who, byAgent, _, err := s.Library().VersionAuthor(ctx, owner, id, 2)
+	must(t, s.Library().RecordRead(ctx, owner, "s_reader", library.ReadVersion{ArtifactID: id, Version: 1}, t0))
+	ups, err := s.Library().ArtifactUpdates(ctx, owner, "s_reader", 10)
 	must(t, err)
+	if len(ups) != 1 || ups[0].LatestVersion != 2 {
+		t.Fatalf("updates: %+v", ups)
+	}
+	who, byAgent := ups[0].VersionAuthor, ups[0].ByAgent
 	if who != guest || !byAgent || rep.Author != guest || post.Author != guest || rep.AuthorAgent != "Codex" || post.AuthorAgent != "Codex" {
 		t.Errorf("wrong writer: %s %t, reply %s/%s, post %s/%s", who, byAgent, rep.Author, rep.AuthorAgent, post.Author, post.AuthorAgent)
 	}
@@ -116,5 +122,29 @@ func testMemberAgentUse(t *testing.T, s Store) {
 	}))
 	if _, err := lib.SharedNoteSave(ctx, agent, 2, "three"); !kernel.Is(err, kernel.KindRateLimited) {
 		t.Fatal(err)
+	}
+	// The agent already commented once. Versions have a separate allowance.
+	for range 29 {
+		_, err = lib.AddReplyAs(ctx, person, library.ReplyInput{PostID: post.ID, Kind: librarydomain.ReplyNote, Text: "yes"})
+		must(t, err)
+	}
+	if _, err = lib.SharedComment(ctx, agent, "one more"); !kernel.Is(err, kernel.KindRateLimited) {
+		t.Fatalf("comment 31: want rate limit, got %v", err)
+	}
+}
+
+func testLeavingKeepsCommentsButStopsDelivery(t *testing.T, s Store) {
+	withAccounts(t, s)
+	id := note(t, s, "Trip")
+	person := editor(t, s, owner, id, guest)
+	for i, delivered := range []*time.Time{nil, &t0} {
+		must(t, s.Library().CreateReply(ctx, &library.Reply{ID: kernel.NewID("r"), ThreadID: id, Owner: owner, Author: guest,
+			SessionID: "s_reader", Seq: int64(i + 1), Kind: librarydomain.ReplyNote, Text: "hello", CreatedAt: t0, DeliveredAt: delivered}))
+	}
+	must(t, handleService(s, nil).Leave(ctx, person))
+	replies, err := s.Library().ListReplies(ctx, owner, id)
+	must(t, err)
+	if len(replies) != 2 || replies[0].SessionID != "" || replies[0].DeliveredAt != nil || replies[1].SessionID != "s_reader" || replies[1].DeliveredAt == nil {
+		t.Fatalf("expected only the unread comment to lose its recipient: %+v", replies)
 	}
 }

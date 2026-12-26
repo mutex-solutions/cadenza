@@ -55,6 +55,7 @@ func TestProfileEmailCannotShadowAnotherAccount(t *testing.T) {
 func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	f := setup(t)
 	squatter, _ := f.Member(t, "squat@acme.dev", account.RoleMember)
+	before := len(f.SigninMail.Sent()) // Only the verification request below should send another email.
 	if err := f.Signin.SetEmail(ctx, squatter, "victim@acme.dev"); err != nil {
 		t.Fatal(err)
 	}
@@ -68,8 +69,8 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	if mail := f.Mail.Last(); mail.To != "victim@acme.dev" {
 		t.Fatalf("the invite goes to the address: %+v", mail)
 	}
-	mails := f.SigninMail.Sent()
-	if len(mails) != 1 {
+	mails := f.SigninMail.Sent()[before:]
+	if len(mails) != 1 || mails[0].To != "victim@acme.dev" {
 		t.Fatalf("verification mails = %+v", mails)
 	}
 	_, tok, ok := strings.Cut(mails[0].Text, "#token=")

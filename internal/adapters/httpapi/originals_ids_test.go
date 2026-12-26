@@ -59,7 +59,7 @@ var (
 	idField   = regexp.MustCompile(`(^|[._])(id|ids|artifact|artifacts|thread|post|question|session|machine|sha256)$`)
 	// ownWord are the words a caller makes up for a call it may repeat: they
 	// name nothing, and are kept for each account.
-	ownWord = regexp.MustCompile(`\.(send_id|retry_id)$`)
+	ownWord = regexp.MustCompile(`\.(send_id|save_id|retry_id)$`)
 )
 
 // notProbed are the calls that end the caller's session or wait, by why their
@@ -90,35 +90,43 @@ func slotsOf(e spec.Endpoint, own map[string]string) []slot {
 			return h.answerTo(t, e.Method, filled(strings.Replace(e.Path, p, word, 1), own), token, body)
 		}})
 	}
-	fields := func(in any, word string) map[string]any {
-		all := leaves(reflect.TypeOf(in), word, own)
-		for at, v := range all {
-			if m, ok := v.(map[string]any); ok {
-				all[at] = over(whole(e.Name, reflect.TypeOf(in), own), m, at)
-			}
-		}
-		return all
-	}
-	add := func(in any, call func(h *harness, t *testing.T, token string, fields any) string) {
+	// Build the surrounding request once per field, not once per id per field.
+	const mark = "PROBE_WORD_HERE"
+	path := filled(e.Path, own)
+	add := func(in any, query bool) {
 		if in == nil {
 			return
 		}
-		for _, at := range slices.Sorted(maps.Keys(fields(in, "x"))) {
+		ty := reflect.TypeOf(in)
+		all := leaves(ty, mark, own)
+		for _, at := range slices.Sorted(maps.Keys(all)) {
+			v := all[at]
+			if m, ok := v.(map[string]any); ok {
+				v = over(whole(e.Name, ty, own), m, at)
+			}
+			var template string
+			if query {
+				template = queryOf(v)
+			} else {
+				b, err := json.Marshal(v)
+				if err != nil {
+					panic(err)
+				}
+				template = string(b)
+			}
+			if strings.Count(template, mark) != 1 {
+				panic("expected one place for an id in " + e.Name + at)
+			}
 			out = append(out, slot{e.Name + at, idField.MatchString(strings.TrimSuffix(at, "[]")) && !ownWord.MatchString(at), func(h *harness, t *testing.T, token, word string) string {
-				return call(h, t, token, fields(in, word)[at])
+				if query {
+					return h.answerTo(t, e.Method, path+"?"+strings.Replace(template, mark, url.QueryEscape(word), 1), token, body)
+				}
+				return h.answerTo(t, e.Method, path, token, strings.Replace(template, `"`+mark+`"`, jsonOf(t, word), 1))
 			}})
 		}
 	}
-	add(e.Input, func(h *harness, t *testing.T, token string, fields any) string {
-		b, err := json.Marshal(fields)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return h.answerTo(t, e.Method, filled(e.Path, own), token, string(b))
-	})
-	add(e.Query, func(h *harness, t *testing.T, token string, fields any) string {
-		return h.answerTo(t, e.Method, filled(e.Path, own)+"?"+queryOf(fields), token, body)
-	})
+	add(e.Input, false)
+	add(e.Query, true)
 	return out
 }
 
@@ -348,10 +356,16 @@ func queryOf(fields any) string {
 	return v.Encode()
 }
 
-// probe puts every foreign id into every place of every call with one of auths.
-func (h *harness) probe(t *testing.T, who, token string, auths []spec.Auth, own, foreign map[string]string) {
+type fieldProbe struct {
+	h       *harness
+	group   int
+	foreign map[string]string
+}
+
+// probe puts every foreign id into this group's places for the caller.
+func (f fieldProbe) probe(t *testing.T, who, token string, auths []spec.Auth, own map[string]string) {
 	t.Helper()
-	tried := 0
+	tried, place := 0, 0
 	for _, e := range spec.Endpoints {
 		if !slices.Contains(auths, e.Auth) {
 			continue
@@ -366,27 +380,37 @@ func (h *harness) probe(t *testing.T, who, token string, auths []spec.Auth, own,
 			if noIDs[p.at] != "" {
 				continue
 			}
-			nones := map[string]string{}
-			for kind, id := range foreign {
-				tried++
-				prefix, _, _ := strings.Cut(id, "_")
-				if media.ValidSHA256(id) {
-					prefix = "a hash"
-				}
-				if _, asked := nones[prefix]; !asked {
-					// Asked once before, for what only the first call does.
-					p.unhurried(h, t, token, madeUp(id))
-					nones[prefix] = p.unhurried(h, t, token, madeUp(id))
-				}
-				none, theirs := nones[prefix], p.unhurried(h, t, token, id)
-				if plain(theirs) != plain(none) {
-					t.Errorf("%s: %s with %s\n of the owner: %.400s\n made up:      %.400s", who, p.at, kind, theirs, none)
-				}
+			place++
+			if (place-1)%probeGroups != f.group {
+				continue
 			}
+			p.compare(t, f.h, who, token, f.foreign)
+			tried += len(f.foreign)
 		}
 	}
+	t.Logf("%s: %d combinations", who, tried)
 	if tried == 0 {
 		t.Errorf("%s: nothing tried", who)
+	}
+}
+
+func (p slot) compare(t *testing.T, h *harness, who, token string, foreign map[string]string) {
+	t.Helper()
+	nones := map[string]string{}
+	for kind, id := range foreign {
+		prefix, _, _ := strings.Cut(id, "_")
+		if media.ValidSHA256(id) {
+			prefix = "a hash"
+		}
+		if _, asked := nones[prefix]; !asked {
+			// Asked once before, for what only the first call does.
+			p.unhurried(h, t, token, madeUp(id))
+			nones[prefix] = p.unhurried(h, t, token, madeUp(id))
+		}
+		none, theirs := nones[prefix], p.unhurried(h, t, token, id)
+		if plain(theirs) != plain(none) {
+			t.Errorf("%s: %s with %s\n of the owner: %.400s\n made up:      %.400s", who, p.at, kind, theirs, none)
+		}
 	}
 }
 
@@ -458,11 +482,32 @@ func (h *harness) things(t *testing.T, owner kernel.OwnerID, token string, actor
 	return out
 }
 
+const probeGroups = 4
+
+// Keep each field's warm-up and comparisons together. Groups have separate
+// accounts and clocks so a write in one cannot affect another. The enclosing
+// subtest waits for every group so the test's time includes all their work.
+func parallelFields(t *testing.T, run func(*testing.T, int)) {
+	t.Helper()
+	t.Parallel()
+	t.Run("fields", func(t *testing.T) {
+		for group := range probeGroups {
+			t.Run(fmt.Sprint(group), func(t *testing.T) {
+				t.Parallel()
+				run(t, group)
+			})
+		}
+	})
+}
+
 // No call, whoever makes it, tells an id of an artifact somebody was let into
 // from a made-up one, whichever field or place of the path it is in, and none
 // changes anything.
 func TestNoFieldOfAnyCallReachesTheOwnersThings(t *testing.T) {
-	t.Parallel()
+	parallelFields(t, probeGroup)
+}
+
+func probeGroup(t *testing.T, group int) {
 	h := newHarnessWith(t, func(d *httpapi.Deps) { d.Clock = &hurriedClock{} })
 	ana, anaToken := h.Public(t)
 	h.Handle(t, ana, "ana")
@@ -492,13 +537,14 @@ func TestNoFieldOfAnyCallReachesTheOwnersThings(t *testing.T) {
 		return theirNames.ReplaceAllString(asOf.ReplaceAllString(b.String(), ""), "")
 	}
 	before := state()
-	h.probe(t, "eve", eveToken, []spec.Auth{spec.AuthOwner, spec.AuthAny}, eves, chis)
-	h.probe(t, "eve's agent", eveKey, []spec.Auth{spec.AuthSession, spec.AuthAny}, eves, chis)
-	h.probe(t, "eve's computer", eveMachine, []spec.Auth{spec.AuthMachine}, eves, chis)
-	h.probe(t, "eve's server", hostKey.Key, []spec.Auth{spec.AuthHostKey}, eves, chis)
-	h.probe(t, "ana, who runs the server", anaToken, []spec.Auth{spec.AuthOwner, spec.AuthAny}, anas, chis)
-	h.probe(t, "ana's agent", anaKey, []spec.Auth{spec.AuthSession, spec.AuthAny}, anas, chis)
-	h.probe(t, "nobody", "", []spec.Auth{spec.AuthNone}, eves, chis)
+	f := fieldProbe{h, group, chis}
+	f.probe(t, "eve", eveToken, []spec.Auth{spec.AuthOwner, spec.AuthAny}, eves)
+	f.probe(t, "eve's agent", eveKey, []spec.Auth{spec.AuthSession, spec.AuthAny}, eves)
+	f.probe(t, "eve's computer", eveMachine, []spec.Auth{spec.AuthMachine}, eves)
+	f.probe(t, "eve's server", hostKey.Key, []spec.Auth{spec.AuthHostKey}, eves)
+	f.probe(t, "ana, who runs the server", anaToken, []spec.Auth{spec.AuthOwner, spec.AuthAny}, anas)
+	f.probe(t, "ana's agent", anaKey, []spec.Auth{spec.AuthSession, spec.AuthAny}, anas)
+	f.probe(t, "nobody", "", []spec.Auth{spec.AuthNone}, eves)
 	if after := state(); after != before {
 		t.Errorf("Chi's things changed:\n%s\nwere\n%s", after, before)
 	}
@@ -629,7 +675,10 @@ func (h *harness) somebody(t *testing.T, auth spec.Auth, word string, bao kernel
 // of the caller's own things answers in another way than a made-up one. A new
 // place for an id has to pass this, or say in notReached why it can't.
 func TestTheProbeReachesEveryID(t *testing.T) {
-	t.Parallel()
+	parallelFields(t, reachGroup)
+}
+
+func reachGroup(t *testing.T, group int) {
 	h := newHarnessWith(t, func(d *httpapi.Deps) { d.Clock = &hurriedClock{} })
 	h.Public(t)
 	bao, baoToken := h.Person(t, "bao")
@@ -645,6 +694,9 @@ func TestTheProbeReachesEveryID(t *testing.T) {
 			}
 			n++
 			seen[p.at] = true
+			if (n-1)%probeGroups != group {
+				continue
+			}
 			word := "own" + strings.Repeat("x", n%7) + string(rune('a'+n%26)) + string(rune('a'+n/26))
 			h.Clock.Advance(2 * time.Minute) // so many copies an hour
 			token, own := h.somebody(t, e.Auth, word, bao, baoActor)

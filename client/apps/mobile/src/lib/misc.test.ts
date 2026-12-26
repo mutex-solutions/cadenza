@@ -191,6 +191,12 @@ describe("navigation", () => {
     expect(notificationTarget(data)).toEqual(want);
   });
 
+  it("opens the original for a relayed Share notification just as for a direct push", () => {
+    const id = "t_abcdefghijklmnopqrstuvwxyz";
+    const server = "relay-server-id";
+    expect(notificationTarget({ kind: "shared", id, server })).toEqual(notificationTarget({ url: `/a/${id}`, thread_id: id, server }));
+  });
+
   it("routes a relay notification to the source whose push route registered that relay server", () => {
     const home = { id: "home", url: "https://home.example.com" };
     const work = { id: "work", url: "https://work.example.com" };

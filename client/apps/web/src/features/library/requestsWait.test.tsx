@@ -5,7 +5,7 @@ import { shared } from "../sharing/fixtures.ts";
 import LibraryPage from "./LibraryPage.tsx";
 
 const waits = () => document.querySelector(".lib-main > .lib-wait");
-const request = /Mai wants to share a post/;
+const request = /Mai wants to share an artifact/;
 const down = { status: 500, body: { error: { kind: "internal", message: "shared down" } } };
 type Reply = Awaited<ReturnType<Routes[string]>>;
 

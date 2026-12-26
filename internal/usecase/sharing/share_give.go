@@ -197,7 +197,8 @@ func (s *Service) giveHandle(ctx context.Context, r Repo, rec *recorder, g givin
 		return gift{}, err
 	}
 	with, _, err := s.sharedWith(ctx, r, &p, g.viewer, true)
-	return gift{with: with, mail: shown && !had.CreatedAt.After(g.now.Add(-mailAgain))}, err
+	repeat := had.open(g.now) && had.Role == g.role
+	return gift{with: with, mail: shown && !repeat && !had.CreatedAt.After(g.now.Add(-mailAgain))}, err
 }
 
 // mailAgain is how long somebody who was removed and invited again gets no
@@ -271,7 +272,13 @@ func joined(ctx context.Context, r Repo, rec *recorder, p SharePerson, roleFrom 
 	}
 	line := library.TraceLine{Owner: p.Owner, ArtifactID: p.ArtifactID, By: library.ByPerson(p.Person), Action: librarydomain.TracePersonJoined,
 		LinkID: p.LinkID, RoleFrom: roleFrom, RoleTo: p.Role, At: now}
-	if err := library.WriteTrace(ctx, r, line.About(librarydomain.SubjectPerson, string(p.Person))); err != nil {
+	line = line.About(librarydomain.SubjectPerson, string(p.Person))
+	if roleFrom != "" {
+		// An existing member opened a mailed link with a higher role.
+		line.Action = librarydomain.TraceRoleChanged
+		return changed(ctx, r, rec, &onArtifact{row: p}, true, line)
+	}
+	if err := library.WriteTrace(ctx, r, line); err != nil {
 		return err
 	}
 	if err := rec.add(ctx, p.Person, sharingdomain.EventSharedChanged, p.ArtifactID, p.ArtifactID, now); err != nil {

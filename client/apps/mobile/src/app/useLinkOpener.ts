@@ -1,6 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import * as WebBrowser from "expo-web-browser";
-import { askServer, linkOpened, sharedKey } from "@cadenza/app-state";
+import { askServer, linkOpened, newestOnly, sharedKey } from "@cadenza/app-state";
 import { routeLink } from "../features/links/route";
 import { linkTitle } from "./recent";
 import { useShell } from "./shell";
@@ -10,10 +10,14 @@ import { useShell } from "./shell";
  * the app and a public page in the in-app browser; both stay in Recently viewed, named once their title is known.
  */
 export function useLinkOpener() {
-  const { sources, nav, recent } = useShell();
+  const { sources, nav, recent, beginLink } = useShell();
+  const [ask] = useState(newestOnly);
+  useLayoutEffect(() => () => void ask(), [ask]);
   const [message, setMessage] = useState("");
   const open = useCallback(
     (text: string): boolean => {
+      const current = ask();
+      const latest = beginLink?.();
       const opened = linkOpened(text);
       const row = opened && sources.library.getState().allLibs.find((l) => l.items?.some((i) => sharedKey(i) === opened.url));
       const r = routeLink(text, sources.list ?? [], (id) => !!sources.conns[id]?.signedIn, row?.source.id);
@@ -43,11 +47,11 @@ export function useLinkOpener() {
           const { source, origin, token, url } = r;
           const client = sources.conns[source]?.client;
           // A server that doesn't share artifacts themselves has at most a page to say so.
-          void (client ? askServer(client, "share") : Promise.resolve(undefined)).then((can) =>
-            can === false
-              ? void WebBrowser.openBrowserAsync(url)
-              : nav({ type: "push", screen: { name: "share-door", source, origin, token } }),
-          );
+          void (client ? askServer(client, "share") : Promise.resolve(undefined)).then((can) => {
+            if (!current() || (latest && !latest())) return;
+            if (can === false) void WebBrowser.openBrowserAsync(url);
+            else nav({ type: "push", screen: { name: "share-door", source, origin, token } });
+          });
           return true;
         }
         case "web":
@@ -61,7 +65,7 @@ export function useLinkOpener() {
           return false;
       }
     },
-    [sources, nav, recent],
+    [sources, nav, recent, ask, beginLink],
   );
   return { open, message, clear: () => setMessage("") };
 }

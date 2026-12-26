@@ -81,12 +81,12 @@ describe("full-page library", () => {
       "GET /api/v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
     });
     renderWith(<LibraryPage />, services);
-    expect(await screen.findByText(/Alex Le wants to share a post/)).toBeTruthy();
+    expect(await screen.findByText(/Alex Le wants to share an artifact/)).toBeTruthy();
     const search = screen.getByRole("searchbox", { name: "Find an artifact" });
     fireEvent.change(search, { target: { value: "missing" } });
-    expect(screen.queryByText(/Alex Le wants to share a post/)).toBeNull();
+    expect(screen.queryByText(/Alex Le wants to share an artifact/)).toBeNull();
     fireEvent.change(search, { target: { value: "" } });
-    expect(await screen.findByText(/Alex Le wants to share a post/)).toBeTruthy();
+    expect(await screen.findByText(/Alex Le wants to share an artifact/)).toBeTruthy();
     expect(screen.getByText("@alex on c.test")).toBeTruthy();
     for (const name of ["Accept this time", "Always accept", "Decline", "Block and report"]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
@@ -100,13 +100,13 @@ describe("full-page library", () => {
       "GET /api/v1/shared": () => ({ body: { items: [{ id: "c1", from, state: "request", kind: "post", created_at: 0, updated_at: 0 }] } }),
     });
     renderWith(<LibraryPage />, services);
-    await screen.findByText(/Alex Le wants to share a post/);
+    await screen.findByText(/Alex Le wants to share an artifact/);
     act(() => services.library.setFilters((x) => ({ ...x, need: true })));
     const line = await screen.findByRole("button", { name: "Remove Needs you" });
-    const request = screen.getByText(/Alex Le wants to share a post/);
+    const request = screen.getByText(/Alex Le wants to share an artifact/);
     expect(line.compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     act(() => services.library.setFilters((x) => ({ ...x, need: false, also: ["archived"] })));
-    expect(screen.queryByText(/Alex Le wants to share a post/)).toBeNull();
+    expect(screen.queryByText(/Alex Le wants to share an artifact/)).toBeNull();
   });
 
   it("names a computer once on a row that its agents can read", async () => {
@@ -522,7 +522,7 @@ describe("full-page library", () => {
     fireEvent.contextMenu(row);
     expect(await screen.findByRole("menuitem", { name: "Copy id for agents" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Share" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Agent access" })).toBeTruthy();
   });
 
   it("leaves Share out of the menu of a row that only holds a question", async () => {
@@ -532,7 +532,7 @@ describe("full-page library", () => {
     });
     renderWith(<LibraryPage />, services);
     fireEvent.contextMenu(await screen.findByRole("link", { name: /^Retry or quarantine/ }));
-    expect(await screen.findByRole("menuitem", { name: "Who can read this" })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Agent access" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Share" })).toBeNull();
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
   });

@@ -21,7 +21,7 @@ export function NotesSection() {
             {noteWords.startAs}
             <small>
               {start === "owner"
-                ? "A new canvas is hidden from agents until you open it up under Who can read this."
+                ? "A new canvas is hidden from agents until you open it up under Agent access."
                 : "A new canvas is read by the agents your access level allows, while you write it."}
             </small>
           </span>
