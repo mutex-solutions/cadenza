@@ -79,6 +79,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: when **Send all** can't reach the server or the server fails, it says that your answers are kept, not a status number.
 - Phone: an answer that waits shows what you chose in one line instead of all the choices.
 - Web, Phone: the same names in both apps: **Change** for an answer the agent hasn't picked up, and "Add a note (optional)".
+- Web: a new server says where its password will work before you choose it: on a Local server only on the server's own computer, and with Docker usually nowhere. Other browsers join with a code you approve.
+- Web: **Connect this browser** shows the whole command that approves it on the server, also for Docker. The old hint for Docker did not work.
+- Web: the library of a Local server says when a phone or browser waits for your approval. Before, only Settings → Clients did.
+- Web: under your first questions one line says what **Add to queue** and **Skip** do. On the phone it is in the list of questions.
+- Web: a button shows that it works while it saves.
 - Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
 - Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
 - Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
@@ -137,6 +142,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A question written as plain text in `--ask`, and a template name that doesn't exist, get an error that says what to write.
 - JSON output shows `<`, `>` and `&` as they are, so a page or command in it can be copied.
 - The agent guide says that `thread` in the output is the artifact, and that every command has `--help`.
+- CLI: `cadenza post` typed by hand gives an example of the session options it needs.
 - CLI: the example for `--ask`, in the help and after a wrong list, can be copied as it stands, and names the optional fields.
 
 ### For admins and self-hosters
@@ -153,9 +159,17 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
 - Server: `cadenza-server backup` reads the finished archive back before it says it succeeded. If a restore could not read it, the command fails and leaves no file. A backup takes a little longer for it.
 - Server: backups of large servers can be restored, also ones made by older versions. A restore used to stop at about 320,000 stored files or 1 TiB; now only free disk space limits it.
-- Server: `cadenza-server restore --force` checks the stored files that the backup has too, and replaces damaged ones. It used to keep them.
+- Server: `cadenza-server restore --force` checks the stored files that are already there and replaces damaged ones with the backup's; it used to keep them. Damaged files that aren't in the backup are moved to `blobs/damaged-before-restore` and named, so the server can be backed up again.
+- Server: with Postgres, `backup` is refused when Cadenza's schema has tables that aren't Cadenza's, and names them. Such a backup could never be restored. Keep your own tables in another schema.
+- Server: a restore refuses a backup that is cut off in its last bytes or counts its files wrong, and a file storage with linked folders inside. No server can start before the restored files are in place.
+- Server: stopping `backup` with Ctrl-C leaves no half-written file, and the same name works again.
 - Server: going back to a backup no longer has to publish removed pages again. `cadenza-server open-links` saves which links are open before the restore, and afterwards lists and closes the links and accounts that were closed since the backup. The steps are in "Go back to an earlier version" in the server commands reference.
 - Server: `restore`, and an update that failed, now say that a restored backup opens closed links again.
+- Web: **Admin → Invites** says before you type anything when the server can't send email, and which two settings it needs (`CADENZA_SMTP_URL`, `CADENZA_SMTP_FROM`) and where. In Local mode, Admin says where other people are added.
+- Web: switching a server to **Public** asks first.
+- `install-server.sh`: without a systemd user session (a container, some WSL) the server now starts in the background and the CLI is paired. Before, the script left you with commands to fill in. Running the script again updates that server, and `--uninstall` stops it.
+- `install-server.sh` no longer asks about Postgres and S3. It takes SQLite and files on disk, and names `--db postgres` and `--storage s3`.
+- `cadenza-server` prints its full data folder when it starts, and warns when starting it from another folder would begin a new, empty server.
 - Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
 - Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
 - Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
@@ -163,6 +177,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - PRIVACY.md says more exactly what is kept about a sign-in, what an emailed sign-in code and a counter-notice hold, and what an admin sees of a reported copy.
 - PRIVACY.md says what an alert shows with private titles on: through the relay only "An agent asks a question"; direct alerts may name the agent and the computer.
 - Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
+- Upgrade: with SQLite, have free disk of about four times the size of `cadenza.db` for the first start. With PostgreSQL the database grows by less than 10 MB for 5,000 artifacts.
 - Server: four migrations (0065 to 0068) build the search index anew, add a small table for repeated sends, and give every account an @name of its own to keep. @names from before stay as they are. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
 
 ## v0.3.7
