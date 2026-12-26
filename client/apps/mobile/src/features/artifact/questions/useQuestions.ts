@@ -161,7 +161,6 @@ export function useQuestions(o: {
     });
 
   const placed = usePlaced(spots, current, card);
-
   const { find, go } = useGoing(asked, pick, o);
   const step = (dir: 1 | -1) => {
     const id = bar.steps && stepOpen(asked, stepFrom(asked, current, named), dir);
