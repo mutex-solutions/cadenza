@@ -12,13 +12,13 @@ beforeEach(() => {
 });
 
 describe("LicencesScreen", () => {
-  it("shows the text, says whose parts it leaves out, and goes back to Settings", async () => {
-    mockRead.mockResolvedValue("Third-party software and fonts in Cadenza\n\nnpm react@19.3.1");
+  it("shows the text and goes back to Settings", async () => {
+    mockRead.mockResolvedValue("Third-party software and fonts in the Cadenza phone app\n\nnpm react@19.3.1");
     const { shell, Wrapper } = shellOf([]);
     await render(<LicencesScreen />, { wrapper: Wrapper });
     expect(await screen.findByText(/npm react@19\.3\.1/)).toBeTruthy();
     expect(screen.getByRole("header", { name: "Open-source licences" })).toBeTruthy();
-    expect(screen.getByText(/The phone app's own parts, .* are not in it yet/)).toBeTruthy();
+    expect(screen.queryByText(/not in it yet/)).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });

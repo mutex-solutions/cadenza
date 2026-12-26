@@ -5,6 +5,6 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts", "metro/**/*.test.js", "scripts/**/*.test.js"],
+    include: ["src/**/*.test.ts", "metro/**/*.test.js", "scripts/**/*.test.js", "licences/**/*.test.js"],
   },
 });

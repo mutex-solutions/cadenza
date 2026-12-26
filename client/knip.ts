@@ -44,6 +44,8 @@ const config: KnipConfig = {
         "metro/*.test.js",
         "scripts/native-side.mjs",
         "scripts/*.test.js",
+        "licences/*.mjs",
+        "licences/*.test.js",
       ],
       project: ["*.{ts,tsx,js}!", "metro/**/*.js!", "src/**/*.{ts,tsx,css}!", "plugins/**/*.js!", "modules/**/*.ts!", ...notTestSupport],
       // expo-updates works natively from its app.json settings; no code

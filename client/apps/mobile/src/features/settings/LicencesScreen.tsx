@@ -10,7 +10,7 @@ import { Text } from "../../ui/Text";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { ScreenBar } from "./ScreenBar";
 
-/** The licences of the software and fonts in Cadenza, read from the app itself when the screen opens. */
+/** The licences of the software and fonts in the app, read from the app itself when the screen opens. */
 export function LicencesScreen() {
   const { colors } = useTheme();
   const { nav } = useShell();
@@ -35,10 +35,6 @@ export function LicencesScreen() {
             <Text ref={heading} accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
               Open-source licences
             </Text>
-            <Note>
-              This list covers Cadenza's server, command line and web app. The phone app's own parts, such as React Native and Expo, are not
-              in it yet.
-            </Note>
           </View>
         }
         ListEmptyComponent={

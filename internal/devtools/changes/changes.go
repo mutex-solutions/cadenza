@@ -73,8 +73,8 @@ var rules = []rule{
 	{generated, []Area{Go}},
 	{docs, []Area{Docs}},
 	{regexp.MustCompile(`^scripts/|^Makefile$`), []Area{Go}},
-	// Both apps show it.
-	{regexp.MustCompile(`^THIRD_PARTY_LICENSES$`), []Area{Go, Web, Android}},
+	// The web app shows it. The phone app has a list of its own.
+	{regexp.MustCompile(`^THIRD_PARTY_LICENSES$`), []Area{Go, Web}},
 	// The vulnerability scan: Go tests hold its rules, and Go or Web makes it
 	// scan the images too.
 	{regexp.MustCompile(`^\.github/workflows/security-scan\.yml$|^\.trivyignore\.yaml$`), []Area{Go}},

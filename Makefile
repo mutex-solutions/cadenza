@@ -58,7 +58,7 @@ lint-repo:
 	go run ./cmd/cadenza-check licenses
 	go run ./cmd/cadenza-check notices
 
-# Write THIRD_PARTY_LICENSES again after a dependency changed.
+# Write THIRD_PARTY_LICENSES and the phone app's list again after a dependency changed.
 notices:
 	go run ./cmd/cadenza-check notices -update
 

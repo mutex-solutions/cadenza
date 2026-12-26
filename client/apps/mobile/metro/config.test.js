@@ -13,10 +13,34 @@ it("builds the app with the direct import worker", () => {
   expect(config.transformerPath).toBe(path.join(app, "metro/worker.js"));
 });
 
-it("carries the repository's licences as a file of the app", () => {
+it("carries the licences of the app's own parts as a file, and none of the server's", () => {
   expect(config.resolver.assetExts).toContain("txt");
-  const read = (from, name) => readFileSync(path.join(from, name), "utf8");
-  expect(read(app, "assets/licences.txt")).toBe(read(path.join(app, "../../.."), "THIRD_PARTY_LICENSES"));
+  const text = readFileSync(path.join(app, "assets/licences.txt"), "utf8");
+  const parts = [
+    "npm react-native@",
+    "npm expo@",
+    "npm @codemirror/view@",
+    "android com.facebook.react:react-android@",
+    "native Hermes\n",
+    "ios SDWebImage\n",
+  ];
+  expect(parts.filter((part) => !text.includes(`\n${part}`))).toEqual([]);
+  expect(/^go /m.test(text)).toBe(false);
+});
+
+it("builds no app with a package whose licence it doesn't show, except while developing", () => {
+  const root = path.dirname(path.dirname(load.resolve("vitest/package.json")));
+  const file = path.join(root, "vitest/dist/index.js");
+  const build = (dev) =>
+    config.serializer.customSerializer(
+      "index.ts",
+      [],
+      { dependencies: new Map([[file, {}]]), transformOptions: {}, entryPoints: new Set() },
+      { dev },
+    );
+  expect(() => build(false)).toThrow(/no licence for vitest@/);
+  // It goes on to write the code, which this made-up app has none of.
+  expect(() => Promise.resolve(build(true)).catch(() => {})).not.toThrow();
 });
 
 it.each([
