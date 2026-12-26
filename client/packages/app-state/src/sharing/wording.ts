@@ -50,7 +50,9 @@ export function looksLikeWarning(p: Person): string {
  */
 export function receivedLine(from: Person, version?: number, what?: SharedItem["what"]): string {
   const page = what === "page" ? " · public page" : "";
-  return `From ${personLabel(from)}${page}${version ? ` · version ${version}` : ""}`;
+  // A page that is off or has ended comes without its title, version and address.
+  const which = version ? ` · version ${version}` : page && " · not open now";
+  return `From ${personLabel(from)}${page}${which}`;
 }
 
 /** What a share request says: who and what kind, never the title until asked. */

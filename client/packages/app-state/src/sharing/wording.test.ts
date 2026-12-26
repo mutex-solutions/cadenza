@@ -82,6 +82,9 @@ describe("people and requests", () => {
     expect(receivedLine(item().from, 3, "copy")).toBe("From Mai · version 3");
     expect(receivedLine(item().from, 3, "page")).toBe("From Mai · public page · version 3");
   });
+  it("say that a page somebody told you about doesn't open now", () => {
+    expect(receivedLine(item().from, undefined, "page")).toBe("From Mai · public page · not open now");
+  });
   it("say when Undo came so late that the agent may have heard the no", () => {
     const r = { agent: "codex" } as PublishRequest;
     expect(undoneLateLine(r, 1000, 10_999)).toBeUndefined();

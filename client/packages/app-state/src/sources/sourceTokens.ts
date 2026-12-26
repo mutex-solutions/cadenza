@@ -2,13 +2,7 @@
 // tokens only in memory, and a source's token is only ever sent to that source's own origin.
 import { ApiError, type RequestSession } from "@cadenza/app-transport";
 import { needsRefresh, refreshTokens, type Tokens } from "../signin/appSignIn.ts";
-
-/** Where the refresh tokens are kept: localStorage on the web, a Map in tests. */
-export interface TokenShelf {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
+import { dropToken, keptTokens, SIGN_IN_PREFIX, TOKEN_PREFIX, type TokenShelf } from "./tokenShelf.ts";
 
 export interface SourceTokensOptions {
   shelf: TokenShelf;
@@ -18,10 +12,6 @@ export interface SourceTokensOptions {
   /** Serialize rotation across tabs sharing a single-use refresh token. */
   exclusive?: (id: string, run: () => Promise<void>) => Promise<void>;
 }
-
-const KEY_PREFIX = "cadenza.source-token.";
-/** A random id of each sign-in, which its refreshes keep: tabs share it, and requests belong to one. */
-const SIGN_IN_PREFIX = "cadenza.source-sign-in.";
 
 function originOf(url: string): string {
   try {
@@ -69,7 +59,7 @@ export class SourceTokens {
   /** The source's refresh token, or null when signed out. */
   refreshToken(id: string): string | null {
     try {
-      return this.shelf.getItem(KEY_PREFIX + id);
+      return this.shelf.getItem(TOKEN_PREFIX + id);
     } catch {
       return null;
     }
@@ -91,13 +81,13 @@ export class SourceTokens {
   set(id: string, t: Tokens): void {
     const was = this.signedIn(id);
     // The token goes first: another tab must never see the new id beside the token of the sign-in before.
-    this.shelf.removeItem(KEY_PREFIX + id);
+    this.shelf.removeItem(TOKEN_PREFIX + id);
     this.shelf.setItem(SIGN_IN_PREFIX + id, Math.random().toString(36));
     this.keep(id, t, was);
   }
 
   private keep(id: string, t: Tokens, was = true): void {
-    this.shelf.setItem(KEY_PREFIX + id, t.refresh);
+    this.shelf.setItem(TOKEN_PREFIX + id, t.refresh);
     this.access.set(id, { token: t.access, expiresAt: t.expiresAt, refresh: t.refresh });
     if (!was) this.changed(id);
   }
@@ -106,12 +96,7 @@ export class SourceTokens {
   clear(id: string): void {
     const was = this.signedIn(id) || this.access.has(id);
     this.access.delete(id);
-    try {
-      this.shelf.removeItem(KEY_PREFIX + id);
-      this.shelf.removeItem(SIGN_IN_PREFIX + id);
-    } catch {
-      /* storage blocked: nothing kept */
-    }
+    dropToken(this.shelf, id);
     if (was) this.changed(id);
   }
 
@@ -120,18 +105,7 @@ export class SourceTokens {
    * Also sweeps the shelf's token keys when it can list them, so a source missing from `ids` never keeps one.
    */
   clearAll(ids: readonly string[]): void {
-    const all = new Set([...ids, ...this.access.keys()]);
-    const shelf = this.shelf as TokenShelf & { length?: number; key?: (i: number) => string | null };
-    try {
-      if (typeof shelf.length === "number" && typeof shelf.key === "function") {
-        for (let i = 0; i < shelf.length; i++) {
-          const k = shelf.key(i);
-          if (k?.startsWith(KEY_PREFIX)) all.add(k.slice(KEY_PREFIX.length));
-        }
-      }
-    } catch {
-      /* storage blocked: nothing kept */
-    }
+    const all = new Set([...ids, ...this.access.keys(), ...keptTokens(this.shelf)]);
     for (const id of all) this.clear(id);
   }
 

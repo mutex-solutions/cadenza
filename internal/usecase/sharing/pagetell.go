@@ -113,63 +113,87 @@ func (s *Service) openPage(ctx context.Context, r Repo, k *sharingdomain.HostKey
 	return c, nil
 }
 
-// tell tells to about c: an account here, or an address without one by an invite.
+// tell tells to about c. An address (a handle or an email) not used for this
+// page before counts as a send, and one used before as telling again. Both hold
+// for every address, whoever has it and whatever they did with the page.
 func (s *Service) tell(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (state string, d delivered, err error) {
-	if to.person.Owner == c.Owner {
+	person := to.person.Owner
+	if person == c.Owner {
 		return "", d, kernel.Invalid("that's you").WithFix("copy the link instead")
 	}
-	invited := false
-	if to.email != "" {
-		if invited, err = r.OpenCopyInviteTo(ctx, c.ID, to.email, s.d.Clock.Now()); err != nil {
-			return "", d, err
-		}
+	now := s.d.Clock.Now()
+	before, waits, err := toldBefore(ctx, r, c, to, now)
+	if err != nil {
+		return "", d, err
 	}
-	token, shown := "", false
-	if to.person.Owner == "" {
-		token, err = s.tellAddress(ctx, r, c, to, invited)
+	var n news
+	if before {
+		err = s.checkAgain(c.Owner)
 	} else {
-		shown, err = s.tellAccount(ctx, r, rec, c, to.person)
+		n.token, err = s.tellFirst(ctx, r, c, to, now)
 	}
 	if err != nil {
 		return "", d, err
+	}
+	if person != "" {
+		if n.shown, err = s.showPage(ctx, r, rec, c, to.person, now); err != nil {
+			return "", d, err
+		}
+		n.shown = n.shown && !waits // an invite that waits at their address has the link already
+	}
+	if !to.byEmail && !before {
+		if err = r.TellByHandle(ctx, c.ID, person, now); err != nil {
+			return "", d, err
+		}
 	}
 	from, err := s.goLive(ctx, r, c.Owner, as)
 	if err != nil {
 		return "", d, err
 	}
-	// An invite that waits at their address has the link already.
-	d = s.deliveredTo(ctx, from, c, to, token, shown && !invited)
-	if to.person.Owner == "" && (invited || token != "") {
-		return sharingdomain.CopyInvited, d, nil
+	state = sharingdomain.CopySent
+	if to.byEmail {
+		state = sharingdomain.CopyInvited
 	}
-	return sharingdomain.CopySent, d, nil
+	d, err = s.deliveredTo(ctx, r, from, c, to, n)
+	return state, d, err
 }
 
-// tellAddress invites an address without an account, unless an invite waits
-// there. It returns the token of the invite, "" for none.
-func (s *Service) tellAddress(ctx context.Context, r Repo, c *Copy, to target, invited bool) (token string, err error) {
-	if invited {
-		return "", nil
-	}
-	if err := checkHour(ctx, r, c.Owner, s.d.Clock.Now()); err != nil {
+// tellFirst counts an address not used for c before, and returns the token of
+// the invite an email gets when nobody has it.
+func (s *Service) tellFirst(ctx context.Context, r Repo, c *Copy, to target, now time.Time) (token string, err error) {
+	if err := checkHour(ctx, r, c.Owner, now); err != nil || !to.byEmail {
 		return "", err
 	}
 	return s.invite(ctx, r, c, to)
 }
 
-// tellAccount puts c into p's Shared with you, and reports whether they see
-// something new. Only the first time counts and can be refused: a limit that also held
-// for telling again would say who removed the page or blocked its owner.
-func (s *Service) tellAccount(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile) (shown bool, err error) {
-	now := s.d.Clock.Now()
-	_, err = r.GetPageReader(ctx, c.ID, p.Owner)
+// toldBefore reports whether to was used for c before: an email for as long as
+// an invite to it lasts. waits is whether an invite is open at their address.
+func toldBefore(ctx context.Context, r Repo, c *Copy, to target, now time.Time) (before, waits bool, err error) {
+	if to.email != "" {
+		if waits, err = r.OpenCopyInviteTo(ctx, c.ID, to.email, now); err != nil {
+			return false, false, err
+		}
+	}
+	if to.byEmail {
+		before, err = r.AskedCopyInvite(ctx, c.ID, to.email, now.Add(-sharingdomain.InviteTTL))
+		return before, waits, err
+	}
+	had, err := r.GetPageReader(ctx, c.ID, to.person.Owner)
 	if kernel.Is(err, kernel.KindNotFound) {
-		err = checkHour(ctx, r, c.Owner, now)
+		return false, waits, nil
 	}
-	if err != nil {
-		return false, err
+	return err == nil && !had.ToldAt.IsZero(), waits, err
+}
+
+// checkAgain counts one more telling again, and refuses it when owner's hour of
+// those is used up.
+func (s *Service) checkAgain(owner kernel.OwnerID) error {
+	if s.toldAgain.take(owner) != nil {
+		return kernel.Forbidden("you told people again %d times in the last hour, the most allowed", sharingdomain.TellAgainPerHour).
+			WithFix("wait an hour and tell them again")
 	}
-	return s.showPage(ctx, r, rec, c, p, now)
+	return nil
 }
 
 // checkHour refuses to tell one more person when owner's hour is used up.

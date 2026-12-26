@@ -79,9 +79,8 @@ func sentThisHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Ti
 }
 
 // sendsLeft is what owner may still send to people here, by the counts deliver
-// and invite check; nil on a Local server, which has nobody to send to. It
-// says no more about an address than its copy's state does: only one listed
-// as invited took an invite.
+// and invite check; nil on a Local server, which has nobody to send to. Every
+// email address takes one of the invites, whether or not it has an account.
 func (s *Service) sendsLeft(ctx context.Context, owner kernel.OwnerID) (*SendsLeft, error) {
 	if !s.publicMode() {
 		return nil, nil

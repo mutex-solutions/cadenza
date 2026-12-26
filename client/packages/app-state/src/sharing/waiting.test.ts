@@ -26,6 +26,7 @@ describe("share requests", () => {
     expect(shareEvent("share.decided")).toBe(true);
     expect(shareEvent("copy.shared")).toBe(true);
     expect(shareEvent("shared.changed")).toBe(true);
+    expect(shareEvent("copy.taken_back")).toBe(true);
     expect(shareEvent("thread.updated")).toBe(false);
   });
 });

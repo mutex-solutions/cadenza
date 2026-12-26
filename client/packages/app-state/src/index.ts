@@ -51,7 +51,7 @@ export type { AttachPlace, PickedFile } from "./artifact/attaching.ts";
 export { attachNote, attachWords, fileState, spokenFiles, whyFailed } from "./artifact/attachWords.ts";
 export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, queuedOf } from "./artifact/keptFiles.ts";
 export type { AttachedFile, KeptFile, QueuedFile } from "./artifact/keptFiles.ts";
-export { DELETE_TEXT, canDeleteCopies, deleteArtifact, showDeleted } from "./artifact/remove.ts";
+export { DELETE_TEXT, deleteArtifact, showDeleted } from "./artifact/remove.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
@@ -77,7 +77,7 @@ export { followSessions } from "./artifact/followSessions.ts";
 export type { AnsweredCard } from "./artifact/cards.ts";
 export { watchReaders } from "./artifact/readers.ts";
 export type { ReadersWatch } from "./artifact/readers.ts";
-export { askServer, askServerHas, serverHas } from "./serverFeatures.ts";
+export { askServer, askServerHas, serverHas, whenServerSays } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart } from "./artifact/spots.ts";
@@ -337,7 +337,7 @@ export {
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
-export { arrivals, canRemoveReceived, removeReceived } from "./sharing/received.ts";
+export { arrivals, removeReceived } from "./sharing/received.ts";
 export {
   agentLinkLine,
   agentLinks,
@@ -434,3 +434,4 @@ export { RecentStore } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
 export type { RecentState } from "./recent/store.ts";
 export { retryDelay } from "./retry.ts";
+export { ofSignedIn } from "./sources/signedIn.ts";

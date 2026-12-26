@@ -1,6 +1,6 @@
 /** Settings → Sharing: the places this source publishes copies to, and the keys other sources use here. */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { agentPublishing, serverHas } from "@cadenza/app-state";
+import { agentPublishing, whenServerSays } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { ErrorText, SwitchRow } from "@cadenza/ui-web";
 import { syncNewCopiesPref } from "../../app/prefs.ts";
@@ -44,7 +44,7 @@ export function SourcesSection({
     );
   }, [client]);
   useEffect(load, [load]);
-  useEffect(() => void serverHas(client, "agent-publishing").then(setAnything), [client]);
+  useEffect(() => whenServerSays(client, "agent-publishing", setAnything), [client]);
   return (
     <>
       <section className="set-section" aria-labelledby="set-sources">

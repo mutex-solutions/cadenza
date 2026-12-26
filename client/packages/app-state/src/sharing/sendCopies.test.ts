@@ -323,14 +323,14 @@ it("says before sending when the list is over what is left, without saying who h
   expect(limitLine(list, "", { copies: 4, invites: 3 })).toBe("");
   expect(limitLine(list, "", { copies: 3, invites: 9 })).toBe("Only 3 can go out this hour. The rest stay here.");
   expect(limitLine(list, "", { copies: 0, invites: 9 })).toBe("No more can go out this hour.");
-  expect(limitLine(list, "", { copies: 9, invites: 2 })).toBe("2 invites left today for people without an account.");
-  expect(limitLine(list, "", { copies: 9, invites: 0 })).toBe("No invites left today for people without an account.");
+  expect(limitLine(list, "", { copies: 9, invites: 2 })).toBe("2 sends to an email address left today. Use @names for the rest.");
+  expect(limitLine(list, "", { copies: 9, invites: 0 })).toBe("No sends to an email address left today. Use @names for the rest.");
   expect(limitLine(new PeopleList(readRecipient), "", { copies: 0, invites: 0 })).toBe("");
 });
 
 it("goes by the usual limits for another server, and for one that doesn't say", () => {
   const { list } = setup(Array.from({ length: 21 }, (_, i) => `p${i}@x.com`).join(", "));
-  const usual = "20 invites left today for people without an account.";
+  const usual = "20 sends to an email address left today. Use @names for the rest.";
   expect(limitLine(list, "h1", { copies: 1, invites: 1 })).toBe(usual);
   expect(limitLine(list, "", undefined)).toBe(usual);
 });
@@ -338,7 +338,7 @@ it("goes by the usual limits for another server, and for one that doesn't say", 
 it("counts the addresses of the next press, also when several are still typed", () => {
   const { list } = setup(Array.from({ length: 62 }, (_, i) => `p${i}@x.com`).join(", "));
   for (const b of list.ready()) list.done(b.id);
-  expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe("1 invite left today for people without an account.");
+  expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe("1 send to an email address left today. Use @names for the rest.");
   expect(limitLine(list, "", { copies: 5, invites: 2 })).toBe("");
 });
 

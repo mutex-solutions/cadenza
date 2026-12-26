@@ -437,7 +437,7 @@ func (a sharingStore) listShared(ctx context.Context, person kernel.OwnerID, pag
 	for rows.Next() {
 		var c db.Copy
 		rc := db.CopyRecipient{PersonID: string(person)}
-		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Slug, &c.Audience, &c.Content, &c.Origin, &c.SentBy, &c.KeyID, &c.CreatedAt, &c.UpdatedAt,
+		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Slug, &c.Audience, &c.Content, &c.Origin, &c.SentBy, &c.KeyID, &c.CreatedAt, &c.UpdatedAt, &c.EndsAt, &c.OffAt,
 			&rc.State, &rc.PrevState, &rc.OpenedAt, &rc.Delivered, &rc.CreatedAt, &rc.UpdatedAt); err != nil {
 			return nil, wrap(err, "read shared with you")
 		}

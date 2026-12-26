@@ -14,8 +14,13 @@ const cameIn = new WeakMap<object, string>();
  * last person rejects, and leaves them named so the next try forgets them.
  */
 export async function enterAccount(services: Services, account: string): Promise<void> {
-  const before = read(ACCOUNT_KEY) ?? read(EARLIER_KEY) ?? cameIn.get(services.client);
-  if (before && before !== account) await (await import("./forgetAccount.ts")).forgetAccount(services);
+  const named = read(ACCOUNT_KEY);
+  const before = named ?? read(EARLIER_KEY) ?? cameIn.get(services.client);
+  if (before && before !== account) {
+    const { forgetAccount } = await import("./forgetAccount.ts");
+    // Another tab can have let them in while it loaded: what is kept is theirs then, and this page starts over (signedOut.ts).
+    if (!named || read(ACCOUNT_KEY) !== account) await forgetAccount(services);
+  }
   cameIn.set(services.client, account);
   write(ACCOUNT_KEY, account);
   services.sources.setAccount(account);

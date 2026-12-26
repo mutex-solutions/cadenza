@@ -69,7 +69,7 @@ func (b *sqlBuilder) place(head, recipient string) string {
 // sees, last received first.
 func SharedInboxSQL(d Dialect, person, from string, after *sharing.SharedCursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at,
+	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at, c.ends_at, c.off_at,
   r.state, r.prev_state, r.opened_at, r.delivered, r.created_at, r.updated_at
 FROM ` + received + ` JOIN copies c ON c.id = r.copy_id
 WHERE ` + b.shown(person, from)
@@ -79,7 +79,7 @@ WHERE ` + b.shown(person, from)
 // SharedPagesSQL is SharedInboxSQL for the public pages person was told about.
 func SharedPagesSQL(d Dialect, person, from string, after *sharing.SharedCursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at,
+	sql := `SELECT c.id, c.owner_id, c.slug, c.audience, c.content, c.origin, c.sent_by, c.key_id, c.created_at, c.updated_at, c.ends_at, c.off_at,
   r.state, r.prev_state, 0, 0, r.created_at, r.updated_at
 FROM shared_pages r JOIN copies c ON c.id = r.copy_id
 WHERE r.person_id = ` + b.arg(person) + " AND r.state IN ('" + sharingdomain.ShareRequest + "', '" + sharingdomain.ShareAccepted + "') AND c.removed_at IS NULL"

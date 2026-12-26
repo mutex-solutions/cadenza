@@ -58,6 +58,7 @@ func (f *fixture) sendOf(t *testing.T, artifact, to string) sharing.SentCopy {
 	t.Helper()
 	out, err := f.Sharing.Send(ctx, f.ana, artifact, sharing.SendInput{To: to})
 	must(t, err)
+	f.Sharing.FinishMail()
 	return out
 }
 

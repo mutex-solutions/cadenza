@@ -89,9 +89,11 @@ func TestAnInviteNamesTheHandleShown(t *testing.T) {
 		return err
 	}}
 	d.Store = between
-	_, err := sharing.NewService(d).Receive(t.Context(), &sharingdomain.HostKey{ID: "hk_z", Owner: "o_z"}, sharing.IncomingCopy{
+	svc := sharing.NewService(d)
+	_, err := svc.Receive(t.Context(), &sharingdomain.HostKey{ID: "hk_z", Owner: "o_z"}, sharing.IncomingCopy{
 		Audience: sharingdomain.AudiencePerson, To: "new@example.com", As: "zane", Content: sharing.CopyContent{Title: "Plan", Kind: "note", Version: 1}})
 	must(t, err)
+	svc.FinishMail()
 	if between.then != nil || !strings.HasPrefix(mail.subject, "@zane ") {
 		t.Fatalf("shown @zane, changed %v, mailed %q", between.then == nil, mail.subject)
 	}

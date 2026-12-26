@@ -26,6 +26,9 @@ type Recipient struct {
 	// Page is a public page the person was told about. Its sender is never
 	// told that it was opened, so OpenedAt and Delivered mean nothing.
 	Page bool
+	// ToldAt is when its owner first told them about the page by handle, zero
+	// when only an email address of theirs was used. It counts as one send.
+	ToldAt time.Time
 }
 
 // NewRecipient is a copy reaching person as d decided.

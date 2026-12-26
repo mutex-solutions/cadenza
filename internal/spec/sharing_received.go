@@ -18,7 +18,8 @@ type SharedItem struct {
 	From  Person `json:"from"`
 	State string `json:"state"`
 	Kind  string `json:"kind"`
-	// Title is empty on a request until you ask for it (Show title).
+	// Title is empty on a request until you ask for it (Show title). A page
+	// that is off or has ended has no title, version or link.
 	Title     string `json:"title,omitempty"`
 	Version   int    `json:"version,omitempty"`
 	Link      string `json:"link,omitempty"`

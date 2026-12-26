@@ -243,6 +243,76 @@ describe("Share, the public pages", () => {
     expect(await screen.findByTestId("page-switch")).toBeTruthy();
   });
 
+  // A page is in force on Work; the new one goes to Club, whose people are others.
+  const CLUB: ShareHost = { ...HOST, id: "h2", name: "Club", url: "https://club.test" };
+  async function toNewOnClub(over: Record<string, (o: unknown) => unknown> = {}) {
+    const s = await open({ hosts: [HOST, CLUB], copies: [PAGE], over });
+    await tab("Publish");
+    await fireEvent.changeText(await screen.findByTestId("share-to"), "@bao,");
+    await press("public-pages");
+    await press("page-new");
+    await press("page-change");
+    await fireEvent.press(screen.getByRole("radio", { name: "Club, club.test" }));
+    await press("choices-done");
+    return s;
+  }
+
+  it("tells people about another page, on the place chosen for it", async () => {
+    const s = await toNewOnClub();
+    const field = await screen.findByTestId("share-to");
+    // Who is in the field of the page in force is not told about this one.
+    expect(screen.queryByText("@bao")).toBeNull();
+    await fireEvent.changeText(field, "@mai,");
+    expect(screen.getByRole("button", { name: "Publish and send" })).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
+    await press("page-tell");
+    await waitFor(() => expect(s.calls("publish-tell")).toHaveLength(1));
+    const { body } = s.calls("copy-publish")[0] as { body: { host_id: string } };
+    expect(body.host_id).toBe("h2");
+    expect(s.calls("publish-tell")).toEqual([{ params: { id: "n1" }, body: expect.objectContaining({ to: "@mai" }) }]);
+    // Then the page itself, as after Copy.
+    expect(await screen.findByTestId("page-switch")).toBeTruthy();
+  });
+
+  it("keeps who was not told beside the new page, and makes no other to try again", async () => {
+    let refuse = true;
+    const s = await toNewOnClub({
+      "publish-tell": () => {
+        if (refuse) throw new ApiError("not_found", "Nobody has this handle", 404);
+        return { to: "@mai", state: "sent" };
+      },
+    });
+    await fireEvent.changeText(await screen.findByTestId("share-to"), "@mai,");
+    await press("page-tell");
+    expect(await screen.findByTestId("publish-error")).toBeTruthy();
+    expect(screen.getByText("@mai")).toBeTruthy();
+    refuse = false;
+    await press("page-tell");
+    expect(await screen.findByTestId("page-switch")).toBeTruthy();
+    expect(s.calls("copy-publish")).toHaveLength(1);
+    expect(s.calls("publish-tell").map((o) => (o as { params: { id: string } }).params.id)).toEqual(["n1", "n1"]);
+  });
+
+  it("offers to tell people once a server that could not be asked answers", async () => {
+    let up = false;
+    await open({
+      over: {
+        "share-host-can": () => {
+          if (!up) throw new ApiError("unavailable", "starting", 503);
+          return { set_pages: true, tell: true, match_email: true };
+        },
+      },
+    });
+    jest.useFakeTimers();
+    await tab("Publish");
+    await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+    expect(screen.queryByTestId("page-tell")).toBeNull();
+    up = true;
+    await act(async () => void (await jest.advanceTimersByTimeAsync(2000)));
+    jest.useRealTimers();
+    expect(screen.getByTestId("page-tell")).toBeTruthy();
+  });
+
   it("switches a page off and on again, at the same address", async () => {
     const s = await toPages();
     await press("page-c1");

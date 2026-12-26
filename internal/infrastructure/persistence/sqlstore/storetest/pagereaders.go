@@ -19,6 +19,8 @@ func addPage(t *testing.T, s Store, id, state string, told time.Time) *sharingdo
 		Content: sharing.CopyContent{Title: "Page " + id, Version: 2}, KeyID: "k_1", CreatedAt: t0, UpdatedAt: t0}))
 	rc := &sharingdomain.Recipient{CopyID: id, Person: owner, State: state, CreatedAt: told, UpdatedAt: told, Page: true}
 	must(t, s.Sharing().SavePageReader(ctx, teller, rc))
+	must(t, s.Sharing().TellByHandle(ctx, id, owner, told))
+	rc.ToldAt = told
 	return rc
 }
 
@@ -40,6 +42,19 @@ func testPageReaders(t *testing.T, s Store) {
 	}
 	if other, err := st.ListSharedPages(ctx, owner, "o_other", nil, 10); err != nil || len(other) != 0 {
 		t.Errorf("from somebody else: %+v %v", other, err)
+	}
+}
+
+// testPageReadersSeeItsSwitch: the list has a page's end and its switch.
+func testPageReadersSeeItsSwitch(t *testing.T, s Store) {
+	st := s.Sharing()
+	addPage(t, s, "c_page", sharingdomain.ShareAccepted, t0)
+	c, err := st.GetCopy(ctx, "c_page")
+	must(t, err)
+	c.Page = sharingdomain.Page{EndsAt: at, OffAt: t0}
+	must(t, st.SetCopyPage(ctx, c))
+	if rows, err := st.ListSharedPages(ctx, owner, "", nil, 10); err != nil || len(rows) != 1 || rows[0].Copy.Page != c.Page {
+		t.Errorf("listed: %+v %v", rows, err)
 	}
 }
 
@@ -70,8 +85,9 @@ func testPageReaderToldAgain(t *testing.T, s Store) {
 	addPage(t, s, "c_page", sharingdomain.ShareDeclined, t0)
 	again := &sharingdomain.Recipient{CopyID: "c_page", Person: owner, State: sharingdomain.ShareAccepted, CreatedAt: at, UpdatedAt: at, Page: true}
 	must(t, st.SavePageReader(ctx, teller, again))
+	must(t, st.TellByHandle(ctx, "c_page", owner, at))
 	readers, err := st.ListRecipients(ctx, "c_page")
-	again.CreatedAt = t0
+	again.CreatedAt, again.ToldAt = t0, t0
 	if err != nil || len(readers) != 1 || readers[0] != *again {
 		t.Errorf("the page's readers: %+v %v", readers, err)
 	}
@@ -93,19 +109,20 @@ func testPageReaderToldAgain(t *testing.T, s Store) {
 	}
 }
 
-// testPageInviteCountsOnce: an invite to a page counts from when it went out,
-// and what its claim brings doesn't count again. An invite to a copy counts
-// with the copies, not here.
+// testPageInviteCountsOnce: a page counts once for each address it was given
+// to, whether or not that has an account, and what an invite's claim brings
+// doesn't count again. An address given a copy counts with the copies, not here.
 func testPageInviteCountsOnce(t *testing.T, s Store) {
 	st := s.Sharing()
 	addPage(t, s, "c_page", sharingdomain.ShareRequest, t0)
 	must(t, st.CreateCopy(ctx, &sharing.Copy{ID: "c_copy", Owner: teller, Slug: "slug-copy", Audience: sharingdomain.AudiencePerson,
 		CreatedAt: t0, UpdatedAt: t0}))
-	var invites []*sharingdomain.Invite
-	for _, id := range []string{"c_page", "c_copy"} {
-		inv, _ := sharingdomain.NewInvite(teller, "new@acme.dev", id, t0.Add(time.Second))
-		must(t, st.CreateShareInvite(ctx, inv))
-		invites = append(invites, inv)
+	sent := t0.Add(time.Second)
+	inv, _ := sharingdomain.NewInvite(teller, "new@acme.dev", "c_page", sent)
+	copied, _ := sharingdomain.NewInvite(teller, "new@acme.dev", "c_copy", sent)
+	stop, _ := sharingdomain.NewStopLink(teller, "mai@acme.dev", "c_page", sent)
+	for _, i := range []*sharingdomain.Invite{inv, copied, stop, sharingdomain.NewAsked(teller, "bao@acme.dev", "c_page", sent)} {
+		must(t, st.CreateShareInvite(ctx, i))
 	}
 	count := func(since time.Time, want int, when string) {
 		t.Helper()
@@ -113,13 +130,27 @@ func testPageInviteCountsOnce(t *testing.T, s Store) {
 			t.Errorf("%s: %d %v, want %d", when, n, err, want)
 		}
 	}
-	count(t0, 2, "one told, one invited")
-	invites[0].ClaimedAt = &at
-	must(t, st.UpdateShareInvite(ctx, invites[0]))
+	count(t0, 3, "one handle and two emails")
+	if n, err := st.CountShareInvitesSince(ctx, teller, t0); err != nil || n != 3 {
+		t.Errorf("emails given something: %d %v, want 3", n, err)
+	}
+	inv.ClaimedAt = &at
+	must(t, st.UpdateShareInvite(ctx, inv))
 	must(t, st.SavePageReader(ctx, teller, &sharingdomain.Recipient{CopyID: "c_page", Person: "o_new", State: sharingdomain.ShareRequest,
 		CreatedAt: at, UpdatedAt: at, Page: true}))
-	count(t0, 2, "claimed")
+	count(t0, 3, "claimed")
 	count(at, 0, "since the claim")
+	for email, want := range map[string]bool{"new@acme.dev": true, "bao@acme.dev": true, "mai@acme.dev": false, "chi@acme.dev": false} {
+		if asked, err := st.AskedCopyInvite(ctx, "c_page", email, t0); err != nil || asked != want {
+			t.Errorf("given to %s: %v %v", email, asked, err)
+		}
+		if asked, err := st.AskedCopyInvite(ctx, "c_page", email, sent); err != nil || asked {
+			t.Errorf("given to %s since: %v %v", email, asked, err)
+		}
+		if open, err := st.OpenCopyInviteTo(ctx, "c_page", email, sent); err != nil || open {
+			t.Errorf("%s has an invite to collect: %v %v", email, open, err)
+		}
+	}
 }
 
 // testPagesArePaged: pages told in the same moment are neither skipped nor

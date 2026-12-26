@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RegistryDeps } from "./sourceModel.ts";
+import type { Sources } from "./sources.ts";
 
 const WORK = { id: "work.example", name: "Work", url: "https://work.example", addedAt: 1 };
 const TOKEN = "cadenza.source-token.work.example";
@@ -102,6 +103,58 @@ describe("before what talks to other servers has loaded", () => {
       expect(localStorage.getItem(TOKEN), leave).toBeNull();
       expect(s.full.listed(WORK.id, WORK.url), leave).toBe(leave === "resetSession");
     }
+  });
+
+  // A tab left at sign-in never loads it. When it does load, the sign-ins it finds may be of somebody who came since.
+  it.each([
+    ["signing out", (s: Sources) => s.resetSession()],
+    ["forgetting the device", (s: Sources) => s.forgetDevice()],
+    ["a server that allowed no others", (s: Sources) => s.setEnabled(false)],
+    ["signing in as somebody else", (s: Sources) => s.setAccount("ana")],
+  ])("%s there leaves a sign-in made since in another tab alone", async (_, before) => {
+    localStorage.setItem("cadenza.source-account", "somebody");
+    const { Sources } = await newPage();
+    const s = new Sources(deps());
+    before(s);
+    // The other tab: Ben signs in and adds a server.
+    localStorage.setItem("cadenza.source-account", "ben");
+    localStorage.setItem("cadenza.sources", JSON.stringify([WORK]));
+    localStorage.setItem(TOKEN, "bens");
+    s.signedInElsewhere();
+    arrive();
+    await s.ready();
+    expect(localStorage.getItem(TOKEN)).toBe("bens");
+    expect(s.full.listed(WORK.id, WORK.url)).toBe(true);
+    expect(localStorage.getItem("cadenza.source-account")).toBe("ben");
+  });
+
+  it("ends the sign-ins there are at once, and tells their servers when it is there", async () => {
+    localStorage.setItem("cadenza.sources", JSON.stringify([WORK]));
+    localStorage.setItem(TOKEN, "ref1");
+    localStorage.setItem("cadenza.source-token.orphan.example", "ref2");
+    const sent: string[] = [];
+    const net = async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(`${String(input)} ${String(init?.body ?? "")}`);
+      return new Response(JSON.stringify({ access_token: "acc", refresh_token: "ref3", expires_in: 900 }));
+    };
+    const { Sources } = await newPage();
+    const s = new Sources(deps({ fetch: net }));
+    s.resetSession();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("cadenza.source-token."))).toEqual([]);
+    expect(sent).toEqual([]);
+    arrive();
+    await vi.waitFor(() => expect(sent.some((c) => c.startsWith("https://work.example/api/v1/auth/logout"))).toBe(true));
+    expect(sent[0]).toContain("ref1");
+    await vi.waitFor(() => expect(localStorage.getItem("cadenza.source-signouts")).toBeNull());
+  });
+
+  it("notes no sign-out for an address it would never talk to", async () => {
+    localStorage.setItem("cadenza.sources", JSON.stringify([{ ...WORK, url: "http://work.example" }]));
+    localStorage.setItem(TOKEN, "ref1");
+    const { Sources } = await newPage();
+    new Sources(deps()).resetSession();
+    expect(localStorage.getItem(TOKEN)).toBeNull();
+    expect(localStorage.getItem("cadenza.source-signouts")).toBeNull();
   });
 
   it("loads it when another tab adds a server", async () => {

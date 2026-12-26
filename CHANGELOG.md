@@ -15,6 +15,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: an invite by email opens only for the account with that confirmed address, so a forwarded invite opens nothing. Invites sent before the update still open for whoever has the link.
 - Web, Phone: new words: "Public page" instead of "Public link", "Publish" and "Unpublish" instead of making and deleting a link, "Take back" instead of "Remove copy".
 - Phone: Back goes one step back inside Share instead of closing it. A note no longer says "Published" while its page is off or has ended.
+- Server: a public page that is off or has ended shows no title and no address in the lists of the people who were told about it. Web, Phone: the row says "not open now".
+- Server: a page keeps its address while the page or one of its files is taken down after a report.
+- Web, Phone: a page or a copy you give to an email address reads "Invited", whether or not the address has an account. Every email address counts as one of the 20 invites a day, and `CADENZA_INVITE_DOMAINS` holds for all of them. @names are not limited by either.
+- Server: telling the same people about a page again has a limit of 60 an hour.
+- Server: the email about something shared has a link that stops such emails, also for people with an account.
 - Server: a visitor of a page that is off or has ended reads "This link was switched off".
 - Web, Phone: in the list of people a long display name takes one line, with the whole @name under it. Somebody without a display name is shown by their @name, as large as the other names.
 - Web, Phone: when your own @name is refused while you send a copy or tell people about a page, Share says so once, at the name.
@@ -22,6 +27,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: the empty field for people says "@name or email".
 - Phone: **Change** beside "They will see you as @…" stays at the right, however long the name is. With large text it stands under the words.
 - Phone: free @names offered in place of a taken one start at one edge.
+- Phone: **New page** can tell people about the page it makes, as on the web. If somebody could not be told, their name stays beside the new page, so you can try again without making another one.
+- Web: signing out in one tab no longer signs you out of other servers you signed in to since in another tab.
+- Phone: **Shared with you** drops everything a server sent the moment you are signed out of it, and closes what was open about it.
+- Phone: a copy that is taken back, or a page that is unpublished, leaves **Shared with you** at once.
+- Phone and web: a server that restarts no longer makes **Shared with you** look empty or hides what it can do; the apps ask it again.
 - Web: if you added other servers, their list in the library shows much sooner on a slow connection.
 - Web, Phone: Settings → About → Open-source licences shows the licences of the software and fonts in Cadenza. On the phone it opens without a network.
 - Phone: Settings → About → Open-source licences names everything of others that is in the phone app itself: the packages in its code, the Android and iPhone libraries, the fonts and the icons.

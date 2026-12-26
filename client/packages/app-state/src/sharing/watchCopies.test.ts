@@ -8,7 +8,7 @@ function setup() {
   const client = {
     call: (name: string) => {
       if (name === "share-hosts") return Promise.resolve({ hosts: [] });
-      if (name === "version") return Promise.reject(new Error("older server"));
+      if (name === "version") return Promise.resolve({ server: "0.3.1" });
       return new Promise<SentCopyList>((resolve, reject) => waiting.push({ resolve, reject }));
     },
   } as unknown as Pick<Client, "call">;
@@ -95,6 +95,26 @@ describe("watchShareCopies", () => {
     await recovered;
     expect(s.visibleError()).toBeUndefined();
     s.watch.stop();
+  });
+
+  it("does not take a server that restarts for an older one, and asks again", async () => {
+    vi.useFakeTimers();
+    let up = false;
+    const call = async (name: string) => {
+      if (name !== "version") return name === "share-hosts" ? { hosts: [] } : { copies: [] };
+      if (!up) throw new Error("starting");
+      return { mode: "public", features: ["several-links", "give"] };
+    };
+    const [loaded, failed] = [vi.fn(), vi.fn()];
+    const watch = watchShareCopies({ client: { call } as never, id: "t1", onChange: () => () => undefined }, { loaded, failed });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loaded).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledOnce();
+    up = true;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(loaded).toHaveBeenCalledWith(expect.objectContaining({ pages: true, give: true }));
+    watch.stop();
+    vi.useRealTimers();
   });
 
   it("keeps what the server can do when a later question for it fails", async () => {

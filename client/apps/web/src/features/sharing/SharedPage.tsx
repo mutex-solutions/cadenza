@@ -71,7 +71,7 @@ export default function SharedPage() {
     latest.current = load;
     load();
     return onChange((e) => {
-      if (!e || shareEvent(e.kind) || e.kind === "copy.taken_back") load();
+      if (!e || shareEvent(e.kind)) load();
     });
   }, [load, onChange]);
   const remove = useRemoveReceived(true, (id) => {

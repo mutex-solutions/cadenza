@@ -155,9 +155,11 @@ type CopyRepo interface {
 	// GetPageReader is where a public page stands for somebody who was told
 	// about it; UpdateRecipient stores it too (Recipient.Page).
 	GetPageReader(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
-	// CountToldSince counts whom an owner told about public pages here since a
-	// time: people for the first time, and invites, which a claim counts no
-	// second time.
+	// TellByHandle records when a reader of a page (SavePageReader) was first
+	// told about it by handle; a later call changes nothing.
+	TellByHandle(ctx context.Context, copyID string, person kernel.OwnerID, at time.Time) error
+	// CountToldSince counts the addresses an owner first told about public
+	// pages here since a time: handles, and emails whoever has them.
 	CountToldSince(ctx context.Context, from kernel.OwnerID, since time.Time) (int, error)
 	// ListRecipients lists everyone here a copy reached, or who was told about a page.
 	ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error)
@@ -266,13 +268,16 @@ type PeopleRepo interface {
 	CreateShareInvite(ctx context.Context, i *sharingdomain.Invite) error
 	ShareInviteByHash(ctx context.Context, hash string) (*sharingdomain.Invite, error)
 	UpdateShareInvite(ctx context.Context, i *sharingdomain.Invite) error
+	// CountShareInvitesSince counts the email addresses sender gave something
+	// to since a time, whether or not they have an account.
 	CountShareInvitesSince(ctx context.Context, sender kernel.OwnerID, since time.Time) (int, error)
 	// CancelShareInvites closes the open invites to an address that stopped them.
 	CancelShareInvites(ctx context.Context, email string, at time.Time) error
-	// OpenShareInviteFor reports whether copyID has an unclaimed, unexpired invite.
-	OpenShareInviteFor(ctx context.Context, copyID string, now time.Time) (bool, error)
 	// OpenShareInviteTo reports whether an address has an unclaimed, unexpired invite.
 	OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error)
 	// OpenCopyInviteTo is OpenShareInviteTo for the invites to one copy.
 	OpenCopyInviteTo(ctx context.Context, copyID, email string, now time.Time) (bool, error)
+	// AskedCopyInvite reports whether the owner of copyID gave it to email
+	// after a time, whether or not that made an invite.
+	AskedCopyInvite(ctx context.Context, copyID, email string, after time.Time) (bool, error)
 }

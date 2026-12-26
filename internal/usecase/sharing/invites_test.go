@@ -99,7 +99,7 @@ func TestAnInviteLeavesOutANameThatReadsAsALink(t *testing.T) {
 func TestSendToAnAccountsEmail(t *testing.T) {
 	f := setup(t)
 	dan, _ := f.Member(t, "dan@acme.dev", account.RoleMember)
-	if s := f.send(t, "Dan@Acme.dev"); s.State != sharingdomain.CopyPending {
+	if s := f.send(t, "Dan@Acme.dev"); s.State != sharingdomain.CopyInvited {
 		t.Fatalf("sent %+v", s)
 	}
 	if got := f.shared(t, dan); len(got) != 1 {
@@ -118,7 +118,7 @@ func TestStopInvites(t *testing.T) {
 		t.Fatalf("stopped %v %v", stopped, err)
 	}
 	before := f.mails()
-	if s := f.sendOf(t, f.publish(t, ""), "stop@acme.dev"); s.State != sharingdomain.CopySent || f.mails() != before {
+	if s := f.sendOf(t, f.publish(t, ""), "stop@acme.dev"); s.State != sharingdomain.CopyInvited || f.mails() != before {
 		t.Fatalf("a stopped address got another invite: %+v", s)
 	}
 	_, err := f.Sharing.ClaimInvite(ctx, f.bao, token)
