@@ -305,6 +305,26 @@ peopleTest("the people field offers whom you know while you type, and nobody els
   await expect(dialog.getByRole("list", { name: "Copies people have" })).toContainText("maika");
 });
 
+peopleTest("a long display name takes one line of the list, and the @name under it is whole", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const name = "Nguyễn Thị Minh Khai Phương of the payments team in Ho Chi Minh City";
+  const people = [
+    { id: "o_1", handle: "nguyen.thi.minh.khai.phuong.2026", name, known: true },
+    { id: "o_2", handle: "pham.hong.nhung", name: "", known: true },
+  ];
+  await page.route("**/api/v1/people/find*", (r) => r.fulfill({ json: { people } }));
+  await app.open("u1");
+  await app.moreMenu("Share");
+  const dialog = app.dialog(/^Share/);
+  await dialog.getByRole("combobox", { name: "Email or @name" }).fill("ph");
+  const [long, bare] = await dialog.getByRole("listbox", { name: "People" }).getByRole("option").all();
+  const box = async (l = long!) => (await l.boundingBox())!;
+  expect((await box(long!.getByText(name))).height).toBeLessThan(26);
+  const cut = await long!.locator("small").evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(cut).toBe(false);
+  await expect(bare!).toHaveText(/^\S{1,2}@pham\.hong\.nhung$/);
+});
+
 peopleTest("an admin takes a @name away, and its owner is told which one is kept now", async ({ app, page, cadenza }) => {
   const bad = await cadenza.people!.join("bad.word", "Bad Word");
   await sendCanvas(bad.client, "Hello there");
