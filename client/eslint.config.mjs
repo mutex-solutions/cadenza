@@ -96,7 +96,7 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.serviceworker } },
   },
   {
-    files: ["apps/web/public/config.js"],
+    files: ["apps/web/public/config.js", "apps/web/public/start.js"],
     languageOptions: { sourceType: "script", globals: { ...globals.browser } },
   },
   {

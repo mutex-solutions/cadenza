@@ -1,6 +1,8 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
+import { afterFirstScreen, useFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
+import { heardFeatures } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Client, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -13,8 +15,9 @@ const AppConsent = lazy(() => signin().then((m) => ({ default: m.AppConsent })))
 const EmailLinkPage = lazy(() => signin().then((m) => ({ default: m.EmailLinkPage })));
 const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
 const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
-const PasskeyBanner = lazy(() => signin().then((m) => ({ default: m.PasskeyBanner })));
 const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
+// On its own: the pages above come with much that nobody signed in needs.
+const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })));
 const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
 
 /** Waits quietly for a lazy screen: the page background, no flash of text. */
@@ -110,6 +113,7 @@ function SignedIn() {
 
   /** Counts sign-ins and sign-outs: what one was still waiting for is not shown after the next. */
   const turn = useRef(0);
+  const later = useFirstScreen();
 
   const resetSession = useCallback(async () => {
     const mine = ++turn.current;
@@ -158,6 +162,7 @@ function SignedIn() {
     if (services.sources.listed()) loadSourceParts();
     try {
       const v = await client.call("version");
+      heardFeatures(client, v.features);
       setLegal(v.legal);
       setSetupByEmail(v.setup_by_email ?? false);
       setSetupTokenNeeded(v.setup_token_needed ?? false);
@@ -196,7 +201,7 @@ function SignedIn() {
   useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
 
   useEffect(() => {
-    if (auth !== "in") return;
+    if (auth !== "in" || !later) return;
     signedOut().catch(() => undefined);
     sendingFiles().catch(() => undefined);
     const kept = import("./keepFocus.ts").then(
@@ -204,11 +209,11 @@ function SignedIn() {
       () => undefined,
     );
     return () => void kept.then((stop) => stop?.());
-  }, [auth]);
+  }, [auth, later]);
 
   // Settings sync, and sending canvas text a closed tab left here, load after the library, outside the first bundle.
   useEffect(() => {
-    if (auth !== "in") return;
+    if (auth !== "in" || !later) return;
     let stop: (() => void) | undefined;
     let live = true;
     void untilLoaded(() => import("./background.ts")).then((m) => {
@@ -218,7 +223,7 @@ function SignedIn() {
       live = false;
       stop?.();
     };
-  }, [auth, client, services]);
+  }, [auth, client, services, later]);
 
   // Canvas text that could not be saved, also before the browser was closed, is saved in the background.
   useEffect(() => {
@@ -244,7 +249,9 @@ function SignedIn() {
     if (auth !== "in") return;
     void sync.start();
     const stopResting = restWhenHidden(sync);
-    services.sources.start();
+    // Without another server in the list nothing shows of them: what talks to them can come later.
+    const { sources } = services;
+    const unstarted = sources.listed() ? void sources.start() : afterFirstScreen(() => sources.start());
     const online = () => {
       sync.reconnect();
       services.sources.retrySignOuts();
@@ -261,6 +268,7 @@ function SignedIn() {
       window.removeEventListener("online", online);
       window.removeEventListener("storage", storage);
       stopResting();
+      unstarted?.();
       sync.stop();
       services.sources.stop();
     };
@@ -333,9 +341,7 @@ function SignedIn() {
       return (
         <SessionProvider value={session}>
           <KeyProvider>
-            <Lazy>
-              <PasskeyBanner />
-            </Lazy>
+            <Lazy>{later && <PasskeyBanner />}</Lazy>
             <Shell />
           </KeyProvider>
         </SessionProvider>

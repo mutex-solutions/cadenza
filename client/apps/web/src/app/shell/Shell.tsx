@@ -9,6 +9,7 @@ import { LazyAddSourceDialog as AddSourceDialog } from "../../features/sources/l
 import { needsEverywhere } from "../../features/library/allCounts.ts";
 import { useLibrary, useSections } from "../../features/library/useLibrary.ts";
 import { useSources } from "../../features/sources/useSources.ts";
+import { firstScreenShows } from "../firstScreen.ts";
 import { useCommandBar, useKeysHelp } from "../help.ts";
 import { sidebarPref } from "../prefs.ts";
 import { matchRoute, redirectFor } from "../registry.ts";
@@ -92,6 +93,12 @@ export function Shell() {
   useEffect(() => {
     if (redirect) navigate(redirect + location.search, { replace: true });
   }, [redirect]);
+
+  // The library says itself when its rows show; every other screen has what it needs with it.
+  const inLibrary = match?.route.name === "library";
+  useEffect(() => {
+    if (!inLibrary) firstScreenShows();
+  }, [inLibrary]);
 
   const need = needsEverywhere(state.counts?.needs_you ?? 0, useSources());
   const currentTitle =

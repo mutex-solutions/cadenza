@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { KeyId } from "@cadenza/keys";
+import { afterFirstScreen } from "./firstScreen.ts";
 import type { KeyHandlers } from "./keyHandlers.ts";
 import { singleKeysPref } from "./prefs.ts";
 import { untilLoaded } from "./staleChunks.ts";
@@ -11,7 +12,7 @@ type Late = typeof import("./lateKeys.ts");
 let late: Late | undefined;
 
 /**
- * Loads the key list and what runs with it. They come right after the first screen: showing it needs neither.
+ * Loads the key list and what runs with it. They come after the first screen, or with the first key: showing it needs neither.
  *
  * @internal Exported for the tests.
  */
@@ -134,9 +135,12 @@ export function KeyProvider({ children }: { children: ReactNode }) {
       const { ids, taken } = matcher.press(e, { singleKeys: singleKeysPref.get(), typing: typingIn(e.target) }, e.timeStamp);
       if (taken || registry.dispatch(ids, e)) e.preventDefault();
     };
-    if (!matcher) load();
+    const unload = matcher ? undefined : afterFirstScreen(() => loading || load());
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      unload?.();
+      document.removeEventListener("keydown", onKey);
+    };
   }, [registry]);
 
   return <Ctx.Provider value={registry}>{children}</Ctx.Provider>;

@@ -1,10 +1,10 @@
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { lazy } from "../../app/lazy.ts";
 import { S } from "@cadenza/strings";
 import { Logo } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
 import { useEnterList } from "../../app/enterList.ts";
-import { useServices } from "../../app/services.tsx";
+import { firstScreenShows, useFirstScreen } from "../../app/firstScreen.ts";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { LibraryList } from "./LibraryList.tsx";
@@ -13,17 +13,15 @@ import { LibraryMenu } from "./LibraryMenu.tsx";
 import { GroupByMenu, NewPill, RecentList } from "./lazy.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
+import { useAboveRows } from "./aboveRows.ts";
 import { useAllCounts } from "./allCounts.ts";
 import { useLibrary } from "./useLibrary.ts";
 import { useRecent } from "./useRecent.ts";
-import { useRequestsWait } from "../sharing/requestsWait.ts";
 import { useSearchAddress } from "./useSearchAddress.ts";
 import { AddMenu } from "../artifact/AddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
-// Share requests and the notice after an update are rare: they load after the first screen, not with it.
-const ShareRequests = lazy(() => import("../sharing/ShareRequests.tsx").then((m) => ({ default: m.ShareRequests })));
-const DeviceWaits = lazy(() => import("../settings/DeviceWaits.tsx").then((m) => ({ default: m.DeviceWaits })));
+// The notice after an update is rare: it loads after the first screen, not with it.
 const AgentPublishNotice = lazy(() => import("../sharing/AgentPublishNotice.tsx").then((m) => ({ default: m.AgentPublishNotice })));
 
 // The rows j and k step into from anywhere on the page: the library's, or Recently viewed.
@@ -37,7 +35,12 @@ export default function LibraryPage() {
   const counts = useAllCounts(state);
   const recent = useRecent();
   const showsRequests = !recent.showing && !state.filters.q.trim() && !state.filters.also.includes("archived");
-  const [waiting, answered] = useRequestsWait(useServices().client, showsRequests);
+  const { waiting, Requests, Devices, fresh, devices } = useAboveRows(showsRequests);
+  const later = useFirstScreen();
+  const shows = recent.showing || (state.ready && !waiting);
+  useEffect(() => {
+    if (shows) firstScreenShows();
+  }, [shows]);
   useEnterList(ROW_FIRST, ROWS);
   return (
     <div className="lib-page">
@@ -68,15 +71,9 @@ export default function LibraryPage() {
             <ResultLine state={state} />
             {showsRequests && (
               <>
-                <Suspense fallback={null}>
-                  <DeviceWaits />
-                </Suspense>
-                <Suspense fallback={null}>
-                  <ShareRequests onAnswer={answered} />
-                </Suspense>
-                <Suspense fallback={null}>
-                  <AgentPublishNotice />
-                </Suspense>
+                {Devices && <Devices known={devices} />}
+                {Requests && <Requests known={fresh} />}
+                <Suspense fallback={null}>{later && <AgentPublishNotice />}</Suspense>
               </>
             )}
             <NewPill state={state} />

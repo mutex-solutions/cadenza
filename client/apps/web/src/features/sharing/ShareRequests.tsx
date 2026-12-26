@@ -9,11 +9,11 @@ import { RequestRow } from "./RequestRow.tsx";
 import { keepRequests, lastRequests, type Requests } from "./requestsWait.ts";
 import "./sharing.css";
 
-/** `onAnswer` is called with every answer that counts, also when they can't be loaded. */
-export function ShareRequests({ onAnswer }: { onAnswer?: () => void }) {
+export function ShareRequests({ known = false }: { /** They were asked for just now: the answer is kept. */ known?: boolean }) {
   const { client, onChange, toaster } = useServices();
   const [now, setNow] = useState<Requests | undefined>(() => lastRequests(client));
   const [ask] = useState(newestOnly);
+  const [asked] = useState(known);
   const failed = useCallback((e: unknown) => setNow((was) => ({ items: was?.items ?? [], error: e })), []);
   /** `quiet`: not asked for by you, so when it fails the requests known before stay as they are. */
   const load = useCallback(
@@ -31,14 +31,13 @@ export function ShareRequests({ onAnswer }: { onAnswer?: () => void }) {
   useEffect(() => {
     if (!now) return;
     keepRequests(client, now);
-    onAnswer?.();
-  }, [client, now, onAnswer]);
+  }, [client, now]);
   useEffect(() => {
-    load(true);
+    if (!asked) load(true);
     return onChange((e) => {
       if (!e || shareEvent(e.kind)) load(true);
     });
-  }, [load, onChange]);
+  }, [load, onChange, asked]);
   const answered = (item: SharedItem, decision: string) => {
     load();
     toaster.show(shareAnswerLine(item, decision), () => {
