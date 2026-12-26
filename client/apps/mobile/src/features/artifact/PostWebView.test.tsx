@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { Dimensions, Linking } from "react-native";
+import * as ReactNative from "react-native";
+import { Dimensions, Linking, Platform } from "react-native";
 import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import type { HostQuestion } from "../../lib/hostQuestions";
@@ -101,6 +102,19 @@ describe("PostWebView", () => {
     expect(mockInject).toHaveBeenCalledWith(jsCall("screen", 960));
     expect(webPage()).toBe(page);
     await resize(before.width, before.height);
+  });
+  it("is as large as the phone's text size asks: an iPhone leaves that to the page, Android does it itself", async () => {
+    const size = jest.spyOn(ReactNative, "useWindowDimensions").mockReturnValue({ width: 360, height: 800, scale: 3, fontScale: 2 });
+    const large = await render(<PostWebView {...setup()} />);
+    await frames();
+    expect(webPage()).toContain("font:34px/54px");
+    await large.unmount();
+    const os = jest.replaceProperty(Platform, "OS", "android");
+    await render(<PostWebView {...setup()} />);
+    await frames();
+    expect(webPage()).toContain("font:17px/27px");
+    os.restore();
+    size.mockRestore();
   });
   it("fills its parent in full screen and takes its height back after, in the same WebView", async () => {
     const p = setup();

@@ -1,0 +1,55 @@
+// What tells a control apart from the page. tokens' readability test holds the colours named here to WCAG AA in every look.
+import { describe, expect, it } from "vitest";
+
+const SHEETS = import.meta.glob<string>(["../features/**/*.css", "../../../../packages/ui-web/src/ui.css"], {
+  query: "?inline",
+  import: "default",
+  eager: true,
+});
+
+function sheet(path: string): string {
+  const css = Object.entries(SHEETS).find(([p]) => p.endsWith(path))?.[1];
+  if (!css) throw new Error(`no stylesheet ${path}`);
+  return css;
+}
+const artifact = sheet("/artifact/artifact.css");
+const menus = sheet("/artifact/ui/ui.css");
+const sharing = sheet("/sharing/sharing.css");
+const sources = sheet("/sources/sources.css");
+const controls = sheet("/ui-web/src/ui.css");
+
+/** What a rule says, by its selector as written. */
+function rule(css: string, selector: string): string {
+  const at = `\n${css}`.indexOf(`\n${selector} {`);
+  if (at < 0) throw new Error(`no rule ${selector}`);
+  return css.slice(at, css.indexOf("}", at));
+}
+
+describe("controls", () => {
+  it.each([
+    ["a field", controls, ".field,\n.select"],
+    ["an answer's circle", artifact, ".cz-radio"],
+    ["a field in a menu", menus, ".cz-field"],
+    ["a list in a menu", menus, ".cz-inline-field select"],
+    ["the people of a share", sharing, ".people-box"],
+    ["a server's address", sources, ".src-field"],
+  ])("%s has an edge you can see", (_, css, selector) => {
+    expect(rule(css, selector)).toMatch(/(border|box-shadow):[^;]*var\(--muted\)/);
+  });
+
+  it.each([
+    ["in settings", controls, ".sw"],
+    ["in a post", artifact, ".cz-switch"],
+  ])("a switch %s can be seen, on and off", (_, css, selector) => {
+    expect(rule(css, selector)).toMatch(/background: var\(--muted\)/);
+    expect(rule(css, `${selector}::after`)).toMatch(/background: var\(--onPencil\)/);
+  });
+
+  it("says who asks in the accent for text", () => {
+    expect(rule(artifact, ".cz-ask-who")).toMatch(/[^-]color: var\(--pencilText\)/);
+  });
+
+  it("shows where the keyboard is in a share link", () => {
+    expect(rule(artifact, ".cz-linkrow:has(input:focus)")).toMatch(/box-shadow: 0 0 0 2px var\(--pencil\)/);
+  });
+});

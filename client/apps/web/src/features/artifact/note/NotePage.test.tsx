@@ -101,7 +101,9 @@ describe("a new note", () => {
     expect(screen.queryByRole("button", { name: /publish/i })).toBeNull();
     expect(document.body.textContent).not.toMatch(/draft|publish|autosave/i);
     expect(screen.getByText("Only you")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Untitled canvas");
     await type(editor, "Plan\nfirst words");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Plan");
     expect(screen.getByText("Saving…")).toBeTruthy();
     await pause();
     expect(screen.getByText("Saved")).toBeTruthy();
@@ -182,6 +184,7 @@ describe("a note with versions", () => {
     world.access = { ...world.access, rule: "agents", readers: 3 };
     const { editor } = await open({ id: "t_1" });
     expect(editor.box.value).toBe("T\ntwo");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("T");
     expect(await screen.findByRole("button", { name: "Versions, now v2 · Codex on vm-03" })).toBeTruthy();
     expect(await screen.findByText("All your agents can read this")).toBeTruthy();
     expect(server.saves()).toEqual([]);

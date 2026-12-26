@@ -20,7 +20,7 @@ export function Checkbox(props: { label: string; checked: boolean; onChange: (ch
           styles.box,
           props.checked
             ? { backgroundColor: colors.accent, borderColor: colors.accent }
-            : { backgroundColor: colors.sheet, borderColor: colors.lineStrong },
+            : { backgroundColor: colors.sheet, borderColor: colors.muted },
         ]}
       >
         {props.checked ? <Icon name="check" size={16} color={colors.accentText} strokeWidth={2.8} /> : null}

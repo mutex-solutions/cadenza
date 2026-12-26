@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Platform, useWindowDimensions } from "react-native";
 import type { WebView } from "react-native-webview";
 import { jsCall } from "../../lib/bridge";
 import { hostLook } from "../../lib/hostHtml";
@@ -8,7 +9,10 @@ import { TypeContext } from "../../ui/Text";
 /** The look the page is made with, and each later one put on it while it is open. */
 export function usePageLook(web: RefObject<Pick<WebView, "injectJavaScript"> | null>, ready: boolean, loads: number) {
   const { colors, scheme } = useTheme();
-  const { scale, sans, mono } = useContext(TypeContext);
+  const { scale: own, sans, mono } = useContext(TypeContext);
+  const { fontScale } = useWindowDimensions();
+  // Android enlarges the text of a page by the phone's text size itself; an iPhone leaves that to the page.
+  const scale = Platform.OS === "ios" ? own * fontScale : own;
   const look = useMemo(
     () => ({
       theme: scheme,

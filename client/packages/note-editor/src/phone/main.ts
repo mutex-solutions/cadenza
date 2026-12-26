@@ -13,6 +13,7 @@ import {
   fontFaceCss,
   fromHardwareKeyboard,
   readToPage,
+  rootSize,
 } from "./bridge.ts";
 
 declare global {
@@ -33,8 +34,7 @@ function setLook(look: PageLook): void {
     if (value && NAME.test(value)) root.setAttribute(THEME_ATTRS[key], value);
     else root.removeAttribute(THEME_ATTRS[key]);
   }
-  const scale = look.scale && look.scale > 0.5 && look.scale < 3 ? look.scale : 1;
-  root.style.fontSize = `${scale * 100}%`;
+  root.style.fontSize = rootSize(look.scale);
 }
 
 function setFonts(fonts: PageFont[]): void {

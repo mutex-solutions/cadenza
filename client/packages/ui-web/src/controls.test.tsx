@@ -54,6 +54,13 @@ describe("TextField", () => {
     expect(described).toEqual(["We never share it.", "Enter an email like you@acme.dev"]);
   });
 
+  it("says an error out loud as it comes", () => {
+    const { rerender } = render(<TextField label="Email" />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    rerender(<TextField label="Email" error="Enter an email like you@acme.dev" />);
+    expect(screen.getByRole("alert").textContent).toBe("Enter an email like you@acme.dev");
+  });
+
   it("can be monospace, for codes", () => {
     render(<TextField label="Setup token" mono />);
     expect(screen.getByLabelText("Setup token").className).toBe("field mono");
@@ -157,5 +164,12 @@ describe("AuthPage", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeTruthy();
     expect(screen.getByText("cadenza.example.com")).toBeTruthy();
     expect(screen.getByText("Trouble signing in? Ask your admin.")).toBeTruthy();
+  });
+
+  it("names the browser tab after its screen, with the app's name once", () => {
+    const { rerender } = render(<AuthPage title="Set up Cadenza">form</AuthPage>);
+    expect(document.title).toBe("Set up Cadenza");
+    rerender(<AuthPage title="Two-step verification">form</AuthPage>);
+    expect(document.title).toBe("Two-step verification · Cadenza");
   });
 });

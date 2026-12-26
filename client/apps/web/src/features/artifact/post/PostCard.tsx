@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
-import { backCloses, loadThrough, pagesInAddress, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
+import { backCloses, glide, loadThrough, pagesInAddress, renderPost, type Marker, type PostViewer } from "@cadenza/viewer";
 import { useServices } from "../../../app/services.tsx";
 import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
@@ -73,7 +73,7 @@ export function PostCard({
     const v = renderPost(el, shown, {
       resolveFile,
       pageFrame: "/page-frame.html",
-      onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: glide(), block: "center" }),
       ...(pages ? { pages: pages.host } : {}),
       media: {
         back: (close) => backCloses(close),

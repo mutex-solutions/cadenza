@@ -95,7 +95,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
           editable={!busy}
           value={words.note ?? ""}
           selectionColor={colors.accent}
-          style={[styles.input, { borderColor: colors.lineStrong }]}
+          style={[styles.input, { borderColor: colors.muted }]}
           onChangeText={(note) => keep({ ...words, note, sending: undefined, failed: undefined })}
         />
       )}
@@ -107,7 +107,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
           editable={!busy}
           value={words.why ?? ""}
           selectionColor={colors.accent}
-          style={[styles.input, { borderColor: colors.lineStrong }]}
+          style={[styles.input, { borderColor: colors.muted }]}
           onChangeText={(why) => keep({ ...words, why, sending: undefined, failed: undefined })}
         />
       ) : null}

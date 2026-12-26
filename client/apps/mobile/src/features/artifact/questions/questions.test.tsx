@@ -191,7 +191,7 @@ describe("questions at the top", () => {
     await fireEvent.changeText(within(screen.getByTestId("answer-sheet")).getByLabelText("The new wording"), "Sync hourly");
     expect(screen.getByTestId("answer-why").props.accessibilityLabelledBy).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Add a reason…"), "Fresher.");
-    const borderColor = colorsFor("light", null).colors.lineStrong;
+    const borderColor = colorsFor("light", null).colors.muted;
     expect(screen.getByTestId("answer-text")).toHaveStyle({ borderColor });
     expect(screen.getByTestId("answer-why")).toHaveStyle({ borderColor });
     await press("answer-send");

@@ -233,7 +233,7 @@
   border: 0;
   border-radius: 0.625rem;
   background: var(--sheet);
-  box-shadow: inset 0 0 0 1px var(--lineStrong);
+  box-shadow: inset 0 0 0 1px var(--muted);
   color: var(--ink);
   font: 400 0.9375rem/1.375rem var(--prose);
   resize: vertical;
@@ -319,7 +319,7 @@
 .cz-inline-field select {
   flex: 1;
   min-height: 2.5rem;
-  border: 1px solid var(--lineStrong);
+  border: 1px solid var(--muted);
   border-radius: 0.625rem;
   background: var(--sheet);
   color: var(--ink);

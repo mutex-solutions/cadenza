@@ -37,7 +37,7 @@ export function TextField({ label, hint, error, mono, inputClass, id, type = "te
         </p>
       )}
       {error && (
-        <p id={eid} className="error">
+        <p id={eid} className="error" role="alert">
           {error}
         </p>
       )}

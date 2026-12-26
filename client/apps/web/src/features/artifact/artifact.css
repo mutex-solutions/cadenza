@@ -313,7 +313,7 @@ video.cz-inline-img {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  color: var(--pencil);
+  color: var(--pencilText);
   font-family: var(--mono);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -371,7 +371,7 @@ video.cz-inline-img {
 .cz-radio {
   width: 1.125rem;
   height: 1.125rem;
-  border: 1.5px solid var(--lineStrong);
+  border: 1.5px solid var(--muted);
   border-radius: 50%;
 }
 .cz-ask .cz-choice[aria-checked="true"] .cz-radio {
@@ -570,7 +570,7 @@ video.cz-inline-img {
   height: 1.625rem;
   border: 0;
   border-radius: 1rem;
-  background: var(--lineStrong);
+  background: var(--muted);
   cursor: pointer;
 }
 .cz-switch::after {
@@ -581,7 +581,7 @@ video.cz-inline-img {
   width: 1.25rem;
   height: 1.25rem;
   border-radius: 50%;
-  background: #fff;
+  background: var(--onPencil);
   transition: transform 0.15s;
 }
 .cz-switch[aria-checked="true"] {
@@ -818,6 +818,9 @@ video.cz-inline-img {
   border-radius: 0.625rem;
   background: var(--sheet);
   box-shadow: 0 0 0 1px var(--line);
+}
+.cz-linkrow:has(input:focus) {
+  box-shadow: 0 0 0 2px var(--pencil);
 }
 .cz-linkrow input {
   flex: 1;

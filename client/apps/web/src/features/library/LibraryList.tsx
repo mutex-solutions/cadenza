@@ -9,6 +9,7 @@ import { DraftRow } from "./DraftRow.tsx";
 import { Block, GroupHead, Older } from "./LibraryGroups.tsx";
 import { LibraryEmpty } from "./lazy.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
+import { NeedsYouNews } from "./NeedsYouNews.tsx";
 import { useDrafts } from "./useDrafts.ts";
 import { useFolded } from "./useFolded.ts";
 import { useListKeys } from "./useListKeys.ts";
@@ -60,7 +61,16 @@ function draftGroup(d: DraftSummary, by: GroupBy): string {
 }
 
 /** The library's headings and rows, for the full page and the sidebar alike. */
-export function LibraryList({ state, compact, currentId, shut: allShut = false }: LibraryListProps) {
+export function LibraryList(props: LibraryListProps) {
+  return (
+    <>
+      <Rows {...props} />
+      <NeedsYouNews state={props.state} currentId={props.currentId} />
+    </>
+  );
+}
+
+function Rows({ state, compact, currentId, shut: allShut = false }: LibraryListProps) {
   const { library, source } = useServices();
   const seen = useMachineStates();
   const allDrafts = useDrafts();

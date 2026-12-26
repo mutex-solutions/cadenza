@@ -30,11 +30,10 @@ export function LinkRow({
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      {copied === false && (
-        <p className="cz-hint" role="status">
-          The link is selected. {copyKeysHint()}
-        </p>
-      )}
+      {/* Always there, so a screen reader hears it change. */}
+      <p className={copied === false ? "cz-hint" : "sr-only"} role="status">
+        {copied === false ? `The link is selected. ${copyKeysHint()}` : copied && "Copied"}
+      </p>
     </>
   );
 }
