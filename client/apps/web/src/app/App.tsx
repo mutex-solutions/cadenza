@@ -2,8 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import { lazy } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
-import { heardFeatures } from "@cadenza/app-state";
-import { appRequest } from "@cadenza/app-state/web";
+import { appRequest, heardFeatures } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Client, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
@@ -204,12 +203,17 @@ function SignedIn() {
     if (auth !== "in" || !later) return;
     signedOut().catch(() => undefined);
     sendingFiles().catch(() => undefined);
+  }, [auth, later]);
+
+  // With the rows, not after them: what has focus may go away as soon as they show.
+  useEffect(() => {
+    if (auth !== "in") return;
     const kept = import("./keepFocus.ts").then(
       (m) => m.keepFocus(),
       () => undefined,
     );
     return () => void kept.then((stop) => stop?.());
-  }, [auth, later]);
+  }, [auth]);
 
   // Settings sync, and sending canvas text a closed tab left here, load after the library, outside the first bundle.
   useEffect(() => {

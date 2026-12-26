@@ -1,19 +1,7 @@
-/** Share requests in the library: which copies wait for your answer, and the message after one. */
+/** Answering share requests: the messages after one, and what an agent asks for. */
 import type { PublishRequest, SharedItem } from "@cadenza/app-transport/api";
 import { pagesLine } from "../artifact/pages.ts";
 import { personLabel } from "./wording.ts";
-
-/** The copies sent to you that wait for an answer, newest first. */
-export function shareRequests(items: SharedItem[]): SharedItem[] {
-  return items.filter((i) => i.state === "request").sort((a, b) => b.created_at - a.created_at);
-}
-
-const SHARE_EVENTS = new Set(["share.requested", "share.decided", "copy.shared", "shared.changed"]);
-
-/** Whether an event may change the share requests: one arrived or was answered, or an admin took one down. */
-export function shareEvent(kind: string): boolean {
-  return SHARE_EVENTS.has(kind);
-}
 
 /** The message after answering a request. A decline or block never reaches the sender. */
 export function shareAnswerLine(it: SharedItem, decision: string): string {

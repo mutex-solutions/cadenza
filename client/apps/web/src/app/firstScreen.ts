@@ -14,14 +14,14 @@ function done(): void {
   if (shown) return;
   shown = true;
   clearTimeout(timer);
-  for (const f of [...waiting]) f();
+  for (const f of waiting) f();
   waiting.clear();
 }
 
 /** The screen has what it shows first: what waits starts once that is painted and the next frame, for a first tap, is too. */
 export function firstScreenShows(): void {
   if (shown) return;
-  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)));
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)));
   setTimeout(done, FRAME_MS);
 }
 

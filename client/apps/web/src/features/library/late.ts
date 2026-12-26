@@ -2,6 +2,7 @@
 export { FilterMenu } from "./FilterMenu.tsx";
 export { GroupByMenu } from "./GroupByMenu.tsx";
 export { LibraryEmpty } from "./LibraryEmpty.tsx";
+export { NeedsYouNews } from "./NeedsYouNews.tsx";
 export { NewPill } from "./NewPill.tsx";
 export { RecentList } from "./RecentList.tsx";
 export { ResultWords } from "./ResultWords.tsx";

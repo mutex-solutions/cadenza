@@ -1,6 +1,7 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { firstScreenShows } from "../../app/firstScreen.ts";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { speaks } from "../../app/test/spoken.ts";
 import LibraryPage from "./LibraryPage.tsx";
@@ -15,6 +16,9 @@ async function open(items: LibraryItem[], ui = <LibraryPage />) {
   const { services } = makeServices({ "GET /api/v1/library": () => libPage(server.items) });
   renderWith(ui, services);
   await screen.findByRole("link", { name: /^Artifact t1/ });
+  // It loads after the first screen, and speaks of what changes from then on.
+  firstScreenShows();
+  await waitFor(() => expect(document.querySelector("p.sr-only[aria-live=polite]")).toBeTruthy());
   return {
     services,
     show: (...next: LibraryItem[]) => void (server.items = next),

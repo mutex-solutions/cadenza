@@ -29,6 +29,15 @@ afterEach(() => {
 });
 
 describe("keepFocus", () => {
+  it("knows what had focus before it started", async () => {
+    stop();
+    el("a").focus();
+    vi.spyOn(el("a"), "matches").mockImplementation((s) => s === ":focus-visible");
+    stop = keepFocus();
+    el("a").remove();
+    await wait();
+    expect(document.activeElement).toBe(el("b"));
+  });
   it("gives focus back to a control that was switched off while it saved", async () => {
     el("a").focus();
     key();

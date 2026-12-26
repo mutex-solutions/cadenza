@@ -3,11 +3,9 @@ import { rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { artifactAction } from "../../app/actions.ts";
-import { copyText } from "../../app/clipboard.ts";
-import { useKeys } from "../../app/keys.tsx";
+import { useKeys, useLateKeys } from "../../app/keys.tsx";
 import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
-import { rowLink } from "./rowLink.ts";
 import { useStar } from "./useLibrary.ts";
 
 const PAGE_ROWS = 10;
@@ -25,7 +23,7 @@ export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryIt
   const [focused, setFocused] = useState<string | undefined>();
   const last = useRef<{ id: string; at: number; el: HTMLElement }>(undefined);
   const star = useStar();
-  const { toaster, source } = useServices();
+  const services = useServices();
   const base = useContext(PathBase);
   const fallback = rows.find((r) => r.id === currentId)?.id ?? rows[0]?.id;
   const tabbable = rows.some((r) => r.id === focused) ? focused : fallback;
@@ -86,13 +84,11 @@ export function useListKeys(list: RefObject<HTMLElement | null>, rows: LibraryIt
     share: onRow((r) => {
       // As in the row's menu: what was shared with you has no Share.
       if (r.author === "shared") return false;
-      if (rowHoldsOnlyAQuestion(r)) toaster.show(S.menu.nothingToShare);
+      if (rowHoldsOnlyAQuestion(r)) services.toaster.show(S.menu.nothingToShare);
       else navigate(base + artifactAction(r.id, "share"));
     }),
-    "copy-link": onRow(
-      (r) => void copyText(rowLink(r.id, source?.url)).then((ok) => toaster.show(ok ? S.toast.linkCopied : S.toast.copyBlocked)),
-    ),
     menu: onRow((r) => rowEl(list.current, r.id)?.parentElement?.querySelector<HTMLButtonElement>(".row-more")?.click()),
   });
+  useLateKeys((late) => ({ "copy-link": onRow((r) => void late.copyRowLink(r.id, services)) }));
   return tabbable;
 }

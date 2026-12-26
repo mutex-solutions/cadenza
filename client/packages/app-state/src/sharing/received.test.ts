@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
-import { arrivals, canRemoveReceived, GATHER_MS, receivedItems, removeReceived, type Arrival } from "./received.ts";
+import { arrivals, canRemoveReceived, GATHER_MS, removeReceived, type Arrival } from "./received.ts";
+import { receivedItems } from "./waiting.ts";
 
 const mai = { id: "o_mai", handle: "mai", name: "Mai Tran", server: "c.test" };
 const bao = { id: "o_bao", handle: "bao", name: "", server: "c.test" };

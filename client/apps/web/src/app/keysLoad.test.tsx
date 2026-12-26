@@ -49,7 +49,6 @@ it("loads the key list by itself once the server is back, and runs no key presse
   vi.resetModules();
   vi.doMock("./staleChunks.ts", () => ({ untilLoaded }));
   const keys = await import("./keys.tsx");
-  const { firstScreenShows } = await import("./firstScreen.ts");
   // Read from the disk now, so a busy machine can't make the new key old.
   await import("./lateKeys.ts");
   const ran: string[] = [];
@@ -62,9 +61,7 @@ it("loads the key list by itself once the server is back, and runs no key presse
       <Demo />
     </keys.KeyProvider>,
   );
-  expect(untilLoaded).not.toHaveBeenCalled();
-  firstScreenShows();
-  await waitFor(() => expect(untilLoaded).toHaveBeenCalledExactlyOnceWith(keys.loadKeys));
+  expect(untilLoaded).toHaveBeenCalledExactlyOnceWith(keys.loadKeys);
   press(-60_000);
   press();
   expect(ran).toEqual([]);

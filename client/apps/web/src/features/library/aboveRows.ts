@@ -2,7 +2,7 @@
 // they come once and stay where they are; the files that show it load at once only when there is something to show.
 // Not with Suspense: React holds back for up to 300 ms what comes out of one, and the rows with it.
 import { useEffect, useState, type FunctionComponent } from "react";
-import { newestOnly, receivedItems, shareEvent, shareRequests } from "@cadenza/app-state";
+import { receivedItems, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { needsReload, untilLoaded } from "../../app/staleChunks.ts";
 import { useFirstScreen } from "../../app/firstScreen.ts";
@@ -67,7 +67,6 @@ export function useAboveRows(on: boolean): AboveRows {
   const [devices, setDevices] = useState<Part>(back ? "none" : "asked");
   const [found, setFound] = useState<PendingDevice[]>();
   const [fresh, setFresh] = useState(!back);
-  const [ask] = useState(newestOnly);
   const loads = (part: Part) => part === "some" || (later && (over || part === "none"));
   const Requests = useLoaded(requestsFile, on && loads(requests));
   const Devices = useLoaded(devicesFile, on && loads(devices));
@@ -77,30 +76,26 @@ export function useAboveRows(on: boolean): AboveRows {
     if (!on) setFresh(false);
   }, [on]);
 
-  // Until its own file is there and asks: also when something changed meanwhile.
+  // Until its own file is there and asks: also when something changed meanwhile, and then only the newest answer counts.
   const asks = on && !back && !Requests;
+  const [turn, again] = useState(0);
+  useEffect(() => (asks ? onChange((e) => (!e || shareEvent(e.kind)) && again((n) => n + 1)) : undefined), [asks, onChange]);
   useEffect(() => {
     if (!asks) return;
     let live = true;
-    const load = () => {
-      const newest = ask();
-      const take = (items: ReturnType<typeof shareRequests>, error: unknown = null) => {
-        if (!live || !newest()) return;
-        keepRequests(client, { items, error });
-        setRequests(items.length || error ? "some" : "none");
-      };
-      receivedItems(client).then(
-        (items) => take(shareRequests(items)),
-        (e: unknown) => take([], e),
-      );
+    const take = (items: ReturnType<typeof shareRequests>, error: unknown = null) => {
+      if (!live) return;
+      keepRequests(client, { items, error });
+      setRequests(items.length || error ? "some" : "none");
     };
-    load();
-    const stop = onChange((e) => (!e || shareEvent(e.kind)) && load());
+    receivedItems(client).then(
+      (items) => take(shareRequests(items)),
+      (e: unknown) => take([], e),
+    );
     return () => {
       live = false;
-      stop();
     };
-  }, [asks, client, onChange, ask]);
+  }, [asks, turn, client]);
 
   useEffect(() => {
     if (!on || devices !== "asked") return;

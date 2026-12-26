@@ -1,5 +1,7 @@
 // The answers public/start.js asked for as the page opened, before the app had loaded: the app's first request for the
-// same address takes one, instead of asking after everything before it.
+// same address takes one, instead of asking after everything before it. start.js runs after /config.js, which names the
+// API. It asks for the list only in a browser somebody signed in with, and not with a search in the address, which is
+// another list; an answer that failed or a browser that blocks storage leaves the app asking by itself.
 import { csrfFromCookies } from "@cadenza/app-transport";
 import { read, SIGNED_IN } from "./kept.ts";
 

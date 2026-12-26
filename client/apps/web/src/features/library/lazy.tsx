@@ -50,6 +50,8 @@ export const GroupByMenu = part((m) => m.GroupByMenu, {
   ),
 });
 export const LibraryEmpty = part((m) => m.LibraryEmpty, { needed: true });
+/** What changes after the rows show; what is there before is no news. */
+export const NeedsYouNews = part((m) => m.NeedsYouNews);
 export const NewPill = part((m) => m.NewPill);
 export const RecentList = part((m) => m.RecentList, { needed: true });
 export const ResultWords = part((m) => m.ResultWords, { needed: true });
