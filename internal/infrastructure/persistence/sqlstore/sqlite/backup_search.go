@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 )
 
 // checkSearchIndex reports whether the copy's search index holds exactly
@@ -38,7 +40,12 @@ func checkSearchIndex(ctx context.Context, db *sql.DB) error {
 
 // searchIndex is how a schema version made the index threads_search: from
 // which rows, numbered by key, over which columns, split by which tokenizer.
-type searchIndex struct{ rows, key, columns, tokenizer string }
+// late lists the keys whose rows are out of date, which the server knows and
+// writes again (sqlstore/searchwaiting.go).
+type searchIndex struct{ rows, key, columns, tokenizer, late string }
+
+// noneLate is no key: before the content was indexed, no row was ever late.
+const noneLate = `SELECT NULL WHERE 0`
 
 // searchIndexes are the versions, the newest first, each with a query that
 // counts what only it and later ones have.
@@ -47,11 +54,11 @@ var searchIndexes = []struct {
 	index searchIndex
 }{
 	// Since migration 65 the title and the content together.
-	{`SELECT count(*) FROM sqlite_schema WHERE type = 'view' AND name = 'search_docs'`, searchIndex{"search_docs", "doc", "words", "ascii"}},
-	{`SELECT count(*) FROM pragma_table_info('threads') WHERE name = 'title_words'`, searchIndex{"threads", "search_key", "title_words, block_words", "ascii"}},
+	{`SELECT count(*) FROM sqlite_schema WHERE type = 'view' AND name = 'search_docs'`, searchIndex{"search_docs", "doc", "words", "ascii", sqlstore.WaitingKeys}},
+	{`SELECT count(*) FROM pragma_table_info('threads') WHERE name = 'title_words'`, searchIndex{"threads", "search_key", "title_words, block_words", "ascii", noneLate}},
 	// Before migration 33.
 	{`SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'threads_search'`,
-		searchIndex{"threads", "search_key", "title, block_names", "unicode61 remove_diacritics 0"}},
+		searchIndex{"threads", "search_key", "title, block_names", "unicode61 remove_diacritics 0", noneLate}},
 }
 
 // searchIndexOf is how the copy's index was made; nil when it has none.
@@ -91,7 +98,8 @@ func searchIndexDiff(ctx context.Context, conn *sql.Conn, index searchIndex) (in
 	err := conn.QueryRowContext(ctx, `SELECT count(*) FROM (
 		  SELECT * FROM (SELECT term, doc FROM temp.search_have_words EXCEPT SELECT term, doc FROM temp.search_want_words)
 		  UNION ALL
-		  SELECT * FROM (SELECT term, doc FROM temp.search_want_words EXCEPT SELECT term, doc FROM temp.search_have_words))`).Scan(&diff)
+		  SELECT * FROM (SELECT term, doc FROM temp.search_want_words EXCEPT SELECT term, doc FROM temp.search_have_words))
+		WHERE doc NOT IN (`+index.late+`)`).Scan(&diff)
 	return diff, errors.Join(err, dropSearchCheck(ctx, conn))
 }
 

@@ -29,8 +29,12 @@ func TestAQuestionOnItsOwnLooksItsArtifactUpOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			lock := 1
+			if eng.Name == "sqlite" {
+				lock = 0 // a transaction has the database for its writes
+			}
 			for name, want := range map[string]int{
-				"LockThread": 1, "GetThread": 1, "CountLiveSessions": 1, "GetPost": 0, // looked up
+				"LockThread": lock, "GetThread": 1, "CountLiveSessions": 1, "GetPost": 0, // looked up
 				"CreatePost": 1, "CreateQuestion": 1, "AppendEvent": 2, // stored
 			} {
 				if calls[name] != want {

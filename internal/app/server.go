@@ -213,6 +213,10 @@ func (s *Server) CatchUpSearch(ctx context.Context) error {
 	return s.store.SearchFill().CatchUp(ctx, s.log)
 }
 
+// KeepSearch keeps search up with what is written until ctx ends, for the
+// same server.
+func (s *Server) KeepSearch(ctx context.Context) { s.store.SearchFill().Run(ctx, s.log) }
+
 // Handler is the server's HTTP handler (for tests).
 func (s *Server) Handler() http.Handler { return s.handler }
 

@@ -26,6 +26,8 @@ const (
 	fillTries = 3
 	// fillReport is how often the log says how far it is.
 	fillReport = time.Minute
+	// readFor is how long artifacts are read before rows that wait have a turn.
+	readFor = 300 * time.Millisecond
 )
 
 // SearchFill puts the artifacts search_read doesn't name into the index of
@@ -40,13 +42,17 @@ type SearchFill struct {
 	read Querier
 	inTx func(context.Context, func(*sql.Tx) error) error
 	wake chan struct{}
+	// soon says that artifacts wait for their row (searchwaiting.go).
+	soon chan struct{}
 	// wakes counts the calls of Wake, from 1; caughtUp is the count at which
 	// there was last nothing to read.
 	wakes, caughtUp atomic.Int64
-	// Only CatchUp uses these. failed counts the failures by artifact, and
-	// ready holds those whose words are made but not written yet.
-	failed map[string]int
-	ready  map[string]madeThread
+	// Only turns uses these. failed counts the failures by artifact, ready
+	// holds those whose words are made but not written yet, and lastMark is
+	// the mark writeWaiting goes on after.
+	failed   map[string]int
+	ready    map[string]madeThread
+	lastMark string
 	// words makes an artifact's rows; tests watch when.
 	words func(threadText) []SearchPart
 }
@@ -60,7 +66,7 @@ type madeThread struct {
 // NewSearchFill reads through read and writes in the transactions inTx makes.
 // One takes artifacts for as long as hold: at least one.
 func NewSearchFill(d Dialect, hold time.Duration, read Querier, inTx func(context.Context, func(*sql.Tx) error) error) *SearchFill {
-	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), failed: map[string]int{},
+	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), soon: make(chan struct{}, 1), failed: map[string]int{},
 		words: threadText.parts}
 	f.wakes.Store(1)
 	return f
@@ -85,68 +91,134 @@ func (f *SearchFill) Behind(ctx context.Context, owner kernel.OwnerID) (bool, er
 	return hasRow(ctx, f.read, bind(f.d, `SELECT 1 FROM threads t WHERE t.owner_id = ? AND`+unread+` LIMIT 1`), string(owner))
 }
 
-// Run reads what there is to read, again after every Wake, until ctx ends.
+// Run reads what there is to read, again after every Wake, and writes the rows
+// that wait after every Soon, until ctx ends.
 func (f *SearchFill) Run(ctx context.Context, log *slog.Logger) {
+	next := func() error { return f.CatchUp(ctx, log) }
 	for ctx.Err() == nil {
 		var retry <-chan time.Time
-		if err := f.CatchUp(ctx, log); err != nil && ctx.Err() == nil {
+		if err := next(); err != nil && ctx.Err() == nil {
 			log.Warn("reading artifacts for search stopped; it goes on shortly", "error", err)
 			retry = time.After(fillRetry)
+		}
+		next = func() error { return f.CatchUp(ctx, log) }
+		soon := f.soon
+		if retry != nil {
+			soon = nil // the retry writes them too
 		}
 		select {
 		case <-ctx.Done():
 		case <-f.wake:
 		case <-retry:
+		case <-soon:
+			next = func() error { return f.gathered(ctx, log) }
 		}
 	}
 }
 
-// CatchUp reads every artifact that is not read. After each step it rests as
-// long as that took, so other writes have at least half the time.
+// gathered writes the rows of the artifacts that wait, a moment after Soon.
+func (f *SearchFill) gathered(ctx context.Context, log *slog.Logger) error {
+	if err := sleep(ctx, waitingPause); err != nil {
+		return err
+	}
+	select { // what was marked meanwhile is written now
+	case <-f.soon:
+	default:
+	}
+	return f.turns(ctx, log, false)
+}
+
+// CatchUp writes the rows that wait and reads every artifact that is not read.
 func (f *SearchFill) CatchUp(ctx context.Context, log *slog.Logger) error {
-	began, said, done := time.Now(), time.Now(), 0
+	return f.turns(ctx, log, true)
+}
+
+// turns writes rows that wait and reads artifacts in turns, until neither is
+// left: however fast people write, older text is read too. Unless look is set
+// it looks for artifacts to read only after a Wake.
+func (f *SearchFill) turns(ctx context.Context, log *slog.Logger, look bool) error {
+	r := &reading{log: log, began: time.Now(), said: time.Now()}
 	for {
-		wakes := f.wakes.Load()
-		list, err := f.list(ctx)
+		wrote, err := f.writeWaiting(ctx)
 		if err != nil {
 			return err
 		}
-		if len(list) == 0 {
-			f.caughtUp.Store(wakes)
-			if done > 0 {
-				log.Info("search looks inside every artifact now", "read", done, "took", time.Since(began).Round(time.Millisecond))
+		if look || f.caughtUp.Load() != f.wakes.Load() {
+			if look, err = f.readTurn(ctx, r); err != nil {
+				return err
 			}
+		}
+		if !wrote && !look {
 			return nil
 		}
-		if done == 0 {
-			log.Info("reading older artifacts for search; until then their titles are found")
+	}
+}
+
+// reading is how far turns is with the artifacts that are not read.
+type reading struct {
+	log         *slog.Logger
+	list        []unreadThread // those listed and not read yet
+	done        int
+	began, said time.Time
+}
+
+// readTurn reads artifacts for as long as readFor, at least one, and tells
+// whether there may be more. After each step it rests as long as that took, so
+// other writes have at least half the time.
+func (f *SearchFill) readTurn(ctx context.Context, r *reading) (bool, error) {
+	for turn := time.Now(); ; {
+		if len(r.list) == 0 {
+			if more, err := f.listMore(ctx, r); err != nil || !more {
+				return false, err
+			}
 		}
-		f.ready = map[string]madeThread{}
-		for len(list) > 0 {
-			start := time.Now()
-			n, err := f.some(ctx, list)
-			if err != nil {
-				if n == 0 || ctx.Err() != nil {
-					return err
-				}
-				id := list[n-1].id
-				f.failed[id]++
-				return fmt.Errorf("artifact %s: %w", id, err)
+		start := time.Now()
+		n, err := f.some(ctx, r.list)
+		if err != nil {
+			if n == 0 || ctx.Err() != nil {
+				return false, err
 			}
-			list, done = list[n:], done+n
-			if time.Since(said) >= fillReport {
-				said = time.Now()
-				if err := f.report(ctx, log, done); err != nil {
-					return err
-				}
+			id := r.list[n-1].id
+			f.failed[id]++
+			return false, fmt.Errorf("artifact %s: %w", id, err)
+		}
+		r.list, r.done = r.list[n:], r.done+n
+		if time.Since(r.said) >= fillReport {
+			r.said = time.Now()
+			if err := f.report(ctx, r.log, r.done); err != nil {
+				return false, err
 			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(time.Since(start)):
-			}
+		}
+		if err := sleep(ctx, time.Since(start)); err != nil {
+			return false, err
+		}
+		if time.Since(turn) >= readFor {
+			return true, nil
 		}
 	}
+}
+
+// listMore lists the next artifacts to read, and tells whether there are any.
+func (f *SearchFill) listMore(ctx context.Context, r *reading) (bool, error) {
+	wakes := f.wakes.Load()
+	list, err := f.list(ctx)
+	if err != nil {
+		return false, err
+	}
+	if len(list) == 0 {
+		f.caughtUp.Store(wakes)
+		if r.done > 0 {
+			r.log.Info("search looks inside every artifact now", "read", r.done, "took", time.Since(r.began).Round(time.Millisecond))
+			r.done = 0
+		}
+		return false, nil
+	}
+	if r.done == 0 {
+		r.began = time.Now()
+		r.log.Info("reading older artifacts for search; until then their titles are found")
+	}
+	r.list, f.ready = list, map[string]madeThread{}
+	return true, nil
 }
 
 func (f *SearchFill) report(ctx context.Context, log *slog.Logger, done int) error {
@@ -265,5 +337,8 @@ func (f *SearchFill) one(ctx context.Context, tx *sql.Tx, t unreadThread) error 
 	if !reflect.DeepEqual(text, made.text) {
 		made.parts = f.words(text)
 	}
-	return replaceParts(ctx, tx, f.d, t.owner, t.id, made.parts)
+	if err := replaceParts(ctx, tx, f.d, t.owner, t.id, made.parts); err != nil || f.d != SQLite {
+		return err
+	}
+	return writeDoc(ctx, tx, t.id)
 }
