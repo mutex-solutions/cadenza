@@ -23,9 +23,12 @@
 <p class="meta">Version {{.Copy.Content.Version}} · {{.Note}}</p>
 </header>
 {{- if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
-{{- if or .Post .Live}}
+{{- if or .Post .Placed .Live}}
 <div id="cz-view" data-base="{{.Base}}"{{if .Live}} data-copy="{{.Live}}"{{if .After}} data-after="{{.After}}"{{end}}{{end}} hidden></div>
 <script type="application/json" id="cz-post">{{.Post}}</script>
+{{- if .Placed}}
+<script type="application/json" id="cz-placed">{{.Placed}}</script>
+{{- end}}
 {{- end}}
 <script src="/viewer/viewer-page.js" defer></script>
 <div id="cz-fallback">
@@ -54,6 +57,9 @@
 {{- end}}
 <button type="submit">{{.Form.Button}}</button>
 </form>
+{{- end}}
+{{- if .Stop}}
+<p class="stop"><a href="{{.Stop}}">Stop all invites to this address</a></p>
 {{- end}}
 {{- end}}
 {{- if or .Report .Leave .Remove}}

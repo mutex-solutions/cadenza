@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -15,9 +17,9 @@ type flags struct {
 	pos    []string
 }
 
-// parseFlags parses args. valued lists flags that take a value; boolean lists
+// parseFlags parses the args of command. valued lists flags that take a value; boolean lists
 // flags that do not. Anything else starting with "-" is an error.
-func parseFlags(args []string, valued, boolean []string) (*flags, error) {
+func parseFlags(command string, args []string, valued, boolean []string) (*flags, error) {
 	isValued := map[string]bool{}
 	for _, g := range spec.GlobalFlags {
 		isValued[g.Name] = true
@@ -60,8 +62,11 @@ func parseFlags(args []string, valued, boolean []string) (*flags, error) {
 			}
 			f.values[name] = append(f.values[name], value)
 		default:
-			return nil, kernel.Invalid("unknown flag --%s", name).
-				WithFix("run `cadenza help`; put -- before text that starts with -")
+			fix := "run `cadenza " + command + " --help` for its flags; put -- before text that starts with -"
+			if near := nearest(name, append(slices.Sorted(maps.Keys(isValued)), slices.Sorted(maps.Keys(isBool))...)); near != "" {
+				fix = "did you mean --" + near + "? " + fix
+			}
+			return nil, kernel.Invalid("unknown flag --%s", name).WithFix("%s", fix)
 		}
 	}
 	return f, nil
@@ -103,7 +108,7 @@ func parseCommandFlags(name string, args []string) (*flags, error) {
 			boolean = append(boolean, fl.Name)
 		}
 	}
-	return parseFlags(args, valued, boolean)
+	return parseFlags(name, args, valued, boolean)
 }
 
 func (f *flags) str(name string) string {

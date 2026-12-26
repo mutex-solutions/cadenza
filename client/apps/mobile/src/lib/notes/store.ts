@@ -39,6 +39,8 @@ export interface NoteRecord {
   moving?: unknown;
   /** Earlier texts of a phone-only note, newest last. */
   versions?: LocalVersion[];
+  /** In the file only: the id of the sign-in it was written under. */
+  by?: string;
 }
 
 const NAME = /^[A-Za-z0-9_-]{1,80}$/;
@@ -56,6 +58,8 @@ function readRecord(text: string | undefined): NoteRecord | undefined {
     return undefined;
   }
 }
+
+const CANT_READ = "The phone can't read this note right now. Try again in a moment.";
 
 /** One page's right to a note's file. It ends when the note is opened again, or when the place is emptied. */
 export type Claim = { readonly key: string };
@@ -75,23 +79,38 @@ export class NoteStore {
   private clearing: Promise<void> = Promise.resolve();
   /** Some file is there and could not be read. */
   private unread = false;
+  /** Notes whose file names a sign-in while nobody can say which one there is now: not used and not written over. */
+  private withheld = new Set<string>();
 
-  constructor(private readonly disk: NoteDisk) {}
+  /** signIn: the id of the sign-in the place has now; nothing when that isn't known, or nobody signs in there. */
+  constructor(
+    private readonly disk: NoteDisk,
+    private readonly signIn?: () => Promise<string | null | undefined>,
+  ) {}
 
-  private load(): Promise<Map<string, NoteRecord>> {
+  private async load(): Promise<Map<string, NoteRecord>> {
+    const at = this.cleared;
     this.all ??= (async () => {
       const out = new Map<string, NoteRecord>();
       await this.readInto(out);
       return out;
     })();
-    return this.all;
+    const all = await this.all;
+    if (!this.withheld.size || at !== this.cleared) return all;
+    // The sign-in's id could not be read: it is tried again each time the notes are asked for.
+    const had = all.size;
+    await this.readInto(all);
+    if (all.size !== had) this.changed();
+    return all;
   }
 
   /** Reads the files `out` doesn't have. */
   private async readInto(out: Map<string, NoteRecord>): Promise<void> {
     const at = this.cleared;
     let unread = false;
+    const withheld = new Set<string>();
     const names = await this.disk.list().catch(() => ((unread = true), []));
+    const signIn = this.signIn && (await this.signIn().catch(() => undefined));
     for (const { name } of names) {
       const key = name.replace(/\.json$/, "");
       if (key === name || out.has(key)) continue;
@@ -99,10 +118,15 @@ export class NoteStore {
       const r = readRecord(await this.disk.read(name).catch(() => undefined));
       // One written or removed meanwhile is as it was left.
       if (out.has(key) || this.writes.has(key)) continue;
-      if (r && r.key === key) out.set(key, r);
+      // Another person's, or from before a sign-out: never shown or sent. Signing out deletes it, reading nothing.
+      if (r?.by && signIn && r.by !== signIn) continue;
+      if (r?.by && !signIn) withheld.add(key);
+      else if (r && r.key === key) out.set(key, r);
       else unread = true;
     }
-    if (at === this.cleared) this.unread = unread;
+    if (at !== this.cleared) return;
+    this.unread = unread || withheld.size > 0;
+    this.withheld = withheld;
   }
 
   /** Whether every note of the place is known; files that could not be read before are tried again. */
@@ -134,16 +158,23 @@ export class NoteStore {
 
   /** Writes the note. It resolves once the file is on the phone. */
   async put(record: NoteRecord): Promise<void> {
-    if (!NAME.test(record.key)) throw new Error("Not a note's name");
     const at = this.cleared;
     const all = await this.load();
-    if (at !== this.cleared) return;
+    if (at === this.cleared) await this.keep(all, record);
+  }
+
+  /** What compares a file first calls this and `drop` with nothing waited for between: another write could come there. */
+  private async keep(all: Map<string, NoteRecord>, record: NoteRecord): Promise<void> {
+    if (!NAME.test(record.key)) throw new Error("Not a note's name");
+    if (this.withheld.has(record.key)) throw new Error(CANT_READ);
+    const at = this.cleared;
     all.set(record.key, record);
     this.changed();
     await this.toDisk(record.key, async () => {
+      const by = this.signIn && (await this.signIn().catch(() => undefined));
       if (at !== this.cleared) return;
       this.failed.add(record.key);
-      await this.disk.write(fileOf(record.key), JSON.stringify(record));
+      await this.disk.write(fileOf(record.key), JSON.stringify(by ? { ...record, by } : record));
       this.failed.delete(record.key);
     });
   }
@@ -174,28 +205,32 @@ export class NoteStore {
     if (!this.holds(claim)) return false;
     const kept = all.get(claim.key);
     const record = next(kept);
-    if (record && (record !== kept || this.failed.has(claim.key))) await this.put(record);
+    if (record && (record !== kept || this.failed.has(claim.key))) await this.keep(all, record);
     return true;
   }
 
   /** Writes the note only while its file is still `kept`. False when somebody changed or removed it since. */
   async replace(kept: NoteRecord, next: NoteRecord): Promise<boolean> {
-    if ((await this.load()).get(kept.key) !== kept) return false;
-    await this.put(next);
+    const at = this.cleared;
+    const all = await this.load();
+    if (at !== this.cleared || all.get(kept.key) !== kept) return false;
+    await this.keep(all, next);
     return true;
   }
 
   /** Removes the note only while its file is still `kept`. False when somebody changed it since. */
   async removeKept(kept: NoteRecord): Promise<boolean> {
-    if ((await this.load()).get(kept.key) !== kept) return false;
-    await this.remove(kept.key);
+    const at = this.cleared;
+    const all = await this.load();
+    if (at !== this.cleared || all.get(kept.key) !== kept) return false;
+    await this.drop(all, kept.key);
     return true;
   }
 
   /** Removes the note's file, unless the claim is over: it is another page's by then. */
   async removeClaimed(claim: Claim): Promise<void> {
-    await this.load();
-    if (this.holds(claim)) await this.remove(claim.key);
+    const all = await this.load();
+    if (this.holds(claim)) await this.drop(all, claim.key);
   }
 
   /** Runs what talks to the source about one note after what talked about it before: two at once would answer each other. */
@@ -208,7 +243,11 @@ export class NoteStore {
   }
 
   async remove(key: string): Promise<void> {
-    const all = await this.load();
+    await this.drop(await this.load(), key);
+  }
+
+  private async drop(all: Map<string, NoteRecord>, key: string): Promise<void> {
+    if (this.withheld.has(key)) throw new Error(CANT_READ);
     if (all.delete(key)) this.changed();
     await this.toDisk(key, () => this.disk.remove(fileOf(key)));
   }
@@ -220,6 +259,7 @@ export class NoteStore {
     this.failed.clear();
     this.all = Promise.resolve(new Map());
     this.unread = false;
+    this.withheld = new Set();
     this.changed();
     // A write on its way would put its file back after the folder was emptied.
     const before = [this.clearing, ...[...this.writes.values()].map((w) => w.catch(() => undefined))];
@@ -255,11 +295,16 @@ export class NoteStore {
 export class Notes {
   private stores = new Map<string, NoteStore>();
 
-  constructor(private readonly diskOf: (place: string) => NoteDisk) {}
+  constructor(
+    private readonly diskOf: (place: string) => NoteDisk,
+    private readonly signInOf?: (sourceId: string) => Promise<string | null | undefined>,
+  ) {}
 
   of(place: string): NoteStore {
     let s = this.stores.get(place);
-    if (!s) this.stores.set(place, (s = new NoteStore(this.diskOf(place))));
+    const { signInOf } = this;
+    if (!s)
+      this.stores.set(place, (s = new NoteStore(this.diskOf(place), place === PHONE ? undefined : signInOf && (() => signInOf(place)))));
     return s;
   }
 

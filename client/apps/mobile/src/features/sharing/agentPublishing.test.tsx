@@ -66,7 +66,11 @@ describe("the notice after the update", () => {
   });
 
   it("names the source when there are several", async () => {
-    await notices(fakeClient(newer()).client, [home, work]);
+    await notices(fakeClient(newer({ "agent-publishing-seen": undefined })).client, [home, work]);
+    expect(await screen.findByText("Agents can now make public links · Home")).toBeTruthy();
+    // One at a time: the other comes after OK.
+    expect(screen.queryByText("Agents can now make public links · Work")).toBeNull();
+    await fireEvent.press(screen.getByTestId("agent-publish-ok"));
     expect(await screen.findByText("Agents can now make public links · Work")).toBeTruthy();
   });
 

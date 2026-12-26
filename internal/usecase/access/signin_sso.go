@@ -126,8 +126,17 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 	})
 	if err == nil && made {
 		s.ssoJoined.Add(1)
+		if s.onSSOJoin != nil {
+			s.onSSOJoin(ctx, acct.ID, c.Username)
+		}
 	}
 	return acct, err
+}
+
+// OnSSOJoin sets what runs once a first SSO sign-in made an account, with
+// what the company calls the person.
+func (s *Signin) OnSSOJoin(f func(ctx context.Context, id kernel.OwnerID, username string)) {
+	s.onSSOJoin = f
 }
 
 // SSOJoined is how many accounts first SSO sign-ins made since the server

@@ -79,17 +79,21 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
     <div className="set-section">
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {!error && list === null && <p className="set-hint">Loading…</p>}
-      <h2 className="set-lbl">Phones</h2>
-      <ul className="set-cells" aria-label="Phones">
-        {groups.phone.map(row)}
-        {list !== null && groups.phone.length === 0 && (
-          <li className="set-cell">
-            <span className="set-tx">
-              <small>No phone yet</small>
-            </span>
-          </li>
-        )}
-      </ul>
+      {list !== null && (
+        <>
+          <h2 className="set-lbl">Phones</h2>
+          <ul className="set-cells" aria-label="Phones">
+            {groups.phone.map(row)}
+            {groups.phone.length === 0 && (
+              <li className="set-cell">
+                <span className="set-tx">
+                  <small>No phone yet.</small>
+                </span>
+              </li>
+            )}
+          </ul>
+        </>
+      )}
       <h2 className="set-lbl">Browsers</h2>
       <ul className="set-cells" aria-label="Browsers">
         {browsers.map(row)}

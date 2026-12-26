@@ -16,6 +16,7 @@ func unconfirmedSentTests() map[string]func(*testing.T, Store) {
 		"RemovedSentIsNotFinished":            testFinishRemovedSent,
 		"OnlyAnUnconfirmedSentCopyIsDropped":  testDropUnfinishedSent,
 		"UnconfirmedSentCopyIsNotPublishedBy": testUnconfirmedNotPublishedBy,
+		"LaterSendStandsForTheCopyItFinished": testSendTookUp,
 	}
 }
 
@@ -110,5 +111,27 @@ func testUnconfirmedNotPublishedBy(t *testing.T, s Store) {
 	must(t, s.Sharing().FinishSent(ctx, sent))
 	if f := facts(); f.PublishedBy != "Codex" || !f.Public {
 		t.Fatalf("after the answer: %+v", f)
+	}
+}
+
+// A send that finished an earlier copy finds it by its own id, only for its
+// owner, also once the copy was removed.
+func testSendTookUp(t *testing.T, s Store) {
+	st := s.Sharing()
+	sent := waitingSent(t, s)
+	for range 2 { // a retry records it again
+		must(t, st.SendTookUp(ctx, owner, "sc_later", sent.ID))
+	}
+	must(t, st.RemoveSent(ctx, owner, sent.ID, at))
+	for _, id := range []string{sent.ID, "sc_later"} {
+		if got, err := st.SentBySend(ctx, owner, id); err != nil || got.ID != sent.ID || !got.Removed() {
+			t.Fatalf("by %s: %+v %v", id, got, err)
+		}
+		if _, err := st.SentBySend(ctx, "o_other", id); !kernel.Is(err, kernel.KindNotFound) {
+			t.Fatalf("somebody else's by %s: %v", id, err)
+		}
+	}
+	if _, err := st.SentBySend(ctx, owner, "sc_none"); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("by an id that sent nothing: %v", err)
 	}
 }

@@ -73,6 +73,10 @@ type DoneOutput struct {
 	OK       bool   `json:"ok"`
 	ThreadID string `json:"thread,omitempty"`
 	Title    string `json:"title,omitempty"`
+	// OpenQuestions is how many questions of this session on it still wait
+	// for the owner; NextStep then says how to get or take back the answers.
+	OpenQuestions int    `json:"open_questions,omitempty"`
+	NextStep      string `json:"next_step,omitempty"`
 }
 
 // AskInput asks the owner a question.
@@ -129,6 +133,8 @@ type WaitOutput struct {
 	Answer *Response `json:"answer,omitempty"`
 	// ReplacedBy is the newer question or post that replaced this one.
 	ReplacedBy string `json:"replaced_by,omitempty"`
+	// NextStep is set when the answer has files: what they are for.
+	NextStep string `json:"next_step,omitempty"`
 }
 
 // Reply kinds.
@@ -184,6 +190,14 @@ type ResponseFile struct {
 	media.FileRef
 	URL  string `json:"url,omitempty"`
 	Path string `json:"path,omitempty"`
+}
+
+// ReplyFiles are the files of one reply, fetched again.
+type ReplyFiles struct {
+	ReplyID string `json:"reply"`
+	// NextStep says what the files are for.
+	NextStep string         `json:"next_step,omitempty"`
+	Files    []ResponseFile `json:"files"`
 }
 
 // Spot is where a pinned comment points.

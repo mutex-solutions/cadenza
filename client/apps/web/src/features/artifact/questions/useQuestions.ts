@@ -10,9 +10,11 @@ import {
   stepFrom,
   stepOpen,
   togetherLine,
+  waitingNow,
   type AnsweredCard,
   type Asked,
   type Place,
+  type Pressed,
   type QueuedComment,
   type ReviewDecision,
 } from "@cadenza/app-state";
@@ -21,6 +23,7 @@ import type { ThreadView } from "@cadenza/app-transport/api";
 import type { PostViewer } from "@cadenza/viewer";
 import { useAction } from "@cadenza/ui-web";
 import { useServices, useSync } from "../../../app/services.tsx";
+import { attachingOf } from "../attach/useAttached.ts";
 import { aloneInBrowser, subscribeAnswers, useAnswers } from "../cards/answers.ts";
 import { keepHere, readHere } from "../here.ts";
 import type { Notify } from "../notify.ts";
@@ -46,8 +49,10 @@ export interface Questions {
   goTo: (id: string) => void;
   /** Goes to the next or previous one still to answer; false when there is none. */
   step: (dir: 1 | -1) => boolean;
-  /** Sends what waits, with your decision on the version when there is one. */
-  send: (review?: ReviewDecision) => Promise<void>;
+  /** What waits now, for a send that brings its files up first. */
+  pressed: () => Pressed | undefined;
+  /** Sends what waits, or waited at the press, with your decision on the version when there is one. */
+  send: (review?: ReviewDecision, pressed?: Pressed) => Promise<void>;
   sending: ReturnType<typeof useAction<[], void>>;
 }
 
@@ -76,11 +81,18 @@ function useQueued(view: ThreadView, postId: string | undefined): string {
 }
 
 /** Sending what waits on a version, alone or with your decision on it. */
-function useSending(view: ThreadView, postId: string | undefined, agent: string, notify: Notify): Pick<Questions, "send" | "sending"> {
+function useSending(
+  view: ThreadView,
+  postId: string | undefined,
+  agent: string,
+  notify: Notify,
+): Pick<Questions, "pressed" | "send" | "sending"> {
   const answers = useAnswers();
-  const { client, sync } = useServices();
+  const services = useServices();
+  const { client, sync } = services;
+  const pressed = () => (postId ? waitingNow({ store: answers, view, postId }) : undefined);
   const send = useCallback(
-    async (review?: ReviewDecision) => {
+    async (review?: ReviewDecision, waited?: Pressed) => {
       if (!postId) return;
       const out = await sendQueue({
         client,
@@ -88,12 +100,14 @@ function useSending(view: ThreadView, postId: string | undefined, agent: string,
         view,
         postId,
         review,
+        pressed: waited,
+        files: attachingOf(services),
         alone: aloneInBrowser,
         refresh: () => sync.refreshThread(view.thread.id),
       });
       if (out) notify.done(sentLine(agent, out.open));
     },
-    [client, sync, answers, view, postId, agent, notify],
+    [services, client, sync, answers, view, postId, agent, notify],
   );
   const sending = useAction(useCallback(() => send(), [send]));
   const { setError } = sending;
@@ -102,7 +116,7 @@ function useSending(view: ThreadView, postId: string | undefined, agent: string,
     // "Can't reach the server" is over once it answers again.
     if (connection === "live" || connection === "polling") setError((e: unknown) => (e instanceof ApiError && e.offline ? null : e));
   }, [connection, setError]);
-  return { send, sending };
+  return { pressed, send, sending };
 }
 
 /** Goes to a question once the page has drawn it; a new object goes again. */
@@ -174,7 +188,7 @@ export function useQuestions({
     },
     [at, setJump],
   );
-  const { send, sending } = useSending(view, postId, agent, notify);
+  const { pressed, send, sending } = useSending(view, postId, agent, notify);
   const bar = barOf(asked, named, comments.length);
   return {
     asked,
@@ -191,6 +205,7 @@ export function useQuestions({
       if (to) goTo(to);
       return !!to;
     },
+    pressed,
     send,
     sending,
   };

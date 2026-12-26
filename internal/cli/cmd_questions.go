@@ -12,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -24,7 +25,14 @@ const postPrefix = "p_"
 // questionsKey is where a data file holds the questions of its post.
 const questionsKey = "$questions"
 
-const askFix = `pass --ask '[{"text": "…", "choices": ["A", "B"], "recommend": "A", "reason": "…", "at": "part name"}]' or --ask @questions.json`
+// askExample is a list of questions that works as it stands; askOptional are
+// the fields each question may also have.
+const (
+	askExample  = `[{"text":"Which colour?","choices":["Blue","Green"]}]`
+	askOptional = "recommend (one of the choices), reason, proposal, at, key and group"
+)
+
+const askFix = "pass --ask '" + askExample + "' or --ask @questions.json; each question may also have " + askOptional
 
 // takeQuestions reads the questions sent with a post: --ask (a JSON list,
 // inline, @file or -), or the "$questions" key of --data, which it takes out
@@ -66,6 +74,9 @@ func parseQuestions(from string, raw json.RawMessage) ([]spec.PostQuestion, erro
 	dec.DisallowUnknownFields()
 	var qs []spec.PostQuestion
 	if err := dec.Decode(&qs); err != nil {
+		if n := mcptools.PlainQuestion(raw); n > 0 {
+			return nil, kernel.Invalid("%s: question %d is plain text", from, n).WithFix(`write each question as {"text": "…"}`)
+		}
 		return nil, kernel.Invalid("%s is not a list of questions: %v", from, err).WithFix("%s", askFix)
 	}
 	if len(qs) == 0 {
@@ -204,7 +215,7 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 				retry.ok()
 				continue
 			}
-			err = c.pickUp(ctx, out)
+			err = c.pickUp(ctx, &out)
 			if err == nil {
 				return out, nil
 			}
@@ -221,19 +232,25 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 
 // pickUp saves the files of out's answers and acknowledges all of them, or
 // none when one is gone. Repeating it is safe.
-func (c *client) pickUp(ctx context.Context, out spec.PostAnswers) error {
+func (c *client) pickUp(ctx context.Context, out *spec.PostAnswers) error {
+	files := 0
 	for _, it := range out.Items {
 		if it.Answer == nil {
 			continue
 		}
+		files += len(it.Answer.Files)
 		if err := c.a.saveResponseFiles(ctx, it.Answer); err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				return err
 			}
-			c.a.warnResponseSave(err)
+			c.a.warnResponseSave(it.Answer.ID, err)
 		}
 	}
-	ids := mcptools.PickedUp(out)
+	out.NextStep = media.WithFilesStep(out.NextStep, files) // an older server doesn't say it
+	if out.Status != spec.AnswersOpen {
+		c.isReady(ctx, *out)
+	}
+	ids := mcptools.PickedUp(*out)
 	err := c.acknowledge(ctx, ids, mcptools.MaxAckReplies)
 	if kernel.Is(err, kernel.KindInvalid) && len(ids) > mcptools.MaxAckRepliesOld {
 		return c.acknowledge(ctx, ids, mcptools.MaxAckRepliesOld) // an older server takes fewer at once

@@ -31,6 +31,9 @@ type ServerMode struct {
 	PublicURL string `json:"public_url"`
 	// Email is true when the server can send email (SMTP is set up).
 	Email bool `json:"email"`
+	// OpenSignup is true when anyone who proves an email address gets an
+	// account in Public mode (CADENZA_SIGNUP=open), also while it is Local.
+	OpenSignup bool `json:"open_signup,omitempty"`
 }
 
 // ServerModeInput changes the mode.
@@ -50,9 +53,11 @@ type Usage struct {
 
 // Account is one account as admins see it: names and numbers, never content.
 type Account struct {
-	ID        string `json:"id"`
-	Email     string `json:"email"`
-	Name      string `json:"name"`
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	// Handle is its live handle, empty when it has none.
+	Handle    string `json:"handle,omitempty"`
 	Role      string `json:"role"`
 	Suspended bool   `json:"suspended"`
 	// Status is active or disabled (AccountActive, AccountDisabled); a
@@ -116,7 +121,8 @@ type AccountSuspendInput struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// AccountQuotaInput sets one account's limits; 0 means the server's default.
+// AccountQuotaInput sets one account's limits. Both 0 go back to the server's
+// defaults; a single 0 is no limit for that one.
 type AccountQuotaInput struct {
 	MaxArtifacts int64 `json:"max_artifacts"`
 	MaxBytes     int64 `json:"max_bytes"`
@@ -273,4 +279,42 @@ type ExportStatus struct {
 	// Missing is how many files the server didn't have, or had damaged. An
 	// import leaves them out.
 	Missing int `json:"missing_files"`
+}
+
+// States of the daily update check (UpdateCheck.State).
+const (
+	UpdateCheckOn     = "on"
+	UpdateCheckAsk    = "ask"     // off until an admin says yes or no
+	UpdateCheckOff    = "off"     // switched off in the web app
+	UpdateCheckEnvOff = "env_off" // CADENZA_UPDATE_CHECK or DO_NOT_TRACK
+	UpdateCheckLog    = "log"     // the request goes to the log only
+	UpdateCheckNoKey  = "no_key"  // not a release of the project: it never asks
+)
+
+// UpdateCheck is the daily question for the newest version. Only on, off and
+// ask can be switched.
+type UpdateCheck struct {
+	State string `json:"state"`
+	// Request is an example of what this server sends, a line per part.
+	Request []string `json:"request,omitempty"`
+	// FirstAt is the earliest time of the first request, in Unix milliseconds:
+	// after a day of running since the check came on. It moves on while the
+	// server is not running; 0 once that request left, and while the check is
+	// not on.
+	FirstAt int64 `json:"first_at,omitempty"`
+	// LastAt is the last try in Unix milliseconds, stored before the request
+	// leaves; 0 when it never asked.
+	LastAt int64 `json:"last_at,omitempty"`
+	// LastResult is ok, unreachable, bad_answer or http_<status>; empty
+	// while no answer is stored.
+	LastResult string `json:"last_result,omitempty"`
+	// NewVersion is set when a newer version than this server's is out, and
+	// NewVersionURL is its release page.
+	NewVersion    string `json:"new_version,omitempty"`
+	NewVersionURL string `json:"new_version_url,omitempty"`
+}
+
+// UpdateCheckInput switches the daily update check.
+type UpdateCheckInput struct {
+	On bool `json:"on"`
 }

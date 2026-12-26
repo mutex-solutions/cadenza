@@ -27,7 +27,7 @@ var titles = []string{
 func title(i int) string { return fmt.Sprintf(titles[i%len(titles)], i) }
 
 func text(i int) string {
-	return fmt.Sprintf("Nội dung số %d. Việc đã xong: **đổi nút**, sửa chữ, thử trên điện thoại.\n\n- [x] Gửi bản nháp\n- [ ] Chờ duyệt\n\n| Mục | Số |\n|---|---|\n| Đơn | %d |\n", i, i*7)
+	return fmt.Sprintf("Nội dung số %d (%s). Việc đã xong: **đổi nút**, sửa chữ, thử trên điện thoại.\n\n- [x] Gửi bản nháp\n- [ ] Chờ duyệt\n\n| Mục | Số |\n|---|---|\n| Đơn | %d |\n", i, markOf(i), i*7)
 }
 
 // fill makes the server look used: every kind of thing, about r.artifacts of them.
@@ -82,6 +82,7 @@ func (r *run) artifact(ctx context.Context, who *person, i int) {
 	who.made = append(who.made, id)
 	filling.Unlock()
 	r.state(ctx, who, id, i)
+	r.remember(who, id, i)
 }
 
 // post is an agent's work: one to three versions, often with a question or a comment.
@@ -114,6 +115,8 @@ func (r *run) attachment(ctx context.Context, a *agent, i int) []obj {
 		return []obj{{"template": "plan", "data": obj{"goal": title(i), "steps": []obj{{"text": "Bước một", "done": true}, {"text": "Bước hai", "done": false}}, "risks": []string{"Chậm một tuần"}}}}
 	case 1:
 		return []obj{{"file": r.file(ctx, a.key, fmt.Sprintf("ghi-chú-%d.md", i), "application/octet-stream", []byte("# "+title(i)+"\n\n"+text(i)))}}
+	case 3:
+		return []obj{{"file": r.file(ctx, a.key, fmt.Sprintf("trang-%d.html", i), "text/html", fmt.Appendf(nil, "<!doctype html><title>%d</title><h1>Bảng %d</h1><table><tr><td>Đơn</td></tr></table>", i, i))}}
 	default:
 		return []obj{{"template": "progress", "data": obj{"summary": text(i)}}}
 	}
@@ -210,6 +213,9 @@ func (r *run) upload(ctx context.Context, who *person, i int) string {
 	if i%2 == 0 {
 		files = append(files, r.file(ctx, who.token, "bảng.csv", "application/octet-stream", fmt.Appendf(nil, "tên,số\nÁnh,%d\n", i)))
 	}
+	if i%5 == 1 {
+		files = append(files, r.file(ctx, who.token, "hướng-dẫn.pdf", "application/pdf", fmt.Appendf(nil, "%%PDF-1.4\n%% %d\n%%%%EOF\n", i)))
+	}
 	in := obj{"title": title(i), "files": files, "retry_id": fmt.Sprintf("upload-%d", i)}
 	if i%3 == 0 {
 		in["rule"] = "owner"
@@ -246,12 +252,12 @@ func (r *run) state(ctx context.Context, who *person, id string, i int) {
 // draftsRested is how old the drafts are: nobody upgrades the minute after everybody wrote.
 const draftsRested = 48 * time.Hour
 
-// backdate makes the drafts and half of the removed copies old, which the API
-// can't. The server is stopped.
+// backdate makes the drafts and half of the removed copies old and takes away
+// the answers of loseAnswers, which the API can't. The server is stopped.
 func (r *run) backdate(ctx context.Context) error {
 	at := time.Now().Add(-removedLongAgo).UnixMilli()
-	return r.site.exec(ctx, fmt.Sprintf(`UPDATE drafts SET updated_at = updated_at - %d`, draftsRested.Milliseconds()),
-		fmt.Sprintf(`UPDATE copies SET removed_at = %d WHERE removed_at IS NOT NULL AND content LIKE '%%%s%%'`, at, goneText))
+	return r.site.exec(ctx, append(forgetAnswers(r.lost), fmt.Sprintf(`UPDATE drafts SET updated_at = updated_at - %d`, draftsRested.Milliseconds()),
+		fmt.Sprintf(`UPDATE copies SET removed_at = %d WHERE removed_at IS NOT NULL AND content LIKE '%%%s%%'`, at, goneText))...)
 }
 
 func joined(parts ...string) string { return strings.Join(parts, "\n\n") }

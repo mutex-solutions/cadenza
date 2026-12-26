@@ -49,6 +49,9 @@ func (a *API) sharingHandlers() map[string]handler {
 		"share-host-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, sh.RemoveHost(r.Context(), p.Owner, r.PathValue("id")))
 		},
+		"share-host-handle": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return respond(w)(specmap.Result(specmap.SourceHandleToSpec)(sh.HostHandle(r.Context(), p.Owner, r.PathValue("id"))))
+		},
 		"artifact-copies": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.SentCopyListToSpec)(sh.Copies(r.Context(), p.Owner, r.PathValue("id"))))
 		},

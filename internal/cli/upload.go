@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // prepared is a local file converted and ready to upload.
@@ -56,6 +58,23 @@ func (c *client) slotRefs(ctx context.Context, paths []string, byPath map[string
 		}
 	}
 	return refs, nil
+}
+
+// knownAlt is a post's data as the server knows it: one from before pictures
+// had descriptions refuses the whole post for them, so they are left out.
+func (c *client) knownAlt(ctx context.Context, def template.Definition, data json.RawMessage, warnings []string) (json.RawMessage, []string, error) {
+	without, had, err := def.WithoutAlt(data)
+	if err != nil || !had {
+		return data, warnings, err
+	}
+	v, err := c.version(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if slices.Contains(v.Features, spec.FeaturePictureAlt) {
+		return data, warnings, nil
+	}
+	return without, append(warnings, `this server is from before pictures had descriptions: "alt" was left out`), nil
 }
 
 // abs resolves an agent-given path against the working directory.
@@ -414,63 +433,4 @@ func ensureSafeDirStep(cur string) error {
 		return kernel.Internal(nil, "%s is not a folder", cur)
 	}
 	return nil
-}
-
-// uniqueName keeps two files with the same name in one folder apart, so a
-// later file never overwrites an earlier one the agent was told to read.
-func uniqueName(name string, used map[string]bool) string {
-	base := filepath.Base(strings.ReplaceAll(name, "\\", "/"))
-	if base == "." || base == ".." || base == "/" || base == "" {
-		base = "file"
-	}
-	ext := filepath.Ext(base)
-	stem := strings.TrimSuffix(base, ext)
-	out := base
-	for n := 2; used[strings.ToLower(out)]; n++ {
-		out = fmt.Sprintf("%s-%d%s", stem, n, ext)
-	}
-	used[strings.ToLower(out)] = true
-	return out
-}
-
-// saveResponseFiles downloads every file of a response under
-// .cadenza/responses/<id>/, trying each one even if another fails. Local
-// write errors and transient download errors are returned together; callers
-// can tell them apart with kernel.Is(err, kernel.KindUnavailable).
-func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
-	downloadable := false
-	for i := range r.Files {
-		if r.Files[i].URL != "" {
-			downloadable = true
-			break
-		}
-	}
-	if !downloadable {
-		return nil
-	}
-	dir, err := a.responseDir(r.ID)
-	if err != nil {
-		return err
-	}
-	used := map[string]bool{}
-	var local, transient []error
-	for i := range r.Files {
-		f := &r.Files[i]
-		name := uniqueName(f.Name, used) // also for one saved before, which keeps its name
-		if f.URL == "" {
-			continue
-		}
-		p, err := a.download(ctx, f.URL, dir, name)
-		if err != nil {
-			if kernel.Is(err, kernel.KindUnavailable) {
-				transient = append(transient, err)
-			} else {
-				local = append(local, err)
-			}
-			continue
-		}
-		f.Path, f.URL = p, ""
-	}
-	errs := append(append([]error{}, transient...), local...)
-	return errors.Join(errs...)
 }

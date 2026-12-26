@@ -1,0 +1,235 @@
+package backup
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+)
+
+// A backup brings back every link and account that was removed, taken down,
+// disabled or deleted since it was made. SaveOpen writes what is open before
+// the restore; whatever the restored database has open beyond that was closed
+// in between. It lists what is open, not what was closed, because deleting an
+// account leaves nothing to list.
+
+// openFormat is the version of the file SaveOpen writes.
+const openFormat = 1
+
+// openFile is what SaveOpen writes: ids and checksums, no link and no address,
+// but for the addresses of what is taken down.
+type openFile struct {
+	Format  int       `json:"open_links_format"`
+	SavedAt time.Time `json:"saved_at"`
+	// Server tells this server and its backups from every other server.
+	Server   string               `json:"server"`
+	Links    map[string]savedLink `json:"links"` // by the copy's id
+	Accounts []string             `json:"accounts"`
+}
+
+type savedLink struct {
+	Text string   `json:"text"`
+	Down []string `json:"down,omitempty"`
+}
+
+// serverOf names a server by when it was set up: its owner has the same id on
+// every server.
+func serverOf(open sqlstore.OpenThings) string {
+	for _, a := range open.Accounts {
+		if a.Role == account.RoleOwner {
+			return fmt.Sprintf("%s/%d", a.ID, a.CreatedAt)
+		}
+	}
+	return ""
+}
+
+// Reopened is what a restored database has open that was closed when the file was saved.
+type Reopened struct {
+	SavedAt  time.Time         `json:"saved_at"`
+	Links    []ReopenedLink    `json:"links"`
+	Accounts []ReopenedAccount `json:"accounts"`
+	// Older are links that were open but showed another text.
+	Older []ReopenedLink `json:"older"`
+}
+
+// ReopenedLink is one link. Path is left out for a copy sent to a person,
+// whose link is a secret.
+type ReopenedLink struct {
+	ID       string `json:"id"`
+	Account  string `json:"account"`
+	Audience string `json:"audience"`
+	Path     string `json:"path,omitempty"`
+}
+
+// ReopenedAccount is an account that was disabled or deleted.
+type ReopenedAccount struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
+func (t Target) readOpen(ctx context.Context) (sqlstore.OpenThings, error) {
+	engine, db := t.engine()
+	if engine == "sqlite" {
+		return sqlite.ReadOpen(ctx, db)
+	}
+	return postgres.ReadOpen(ctx, db)
+}
+
+// SaveOpen writes which links and accounts are open in t to out, which must
+// not exist yet, and returns how many of each.
+func SaveOpen(ctx context.Context, t Target, out string, now time.Time) (links, accounts int, err error) {
+	open, err := t.readOpen(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	server := serverOf(open)
+	if server == "" {
+		return 0, 0, kernel.Conflict("this server has no owner, so no link").WithFix("check the server's CADENZA_DATA_DIR and CADENZA_DATABASE")
+	}
+	saved := openFile{Format: openFormat, SavedAt: now.UTC(), Server: server, Links: make(map[string]savedLink, len(open.Links))}
+	for _, l := range open.Links {
+		saved.Links[l.ID] = savedLink{Text: l.Text, Down: l.Down}
+		if !slices.Contains(l.Down, l.Path()) {
+			links++
+		}
+	}
+	for _, a := range open.Accounts {
+		saved.Accounts = append(saved.Accounts, a.ID)
+	}
+	b, err := json.Marshal(saved)
+	if err != nil {
+		return 0, 0, err
+	}
+	f, err := os.OpenFile(out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 0, 0, fmt.Errorf("create the file: %w", err)
+	}
+	_, err = f.Write(b)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return 0, 0, errors.Join(err, os.Remove(out))
+	}
+	return links, len(open.Accounts), nil
+}
+
+func readOpenFile(file string) (openFile, error) {
+	var saved openFile
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return saved, err
+	}
+	if err := json.Unmarshal(b, &saved); err != nil {
+		return saved, fmt.Errorf("%s was not written by cadenza-server open-links save, or is cut off: %w", file, err)
+	}
+	if saved.Format != openFormat || saved.Links == nil || saved.Server == "" {
+		return saved, kernel.Invalid("%s was not written by this version's cadenza-server open-links save", file)
+	}
+	return saved, nil
+}
+
+// against is what of open was closed, or showed another text, when f was
+// saved. What was made or changed later, on a server that runs again, was not.
+func (f openFile) against(open sqlstore.OpenThings) (closed, older sqlstore.OpenThings, err error) {
+	if serverOf(open) != f.Server {
+		return closed, older, kernel.Conflict("the file was saved on another server").
+			WithFix("use the file saved from this server before the restore")
+	}
+	active := make(map[string]bool, len(f.Accounts))
+	for _, id := range f.Accounts {
+		active[id] = true
+	}
+	since := f.SavedAt.UnixMilli()
+	for _, a := range open.Accounts {
+		if !active[a.ID] && a.Role != account.RoleOwner && a.CreatedAt <= since { // the owner can't be disabled or deleted
+			closed.Accounts = append(closed.Accounts, a)
+		}
+	}
+	for _, l := range open.Links {
+		was, listed := f.Links[l.ID]
+		// The restore opened again a page, or a file in it, that was taken down.
+		up := slices.ContainsFunc(was.Down, func(path string) bool { return !slices.Contains(l.Down, path) })
+		switch {
+		case !listed && l.CreatedAt <= since, up:
+			closed.Links = append(closed.Links, l)
+		case listed && was.Text != l.Text && l.UpdatedAt <= since:
+			older.Links = append(older.Links, l)
+		}
+	}
+	return closed, older, nil
+}
+
+func (f openFile) reopened(closed, older sqlstore.OpenThings) Reopened {
+	out := Reopened{SavedAt: f.SavedAt, Links: shownLinks(closed.Links), Older: shownLinks(older.Links), Accounts: []ReopenedAccount{}}
+	for _, a := range closed.Accounts {
+		out.Accounts = append(out.Accounts, ReopenedAccount{ID: a.ID, Email: a.Email})
+	}
+	return out
+}
+
+func shownLinks(links []sqlstore.OpenLink) []ReopenedLink {
+	out := make([]ReopenedLink, 0, len(links))
+	for _, l := range links {
+		s := ReopenedLink{ID: l.ID, Account: l.Owner, Audience: l.Audience}
+		if l.Audience == sharingdomain.AudiencePublic {
+			s.Path = l.Path()
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// CheckOpen lists what t has open that was closed when file was saved, and
+// changes nothing.
+func CheckOpen(ctx context.Context, t Target, file string) (Reopened, error) {
+	saved, err := readOpenFile(file)
+	if err != nil {
+		return Reopened{}, err
+	}
+	open, err := t.readOpen(ctx)
+	if err != nil {
+		return Reopened{}, err
+	}
+	closed, older, err := saved.against(open)
+	if err != nil {
+		return Reopened{}, err
+	}
+	return saved.reopened(closed, older), nil
+}
+
+// CloseAgain closes what CheckOpen lists: it removes the links and disables
+// the accounts. The links that show something older are removed only with
+// withOlder. The server must be stopped, and the database is not migrated.
+func CloseAgain(ctx context.Context, t Target, file string, withOlder bool, now time.Time) (Reopened, error) {
+	saved, err := readOpenFile(file)
+	if err != nil {
+		return Reopened{}, err
+	}
+	var out Reopened
+	pick := func(open sqlstore.OpenThings) (sqlstore.OpenThings, error) {
+		closed, older, err := saved.against(open)
+		if err != nil {
+			return closed, err
+		}
+		out = saved.reopened(closed, older)
+		if withOlder {
+			closed.Links = append(closed.Links, older.Links...)
+		}
+		return closed, nil
+	}
+	engine, db := t.engine()
+	if engine == "sqlite" {
+		err = sqlite.CloseOpen(ctx, db, now, pick)
+	} else {
+		err = postgres.CloseOpen(ctx, db, now, pick)
+	}
+	return out, err
+}

@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import {
   agentLabel,
   agoText,
   answerWords,
+  askedText,
   changesBody,
   correctionRecipient,
   postParts,
   questionWords,
   recipient,
+  sameWords,
   sendWords,
   wordsKey,
   type AgentRef,
@@ -17,26 +19,29 @@ import {
   type Words,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import type { PostView, QuestionView } from "@cadenza/app-transport/api";
+import type { FileRef, PostView, QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { haptics } from "../../native/haptics";
-import { htmlToText } from "../../lib/text";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { Field } from "../../ui/Field";
 import { FermataIcon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
+import { RichText } from "../../ui/RichText";
 import { LiveText } from "../../ui/spoken";
 import { useFieldFocus } from "../../ui/useFieldFocus";
 import { useOpeningTap } from "../../ui/useOpeningTap";
+import { AttachRow } from "./attach/AttachRow";
+import { wordsPlace } from "./attach/attaching";
+import { useAttached } from "./attach/useAttached";
 import { cardStyles } from "./cardStyles";
 import { CommentRows } from "./questions/CommentRows";
 import { ALL } from "./questions/useAnswering";
 import type { Questions } from "./questions/useQuestions";
 import { RecipientLine, useRecipient } from "./Recipient";
-import { useWords } from "./useWords";
+import { useWords, useWordsStore } from "./useWords";
 
 type Verdict = "approve" | "request_changes";
 
@@ -64,13 +69,19 @@ export function ReviewCard(props: {
   const { toast } = useShell();
   const { q, questions } = props;
   const agent = agentLabel(props.agent);
-  const [words, keep, whileSending] = useWords(props.again ? wordsKey.again(q.id) : wordsKey.changes(q.id));
+  const key = props.again ? wordsKey.again(q.id) : wordsKey.changes(q.id);
+  const [words, keep, whileSending] = useWords(key);
+  const store = useWordsStore();
+  const attached = useAttached(
+    useMemo(() => wordsPlace(store, key), [store, key]),
+    () => setFailed(""),
+  );
   const note = words.text ?? "";
   const to = useRecipient((access) => (props.again ? correctionRecipient(props.has, access) : recipient(q.asked_by, access)));
   const goes = to.sessionId ? { session_id: to.sessionId } : {};
   /** Changed words are new ones: the send on its way, or that failed, was of others. */
   const write = (change: Words) => keep({ ...words, ...change, sending: undefined, failed: undefined });
-  const [changes, setChanges] = useState(!!note);
+  const [changes, setChanges] = useState(!!note || !!words.files);
   const opening = useOpeningTap(changes);
   const [asked, setAsked] = useState(false);
   const changesField = useFieldFocus(asked);
@@ -104,19 +115,50 @@ export function ReviewCard(props: {
     }
   }
 
+  /** The files of a request for changes, once they are all up. */
+  const upFirst = async (verdict: Verdict): Promise<FileRef[]> =>
+    verdict === "request_changes" && attached.files.length ? attached.settle() : [];
+
   const decide = (verdict: Verdict, done: string, text?: string, part?: PostPart) => {
     if (queue && along) {
-      return void queue.sendAll({ questionId: q.id, verdict, ...(text ? { text } : {}), ...(part ? { part } : {}), ...goes });
+      const pressed = queue.pressed();
+      const sendAll = (files: FileRef[]) => {
+        const review = {
+          questionId: q.id,
+          verdict,
+          ...(text ? { text } : {}),
+          ...(part ? { part } : {}),
+          ...(files.length ? { files } : {}),
+          ...goes,
+        };
+        return queue.sendAll(review, pressed);
+      };
+      // An approval drops the files of a request for changes written before it.
+      if (verdict === "approve" || !attached.files.length) return void sendAll([]).then((ok) => ok && attached.sent());
+      setSending(true);
+      setFailed("");
+      return void upFirst(verdict)
+        .then(sendAll)
+        .then(
+          (ok) => ok && attached.sent(),
+          (err: unknown) => setFailed(errorText(err)),
+        )
+        .finally(() => setSending(false));
     }
     void run(async () => {
+      const files = await upFirst(verdict);
+      const going = { ...words, files: store.read(key).files };
+      // Words written while a file still went up are not the ones being sent, and stay.
+      const keepSent = sameWords(store.read(key), going) ? whileSending(going) : () => undefined;
       // Approving drops a request for changes written before it.
-      const out = await sendWords(whileSending(words), words, async () =>
+      const out = await sendWords(keepSent, going, async () =>
         to.sent(
           client.call("answer", {
             params: { id: q.id },
             body: {
               verdict,
               ...(text ? (part ? await changesBody(client, text, part) : { text }) : {}),
+              ...(files.length ? { files } : {}),
               ...(postId ? { post_id: postId } : {}),
               ...(props.again ? { again: true } : {}),
               ...goes,
@@ -124,6 +166,7 @@ export function ReviewCard(props: {
           }),
         ),
       );
+      attached.sent();
       haptics.success();
       toast(
         props.again ? answerWords.correctionSent(agent) : done,
@@ -135,6 +178,8 @@ export function ReviewCard(props: {
   const text = note.trim() || undefined;
   const parts = changes ? postParts(post) : [];
   const part = parts.find((p) => p.key === words.part);
+  // Files go alone too, but what points at a part needs words.
+  const enough = !!text || (attached.files.length ? !part : along);
   return (
     <View {...opening} testID="ask-card" style={[cardStyles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <View style={cardStyles.head}>
@@ -142,7 +187,7 @@ export function ReviewCard(props: {
         <Text style={[cardStyles.who, { color: colors.accentInk }]}>{agent} wants your OK</Text>
         <Text style={[styles.when, { color: colors.mutedOnFill }]}>{agoText(q.created_at)}</Text>
       </View>
-      <Text style={[cardStyles.question, { color: colors.text }]}>{htmlToText(q.text_html)}</Text>
+      <RichText style={[cardStyles.question, { color: colors.text }]} html={askedText(q)} />
       {stale ? <Text style={[cardStyles.small, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
       {props.again ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{answerWords.correctionHint(agent)}</Text> : null}
       {queue && post ? (
@@ -175,9 +220,10 @@ export function ReviewCard(props: {
           onChangeText={(t) => write({ text: t })}
           selectionColor={colors.accent}
           multiline
-          style={[styles.note, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}
+          style={[styles.note, { borderColor: colors.edge, backgroundColor: colors.sheet }]}
         />
       ) : null}
+      {changes ? <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} /> : null}
       <RecipientLine {...to.line} />
       {error ? (
         <LiveText accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
@@ -208,7 +254,7 @@ export function ReviewCard(props: {
             size="small"
             grow
             busy={busy}
-            disabled={(!text && !along) || stale || !!held || to.blocked}
+            disabled={!enough || attached.goingUp || stale || !!held || to.blocked}
             onPress={() => decide("request_changes", S.artifact.askedForChanges, text, part)}
           />
         ) : (

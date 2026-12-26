@@ -51,7 +51,7 @@ func SentCopyToSpec(v sharing.SentCopy) spec.SentCopy {
 
 // SentCopyListToSpec converts the use case's SentCopyList to the contract's.
 func SentCopyListToSpec(v sharing.SentCopyList) spec.SentCopyList {
-	return spec.SentCopyList{Copies: mapSlice(v.Copies, SentCopyToSpec)}
+	return spec.SentCopyList{Copies: mapSlice(v.Copies, SentCopyToSpec), Left: (*spec.SendsLeft)(v.Left)}
 }
 
 // AgentPublishingToSpec converts the use case's AgentPublishing to the contract's.
@@ -67,7 +67,7 @@ func PublishInputFromSpec(v spec.PublishInput) sharing.PublishInput {
 
 // SendInputFromSpec converts the contract's SendInput to the use case's.
 func SendInputFromSpec(v spec.SendInput) sharing.SendInput {
-	return sharing.SendInput{To: v.To, HostID: v.HostID, Sync: v.Sync, Version: v.Version}
+	return sharing.SendInput(v)
 }
 
 // CopyContentToSpec converts the use case's CopyContent to the contract's.
@@ -85,7 +85,7 @@ func CopyContentFromSpec(v spec.CopyContent) sharing.CopyContent {
 // IncomingCopyFromSpec converts the contract's IncomingCopy to the use case's.
 func IncomingCopyFromSpec(v spec.IncomingCopy) sharing.IncomingCopy {
 	return sharing.IncomingCopy{ID: v.ID, Audience: v.Audience, To: v.To, Content: CopyContentFromSpec(v.Content),
-		Origin: sharing.CopyOrigin(v.Origin)}
+		Origin: sharing.CopyOrigin{Source: v.Origin.Source, ArtifactID: v.Origin.ArtifactID, Version: v.Origin.Version, At: v.Origin.At}, As: v.As}
 }
 
 // IncomingUploadToSpec converts the use case's IncomingUploadOutput to the contract's.
@@ -118,7 +118,7 @@ func SharedListToSpec(v sharing.SharedList) spec.SharedList {
 
 // SharedCopyToSpec converts the use case's SharedCopy to the contract's.
 func SharedCopyToSpec(v sharing.SharedCopy) spec.SharedCopy {
-	return spec.SharedCopy{Item: SharedItemToSpec(v.Item), Content: CopyContentToSpec(v.Content), Origin: spec.CopyOrigin(v.Origin)}
+	return spec.SharedCopy{Item: SharedItemToSpec(v.Item), Content: CopyContentToSpec(v.Content), Origin: spec.CopyOrigin{Source: v.Origin.Source, ArtifactID: v.Origin.ArtifactID, Version: v.Origin.Version, At: v.Origin.At}}
 }
 
 // ShareTitleToSpec converts the use case's ShareTitle to the contract's.
@@ -129,7 +129,9 @@ func ShareTitleToSpec(v sharing.ShareTitle) spec.ShareTitle {
 // PeopleSettingsToSpec converts the use case's PeopleSettings to the contract's.
 func PeopleSettingsToSpec(v sharing.PeopleSettings) spec.PeopleSettings {
 	return spec.PeopleSettings{Handle: v.Handle, Name: v.Name, Email: v.Email, WhoCanSend: v.WhoCanSend,
-		Contacts: mapSlice(v.Contacts, PersonToSpec), Blocked: mapSlice(v.Blocked, PersonToSpec), SentTo: mapSlice(v.SentTo, PersonToSpec)}
+		Contacts: mapSlice(v.Contacts, PersonToSpec), Blocked: mapSlice(v.Blocked, PersonToSpec), SentTo: mapSlice(v.SentTo, PersonToSpec),
+		PeopleField: v.PeopleField, Suggested: v.Suggested, SuggestedFrom: v.SuggestedFrom, AskHandle: v.AskHandle, HandleChangeAt: v.HandleChangeAt,
+		OldHandles: mapSlice(v.OldHandles, func(o sharing.OldHandle) spec.OldHandle { return spec.OldHandle(o) }), HandleTaken: v.HandleTaken}
 }
 
 // PeopleInputFromSpec converts the contract's PeopleInput to the use case's.
@@ -158,3 +160,11 @@ func PublishRequestListToSpec(v sharing.PublishRequestList) spec.PublishRequestL
 	return spec.PublishRequestList{Requests: mapSlice(v.Requests,
 		func(r sharing.PublishRequestView) spec.PublishRequest { return spec.PublishRequest(r) })}
 }
+
+// PeopleFoundToSpec converts the use case's PeopleFound to the contract's.
+func PeopleFoundToSpec(v sharing.PeopleFound) spec.PeopleFound {
+	return spec.PeopleFound{People: mapSlice(v.People, func(p sharing.FoundPerson) spec.FoundPerson { return spec.FoundPerson(p) })}
+}
+
+// SourceHandleToSpec converts the use case's SourceHandle to the contract's.
+func SourceHandleToSpec(v sharing.SourceHandle) spec.SourceHandle { return spec.SourceHandle(v) }

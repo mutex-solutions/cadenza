@@ -39,6 +39,22 @@ test("the signed-in web app on its own host makes changes", async ({ app, page }
   await expect(ask.getByRole("button", { name: "Approve" })).toBeVisible();
 });
 
+// No email leaves this stack, so nobody can sign up here: the owner's browser is told that they are new. The API's
+// host takes the @name from the web host as the first change this browser makes.
+test("the screen that asks for a @name saves it from the web host", async ({ page, cadenza }) => {
+  await page.route("**/api/v1/people", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), handle: "", suggested: "owner.here", ask_handle: true } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Your @name" })).toBeVisible();
+  await page.getByRole("textbox", { name: "@name" }).fill("owner.here");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Library/ })).toBeVisible();
+  expect((await cadenza.owner.client.call("people")).handle).toBe("owner.here");
+});
+
 // A change from the web host passes the API's origin check because the
 // check accepts CADENZA_WEB_URL's origin.
 test("anyone can send a report from the web host; the owner sees it", async ({ browser, cadenza }) => {

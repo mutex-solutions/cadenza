@@ -3,7 +3,7 @@ import { placeOfSource } from "./newPlace";
 import type { PushRoute } from "./push";
 import type { DeviceRegistration } from "./pushRegistration";
 import type { SecureStoreLike } from "./session";
-import { STORE_KEYS, accountKey, deviceKey, shareDestKey, syncNewCopiesKey, tokenKey, WORDS_KEYS } from "./storeKeys";
+import { STORE_KEYS, accountKey, deviceKey, shareDestKey, signInKey, syncNewCopiesKey, tokenKey, WORDS_KEYS } from "./storeKeys";
 
 /**
  * How the phone is signed in to one source: a browser sign-in's rotating
@@ -110,10 +110,34 @@ async function allDone(all: Promise<unknown>[]): Promise<void> {
   await Promise.all(all);
 }
 
+/** Writes each source's token in order: one of an earlier sign-in must not land after the next one's. */
+function tokenWrites(store: SecureStoreLike) {
+  const writing = new Map<string, Promise<void>>();
+  const inOrder = (id: string, write: () => Promise<void>): Promise<void> => {
+    const done = (writing.get(id) ?? Promise.resolve()).catch(() => undefined).then(write);
+    writing.set(id, done);
+    return done;
+  };
+  return {
+    setToken: (id: string, t: SourceToken) => inOrder(id, () => store.setItemAsync(tokenKey(id), JSON.stringify(t))),
+    dropToken: (id: string) => inOrder(id, () => store.deleteItemAsync(tokenKey(id))),
+  };
+}
+
+/** From here on what is kept for the source is another person's, or the same one's after a sign-out. */
+const newSignIn = (store: SecureStoreLike, id: string) => store.setItemAsync(signInKey(id), Math.random().toString(36).slice(2));
+
+/** The same person's sign-in goes on under its id; after a sign-out, or an older version, it gets one. */
+async function hasSignIn(store: SecureStoreLike, id: string): Promise<void> {
+  if (!(await store.getItemAsync(signInKey(id)))) await newSignIn(store, id);
+}
+
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
 export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
   const leftListeners = new Set<OnLeft>();
   const left = (id: string, ended = false) => Promise.all([...leftListeners].map((f) => f(id, ended)));
+
+  const { setToken, dropToken } = tokenWrites(store);
 
   /** A v0.1 phone had one server and one token: it becomes the first source. */
   async function migrate(): Promise<SavedSources | null> {
@@ -146,10 +170,11 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       return { sources, tokens };
     },
     saveSources: (list: Source[]) => store.setItemAsync(SOURCES_KEY, serializeSources(list)),
-    setToken: (id: string, t: SourceToken) => store.setItemAsync(tokenKey(id), JSON.stringify(t)),
+    setToken,
     /** Signs this phone out of one source; the source stays in the list. ended: the server ended the sign-in, not the person. */
     async signOut(id: string, ended = false): Promise<void> {
-      await allDone([left(id, ended), ...[tokenKey(id), deviceKey(id)].map((k) => store.deleteItemAsync(k))]);
+      const keys = [deviceKey(id), ...(ended ? [] : [signInKey(id)])];
+      await allDone([left(id, ended), dropToken(id), ...keys.map((k) => store.deleteItemAsync(k))]);
     },
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
@@ -158,12 +183,13 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
      */
     async signedInAs(id: string, account: string, listed: boolean): Promise<boolean> {
       const last = await store.getItemAsync(accountKey(id));
-      if (account ? last === account : !last && !listed) return false;
+      if (account ? last === account : !last && !listed) return hasSignIn(store, id).then(() => false);
       const someoneElse = !!last || listed;
       // Before the new account is named: closed halfway, the app must not find these words under it.
       if (someoneElse) await left(id);
       // Also of a source that was removed while the phone couldn't delete them.
       await Promise.all(WORDS_KEYS.map((k) => store.deleteItemAsync(k(id))));
+      await newSignIn(store, id);
       if (account) await store.setItemAsync(accountKey(id), account);
       // Otherwise the last person's name would stay on what this one writes.
       else await store.deleteItemAsync(accountKey(id));

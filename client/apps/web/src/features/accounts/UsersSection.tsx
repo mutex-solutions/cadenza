@@ -69,7 +69,7 @@ export function UsersSection({ me }: { me: Me }) {
         <TextField
           label="Search"
           type="search"
-          placeholder="Name, email or role"
+          placeholder="Name, @name or email"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoComplete="off"
@@ -88,26 +88,35 @@ export function UsersSection({ me }: { me: Me }) {
       {error ? <ErrorText error={error} onRetry={load} /> : null}
       {!error && users === null && <p className="set-hint">Loading…</p>}
       {users && (
-        <ul className="set-cells" aria-label="Users">
+        <ul className="set-cells adm-users" aria-label="Users">
           {shown.map((u) => {
             const you = u.id === me.owner_id;
             const name = accountName(u);
+            // Two people may have the same name: the email tells them apart.
+            const label = [name, u.name && u.email, u.role].filter(Boolean).join(", ");
             return (
               <li key={u.id}>
-                <button type="button" className="set-cell" onClick={() => setOpen(u.id)} aria-label={`${name}, ${u.role}`}>
+                <button type="button" className="set-cell" onClick={() => setOpen(u.id)} aria-label={label}>
                   <span className={`set-acc-badge${you ? " me" : ""}`} aria-hidden="true">
                     {you ? "ME" : initials(name)}
                   </span>
                   <span className="set-tx">
                     <span className="set-ink">{you ? `${name} (you)` : name}</span>
-                    {u.name && u.email && <small>{u.email}</small>}
+                    {(u.handle || (u.name && u.email)) && (
+                      <small>{[u.handle && `@${u.handle}`, u.name && u.email].filter(Boolean).join(" · ")}</small>
+                    )}
                     <small>
-                      {roleLabel(u.role).split(":")[0]} · joined {dayLabel(u.created_at)}
+                      {isDisabled(u) && (
+                        <>
+                          <span className="adm-off">Disabled</span> ·{" "}
+                        </>
+                      )}
+                      {roleLabel(u.role).split(":")[0]}
+                      <span className="adm-more"> · joined {dayLabel(u.created_at)}</span>
                       {u.last_active_at != null && ` · ${lastActiveLabel(u.last_active_at)}`}
                     </small>
-                    <small>{usageLabel(u.usage)}</small>
+                    <small className="adm-more">{usageLabel(u.usage)}</small>
                   </span>
-                  {isDisabled(u) && <span className="adm-tag bad">Disabled</span>}
                   <span className="set-chev" aria-hidden="true">
                     <Icon name="chev" size={18} />
                   </span>
@@ -126,7 +135,6 @@ export function UsersSection({ me }: { me: Me }) {
                   {i.role === "admin" ? "Admin" : "Member"} · invited {dayLabel(i.created_at)} by {i.invited_by}
                 </small>
               </span>
-              <span className="adm-tag">Invited</span>
             </li>
           ))}
           {shown.length === 0 && pending.length === 0 && (

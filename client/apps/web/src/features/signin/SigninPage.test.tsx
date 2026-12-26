@@ -54,7 +54,7 @@ describe("sign-in page", () => {
     await screen.findByRole("button", { name: "Email me a sign-in code" });
     let names = screen.getAllByRole("button").map((b) => b.textContent);
     expect(names.indexOf("Email me a sign-in code")).toBeLessThan(names.indexOf("Continue with a passkey"));
-    expect(screen.getByText(/Check your spam folder/)).toBeTruthy();
+    expect(screen.getByText("We never say whether an account exists.")).toBeTruthy();
     first.unmount();
 
     passkeyUsedPref.set(true);
@@ -89,6 +89,23 @@ describe("sign-in page", () => {
     expect(f.of("POST", "/api/v1/trusted-devices/requests")[0]?.body).toMatchObject({ name: expect.any(String) });
     expect(trustedDevicePref.get()).toBe("dev1");
     trustedDevicePref.set("");
+  });
+
+  it("gives the whole command that approves it on the server, with and without Docker", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
+      "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "local" } }),
+      "POST /api/v1/trusted-devices/requests": () => ({ body: { request_id: "d1", code: "KQ7-4XM", secret: "s", expires: 0 } }),
+      "POST /api/v1/trusted-devices/requests/d1/poll": () => ({ body: { status: "pending" } }),
+      "POST /api/v1/trusted-devices/requests/d1/cancel": () => ({ body: {} }),
+    });
+    renderWith(<SigninPage onDone={() => {}} here={false} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect this browser" }));
+    await screen.findByText(/as the account that runs it/);
+    expect([...document.querySelectorAll(".cmd-line")].map((line) => line.textContent)).toEqual([
+      "cadenza-server device approve KQ7-4XM",
+      "docker compose exec cadenza /cadenza-server device approve KQ7-4XM",
+    ]);
   });
 
   it("signs in with a code from a signed-in device in Public mode, as the same install each time", async () => {
@@ -376,7 +393,7 @@ describe("sign-in page", () => {
   });
 
   it("waits for a fresh check before Resend, but not before the code", async () => {
-    let pass: (token: string) => void = () => {};
+    let pass: ((token: string) => void) | undefined;
     vi.stubGlobal("turnstile", {
       render: (_el: HTMLElement, o: Record<string, unknown>) => {
         pass = o.callback as (token: string) => void;
@@ -392,8 +409,8 @@ describe("sign-in page", () => {
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
-    await waitFor(() => expect(pass).not.toBe(undefined));
-    act(() => pass("tok-1"));
+    await waitFor(() => expect(pass).toBeDefined());
+    act(() => pass!("tok-1"));
     fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
     const resend = (await screen.findByRole("button", { name: "Resend" })) as HTMLButtonElement;
     expect(resend.disabled).toBe(false);
@@ -402,7 +419,7 @@ describe("sign-in page", () => {
     fireEvent.click(resend);
     expect(await screen.findByRole("button", { name: "Checking…" })).toBeTruthy();
     expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(1);
-    act(() => pass("tok-2"));
+    act(() => pass!("tok-2"));
     await waitFor(() => expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(2));
     expect(f.of("POST", "/api/v1/auth/email")[1]!.body).toEqual({ email: "you@acme.dev", turnstile: "tok-2" });
   });
@@ -437,7 +454,6 @@ describe("sign-in page", () => {
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     expect(await screen.findByRole("button", { name: "Connect this browser" })).toBeTruthy();
-    expect(screen.queryByText(/The code works once/)).toBeNull();
     expect(screen.queryByText(/whether an account exists/)).toBeNull();
   });
 

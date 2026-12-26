@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
@@ -24,7 +25,7 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 			}
 			cmd, ok := commands()[args[1]]
 			if !ok {
-				a.unknownCommand(args[1])
+				a.unknownCommand(args[1], args)
 				return spec.ExitError, true
 			}
 			a.commandHelp(cmd)
@@ -35,7 +36,7 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 	}
 	cmd, ok := commands()[args[0]]
 	if !ok {
-		a.unknownCommand(args[0])
+		a.unknownCommand(args[0], args)
 		return spec.ExitError, true
 	}
 	if helpRequested(cmd.Command, args[1:]) {
@@ -45,13 +46,24 @@ func (a *App) helpCommand(args []string) (code int, done bool) {
 	return 0, false
 }
 
-func (a *App) unknownCommand(name string) {
+// unknownCommand refuses name, the command in args, as every other error is
+// told: the whole help would cost an agent more than the mistake.
+func (a *App) unknownCommand(name string, args []string) {
+	_, asked := takeJSONFlag(args)
+	a.JSON = a.JSON || asked || a.wantsJSON(name)
 	if strings.HasPrefix(name, "-") {
-		fmt.Fprint(a.errText(), "cadenza: flags go after the command, like `cadenza status --json`\n\n")
-	} else {
-		fmt.Fprintf(a.errText(), "cadenza: unknown command %q\n\n", name)
+		a.fail(kernel.Invalid("%s is no flag that may come before the command", name).WithFix("only the flags every command takes may, such as --json; write the others after it: `cadenza post --title \"…\"`; `cadenza help` lists the commands"))
+		return
 	}
-	a.usage()
+	fix := "`cadenza help` lists all commands"
+	var names []string
+	for _, c := range spec.Commands {
+		names = append(names, c.Name)
+	}
+	if near := nearest(name, names); near != "" {
+		fix = "did you mean `cadenza " + near + "`? " + fix
+	}
+	a.fail(kernel.Invalid("unknown command %q", name).WithFix("%s", fix))
 }
 
 // helpRequested reports whether args asks for help with -h or --help as a
@@ -149,7 +161,7 @@ var flagHelp = map[string]string{
 	"if-no":      "what happens if your human says no",
 	"about":      "the id of the post the question is about (p_…, from post), instead of --why, --if-yes and --if-no",
 	"choice":     "one answer your human can pick; repeat for each",
-	"ask":        `questions sent with the post, as JSON or @file: [{"text", "choices", "recommend", "reason", "proposal", "at", "key", "group"}]; or put them in --data under "$questions". In a long post give each its place with "at", the part it shows after: "part", "2:part" (part of the second file or template), "file:2" (after all of it), or "page/block" when the post has pages; without it the question shows at the top`,
+	"ask":        "questions sent with the post, as JSON or @file: '" + askExample + "'. Each may also have " + askOptional + `. Or put the list in --data under "$questions". In a long post give each its place with "at", the part it shows after: "part", "2:part" (part of the second file or template), "file:2" (after all of it), or "page/block" when the post has pages; without it the question shows at the top`,
 	"at":         "the part of the post the question shows after: part, 2:part, file:2, or page/block on pages (needs --about)",
 	"recommend":  "the choice you recommend; it is marked, never picked for your human",
 	"reason":     "one line on why you recommend it",

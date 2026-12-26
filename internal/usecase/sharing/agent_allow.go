@@ -11,6 +11,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+// PublishAnswer is the owner's answer to an agent's request.
+type PublishAnswer struct {
+	Decision string
+	// Version is the one the owner was shown.
+	Version int
+	// As is the handle a send goes out as, when the owner had none others
+	// could see.
+	As string
+}
+
 // DecidePublish answers an agent's publish or send request. Allowed, it
 // goes out under the owner's name: exactly the version
 // the owner was shown, which the app names. If that is not the latest any
@@ -19,7 +29,7 @@ import (
 // a failed copy returns it to open, and a retry after a crash finds the
 // copy already recorded by its stable id instead of sending a second one.
 // No answer about a public link is taken while an agent publishes it itself.
-func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, decision string, version int) (AgentShareOutput, error) {
+func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id string, in PublishAnswer) (AgentShareOutput, error) {
 	req, err := s.d.Store.GetPublishRequest(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return AgentShareOutput{}, kernel.NotFound("request %s not found", id)
@@ -27,7 +37,7 @@ func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, d
 	if err != nil {
 		return AgentShareOutput{}, err
 	}
-	if err := sharingdomain.CheckDecision(decision); err != nil {
+	if err := sharingdomain.CheckDecision(in.Decision); err != nil {
 		return AgentShareOutput{}, err
 	}
 	if req.Dest == sharingdomain.DestHost {
@@ -39,8 +49,8 @@ func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, d
 		defer done()
 	}
 	now := s.d.Clock.Now()
-	if decision == sharingdomain.PublishDeny {
-		if err := req.Decide(decision, now); err != nil {
+	if in.Decision == sharingdomain.PublishDeny {
+		if err := req.Decide(in.Decision, now); err != nil {
 			return AgentShareOutput{}, err
 		}
 		if err := s.recordDecision(ctx, owner, req); err != nil {
@@ -48,12 +58,12 @@ func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id, d
 		}
 		return AgentShareOutput{Status: req.Status}, s.takeBackRefused(ctx, req)
 	}
-	return s.allowPublish(ctx, owner, req, version, now)
+	return s.allowPublish(ctx, owner, req, in, now)
 }
 
 // allowPublish claims and carries out an allowed request, resuming a claim
 // left by a crash without repeating a copy that already went out.
-func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest, version int, now time.Time) (AgentShareOutput, error) {
+func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest, in PublishAnswer, now time.Time) (AgentShareOutput, error) {
 	switch req.Status {
 	case sharingdomain.RequestOpen, sharingdomain.RequestPublishing:
 	default:
@@ -77,7 +87,7 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 	}
 	var snap library.Snapshot
 	if !sent {
-		if snap, err = s.shownVersion(ctx, req, version); err != nil {
+		if snap, err = s.shownVersion(ctx, req, in.Version); err != nil {
 			if req.Status == sharingdomain.RequestPublishing {
 				err = errors.Join(err, s.releasePublish(ctx, req, false))
 			}
@@ -88,7 +98,7 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 		return AgentShareOutput{}, err
 	}
 	if !sent {
-		if out, err = s.carryOut(ctx, req, snap, sentID); err != nil {
+		if out, err = s.carryOut(ctx, req, snap, sentID, in.As); err != nil {
 			return AgentShareOutput{}, errors.Join(err, s.afterFailedSend(ctx, owner, req, err))
 		}
 	}
@@ -238,7 +248,7 @@ func (s *Service) finishRequest(ctx context.Context, owner kernel.OwnerID, req *
 }
 
 // carryOut sends snap, the version the owner allowed.
-func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishRequest, snap library.Snapshot, sentID string) (AgentShareOutput, error) {
+func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishRequest, snap library.Snapshot, sentID, as string) (AgentShareOutput, error) {
 	by := accessdomain.AgentLabel(req.Agent)
 	if req.Dest == sharingdomain.DestHost {
 		h, err := s.host(ctx, s.d.Store, req.Owner, req.HostID)
@@ -250,6 +260,6 @@ func (s *Service) carryOut(ctx context.Context, req *sharingdomain.PublishReques
 		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: out.Link, Sync: out.Sync == sharingdomain.SyncAuto}, err
 	}
 	out, err := s.send(ctx, sending{owner: req.Owner, artifactID: req.ArtifactID, snap: snap,
-		in: SendInput{To: req.To, HostID: req.HostID, Sync: req.Sync}, sentBy: by, machineID: req.MachineID, sentID: sentID})
+		in: SendInput{To: req.To, HostID: req.HostID, Sync: req.Sync, As: as}, sentBy: by, machineID: req.MachineID, sentID: sentID})
 	return AgentShareOutput{Status: out.State}, err
 }

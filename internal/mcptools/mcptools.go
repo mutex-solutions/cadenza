@@ -1,7 +1,6 @@
 package mcptools
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -77,38 +76,14 @@ type WithdrawArgs struct {
 	IDs []string `json:"ids" jsonschema:"your own open questions to take back: question ids, or a post id for every open question you asked on that post"`
 }
 
-// takeQuestions moves questions written into the data, under "$questions" as
-// a data file has them, to Questions, so the rest is the post's content.
-func (a *ShowArgs) takeQuestions() error {
-	raw, ok := a.Data["$questions"]
-	if !ok {
+// NotAnArtifact refuses an artifact's id where a wait needs what the agent
+// asked: "not found" would sound as if the artifact were gone.
+func NotAnArtifact(id string) error {
+	if !strings.HasPrefix(id, "t_") {
 		return nil
 	}
-	if len(a.Questions) > 0 {
-		return kernel.Invalid(`questions come from "questions" or from "$questions" in data, not both`).WithFix("keep one of the two")
-	}
-	b, err := json.Marshal(raw)
-	if err == nil {
-		dec := json.NewDecoder(bytes.NewReader(b))
-		dec.DisallowUnknownFields()
-		err = dec.Decode(&a.Questions)
-	}
-	if err != nil {
-		return kernel.Invalid(`"$questions" is not a list of questions: %v`, err).WithFix(`pass "questions": [{"text": "…"}]`)
-	}
-	delete(a.Data, "$questions")
-	return nil
-}
-
-// RedactQuestions hides secret-looking text in questions sent with a post.
-func RedactQuestions(qs []spec.PostQuestion) []spec.PostQuestion {
-	out := make([]spec.PostQuestion, len(qs))
-	for i, q := range qs {
-		q.Text, q.Reason, q.Proposal, q.Group = media.Redact(q.Text), media.Redact(q.Reason), media.Redact(q.Proposal), media.Redact(q.Group)
-		q.Choices, q.Recommend = media.RedactAll(q.Choices), media.Redact(q.Recommend)
-		out[i] = q
-	}
-	return out
+	return kernel.Invalid("%s is an artifact; wait takes a question (q_…), a post with questions (p_…) or a share request (pr_…)", id).
+		WithFix("pass the question or post id that `cadenza ask` or `cadenza post` gave you")
 }
 
 // MakeTemplateArgs is the make-template tool's input.
@@ -126,6 +101,11 @@ type WaitArgs struct {
 type ReplyArgs struct {
 	ReplyID string `json:"reply_id" jsonschema:"the comment's id from inbox"`
 	Text    string `json:"text" jsonschema:"your answer, e.g. fixed in round 2"`
+}
+
+// FilesArgs is the files tool's input.
+type FilesArgs struct {
+	ReplyID string `json:"reply_id" jsonschema:"the id of the answer, comment or note, from wait or inbox"`
 }
 
 // DoneArgs is the done tool's input.
@@ -209,13 +189,20 @@ type Empty struct{}
 type Backend interface {
 	Show(ctx context.Context, in ShowArgs) (any, error)
 	Ask(ctx context.Context, in spec.AskInput) (any, error)
-	Wait(ctx context.Context, questionID string, d time.Duration) (any, error)
+	// Wait calls ready before it marks an answer as picked up, and marks none
+	// once the agent is gone.
+	Wait(ctx context.Context, questionID string, d time.Duration, ready Ready) (any, error)
 	// Withdraw takes back the session's own open questions.
 	Withdraw(ctx context.Context, ids []string) (any, error)
 	// Responses returns new replies and acknowledges them once they are
-	// safely delivered (files saved, for the local server).
-	Responses(ctx context.Context) (any, error)
+	// safely delivered (files saved, for the local server), after ready.
+	Responses(ctx context.Context, ready Ready) (any, error)
 	Reply(ctx context.Context, replyID, text string) (any, error)
+	// Files gets the files of a reply again.
+	Files(ctx context.Context, replyID string) (any, error)
+	// Picture is a picture among the files of an answer, small enough for a
+	// model, and its type.
+	Picture(ctx context.Context, f spec.ResponseFile) (data []byte, contentType string, err error)
 	Done(ctx context.Context, threadID, summary string) (any, error)
 	Archive(ctx context.Context, id string) (any, error)
 	Threads(ctx context.Context) (any, error)
@@ -248,7 +235,7 @@ const pagesHelp = "For long work pass pages as data, with no template: each page
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "done", "archive", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
+var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "files", "done", "archive", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 
@@ -301,20 +288,16 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 		return b.Withdraw(ctx, in.IDs)
 	})
 	waits := strings.Replace(desc("wait", ""), "The server holds the request up to 30 s;", "Each call waits at most 45 s;", 1)
-	add(s, "wait", waits, func(ctx context.Context, in WaitArgs) (any, error) { return wait(ctx, b, in) })
-	add(s, "inbox", desc("inbox", ""), func(ctx context.Context, _ Empty) (any, error) {
-		out, err := b.Responses(ctx)
-		if r, ok := out.(spec.ResponsesOutput); ok {
-			r.NextStep = toolFix(r.NextStep)
-			out = r
-		}
-		return out, err
+	addSeen(s, b, "wait", waits+picturesHelp, func(ctx context.Context, in WaitArgs, ready Ready) (any, error) {
+		return wait(ctx, b, in, ready)
 	})
+	addSeen(s, b, "inbox", desc("inbox", picturesHelp), func(ctx context.Context, _ Empty, ready Ready) (any, error) { return inbox(ctx, b, ready) })
 	add(s, "reply", desc("reply", ""), func(ctx context.Context, in ReplyArgs) (any, error) {
 		return b.Reply(ctx, in.ReplyID, media.Redact(in.Text))
 	})
+	addSeen(s, b, "files", desc("files", picturesHelp), func(ctx context.Context, in FilesArgs, _ Ready) (any, error) { return files(ctx, b, in) })
 	add(s, "done", desc("done", ""), func(ctx context.Context, in DoneArgs) (any, error) {
-		return b.Done(ctx, in.ThreadID, media.Redact(in.Summary))
+		return doneNext(b.Done(ctx, in.ThreadID, media.Redact(in.Summary)))
 	})
 	add(s, "archive", desc("archive", ""), func(ctx context.Context, in ArchiveArgs) (any, error) {
 		if strings.TrimSpace(in.Artifact) == "" {
@@ -352,8 +335,35 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	}
 }
 
+// inbox is the inbox tool, with a next step in words of tools.
+func inbox(ctx context.Context, b Backend, ready Ready) (any, error) {
+	out, err := b.Responses(ctx, ready)
+	if r, ok := out.(spec.ResponsesOutput); ok {
+		r.NextStep = toolFix(r.NextStep)
+		out = r
+	}
+	return out, err
+}
+
+// doneNext is what done says, with its next step in words of tools.
+func doneNext(out any, err error) (any, error) {
+	if d, ok := out.(spec.DoneOutput); ok {
+		d.NextStep = toolFix(d.NextStep)
+		out = d
+	}
+	return out, err
+}
+
+// files is the files tool.
+func files(ctx context.Context, b Backend, in FilesArgs) (any, error) {
+	if strings.TrimSpace(in.ReplyID) == "" {
+		return nil, kernel.Invalid("reply_id is required").WithFix(`pass "reply_id": the id of an answer from wait or inbox`)
+	}
+	return b.Files(ctx, in.ReplyID)
+}
+
 // wait is the wait tool: for a question, a post's questions or a share request.
-func wait(ctx context.Context, b Backend, in WaitArgs) (any, error) {
+func wait(ctx context.Context, b Backend, in WaitArgs, ready Ready) (any, error) {
 	d := time.Duration(in.Seconds) * time.Second
 	if d <= 0 || d > MaxWait {
 		d = MaxWait
@@ -361,11 +371,14 @@ func wait(ctx context.Context, b Backend, in WaitArgs) (any, error) {
 	if strings.TrimSpace(in.QuestionID) == "" {
 		return nil, kernel.Invalid("question_id is required").WithFix(`pass "question_id": the id from ask, or a request id from share`)
 	}
+	if err := NotAnArtifact(in.QuestionID); err != nil {
+		return nil, err
+	}
 	if kernel.HasPrefix(in.QuestionID, "ar") {
 		return nil, kernel.Invalid("%s is a request to open an artifact, not a question", in.QuestionID).
 			WithFix("call open with the same artifact again, " + WaitWithSeconds)
 	}
-	return b.Wait(ctx, in.QuestionID, d)
+	return b.Wait(ctx, in.QuestionID, d, ready)
 }
 
 func add[In any](s *mcp.Server, name, description string, fn func(context.Context, In) (any, error)) {
@@ -384,7 +397,7 @@ func Result(v any, err error) *mcp.CallToolResult {
 	if merr != nil {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: merr.Error()}}}
 	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(kernel.PlainJSON(b))}}}
 }
 
 // check refuses a post the CLI would refuse, naming the tool's arguments
@@ -423,6 +436,10 @@ func readableArgumentErrors(next mcp.MethodHandler) mcp.MethodHandler {
 		t, ok := r.Content[0].(*mcp.TextContent)
 		if !ok || !strings.HasPrefix(t.Text, `validating "arguments"`) {
 			return res, err
+		}
+		if n := plainQuestionIn(req); n > 0 {
+			t.Text = errorText(plainQuestion("questions", n))
+			return r, nil
 		}
 		msg := "these arguments don't fit this tool; see its input schema in tools/list"
 		if m := argumentProblem.FindStringSubmatch(t.Text); m != nil {

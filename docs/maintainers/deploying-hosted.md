@@ -23,17 +23,12 @@ publishes. The shape, the settings and what the manifests must respect are in
    startup probe that allows about 4 minutes (the [runbook](hosted-runbook.md#writer-lock-held) has the symptom and
    the manual unlock).
 5. **Check.** `curl -fsS https://cadenza.mutex.solutions/api/v1/version` names the new version and `/healthz` answers
-   `200`.
+   `200`. The first start of v0.3.8 goes on [reading older artifacts for search](hosted-runbook.md#deploy) after that.
 
 The server's secrets live in the infrastructure repository; this repository holds no production credential for it.
 
 ## Rollback
 
-Set `cadenza.versionConstraint` in the infrastructure repository to exactly the previous release, by a merge request.
-
-**Do not assume migrations only add.** Migration 0020, for example, moves account email addresses out of the
-`email` column into `pending_email`; a previous release that reads `email` would see accounts without addresses.
-Before rolling back, confirm that the previous release can run on the migrated schema (its release notes and
-migrations) or restore the database backup taken before the deploy; when unsure, restore the pre-deployment backup,
-which is also what [Upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) requires before going back. See the
-[runbook](hosted-runbook.md#rollback).
+Follow the [runbook](hosted-runbook.md#rollback). If the release changed the database, going back needs the backup from
+before the deploy, and that opens every link and account that was closed since. They are closed again before the older
+release starts. Never only set `cadenza.versionConstraint` back: the older release refuses the changed database.

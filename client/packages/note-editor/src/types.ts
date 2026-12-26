@@ -42,6 +42,8 @@ export interface NoteEditorOptions {
 export interface NoteEditor {
   /** The text exactly as it would be saved: what went in, plus what was typed. */
   text(): string;
+  /** The first line of `text()`, without reading the rest: a note's title. */
+  firstLine(): string;
   /** Opens another note: new text, caret at the start, nothing to undo. */
   setText(text: string): void;
   /**

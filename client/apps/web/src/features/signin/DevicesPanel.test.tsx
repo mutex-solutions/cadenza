@@ -41,8 +41,18 @@ describe("Settings → Clients on a source people sign in to", () => {
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices } }) });
     renderWith(<DevicesPanel say={say} />, services);
     expect(await screen.findByText("Pixel 9")).toBeTruthy();
-    expect(screen.queryByText("No phone yet")).toBeNull();
+    expect(screen.queryByText("No phone yet.")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
+  });
+
+  it("shows no empty Phones list when the devices can't be loaded", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/auth/devices": () => ({ status: 500, body: { error: { kind: "internal", message: "It broke." } } }),
+    });
+    renderWith(<DevicesPanel say={say} />, services);
+    expect(await screen.findByText("It broke.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Phones" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
   });
 
   it("lists an approved phone once it collects its sign-in", async () => {
@@ -54,11 +64,11 @@ describe("Settings → Clients on a source people sign in to", () => {
       return () => {};
     };
     renderWith(<DevicesPanel say={say} />, { ...services, onChange });
-    expect(await screen.findByText("No phone yet")).toBeTruthy();
+    expect(await screen.findByText("No phone yet.")).toBeTruthy();
     devices = [...devices, { ...device(1), name: "Pixel 9", kind: "app" }];
     act(() => changed({ kind: "device.signed_in" }));
     expect(await screen.findByText("Pixel 9")).toBeTruthy();
-    expect(screen.queryByText("No phone yet")).toBeNull();
+    expect(screen.queryByText("No phone yet.")).toBeNull();
   });
 
   it("drops a device that was signed out in another tab", async () => {
@@ -73,13 +83,13 @@ describe("Settings → Clients on a source people sign in to", () => {
     expect(await screen.findByText("Pixel 9")).toBeTruthy();
     devices = [device(0, true)];
     act(() => changed({ kind: "device.changed" }));
-    expect(await screen.findByText("No phone yet")).toBeTruthy();
+    expect(await screen.findByText("No phone yet.")).toBeTruthy();
   });
 
   it("says when no phone is signed in", async () => {
     const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices: [device(0, true)] } }) });
     renderWith(<DevicesPanel say={say} />, services);
-    expect(await screen.findByText("No phone yet")).toBeTruthy();
+    expect(await screen.findByText("No phone yet.")).toBeTruthy();
   });
 
   it("says which device approved one by code", async () => {

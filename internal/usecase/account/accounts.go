@@ -99,6 +99,10 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 	if err != nil {
 		return List{}, err
 	}
+	handles, err := s.d.Store.Handles(ctx)
+	if err != nil {
+		return List{}, err
+	}
 	out := List{Accounts: make([]View, 0, len(all))}
 	for _, a := range all {
 		u := usage[a.ID]
@@ -112,7 +116,7 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 		if at, ok := seen[a.ID]; ok {
 			last = kernel.Millis(at)
 		}
-		out.Accounts = append(out.Accounts, View{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role,
+		out.Accounts = append(out.Accounts, View{ID: string(a.ID), Email: a.Email, Name: a.Name, Role: a.Role, Handle: handles[a.ID],
 			Suspended: a.Suspended(), Status: status, CreatedAt: kernel.Millis(a.CreatedAt), LastActiveAt: last, Usage: u})
 	}
 	return out, nil
@@ -173,6 +177,8 @@ func mayChange(ctx context.Context, r Repo, actor, id kernel.OwnerID) (me, targe
 		return nil, nil, err
 	}
 	switch {
+	case !me.Admin() || me.Suspended(): // maybe only since the request came in
+		return nil, nil, kernel.Forbidden("only an admin changes another account")
 	case target.Role == RoleOwner:
 		return nil, nil, kernel.Forbidden("the owner's account can't be changed")
 	case target.Role == RoleAdmin && me.Role != RoleOwner:

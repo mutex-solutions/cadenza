@@ -11,12 +11,14 @@ export function AskCard({
   goes,
   notify,
   canQueue,
+  explain,
 }: {
   q: QuestionView;
   agent: string;
   goes?: Recipient;
   notify: Notify;
   canQueue?: boolean;
+  explain?: boolean;
 }) {
   return (
     <section className="cz-ask" aria-label={`${agent} asks`} id={`ask-${q.id}`}>
@@ -29,7 +31,7 @@ export function AskCard({
       <Html className="cz-ask-q" id={`asked-${q.id}`} html={askedText(q)} />
       {q.proposal_html && <Html className="cz-proposal" html={q.proposal_html} />}
       {q.proposal_html && q.reason && <p className="cz-hint">{q.reason}</p>}
-      <AnswerForm q={q} agent={agent} to={goes} notify={notify} labelledBy={`asked-${q.id}`} canQueue={canQueue} />
+      <AnswerForm q={q} agent={agent} to={goes} notify={notify} labelledBy={`asked-${q.id}`} canQueue={canQueue} explain={explain} />
     </section>
   );
 }

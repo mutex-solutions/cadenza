@@ -19,10 +19,32 @@ describe("RequestRow", () => {
     await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ title: "Roadmap" }), "always"));
     expect(f.of("POST", "/api/v1/shared/c1/decide")[0]?.body).toEqual({ decision: "always" });
   });
+  it("fills the answer that promises nothing for later", () => {
+    renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, makeServices({}).services);
+    const filled = screen.getAllByRole("button").filter((b) => b.classList.contains("pri"));
+    expect(filled.map((b) => b.textContent)).toEqual(["Accept this time"]);
+  });
   it("warns when the sender looks like a contact", () => {
     const { services } = makeServices({});
     renderWith(<RequestRow item={shared({ from: { ...mai, looks_like: "mai.tran" } })} onAnswered={() => {}} />, services);
     expect(screen.getByRole("note").textContent).toContain("@mai.tran");
+  });
+
+  it("warns of somebody with a name a person you know had, says a former name, and never shows a bare @", () => {
+    const { services } = makeServices({});
+    const until = Date.now() + 40 * 86_400_000;
+    const show = (from: object) => renderWith(<RequestRow item={shared({ from: { ...mai, ...from } })} onAnswered={() => {}} />, services);
+    const first = show({ used_before: "Long Dinh", used_before_until: until });
+    expect(screen.getByRole("note").textContent).toMatch(/^Long Dinh used this name until \w+( \d+)?\. This is somebody else\.$/);
+    first.unmount();
+    const second = show({ was: "maip", was_until: until });
+    expect(screen.getByText(/^@mai on c\.test · was @maip until/)).toBeTruthy();
+    second.unmount();
+    show({ handle: "", name: "" });
+    expect(screen.getByText(/^Someone on c\.test wants to share/)).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toMatch(/^No @name\./);
+    fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
+    expect(screen.getByRole("dialog", { name: "Block and report Someone on c.test?" })).toBeTruthy();
   });
 
   it("asks before Block and report, and sends the reason", async () => {

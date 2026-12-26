@@ -61,8 +61,10 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_QUOTA_MB` | `0`: no limit | Public | The default stored megabytes per account, counting each file once. Admins can change it for one account. |
 | `CADENZA_IMPORT_MAX_MB` | `0`: 4096 | Both | The largest export an account may import, in megabytes. An import is also held to the account's free storage plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: allow room for two exports of this size, since two imports may run at once. With S3 storage over HTTP, also allow room for two unpacked attachments per server, shared by imports and opening `.cadenza` files. |
 | `CADENZA_SIGNUP` | `invite` | Public | `invite` or `open`. With `invite` only invited people get accounts. With `open` anyone can make one: any address that asks for a sign-in code gets one, and the account is made once the code or the email's link is used, accepting the terms then when the server has them. The answer to asking for a code is the same whether or not the address has an account. Turnstile, the code limits and the default quotas apply; invites keep working. Shown as `signup` in `/api/v1/version`. Requires `CADENZA_SMTP_URL`. Local mode ignores it. |
+| `CADENZA_PEOPLE_FIELD` | `everybody`, or `known` with `CADENZA_SIGNUP=open` | Public | Whom the field for a person offers when somebody shares: `everybody` with an @name on this server, or `known`, only people they already dealt with. It shows names and @names, never email addresses, and agents never get this list. A whole @name or email typed by hand always works. |
+| `CADENZA_RESERVED_NAMES` |  | Public | @names nobody can choose on this server, comma-separated, such as `hr,it,acme`, with everything that looks like one of them. Names like `admin`, `support` and `cadenza` are reserved already. Somebody who has one keeps it. |
 | `CADENZA_INVITES_PER_DAY` | `0`: 20 | Public | How many account invites each admin may send a day. |
-| `CADENZA_INVITE_DOMAINS` | empty: any domain | Both | Comma-separated email domains that share invites may go to (**Send to a person**, `cadenza share --to-person`). Account invites are not limited by it. |
+| `CADENZA_INVITE_DOMAINS` | empty: any domain | Both | Comma-separated email domains that share invites may go to (**Send a copy**, `cadenza share --to-person`). Account invites are not limited by it. |
 
 ## Sign-in and sharing
 
@@ -104,6 +106,9 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 |---|---|---|---|
 | `CADENZA_TRUSTED_PROXIES` | empty: none | Both | Comma-separated addresses or CIDR ranges of your reverse proxies. Only their `X-Forwarded-For` is believed, so rate limits and the security log see real clients. Leave it empty when nothing sits in front of the server. |
 | `CADENZA_METRICS_TOKEN` | empty: `/metrics` off | Both | Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters. |
+| `CADENZA_UPDATE_CHECK` | `on` | Both | `on`, `off` or `log`. Once a day, after its first whole day of running, a release built with a key asks the Cadenza project for the newest version; the project counts servers by it ([what is sent](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md)). `off` sends nothing. It and `log` win over the switch in **Admin → Server**; `on` leaves the choice to it. `log` writes an example of the request to the log at each start and sends nothing. Any other value is `off`. |
+| `DO_NOT_TRACK` |  | Both | `1` turns the update check off, whatever the other settings say. |
+| `CADENZA_INSTALL_METHOD` |  | Both | The Docker Compose stacks set it to `compose`, which the update check sends. Any other value is ignored. |
 | `CADENZA_LOG_FORMAT` | `text` | Both | `text` or `json` (one object per line, for log shippers). |
 | `CADENZA_LOG_LEVEL` | `info` | Both | `debug`, `info`, `warn` or `error`. |
 

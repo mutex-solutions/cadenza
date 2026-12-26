@@ -19,6 +19,9 @@
   --cz-good: var(--good);
   --cz-bad: var(--bad);
   --cz-warn: var(--warn);
+  --cz-a1: var(--a1);
+  --cz-a2: var(--a2);
+  --cz-a3: var(--a3);
   --cz-mono: var(--mono);
   --cz-radius: 0.5rem;
 }
@@ -207,6 +210,11 @@ p {
   white-space: nowrap;
   color: var(--text2);
 }
+.crumb:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .crumbs a,
 .crumbs button {
   color: var(--text2);
@@ -225,8 +233,6 @@ p {
 .crumbs [aria-current="page"] {
   color: var(--ink);
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .page-pad {
   max-width: 60rem;
@@ -371,7 +377,8 @@ p {
   letter-spacing: -0.03em;
 }
 
-/* The server is away: above the toast, which may have something to say meanwhile. */
-.toast.away {
+/* The server is away: above the toast, which may have something to say meanwhile. Also above an opened picture's buttons. */
+.toast.away,
+body:has(.cz-over) .toast {
   bottom: 5.5rem;
 }

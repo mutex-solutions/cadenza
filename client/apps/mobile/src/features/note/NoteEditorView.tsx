@@ -1,5 +1,5 @@
 import { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from "react-native";
 import { WebView } from "react-native-webview";
 import type { PageAction } from "@cadenza/note-editor/phone";
 import { showKeyboard } from "../../../modules/cadenza-keyboard";
@@ -42,7 +42,8 @@ interface Props extends EditorEvents {
 export function NoteEditorView(props: Props) {
   const { colors, scheme } = useTheme();
   const look = useContext(LookContext);
-  const { scale } = useContext(TypeContext);
+  // The page is kept out of the system's own text zoom (textZoom below), so its size goes in with ours.
+  const scale = useContext(TypeContext).scale * useWindowDimensions().fontScale;
   const web = useRef<Web>(null);
   const [shown, setShown] = useState(false);
   const [page, setPage] = useState<string>();

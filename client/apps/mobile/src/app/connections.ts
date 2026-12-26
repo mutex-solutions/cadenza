@@ -66,7 +66,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   const direct = createClient({
     baseUrl: api,
     token: auth.token,
-    fetch: auth.fetch,
+    session: auth.session,
     onUnauthorized: () => d.onSignedOut(source.id),
   });
   const { client, own } = ownWork(direct, (id) => d.onOwn(source.id, id));

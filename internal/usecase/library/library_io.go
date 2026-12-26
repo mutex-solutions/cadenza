@@ -43,6 +43,10 @@ type Page struct {
 	// an artifact that changes later moves above the cursor and is not
 	// repeated; follow the events after AsOf to show it.
 	AsOf int64 `json:"as_of"`
+	// StillReading comes with the first page of a search while the server
+	// still reads older artifacts, after an upgrade or an import: text in
+	// those is not found yet, their titles are.
+	StillReading bool `json:"still_reading,omitempty"`
 	// Sessions are the counts of the agent sessions with a row on this page,
 	// when the query asks for them.
 	Sessions []SessionCount `json:"sessions,omitempty"`
@@ -76,7 +80,19 @@ type Item struct {
 	// Groups are this item's group keys for each Group by choice.
 	// Starred items also sit in Starred at the top, whatever the choice.
 	Groups GroupKeys `json:"groups"`
+	// Found is where a search found its words when the title alone does not
+	// show it.
+	Found *Found `json:"found,omitempty"`
 	RowExtras
+}
+
+// Found is the place inside an artifact a search matched.
+type Found struct {
+	In string `json:"in"` // librarydomain.Found*
+	// Post is the version, for text.
+	Post      string `json:"post,omitempty"`
+	Page      string `json:"page,omitempty"`
+	PageTitle string `json:"page_title,omitempty"`
 }
 
 // RowExtras are what a row says about the artifact itself; each is left out

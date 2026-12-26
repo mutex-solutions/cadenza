@@ -61,6 +61,11 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 	if err := errors.Join(putErr, rowsErr); err != nil {
 		return ImportOutput{}, errors.Join(err, s.dropBlobs(ctx, written))
 	}
+	if handle := exportedHandle(ra, size); handle != "" && s.onHandle != nil {
+		if err := s.onHandle(ctx, owner, handle); err != nil {
+			s.d.Log.Warn("offering an imported handle failed", "error", err) // everything else is in
+		}
+	}
 	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files")), Missing: missing}, nil
 }
 
@@ -125,6 +130,25 @@ func readExport(ctx context.Context, zr *zip.Reader) ([]Table, map[string]*zip.F
 		return nil, nil, err
 	}
 	return tables, blobs, checkSettings(tables)
+}
+
+// exportedHandle is the handle an export's first sharing record says its owner
+// had, or "".
+func exportedHandle(ra io.ReaderAt, size int64) string {
+	zr, err := zip.NewReader(ra, size)
+	if err != nil {
+		return ""
+	}
+	f, err := zr.Open(sharingName)
+	if err != nil {
+		return "" // an export from before sharing records
+	}
+	defer f.Close()
+	var row struct{ Kind, Handle string }
+	if err := json.NewDecoder(io.LimitReader(f, maxManifestBytes)).Decode(&row); err != nil || row.Kind != "profile" {
+		return ""
+	}
+	return row.Handle
 }
 
 func blobHashes(blobs map[string]*zip.File) []string {

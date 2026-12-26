@@ -9,8 +9,8 @@ export function AdminNav({ sections, current }: { sections: readonly AdminSectio
   const nav = useRef<HTMLElement>(null);
   useRowKeys(nav, "a.set-cell", { main: true });
   return (
-    <nav ref={nav} aria-label="Admin sections" data-keylist>
-      <ul className="set-cells adm-nav">
+    <nav ref={nav} className="set-rail" aria-label="Admin sections" data-keylist>
+      <ul className="set-cells">
         {sections.map((s) => (
           <li key={s.key}>
             <Link

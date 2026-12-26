@@ -192,7 +192,7 @@ func TestAgentSendsFromALocalServer(t *testing.T) {
 	out, err := send()
 	must(t, err)
 	waiting(1)
-	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	copies, err := svc.Copies(ctx, f.ana, f.artifact)
 	must(t, err)
@@ -209,15 +209,17 @@ func TestAgentSendsFromALocalServer(t *testing.T) {
 	waiting(0)
 }
 
-// On a Public server a send needs the owner's handle: without one the agent
-// hears so at once, not after the owner allowed it.
-func TestAgentSendNeedsTheOwnersHandleFirst(t *testing.T) {
+// An agent may ask for a send before its owner chose a handle: nothing goes
+// live until the owner answers.
+func TestAnAgentsAskMakesNoHandleLive(t *testing.T) {
 	f := oneOwner(t)
 	_, err := f.Sharing.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "bao@example.com"})
-	wantKind(t, err, kernel.KindInvalid, "a sender with no handle")
+	must(t, err)
 	reqs, err := f.Sharing.PublishRequests(ctx, f.ana)
 	must(t, err)
-	if len(reqs.Requests) != 0 {
-		t.Fatalf("requests %+v", reqs.Requests)
+	p, err := f.Sharing.People(ctx, f.ana)
+	must(t, err)
+	if len(reqs.Requests) != 1 || p.Handle != "" || p.Suggested == "" {
+		t.Fatalf("requests %+v, names %+v", reqs.Requests, p.Names)
 	}
 }

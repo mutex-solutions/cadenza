@@ -12,6 +12,9 @@ test("two agents post at the same moment: both show on both devices without a re
   const [a, b] = await Promise.all([claude.post("Checkout plan", "From vm0."), codex.post("Retry plan", "From the macbook.")]);
   expect(a.thread).not.toBe(b.thread);
   for (const d of devices) {
+    await expect(d.heading(/^Library 2/)).toBeVisible();
+    // The first shows at once in an empty library; one that comes a moment later waits behind "1 new", so no row moves.
+    if (await d.newArtifacts.isVisible()) await d.showNew();
     await expect(d.row(/Checkout plan/).first()).toBeVisible();
     await expect(d.row(/Retry plan/).first()).toBeVisible();
   }

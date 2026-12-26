@@ -144,6 +144,7 @@ const (
 	LogEmailChanged    = "email_changed"
 	LogEmailCodeSent   = "email_code_sent"
 	LogEmailCodeLocked = "email_code_locked"
+	LogHandleRemoved   = "handle_removed" // an admin took the @name away
 )
 
 // SecurityLog is the newest entries first.

@@ -10,6 +10,7 @@ import {
   addStarred,
   dropRow,
   EMPTY_VIEW,
+  forgetFound,
   holdView,
   keepBrought,
   openBox,
@@ -35,6 +36,8 @@ export interface LibraryState {
   starred: LibraryItem[];
   /** Counts over the whole library, from the first page. */
   counts?: LibraryCounts;
+  /** The search that `items` and `counts` answer; another than the filters' until the server has answered that one. */
+  searched: string;
   /** The cursor of the next page; undefined when everything is loaded. */
   next?: string;
   /** True once the first page has arrived. */
@@ -76,6 +79,7 @@ const EMPTY = {
   starred: [],
   counts: undefined,
   next: undefined,
+  searched: "",
   ready: false,
   loading: false,
   loadingMore: false,
@@ -149,7 +153,9 @@ export class LibraryStore {
     if (typing) this.seq++;
     this.resort = true;
     this.sortSince = undefined;
-    this.show({ ...this.state.view, next: undefined, starred: [], needing: [], waiting: [] }, { filters, loading: true });
+    // The rows stay until the answer comes, but where the last search found its words is not true of this one.
+    const view = typing ? forgetFound(this.state.view) : this.state.view;
+    this.show({ ...view, next: undefined, starred: [], needing: [], waiting: [] }, { filters, loading: true });
     if (typing) this.schedule();
     else void this.reload();
   }
@@ -205,7 +211,13 @@ export class LibraryStore {
       for (const id of this.seen) view = patchRow(view, id, { unread: false });
       this.seen.clear();
       this.moved++;
-      this.show(view, { ready: true, loading: false, error: undefined, ...(!had && { brought: undefined }) });
+      this.show(view, {
+        searched: this.state.filters.q,
+        ready: true,
+        loading: false,
+        error: undefined,
+        ...(!had && { brought: undefined }),
+      });
       if (!first) {
         const { starred, needing } = await below;
         if (seq !== this.seq) return;

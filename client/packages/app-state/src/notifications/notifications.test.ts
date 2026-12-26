@@ -154,7 +154,8 @@ describe("the push relay", () => {
 
   it("registers only the handle with the server", () => {
     expect(relayDeviceToken({ handle: "h1" })).toEqual({ handle: "h1" });
-    expect(() => relayDeviceToken({})).toThrow(/handle/);
+    // "Handle" is the word for a person's @name, so the message leaves it out.
+    expect(() => relayDeviceToken({})).toThrow("Couldn't turn on notifications for this phone. Try again later.");
   });
 
   it("shows the owner's own title and body when the push carries both (private titles off)", () => {

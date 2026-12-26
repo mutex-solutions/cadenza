@@ -143,6 +143,14 @@ type DiscardDraftQuery struct {
 	Revision int64 `json:"revision,omitempty"`
 }
 
+// DiscardDraftOutput says what is left of a draft that is gone.
+type DiscardDraftOutput struct {
+	// ArtifactID is the canvas the draft belonged to, whose versions stay;
+	// empty when no version of it was ever made. A server before 0.3.8
+	// doesn't say.
+	ArtifactID *string `json:"artifact_id,omitempty"`
+}
+
 // Draft is a canvas draft: private to the owner, never readable by agents
 // and never copied anywhere. Body is Markdown; files attached inside it are
 // written as ![alt](name) or ![alt](file:<sha256>).

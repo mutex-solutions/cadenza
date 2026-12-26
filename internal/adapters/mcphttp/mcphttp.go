@@ -38,6 +38,9 @@ type Deps struct {
 	// HoldOpen counts a wait against its account's open calls until leave
 	// runs, or refuses it; nil doesn't count.
 	HoldOpen func(kernel.OwnerID) (leave func(), err error)
+	// AllowWrite counts a write of an agent session against its minute, or
+	// refuses it; nil doesn't count.
+	AllowWrite func(sessionID string) error
 	// StreamContext ends a wait's context when the server stops, too; nil
 	// leaves it.
 	StreamContext func(context.Context) (ctx context.Context, stop func())
@@ -54,10 +57,11 @@ type caller struct {
 // New returns the /api/mcp handler.
 func New(d Deps) http.Handler {
 	var calls runningCalls
+	decoding := newDecoding()
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
 		s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: d.Version}, &mcp.ServerOptions{Instructions: mcptools.Instructions})
-		mcptools.Register(s, &backend{d: d, p: c.Principal, key: c.key, client: r.Context()}, true)
+		mcptools.Register(s, counted{&backend{d: d, p: c.Principal, key: c.key, client: r.Context(), decoding: decoding}}, true)
 		return s
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true,
 		// A proxy on this computer passes on the public host name, which the
@@ -105,7 +109,8 @@ type backend struct {
 	key string
 	// client ends when the client hangs up or cancels the call; the library
 	// ends a tool's own context for neither.
-	client context.Context //nolint:containedctx // a backend serves one request
+	client   context.Context //nolint:containedctx // a backend serves one request
+	decoding *decoding
 }
 
 func (b *backend) actor() library.Actor {
@@ -139,20 +144,28 @@ func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
 }
 
 // Responses returns and acknowledges new replies; a cloud agent downloads
-// any files from the signed links itself.
-func (b *backend) Responses(ctx context.Context) (any, error) {
-	out, err := b.d.Library.Responses(ctx, b.actor())
-	if err != nil {
-		return nil, err
-	}
-	wire := specmap.ResponsesOutputToSpec(out)
-	if len(wire.Items) > 0 || len(wire.Updates) > 0 {
+// any files from the signed links itself. When the owner took one back before
+// it was picked up, the inbox is read again.
+func (b *backend) Responses(ctx context.Context, ready mcptools.Ready) (any, error) {
+	for try := 1; ; try++ {
+		out, err := b.d.Library.Responses(ctx, b.actor())
+		if err != nil {
+			return nil, err
+		}
+		wire := specmap.ResponsesOutputToSpec(out)
+		if len(wire.Items) == 0 && len(wire.Updates) == 0 {
+			return wire, nil
+		}
+		ready(ctx, wire)
 		// With the client's context: what nobody listens for any more stays new.
-		if err := b.d.Library.Acknowledge(b.client, b.actor(), specmap.AckInputFromSpec(mcptools.Acknowledgement(wire))); err != nil { //nolint:contextcheck // see client
+		err = b.d.Library.Acknowledge(b.client, b.actor(), specmap.AckInputFromSpec(mcptools.Acknowledgement(wire))) //nolint:contextcheck // see client
+		if err == nil {
+			return wire, nil
+		}
+		if !kernel.Is(err, kernel.KindNotFound) || try == mcptools.InboxReads {
 			return nil, err
 		}
 	}
-	return wire, nil
 }
 
 func (b *backend) Reply(ctx context.Context, id, text string) (any, error) {
@@ -209,6 +222,9 @@ func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, erro
 }
 
 func (o opener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
+	if err := o.b.countWrite(); err != nil {
+		return spec.OpenRequestOutput{}, err
+	}
 	return specmap.Result(specmap.OpenRequestOutputToSpec)(o.b.d.Library.RequestAccess(ctx, o.b.actor(), id, reason, edit))
 }
 

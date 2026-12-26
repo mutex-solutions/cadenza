@@ -194,7 +194,8 @@ func addFixturePosts(t *testing.T, s Store, th *library.Thread, i int) string {
 	case 0:
 		atts = []library.Attachment{{Index: 0, Template: "bug-fix", Version: 1, Data: json.RawMessage(`{"root_cause":"x","fix":"y"}`),
 			View: json.RawMessage(`{}`)}}
-		names = []string{"bug-fix root_cause fix"}
+		// Its slot names, and the text in them, which search reads too.
+		names = []string{"bug-fix root_cause fix", "x y"}
 	case 2:
 		atts = []library.Attachment{{Index: 0, File: &media.FileRef{SHA256: strings.Repeat("a", 64), Size: 1, Type: media.TypePNG,
 			Name: "screenshot-login.png"}}}

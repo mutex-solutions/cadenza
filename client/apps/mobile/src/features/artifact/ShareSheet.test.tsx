@@ -63,6 +63,7 @@ function setup(hosts: ShareHost[], copies: SentCopy[] = [], version: object = { 
     "share-host-here": () => ({ ...HOSTED, id: "h9", url: "https://cadenza.test" }),
     "copy-publish": () => ({}),
     "copy-send": () => ({}),
+    people: () => ({}),
     "connection-start": () => PENDING,
     "connection-status": () => {
       state.hosts = [HOSTED];
@@ -168,10 +169,12 @@ describe("ShareSheet", () => {
   it("sends to a person in its own section", async () => {
     const s = setup([]);
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
-    expect(await screen.findByRole("header", { name: "Send to a person" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Send a copy" })).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
     await fireEvent.press(screen.getByTestId("share-send"));
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai" } }));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai", send_id: expect.any(String) } }),
+    );
   });
 
   it("says why when it can't load, and still offers the private link", async () => {

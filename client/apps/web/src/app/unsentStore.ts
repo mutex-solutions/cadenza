@@ -1,7 +1,8 @@
 // Where this browser keeps words that were not sent or saved yet, by source, so that they survive closing the tab. Every
-// tab shares them: a tab notices that they were forgotten by the source's mark (unsentWords.ts).
+// tab shares them: a tab notices that they were forgotten by the source's mark (unsentWords.ts). Each carries the sign-in
+// it was written under, and what carries another one is never read.
 import { read, write } from "./kept.ts";
-import { forgetWords, kept, OLD_ANSWERS, placeOf, PREFIX } from "./unsentWords.ts";
+import { forgetWords, kept, markOf, OLD_ANSWERS, placeOf, PREFIX, readOwn, signed, signInAt, UNKNOWN } from "./unsentWords.ts";
 
 /** "note" is the text of a canvas that saves itself (keptNotes.ts). */
 type Kind = "answer" | "draft" | "note";
@@ -10,16 +11,25 @@ const nameOf = (source: string, kind: Kind, key: string) => `${placeOf(source)}$
 
 export const words = {
   nameOf,
-  read: (source: string, kind: Kind, key: string): string | null => read(nameOf(source, kind, key)),
-  /** False when the browser has no room or storage. */
-  keep(source: string, kind: Kind, key: string, text: string): boolean {
-    write(nameOf(source, kind, key), text);
-    return read(nameOf(source, kind, key)) === text;
+  read: (source: string, kind: Kind, key: string): string | null => readOwn(source, nameOf(source, kind, key)),
+  /** by: the sign-in the text was written under. False when the browser has no room or storage, or that one is over. */
+  keep(source: string, kind: Kind, key: string, text: string, by = signInAt(markOf(source))): boolean {
+    // Nobody can say whose text is there, so it is not written over.
+    if (by === UNKNOWN || signInAt(markOf(source)) === UNKNOWN) return false;
+    write(nameOf(source, kind, key), signed(text, by));
+    return readOwn(source, nameOf(source, kind, key)) === text;
   },
-  drop: (source: string, kind: Kind, key: string): void => write(nameOf(source, kind, key), null),
+  /** Another sign-in's under the same name stays. */
+  drop(source: string, kind: Kind, key: string): void {
+    const name = nameOf(source, kind, key);
+    if (readOwn(source, name) !== null) write(name, null);
+  },
   all(source: string, kind: Kind): [string, string][] {
     const prefix = nameOf(source, kind, "");
-    return kept(prefix).map((k) => [k.slice(prefix.length), read(k) ?? ""]);
+    return kept(prefix).flatMap((k): [string, string][] => {
+      const text = readOwn(source, k);
+      return text === null ? [] : [[k.slice(prefix.length), text]];
+    });
   },
   /** The sources something may be kept for. */
   sources: (): string[] => [...new Set(kept(PREFIX).map((k) => decodeURIComponent(k.slice(PREFIX.length).split("/")[0] ?? "")))],

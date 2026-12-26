@@ -73,7 +73,7 @@ describe("SettingsSyncSection", () => {
   it("says plainly where the settings are kept, and offers no choice of source when this server is the only one", () => {
     const { services } = server();
     renderWith(<SettingsSyncSection say={() => {}} />, services);
-    expect(document.body.textContent).toContain(`Your settings are kept on ${location.host} and nowhere else.`);
+    expect(document.body.textContent).toContain(`Off. When on, your settings are kept on ${location.host} and nowhere else.`);
     expect(document.body.textContent).toMatch(/Never synced: sign-ins, approvals and keys/);
     expect(screen.queryByLabelText("Sync through")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sync through Cadenza Hosted" })).toBeNull();
@@ -208,7 +208,7 @@ describe("SettingsSyncSection: the source to sync through", () => {
     const pick = screen.getByLabelText<HTMLSelectElement>("Sync through");
     expect([...pick.options].map((o) => o.textContent)).toEqual([`Home (${location.host})`, "Work (work.example)"]);
     fireEvent.change(pick, { target: { value: WORK } });
-    expect(document.body.textContent).toContain("Your settings are kept on Work (work.example) and nowhere else.");
+    expect(document.body.textContent).toContain("your settings are kept on Work (work.example) and nowhere else.");
     turnOn();
     await waitFor(() => expect(work(made, "POST", "/api/v1/settings-sync/notifications")).toHaveLength(1));
     expect(work(made, "POST", "/api/v1/settings-sync/appearance")).toHaveLength(1);

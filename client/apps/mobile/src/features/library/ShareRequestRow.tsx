@@ -10,7 +10,8 @@ export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; 
   const { colors } = useTheme();
   const { item } = props;
   const line = sharedLine(item);
-  const sender = [`@${item.from.handle} on ${item.from.server}`, props.sourceName].filter(Boolean).join(" · ");
+  const { handle, server } = item.from;
+  const sender = [handle ? `@${handle} on ${server}` : server, props.sourceName].filter(Boolean).join(" · ");
   return (
     <View
       style={[

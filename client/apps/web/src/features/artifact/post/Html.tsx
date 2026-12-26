@@ -57,6 +57,9 @@ function clean(el: Element): void {
       child.replaceWith(...child.childNodes);
       continue;
     }
+    // The server writes a column's alignment as a style, which is never kept.
+    const align = tag === "th" || tag === "td" ? /^text-align:\s*(left|center|right);?$/.exec(child.getAttribute("style") ?? "") : null;
+    if (align?.[1]) child.setAttribute("align", align[1]);
     const keep = ATTRS[tag] ?? [];
     for (const a of [...child.attributes]) {
       const ok =

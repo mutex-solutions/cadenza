@@ -70,7 +70,7 @@ func (c *countingConn) ExecContext(ctx context.Context, query string, args []dri
 	start := time.Now()
 	res, err := e.ExecContext(ctx, query, args)
 	if !errors.Is(err, driver.ErrSkip) {
-		c.c.observe(query, time.Since(start))
+		c.c.observe(callOf(ctx), query, time.Since(start))
 	}
 	return res, err
 }
@@ -86,10 +86,10 @@ func (c *countingConn) QueryContext(ctx context.Context, query string, args []dr
 		return nil, err
 	}
 	if err != nil {
-		c.c.observe(query, time.Since(start))
+		c.c.observe(callOf(ctx), query, time.Since(start))
 		return nil, err
 	}
-	return &countingRows{Rows: rows, c: c.c, query: query, start: start}, nil
+	return &countingRows{Rows: rows, c: c.c, call: callOf(ctx), query: query, start: start}, nil
 }
 
 func (c *countingConn) Ping(ctx context.Context) error {

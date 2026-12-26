@@ -12,21 +12,25 @@ import (
 
 // Shared is Shared with you and the share requests, from one person or
 // everyone. A request shows who sent it and what kind of
-// thing it is, never its title or content.
+// thing it is, never its title or content. One whose sender has no handle,
+// since an admin took it away, waits until they have another.
 func (s *Service) Shared(ctx context.Context, owner kernel.OwnerID, from string) (SharedList, error) {
 	rows, err := s.inbox(ctx, owner, kernel.OwnerID(from))
 	if err != nil {
 		return SharedList{}, err
 	}
-	contacts, err := s.d.Store.ListContacts(ctx, owner)
+	v, err := s.viewer(ctx, owner)
 	if err != nil {
 		return SharedList{}, err
 	}
 	out := SharedList{Items: make([]SharedItem, 0, len(rows))}
 	for i := range rows {
-		item, err := s.item(ctx, &rows[i], contacts)
+		item, err := s.item(ctx, &rows[i], v)
 		if err != nil {
 			return SharedList{}, err
+		}
+		if item.State == sharingdomain.ShareRequest && item.From.Handle == "" && s.publicMode() {
+			continue
 		}
 		out.Items = append(out.Items, item)
 	}
@@ -62,8 +66,8 @@ func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID) ([]Shar
 	}
 }
 
-func (s *Service) item(ctx context.Context, row *Shared, contacts []sharingdomain.Profile) (SharedItem, error) {
-	from, err := s.person(ctx, row.Copy.Owner, contacts)
+func (s *Service) item(ctx context.Context, row *Shared, v *viewer) (SharedItem, error) {
+	from, err := s.person(ctx, row.Copy.Owner, v)
 	if err != nil {
 		return SharedItem{}, err
 	}
@@ -76,14 +80,22 @@ func (s *Service) item(ctx context.Context, row *Shared, contacts []sharingdomai
 	return it, nil
 }
 
-// person is an account as others see it, flagged when it looks like one of
-// the viewer's contacts.
-func (s *Service) person(ctx context.Context, id kernel.OwnerID, contacts []sharingdomain.Profile) (Person, error) {
+// ownItem is item for the row's recipient.
+func (s *Service) ownItem(ctx context.Context, row *Shared) (SharedItem, error) {
+	v, err := s.viewer(ctx, row.Recipient.Person)
+	if err != nil {
+		return SharedItem{}, err
+	}
+	return s.item(ctx, row, v)
+}
+
+// person is an account as the viewer sees it.
+func (s *Service) person(ctx context.Context, id kernel.OwnerID, v *viewer) (Person, error) {
 	p, err := s.d.Store.GetProfile(ctx, id)
 	if err != nil {
 		return Person{}, err
 	}
-	return personView(p, s.server(), contacts), nil
+	return v.person(p), nil
 }
 
 // SharedCopy is an accepted copy with its content. Opening one from a contact
@@ -93,17 +105,17 @@ func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SharedCopy{}, err
 	}
-	contacts, err := s.d.Store.ListContacts(ctx, owner)
+	v, err := s.viewer(ctx, owner)
 	if err != nil {
 		return SharedCopy{}, err
 	}
-	contact := slices.ContainsFunc(contacts, func(p sharingdomain.Profile) bool { return p.Owner == row.Copy.Owner })
+	contact := slices.ContainsFunc(v.contacts, func(p sharingdomain.Profile) bool { return p.Owner == row.Copy.Owner })
 	if contact && row.Recipient.OpenedAt.IsZero() {
 		if row, err = s.open(ctx, owner, id); err != nil {
 			return SharedCopy{}, err
 		}
 	}
-	item, err := s.item(ctx, row, contacts)
+	item, err := s.item(ctx, row, v)
 	if err != nil {
 		return SharedCopy{}, err
 	}

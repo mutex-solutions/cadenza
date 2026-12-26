@@ -54,8 +54,10 @@ test("a web page is part of the artifact, as tall as what it shows and as its au
   // As tall as what it shows: nothing scrolls inside, no border, no bar, nothing to choose.
   expect(i.need).toBeLessThanOrEqual(i.room + 1);
   expect(Math.abs(box.height - i.need)).toBeLessThanOrEqual(1);
-  await expect(page.locator(".cz-page-line")).toBeHidden();
-  expect(await page.locator(".cz-page-line button").count()).toBe(1);
+  // Only the comment button shows beside it.
+  const others = page.locator(".cz-page-line > :not(.cz-comment)");
+  await expect(others).toHaveCount(1);
+  await expect(others).toBeHidden();
   expect(await page.locator(".cz-webpage").evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
 });
 

@@ -1,6 +1,7 @@
 import { clock } from "@cadenza/app-state";
+import type { CommentButtons } from "./comment-buttons.ts";
 import { h } from "./dom.ts";
-import type { Marker, Spot } from "./types.ts";
+import type { Marker, MediaPlace, Spot } from "./types.ts";
 
 /** A point where a pick started. */
 export interface PickStart {
@@ -48,6 +49,43 @@ function pickArea(spot: Spot, target: Element, x: number, y: number, s: PickStar
   return true;
 }
 
+/** How big a picture is inside the area its spots count in: the same, except for a before and after pair. */
+function frameOf(el: HTMLElement | undefined): { x: number; y: number; w: number; h: number } {
+  const area = el?.closest<HTMLElement>(".cz-pick-area")?.getBoundingClientRect();
+  const img = el?.querySelector("img")?.getBoundingClientRect();
+  if (!area || !img || !(area.width * area.height * img.width * img.height)) return { x: 0, y: 0, w: 1, h: 1 };
+  return {
+    x: (img.left - area.left) / area.width,
+    y: (img.top - area.top) / area.height,
+    w: img.width / area.width,
+    h: img.height / area.height,
+  };
+}
+
+/** A place on the picture el shows, as a spot in its area on the page. */
+export function fromPicture(el: HTMLElement | undefined, p: MediaPlace): MediaPlace {
+  if (p.x === undefined || p.y === undefined) return p;
+  const f = frameOf(el);
+  const [x, y] = [round4(f.x + p.x * f.w), round4(f.y + p.y * f.h)];
+  return p.w === undefined || p.h === undefined ? { x, y } : { x, y, w: round4(p.w * f.w), h: round4(p.h * f.h) };
+}
+
+/** The other way: where on the picture itself a spot of the page is. */
+export function onPicture(el: HTMLElement | undefined, s: Spot): MediaPlace {
+  if (s.time_ms !== undefined) return { time_ms: s.time_ms };
+  if (s.x === undefined || s.y === undefined) return {};
+  const f = frameOf(el);
+  const [x, y] = [round4((s.x - f.x) / f.w), round4((s.y - f.y) / f.h)];
+  return s.w === undefined || s.h === undefined ? { x, y } : { x, y, w: round4(s.w / f.w), h: round4(s.h / f.h) };
+}
+
+/** The words of an element as the author wrote them, without the pins and comment buttons the viewer put among them. */
+function ownWords(el: Element | null): string {
+  const copy = el?.cloneNode(true) as Element | undefined;
+  for (const added of Array.from(copy?.querySelectorAll(".cz-marker,.cz-comment") ?? [])) added.remove();
+  return copy?.textContent ?? "";
+}
+
 /**
  * The spot a pick from `s` to (x, y) on `target` points at: a code line, an image point or area, a video moment,
  * or a block with its selected (or first) text. Null outside any attachment.
@@ -65,7 +103,7 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
   if (line?.dataset.line && line.dataset.line !== "undefined") {
     spot.line = Number(line.dataset.line);
     spot.side = line.dataset.side ?? "new";
-    spot.quote = (line.querySelector(".cz-line-text")?.textContent ?? "").slice(0, QUOTE_MAX);
+    spot.quote = ownWords(line.querySelector(".cz-line-text")).slice(0, QUOTE_MAX);
     return spot;
   }
   if (pickArea(spot, target, x, y, s)) return spot;
@@ -77,7 +115,8 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
   if (slot) {
     const sel = doc.getSelection?.();
     const selected = sel && !sel.isCollapsed && sel.anchorNode && slot.contains(sel.anchorNode) ? sel.toString().trim() : "";
-    const text = selected || (slot.querySelector(":scope > :not(h3):not(.cz-marker)")?.textContent ?? "").replace(/\s+/g, " ").trim();
+    const words = () => ownWords(slot.querySelector(":scope > :not(h3,.cz-marker,.cz-comment,.cz-comment-line)"));
+    const text = selected || words().replace(/\s+/g, " ").trim();
     if (text) spot.quote = text.slice(0, QUOTE_MAX);
   }
   return spot;
@@ -93,12 +132,21 @@ export class MarkerLayer {
   private readonly root: HTMLElement;
   private readonly sections: HTMLElement[];
   private readonly onClick: ((id: string) => void) | undefined;
+  private readonly buttons: CommentButtons | undefined;
 
-  constructor(doc: Document, root: HTMLElement, sections: HTMLElement[], onClick: ((id: string) => void) | undefined) {
+  /** buttons: a part's comment button, where it has one, stands for the comments on the part as a whole. */
+  constructor(
+    doc: Document,
+    root: HTMLElement,
+    sections: HTMLElement[],
+    onClick: ((id: string) => void) | undefined,
+    buttons?: CommentButtons,
+  ) {
     this.doc = doc;
     this.root = root;
     this.sections = sections;
     this.onClick = onClick;
+    this.buttons = buttons;
   }
 
   private button(m: Marker, extra = ""): HTMLButtonElement {
@@ -117,6 +165,7 @@ export class MarkerLayer {
   set(markers: Marker[]): void {
     for (const el of Array.from(this.root.querySelectorAll(".cz-marker, .cz-pin-rect, .cz-chips"))) el.remove();
     for (const m of markers) this.place(m);
+    this.buttons?.count(markers);
   }
 
   private place(m: Marker): void {
@@ -125,7 +174,9 @@ export class MarkerLayer {
     if (!section) return;
     const slot = s.block ? section.querySelector<HTMLElement>(`.cz-slot[data-slot="${cssEscape(s.block)}"]`) : null;
     const scope: HTMLElement = slot ?? section;
-    if (this.onLine(m, scope) || this.onImage(m, scope) || this.onVideo(m, scope)) return;
+    if (this.onLine(m, scope) || this.onImage(m, scope) || this.onVideo(m, scope) || this.buttons?.has(s)) return;
+    // On the version as a whole: it is with the replies, and a pin at the first part would only seem to be about that.
+    if (!slot && section.querySelector(".cz-slot")) return;
     const label = slot?.querySelector(":scope > h3");
     if (label) label.append(this.button(m));
     else scope.prepend(this.button(m));

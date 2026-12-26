@@ -85,7 +85,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
       <div className="set-cells">
         <SwitchRow
           label="Sync this browser's settings"
-          hint={`Your settings are kept on ${where} and nowhere else. Your other phones and browsers that sync through it get the same settings.`}
+          hint={`${choice.on ? "Your" : "Off. When on, your"} settings are kept on ${where} and nowhere else. Your other phones and browsers that sync through it get the same settings.`}
           on={choice.on}
           disabled={turn.busy}
           onToggle={() => void turn.run(!choice.on)}

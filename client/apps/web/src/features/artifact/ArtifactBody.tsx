@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { pinnedReplies, versionTabs, workVersion } from "@cadenza/app-state";
+import { pinnedReplies, versionTabs } from "@cadenza/app-state";
 import type { PostView, QuestionView, ReplyView } from "@cadenza/app-transport/api";
-import type { PostViewer } from "@cadenza/viewer";
+import type { CommentsHost, PostViewer } from "@cadenza/viewer";
 import { S } from "@cadenza/strings";
 import { useKeys } from "../../app/keys.tsx";
 import { inReadingPane } from "./keys.ts";
 import { PostCard } from "./post/PostCard.tsx";
+import type { Pictures } from "./usePictures.tsx";
 
 /** The artifact, one version at a time, latest first; h and l step through the versions and say which one shows. */
 export function ArtifactBody({
@@ -16,10 +17,14 @@ export function ArtifactBody({
   keys,
   title,
   attempt = 0,
+  comments,
   onViewer,
+  pictures,
 }: {
   /** Goes up on Try again or back online: the post is drawn anew, so files that failed load again. */
   attempt?: number;
+  /** The comment button of each part; none where nobody would get a comment. */
+  comments?: CommentsHost;
   /** The artifact's title, which the posts don't repeat. */
   title?: string;
   posts: PostView[];
@@ -29,6 +34,7 @@ export function ArtifactBody({
   keys: boolean;
   /** The drawn version, and null when it goes: questions show at its parts. */
   onViewer: (postId: string, viewer: PostViewer | null) => void;
+  pictures: Pictures;
 }) {
   const [said, setSaid] = useState("");
   const step = (d: number) => (e: globalThis.KeyboardEvent) => {
@@ -50,11 +56,12 @@ export function ArtifactBody({
       <PostCard
         key={`${post.id}:${attempt}`}
         post={post}
-        version={workVersion(posts, post.id)}
         latest={round === posts.length - 1}
         replies={replies.filter((r) => r.post === post.id && (!r.question || pinned.has(r.id)))}
+        comments={comments}
         onViewer={onViewer}
         threadTitle={title}
+        pictures={pictures}
       />
     </div>
   );
@@ -84,9 +91,17 @@ export function RoundTabs({
     const strip = tabs.current;
     const tab = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!strip || !tab) return;
-    const left = tab.offsetLeft - strip.offsetLeft;
-    if (left < strip.scrollLeft) strip.scrollLeft = left;
-    else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth;
+    const show = () => {
+      const left = tab.offsetLeft - strip.offsetLeft;
+      if (left < strip.scrollLeft) strip.scrollLeft = left;
+      else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth;
+    };
+    show();
+    // The tabs grow when their font arrives, and one that grows moves those after it.
+    if (typeof ResizeObserver !== "function") return;
+    const grown = new ResizeObserver(show);
+    for (const t of strip.children) grown.observe(t);
+    return () => grown.disconnect();
   }, [round, posts.length]);
   if (posts.length < 2) return null;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {

@@ -53,19 +53,28 @@ describe("spotFor", () => {
 });
 
 describe("MarkerLayer", () => {
-  it("puts a marker on the block label, or the section when there is none, and reports clicks", () => {
+  it("draws no pin at the first part for a comment on the version as a whole", () => {
     const s = section(`<div class="cz-slot" data-slot="notes"><h3>Notes</h3></div>`);
+    new MarkerLayer(document, document.body, [s], vi.fn()).set([{ id: "a", label: "1", spot: { attachment: 0 } }]);
+    expect(s.querySelector(".cz-marker")).toBeNull();
+  });
+
+  it("puts a marker on the block label, or on a file, and reports clicks", () => {
+    const s = section(`<div class="cz-slot" data-slot="notes"><h3>Notes</h3></div>`);
+    const file = section(`<div class="cz-file"></div>`);
+    file.dataset.index = "1";
     const root = document.body;
+    root.append(s);
     const onClick = vi.fn();
-    const layer = new MarkerLayer(document, root, [s], onClick);
+    const layer = new MarkerLayer(document, root, [s, file], onClick);
     layer.set([
       { id: "a", label: "1", spot: { attachment: 0, block: "notes" } },
-      { id: "b", label: "2", spot: { attachment: 0 } },
+      { id: "b", label: "2", spot: { attachment: 1 } },
       { id: "c", label: "3", spot: { attachment: 9 } },
     ]);
     const label = s.querySelector("h3 .cz-marker");
     expect(label?.textContent).toBe("1");
-    expect(s.firstElementChild?.getAttribute("data-marker")).toBe("b");
+    expect(file.firstElementChild?.getAttribute("data-marker")).toBe("b");
     expect(root.querySelectorAll(".cz-marker")).toHaveLength(2);
     (label as HTMLElement).click();
     expect(onClick).toHaveBeenCalledWith("a");

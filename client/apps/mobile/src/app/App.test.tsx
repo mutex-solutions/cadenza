@@ -1,7 +1,8 @@
 // The whole app around its screens: the library is a stand-in, the screen under test is the real one.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet, type ViewStyle } from "react-native";
+import { BackHandler, StyleSheet, type ViewStyle } from "react-native";
+import type { PeopleSettings } from "@cadenza/app-transport/api";
 import App from "../../App";
 import { fakeClient, fakeSync } from "../test/artifact";
 import { unsent } from "../lib/unsent";
@@ -101,6 +102,29 @@ it("leads back to the library from the Settings a notification opened", async ()
   expect(screen.queryByTestId("home")).toBeNull();
   await act(async () => mockShell.nav?.({ type: "pop" }));
   expect(screen.getByTestId("home")).toBeTruthy();
+});
+
+it("leads from the @name after a sign-in to the library, by the phone's Back as by Not now", async () => {
+  const people = { handle: "", people_field: "known", suggested: "mai.tran", suggested_from: "email", ask_handle: true } as PeopleSettings;
+  type OnBack = Parameters<typeof BackHandler.addEventListener>[1];
+  const backs: OnBack[] = [];
+  const spy = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, f) => {
+    backs.push(f);
+    return { remove: () => void backs.splice(backs.indexOf(f), 1) };
+  });
+  await render(<App />);
+  // The phone asks the newest listener first.
+  for (const leave of [
+    () => act(async () => void backs.at(-1)?.({} as Parameters<OnBack>[0])),
+    () => fireEvent.press(screen.getByRole("button", { name: "Not now" })),
+  ]) {
+    await act(async () => mockShell.nav?.({ type: "offer", screen: { name: "your-name", source: "home", people, owner: false } }));
+    expect(screen.getByRole("header", { name: "Your @name" })).toBeTruthy();
+    expect(screen.queryByTestId("home")).toBeNull();
+    await leave();
+    expect(screen.getByTestId("home")).toBeTruthy();
+  }
+  spy.mockRestore();
 });
 
 it("says that a source removed elsewhere stays for what was not sent, and leads to it", async () => {

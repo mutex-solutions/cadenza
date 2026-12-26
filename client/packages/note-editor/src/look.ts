@@ -15,11 +15,21 @@ export const look: Extension = EditorView.theme({
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-content ::selection": {
     backgroundColor: "var(--pencilSoft)",
   },
-  ".md-title": { fontSize: "1.75rem", fontWeight: "700", lineHeight: "1.25", paddingBottom: "0.5rem" },
-  ".md-empty::before": { content: "attr(data-hint)", position: "absolute", color: "var(--muted)", pointerEvents: "none" },
+  // With large text on a narrow page a heading grows less than the text, or a title alone fills the screen.
+  ".md-title": { fontSize: "min(1.75rem, max(1.2rem, 10vw))", fontWeight: "700", lineHeight: "1.25", paddingBottom: "0.5rem" },
+  // The words take their height, so a long hint pushes the next line down, and no width, so the caret stays before them.
+  ".md-empty": { display: "flow-root" },
+  ".md-empty::before": {
+    content: "attr(data-hint)",
+    float: "inline-start",
+    width: "100%",
+    marginInlineEnd: "-100%",
+    color: "var(--muted)",
+    pointerEvents: "none",
+  },
   ".md-h": { fontWeight: "700", lineHeight: "1.25" },
-  ".md-h1": { fontSize: "1.5rem" },
-  ".md-h2": { fontSize: "1.25rem" },
+  ".md-h1": { fontSize: "min(1.5rem, max(1.15rem, 9vw))" },
+  ".md-h2": { fontSize: "min(1.25rem, max(1.1rem, 8.5vw))" },
   ".md-h3": { fontSize: "1.125rem" },
   ".md-syntax": { color: "var(--muted)" },
   ".md-strong": { fontWeight: "700" },
@@ -32,12 +42,53 @@ export const look: Extension = EditorView.theme({
   ".md-table": { ...MONO, whiteSpace: "pre", overflowWrap: "normal", overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none" },
   ".md-quote": { borderLeft: "3px solid var(--line)", paddingLeft: "0.75rem", color: "var(--text2)" },
   ".md-done": { color: "var(--muted)", textDecoration: "line-through" },
-  ".md-box": { width: "1.1em", height: "1.1em", margin: "0 0.45em 0 0", verticalAlign: "-0.15em", accentColor: "var(--pencil)" },
+  // The box a reader sees (the viewer's styles), in light and dark. With the text's size it grows as the text does.
+  ".md-box": {
+    appearance: "none",
+    boxSizing: "border-box",
+    border: "1.5px solid var(--muted)",
+    borderRadius: "0.2em",
+    fontSize: "inherit",
+    width: "1.1em",
+    height: "1.1em",
+    margin: "0 0.45em 0 0",
+    verticalAlign: "-0.15em",
+  },
+  // Forced colours would take the fill away, and with it the tick.
+  ".md-box:checked": { borderColor: "transparent", backgroundColor: "var(--pencil)", forcedColorAdjust: "none" },
+  ".md-box:checked::before": {
+    content: '""',
+    display: "block",
+    height: "100%",
+    backgroundColor: "var(--bg)",
+    clipPath: "polygon(16% 50%, 28% 38%, 43% 54%, 73% 20%, 85% 32%, 43% 78%)",
+  },
   ".md-picture": { display: "block", maxWidth: "100%", margin: "0.375rem 0", borderRadius: "0.375rem" },
   ".md-said": { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
-  // Find: one row of the app's own controls. Only what a note needs is shown.
+  // Find: a row to find and a row to replace, in the app's own sizes. Only what a note needs is shown, and Close has
+  // the right edge to itself.
   ".cm-panels": { backgroundColor: "var(--sheet)", color: "var(--ink)", borderColor: "var(--line)" },
-  ".cm-panel.cm-search": { padding: "0.5rem 0.75rem", fontFamily: "var(--ui, var(--prose))", fontSize: "0.875rem" },
+  ".cm-panel.cm-search": {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: "0.375rem",
+    padding: "0.5rem 3rem 0.5rem 0.75rem",
+    fontFamily: "var(--ui, var(--prose))",
+  },
+  ".cm-panel.cm-search br": { display: "none" },
+  ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label": {
+    margin: "0",
+    fontFamily: "inherit",
+    fontSize: "0.875rem",
+  },
+  ".cm-panel.cm-search label": { display: "inline-flex", alignItems: "center", gap: "0.375rem" },
+  ".cm-panel.cm-search .cm-textfield": { boxSizing: "border-box", flex: "1 1 9rem", minWidth: "0", minHeight: "2rem", padding: "0 0.5rem" },
+  ".cm-panel.cm-search input[type=checkbox]": { width: "1.1em", height: "1.1em" },
+  // Too wide for what is left of the first row, so it starts the second.
+  ".cm-panel.cm-search [name=replace].cm-textfield": { flexBasis: "20rem" },
+  ".cm-panel.cm-search .cm-button": { minHeight: "2rem", padding: "0 0.625rem" },
+  ".cm-panel.cm-search [name=close]": { top: "0.5rem", right: "0.25rem", minWidth: "2rem", minHeight: "2rem", fontSize: "1.25rem" },
   ".cm-panel.cm-search label:has([name=re]), .cm-panel.cm-search label:has([name=word]), .cm-panel.cm-search [name=select]": {
     display: "none",
   },
@@ -56,7 +107,9 @@ export const look: Extension = EditorView.theme({
       minHeight: "2.75rem",
       minWidth: "2.75rem",
     },
-    ".cm-panel.cm-search label": { display: "inline-flex", alignItems: "center", minHeight: "2.75rem" },
+    ".cm-panel.cm-search .cm-textfield": { flexBasis: "7rem" },
+    ".cm-panel.cm-search [name=replace].cm-textfield": { flexBasis: "5rem" },
+    ".cm-panel.cm-search label": { order: "1", flexBasis: "100%", minHeight: "2.75rem" },
   },
   ".cm-searchMatch": { backgroundColor: "var(--warnSoft)" },
   ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--pencilSoft)", outline: "1px solid var(--pencil)" },

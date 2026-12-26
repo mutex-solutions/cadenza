@@ -1,0 +1,75 @@
+# A new account made in the browser the app opened: the browser asks no name, hands over after "Sign in the app", and
+# the app shows the account's @name; Continue opens the library.
+# Inputs: PEOPLE_URL, PEOPLE_API, PEOPLE_TOKEN, MAIL_URL, TAG.
+appId: solutions.mutex.cadenza
+env:
+  EMAIL: browser.${TAG}@acme.dev
+  NAME: browser.${TAG}
+---
+- clearState: com.android.chrome
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "welcome-connect"
+    timeout: 60000
+- tapOn:
+    id: "welcome-connect"
+- tapOn:
+    id: "server-url"
+- inputText: ${PEOPLE_URL}
+- hideKeyboard
+- tapOn:
+    id: "connect-continue"
+- scrollUntilVisible:
+    element:
+      id: "signin-browser"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "signin-browser"
+- extendedWaitUntil:
+    visible: "Email me a sign-in code"
+    timeout: 60000
+- tapOn: "Email"
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn: "Email me a sign-in code"
+- extendedWaitUntil:
+    visible: "Code"
+    timeout: 20000
+- runScript: steps/read-code.js
+- tapOn: "Code"
+- inputText: ${output.code}
+- hideKeyboard
+- runFlow:
+    when:
+      visible: "Sign in"
+    commands:
+      - tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Sign in the app?"
+    timeout: 20000
+- takeScreenshot: sign-up-browser-1-consent
+- tapOn: "Sign in the app"
+- extendedWaitUntil:
+    visible: "Your @name"
+    timeout: 30000
+- assertVisible:
+    id: "name-field"
+    text: ".*${NAME}.*"
+- takeScreenshot: sign-up-browser-2-name
+- scrollUntilVisible:
+    element:
+      id: "name-continue"
+    direction: DOWN
+- tapOn:
+    id: "name-continue"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 30000
+- runScript:
+    file: steps/find-person.js
+    env:
+      WANT: somebody

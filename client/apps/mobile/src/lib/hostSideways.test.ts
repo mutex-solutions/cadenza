@@ -37,6 +37,10 @@ describe("what is under a finger that comes down", () => {
     expect(sideways('<input id="finger" type="checkbox">')).toBe(false);
   });
 
+  it("does on an opened picture, where a swipe goes to the next one", () => {
+    expect(sideways('<div class="cz-over"><div><img id="finger"></div></div>')).toBe(true);
+  });
+
   it("is looked for where the finger is on a page zoomed in", () => {
     vi.stubGlobal("visualViewport", { scale: 2, offsetLeft: 50, offsetTop: 100 });
     sideways('<p id="finger">Text</p>');

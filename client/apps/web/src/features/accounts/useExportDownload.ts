@@ -19,6 +19,7 @@ export function useExportDownload() {
   // The last download's id; "" until the first click.
   const [id, setId] = useState("");
   const [note, setNote] = useState("");
+  const [running, setRunning] = useState(false);
   useEffect(() => {
     if (!id) return;
     let unknown = 0;
@@ -26,6 +27,7 @@ export function useExportDownload() {
     let over = false;
     const stop = (text: string) => {
       setNote(text);
+      setRunning(false);
       clearInterval(timer);
     };
     const ask = async () => {
@@ -57,8 +59,11 @@ export function useExportDownload() {
       const next = newId();
       e.currentTarget.href = href(next); // the browser follows it right after this
       setNote("Exporting. Keep this page open to see what the server put in.");
+      setRunning(true);
       setId(next);
     },
     note,
+    /** From the click until the server says how the export ended, or this page gives up asking. */
+    running,
   };
 }

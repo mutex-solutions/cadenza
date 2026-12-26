@@ -11,7 +11,7 @@ describe("Settings → Data", () => {
     );
     renderWith(<SettingsPage params={{ "*": "server" }} />, services);
     const data = await screen.findByRole("radiogroup", { name: "Keep archived artifacts" });
-    const forever = within(data).getByRole("radio", { name: "Keep archived forever" });
+    const forever = within(data).getByRole("radio", { name: "Forever" });
     await screen.findByText(/removed for good after 7 days/);
     expect(forever.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(data).getByRole("radio", { name: "30 days" }));
@@ -38,7 +38,7 @@ describe("Settings → Data", () => {
   it("has no such switch on a server that can't do it", async () => {
     const { services } = makeServices(settingsRoutes({ "GET /api/v1/retention": () => ({ body: { archived_days: 0, grace_days: 7 } }) }));
     renderWith(<SettingsPage params={{ "*": "server" }} />, services);
-    await waitFor(() => expect(screen.getByRole("radio", { name: "Keep archived forever" }).getAttribute("aria-checked")).toBe("true"));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Forever" }).getAttribute("aria-checked")).toBe("true"));
     expect(screen.queryByRole("switch", { name: /Agents may archive/ })).toBeNull();
   });
 });

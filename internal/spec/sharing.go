@@ -105,58 +105,6 @@ const (
 	EventCopyTakenDown    = "copy.taken_down"   // an admin took a copy of yours down after a report: it notifies
 )
 
-// ShareHost is a server you publish copies to, as Settings → Sources shows it.
-type ShareHost struct {
-	Here bool   `json:"here,omitempty"`
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	URL  string `json:"url"`
-	// AgentsMayPublish lets agents make public links there to anything they
-	// can open, without asking.
-	AgentsMayPublish bool `json:"agents_may_publish"`
-	// Publishes is "<your server> publishes copies here": it signs in to
-	// the host itself, so Update copy works while the app is closed.
-	Publishes bool `json:"publishes"`
-	// Disconnected is true once the host refused this server's key: it was
-	// disconnected there, so nothing can be published, updated or removed
-	// through it until it is connected again.
-	Disconnected bool       `json:"disconnected,omitempty"`
-	Copies       []SentCopy `json:"copies"`
-	CreatedAt    int64      `json:"created_at"`
-}
-
-// ShareHostList is every share host.
-type ShareHostList struct {
-	Hosts []ShareHost `json:"hosts"`
-}
-
-// ShareHostInput adds a share host with a key made on it (Settings → host keys there).
-type ShareHostInput struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-	Key  string `json:"key"`
-}
-
-// ShareHostSettings changes a host's name or switches; unset fields stay.
-type ShareHostSettings struct {
-	Name             *string `json:"name,omitempty"`
-	AgentsMayPublish *bool   `json:"agents_may_publish,omitempty"`
-	Publishes        *bool   `json:"publishes,omitempty"`
-	Key              *string `json:"key,omitempty"`
-}
-
-// AgentHost is a share host as an agent sees it (`cadenza hosts`).
-type AgentHost struct {
-	Name             string `json:"name"`
-	URL              string `json:"url"`
-	AgentsMayPublish bool   `json:"agents_may_publish"`
-}
-
-// AgentHostList is every share host, for agents.
-type AgentHostList struct {
-	Hosts []AgentHost `json:"hosts"`
-}
-
 // SentCopy is a copy you sent out: your server keeps only this reference.
 // The original lists only the copies it sent.
 type SentCopy struct {
@@ -188,6 +136,16 @@ type SentCopy struct {
 // SentCopyList is the copies of one artifact.
 type SentCopyList struct {
 	Copies []SentCopy `json:"copies"`
+	// Left is what the account may still send to people here; missing where
+	// it isn't known: on a Local server, and in the list of agents' links.
+	Left *SendsLeft `json:"left,omitempty"`
+}
+
+// SendsLeft is how many copies to people this server still takes from an
+// account in this hour, and how many of them may be invites today.
+type SendsLeft struct {
+	Copies  int `json:"copies"`
+	Invites int `json:"invites"`
 }
 
 // PublishInput sends a public copy to a share host. Version is the
@@ -206,6 +164,17 @@ type SendInput struct {
 	HostID  string `json:"host_id,omitempty"`
 	Sync    bool   `json:"sync,omitempty"`
 	Version int    `json:"version,omitempty"`
+	// As is the handle the app showed the sender ("They will see you as"),
+	// always sent, also when it is live. Without a live handle, the kept one
+	// or a free one they typed goes live with the send. When it isn't theirs
+	// any more, nothing is sent: a conflict with reason "handle_changed", and
+	// the one they have now in Error.Free. Left out only by apps from before
+	// it, for which the kept one goes live.
+	As string `json:"as,omitempty"`
+	// SendID names this send, made by the app: 8 to 64 letters, digits,
+	// dashes or underscores. The same send again with it sends nothing and
+	// returns the first copy.
+	SendID string `json:"send_id,omitempty"`
 }
 
 // CopySyncInput turns Keep up to date on or off.
@@ -269,6 +238,8 @@ type IncomingCopy struct {
 	To       string      `json:"to,omitempty"`
 	Content  CopyContent `json:"content"`
 	Origin   CopyOrigin  `json:"origin"`
+	// As is SendInput.As, for the account of the host key.
+	As string `json:"as,omitempty"`
 }
 
 // IncomingCopyOutput is where the copy now lives.
@@ -276,6 +247,8 @@ type IncomingCopyOutput struct {
 	ID    string `json:"id"`
 	Link  string `json:"link"`
 	State string `json:"state"`
+	// To is the @handle the person has now, of a copy sent by handle.
+	To string `json:"to,omitempty"`
 }
 
 // Person is someone who can send to you or receive from you, always with
@@ -288,6 +261,15 @@ type Person struct {
 	// LooksLike is set when the name or handle looks confusingly like a
 	// contact's (that contact's handle).
 	LooksLike string `json:"looks_like,omitempty"`
+	// Was is the handle they had before, for 90 days after a change, and
+	// WasUntil when they changed it (Unix milliseconds). Only people who
+	// know them see it.
+	Was      string `json:"was,omitempty"`
+	WasUntil int64  `json:"was_until,omitempty"`
+	// UsedBefore is somebody you know who had this handle until
+	// UsedBeforeUntil: this is not them.
+	UsedBefore      string `json:"used_before,omitempty"`
+	UsedBeforeUntil int64  `json:"used_before_until,omitempty"`
 }
 
 // SharedItem is a copy sent to you. A request shows only who sent it and
@@ -333,6 +315,9 @@ type ShareDecisionInput struct {
 	// Reason is why, for Block and report: the admins read it with the
 	// report. Optional; ignored for the other answers.
 	Reason string `json:"reason,omitempty"`
+	// As is the handle the app showed ("The others there will see you as"),
+	// for the two accepts: see SendInput.As.
+	As string `json:"as,omitempty"`
 }
 
 // ShareReportInput is why a person reports a copy sent to them: the admins
@@ -354,15 +339,43 @@ type PeopleSettings struct {
 	// SentTo is the people here who hold a copy from you and are in neither
 	// list above.
 	SentTo []Person `json:"sent_to"`
+	// PeopleField says whom people-find offers: PeopleFieldEverybody or
+	// PeopleFieldKnown. A Local server, which has no people, and a server
+	// before v0.3.8 leave it and everything below out.
+	PeopleField string `json:"people_field,omitempty"`
+	// Suggested is the handle this server keeps for you while Handle is
+	// empty. Nobody else sees it or can take it. SuggestedFrom says what it
+	// was made from (SuggestedFromEmail and the others).
+	Suggested     string `json:"suggested,omitempty"`
+	SuggestedFrom string `json:"suggested_from,omitempty"`
+	// AskHandle says to show the screen that asks for a handle: a new
+	// account that has not seen it and was not invited to something
+	// somebody sent, whose card says the handle.
+	AskHandle bool `json:"ask_handle,omitempty"`
+	// HandleChangeAt is when you may change your handle again (Unix
+	// milliseconds); 0 when you may now.
+	HandleChangeAt int64 `json:"handle_change_at,omitempty"`
+	// OldHandles are the ones you had, kept from others until then. You may
+	// take one back.
+	OldHandles []OldHandle `json:"old_handles,omitempty"`
+	// HandleTaken is a handle an admin took away from you, until you have
+	// a live one again.
+	HandleTaken string `json:"handle_taken,omitempty"`
 }
 
 // PeopleInput changes your handle, name, email or who can send to you;
 // unset fields stay.
 type PeopleInput struct {
-	Handle     *string `json:"handle,omitempty"`
-	Name       *string `json:"name,omitempty"`
-	Email      *string `json:"email,omitempty"`
-	WhoCanSend *string `json:"who_can_send,omitempty"`
+	Handle *string `json:"handle,omitempty"`
+	// HandleFirst says Handle is your first choice: when you have a live
+	// handle by now, chosen elsewhere, that one stays.
+	HandleFirst *bool   `json:"handle_first,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Email       *string `json:"email,omitempty"`
+	WhoCanSend  *string `json:"who_can_send,omitempty"`
+	// HandleSeen says the screen that asks for a handle was shown: no device
+	// shows it again.
+	HandleSeen *bool `json:"handle_seen,omitempty"`
 }
 
 // PersonPage is everything with one person.
@@ -443,4 +456,7 @@ type PublishRequestList struct {
 type PublishDecisionInput struct {
 	Decision string `json:"decision"`
 	Version  int    `json:"version,omitempty"`
+	// As is the handle the card showed ("It goes out as"), for an allowed
+	// send to a person: see SendInput.As.
+	As string `json:"as,omitempty"`
 }

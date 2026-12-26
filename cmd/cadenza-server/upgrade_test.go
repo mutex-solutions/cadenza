@@ -177,6 +177,37 @@ func TestServerUpgradeReplacesTheBinaryAndRestartsTheService(t *testing.T) {
 	}
 }
 
+// Following --check line by line backs up before it updates, and gets the
+// version that was asked for.
+func TestServerUpgradeCheckNamesTheBackupFirst(t *testing.T) {
+	rel := newFakeRelease(t, "0.3.0", "0.2.5", "0.2.12")
+	for _, c := range []struct {
+		args   []string
+		update string
+		older  bool
+	}{
+		{[]string{"--check"}, "cadenza-server upgrade\n", false},
+		{[]string{"--check", "--version", "v0.2.12"}, "cadenza-server upgrade --version 0.2.12\n", false},
+		{[]string{"--check", "--version", "0.2.5"}, "cadenza-server upgrade --version 0.2.5\n", true},
+	} {
+		r := installedServer(t, rel, "0.2.11")
+		if err := runUpgrade(t.Context(), r.u, c.args); err != nil {
+			t.Fatal(err)
+		}
+		out := r.out.String()
+		backup, update := strings.Index(out, r.u.backupCommand()), strings.Index(out, c.update)
+		if backup < 0 || update < backup || !strings.Contains(out, backupsDoc) {
+			t.Errorf("%v must name the backup, then %q:\n%s", c.args, c.update, out)
+		}
+		if strings.Contains(out, "it will not start on a database") != c.older {
+			t.Errorf("%v: a warning about going back is wanted: %v\n%s", c.args, c.older, out)
+		}
+		if len(*r.ran) != 0 || r.binary(t) != "cadenza-server 0.2.11" {
+			t.Errorf("%v changed something: ran %v, binary %q", c.args, *r.ran, r.binary(t))
+		}
+	}
+}
+
 // Without a service for this binary, it says to restart; nothing is run.
 func TestServerUpgradeWithoutAServiceSaysToRestart(t *testing.T) {
 	rel := newFakeRelease(t, "0.3.0")
@@ -340,7 +371,7 @@ func TestServerUpgradeInstallsANamedReleaseFromBeforeSigning(t *testing.T) {
 	}
 }
 
-func TestServerUpgradeHomebrewAndDocker(t *testing.T) {
+func TestServerUpgradeHomebrew(t *testing.T) {
 	rel := newFakeRelease(t, "0.3.0")
 	r := installedServer(t, rel, "0.2.11")
 	r.u.exe = "/opt/homebrew/Cellar/cadenza-server/0.2.11/bin/cadenza-server"
@@ -348,8 +379,14 @@ func TestServerUpgradeHomebrewAndDocker(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "brew upgrade cadenza-server && brew services restart cadenza-server") {
 		t.Fatalf("homebrew: %v", err)
 	}
+	if doc := strings.Index(err.Error(), backupsDoc); doc < 0 || doc > strings.Index(err.Error(), "brew upgrade cadenza-server") {
+		t.Errorf("homebrew: the backup must come before the upgrade: %v", err)
+	}
+}
 
-	r = installedServer(t, rel, "0.2.11")
+func TestServerUpgradeInAContainer(t *testing.T) {
+	rel := newFakeRelease(t, "0.3.0")
+	r := installedServer(t, rel, "0.2.11")
 	r.u.inDocker = true
 	if err := runUpgrade(context.Background(), r.u, nil); err == nil {
 		t.Fatal("in a container nothing is replaced, so the upgrade fails")

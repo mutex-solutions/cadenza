@@ -245,9 +245,9 @@ func TestAllowedSendWhoseAnswerWasLostCanBeTakenBack(t *testing.T) {
 	out, err := home.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao", Host: host.ID})
 	must(t, err)
 	w.lose = 1
-	_, err = home.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = home.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	wantKind(t, err, kernel.KindUnavailable, "an Allow whose answer was lost")
-	_, err = home.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = home.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	list := copiesOf(t, home, f)
 	if len(list) != 1 || len(w.made) != 1 {

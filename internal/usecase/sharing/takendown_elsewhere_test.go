@@ -35,7 +35,7 @@ func sentAway(t *testing.T) *away {
 	out, err := a.home.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@chi", Host: host.Name})
 	must(t, err)
 	a.id = out.RequestID
-	_, err = a.home.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 1)
+	_, err = a.home.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 1})
 	must(t, err)
 	return a
 }

@@ -9,31 +9,32 @@ export const GO = "data-go";
 // A track that scrolls sideways would keep the bar from sticking to the screen, so what comes with the pages sits below
 // them.
 const CSS = `
-.cz-pagebar{position:sticky;top:var(--cz-head,0px);z-index:15;display:flex;align-items:center;gap:8px;padding:8px 0;margin:0 0 14px;background:var(--cz-page,var(--_bg));border-bottom:1px solid var(--_line)}
+.cz-pagebar{position:sticky;top:var(--cz-head,0px);z-index:15;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;margin:0 0 14px;background:var(--cz-page,var(--_bg));border-bottom:1px solid var(--_line)}
 .cz-has-pages .cz-nav{display:none}
 .cz-has-pages .cz-track{flex-direction:column;overflow:visible}
 .cz-has-pages .cz-attachment{flex:none}
-.cz-pagebar button,.cz-pagefoot button{font:inherit;font-size:14px;min-height:44px;min-width:44px;padding:8px 12px;border:1px solid var(--_line);border-radius:8px;background:var(--_bg);color:var(--_text);cursor:pointer}
+.cz-pagebar button,.cz-pagefoot button{font:inherit;font-size:calc(14*var(--_u));min-height:44px;min-width:44px;white-space:nowrap;padding:8px 12px;border:1px solid var(--_line);border-radius:8px;background:var(--_bg);color:var(--_text);cursor:pointer}
 .cz-pagebar button:disabled{opacity:.4;cursor:default}
 .cz-pagebar button[aria-expanded=true]{background:var(--_text);color:var(--_bg);border-color:var(--_text)}
-.cz-pagepos{margin-left:auto;font-size:14px;color:var(--_muted);white-space:nowrap}
+.cz-pagepos{margin-left:auto;font-size:calc(14*var(--_u));color:var(--_muted);white-space:nowrap}
 .cz-page-title{font-size:1.35em;line-height:1.25;font-weight:600;margin:4px 0 18px;outline:0}
 .cz-pagefoot{display:flex;justify-content:space-between;gap:8px;margin-top:28px;padding-top:12px;border-top:1px solid var(--_line)}
 .cz-pagefoot button{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cz-pagefoot .cz-foot-next{margin-left:auto}
-.cz-contents input{width:100%;font:inherit;min-height:44px;padding:9px 12px;margin:0 0 6px;border:1px solid var(--_line);border-radius:8px;background:var(--_surface);color:var(--_text)}
+.cz-contents input{width:100%;font:inherit;min-height:44px;padding:9px 12px;margin:0 0 12px;border:1px solid var(--_line);border-radius:8px;background:var(--_surface);color:var(--_text)}
 .cz-contents ul{list-style:none;margin:0;padding:0}
-.cz-contents-group{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--_muted);padding:18px 4px 6px}
+.cz-contents-group{font-size:calc(12*var(--_u));font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--_muted);padding:18px 4px 6px}
 .cz-contents a{display:block;padding:12px 4px;border-top:1px solid var(--_line);color:inherit;text-decoration:none;cursor:pointer}
 .cz-contents a:hover{background:var(--_surface)}
 .cz-contents a[aria-current]{font-weight:600}
 .cz-contents a.cz-contents-part{padding-left:20px;font-size:.94em}
 .cz-contents-part span{display:block;color:var(--_muted)}
-.cz-page-note{color:var(--_muted);font-size:14px;margin:0 0 12px}
+.cz-page-note{color:var(--_muted);font-size:calc(14*var(--_u));margin:0 0 12px}
 .cz-fold{font:inherit;color:inherit;background:none;border:0;padding:6px 0;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-align:left}
 .cz-fold::before{content:"▸";content:"▸" / "";color:var(--_muted)}
 .cz-fold[aria-expanded=true]::before{content:"▾";content:"▾" / ""}
-.cz-folded>:not(h3){display:none}
+.cz-folded>:not(h3,.cz-comment){display:none}
+.cz-slot:has(>h3>.cz-fold)>.cz-comment{top:8px}
 .cz-folded{margin-bottom:8px}
 a.cz-inner{color:var(--_accent);text-decoration:none;border-bottom:1px dotted currentColor;cursor:pointer}
 a.cz-inner::after{content:" ›";content:" ›" / ""}

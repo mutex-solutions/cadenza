@@ -99,10 +99,19 @@ type ErrorBody struct {
 	// does (an upload retry with a different audience, a newer version).
 	ArtifactID string `json:"artifact_id,omitempty"`
 	// Reason names the cause where the kind alone doesn't tell it apart:
-	// "nobody" when nobody has the handle a copy was sent to, "not_uploaded"
+	// "nobody" when nobody has the handle a copy was sent to,
+	// "nobody_too_often" when no more can go to handles for now, after too many
+	// that nobody has (an email still goes), "not_uploaded"
 	// when a file has to be uploaded (again) first, "deleted" when a wait ends
-	// because the owner deleted the artifact.
+	// because the owner deleted the artifact, "handle_not_free"
+	// when a handle can't be had, "handle_too_soon" when yours changed less
+	// than 30 days ago and "handle_changed" when the one the app showed isn't
+	// yours any more.
 	Reason string `json:"reason,omitempty"`
+	// Free are handles that are free, when the one asked for is not
+	// (reason "handle_not_free"), or the one you have now (reason
+	// "handle_changed").
+	Free []string `json:"free,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).
 	RetryAfter int `json:"retry_after,omitempty"`
@@ -219,12 +228,28 @@ const (
 	// FeaturePictureSizes: a file in a template's data may say its width and
 	// height; an older server refuses such a file.
 	FeaturePictureSizes = "picture-sizes"
+	// FeaturePictureAlt: a picture in a template's data may say what it shows
+	// ("alt"); an older server refuses such data.
+	FeaturePictureAlt = "picture-alt"
+	// FeatureSearchText: search looks inside artifacts, and a library page
+	// says while older ones are still read (still_reading).
+	FeatureSearchText = "search-text"
+	// FeatureQueuedFiles: answers, comments and a review sent together
+	// (send-answers) may have files; an older server drops them silently.
+	FeatureQueuedFiles = "queued-files"
+	// FeatureReplyFiles: files.
+	FeatureReplyFiles = "reply-files"
+	// FeatureSendOnce: copy-send knows a send by its send_id, so asking again
+	// after a lost answer makes no second copy. An older server ignores the
+	// id, and sends again to somebody whose copy was removed meanwhile.
+	FeatureSendOnce = "send-once"
 )
 
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes}
+		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
+		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt}
 }
 
 // Discovery is whether the server announces itself on the local network.

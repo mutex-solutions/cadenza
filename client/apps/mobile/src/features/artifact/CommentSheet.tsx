@@ -1,19 +1,31 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
 import {
   agentLabel,
   commentRecipient,
+  commentSaid,
+  commentsOn,
   describeSpot,
+  draftSpot,
   endSpotTry,
+  filesMayWait,
+  isPicture,
   onDevice,
+  onSpots,
+  placeName,
   questionWords,
+  queuedOf,
   spotDraft,
   spotOnce,
+  spotOnPart,
   stillThere,
   TakenBackError,
+  wordsKey,
+  type CommentPlace,
+  type QueuedFile,
 } from "@cadenza/app-state";
-import type { PostView, Spot } from "@cadenza/app-transport/api";
+import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -21,14 +33,31 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { AttachRow } from "./attach/AttachRow";
+import { wordsPlace } from "./attach/attaching";
+import { useAttached } from "./attach/useAttached";
+import { SentReply } from "./reply/SentReply";
 import { RecipientLine, useRecipient } from "./Recipient";
 import { useSpotDraft } from "./useSpotDraft";
 import { useWordsStore } from "./useWords";
 
-/** Where a comment goes: one post, and the spot picked on it. */
+/** Where a comment goes: one post, and the spot picked on it, or the part or heading whose comment button was tapped. */
 export interface CommentTarget {
   postId: string;
-  spot: Spot;
+  spot?: Spot;
+  label?: string;
+}
+
+/** What a comment on a target is about. */
+const placeOf = ({ label = "", spot }: CommentTarget): CommentPlace => ({ label, ...(spot ? { spot } : {}) });
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function whereLine({ label, spot }: CommentPlace, post: PostView | undefined): string {
+  if (spot && post && spotOnPart(spot)) return `On ${describeSpot(spot, post)}`;
+  if (spot?.block) return `On “${describeSpot({ attachment: spot.attachment, block: spot.block }, post)}”`;
+  if (label) return `On “${label}”`;
+  return spot ? "On the spot you picked" : `On ${placeName({ label })}`;
 }
 
 /**
@@ -41,19 +70,32 @@ export function CommentSheet(props: {
   agent: string;
   /** The version the target is on: it names its parts, and a comment goes to the agent that made it, on your own version to the artifact's. */
   post?: PostView;
+  /** The spot is on a picture that is open under the sheet. */
+  overPicture?: boolean;
+  /** What was said on the artifact: the comments on the same part show above the field. */
+  replies?: ReplyView[];
+  /** The person can only read the comments. */
+  readOnly?: boolean;
+  /** Lets the person point at one spot of a picture, once the sheet is closed. */
+  onPoint?: () => void;
   onClose: () => void;
   onSent: () => void;
   /** Keeps it with what waits to be sent, where there is something to send it with; to is the agent you picked. */
-  onQueue?: (target: CommentTarget, text: string, to?: string) => void;
+  onQueue?: (target: CommentTarget, text: string, to?: string, files?: QueuedFile[]) => void;
 }) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
   const to = useRecipient((access) => (props.post ? commentRecipient(props.post, access) : undefined), props.target);
-  const [text, setText] = useSpotDraft(props.target);
+  const { target } = props;
+  const place = useMemo(() => target && placeOf(target), [target]);
+  const draft = useMemo(() => target && place && { postId: target.postId, spot: draftSpot(place) }, [target, place]);
+  const [text, setText] = useSpotDraft(draft);
   const store = useWordsStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const filesAt = useMemo(() => draft && wordsPlace(onSpots(store), wordsKey.spot(draft.postId, draft.spot)), [store, draft]);
+  const attached = useAttached(filesAt ?? undefined, () => setError(""));
   useEffect(() => {
     setError("");
     if (props.target) to.check();
@@ -66,22 +108,26 @@ export function CommentSheet(props: {
   }, [empty]);
 
   async function send() {
-    if (!props.target) return;
+    if (!draft || !place) return;
     setBusy(true);
     setError("");
-    const { postId, spot } = props.target;
-    const said = { post_id: postId, kind: "comment", text: text.trim(), spot, session_id: to.sessionId };
-    const body = spotOnce(store, postId, spot, said);
+    const { postId, spot } = draft;
+    const words = text.trim();
+    const said = { post_id: postId, ...commentSaid(place, words), session_id: to.sessionId };
+    let body: (typeof said & { send_id: string }) | undefined;
     try {
+      const files = attached.files.length ? await attached.settle() : [];
+      body = spotOnce(store, postId, spot, files.length ? { ...said, files } : said);
       await onDevice(store);
       stillThere(await to.sent(client.call("add-reply", { body })));
       const maker = props.post?.made_by?.agent && agentLabel(props.post.made_by.agent);
       toast(`Comment sent to ${to.other ?? (maker || props.agent)}`);
-      endSpotTry(store, postId, spot, body.send_id, body.text);
+      endSpotTry(store, postId, spot, body.send_id, words);
+      attached.sent();
       props.onSent();
       props.onClose();
     } catch (e) {
-      if (e instanceof TakenBackError) endSpotTry(store, postId, spot, body.send_id);
+      if (body && e instanceof TakenBackError) endSpotTry(store, postId, spot, body.send_id);
       // Unless the artifact showed meanwhile that it arrived.
       if (spotDraft(store.read, postId, spot)) setError(errorText(e));
     } finally {
@@ -89,43 +135,75 @@ export function CommentSheet(props: {
     }
   }
 
-  const spot = props.target?.spot;
-  const where = spot?.block
-    ? `On “${describeSpot({ attachment: spot.attachment, block: spot.block }, props.post)}”`
-    : "On the spot you picked";
+  async function queue() {
+    if (!target || !draft || !place) return;
+    if (attached.files.length) {
+      setBusy(true);
+      setError("");
+      try {
+        await attached.settle();
+        await filesMayWait(client, { files: filesAt?.read() });
+      } catch (e) {
+        return setError(errorText(e));
+      } finally {
+        setBusy(false);
+      }
+    }
+    // What was changed while a file went up counts; without words left it stays in the field.
+    const now = spotDraft(store.read, draft.postId, draft.spot).trim();
+    if (!now) return;
+    props.onQueue?.(target, commentSaid(place, now).text, to.other && to.sessionId, queuedOf({ files: filesAt?.read() }));
+    // What waits has them now.
+    filesAt?.keep(undefined, true);
+    attached.queued();
+    setText("");
+    props.onClose();
+  }
+
+  const off = busy || empty || attached.goingUp || to.blocked;
+  const said = target && place ? commentsOn(props.replies ?? [], target.postId, place) : [];
+  const comments = place && said.map((r) => <SentReply key={r.id} reply={r} post={props.post} listed={place} colors={colors} />);
+  const title = place && target?.label !== undefined ? capital(placeName(place)) : "Comment";
+  if (props.readOnly)
+    return (
+      <Sheet visible={target !== null} title={title} onClose={props.onClose} testID="comment-sheet">
+        {comments}
+      </Sheet>
+    );
+  // The title says which part it is; a spot on it, or a place without a title, is said here.
+  const named = place && target?.label && !(place.spot && spotOnPart(place.spot));
   return (
     <Sheet
       visible={props.target !== null}
-      title="Comment"
+      title={title}
+      clear={props.overPicture}
       onClose={props.onClose}
       testID="comment-sheet"
       footer={
         <>
           {props.onQueue ? (
-            <Button
-              testID="comment-queue"
-              title={questionWords.addToQueue}
-              disabled={busy || !text.trim() || to.blocked}
-              onPress={() => {
-                if (props.target) props.onQueue?.(props.target, text, to.other && to.sessionId);
-                setText("");
-                props.onClose();
-              }}
-            />
+            <Button testID="comment-queue" title={questionWords.addToQueue} disabled={off} onPress={() => void queue()} />
           ) : null}
-          <Button
-            title="Send"
-            kind="accent"
-            busy={busy}
-            disabled={!text.trim() || to.blocked}
-            onPress={() => void send()}
-            testID="comment-send"
-          />
+          <Button title="Send" kind="accent" busy={busy} disabled={off} onPress={() => void send()} testID="comment-send" />
         </>
       }
     >
-      <Text style={[styles.hint, { color: colors.text2 }]}>{where}. The agent reads it with this version.</Text>
-      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="What should change here?" testID="comment-text" />
+      {comments}
+      <Text style={[styles.hint, { color: colors.text2 }]}>
+        {place && !named ? `${whereLine(place, props.post)}. ` : ""}The agent reads it with this version.
+      </Text>
+      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="Write a comment" testID="comment-text" />
+      {props.onPoint && !props.overPicture && props.post && place && isPicture(props.post, place) ? (
+        <Button
+          title={place.spot && spotOnPart(place.spot) ? "Point again" : "Point at a spot"}
+          onPress={() => {
+            props.onClose();
+            props.onPoint?.();
+          }}
+          testID="comment-point"
+        />
+      ) : null}
+      <AttachRow attached={attached} off={busy} needsWords={empty} said={error} />
       <RecipientLine {...to.line} />
       {error ? <Note tone="error">{error}</Note> : null}
     </Sheet>

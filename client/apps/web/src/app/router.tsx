@@ -5,6 +5,11 @@ export function artifactPath(id: string): string {
   return `/a/${encodeURIComponent(id)}`;
 }
 
+/** An artifact's address from a search that found its words in one version, which the page then shows. */
+export function foundPath(id: string, post: string | undefined): string {
+  return post ? `${artifactPath(id)}?post=${encodeURIComponent(post)}` : artifactPath(id);
+}
+
 /** The editor on a draft of a new canvas, from its row in Yours. */
 export function draftPath(id: string): string {
   return `/new/${encodeURIComponent(id)}`;
@@ -14,6 +19,9 @@ const listeners = new Set<() => void>();
 /** The address was renamed under the screen that is open: it stays the screen it was until the next move. */
 let renamed: { to: string; shown: string } | undefined;
 let visits = 0;
+/** Goes up with each move through the browser's history; arrived is that number while such a move was the last one. */
+let steps = 0;
+let arrived = 0;
 const shownPath = () => (renamed?.to === location.pathname ? renamed.shown : location.pathname);
 const notify = () => {
   if (renamed && renamed.to !== location.pathname) {
@@ -24,12 +32,17 @@ const notify = () => {
   for (const f of listeners) f();
 };
 
+const stepped = () => {
+  arrived = ++steps;
+  notify();
+};
+
 function subscribe(f: () => void) {
   listeners.add(f);
-  if (listeners.size === 1) window.addEventListener("popstate", notify);
+  if (listeners.size === 1) window.addEventListener("popstate", stepped);
   return () => {
     listeners.delete(f);
-    if (listeners.size === 0) window.removeEventListener("popstate", notify);
+    if (listeners.size === 0) window.removeEventListener("popstate", stepped);
   };
 }
 
@@ -61,9 +74,21 @@ export function canGoBack(): boolean {
   return depth() > 0;
 }
 
+let leaving: (() => void) | undefined;
+
+/** Does something just before `navigate` leaves this address, while it still is the current one. Returns what takes it back. */
+export function beforeLeaving(f: () => void): () => void {
+  leaving = f;
+  return () => {
+    if (leaving === f) leaving = undefined;
+  };
+}
+
 /** Goes to an address in the app without reloading; Back and Forward work. */
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (to === location.pathname + location.search) return;
+  leaving?.();
+  arrived = 0;
   if (opts.replace) history.replaceState(history.state, "", to);
   else history.pushState({ depth: depth() + 1, from: location.pathname }, "", to);
   window.scrollTo?.(0, 0);
@@ -89,6 +114,11 @@ export function useVisit(): number {
 /** The current query string, e.g. "?do=share"; re-renders on navigation. */
 export function useSearch(): string {
   return useSyncExternalStore(subscribe, () => location.search);
+}
+
+/** Which of the browser's own Back or Forward led here, each another number; 0 when a link or a press did. */
+export function useStep(): number {
+  return useSyncExternalStore(subscribe, () => arrived);
 }
 
 /**

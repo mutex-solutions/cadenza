@@ -30,11 +30,6 @@
   max-width: min(100%, var(--line-length));
 }
 
-/* A quote is set in 40px at both sides (the browser's own margins), so its line is that much shorter. */
-.cz-col[data-width] .cz-body .cz-slot > .cz-md > blockquote {
-  max-width: calc(var(--line-length) - 80px);
-}
-
 /* A picture in the text takes the room its paragraph leaves. In a post the viewer's own box is the container. */
 .cz-col[data-width] .post-summary {
   container-type: inline-size;
@@ -50,4 +45,12 @@
 }
 .cz-col[data-width] .cz-gallery-item {
   flex-basis: min(85%, max(420px, 45cqi));
+}
+
+/* The comment button stays at the end of a line of text, not at the far side of a wide window. */
+.cz-col[data-width] :is(.cz-slot, .cz-page) > .cz-comment {
+  right: max(0px, 100% - var(--line-length));
+}
+.cz-col[data-width] :is(.cz-slot > h3, .cz-page-title) {
+  max-width: min(100%, var(--line-length));
 }

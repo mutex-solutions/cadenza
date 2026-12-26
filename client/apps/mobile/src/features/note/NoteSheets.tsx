@@ -16,7 +16,7 @@ const words = {
   move: "Move to a source",
   moveHint: "It leaves this phone only. Earlier texts kept here don't move.",
   versions: "Earlier texts",
-  versionsHint: "Kept on this phone when you leave the note or stop for five minutes. The newest 20 stay.",
+  versionsHint: "Kept on this phone when you leave the canvas or stop for five minutes. The newest 20 stay.",
   putBack: "Put this text back",
   access: "Who can read this",
   find: "Find",
@@ -42,7 +42,7 @@ export function NoteMenuSheet(props: {
     f();
   };
   return (
-    <Sheet visible={props.visible} title="Note" onClose={props.onClose} testID="note-menu">
+    <Sheet visible={props.visible} title="Canvas" onClose={props.onClose} testID="note-menu">
       <CellGroup>
         <SheetItem icon="search" label={words.find} onPress={run(props.onFind)} testID="note-find" />
         {props.onMove ? <SheetItem icon="upload" label={words.move} onPress={run(props.onMove)} testID="note-move" /> : null}

@@ -29,7 +29,7 @@ var ProviderSet = wire.NewSet(
 )
 
 func infrastructureSettings(c Config, v Version) infrastructure.Settings {
-	return infrastructure.Settings{Version: string(v), Database: c.Database, DatabaseLockWait: c.DatabaseLockWait, PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL, Addr: c.Addr,
+	return infrastructure.Settings{Version: string(v), InstallMethod: c.InstallMethod, Database: c.Database, DatabaseLockWait: c.DatabaseLockWait, PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL, Addr: c.Addr,
 		Discovery: c.Discovery, ServerName: discoveryName(), Mode: c.mode(), BlobDir: c.BlobDir(),
 		S3: infrastructure.S3Settings{Endpoint: c.S3.Endpoint, PublicEndpoint: c.S3.PublicEndpoint, Region: c.S3.Region,
 			Bucket: c.S3.Bucket, AccessKey: c.S3.AccessKey, SecretKey: c.S3.SecretKey, Checksum: c.S3.Checksum,
@@ -69,7 +69,8 @@ func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
 		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
 		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, OwnerEmail: c.Accounts.OwnerEmail,
-		OpenSignup: c.Accounts.OpenSignup, HostedOff: c.HostedOff}
+		OpenSignup: c.Accounts.OpenSignup, HostedOff: c.HostedOff,
+		ReservedNames: c.Accounts.ReservedNames, OffersEverybody: c.Accounts.OffersEverybody}
 }
 
 func adapterSettings(c Config, v Version) adapters.Settings {
@@ -101,7 +102,7 @@ func consoleKey(c Config) (usecase.ConsoleKey, error) {
 // accountConfig is the account context's view of the settings. Its default
 // mode is the startup mode resolved from the environment and addresses.
 func (c Config) accountConfig() account.Config {
-	return account.Config{ModeEnv: c.Accounts.Mode, DefaultMode: c.mode(), PublicURL: c.PublicURL,
-		PublicAddress: c.publicAddress(), InvitesPerDay: c.Accounts.InvitesPerDay, ImportMaxBytes: min(c.Accounts.ImportMaxMB, account.MaxImportBytes>>20) << 20,
+	return account.Config{ModeEnv: c.Accounts.Mode, DefaultMode: c.mode(), PublicURL: c.PublicURL, UpdateCheck: c.UpdateCheck, UpdateCheckAsks: !account.UpdateCheckDefaultOn,
+		PublicAddress: c.publicAddress(), OpenSignup: c.Accounts.OpenSignup, InvitesPerDay: c.Accounts.InvitesPerDay, ImportMaxBytes: min(c.Accounts.ImportMaxMB, account.MaxImportBytes>>20) << 20,
 		DefaultQuota: account.Quota{MaxArtifacts: c.Accounts.QuotaItems, MaxBytes: c.Accounts.QuotaMB << 20}}
 }

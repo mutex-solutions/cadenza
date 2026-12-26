@@ -11,6 +11,7 @@ func AccountToSpec(v account.View) spec.Account {
 		ID:           v.ID,
 		Email:        v.Email,
 		Name:         v.Name,
+		Handle:       v.Handle,
 		Role:         v.Role,
 		Suspended:    v.Suspended,
 		Status:       v.Status,
@@ -133,4 +134,17 @@ func ServerModeToSpec(v account.ServerMode) spec.ServerMode {
 // UsageToSpec converts the use case's Usage to the contract's.
 func UsageToSpec(v account.Usage) spec.Usage {
 	return spec.Usage(v)
+}
+
+// releaseURL is a release's page; only this address is ever linked.
+const releaseURL = "https://github.com/mutex-solutions/cadenza/releases/tag/v"
+
+// UpdateCheckToSpec converts the use case's UpdateCheck to the contract's,
+// for a server that runs version. A check that is off names no new version.
+func UpdateCheckToSpec(v account.UpdateCheck, version string) spec.UpdateCheck {
+	out := spec.UpdateCheck{State: v.State, Request: v.Request, FirstAt: v.FirstAt, LastAt: v.LastAt, LastResult: v.LastResult}
+	if v.State == account.UpdateCheckOn && spec.ReleaseOlder(version, v.Latest) {
+		out.NewVersion, out.NewVersionURL = v.Latest, releaseURL+v.Latest
+	}
+	return out
 }

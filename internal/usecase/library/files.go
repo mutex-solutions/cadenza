@@ -42,17 +42,18 @@ func (u *fileUse) usable(ctx context.Context, ref media.FileRef) (bool, error) {
 		}
 		u.policy = p
 	}
-	return u.s.fileReadable(ctx, u.policy, u.a.Owner, sha256)
+	return u.s.fileReadable(ctx, u.policy, u.a, sha256)
 }
 
 // fileReadable reports whether the policy's agent can read a thread that
 // holds the file now. A thread holds every file its posts used, except the
 // owner's artifacts: agents read only their latest version, so only that
-// version's files count (a file dropped from a canvas is not linkable).
+// version's files count (a file dropped from a canvas is not linkable), and
+// files of replies to another session: those went to that one only.
 // The threads are read a page at a time until one decides: a file the owner
 // uploaded to many artifacts must not hide the one thread the agent can read.
-func (s *Service) fileReadable(ctx context.Context, p *permissiondomain.Policy, owner kernel.OwnerID, sha256 string) (bool, error) {
-	after := ""
+func (s *Service) fileReadable(ctx context.Context, p *permissiondomain.Policy, a Actor, sha256 string) (bool, error) {
+	owner, after := a.Owner, ""
 	for {
 		threads, err := s.store.FileThreads(ctx, owner, sha256, after, fileThreadsPage)
 		if err != nil || len(threads) == 0 {
@@ -63,7 +64,11 @@ func (s *Service) fileReadable(ctx context.Context, p *permissiondomain.Policy, 
 				continue
 			}
 			if !threads[i].OwnerMade() {
-				return true, nil
+				others, err := s.store.SentToOthers(ctx, owner, FileFor{ThreadID: threads[i].ID, SessionID: a.SessionID, SHA256: sha256})
+				if err != nil || !others {
+					return err == nil, err
+				}
+				continue
 			}
 			ok, err := s.inTextNow(ctx, owner, threads[i].ID, sha256)
 			if err != nil || ok {

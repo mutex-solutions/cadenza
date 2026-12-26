@@ -81,6 +81,30 @@ func (n *notes) wantTexts(t *testing.T, what string, want ...string) {
 	}
 }
 
+// Whoever discards a draft hears whether a version of it stays behind, also
+// one kept since they looked.
+func TestDiscardingADraftSaysWhatStays(t *testing.T) {
+	n := setupNotes(t)
+	n.typed(t, "Plan", "start")
+	left, err := n.Library.DiscardDraft(ctx, n.owner, n.draft, n.rev)
+	mustOK(t, err)
+	if left != "" {
+		t.Fatalf("a draft without a version leaves %q, want nothing", left)
+	}
+
+	n = setupNotes(t)
+	n.typed(t, "Plan", "start")
+	seen, err := n.Library.Draft(ctx, n.owner, n.draft)
+	mustOK(t, err)
+	n.rest(t, library.KeepAfter)
+	left, err = n.Library.DiscardDraft(ctx, n.owner, n.draft, seen.Revision)
+	mustOK(t, err)
+	if seen.ArtifactID != "" || left == "" || left != n.art {
+		t.Fatalf("a draft kept since it was read (canvas %q) leaves %q, want %q", seen.ArtifactID, left, n.art)
+	}
+	n.wantTexts(t, "after the discard", "start")
+}
+
 func (n *notes) dirty(t *testing.T) bool {
 	t.Helper()
 	d, err := n.Library.Draft(ctx, n.owner, n.draft)

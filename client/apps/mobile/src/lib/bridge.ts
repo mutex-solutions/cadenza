@@ -14,10 +14,14 @@ export type BridgeMessage =
   | { type: "openKept"; sha256: string }
   /** The text of a kept file, for the viewer's preview of notes or a table. */
   | { type: "read"; id: number; sha256: string }
+  /** Saves an opened picture or video on the phone, or hands it to another app; answered once that is over. */
+  | { type: "saveFile" | "sendFile"; id: number; sha256: string }
   /** A part of the viewer it loads when needed, e.g. "chart". */
   | { type: "part"; name: string }
   | { type: "spot"; postId: string; spot: Spot | null }
   | { type: "marker"; id: string }
+  /** The comment button of a part was tapped, or of a heading of the text, which has no spot. */
+  | { type: "comment"; postId: string; label: string; spot?: Spot }
   | { type: "height"; px: number }
   /** A tap on a question drawn in the page. */
   | { type: "question"; id: string; act: QuestionAct; choice?: number }
@@ -27,7 +31,7 @@ export type BridgeMessage =
   | { type: "where"; id: string; px: number }
   /** Where the questions on the page shown are, from its top, again when that changes. */
   | { type: "places"; list: { id: string; top: number; bottom: number }[] }
-  /** The reader opened a web page in full screen, or left it. */
+  /** The reader opened a web page in full screen or a picture, or left it. */
   | { type: "fullscreen"; on: boolean }
   /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
   | { type: "page"; postId: string; page: string; part?: string; depth: number; contents: boolean }
@@ -119,6 +123,15 @@ function parsePlaces(v: Record<string, unknown>): BridgeMessage | null {
   return { type: "places", list };
 }
 
+/** The comment button that was tapped. */
+function parseComment(v: Record<string, unknown>): BridgeMessage | null {
+  if (typeof v.postId !== "string" || !ID.test(v.postId) || typeof v.label !== "string") return null;
+  const said = { type: "comment" as const, postId: v.postId, label: v.label.slice(0, 300) };
+  if (v.spot === undefined) return said;
+  const spot = parseSpot(v.spot);
+  return spot && { ...said, spot };
+}
+
 /** The page of a post the reader is on. */
 function parsePage(v: Record<string, unknown>): BridgeMessage | null {
   if (typeof v.postId !== "string" || !ID.test(v.postId) || !isInt(v.depth) || v.depth > 10_000) return null;
@@ -146,6 +159,8 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
       return { type: "ready" };
     case "resolve":
     case "read":
+    case "saveFile":
+    case "sendFile":
       if (!isInt(v.id) || typeof v.sha256 !== "string" || !SHA.test(v.sha256)) return null;
       return { type: v.type, id: v.id, sha256: v.sha256 };
     case "open":
@@ -164,6 +179,8 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
     case "marker":
       if (typeof v.id !== "string" || !ID.test(v.id)) return null;
       return { type: "marker", id: v.id };
+    case "comment":
+      return parseComment(v);
     case "height":
       // The page's height, so the app can size the viewer inside its own scroll.
       if (!isInt(v.px) || v.px > 2_000_000) return null;
@@ -213,6 +230,9 @@ export function safeJson(v: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
+/** JSON as a literal: there a plain "__proto__" key, such as a heading's words, would set the prototype and be lost. */
+const asLiteral = (v: unknown) => safeJson(v).replace(/"__proto__":/g, '["__proto__"]:');
+
 /** Builds a call to one of the host page's window.__cz functions, for injectJavaScript. */
 export function jsCall(
   fn:
@@ -222,8 +242,10 @@ export function jsCall(
     | "pick"
     | "cancelPick"
     | "markers"
+    | "comments"
     | "screen"
     | "leaveFullScreen"
+    | "commented"
     | "scrolled"
     | "openPage"
     | "pageBack"
@@ -233,7 +255,7 @@ export function jsCall(
     | "look",
   ...args: unknown[]
 ): string {
-  return `window.__cz&&window.__cz.${fn}(${args.map(safeJson).join(",")});true;`;
+  return `window.__cz&&window.__cz.${fn}(${args.map(asLiteral).join(",")});true;`;
 }
 
 /** What the host page needs to draw one post. */

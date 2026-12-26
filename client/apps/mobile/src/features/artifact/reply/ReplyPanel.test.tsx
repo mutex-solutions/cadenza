@@ -6,7 +6,7 @@ import { Text } from "../../../ui/Text";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { pickPhotos } from "../../../native/photos";
+import { pickToAttach } from "../../../native/photos";
 import { aQuestion, aReply, aView, fakeClient, renderInApp } from "../../../test/artifact";
 import { useQuestions } from "../questions/useQuestions";
 import { EditorsContext, useEditors } from "../Recipient";
@@ -14,7 +14,11 @@ import { ReplyPanel as Panel } from "./ReplyPanel";
 import { unsent } from "../../../lib/unsent";
 
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
-jest.mock("../../../native/photos", () => ({ pickPhotos: jest.fn() }));
+jest.mock("../../../native/photos", () => ({ pickToAttach: jest.fn() }));
+jest.mock("../../../native/files", () => ({ pickFiles: jest.fn(), readFiles: async (files: object[]) => files }));
+jest.mock("../../../native/heldFiles", () => ({
+  heldFiles: { hold: async (_: string, source: object) => source, find: () => undefined, drop: () => undefined, sweep: () => undefined },
+}));
 
 /** The panel with the questions of the version, as the artifact screen gives them. */
 function ReplyPanel(props: Omit<ComponentProps<typeof Panel>, "questions">) {
@@ -33,7 +37,7 @@ function ReplyPanel(props: Omit<ComponentProps<typeof Panel>, "questions">) {
 }
 
 const upload = jest.mocked(uploadFiles);
-const pick = jest.mocked(pickPhotos);
+const pick = jest.mocked(pickToAttach);
 
 function setup(view: ThreadView, server = "0.3.1") {
   const client = fakeClient({
@@ -44,6 +48,13 @@ function setup(view: ThreadView, server = "0.3.1") {
   });
   const props = { onClose: jest.fn(), onSent: jest.fn() };
   return { client, props, ui: <ReplyPanel view={view} visible {...props} /> };
+}
+
+const photoFile = (name = "p.webp") => ({ uri: `file:///${name}`, name, type: "image/webp", size: 3, photo: true });
+/** Attaches what the picker gives. */
+async function attach(from = "Photos and videos", at = 0) {
+  await fireEvent.press(screen.getAllByRole("button", { name: "Attach" })[at]!);
+  await fireEvent.press(screen.getByRole("menuitem", { name: from }));
 }
 
 const btn = (name: string) => screen.getByRole("button", { name });
@@ -176,26 +187,38 @@ describe("ReplyPanel", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
     expect(s.client.call).not.toHaveBeenCalledWith("answer", expect.anything());
   });
-  it("adds photos and uploads them with the note", async () => {
-    const photo = { data: new Blob(["img"]), name: "p.webp", type: "image/webp" };
+  it("attaches files and sends them with the note", async () => {
     const ref = { sha256: "s", size: 3, type: "image/webp", name: "p.webp" };
-    pick.mockResolvedValue([photo]);
+    pick.mockResolvedValue([photoFile()]);
     upload.mockResolvedValue([ref]);
     const s = setup(aView());
     await renderInApp(s.ui, s);
-    await fireEvent.press(btn("Add photo"));
-    expect(pick).toHaveBeenCalledWith("library", expect.any(Function));
-    await pick.mock.calls[0]![1]!();
-    expect(s.client.call).toHaveBeenCalledWith("pictures", expect.anything());
-    expect(await screen.findByText("1 attached")).toBeTruthy();
+    await attach();
+    expect(pick).toHaveBeenCalledWith("library");
+    expect(await screen.findByText("3 B · ready")).toBeTruthy();
     expect(btn("Send note").props.accessibilityState.disabled).toBe(false);
     await fireEvent.press(btn("Send note"));
-    expect(upload).toHaveBeenCalledWith(s.client, [photo]);
+    expect(upload).toHaveBeenCalledWith(
+      s.client,
+      [expect.objectContaining({ name: "p.webp" })],
+      expect.objectContaining({ onPart: expect.any(Function) }),
+    );
     expect(s.client.call).toHaveBeenCalledWith("add-reply", { body: expect.objectContaining({ files: [ref], text: undefined }) });
   });
+  it("answers a question with photos only once it has words or a choice: the server refuses photos alone", async () => {
+    pick.mockResolvedValue([photoFile()]);
+    upload.mockResolvedValue([{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
+    const s = setup(aView({ questions: [aQuestion({ choices: undefined })] }));
+    await renderInApp(s.ui, s);
+    await attach();
+    expect(await screen.findByText("3 B · ready")).toBeTruthy();
+    expect(btn("Send answer").props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByText("Write a few words to go with the files.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Your answer"), "Like this");
+    expect(btn("Send answer").props.accessibilityState.disabled).toBe(false);
+  });
   it("sends a note with a photo again under the same id after its answer was lost", async () => {
-    const photo = { data: new Blob(["img"]), name: "p.webp", type: "image/webp" };
-    pick.mockResolvedValue([photo]);
+    pick.mockResolvedValue([photoFile()]);
     upload.mockImplementation(async () => [{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
     const s = setup(aView());
     let lost = true;
@@ -205,8 +228,8 @@ describe("ReplyPanel", () => {
     });
     await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByLabelText("Your note"), "Like this");
-    await fireEvent.press(btn("Add photo"));
-    expect(await screen.findByText("1 attached")).toBeTruthy();
+    await attach();
+    expect(await screen.findByText("3 B · ready")).toBeTruthy();
     await fireEvent.press(btn("Send note"));
     expect(await screen.findByText("Offline.")).toBeTruthy();
     lost = false;
@@ -219,8 +242,7 @@ describe("ReplyPanel", () => {
     expect(ids[1]).toBe(ids[0]);
   });
   it("leaves nothing to send when the note with its photo turns out to have arrived", async () => {
-    const photo = { data: new Blob(["img"]), name: "p.webp", type: "image/webp" };
-    pick.mockResolvedValue([photo]);
+    pick.mockResolvedValue([photoFile()]);
     upload.mockImplementation(async () => [{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
     const s = setup(aView());
     s.client.call.mockImplementation(async (name: string) => {
@@ -235,8 +257,8 @@ describe("ReplyPanel", () => {
     }
     await renderInApp(<Live />, s);
     await fireEvent.changeText(screen.getByLabelText("Your note"), "Like this");
-    await fireEvent.press(btn("Add photo"));
-    expect(await screen.findByText("1 attached")).toBeTruthy();
+    await attach();
+    expect(await screen.findByText("3 B · ready")).toBeTruthy();
     await fireEvent.press(btn("Send note"));
     expect(await screen.findByText("Offline.")).toBeTruthy();
     const { send_id } = (s.client.call.mock.calls.find(([name]) => name === "add-reply")![1] as { body: { send_id: string } }).body;
@@ -249,11 +271,10 @@ describe("ReplyPanel", () => {
     await fireEvent.press(btn("Send note"));
     const sent = s.client.call.mock.calls.filter(([name]) => name === "add-reply").map(([, req]) => (req as { body: object }).body);
     expect(sent.filter((b) => (b as { send_id: string }).send_id !== send_id)).toEqual([]);
-    expect(screen.queryByText("1 attached")).toBeNull();
+    expect(screen.queryByText("p.webp")).toBeNull();
     expect(screen.queryByText("Offline.")).toBeNull();
   });
   describe("a note", () => {
-    const photo = (name: string) => ({ data: new Blob([name]), name, type: "image/webp" });
     let arrive: (v: ThreadView) => void = () => undefined;
     /** The panel with add-reply answering from here, and the bodies it got. */
     async function note(answer: () => Promise<unknown>) {
@@ -284,9 +305,9 @@ describe("ReplyPanel", () => {
       await fireEvent.press(btn("Send note"));
       expect(await screen.findByText("Offline.")).toBeTruthy();
       await write("Second");
-      pick.mockResolvedValue([photo("p.webp")]);
-      await fireEvent.press(btn("Add photo"));
+      pick.mockResolvedValue([photoFile()]);
       upload.mockRejectedValue(new Error("upload failed"));
+      await attach();
       await fireEvent.press(btn("Send note"));
       expect(await screen.findByText("Upload failed.")).toBeTruthy();
       expect(bodies).toHaveLength(1);
@@ -295,7 +316,7 @@ describe("ReplyPanel", () => {
       // The same words from an older app are no proof either.
       await there("Second");
       expect(written()).toBe("Second");
-      expect(screen.getByText("1 attached")).toBeTruthy();
+      expect(screen.getByText("p.webp")).toBeTruthy();
     });
 
     it("with a photo added after it was lost is another comment, and stays when the first arrived", async () => {
@@ -303,12 +324,13 @@ describe("ReplyPanel", () => {
       await write("First");
       await fireEvent.press(btn("Send note"));
       expect(await screen.findByText("Offline.")).toBeTruthy();
-      pick.mockResolvedValue([photo("p.webp")]);
-      await fireEvent.press(btn("Add photo"));
-      expect(await screen.findByText("1 attached")).toBeTruthy();
+      upload.mockResolvedValue([{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
+      pick.mockResolvedValue([photoFile()]);
+      await attach();
+      expect(await screen.findByText("3 B · ready")).toBeTruthy();
       await there("First", bodies[0]!.send_id);
       expect(written()).toBe("First");
-      expect(screen.getByText("1 attached")).toBeTruthy();
+      expect(screen.getByText("p.webp")).toBeTruthy();
     });
 
     it("thrown away and written again is a new comment", async () => {
@@ -327,12 +349,12 @@ describe("ReplyPanel", () => {
       const bodies = await note(async () => ({ reply: "r1", taken_back: true }));
       upload.mockResolvedValue([{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
       await write("First");
-      pick.mockResolvedValue([photo("p.webp")]);
-      await fireEvent.press(btn("Add photo"));
+      pick.mockResolvedValue([photoFile()]);
+      await attach();
       await fireEvent.press(btn("Send note"));
       expect(await screen.findByText(/You took this comment back/)).toBeTruthy();
       expect(written()).toBe("First");
-      expect(screen.getByText("1 attached")).toBeTruthy();
+      expect(screen.getByText("p.webp")).toBeTruthy();
       await fireEvent.press(btn("Send note"));
       expect(bodies).toHaveLength(2);
       expect(bodies[1]!.send_id).not.toBe(bodies[0]!.send_id);
@@ -367,8 +389,8 @@ describe("ReplyPanel", () => {
     pick.mockRejectedValue(new Error("Camera access is off"));
     const s = setup(aView());
     await renderInApp(s.ui, s);
-    await fireEvent.press(btn("Take photo"));
-    expect(pick).toHaveBeenCalledWith("camera", expect.any(Function));
+    await attach("Take a photo or video");
+    expect(pick).toHaveBeenCalledWith("camera");
     expect(await screen.findByText("Camera access is off.")).toBeTruthy();
   });
   it("answers an ordinary open question with a choice, or dismisses it", async () => {
@@ -402,15 +424,15 @@ describe("ReplyPanel", () => {
     const codex = { session_id: "s_c0de11", agent: "codex", machine: "vm-03", by: "grant" };
     const access = { artifact_id: "t1", rule: "follow", hidden: false, readers: 1, grants: [], editors: [codex] };
     const file = { sha256: "s1", size: 3, type: "image/webp", name: "shot.webp" };
-    pick.mockResolvedValue([{ data: new Blob(["img"]), name: "shot.webp", type: "image/webp" }]);
+    pick.mockResolvedValue([photoFile("shot.webp")]);
     upload.mockResolvedValue([file]);
     const s = setup(
       aView({ questions: [aQuestion({ asked_by: { session_id: "s_90ne", agent: "gemini", machine: "desk", ended: true } })] }),
     );
     await renderInApp(<EditorsContext.Provider value={{ access, reload: () => undefined }}>{s.ui}</EditorsContext.Provider>, s);
     await fireEvent.press(screen.getByRole("radio", { name: "Blue" }));
-    await fireEvent.press(screen.getAllByRole("button", { name: "Add photo" })[0]!);
-    expect(await screen.findByText("1 attached")).toBeTruthy();
+    await attach();
+    expect(await screen.findByText("3 B · ready")).toBeTruthy();
     expect(btn("Send answer")).toBeDisabled();
     await fireEvent.press(btn("Send to Codex on vm-03"));
     await fireEvent.press(btn("Send answer"));

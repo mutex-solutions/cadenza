@@ -2,7 +2,7 @@
 // the queue until it is sent.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-import { ScrollView } from "react-native";
+import { Linking, ScrollView } from "react-native";
 import { ApiError } from "@cadenza/app-transport";
 import type { ReadingPlace } from "../../../lib/readingPlace";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
@@ -141,6 +141,37 @@ describe("questions at the top", () => {
     expect(s.sent("answer")[1]).toEqual({ params: { id: "a" }, body: { text: "Maybe later", again: true } });
   });
 
+  it("isn't undone by the second tap of a double tap on Skip", async () => {
+    const skipped = aReply({ id: "r1", question: "a", post: "p1", skipped: true, delivered: false });
+    const s = await openArtifact(asking([ask("a"), ask("b")]));
+    await withClock(async (later) => {
+      later(1000);
+      await tap(button("Skip"));
+      await s.arrives(asking([ask("a", { status: "answered" }), ask("b")], { replies: [skipped] }));
+      later(250);
+      await tap(button("Answer after all"));
+      expect(s.sent("reply-take-back")).toHaveLength(0);
+      later(1000);
+      await tap(button("Answer after all"));
+      expect(s.sent("reply-take-back")).toHaveLength(1);
+    });
+  });
+
+  it("shows bold words and opens links, in the question and in what is proposed", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockImplementation(async () => undefined);
+    const text_html = '<p>Use <strong>red</strong> as in <a href="https://x.test/a">the plan</a>?</p>';
+    await openArtifact(
+      asking([
+        ask("a", { text_html, ask_html: text_html, choices: undefined, proposal_html: '<p><a href="https://x.test/b">Red</a></p>' }),
+      ]),
+    );
+    expect(screen.getByText("red")).toHaveStyle({ fontWeight: "700" });
+    await fireEvent.press(screen.getByRole("link", { name: "the plan" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Red" }));
+    expect(open.mock.calls).toEqual([["https://x.test/a"], ["https://x.test/b"]]);
+    open.mockRestore();
+  });
+
   it("keeps a proposal readable once you decided", async () => {
     const q = ask("a", { choices: undefined, proposal_html: "<p>Sync at night</p>", status: "answered" });
     await openArtifact(
@@ -154,13 +185,15 @@ describe("questions at the top", () => {
     const s = await openArtifact(asking([ask("a", { choices: undefined, proposal_html: "<p>Sync at night</p>", ask_html: "<p>OK?</p>" })]));
     expect(screen.getByText("OK?")).toBeTruthy();
     expect(screen.getByTestId("ask-proposal")).toHaveTextContent("Sync at night");
+    const { edge: borderColor, muted } = colorsFor("light", null).colors;
+    for (const ring of screen.getAllByTestId("choice-ring")) expect(ring).toHaveStyle({ borderColor: muted });
     await fireEvent.press(screen.getByRole("radio", { name: "2. Change" }));
+    expect(screen.getByTestId("ask-note")).toHaveStyle({ borderColor });
     expect(screen.getByTestId("send-answer").props.accessibilityState.disabled).toBe(true);
     await press("ask-note");
     await fireEvent.changeText(within(screen.getByTestId("answer-sheet")).getByLabelText("The new wording"), "Sync hourly");
     expect(screen.getByTestId("answer-why").props.accessibilityLabelledBy).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Add a reason…"), "Fresher.");
-    const borderColor = colorsFor("light", null).colors.lineStrong;
     expect(screen.getByTestId("answer-text")).toHaveStyle({ borderColor });
     expect(screen.getByTestId("answer-why")).toHaveStyle({ borderColor });
     await press("answer-send");
@@ -237,6 +270,12 @@ describe("your own words", () => {
     await fireEvent(screen.getByTestId("answer-sheet-root").parent!, "requestClose");
     expect(screen.queryByTestId("answer-sheet")).toBeNull();
     expect(screen.getByRole("tab", { name: /Version 1/ }).props.accessibilityState.selected).toBe(true);
+  });
+
+  it("say in the list what Add to queue and Skip do, while a question is open", async () => {
+    await openArtifact(asking([ask("a"), ask("b")]), {}, ["questions"]);
+    await press("question-list");
+    expect(within(screen.getByTestId("question-sheet")).getByText(/until Send all\. Skip tells the agent/)).toBeTruthy();
   });
 
   it("can't change while they are on their way, and sending closes only its own sheet", async () => {
@@ -459,7 +498,7 @@ describe("questions at a part of the post", () => {
     await fireEvent.changeText(screen.getByTestId("answer-text"), "but darker");
     await press("answer-queue");
     expect(screen.queryByTestId("answer-sheet")).toBeNull();
-    expect(drawn()[0]).toMatchObject({ open: false, state: "Waiting to be sent", said: "but darker" });
+    expect(drawn()[0]).toMatchObject({ open: false, state: "Waiting to be sent", said: "Blue · “but darker”", choices: [] });
     expect(bar().getByText("1 waiting")).toBeTruthy();
   });
 
@@ -538,7 +577,8 @@ describe("the queue", () => {
     });
     await queueFirst();
     await press("question-send-all");
-    expect(bar().getByRole("alert")).toHaveTextContent("Can't reach the server.");
+    expect(bar().getByText("No connection. Your answers are kept here.")).toBeTruthy();
+    expect(bar().queryByRole("alert")).toBeNull();
     expect(bar().getByText("1 waiting")).toBeTruthy();
     fail = false;
     await press("question-send-all");

@@ -428,3 +428,41 @@ func newGrant(t *testing.T, artifactID, scope, subject string) *permissiondomain
 	must(t, err)
 	return g
 }
+
+// A file only a reply has went to that reply's session: for others it is not
+// the artifact's, previews included. One a version shows, or that went to both,
+// is theirs too.
+func testSentToOthers(t *testing.T, s Store) {
+	r := s.Library()
+	mID, sID := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "x", t0)
+	must(t, r.CreateThread(ctx, th))
+	sent, preview, shown, both := sha('a'), sha('b'), sha('c'), sha('d')
+	file := func(s string) media.FileRef {
+		return media.FileRef{SHA256: s, Size: 1, Type: media.TypeWebP, Name: "a.webp"}
+	}
+	withPreview, posted := file(sent), file(shown)
+	withPreview.PreviewSHA256 = preview
+	must(t, r.CreatePost(ctx, &library.Post{ID: "p_1", Owner: owner, ThreadID: th.ID, Seq: 1, Title: "t", SessionID: sID, RetryID: "r1",
+		CreatedAt: t0, Files: []string{shown}, Attachments: []library.Attachment{{File: &posted}}}))
+	for id, to := range map[string]string{"r_1": sID, "r_2": "s_other"} {
+		files := []media.FileRef{file(both)}
+		if to == sID {
+			files = append(files, withPreview, posted)
+		}
+		must(t, r.CreateReply(ctx, &library.Reply{ID: id, Owner: owner, ThreadID: th.ID, SessionID: to, Kind: librarydomain.ReplyNote, Files: files, CreatedAt: t0}))
+	}
+	for _, c := range []struct {
+		name, sha, session string
+		want               bool
+	}{
+		{"its own", sent, sID, false}, {"its own preview", preview, sID, false},
+		{"another's", sent, "s_other", true}, {"another's preview", preview, "s_other", true},
+		{"one a version shows", shown, "s_other", false}, {"one sent to both", both, "s_other", false},
+		{"one sent to two others", both, "s_third", true},
+	} {
+		if got, err := r.SentToOthers(ctx, owner, library.FileFor{ThreadID: th.ID, SessionID: c.session, SHA256: c.sha}); err != nil || got != c.want {
+			t.Errorf("%s: %v, %v", c.name, got, err)
+		}
+	}
+}

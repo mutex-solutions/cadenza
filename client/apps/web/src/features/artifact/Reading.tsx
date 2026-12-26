@@ -6,6 +6,7 @@ import type { PostViewer } from "@cadenza/viewer";
 import { useKeys } from "../../app/keys.tsx";
 import { lazy } from "../../app/lazy.ts";
 import { ArtifactBody } from "./ArtifactBody.tsx";
+import { useBlockComments, type OpenPlace } from "./comments/useBlockComments.tsx";
 import { inReadingPane } from "./keys.ts";
 import type { Notify } from "./notify.ts";
 import { QuestionBar } from "./questions/QuestionBar.tsx";
@@ -13,6 +14,7 @@ import { QuestionSpot } from "./questions/QuestionSpot.tsx";
 import { useQuestions } from "./questions/useQuestions.ts";
 import { RequestCards } from "./RequestCards.tsx";
 import type { AccessData } from "./useArtifactAccess.ts";
+import type { Pictures } from "./usePictures.tsx";
 import type { useShownPost } from "./useShownPost.ts";
 
 const QuestionsDialog = lazy(() => import("./questions/QuestionsDialog.tsx"));
@@ -27,6 +29,9 @@ export function Reading({
   notify,
   keys,
   attempt,
+  pictures,
+  place,
+  onPlace,
 }: {
   view: ThreadView;
   shown: ReturnType<typeof useShownPost>;
@@ -38,12 +43,17 @@ export function Reading({
   /** Off while a dialog of the page is open. */
   keys: boolean;
   attempt: number;
+  pictures: Pictures;
+  /** The part or heading whose comments are open. */
+  place: OpenPlace | null;
+  onPlace: (place: OpenPlace | null) => void;
 }) {
   const { round, pick, newer, showNewer } = shown;
   const post = view.posts[round];
   const [drawn, setDrawn] = useState<{ postId: string; viewer: PostViewer }>();
   const viewer = drawn && drawn.postId === post?.id ? drawn.viewer : null;
   const questions = useQuestions({ view, postId: post?.id, viewer, agent, notify });
+  const comments = useBlockComments({ view, post, viewer, place, onPlace, access, agent, notify });
   const [listed, setListed] = useState(false);
   const spots = useMemo(() => spotsOf(questions.asked), [questions.asked]);
   const go = (dir: 1 | -1) => (e: KeyboardEvent) => inReadingPane(e.target) && questions.step(dir);
@@ -85,6 +95,8 @@ export function Reading({
         onRound={onRound}
         keys={keys && !listed}
         attempt={attempt}
+        pictures={pictures}
+        comments={comments.buttons}
         onViewer={(postId, v) => setDrawn(v ? { postId, viewer: v } : undefined)}
       />
       {viewer &&
@@ -92,6 +104,7 @@ export function Reading({
           const place = s.at && viewer.placeAfter(s.at.attachment, s.at.block);
           return place && createPortal(<QuestionSpot spot={s} {...spot} />, place, s.key);
         })}
+      {comments.dialog}
       {listed && (
         <Suspense fallback={null}>
           <QuestionsDialog questions={questions} posts={view.posts} postId={post?.id} onClose={() => setListed(false)} />

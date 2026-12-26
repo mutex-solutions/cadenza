@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enterSource, words } from "./unsentStore.ts";
-import { forgetWords, hasUnsaved, HOME, markOf } from "./unsentWords.ts";
+import { forgetWords, hasUnsaved, hasUnsentNotes, HOME, markOf, signInAt } from "./unsentWords.ts";
 
 const WORK = "work.example:8443";
 
@@ -89,4 +89,105 @@ it("marks words as forgotten before they go, so another tab that hears of it wri
   forgetWords();
   expect(marks).toContain(true);
   expect(marks).not.toContain(false);
+});
+
+it.each(["answer", "draft", "note"] as const)(
+  "%s: what was written under an earlier sign-in is never read, and goes when the next person leaves",
+  (kind) => {
+    const mark = markOf(WORK);
+    words.keep(WORK, kind, "k1", '{"note":"Ana"}');
+    const text = localStorage.getItem(words.nameOf(WORK, kind, "k1")) ?? "";
+    forgetWords(WORK);
+    // A tab of Ana's that was about to write does so only now.
+    expect(words.keep(WORK, kind, "k1", '{"note":"Ana"}', signInAt(mark))).toBe(false);
+    expect(words.read(WORK, kind, "k1")).toBeNull();
+    expect(words.all(WORK, kind)).toEqual([]);
+    expect([hasUnsaved(), hasUnsentNotes()]).toEqual([false, false]);
+    words.drop(WORK, kind, "k1");
+    expect(localStorage.getItem(words.nameOf(WORK, kind, "k1"))).toBe(text);
+    forgetWords(WORK);
+    expect(localStorage.getItem(words.nameOf(WORK, kind, "k1"))).toBeNull();
+    expect(words.keep(WORK, kind, "k1", '{"note":"Ben"}')).toBe(true);
+    expect(words.all(WORK, kind)).toEqual([["k1", '{"note":"Ben"}']]);
+  },
+);
+
+it("reads what the version before this one kept, which names no sign-in", () => {
+  forgetWords();
+  localStorage.setItem(words.nameOf(HOME, "note", "k1"), '{"note":"mine"}');
+  expect(words.read(HOME, "note", "k1")).toBe('{"note":"mine"}');
+});
+
+it("a full browser still notes that everything was forgotten, once there is room", () => {
+  words.keep(HOME, "answer", "q1", "{}");
+  const mark = signInAt(markOf(HOME));
+  const real = localStorage;
+  const full = {
+    getItem: (k: string) => real.getItem(k),
+    setItem(k: string, v: string) {
+      if (Object.keys(real).length) throw new DOMException("full", "QuotaExceededError");
+      real.setItem(k, v);
+    },
+    removeItem: (k: string) => real.removeItem(k),
+  };
+  vi.stubGlobal(
+    "localStorage",
+    new Proxy(full, { ownKeys: () => Object.keys(real), getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }),
+  );
+  forgetWords();
+  expect(signInAt(markOf(HOME))).not.toBe(mark);
+});
+
+it("a tab that read an earlier sign-in's answer doesn't delete what was written since", () => {
+  words.keep(HOME, "answer", "q1", '{"text":"old words"}');
+  const real = localStorage;
+  const name = words.nameOf(HOME, "answer", "q1");
+  let first = true;
+  const getItem = (k: string) => {
+    const text = real.getItem(k);
+    if (first && k === name) {
+      first = false;
+      // Another tab, between this one's read and what it does next.
+      forgetWords();
+      expect(words.keep(HOME, "answer", "q1", '{"text":"new words"}')).toBe(true);
+    }
+    return text;
+  };
+  vi.stubGlobal(
+    "localStorage",
+    new Proxy(real, {
+      get(_, k) {
+        if (k === "getItem") return getItem;
+        const v: unknown = Reflect.get(real, k);
+        return typeof v === "function" ? (v.bind(real) as unknown) : v;
+      },
+    }),
+  );
+  words.read(HOME, "answer", "q1");
+  expect(first).toBe(false);
+  expect(words.read(HOME, "answer", "q1")).toBe('{"text":"new words"}');
+});
+
+it("words that name a sign-in are neither read nor written over while the browser can't say who is signed in", () => {
+  // Written before anybody signed out here, so before there was a mark.
+  words.keep(HOME, "answer", "q1", '{"text":"Ana"}');
+  const name = words.nameOf(HOME, "answer", "q1");
+  const text = localStorage.getItem(name) ?? "";
+  forgetWords();
+  localStorage.setItem(name, text);
+  const real = localStorage;
+  const getItem = (k: string) => {
+    if (k.startsWith("cadenza.unsent-mark/")) throw new DOMException("busy", "UnknownError");
+    return real.getItem(k);
+  };
+  const get = (_: Storage, k: string | symbol) => {
+    if (k === "getItem") return getItem;
+    const v: unknown = Reflect.get(real, k);
+    return typeof v === "function" ? (v.bind(real) as unknown) : v;
+  };
+  vi.stubGlobal("localStorage", new Proxy(real, { get }));
+  expect(words.read(HOME, "answer", "q1")).toBeNull();
+  expect(words.all(HOME, "answer")).toEqual([]);
+  expect(words.keep(HOME, "answer", "q1", '{"text":"Ben"}')).toBe(false);
+  expect(real.getItem(name)).toBe(text);
 });

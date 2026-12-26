@@ -246,6 +246,12 @@ func TestARuleHoldsOnlyForReleasesBeforeTheChange(t *testing.T) {
 		{difference{where: "mai /reports reports[] note", kind: lost, was: "spam"}, answerRules, ""},
 		{difference{where: "an agent of mai {id} /artifacts artifacts[] version", kind: changed, was: "1", is: "0"}, answerRules, "v0.3.6"},
 		{difference{where: "an agent of mai {id} /artifacts artifacts[] version", kind: changed, was: "2", is: "1"}, answerRules, ""},
+		{difference{where: "mai /templates templates", kind: changed, was: `[{"name":"plan"}]`, is: `[{"name":"plan"},{"name":"web-page"}]`}, answerRules, "v0.3.7"},
+		{difference{where: "mai /templates templates", kind: changed, was: `[{"name":"plan"}]`, is: `[{"name":"web-page"}]`}, answerRules, ""},
+		{difference{where: "threads.title_words", kind: changed, was: "日本語", is: "日本 本語"}, rowRules, "v0.3.8"},
+		{difference{where: "threads.title_words", kind: changed, was: "lần 4", is: "lần 4 🚀"}, rowRules, "v0.3.8"},
+		{difference{where: "threads.title_words", kind: changed, was: "kế hoạch", is: "kế"}, rowRules, ""},
+		{difference{where: "threads.title_words", kind: changed, was: "kế", is: "kế hoạch"}, rowRules, ""},
 		{difference{where: "drafts", kind: lost, was: "{}"}, rowRules, ""},
 		{difference{where: "drafts.body", kind: changed, was: "a", is: "b"}, rowRules, ""},
 		{difference{where: "posts", kind: gained, is: "{}"}, rowRules, ""},
@@ -293,6 +299,24 @@ func TestAnAgentsListMayOnlyBecomeNewestFirst(t *testing.T) {
 	}{{[]int{9, 7, 5}, "v0.3.6", 0}, {[]int{9, 5, 7}, "v0.3.6", 1}, {[]int{9, 7}, "v0.3.6", 1}, {[]int{9, 7, 5}, "v0.3.7", 1}} {
 		if _, open := compareAnswers(list(7, 9, 5), list(c.now...)).sort(from(c.release, answerRules)); len(open) == 0 != (c.problems == 0) {
 			t.Errorf("now %v, from %s: problems %v, want %d", c.now, c.release, open, c.problems)
+		}
+	}
+}
+
+// A list that ends after so many items may have either of two that were made in its last millisecond.
+func TestAListMayBeCutBetweenItemsOfOneMillisecond(t *testing.T) {
+	list := func(items string) map[string][]byte {
+		return map[string][]byte{"mai /threads": []byte(`{"threads":[` + items + `]}`)}
+	}
+	was := list(`{"id":"a","updated_at":9},{"id":"b","updated_at":5}`)
+	for items, problems := range map[string]int{
+		`{"id":"a","updated_at":9},{"id":"c","updated_at":5}`: 0,
+		`{"id":"a","updated_at":9},{"id":"c","updated_at":4}`: 2,
+		`{"id":"a","updated_at":9}`:                           1,
+		`{"id":"c","updated_at":9},{"id":"b","updated_at":5}`: 2,
+	} {
+		if d := compareAnswers(was, list(items)); len(d) != problems {
+			t.Errorf("now %s: %v, want %d differences", items, d, problems)
 		}
 	}
 }

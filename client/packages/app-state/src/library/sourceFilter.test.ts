@@ -31,6 +31,9 @@ describe("counts", () => {
 });
 
 describe("toLibraryQuery", () => {
+  it("cuts a pasted text to what a server takes", () => {
+    expect(toLibraryQuery({ ...EMPTY_FILTER, q: "🚀".repeat(10_000) }, "home")).toEqual({ q: "🚀".repeat(256) });
+  });
   it.each<[Partial<LibraryFilter>, string, object | null]>([
     [{}, "home", {}],
     [{ q: " check ", need: true, star: true }, "home", { q: "check", need: true, star: true }],

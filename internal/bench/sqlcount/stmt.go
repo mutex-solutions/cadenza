@@ -22,7 +22,7 @@ func (s *countingStmt) ExecContext(ctx context.Context, args []driver.NamedValue
 	} else {
 		res, err = s.Stmt.Exec(values(args)) //nolint:staticcheck // fallback for drivers without ExecContext
 	}
-	s.c.observe(s.query, time.Since(start))
+	s.c.observe(callOf(ctx), s.query, time.Since(start))
 	return res, err
 }
 
@@ -36,10 +36,10 @@ func (s *countingStmt) QueryContext(ctx context.Context, args []driver.NamedValu
 		rows, err = s.Stmt.Query(values(args)) //nolint:staticcheck // fallback for drivers without QueryContext
 	}
 	if err != nil {
-		s.c.observe(s.query, time.Since(start))
+		s.c.observe(callOf(ctx), s.query, time.Since(start))
 		return nil, err
 	}
-	return &countingRows{Rows: rows, c: s.c, query: s.query, start: start}, nil
+	return &countingRows{Rows: rows, c: s.c, call: callOf(ctx), query: s.query, start: start}, nil
 }
 
 func (s *countingStmt) CheckNamedValue(nv *driver.NamedValue) error {

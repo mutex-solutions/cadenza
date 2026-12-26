@@ -43,11 +43,15 @@ tar -czf "$t/release-9.9.11/cadenza-compose.tar.gz" -C "$t/changed" .
 (cd "$t/release-9.9.11" && sha256sum cadenza-compose.tar.gz >checksums.txt)
 sign_release "$t/ca" "$t/release-9.9.11" 9.9.11
 
+# up.sh asks the real Compose what it gives the server; that starts nothing.
+real=$(command -v docker) || { echo "these tests need docker compose" >&2; exit 1; }
 mkdir -p "$t/fakebin" "$t/empty"
 cat >"$t/fakebin/docker" <<EOF
 #!/bin/sh
 echo "\$*" >>"$t/docker.log"
+case "\$*" in "compose config"|"compose -f - config") exec "$real" "\$@" ;; esac
 [ "\${FAKE_NO_COMPOSE:-}" = 1 ] && [ "\$1 \$2" = "compose version" ] && exit 1
+[ "\$1 \$2" != "compose pull" ] || [ ! -e "$t/no-pull" ] || exit 1
 exit 0
 EOF
 chmod +x "$t/fakebin/docker"
@@ -58,7 +62,7 @@ mkdir -p "$home"
 run() {
   env -i PATH="${XPATH:-$t/fakebin:/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" \
-    ${DIR:+CADENZA_COMPOSE_DIR=$DIR} ${FAKE_NO_COMPOSE:+FAKE_NO_COMPOSE=1} \
+    ${DIR:+CADENZA_COMPOSE_DIR=$DIR} ${OPT_OUT:+"$OPT_OUT"} ${FAKE_NO_COMPOSE:+FAKE_NO_COMPOSE=1} \
     /bin/sh "$t/install-docker.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 dir="$home/cadenza"
@@ -224,7 +228,9 @@ printf '#!/bin/sh\n' >"$old/up.sh"
 printf '%s\n' COMPOSE_PROJECT_NAME=cadenza-sqlite-abc123 COMPOSE_FILE=sqlite.yml CADENZA_VERSION=v0.3.1 CADENZA_PORT=24999 \
   CADENZA_PUBLIC_URL=https://cadenza.example.com >"$old/.env"
 cp -R "$old" "$t/old-edited"
+for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do cp -R "$old" "$t/old-$off"; done
 VER=9.9.11 DIR="$old" run || { cat "$t/out"; fail "update from v0.3.1"; }
+has "$t/out" "Update check:"
 has "$old/sqlite.yml" "# from 9.9.11"
 [ ! -e "$old/sqlite.yml.new" ] || fail "an untouched v0.3.1 file counted as edited"
 has "$old/.env" "COMPOSE_FILE=sqlite.yml:compose.override.yml"
@@ -238,6 +244,72 @@ cp "$old/sqlite.yml" "$t/mine.yml"
 VER=9.9.11 DIR="$old" run || { cat "$t/out"; fail "update from an edited v0.3.1"; }
 cmp -s "$old/sqlite.yml" "$t/mine.yml" || fail "the update lost the port, mode or mail of a v0.3.1 server"
 has "$t/out" "You edited sqlite.yml, so yours stays in use."
+VER=9.9.11 DIR="$t/old" run || { cat "$t/out"; fail "second update from v0.3.1"; }
+lacks "$t/out" "Update check:"
+
+# 10. The documented way to update a folder from before the update check with it
+# off: the choice is saved, and the new stack file passes it to the server.
+for off in CADENZA_UPDATE_CHECK=off DO_NOT_TRACK=1; do
+  old="$t/old-$off"
+  VER=9.9.10 OPT_OUT="$off" DIR="$old" run || { cat "$t/out"; fail "update from v0.3.1 with $off"; }
+  lacks "$t/out" "Update check:"
+  grep -qx "$off" "$old/.env" || fail "the update did not save $off"
+  has "$old/sqlite.yml" "${off%=*}: \${${off%=*}:-"
+  # An edited stack file would drop it: up.sh stops before the server starts,
+  # and a later start stays with the version from before.
+  cp "$t/mine.yml" "$old/sqlite.yml"
+  sed -e 's/^CADENZA_VERSION=.*/CADENZA_VERSION=v0.3.1/' -e "/^${off%=*}=/d" "$old/.env" >"$t/env" && cp "$t/env" "$old/.env"
+  : >"$t/docker.log"
+  if VER=9.9.10 OPT_OUT="$off" DIR="$old" run; then fail "started an edited old stack file that ignores $off"; fi
+  has "$t/out" "Still Cadenza v0.3.1"
+  has "$t/out" "turns the update check off, but the server would not see that"
+  lacks "$t/docker.log" "compose up"
+  [ "$(sed -n 's/^CADENZA_VERSION=//p' "$old/.env")" = v0.3.1 ] || fail "the refused update with $off moved the pin"
+  grep -qx "$off" "$old/.env" || fail "the refused update did not save $off"
+  [ "$(stat -c %a "$old/.env")" = 600 ] || fail "the refused update changed .env's mode"
+done
+
+# 11. Whatever goes wrong before the start, .env keeps the release from before
+# and the choice, also with an edited stack file that would drop it: a plain
+# `docker compose up` later must not start the new release with the check on.
+mkdir "$t/breaking"
+# shellcheck disable=SC2016 # the stand-in expands it
+printf '#!/bin/sh\n[ "$1 $2" = "compose version" ] || exit 1\n' >"$t/breaking/docker"
+chmod +x "$t/breaking/docker"
+for stack in "$t/v0.3.1.yml" "$t/mine.yml"; do
+  old="$t/old-broken"
+  rm -rf "$old"
+  cp -R "$t/old-edited" "$old"
+  cp "$stack" "$old/sqlite.yml"
+  sed 's/^CADENZA_VERSION=.*/CADENZA_VERSION=v0.3.1/' "$old/.env" >"$t/env" && cp "$t/env" "$old/.env"
+  if XPATH="$t/breaking:/usr/bin:/bin" VER=9.9.10 OPT_OUT=DO_NOT_TRACK=1 DIR="$old" run; then fail "a run without docker went on"; fi
+  [ "$(grep '^CADENZA_VERSION=' "$old/.env")" = CADENZA_VERSION=v0.3.1 ] || fail "$stack: a run that failed before the start moved the pin"
+  has "$t/out" "Still Cadenza v0.3.1"
+  grep -qx DO_NOT_TRACK=1 "$old/.env" || fail "$stack: a run that failed before the start lost DO_NOT_TRACK"
+done
+
+# So does an image that can't be pulled, which is found before the start.
+sed '/^DO_NOT_TRACK=/d' "$old/.env" >"$t/env" && cp "$t/env" "$old/.env"
+cp "$t/v0.3.1.yml" "$old/sqlite.yml"
+: >"$t/no-pull"
+: >"$t/docker.log"
+if VER=9.9.10 OPT_OUT=DO_NOT_TRACK=1 DIR="$old" run; then fail "a run without the image went on"; fi
+rm "$t/no-pull"
+grep -qx CADENZA_VERSION=v0.3.1 "$old/.env" || fail "a failed pull moved the pin"
+grep -qx DO_NOT_TRACK=1 "$old/.env" || fail "a failed pull lost DO_NOT_TRACK"
+lacks "$t/docker.log" "compose up"
+
+# 12. The up.sh of a release before the update check reads the release from
+# .env, so it is there before up.sh runs.
+mkdir "$t/earlier" "$t/release-9.9.12"
+cp "$root"/deploy/compose/*.yml "$root/deploy/compose/README.md" "$t/earlier/"
+# shellcheck disable=SC2016 # the stand-in expands it
+printf '#!/bin/sh\ncd "$(dirname "$0")" && grep "^CADENZA_VERSION=" .env\n' >"$t/earlier/up.sh"
+tar -czf "$t/release-9.9.12/cadenza-compose.tar.gz" -C "$t/earlier" .
+(cd "$t/release-9.9.12" && sha256sum cadenza-compose.tar.gz >checksums.txt)
+sign_release "$t/ca" "$t/release-9.9.12" 9.9.12
+VER=9.9.12 DIR="$t/earlier-dir" run || { cat "$t/out"; fail "install of a release with the earlier up.sh"; }
+has "$t/out" "CADENZA_VERSION=v9.9.12"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-docker.sh test(s) failed" >&2

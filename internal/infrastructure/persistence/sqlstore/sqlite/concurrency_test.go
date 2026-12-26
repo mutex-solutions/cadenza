@@ -6,11 +6,14 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 func openFile(t *testing.T) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cadenza.db")
+	migrated.File(t, path)
 	s, err := Open(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)

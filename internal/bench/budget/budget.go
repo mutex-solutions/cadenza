@@ -33,11 +33,14 @@ var Actions = map[string]Latency{
 	"library-scroll": ms(15, 25, 40),
 	"library-filter": ms(15, 25, 40),
 	"library-search": ms(18, 25, 40), // every search matches rows, so each pays for its row facts
-	"sessions":       ms(8, 12, 20),
-	"machines":       ms(3, 5, 15),
-	"agent-threads":  ms(6, 10, 20),
-	"events":         ms(5, 10, 20),
-	"inbox":          ms(10, 15, 30), // each reply loads its question: 3–4.5 ms, twice that on slow runners
+	// Words found only inside artifacts. Some are in every one of the
+	// 10,000, and a search that matches them all counts them all.
+	"library-search-text": ms(24, 34, 54),
+	"sessions":            ms(8, 12, 20),
+	"machines":            ms(3, 5, 15),
+	"agent-threads":       ms(6, 10, 20),
+	"events":              ms(5, 10, 20),
+	"inbox":               ms(10, 15, 30), // each reply loads its question: 3–4.5 ms, twice that on slow runners
 	// Opening one thing.
 	"thread-view": ms(3, 6, 15),
 	"file-url":    ms(1, 3, 8),

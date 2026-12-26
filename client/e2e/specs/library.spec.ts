@@ -69,6 +69,8 @@ guideCase("lib-groupby", "Group by and From agents", ["library"], async ({ app, 
 
 guideCase("lib-order", "Groups stay in place", ["library"], async ({ app, page }) => {
   await app.gotoLibrary();
+  // What arrives before the library is there shows at once, with no button.
+  await expect(app.row(/Checkout tests/).first()).toBeVisible();
   const groups = page.getByRole("heading", { level: 3 });
   const before = await groups.allTextContents();
   await app.arrive("lib-order", { session: "s3", title: "Retry queue load test", template: "test-report" });

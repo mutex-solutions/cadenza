@@ -30,6 +30,12 @@ describe("markers and Markdown", () => {
     expect(safeHtml('<p><a href="https://x">x</a></p>')).toBe('<p><a href="https://x" target="_blank" rel="noopener noreferrer">x</a></p>');
   });
 
+  it("keeps the side a table's author put a column on", () => {
+    expect(safeHtml('<table><tbody><tr><td style="text-align:right">1</td><td style="color:red">2</td></tr></tbody></table>')).toBe(
+      '<table><tbody><tr><td align="right">1</td><td>2</td></tr></tbody></table>',
+    );
+  });
+
   it("names a task list's boxes, which can't be named in Markdown", () => {
     const root = document.createElement("div");
     root.innerHTML = safeHtml(

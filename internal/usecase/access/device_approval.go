@@ -124,11 +124,12 @@ func (s *Service) LookupDevice(ctx context.Context, p *accessdomain.Principal, c
 	if err := s.mayApprove(p); err != nil {
 		return PendingDevice{}, err
 	}
-	if err := s.takeGuess(p.Owner); err != nil {
+	guessed, err := s.takeGuess(p.Owner)
+	if err != nil {
 		return PendingDevice{}, err
 	}
 	d, err := s.pendingByCode(ctx, s.store, accessdomain.NormalizeCode(code))
-	if err = s.guessed(p.Owner, err); err != nil {
+	if err = guessed(err); err != nil {
 		return PendingDevice{}, err
 	}
 	return pendingDevice(d), nil
@@ -167,11 +168,12 @@ func (s *Service) decideDevice(ctx context.Context, p *accessdomain.Principal, c
 	if err := s.mayApprove(p); err != nil {
 		return err
 	}
-	if err := s.takeGuess(p.Owner); err != nil {
+	guessed, err := s.takeGuess(p.Owner)
+	if err != nil {
 		return err
 	}
 	code = accessdomain.NormalizeCode(code)
-	return s.guessed(p.Owner, s.requestTx(ctx, code, func(r Repo) error {
+	return guessed(s.requestTx(ctx, code, func(r Repo) error {
 		d, err := s.pendingByCode(ctx, r, code)
 		if err != nil {
 			return err

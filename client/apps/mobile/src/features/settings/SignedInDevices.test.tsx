@@ -36,13 +36,13 @@ describe("SignedInDevices", () => {
         </InSource>
       </Wrapper>,
     );
-    expect(await screen.findByText("No browser yet")).toBeTruthy();
+    expect(await screen.findByText("No browser yet.")).toBeTruthy();
     devices = [phone, other];
     await act(async () => changed("home", "device.signed_in"));
     expect(screen.getByText("Firefox")).toBeTruthy();
     devices = [phone];
     await act(async () => changed("home", "device.changed"));
-    expect(screen.getByText("No browser yet")).toBeTruthy();
+    expect(screen.getByText("No browser yet.")).toBeTruthy();
   });
 
   it("approves a new phone by the code it shows, after showing what asked", async () => {
@@ -118,7 +118,7 @@ describe("SignedInDevices", () => {
 
   it("says when a group is empty and offers no sign-out when only this phone is signed in", async () => {
     await show({});
-    expect(await screen.findByText("No browser yet")).toBeTruthy();
+    expect(await screen.findByText("No browser yet.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Sign out/ })).toBeNull();
   });
 });

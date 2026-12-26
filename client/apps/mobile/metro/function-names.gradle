@@ -1,0 +1,19 @@
+// The Android build compiles the app's code without the names of its functions (functionNames.js says why).
+// Every release build passes this file from outside: ./gradlew --init-script ../metro/function-names.gradle assembleRelease ...
+// It is not a config plugin: that would change the generated native project, and phones with an older build of the same
+// project could no longer take an update over the air. android.yml fails when the names are in the app's code.
+def flag = "-fstrip-function-names"
+def given = false
+
+allprojects { project ->
+  project.pluginManager.withPlugin("com.facebook.react") {
+    def flags = project.extensions.getByName("react").hermesFlags
+    flags.set(flags.get() + flag)
+    given = true
+  }
+}
+
+// Gradle runs this file for the builds of its own plugins too, which have no app: only the outer one must have it.
+gradle.projectsEvaluated {
+  if (gradle.parent == null && !given) throw new GradleException("metro/function-names.gradle: no project here has React Native's Gradle plugin")
+}

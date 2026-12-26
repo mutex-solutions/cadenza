@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline fmt gen check bench bench-server web ui ui-build web-perf web-perf-desktop web-perf-phone docs-check docs-screenshots
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline notices fmt gen check bench bench-server web ui ui-build web-perf web-perf-desktop web-perf-phone docs-check docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -33,7 +33,7 @@ test:
 # Runs the store tests against a real Postgres too, e.g.
 #   make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 test-postgres:
-	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race ./internal/infrastructure/persistence/sqlstore/... ./internal/infrastructure/backup/...
+	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
 
 # Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in
 # its first job. The web part needs `cd client && pnpm install` once.
@@ -51,11 +51,16 @@ lint-dead:
 	./scripts/deadcode.sh
 
 # File and function sizes, baselines that only shrink (compared with
-# origin/main) and dependency licences.
+# origin/main), dependency licences and the file that passes them on.
 lint-repo:
 	go run ./cmd/cadenza-check size
 	go run ./cmd/cadenza-check baselines -against origin/main
 	go run ./cmd/cadenza-check licenses
+	go run ./cmd/cadenza-check notices
+
+# Write THIRD_PARTY_LICENSES again after a dependency changed.
+notices:
+	go run ./cmd/cadenza-check notices -update
 
 lint-web:
 	cd client && pnpm lint

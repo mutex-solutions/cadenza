@@ -21,6 +21,8 @@ async function main(): Promise<void> {
   const token = creds["OWNER_TOKEN"];
   if (!token) throw new Error(`OWNER_TOKEN is missing from ${state}/credentials.env`);
   const owner: Owner = { token, client: createClient({ baseUrl: url, token: () => token }) };
+  // The screen that asks a new account for its @name would stand before the library in the first spec only.
+  await owner.client.call("people-set", { body: { handle_seen: true } });
   const seed = await seedScenario(url, owner, state);
   const share = seed.ids["a1"]!;
   await exportShare(url, token, share);

@@ -1,5 +1,5 @@
 /** Hands a file to the system share sheet as the file itself, not as a link to it. */
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { FILE_LIMIT_MS, withTimeLimit } from "@cadenza/app-transport";
 
@@ -12,8 +12,24 @@ export async function downloadToShare(url: string, name: string): Promise<string
 }
 
 /** Opens the system share sheet for a downloaded file; it settles when the share sheet is gone. */
-export async function shareFile(uri: string, name: string): Promise<void> {
-  await Sharing.shareAsync(uri, { mimeType: "application/octet-stream", UTI: "public.data", dialogTitle: name });
+export async function shareFile(uri: string, name: string, type = "application/octet-stream"): Promise<void> {
+  await Sharing.shareAsync(uri, { mimeType: type, UTI: "public.data", dialogTitle: name });
+}
+
+/** The folder the reader picks to save in; undefined when they went back. */
+export async function pickFolder(): Promise<Directory | undefined> {
+  try {
+    return await Directory.pickDirectoryAsync();
+  } catch (e) {
+    if (/cancel/i.test(e instanceof Error ? e.message : String(e))) return undefined;
+    throw e;
+  }
+}
+
+/** Puts a file that is on the phone into a folder; the phone gives it another name when that one is taken. */
+export async function saveInto(folder: Directory, uri: string, name: string, type: string): Promise<void> {
+  const dest = folder.createFile(name, type);
+  await new File(uri).copy(dest, { overwrite: true });
 }
 
 /**

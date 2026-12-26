@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"maps"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -25,6 +28,41 @@ func LatestVersion(engine string) (int64, error) {
 		latest = max(latest, v)
 	}
 	return latest, nil
+}
+
+// tableChange finds the statements of a schema file that add, drop or rename a
+// table; sqlComment what they are not looked for in.
+var (
+	tableChange = regexp.MustCompile(`(?i)\b(CREATE|DROP)\s+TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(\w+)|\bALTER\s+TABLE\s+(\w+)\s+RENAME\s+TO\s+(\w+)`)
+	sqlComment  = regexp.MustCompile(`--[^\n]*`)
+)
+
+// TablesAt names the tables the engine's schema has at version, sorted and
+// without schema_migrations. It reads the schema files, so a backup can be
+// checked without a database to build the schema in.
+func TablesAt(engine string, version int64) ([]string, error) {
+	ms, err := migrations(schemaFS, engine)
+	if err != nil {
+		return nil, err
+	}
+	tables := map[string]bool{}
+	for _, m := range ms {
+		if m.version > version {
+			break
+		}
+		for _, c := range tableChange.FindAllSubmatch(sqlComment.ReplaceAll(m.body, nil), -1) {
+			switch {
+			case len(c[3]) > 0:
+				delete(tables, string(c[3]))
+				tables[string(c[4])] = true
+			case strings.EqualFold(string(c[1]), "drop"):
+				delete(tables, string(c[2]))
+			default:
+				tables[string(c[2])] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(tables)), nil
 }
 
 // SchemaVersion is the newest migration applied to the database: q is a

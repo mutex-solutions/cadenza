@@ -85,6 +85,25 @@ func TestANoteSavesItselfOverHTTP(t *testing.T) {
 	same(t, "the draft after a publish without keep", code, http.StatusNotFound)
 }
 
+// The answer to a discard names the canvas that stays, and says so when none
+// does: an app takes a missing field for an older server's.
+func TestADiscardSaysWhichCanvasStays(t *testing.T) {
+	h, owner, _, _ := libraryHarness(t)
+	for _, kept := range []bool{false, true} {
+		a := &noteApp{h: h, owner: owner}
+		a.save(t, "Pack the tent")
+		if kept {
+			a.keep(t, "&keep=true")
+			h.mustCall(t, "GET", "/api/v1/drafts/"+a.d.ID, owner, nil, &a.d)
+		}
+		var out spec.DiscardDraftOutput
+		h.mustCall(t, "DELETE", fmt.Sprintf("/api/v1/drafts/%s?revision=%d", a.d.ID, a.rev), owner, nil, &out)
+		if out.ArtifactID == nil || *out.ArtifactID != a.d.ArtifactID || (*out.ArtifactID != "") != kept {
+			t.Fatalf("kept %v: the discard says %v, want %q", kept, out.ArtifactID, a.d.ArtifactID)
+		}
+	}
+}
+
 // An agent reads what is written as a version, and nothing waits after.
 func TestAnAgentReadsANoteOverHTTP(t *testing.T) {
 	h, owner, agent, _ := libraryHarness(t)

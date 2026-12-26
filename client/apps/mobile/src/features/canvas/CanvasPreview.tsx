@@ -88,7 +88,7 @@ function Block(props: { b: MdBlock }) {
         <View style={styles.list}>
           {b.items.map((it, i) => (
             <Text key={i} style={[styles.para, c]}>
-              {b.ordered ? `${i + 1}. ` : "• "}
+              {b.done?.[i] !== undefined ? (b.done[i] ? "☑ " : "☐ ") : b.ordered ? `${i + 1}. ` : "• "}
               <Spans spans={it} />
             </Text>
           ))}

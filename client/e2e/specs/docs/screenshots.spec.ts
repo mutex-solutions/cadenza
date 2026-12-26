@@ -227,7 +227,7 @@ test("a phone asking to connect", async ({ page, context, cadenza }) => {
   expect(asked.ok).toBe(true);
   const req = (await asked.json()) as { request_id: string; code: string };
   await page.goto("/settings/clients");
-  await page.getByRole("button", { name: /Connect a phone or browser/ }).click();
+  await page.getByRole("button", { name: /Approve a phone or browser/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(req.code)).toBeVisible();
   await shot(context, dialog, "connect-your-phone-approve");

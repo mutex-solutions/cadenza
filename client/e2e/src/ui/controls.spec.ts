@@ -79,7 +79,8 @@ test("invalid form entries produce feedback without failed network requests", as
   });
   page.on("pageerror", (err) => errors.push(err.message));
   await page.goto(`${url}/settings/people`);
-  const handle = page.locator("#people-handle");
+  await page.getByRole("button", { name: "Change your @name" }).click();
+  const handle = page.getByRole("dialog").getByRole("textbox");
   await handle.fill("Bad Handle!");
   await handle.press("Enter");
   await expect(page.getByRole("alert").filter({ hasText: "lowercase" })).toBeVisible();
@@ -88,9 +89,9 @@ test("invalid form entries produce feedback without failed network requests", as
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "email address" })).toBeVisible();
   await page.goto(`${url}/a/${world.ids.a7}?do=share`);
-  await page.getByLabel("Email or @handle").fill("hello world");
+  await page.getByLabel("Email or @name").fill("hello world");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "@handle" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "People added" }).filter({ hasText: "Not an @name" })).toBeVisible();
   for (const path of ["report", "report/counter"]) {
     await page.goto(`${url}/${path}`);
     await page.locator("form button[type=submit]").click();
@@ -105,8 +106,8 @@ test("with reduced motion, a new colour mode reaches inherited text at once", as
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
   await page.goto(`${url}/admin/signin`);
-  await page.locator("h1.adm-title").waitFor();
-  const [light, dark] = await page.locator("h1.adm-title").evaluate((title) => {
+  await page.locator("h1.set-title").waitFor();
+  const [light, dark] = await page.locator("h1.set-title").evaluate((title) => {
     const before = getComputedStyle(title).color;
     document.documentElement.setAttribute("data-mode", "dark");
     return [before, getComputedStyle(title).color];

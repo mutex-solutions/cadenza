@@ -101,6 +101,20 @@ describe("a question at its part", () => {
     ]);
   });
 
+  it("doesn't take the second tap of a double tap for one on the button that came where the first was", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(10_000);
+    cz.questions("p1", [ask({ buttons: [{ act: "skip", label: "Skip" }] })]);
+    tap(button("Skip"));
+    cz.questions("p1", [ask({ open: false, buttons: [{ act: "take-back", label: "Answer after all" }] })]);
+    clock.mockReturnValue(10_250);
+    tap(button("Answer after all"));
+    expect(messages("question").map((m) => m.act)).toEqual(["skip"]);
+    clock.mockReturnValue(11_000);
+    tap(button("Answer after all"));
+    expect(messages("question").map((m) => m.act)).toEqual(["skip", "take-back"]);
+    clock.mockRestore();
+  });
+
   it("changes in place, keeps the focus, and draws the others no second time", () => {
     cz.questions("p1", [ask(), ask({ id: "q2", at: { attachment: 0, block: "risks" } })]);
     const other = card("q2")?.firstChild;

@@ -1,6 +1,6 @@
 // An open note's hold on its source, as the phone uses it: the source is asked first whether it takes notes. The phone
 // remembers that it did, and the server at that address may be an older one by now.
-import { NoteHold, whileSignedIn, type NoteHoldState } from "@cadenza/app-state";
+import { NoteHold, whileSignedIn, type DraftText, type NoteHoldState } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { NoteLink } from "../../lib/notes/session";
 import { needNotes, TooOldForNotes } from "../../native/notePrefs";
@@ -15,7 +15,8 @@ export interface LinkSource {
 
 export interface SourceLink extends NoteLink {
   snapshot(next?: Parameters<NoteLink["snapshot"]>[0]): NoteHoldState;
-  deleteNew(): Promise<boolean>;
+  takeBack: NoteHold["takeBack"];
+  sending(text: DraftText): NoteHoldState;
   shown(): void;
 }
 
@@ -64,7 +65,8 @@ export function sourceLink(
       return hold.useOld(mine);
     },
     discardOld: (mine) => hold.discardOld(mine),
-    deleteNew: () => hold.deleteNew(),
+    takeBack: () => hold.takeBack(),
+    sending: (text) => hold.sending(text),
   };
 }
 

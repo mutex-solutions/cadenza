@@ -1,0 +1,28 @@
+/** Stores a file and tells how much of it is up: fetch can't say. React Native's network code has the same class. */
+export interface PutAnswer {
+  ok: boolean;
+  status: number;
+}
+
+export function xhrPut(
+  to: { url: string; method?: string; headers?: Record<string, string> },
+  data: Blob,
+  how: { signal: AbortSignal; onBytes: (sent: number) => void },
+): Promise<PutAnswer> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    const stop = () => x.abort();
+    const end = (done: () => void) => () => {
+      how.signal.removeEventListener("abort", stop);
+      done();
+    };
+    x.upload.onprogress = (e) => how.onBytes(e.loaded);
+    x.onload = end(() => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status }));
+    x.onerror = x.onabort = end(() => reject(new Error("The file didn't go up.")));
+    x.open(to.method || "PUT", to.url);
+    for (const [name, value] of Object.entries(to.headers ?? {})) x.setRequestHeader(name, value);
+    if (how.signal.aborted) return void end(() => reject(new Error("Stopped.")))();
+    how.signal.addEventListener("abort", stop);
+    x.send(data);
+  });
+}

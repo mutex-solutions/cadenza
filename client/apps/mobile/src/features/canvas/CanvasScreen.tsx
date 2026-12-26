@@ -179,7 +179,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             editable={!busy}
             onChangeText={(title) => d.change({ title })}
             placeholder="Untitled canvas"
-            placeholderTextColor={colors.lineStrong}
+            placeholderTextColor={colors.muted}
             style={[styles.title, { color: colors.text }]}
           />
         ) : d.error ? null : (
@@ -203,7 +203,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             placeholder="Write in Markdown. Use the bar below for headings, lists and files."
             placeholderTextColor={colors.muted}
             textAlignVertical="top"
-            style={[styles.body, { color: colors.text, backgroundColor: colors.sheet, borderColor: colors.line }]}
+            style={[styles.body, { color: colors.text, backgroundColor: colors.sheet, borderColor: colors.edge }]}
           />
         ) : (
           <CanvasPreview content={d.content} />

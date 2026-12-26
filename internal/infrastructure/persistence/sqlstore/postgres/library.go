@@ -44,10 +44,13 @@ func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineI
 }
 
 func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
-	return wrap(r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
+	if err := r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
 		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Summary: t.Summary,
-		ClientID: t.ClientID, ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title)}), "create thread")
+		ClientID: t.ClientID, ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title)}); err != nil {
+		return wrap(err, "create thread")
+	}
+	return wrap(sqlstore.NewThread(ctx, r.write, dialect, t.ID), "index the thread")
 }
 
 func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
@@ -58,8 +61,16 @@ func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (
 	return toThread(t), nil
 }
 
-// GetThreadForUpdate locks the thread's row, then reads it.
+// GetThreadForUpdate locks the thread's row, then reads it. On SQLite the
+// transaction has the whole database for its writes from its start.
 func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
+	if dialect == sqlstore.SQLite {
+		t, err := r.GetThread(ctx, owner, id)
+		if kernel.Is(err, kernel.KindNotFound) {
+			return nil, kernel.NotFound("artifact %s not found", id)
+		}
+		return t, err
+	}
 	n, err := r.q.LockThread(ctx, db.LockThreadParams{OwnerID: string(owner), ID: id})
 	if err != nil {
 		return nil, wrap(err, "lock thread")
@@ -79,6 +90,11 @@ func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {
 func (r *repo) CountThreads(ctx context.Context, owner kernel.OwnerID) (int64, error) {
 	n, err := r.q.CountArtifacts(ctx, string(owner))
 	return n, wrap(err, "count threads")
+}
+
+func (r *repo) CountThreadsAndDrafts(ctx context.Context, owner kernel.OwnerID) (int64, error) {
+	n, err := r.q.CountArtifactsAndDrafts(ctx, string(owner))
+	return n, wrap(err, "count threads and drafts")
 }
 
 func (r *repo) LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*library.Thread, error) {
@@ -177,7 +193,10 @@ func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 	if err := r.addArtifactFiles(ctx, p.Owner, p.ThreadID, p.Files); err != nil {
 		return err
 	}
-	return r.addBlockNames(ctx, p)
+	if err := r.addBlockNames(ctx, p); err != nil {
+		return err
+	}
+	return wrap(sqlstore.IndexPost(ctx, r.write, dialect, p), "index the post")
 }
 
 func (r *repo) withAttachments(ctx context.Context, p db.Post) (*library.Post, error) {
@@ -281,7 +300,11 @@ func (r *repo) CreateReply(ctx context.Context, x *library.Reply) error {
 	for _, f := range x.Files {
 		hashes = append(hashes, f.SHA256, f.PreviewSHA256)
 	}
-	return r.addArtifactFiles(ctx, x.Owner, x.ThreadID, hashes)
+	if err := r.addArtifactFiles(ctx, x.Owner, x.ThreadID, hashes); err != nil {
+		return err
+	}
+	parts := append(sqlstore.ReplyParts(x), sqlstore.AgentReplyParts(x.ID, x.AgentReply)...)
+	return wrap(sqlstore.AddSearchParts(ctx, r.write, dialect, x.Owner, x.ThreadID, parts), "index the reply")
 }
 
 // addArtifactFiles records that the files belong to the thread, so agents
@@ -308,7 +331,10 @@ func (r *repo) GetReply(ctx context.Context, owner kernel.OwnerID, id string) (*
 
 func (r *repo) SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error {
 	n, err := r.q.SetAgentReply(ctx, db.SetAgentReplyParams{OwnerID: string(owner), ID: id, AgentReply: text, AgentReplyAt: nullMS(&at)})
-	return updated(n, err, "reply", id)
+	if err := updated(n, err, "reply", id); err != nil {
+		return err
+	}
+	return wrap(sqlstore.IndexAgentReply(ctx, r.write, dialect, owner, id, text), "index the agent's reply")
 }
 
 func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Reply, error) {
@@ -419,6 +445,11 @@ func (r *repo) StatusChangesBetween(ctx context.Context, earlier, later *library
 func (r *repo) VersionsSeen(ctx context.Context, owner kernel.OwnerID, threadID, sessionID string) (library.VersionsSeen, error) {
 	x, err := r.q.VersionsSeen(ctx, db.VersionsSeenParams{OwnerID: string(owner), ThreadID: threadID, SessionID: sessionID})
 	return library.VersionsSeen{Latest: int(x.LatestSeq), Own: int(x.OwnSeq), Others: int(x.OthersSeq)}, wrap(err, "read the artifact's versions")
+}
+
+// SentToOthers is whether only replies to other sessions have the file.
+func (r *repo) SentToOthers(ctx context.Context, owner kernel.OwnerID, f library.FileFor) (bool, error) {
+	return sqlstore.SentToOthers(ctx, r.read, dialect, owner, f)
 }
 
 func (r *repo) GetCursor(ctx context.Context, sessionID string) (int64, error) {

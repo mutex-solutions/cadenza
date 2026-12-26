@@ -85,24 +85,6 @@ func (s *Service) saveThread(ctx context.Context, r Repo, rec *recorder, a Actor
 	return err
 }
 
-// checkQuota refuses a new artifact over the account's limit. The count is
-// read in the transaction that adds the artifact.
-func (s *Service) checkQuota(ctx context.Context, r Repo, owner kernel.OwnerID) error {
-	limit := int64(0)
-	if s.quota != nil {
-		limit = s.quota.ArtifactLimit(owner)
-	}
-	if limit <= 0 {
-		return nil
-	}
-	n, err := r.CountThreads(ctx, owner)
-	if err != nil || n < limit {
-		return err
-	}
-	return kernel.Forbidden("this account has reached its limit of %d artifacts", limit).
-		WithFix("delete old ones, or ask the server's admins for more")
-}
-
 // latestOpenForUpdate locks the session's latest open thread before reading
 // its sequence, retrying when it changes hands between the two reads.
 func latestOpenForUpdate(ctx context.Context, r Repo, a Actor) (*Thread, error) {

@@ -42,6 +42,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 			return out, err
 		}
 		sent.RemoteID, sent.Link = out.ID, out.Link
+		sent.Renamed(out.To)
 		return out, s.keepSent(ctx, sent, h.Name, ownWork)
 	}
 	fresh, err := s.begin(ctx, h, sent, ownWork)
@@ -78,6 +79,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 		}
 		return out, err
 	}
+	sent.Renamed(out.To)
 	sent.RemoteID, sent.Link, sent.TakenDown = out.ID, out.Link, out.State == sharingdomain.CopyTakenDown
 	return out, s.finish(ctx, sent, h.Name, ownWork)
 }
@@ -85,8 +87,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 // begin records sent before its source is asked, and reports whether it is
 // new. A copy of the same artifact for the same place that was never
 // confirmed is taken up again instead, whoever sent it: the source may hold
-// it already. It is the owner's if either time was; an agent sharing its own
-// work (ownWork) then leaves Keep up to date as the owner chose it.
+// it already.
 func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharingdomain.Sent, ownWork bool) (fresh bool, err error) {
 	err = s.tx(ctx, func(r Repo, _ *recorder) error {
 		if err := r.LockOwner(ctx, sent.Owner); err != nil {
@@ -108,20 +109,33 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 		for i := range active {
 			x := &active[i]
 			if x.Unfinished() && x.HostID == sent.HostID && x.Audience == sent.Audience && sharingdomain.Address(x.To) == sharingdomain.Address(sent.To) {
-				sent.ID, sent.CreatedAt = x.ID, x.CreatedAt
-				if x.SentBy == "" {
-					sent.SentBy = ""
-					if ownWork {
-						sent.Sync = x.Sync
-					}
-				}
-				return nil
+				return takeUp(ctx, r, x, sent, ownWork)
 			}
 		}
 		fresh = true
 		return r.CreateSent(ctx, sent)
 	})
 	return fresh, err
+}
+
+// takeUp makes sent go on with x, which was never confirmed, and keeps that it
+// did: this send asked again finds x. It is the owner's if either time was; an
+// agent sharing its own work (ownWork) then leaves Keep up to date as the
+// owner chose it.
+func takeUp(ctx context.Context, r Repo, x, sent *sharingdomain.Sent, ownWork bool) error {
+	if sent.ID != x.ID {
+		if err := r.SendTookUp(ctx, sent.Owner, sent.ID, x.ID); err != nil {
+			return err
+		}
+	}
+	sent.ID, sent.CreatedAt = x.ID, x.CreatedAt
+	if x.SentBy == "" {
+		sent.SentBy = ""
+		if ownWork {
+			sent.Sync = x.Sync
+		}
+	}
+	return nil
 }
 
 // finish records the source's answer; ownWork also tells the owner that an

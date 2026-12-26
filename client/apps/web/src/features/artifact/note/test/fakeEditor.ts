@@ -68,6 +68,7 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
       options.onSelection?.({ from: text.length, to: text.length, task: task() });
     },
     text: () => box.value,
+    firstLine: () => splitNote(box.value).title,
     setText: (text) => void (box.value = text),
     applyVersion: (next, from) =>
       new Promise((done) => {

@@ -54,7 +54,10 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	var to target
 	if in.Audience == sharingdomain.AudiencePerson {
 		var err error
-		if to, err = s.findPerson(ctx, strings.TrimSpace(in.To)); err != nil {
+		if to, err = s.receiver(ctx, k, in); err != nil {
+			return IncomingCopyOutput{}, err
+		}
+		if _, err = s.keep(ctx, k.Owner, ""); err != nil {
 			return IncomingCopyOutput{}, err
 		}
 	}
@@ -63,7 +66,7 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	c.KeyID = k.ID
+	c.KeyID, c.Origin.ByHandle = k.ID, in.byHandle()
 	if in.ID != "" {
 		if !kernel.HasPrefix(in.ID, "sc") {
 			return IncomingCopyOutput{}, kernel.Invalid("the copy's id is not one a server makes")
@@ -74,7 +77,7 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	var mail *account.Mail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if in.ID != "" {
-			held, again, err := s.receiveAgain(ctx, r, k, c)
+			held, again, err := s.receiveAgain(ctx, r, k, c, in.As)
 			if err != nil {
 				return err
 			}
@@ -84,25 +87,86 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 			}
 		}
 		var err error
-		state, mail, err = s.receiveNew(ctx, r, rec, c, to)
+		state, mail, err = s.receiveNew(ctx, r, rec, c, to, in.As)
 		return err
 	})
 	if err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	s.sendMail(ctx, mail)
-	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
+	return s.receivedAs(ctx, c, state)
+}
+
+// receiver is who a copy k sends is for. One asked for again is for whoever
+// got it the first time, whoever has the handle now.
+func (s *Service) receiver(ctx context.Context, k *sharingdomain.HostKey, in IncomingCopy) (target, error) {
+	if in.ID != "" {
+		_, err := s.d.Store.GetCopy(ctx, heldID(k, in.ID))
+		if !kernel.Is(err, kernel.KindNotFound) {
+			return target{}, err
+		}
+	}
+	return s.findPerson(ctx, k.Owner, strings.TrimSpace(in.To))
+}
+
+// receivedAs is the answer to the server that sent c. Of a copy sent by
+// handle it names the one its receiver has now.
+func (s *Service) receivedAs(ctx context.Context, c *Copy, state string) (IncomingCopyOutput, error) {
+	out := IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}
+	if !c.Origin.ByHandle {
+		return out, nil
+	}
+	rcs, err := s.d.Store.ListRecipients(ctx, c.ID)
+	if err != nil || len(rcs) == 0 {
+		return out, err
+	}
+	out.To, err = s.handleFor(ctx, c.Owner, rcs[0].Person)
+	return out, err
+}
+
+// handleOnce refuses a second copy of one original for a person who has one
+// that was sent to a handle they had before: the sender's server can't know.
+// Somebody who blocked the sender and then changed their handle is not given
+// away.
+func (s *Service) handleOnce(ctx context.Context, r Repo, c *Copy, to target) error {
+	if !c.Origin.ByHandle || to.person.Owner == "" {
+		return nil
+	}
+	rows, err := r.ListReceived(ctx, to.person.Owner, c.Owner)
+	if err != nil {
+		return err
+	}
+	at := slices.IndexFunc(rows, func(o Received) bool { return o.Origin.ByHandle && c.sameOriginal(&o) })
+	if at < 0 {
+		return nil
+	}
+	old, err := r.OldHandles(ctx, to.person.Owner)
+	if err != nil || !slices.ContainsFunc(old, func(o sharingdomain.OldHandle) bool { return !o.EndedAt.Before(rows[at].Recipient.CreatedAt) }) {
+		return err // sent to the same handle: the sender's server may have lost the first answer
+	}
+	away, err := r.MovedAway(ctx, c.Owner)
+	if _, moved := away[to.person.Owner]; err != nil || moved {
+		return err
+	}
+	return kernel.Conflict("@%s already has a copy of this", to.person.Handle).
+		WithFix("they may have had another @name when you sent it: update their copy in the list, or remove it and send again")
 }
 
 // receiveNew stores a copy that is new here, and delivers one for a person.
-func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target) (state string, mail *account.Mail, err error) {
+func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (state string, mail *account.Mail, err error) {
 	if c.Audience == sharingdomain.AudiencePublic {
 		if err := keepFiles(ctx, r, c); err != nil {
 			return "", nil, err
 		}
 		return sharingdomain.CopyPublic, nil, r.CreateCopy(ctx, c)
 	}
-	d, err := s.deliver(ctx, r, rec, c, to)
+	if err := r.LockOwner(ctx, c.Owner); err != nil {
+		return "", nil, err
+	}
+	if err := s.handleOnce(ctx, r, c, to); err != nil {
+		return "", nil, err
+	}
+	d, err := s.deliver(ctx, r, rec, c, to, as)
 	if d.mail != nil {
 		return sharingdomain.CopyInvited, d.mail, err
 	}
@@ -111,9 +175,10 @@ func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy
 
 // receiveAgain answers a copy asked for a second time under one id with the
 // copy held, now with what was sent this time: the sender never got the
-// first answer. Nobody is told twice.
+// first answer. Nobody is told twice. as is the handle the sender's app
+// showed, which has to be theirs still, as for a first send.
 // held is nil when sent's id is new here.
-func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.HostKey, sent *Copy) (held *Copy, state string, err error) {
+func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.HostKey, sent *Copy, as string) (held *Copy, state string, err error) {
 	// One at a time for a sender, so a repeat finds the first.
 	if err := r.LockOwner(ctx, k.Owner); err != nil {
 		return nil, "", err
@@ -136,6 +201,11 @@ func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.Hos
 	}
 	if err := r.UpdateCopy(ctx, held); err != nil {
 		return nil, "", err
+	}
+	if held.Audience == sharingdomain.AudiencePerson {
+		if _, err := s.goLive(ctx, r, k.Owner, as); err != nil {
+			return nil, "", err
+		}
 	}
 	if s.TakenDown(held) {
 		return held, sharingdomain.CopyTakenDown, nil
@@ -192,7 +262,7 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 	if s.TakenDown(c) {
 		state = sharingdomain.CopyTakenDown
 	}
-	return IncomingCopyOutput{ID: c.ID, Link: s.link(ctx, c), State: state}, nil
+	return s.receivedAs(ctx, c, state)
 }
 
 // ReceiveRemove removes a copy k made: its link stops working.

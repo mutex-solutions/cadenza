@@ -1,15 +1,16 @@
 // What a person wrote on an artifact and hasn't sent: which version and question the words belong to, sending them,
 // and which of them can't be sent any more. Each app keeps the words its own way.
-import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView, ReplyView, Spot, ThreadView } from "@cadenza/app-transport/api";
+import { fileIds, hasFilesOf, keptFiles } from "./keptFiles.ts";
 import { newId } from "./newId.ts";
 import { answerWords, decisionNames } from "./wording.ts";
-import { changesText, postParts } from "./spots.ts";
+import { changesText, postParts, spotPart } from "./spots.ts";
 
 /**
  * The words of one answer or comment. Only the fields someone filled in; sending is set while they are on their way,
  * why is the reason for a change to a proposal,
  * failed when a send went wrong, to the session picked when the agent that asked can't get it, queued when they wait for Send all. list, body, send_id and post hold comments and a send whose outcome isn't known;
- * a comment's own words hold body and send_id of its last try.
+ * a comment's own words hold body and send_id of its last try. files are the attached ones (keptFiles.ts).
  */
 export type Words = Readonly<
   Partial<
@@ -27,7 +28,8 @@ export type Words = Readonly<
       | "body"
       | "send_id"
       | "post"
-      | "to",
+      | "to"
+      | "files",
       string | null
     >
   >
@@ -46,13 +48,15 @@ export const wordsKey = {
   edit: (commentId: string) => `${commentId}.edit`,
   /** The comments begun on parts of a version, neither sent nor collected. */
   spots: (postId: string) => `${postId}.spots`,
+  /** One of those, for a store that knows them by part (onSpots). */
+  spot: (postId: string, spot: Spot) => `${postId}.spots/${spotPart(spot)}`,
   /** A send of an artifact's queue until its outcome is known. */
   send: (artifactId: string) => `${artifactId}.send`,
 };
 
 /** Whether there is anything to lose. */
 export function written(w: Words): boolean {
-  return !!(w.choice || w.decision || w.note?.trim() || w.why?.trim() || w.text?.trim());
+  return !!(w.choice || w.decision || w.note?.trim() || w.why?.trim() || w.text?.trim() || w.files);
 }
 
 /** The same, also for a list of comments. */
@@ -121,8 +125,7 @@ export async function sendWords<T>(keep: (words: Words) => void, words: Words, s
 
 /** Whether two sets of words say the same, however far they got. */
 export function sameWords(a: Words, b: Words): boolean {
-  const said = ({ choice, note, why, text, part, decision }: Words) =>
-    JSON.stringify([choice, note, why, text, part, decision].map((v) => v || ""));
+  const said = (w: Words) => JSON.stringify([w.choice, w.note, w.why, w.text, w.part, w.decision, fileIds(w)].map((v) => v || ""));
   return said(a) === said(b);
 }
 
@@ -169,7 +172,10 @@ export interface Unsent {
 function textOf(w: Words, post?: PostView): string {
   const part = postParts(post).find((p) => p.key === w.part)?.label;
   const decision = w.decision && decisionNames[w.decision as keyof typeof decisionNames];
-  const text = [w.choice, decision, w.note?.trim(), w.why?.trim(), w.text?.trim()].filter(Boolean).join("\n");
+  const files = keptFiles(w.files).map((f) => f.name);
+  const text = [w.choice, decision, w.note?.trim(), w.why?.trim(), w.text?.trim(), files.length && `Files: ${files.join(", ")}`]
+    .filter(Boolean)
+    .join("\n");
   return part ? `${part}: ${text}` : text;
 }
 
@@ -179,7 +185,7 @@ function storedText(text?: string | null): string {
 }
 
 function matchesAnswer(w: Words, reply: ReplyView, post: PostView | undefined): boolean {
-  if (reply.skipped) return false;
+  if (reply.skipped || !hasFilesOf(w, reply)) return false;
   if (!reply.verdict) {
     // The words with an approval or a rejection come back as its note; only a change has a new wording and a note.
     const said = reply.decision && reply.decision !== "change" ? reply.note || reply.text : reply.text;

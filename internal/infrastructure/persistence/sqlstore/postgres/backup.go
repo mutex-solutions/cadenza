@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 )
 
 // migrationsTable is the schema's own record, rebuilt by the migrations on
@@ -19,7 +21,8 @@ const migrationsTable = "schema_migrations"
 // read-only transaction, so the copy is consistent while a server writes.
 // It takes no writer claim and changes nothing. It returns the schema
 // version, the tables in an order they can be loaded in, and the distinct
-// SHA-256 hashes the files table references.
+// SHA-256 hashes the files table references. A database with tables that are
+// not Cadenza's is refused: no restore would take the copy.
 func Snapshot(ctx context.Context, url, dir string) (int64, []string, []string, error) {
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
@@ -40,6 +43,9 @@ func Snapshot(ctx context.Context, url, dir string) (int64, []string, []string, 
 	if err != nil {
 		return 0, nil, nil, err
 	}
+	if err := checkTables(tables, version); err != nil {
+		return 0, nil, nil, err
+	}
 	rows, err := tx.Query(ctx, `SELECT DISTINCT sha256 FROM files WHERE sha256 <> '' ORDER BY sha256`)
 	if err != nil {
 		return 0, nil, nil, fmt.Errorf("list referenced files: %w", err)
@@ -54,6 +60,23 @@ func Snapshot(ctx context.Context, url, dir string) (int64, []string, []string, 
 		}
 	}
 	return version, tables, refs, nil
+}
+
+// checkTables is sameTables against the schema at version. A schema newer
+// than this build can't be checked here: only a newer build restores it.
+func checkTables(tables []string, version int64) error {
+	latest, err := sqlstore.LatestVersion("postgres")
+	if err != nil || version > latest {
+		return err
+	}
+	schema, err := sqlstore.TablesAt("postgres", version)
+	if err != nil {
+		return err
+	}
+	if err := sameTables(tables, schema); err != nil {
+		return fmt.Errorf("this database can't be backed up: %w", err)
+	}
+	return nil
 }
 
 func copyOut(ctx context.Context, conn *pgx.Conn, table, path string) error {

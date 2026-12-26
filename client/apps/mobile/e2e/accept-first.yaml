@@ -1,0 +1,52 @@
+# The first share a person accepts makes their @name live: the request says which name the others will see, above the
+# buttons. Inputs: PEOPLE_URL, PEOPLE_API, PEOPLE_TOKEN, PEOPLE_OWNER, MAIL_URL, TAG.
+appId: solutions.mutex.cadenza
+env:
+  EMAIL: accept.${TAG}@acme.dev
+  NAME: accept.${TAG}
+---
+- runFlow: steps/sign-up.yaml
+- scrollUntilVisible:
+    element:
+      id: "name-later"
+    direction: DOWN
+- tapOn:
+    id: "name-later"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 10000
+- runScript:
+    file: steps/send-to-email.js
+    env:
+      TITLE: Accept check ${TAG}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "share-row-.*"
+    timeout: 30000
+- tapOn:
+    id: "share-row-.*"
+- extendedWaitUntil:
+    visible:
+      id: "seen-as"
+    timeout: 15000
+- assertVisible: "The others there will see you as @${NAME}.*"
+- takeScreenshot: accept-first-1-line
+- runScript:
+    file: steps/find-person.js
+    env:
+      WANT: nobody
+- tapOn: "Accept this time"
+- extendedWaitUntil:
+    notVisible:
+      id: "seen-as"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Accept check ${TAG}"
+    timeout: 30000
+- runScript:
+    file: steps/find-person.js
+    env:
+      WANT: somebody

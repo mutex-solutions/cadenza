@@ -39,11 +39,31 @@ function hint(state: EditorState, n: number): string {
 const hinted = (words: string, cls: string): Decoration =>
   Decoration.line({ class: `${cls} md-empty`.trim(), attributes: { "data-hint": words }, hint: true });
 
+/** The attached file's own name from the one in the text, where a space is "%20". */
+function fileName(target: string): string {
+  try {
+    return decodeURIComponent(target);
+  } catch {
+    // A stray % is part of the name.
+    return target;
+  }
+}
+
+/** The address the picture on this line is drawn from, or null when it isn't. */
+const drawnPicture = (state: EditorState, { image }: LineInfo): string | null =>
+  (image && state.facet(noteConfig).pictureUrl(fileName(image.src))) || null;
+
 function decorateLine(out: Range<Decoration>[], state: EditorState, from: number, info: LineInfo, active: boolean): void {
   const cls = lineClass(info);
   const words = hint(state, state.doc.lineAt(from).number);
   if (words) out.push(hinted(words, cls).range(from));
   else if (cls) out.push(Decoration.line({ class: cls }).range(from));
+  // A picture that is drawn stands for its line, until the caret comes to change it.
+  if (info.image && !active && drawnPicture(state, info)) {
+    const line = state.doc.lineAt(from);
+    out.push(Decoration.replace({}).range(line.from, line.to));
+    return;
+  }
   if (info.task) {
     const { from: a, to: b, checked } = info.task;
     const label = state.doc.lineAt(from).text.slice(b).trim() || S.noteEditor.item;
@@ -113,25 +133,14 @@ const inlineLook = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
-/** The attached file's own name from the one in the text, where a space is "%20". */
-function fileName(target: string): string {
-  try {
-    return decodeURIComponent(target);
-  } catch {
-    // A stray % is part of the name.
-    return target;
-  }
-}
-
 function pictureBlocks(state: EditorState): DecorationSet {
-  const { pictureUrl } = state.facet(noteConfig);
   const out: Range<Decoration>[] = [];
   for (let n = 1; n <= state.doc.lines; n++) {
     const line = state.doc.line(n);
     if (!line.text.startsWith("![")) continue;
-    const image = lineInfo(state, n).image;
-    const src = image && pictureUrl(fileName(image.src));
-    if (image && src) out.push(Decoration.widget({ widget: new Picture(src, image.alt), block: true, side: 1 }).range(line.to));
+    const info = lineInfo(state, n);
+    const src = drawnPicture(state, info);
+    if (src) out.push(Decoration.widget({ widget: new Picture(src, info.image?.alt ?? ""), block: true, side: 1 }).range(line.to));
   }
   return Decoration.set(out);
 }

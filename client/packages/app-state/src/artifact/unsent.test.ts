@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
-import { keepWhileSending, lastTry, sendWords, stillThere, unsentWords, wordsKey, writingOn, type Words } from "./unsent.ts";
+import {
+  holdsWords,
+  keepWhileSending,
+  lastTry,
+  sameWords,
+  sendWords,
+  stillThere,
+  unsentWords,
+  wordsKey,
+  writingOn,
+  written,
+  type Words,
+} from "./unsent.ts";
 import { answerWords } from "./wording.ts";
 
 const file = { sha256: "a", size: 1, type: "image/webp", name: "shot.webp" };
@@ -380,4 +392,23 @@ describe("sending words", () => {
     });
     expect(kept).toEqual({ text: "next" });
   });
+});
+
+describe("words with files", () => {
+  const files = JSON.stringify([
+    { id: "1", name: "shot.png", size: 3, type: "image/png", ref: { sha256: "aa", name: "shot.png", size: 3, type: "image/png" } },
+  ]);
+
+  it("are something to lose without any text, and other words than the same without files", () => {
+    expect(written({ files })).toBe(true);
+    expect(holdsWords({ files })).toBe(true);
+    expect(sameWords({ note: "Here" }, { note: "Here", files })).toBe(false);
+    expect(sameWords({ note: "Here", files }, { note: "Here", files })).toBe(true);
+  });
+});
+
+it("keeps an answer whose file never came up, when another device gave the same answer without it", () => {
+  const files = JSON.stringify([{ id: "a", name: "plan.pdf", size: 4, type: "application/pdf" }]);
+  const answered = view(["p1"], [question({ status: "answered" })], [answer({ choice: "Yes" })]);
+  expect(unsentWords(answered, reader({ q: { choice: "Yes", files } }))).toMatchObject({ arrived: [], unsent: [{ key: "q" }] });
 });

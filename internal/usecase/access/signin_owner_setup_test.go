@@ -8,6 +8,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 const ownerAddr = "owner@example.com"
@@ -199,3 +201,34 @@ func TestOwnerEmailDiffersFromAnExistingOwner(t *testing.T) {
 // setup by email. On a Public server the address claims the owner by
 // signing in instead (owner_claim_test.go).
 func localMode() bool { return true }
+
+// The first owner has a handle kept from the address they set the server up
+// with (owner@ is nobody's name), live once they press Continue.
+func TestTheFirstOwnerHasAHandleKept(t *testing.T) {
+	e, sg := ownerSetupEnv(t)
+	if err := setupLink(sg, browser(), ownerAddr); err != nil {
+		t.Fatal(err)
+	}
+	email, err := sg.TakeSetupEmail(ctx, browser(), mailToken(t, e.SigninMail, access.SetupEmailPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Access.SetupOwner(ctx, email); err != nil {
+		t.Fatal(err)
+	}
+	g, _, err := sg.SetupSession(ctx, browser())
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := g.Device.Account
+	if _, err := e.Accounts.SetMode(ctx, owner, account.ModePublic); err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.Sharing.People(ctx, owner)
+	if err != nil || p.Handle != "" || p.Suggested != "example" || !p.AskHandle {
+		t.Fatalf("%+v, %v", p.Names, err)
+	}
+	if p, err = e.Sharing.SetPeople(ctx, owner, sharing.PeopleInput{Handle: &p.Suggested}); err != nil || p.Handle != "example" || p.AskHandle {
+		t.Fatalf("after Continue %+v, %v", p.Names, err)
+	}
+}

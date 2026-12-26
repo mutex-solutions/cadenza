@@ -3,7 +3,8 @@
 Cadenza is a self-hosted server, an agent CLI and web and phone apps. One Go module, one pnpm workspace.
 Humans start at [README.md](README.md); the layout and its rules are in [ARCHITECTURE.md](ARCHITECTURE.md),
 the rules every change follows in [CONVENTIONS.md](CONVENTIONS.md), the full guidelines and CI in
-[CONTRIBUTING.md](CONTRIBUTING.md). Folders with their own `AGENTS.md` add to this one.
+[CONTRIBUTING.md](CONTRIBUTING.md), the words for names, screens and emails in
+[internal/kernel/words.md](internal/kernel/words.md). Folders with their own `AGENTS.md` add to this one.
 
 ## Map
 
@@ -48,8 +49,8 @@ cd client && pnpm -r test     # web and phone tests
 - The spec is the contract: a new action starts in `internal/spec`, then `make gen`. Only the adapters
   import it; use cases take and return their own types and `internal/adapters/specmap` maps them.
 - Never hand-edit generated files: `wire_gen.go`, `sqlstore/*/db`, `postgres/repo.go`, `api.gen.ts`,
-  `internal/guide/`, `skills/cadenza/SKILL.md`, `docs/cadenza.md`, and `docs/reference/` except `limits.md`,
-  `glossary.md` and `server-commands.md`.
+  `internal/guide/`, `skills/cadenza/SKILL.md`, `docs/cadenza.md`, and `docs/reference/` except
+  `server-commands.md`.
 - The CLI never imports server packages.
 - New dead code fails the build; `scripts/deadcode-allow.txt` lists the few exceptions with reasons.
 

@@ -1,12 +1,14 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
+import { ApiError } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { colorsFor } from "../../lib/palette";
 import { ShareRequestCard } from "./ShareRequestCard";
 import type { ShareActions } from "./useShareRequests";
 import { screenReaderProblems } from "../../test/a11y";
+import { fakeClient } from "../../test/source";
 
 const item: SharedItem = {
   id: "c1",
@@ -49,6 +51,10 @@ describe("ShareRequestCard", () => {
     const action = screen.getByRole("button", { name: "Accept this time" });
     expect(action).toHaveStyle({ flexGrow: 1 });
     expect(action.parent).toHaveStyle({ flexWrap: "wrap" });
+    // The filled button is the one that promises nothing for later.
+    const { ink } = colorsFor("light", null).colors;
+    expect(action).toHaveStyle({ backgroundColor: ink });
+    expect(screen.getByRole("button", { name: "Always accept" })).not.toHaveStyle({ backgroundColor: ink });
     const choices: [name: string, decision: string][] = [
       ["Decline", "decline"],
       ["Accept this time", "once"],
@@ -87,5 +93,55 @@ describe("ShareRequestCard", () => {
     expect(screen.getByText(/Work/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
     expect((await screen.findByText("Server down.")).props.accessibilityLiveRegion).toBe("polite");
+  });
+
+  describe("with @names", () => {
+    const people = { handle: "", people_field: "known", suggested: "thu.le", suggested_from: "email" };
+    const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+
+    it("shows on the first accept how the others will see you, and takes the name with it", async () => {
+      const a = actions({ client: fakeClient({ people }).client });
+      const onDone = jest.fn();
+      await render(<ShareRequestCard item={item} actions={a} onDone={onDone} />);
+      expect(await screen.findByText("The others there will see you as @thu.le.")).toBeTruthy();
+      await press("Accept this time");
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(a.decide).toHaveBeenCalledWith(item, "once", undefined, "thu.le");
+    });
+
+    it("makes no name live with Decline or Block", async () => {
+      const a = actions({ client: fakeClient({ people }).client });
+      await render(<ShareRequestCard item={item} actions={a} />);
+      await screen.findByTestId("seen-as");
+      await press("Decline");
+      await press("Block and report");
+      await waitFor(() => expect(a.decide).toHaveBeenCalledTimes(2));
+      expect(jest.mocked(a.decide).mock.calls.map((c) => c.slice(1))).toEqual([
+        ["decline", undefined],
+        ["block", undefined],
+      ]);
+    });
+
+    it("stays open, with nothing accepted, when the name is not free", async () => {
+      const error = new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_not_free", free: ["thu.47"] });
+      const a = actions({ client: fakeClient({ people }).client, decide: jest.fn(() => Promise.reject(error)) });
+      const onDone = jest.fn();
+      await render(<ShareRequestCard item={item} actions={a} onDone={onDone} />);
+      await screen.findByTestId("seen-as");
+      await press("Always accept");
+      expect(await screen.findByText("@thu.le is not free here.")).toBeTruthy();
+      expect(onDone).not.toHaveBeenCalled();
+    });
+
+    it("says what a sender was called, that somebody else had the name, and who has none", async () => {
+      const day = Date.now() + 86_400_000;
+      const from = { ...item.from, was: "alex.le", was_until: day, used_before: "Long Dinh", used_before_until: day };
+      const view = await render(<ShareRequestCard item={{ ...item, from }} actions={actions()} />);
+      expect(screen.getByText(/^@alex on c\.test · was @alex\.le until /)).toBeTruthy();
+      expect(screen.getByText(/^Long Dinh used this name until .* This is somebody else\.$/)).toBeTruthy();
+      await view.rerender(<ShareRequestCard item={{ ...item, from: { ...item.from, handle: "", name: "" } }} actions={actions()} />);
+      expect(screen.getByText("Someone on c.test wants to share a post")).toBeTruthy();
+      expect(screen.getByText(S.names.noName)).toBeTruthy();
+    });
   });
 });

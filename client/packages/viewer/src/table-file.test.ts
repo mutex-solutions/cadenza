@@ -19,7 +19,7 @@ describe("CSV and TSV files", () => {
     expect(tableDelimiter("notes.txt")).toBe("");
   });
 
-  it("shows a CSV upload's first rows as a table above its card, as text", async () => {
+  it("shows a CSV upload's first rows as a table under its card, as text", async () => {
     const o = options({ fetchText: async () => "name,amount\n<b>Ann</b>,12\nBo,3" });
     const el = renderAttachment({ index: 0, file: ref("./refunds.csv", "application/octet-stream") }, o);
     document.body.append(el);
@@ -28,6 +28,8 @@ describe("CSV and TSV files", () => {
     const cells = [...el.querySelectorAll("table.cz-table td")].map((c) => c.textContent);
     expect([...el.querySelectorAll("table.cz-table th")].map((c) => c.textContent)).toEqual(["name", "amount"]);
     expect(cells).toEqual(["<b>Ann</b>", "12", "Bo", "3"]);
+    const card = el.querySelector(".cz-file")!;
+    expect(card.compareDocumentPosition(el.querySelector("table")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(el.querySelector("table b")).toBeNull();
     expect(el.querySelector(".cz-file button")?.textContent).toBe("Download");
   });

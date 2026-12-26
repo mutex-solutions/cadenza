@@ -5,6 +5,8 @@ package storetest
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -225,6 +228,53 @@ func testUndeleteQuotaRace(t *testing.T, s Store) {
 	}
 	if n, err := s.Library().CountThreads(ctx, owner); err != nil || n != limit {
 		t.Fatalf("%d artifacts, the limit is %d: %v", n, limit, err)
+	}
+}
+
+// One upload sent many times at once, for the account's last place: every call
+// gets the one artifact.
+func testUploadRetryQuotaRace(t *testing.T, s Store) {
+	lib := limited(s, 1)
+	file := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 4, Type: media.TypePNG, Name: "a.png"}
+	must(t, s.Files().SaveFile(ctx, &files.Record{Owner: owner, SHA256: file.SHA256, Size: file.Size, Type: file.Type, Name: file.Name, CreatedAt: t0}))
+	errs, ids := make([]error, raceCalls), make([]string, raceCalls)
+	parallel(func(i int) {
+		out, err := lib.Upload(ctx, owner, library.UploadArtifactInput{Title: "Plan", Files: []media.FileRef{file}, RetryID: "once"})
+		errs[i], ids[i] = err, out.ArtifactID
+	})
+	mustAll(t, errs)
+	if slices.Sort(ids); ids[0] != ids[len(ids)-1] {
+		t.Fatalf("one upload became %v", slices.Compact(ids))
+	}
+}
+
+// Notes that become artifacts while others are begun: together they never pass
+// the limit, and none that was begun is refused.
+func testNoteQuotaRace(t *testing.T, s Store) {
+	const limit = racePairs + 2
+	lib := limited(s, limit)
+	begun := make([]library.DraftOutput, racePairs)
+	for i := range begun {
+		var err error
+		begun[i], err = lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Note", Body: "words"})
+		must(t, err)
+	}
+	published, more := make([]error, racePairs), make([]error, racePairs)
+	raceSides(func(p int) {
+		_, published[p] = lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: begun[p].ID, Revision: begun[p].Revision})
+	}, func(p int) {
+		_, more[p] = lib.SaveDraft(ctx, owner, library.DraftInput{Title: "More", Body: "words"})
+	})
+	mustAll(t, published)
+	for _, err := range more {
+		if err != nil && !kernel.Is(err, kernel.KindForbidden) {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.Library().CountThreadsAndDrafts(ctx, owner)
+	must(t, err)
+	if threads, err := s.Library().CountThreads(ctx, owner); err != nil || n != limit || threads != racePairs {
+		t.Fatalf("%d artifacts, %d with the notes begun, want %d and %d: %v", threads, n, racePairs, limit, err)
 	}
 }
 

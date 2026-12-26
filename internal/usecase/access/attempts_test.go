@@ -11,20 +11,20 @@ import (
 func TestAttemptsDropOnlyExpiredWindowsWhenFull(t *testing.T) {
 	clock := kernel.NewFakeClock(time.Unix(1_000_000, 0))
 	a := newAttempts(clock)
-	a.add("live")
-	a.add("live")
+	a.take("live", maxTracked)
+	a.take("live", maxTracked)
 	clock.Advance(attemptWindow / 2)
 	for i := range maxTracked {
-		a.add(fmt.Sprintf("old-%d", i))
+		a.take(fmt.Sprintf("old-%d", i), maxTracked)
 	}
 	clock.Advance(attemptWindow/2 + time.Second) // "live" expired; the old-* keys are still current
-	a.add("live-again")
-	a.add("live-again")
-	a.add("trigger")
-	if !a.over("live-again", 2) {
+	a.take("live-again", maxTracked)
+	a.take("live-again", maxTracked)
+	a.take("trigger", maxTracked)
+	if a.current("live-again").n < 2 {
 		t.Fatal("a live window was wiped when the map filled")
 	}
-	if !a.over("old-7", 1) {
+	if a.current("old-7").n < 1 {
 		t.Fatal("current windows were dropped along with expired ones")
 	}
 	if _, ok := a.seen["live"]; ok {

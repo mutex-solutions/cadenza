@@ -1,0 +1,211 @@
+import { describe, expect, it } from "vitest";
+import type { PostView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import { keepSpotDraft, moveSpotDraft, settleSpots, spotDraft, onSpots, spotOnce } from "../questions/queue.ts";
+import {
+  commentButtonName,
+  commenting,
+  commentSaid,
+  commentsOn,
+  wordsListed,
+  draftSpot,
+  headingCounts,
+  headingLabels,
+  placeName,
+} from "./commenting.ts";
+import { sendWords, wordsKey, type Words } from "./unsent.ts";
+
+const post = (by?: string) => ({ id: "p", attachments: [], ...(by ? { made_by: { kind: by } } : {}) }) as unknown as PostView;
+const view = (kind: string | undefined, extra: object = {}) =>
+  ({ thread: { kind }, posts: [], replies: [], ...extra }) as unknown as ThreadView;
+const reply = (id: string, extra: Partial<ReplyView>): ReplyView => ({
+  id,
+  kind: "comment",
+  thread: "t",
+  post: "p",
+  created_at: 0,
+  delivered: false,
+  ...extra,
+});
+
+describe("who has a comment button", () => {
+  it("is on work of an agent and on an agent's version of your canvas", () => {
+    expect(commenting(view(undefined), post())).toBe("write");
+    expect(commenting(view("canvas"), post("agent"))).toBe("write");
+  });
+
+  it("is not on your own note, on a copy, or without a version", () => {
+    expect(commenting(view("canvas"), post("owner"))).toBe("none");
+    expect(commenting(view("upload"), post())).toBe("none");
+    expect(commenting(view(undefined, { origin: { sender: "Lan" } }), post())).toBe("none");
+    expect(commenting(view(undefined), undefined)).toBe("none");
+  });
+
+  it("only reads for someone who can only view, and stays away where nobody comments", () => {
+    expect(commenting(view(undefined), post(), true)).toBe("read");
+    expect(commenting(view("canvas"), post("owner"), true)).toBe("none");
+  });
+});
+
+describe("the names", () => {
+  it("say the part and how many comments it has", () => {
+    expect(commentButtonName("Summary", 0)).toBe("Comment on Summary");
+    expect(commentButtonName("The change", 1)).toBe("1 comment on The change");
+    expect(commentButtonName("Numbers", 2)).toBe("2 comments on Numbers");
+    expect(commentButtonName("", 0)).toBe("Comment on the text");
+    expect(placeName({ label: "" })).toBe("the text");
+  });
+
+  it("tell two headings with the same words apart, and cut a very long one", () => {
+    expect(headingLabels(["Checks", " Release\n notes ", "Checks"])).toEqual(["Checks", "Release notes", "Checks (2)"]);
+    expect(headingLabels(["x".repeat(200)])[0]).toBe(`${"x".repeat(80)}…`);
+  });
+
+  it("give no two headings the same name, also when one says a number itself or another text has the words", () => {
+    expect(headingLabels(["Checks", "Checks", "Checks (2)"])).toEqual(["Checks", "Checks (3)", "Checks (2)"]);
+    expect(headingLabels(["Checks (2)", "Checks", "Checks", "Checks"])).toEqual(["Checks (2)", "Checks", "Checks (3)", "Checks (4)"]);
+    expect(headingLabels(["Checks", "Rules"], ["Checks"])).toEqual(["Checks (2)", "Rules"]);
+  });
+});
+
+describe("the comments of a place", () => {
+  const part = { label: "Numbers", spot: { attachment: 0, block: "numbers" } };
+  const replies = [
+    reply("a", { spot: { attachment: 0, block: "numbers", x: 0.5, y: 0.5 }, text: "here" }),
+    reply("b", { spot: { attachment: 0, block: "summary" }, text: "other part" }),
+    reply("c", { spot: { attachment: 0, block: "numbers" }, text: "other version", post: "p2" }),
+    reply("d", { kind: "note", text: "On “Release notes”: too long" }),
+    reply("e", { kind: "note", text: "About all of it" }),
+    reply("f", { kind: "note", text: "On “Checks (2)”: missing" }),
+    reply("g", { kind: "note", text: "On “Checks”: fine", question: "q" }),
+  ];
+  const ids = (label: string) => commentsOn(replies, "p", { label }).map((r) => r.id);
+
+  it("are the pins on that part of that version", () => {
+    expect(commentsOn(replies, "p", part).map((r) => r.id)).toEqual(["a"]);
+  });
+
+  it("are the notes that name a heading, and for the text as a whole every note", () => {
+    expect(ids("Release notes")).toEqual(["d"]);
+    expect(ids("Checks")).toEqual([]);
+    expect(ids("")).toEqual(["d", "e", "f"]);
+    expect(headingCounts(replies, "p")).toEqual({ "": 3, "Release notes": 1, "Checks (2)": 1 });
+  });
+
+  it.each(["constructor", "__proto__", "The “old”: option", "Say “hello”: how to use it"])(
+    "are as many as they are counted at %s",
+    (label) => {
+      const said = [reply("n", commentSaid({ label }, "ok"))];
+      expect(commentsOn(said, "p", { label })).toHaveLength(1);
+      expect(headingCounts(said, "p")[label]).toBe(1);
+    },
+  );
+
+  it("are found again on a long heading with an emoji where it is cut", () => {
+    const label = headingLabels([`${"x".repeat(79)}🚀 launch`])[0]!;
+    const { kind, text } = commentSaid({ label }, "Why?");
+    // The server keeps text as UTF-8, which has no half characters.
+    const kept = new TextDecoder().decode(new TextEncoder().encode(text));
+    expect(commentsOn([reply("n", { kind, text: kept })], "p", { label })).toHaveLength(1);
+  });
+
+  it("are sent with the spot, or with the heading in the words", () => {
+    expect(commentSaid(part, "Why?")).toEqual({ kind: "comment", text: "Why?", spot: part.spot });
+    expect(commentSaid({ label: "Checks" }, "Why?")).toEqual({ kind: "note", text: "On “Checks”: Why?" });
+    expect(commentSaid({ label: "" }, "Why?")).toEqual({ kind: "note", text: "Why?" });
+    const sent = commentSaid({ label: "Checks" }, "Why?");
+    expect(commentsOn([reply("n", sent)], "p", { label: "Checks" })).toHaveLength(1);
+  });
+});
+
+describe("the words of a comment among those on its place", () => {
+  it("leave out the heading they were sent with, and nothing a person wrote", () => {
+    const said = commentSaid({ label: "Checks" }, "Why?");
+    expect(wordsListed(said, { label: "Checks" })).toBe("Why?");
+    expect(wordsListed(said, { label: "" })).toBe("On “Checks”: Why?");
+    expect(wordsListed(said, { label: "Checks", spot: { attachment: 0 } })).toBe("On “Checks”: Why?");
+    expect(wordsListed({ text: "Why?" }, { label: "Checks" })).toBe("Why?");
+  });
+});
+
+describe("words begun on a place", () => {
+  const device = () => {
+    const kept = new Map<string, Words>();
+    return { read: (k: string) => kept.get(k) ?? {}, keep: (k: string, w: Words) => void kept.set(k, w) };
+  };
+  const numbers = draftSpot({ label: "Numbers", spot: { attachment: 0, block: "numbers" } });
+  const checks = draftSpot({ label: "Checks" });
+
+  it("are kept for each place on its own, and go when emptied", () => {
+    const store = device();
+    const { read, keep } = onSpots(store);
+    const [one, two] = [wordsKey.spot("p", numbers), wordsKey.spot("p", checks)];
+    keep(one, { text: "one" });
+    keep(two, { text: "two" });
+    expect(read(one).text).toBe("one");
+    expect(spotDraft(store.read, "p", checks)).toBe("two");
+    keep(one, { text: " " });
+    expect(read(one)).toEqual({});
+    expect(spotDraft(store.read, "p", checks)).toBe("two");
+  });
+
+  it("stay after a lost answer, are sent again under the same id, and go once the artifact shows them", async () => {
+    const store = device();
+    const words = onSpots(store);
+    const at = wordsKey.spot("p", checks);
+    const ids: string[] = [];
+    const send = () =>
+      sendWords(
+        (w) => words.keep(at, w),
+        { ...words.read(at), text: "Why?" },
+        (once) => {
+          ids.push(once({ post_id: "p", ...commentSaid({ label: "Checks" }, "Why?") }).send_id);
+          return Promise.reject(new Error("lost"));
+        },
+      ).catch(() => undefined);
+    await send();
+    expect(words.read(at)).toMatchObject({ text: "Why?", failed: "1" });
+    await send();
+    expect(ids[1]).toBe(ids[0]);
+    const arrived = reply("n", { kind: "note", text: "On “Checks”: Why?", send_id: ids[0] });
+    settleSpots({ posts: [post()], replies: [arrived] } as unknown as ThreadView, store);
+    expect(words.read(at)).toEqual({});
+  });
+
+  it("stay when the server has a longer comment that only ends the same", () => {
+    const store = device();
+    const words = "Change “Date”: Monday";
+    keepSpotDraft(store, "p", checks, words);
+    const sent = spotOnce(store, "p", checks, { post_id: "p", ...commentSaid({ label: "Checks" }, words) });
+    const there = { posts: [post()], replies: [reply("n", sent)] } as unknown as ThreadView;
+    keepSpotDraft(store, "p", checks, "Monday");
+    settleSpots(there, store);
+    expect(spotDraft(store.read, "p", checks)).toBe("Monday");
+    keepSpotDraft(store, "p", checks, words);
+    settleSpots(there, store);
+    expect(spotDraft(store.read, "p", checks)).toBe("");
+  });
+
+  it("move to the part that was pointed at, but never over words that wait there", () => {
+    const store = device();
+    const picture = { attachment: 0, block: "before", x: 0.5, y: 0.5 };
+    keepSpotDraft(store, "p", numbers, "This label");
+    moveSpotDraft(store, "p", numbers, picture);
+    expect([spotDraft(store.read, "p", numbers), spotDraft(store.read, "p", picture)]).toEqual(["", "This label"]);
+    keepSpotDraft(store, "p", numbers, "Another");
+    moveSpotDraft(store, "p", numbers, picture);
+    expect([spotDraft(store.read, "p", numbers), spotDraft(store.read, "p", picture)]).toEqual(["Another", "This label"]);
+    moveSpotDraft(store, "p", picture, { ...picture, x: 0.1 });
+    expect(spotDraft(store.read, "p", picture)).toBe("This label");
+  });
+
+  it("take their files along to the part that was pointed at", () => {
+    const store = device();
+    const words = onSpots(store);
+    const files = JSON.stringify([{ id: "f1", name: "Red.png", size: 1, type: "image/png" }]);
+    const second = { attachment: 0, block: "gallery", quote: "Image 2", x: 0.5, y: 0.5 };
+    words.keep(wordsKey.spot("p", { attachment: 0, block: "gallery" }), { text: "Too red", files });
+    moveSpotDraft(store, "p", { attachment: 0, block: "gallery" }, second);
+    expect(words.read(wordsKey.spot("p", second))).toEqual({ text: "Too red", files });
+    expect(words.read(wordsKey.spot("p", { attachment: 0, block: "gallery" }))).toEqual({});
+  });
+});

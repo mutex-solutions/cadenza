@@ -67,5 +67,8 @@ func (a *API) pairingRoutes() map[string]handler {
 			}
 			return ok(w, specmap.SessionKeyOutputToSpec(out))
 		},
+		"session-end": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, a.d.Access.RevokeSession(r.Context(), p.Owner, p.SessionID))
+		},
 	}
 }

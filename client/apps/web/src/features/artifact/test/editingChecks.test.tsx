@@ -4,10 +4,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { access, key, openArtifact, question, request, threadView } from "./setup.tsx";
 
-vi.mock("@cadenza/viewer", () => ({
-  loadThrough: () => undefined,
-  renderPost: (el: HTMLElement) => ({ element: el, pickSpot: async () => null, cancelPick() {}, setMarkers() {}, show() {}, destroy() {} }),
-}));
+vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
 const ok = () => ({ body: {} });
 /** A call the page wrongly makes has left by now. */
@@ -77,12 +74,12 @@ describe("an agent that can't get your words", () => {
       { "POST /api/v1/replies": () => ({ body: { reply: "r_1" } }) },
       { access: access({ maker: gone, editors: [{ ...gone, by: "maker" }] }) },
     );
-    await screen.findByText("v1 · you");
+    await screen.findByRole("heading", { level: 1 });
     key("c");
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
     expect(await within(dialog).findByText(/Claude Code on vm-03 is gone/)).toBeTruthy();
-    expect((within(dialog).getByRole("button", { name: "Add comment" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     expect(f.of("POST", "/api/v1/replies")).toHaveLength(0);
   }, 15_000);
 
@@ -123,7 +120,7 @@ describe("an agent that can't get your words", () => {
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
     expect(await within(dialog).findByRole("combobox", { name: /Claude Code on vm-03 is gone. Send to:/ })).toBeTruthy();
-    expect((within(dialog).getByRole("button", { name: "Add comment" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   }, 15_000);
 });
 

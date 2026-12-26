@@ -12,7 +12,8 @@
     "./web": "./src/web.ts",
     "./test/library": "./src/test/library.ts",
     "./test/png": "./src/test/png.ts",
-    "./test/notes": "./src/test/noteServer.ts"
+    "./test/notes": "./src/test/noteServer.ts",
+    "./test/names": "./src/test/nameServer.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

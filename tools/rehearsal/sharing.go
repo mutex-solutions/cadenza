@@ -30,6 +30,8 @@ func (r *run) shareAll(ctx context.Context) {
 	}
 	r.takeDown(ctx)
 	r.agentShares(ctx)
+	r.blockSender(ctx)
+	r.loseAnswers(ctx)
 }
 
 // shareHost is this server as the place for the person's public links.

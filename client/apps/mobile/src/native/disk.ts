@@ -11,7 +11,8 @@ function hashOf(text: string): string {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
-const folderOf = (sourceId: string) => `s-${sourceId.replace(/[^A-Za-z0-9._-]/g, "_")}-${hashOf(sourceId)}`;
+/** The name of a source's folder in the cache. */
+export const folderOf = (sourceId: string) => `s-${sourceId.replace(/[^A-Za-z0-9._-]/g, "_")}-${hashOf(sourceId)}`;
 
 /** How many times each source's folder was cleared. */
 const clears = new Map<string, number>();

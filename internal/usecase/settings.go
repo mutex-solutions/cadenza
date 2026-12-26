@@ -21,7 +21,13 @@ type Settings struct {
 	// InviteDomains, when set, are the only email domains share invites
 	// go to.
 	InviteDomains []string
-	SSOAllowHTTP  bool
+	// ReservedNames are handles nobody can choose, on top of ours
+	// (CADENZA_RESERVED_NAMES).
+	ReservedNames []string
+	// OffersEverybody lets the people field offer everyone here, not only
+	// people its owner knows (CADENZA_PEOPLE_FIELD).
+	OffersEverybody bool
+	SSOAllowHTTP    bool
 	// OwnerEmail locks first-run setup to this address, proven by an emailed
 	// link (CADENZA_OWNER_EMAIL); empty keeps the setup token.
 	OwnerEmail string

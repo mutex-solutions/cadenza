@@ -1,6 +1,17 @@
 // Values by source and key that outlast the app: in memory to read at once, and written behind to the secure store,
 // which device backups leave out. They go when the person leaves the source.
 import type { SecureStoreLike } from "./session";
+import { signInKey } from "./storeKeys";
+
+/** The id of the sign-in the values in store were written under: an entry beside them says it. */
+function byOf(text: string | null): unknown {
+  try {
+    const list = JSON.parse(text ?? "[]") as unknown;
+    return Array.isArray(list) ? list.map((entry: { by?: unknown } | null) => entry?.by).find(Boolean) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export class KeptMap<T> {
   private readonly sources = new Map<string, Map<string, T>>();
@@ -11,8 +22,10 @@ export class KeptMap<T> {
   private readonly waiting = new Set<string>();
   /** The sources whose last write failed. */
   private readonly failed = new Set<string>();
-  /** The sources whose words are in store and could not be read: nobody knows what they are. */
+  /** The sources whose words are in store and could not be read, or nobody can say whose they are. */
   private readonly unread = new Set<string>();
+  /** The next try at reading those, shared by all who ask meanwhile. */
+  private readonly trying = new Map<string, Promise<void>>();
   /** Goes up when a source is forgotten: what was under way for it then brings nothing back. */
   private readonly forgotten = new Map<string, number>();
 
@@ -23,10 +36,12 @@ export class KeptMap<T> {
   ) {}
 
   get(source: string, key: string): T | undefined {
+    this.tryAgain(source);
     return this.sources.get(source)?.get(key);
   }
 
   all(source: string): [string, T][] {
+    this.tryAgain(source);
     return [...(this.sources.get(source) ?? [])];
   }
 
@@ -68,11 +83,16 @@ export class KeptMap<T> {
     const text = await store.getItemAsync(this.keyOf(source)).catch(() => undefined);
     if (this.mark(source) !== at) return;
     if (text === undefined) return void this.unread.add(source);
+    const by = byOf(text);
+    const signIn = by && (await this.signIn(source));
+    if (this.mark(source) !== at) return;
+    if (by && !signIn) return void this.unread.add(source);
     this.unread.delete(source);
-    const saved = this.read(text);
-    if (!saved.length) return;
+    // Another sign-in's words are not read. They stay until this one's are written there, or the person signs out.
+    const saved = by && by !== signIn ? [] : this.read(text);
     // What was written since the app opened is newer.
     const newer = this.sources.get(source);
+    if (!saved.length && !newer) return;
     this.sources.set(source, new Map([...saved, ...(newer ?? [])]));
     if (newer) this.save(source);
     this.changed();
@@ -80,8 +100,15 @@ export class KeptMap<T> {
 
   /** Whether everything kept for the source is here; what could not be read before is tried again. */
   async readable(source: string): Promise<boolean> {
-    if (this.unread.has(source) && this.shelf) await this.load(this.shelf, source);
+    await this.tryAgain(source);
     return !this.unread.has(source);
+  }
+
+  private tryAgain(source: string): Promise<void> | undefined {
+    if (!this.shelf || !this.unread.has(source)) return undefined;
+    const now = this.trying.get(source) ?? this.load(this.shelf, source).finally(() => this.trying.delete(source));
+    this.trying.set(source, now);
+    return now;
   }
 
   readonly subscribe = (f: () => void): (() => void) => {
@@ -91,6 +118,11 @@ export class KeptMap<T> {
 
   private changed(): void {
     for (const f of this.listeners) f();
+  }
+
+  /** The sign-in the source has now; nothing when that isn't known, and then words that name one are not read. */
+  private async signIn(source: string): Promise<string | undefined> {
+    return (await this.shelf?.getItemAsync(signInKey(source)).catch(() => undefined)) ?? undefined;
   }
 
   /** Nothing when the text can't be read. */
@@ -112,8 +144,9 @@ export class KeptMap<T> {
     this.waiting.delete(source);
     // Written over, words that could not be read would be lost.
     if (!(await this.readable(source))) throw new Error("The phone couldn't read");
+    const by = await this.signIn(source);
     const all = this.all(source);
-    if (all.length) await this.shelf?.setItemAsync(this.keyOf(source), JSON.stringify(all));
+    if (all.length) await this.shelf?.setItemAsync(this.keyOf(source), JSON.stringify([...(by ? [{ by }] : []), ...all]));
     else await this.shelf?.deleteItemAsync(this.keyOf(source));
   }
 

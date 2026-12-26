@@ -1,11 +1,14 @@
 // Entry for dist/viewer.js (global CadenzaViewer) in the Android WebView. Charts, diagrams, pages and web pages load
-// from viewer-chart.js, viewer-diagram.js, viewer-pages.js and viewer-inpage.js next to it, only when needed.
+// from viewer-chart.js, viewer-diagram.js, viewer-pages.js and viewer-inpage.js next to it, and opened pictures from
+// viewer-media.js, only when needed.
+import { commentHeadings } from "./comment-buttons.ts";
 import * as api from "./core.ts";
+import { opensPicture } from "./opener.ts";
 import { fetchText } from "./read-text.ts";
 import { prepareMarkdownTables } from "./table-scroll.ts";
-import type { ChartModule, DiagramModule, InPageModule, PagesModule } from "./types.ts";
+import type { ChartModule, DiagramModule, InPageModule, MediaModule, PagesModule } from "./types.ts";
 
-type Lazy = { chart?: ChartModule; diagram?: DiagramModule; pages?: PagesModule; inpage?: InPageModule };
+type Lazy = { chart?: ChartModule; diagram?: DiagramModule; pages?: PagesModule; inpage?: InPageModule; media?: MediaModule };
 const w = window as unknown as { CadenzaViewer?: unknown; CadenzaViewerLazy?: Lazy };
 
 const script = document.currentScript as HTMLScriptElement | null;
@@ -37,13 +40,16 @@ api.setLazyLoaders({
   diagram: () => load("diagram"),
   pages: () => load("pages"),
   inpage: () => load("inpage"),
+  media: () => load("media"),
 });
 
 w.CadenzaViewer = {
   renderPost: api.renderPost,
   renderAttachment: api.renderAttachment,
   prepareMarkdownTables,
+  commentHeadings,
   fetchText,
+  opensPicture,
   injectStyles: api.injectStyles,
   sandboxSrcdoc: api.sandboxSrcdoc,
   WEBPAGE_CSP: api.WEBPAGE_CSP,

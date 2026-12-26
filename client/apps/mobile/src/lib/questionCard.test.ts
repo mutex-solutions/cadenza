@@ -48,14 +48,13 @@ describe("a question's card", () => {
   });
   it("shows a waiting answer with Change and Take out", () => {
     const c = card({ state: "waiting" }, { choice: "B", note: " soon ", queued: "1" });
-    expect(c).toMatchObject({ open: false, said: "soon", state: "Waiting to be sent" });
-    expect(c.choices.map((x) => x.on)).toEqual([false, true]);
+    expect(c).toMatchObject({ open: false, said: "B · “soon”", state: "Waiting to be sent", choices: [] });
     expect(acts(c)).toEqual(["change", "take-out"]);
   });
   it("takes an answer back until the agent has it, then offers another", () => {
     const sent = card({ state: "answered", reply: reply() });
     expect(sent).toMatchObject({ said: "You answered A", state: "just now · Not picked up yet" });
-    expect(acts(sent)).toEqual(["take-back"]);
+    expect(sent.buttons).toMatchObject([{ act: "take-back", label: "Change" }]);
     expect(acts(card({ state: "answered", reply: reply({ delivered: true }) }))).toEqual(["again"]);
     expect(card({ state: "skipped", reply: reply({ skipped: true }) }).buttons[0]!.label).toBe("Answer after all");
   });
@@ -74,7 +73,7 @@ describe("a change to a proposal", () => {
   it("shows the new wording and the reason", () => {
     const words = { decision: "change", note: "Do it hourly", why: "Faster." };
     expect(card({ q: p }, words).words).toMatchObject({ text: "Do it hourly\nFaster.", empty: false });
-    expect(card({ q: p, state: "waiting" }, { ...words, queued: "1" }).said).toBe("Do it hourly\nFaster.");
+    expect(card({ q: p, state: "waiting" }, { ...words, queued: "1" }).said).toBe("Change · “Do it hourly” · “Faster.”");
   });
   it("still asks for the wording when there is only a reason", () => {
     const c = card({ q: p }, { decision: "change", why: "Faster." });
@@ -96,7 +95,7 @@ describe("picking", () => {
   });
   it("changes what the field for your words is for", () => {
     expect(wordsLabel(q(), {})).toBe("Write your own…");
-    expect(wordsLabel(q(), { choice: "A" })).toBe("Add a note…");
+    expect(wordsLabel(q(), { choice: "A" })).toBe("Add a note (optional)");
     expect(wordsLabel(q({ proposal_html: "x" }), { decision: "change" })).toBe("The new wording");
   });
 });
@@ -110,4 +109,23 @@ it("a place shows the question you are at, then a few finished ones or a line th
   const many = inPlace([...open, ...done, item("f", "withdrawn")], undefined);
   expect(ids(many)).toEqual(["a"]);
   expect(many.folded).toBe("3 answered · 1 withdrawn");
+});
+
+describe("a card whose answer has files", () => {
+  const files = JSON.stringify([1, 2].map((n) => ({ id: `${n}`, name: `${n}.png`, size: 1, type: "image/png" })));
+  it("counts them, open and waiting", () => {
+    expect(card({}, { note: "Here", files }).words?.text).toBe("Here\n2 files");
+    const up = JSON.stringify(
+      (JSON.parse(files) as { name: string }[]).map((f) => ({ ...f, ref: { sha256: f.name, name: f.name, size: 1, type: "image/png" } })),
+    );
+    expect(card({ state: "waiting" }, { choice: "A", files: up, queued: "1" }).said).toBe("A · 2 files");
+  });
+  it("sends and queues nothing while one goes up, but can be skipped", () => {
+    const c = card({}, { choice: "A", files }, { goingUp: true });
+    expect(c.buttons.map((b) => [b.act, !!b.off])).toEqual([
+      ["skip", false],
+      ["queue", true],
+      ["send", true],
+    ]);
+  });
 });

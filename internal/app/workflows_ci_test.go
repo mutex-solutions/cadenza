@@ -1,0 +1,88 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Every storage and backup package that can test against Postgres does so in CI and in `make test-postgres`, and no
+// other: the SQLite store's tests take minutes, and "Go test -race" already runs them on the same change.
+func TestPostgresTestsRunWhatOpensPostgres(t *testing.T) {
+	want := postgresPackages(t)
+	makefile, err := os.ReadFile("../../Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"ci.yml postgres":        workflowJobs(t, "ci.yml")["postgres"],
+		"Makefile test-postgres": regexp.MustCompile(`(?m)^test-postgres:\n.*$`).FindString(string(makefile)),
+	} {
+		var got []string
+		for _, arg := range regexp.MustCompile(` \./(internal/\S+)`).FindAllStringSubmatch(text, -1) {
+			got = append(got, testedPackages(t, arg[1])...)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s runs\n%s\nwant the packages whose tests read CADENZA_TEST_POSTGRES:\n%s", name, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
+
+// The browser tests' shards take about as long as each other: a weight for each, as the slow tests are not spread evenly.
+func TestBrowserShardsAreWeighed(t *testing.T) {
+	job := workflowJobs(t, "ci.yml")["web-e2e"]
+	shards := regexp.MustCompile(`shard: \[([\d, ]+)\]`).FindStringSubmatch(job)
+	weights := regexp.MustCompile(`PWTEST_SHARD_WEIGHTS: "([\d:]+)"`).FindStringSubmatch(job)
+	if shards == nil || weights == nil {
+		t.Fatalf("ci.yml web-e2e: shards %q, weights %q", shards, weights)
+	}
+	if n, w := strings.Count(shards[1], ",")+1, strings.Count(weights[1], ":")+1; n != w {
+		t.Errorf("ci.yml web-e2e: %d shards and %d weights", n, w)
+	}
+}
+
+// postgresPackages are the packages of internal/infrastructure whose tests read CADENZA_TEST_POSTGRES.
+func postgresPackages(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, dir := range testedPackages(t, "internal/infrastructure/...") {
+		files, err := filepath.Glob("../../" + dir + "/*_test.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(files, func(f string) bool {
+			body, err := os.ReadFile(f)
+			return err == nil && strings.Contains(string(body), "CADENZA_TEST_POSTGRES")
+		}) {
+			out = append(out, dir)
+		}
+	}
+	return out
+}
+
+// testedPackages are the packages with tests that a go test argument names, sorted.
+func testedPackages(t *testing.T, arg string) []string {
+	t.Helper()
+	root, below := strings.CutSuffix(arg, "/...")
+	var out []string
+	err := filepath.WalkDir("../../"+root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		if files, _ := filepath.Glob(path + "/*_test.go"); len(files) > 0 {
+			out = append(out, strings.TrimPrefix(filepath.ToSlash(path), "../../"))
+		}
+		if !below {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}

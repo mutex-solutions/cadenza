@@ -7,7 +7,7 @@ import { startServer, type OwnServer } from "./server.ts";
 import { startSmtpSink, type SmtpSink } from "./smtp-sink.ts";
 
 /** Your handle on the Public-mode people server. */
-const ownerHandle = "you";
+const ownerHandle = "yuki";
 
 /** The people who send you things. */
 const people = {
@@ -33,6 +33,8 @@ export interface PeopleServer {
    * changes their role does it to one of its own; joining again is another sign-in to the same account.
    */
   join(handle: string, name: string): Promise<Person>;
+  /** Somebody new with this email address, who chose no @name yet and never saw the screen that asks for one. */
+  arrive(email: string): Promise<Person>;
   stop(): Promise<void>;
 }
 
@@ -72,11 +74,18 @@ export async function startPeopleServer(): Promise<PeopleServer> {
     const u1 = await makeCanvas(owner.client, "Checkout copy rules", "# Checkout copy rules\n\nSay **Promo code**, never Coupon.");
     const seed: Seeded = { ...emptySeed, own: { u1 } };
     const join = (handle: string, name: string) => signUpPerson(server.url, sink, handle, { name, email: `${handle}@acme.dev` });
-    return { server, owner, seed, sink, join, stop };
+    return { server, owner, seed, sink, join, arrive: (email) => signInByCode(server.url, sink, email), stop };
   } catch (e) {
     await stop();
     throw e;
   }
+}
+
+/** Signs in by emailed code and takes the handle and the name. */
+export async function signUpPerson(url: string, sink: SmtpSink, handle: string, who: { name: string; email: string }): Promise<Person> {
+  const person = await signInByCode(url, sink, who.email);
+  await person.client.call("people-set", { body: { handle, name: who.name } });
+  return person;
 }
 
 /**
@@ -84,14 +93,14 @@ export async function startPeopleServer(): Promise<PeopleServer> {
  * browser does: ask for a code, then send the code the sink caught with the
  * same browser's binding cookie.
  */
-export async function signUpPerson(url: string, sink: SmtpSink, handle: string, who: { name: string; email: string }): Promise<Person> {
+async function signInByCode(url: string, sink: SmtpSink, email: string): Promise<Person> {
   const before = sink.mail.length;
   const asked = await fetch(`${url}/api/v1/auth/email`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: who.email }),
+    body: JSON.stringify({ email }),
   });
-  if (!asked.ok) throw new Error(`email-link for ${who.email}: ${asked.status} ${await asked.text()}`);
+  if (!asked.ok) throw new Error(`email-link for ${email}: ${asked.status} ${await asked.text()}`);
   const { attempt } = (await asked.json()) as { attempt: string };
   const cookie = asked.headers
     .getSetCookie()
@@ -100,13 +109,11 @@ export async function signUpPerson(url: string, sink: SmtpSink, handle: string, 
   const signedIn = await fetch(`${url}/api/v1/auth/email/code`, {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
-    body: JSON.stringify({ attempt, code: await sink.codeFor(who.email, before) }),
+    body: JSON.stringify({ attempt, code: await sink.codeFor(email, before) }),
   });
-  if (!signedIn.ok) throw new Error(`email-code for ${who.email}: ${signedIn.status} ${await signedIn.text()}`);
+  if (!signedIn.ok) throw new Error(`email-code for ${email}: ${signedIn.status} ${await signedIn.text()}`);
   const { token } = (await signedIn.json()) as { token: string };
-  const client = createClient({ baseUrl: url, token: () => token });
-  await client.call("people-set", { body: { handle, name: who.name } });
-  return { client, token };
+  return { client: createClient({ baseUrl: url, token: () => token }), token };
 }
 
 /** Writes a canvas and sends it to you by handle. */

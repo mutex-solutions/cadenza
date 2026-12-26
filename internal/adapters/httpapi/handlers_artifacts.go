@@ -44,7 +44,8 @@ func (a *API) artifactHandlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return done(w, a.d.Library.DiscardDraft(r.Context(), p.Owner, r.PathValue("id"), revision))
+			artifactID, err := a.d.Library.DiscardDraft(r.Context(), p.Owner, r.PathValue("id"), revision)
+			return respond(w)(spec.DiscardDraftOutput{ArtifactID: &artifactID}, err)
 		},
 		"draft-publish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			in, err := publishDraftInput(r)

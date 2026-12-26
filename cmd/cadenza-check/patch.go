@@ -4,74 +4,100 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/devtools/patchrules"
 )
 
-// runPatch fails when phones with the store build that HEAD's runtime version
-// names could not take HEAD over the air (RELEASING.md). It compares with that
-// release's tag and not with a branch: releases are squashed onto their
-// branch, so a common ancestor can be older than the last releases.
+// runPatch checks HEAD's runtime version in both directions: phones with the
+// store build it names can take HEAD over the air, and a build of its own has
+// a native change (RELEASING.md). It compares with a release's tag and not
+// with a branch: releases are squashed onto their branch, so a common ancestor
+// can be older than the last releases.
 func runPatch(args []string, out io.Writer) error {
 	fl := flag.NewFlagSet("patch", flag.ContinueOnError)
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
-	after, err := comparedAt("HEAD")
+	build, err := buildAt("HEAD")
 	if err != nil {
 		return err
 	}
-	build, err := patchrules.ReadBuild(after[patchrules.AppJSON])
+	list, err := git("tag", "--list", "v*")
 	if err != nil {
 		return err
 	}
-	tag := "v" + build.Runtime
-	found, err := git("tag", "--list", tag)
-	if err != nil {
-		return err
+	tags := strings.Fields(list)
+	if tag := "v" + build.Runtime; slices.Contains(tags, tag) {
+		return checkSameNative(tag, out)
 	}
-	switch isOut := strings.TrimSpace(found) != ""; {
-	case !isOut && build.Runtime != build.Release:
+	if build.Runtime != build.Release {
 		fmt.Fprintf(out, "FAIL %s: expo.runtimeVersion is %s, but no such release is out, and a new native build is named after its own release, %s\n",
 			patchrules.AppJSON, build.Runtime, build.Release)
 		return errChecksFailed
-	case !isOut:
-		fmt.Fprintf(out, "patch: %s is not out yet and is a native build of its own, so everything may still change\n", tag)
+	}
+	last := patchrules.PreviousRelease(tags, build.Release)
+	if last == "" {
+		fmt.Fprintf(out, "patch: v%s starts a minor and is a native build of its own, so everything may still change\n", build.Release)
 		return nil
 	}
-	before, err := comparedAt(tag)
+	return checkOwnBuild(build.Release, last, out)
+}
+
+// checkSameNative fails when phones with the build of tag could not take HEAD.
+func checkSameNative(tag string, out io.Writer) error {
+	changed, err := changedSince(tag)
 	if err != nil {
 		return err
 	}
-	diff, err := git("-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", tag, "HEAD")
-	if err != nil {
-		return err
-	}
-	broken, err := patchrules.Broken(splitNUL(diff), before, after)
-	if err != nil {
-		return err
-	}
-	if len(broken) == 0 {
+	if len(changed) == 0 {
 		fmt.Fprintf(out, "patch: nothing since %s that phones with its build could not take\n", tag)
 		return nil
 	}
-	for _, b := range broken {
-		fmt.Fprintln(out, "FAIL "+b)
+	for _, c := range changed {
+		fmt.Fprintln(out, "FAIL the phone app's native side: "+c)
 	}
 	fmt.Fprintf(out, "Phones with the build of %s get this over the air. A patch release changes the native side only as a build of its own: "+
 		"set expo.runtimeVersion to its version (RELEASING.md).\n", tag)
 	return errChecksFailed
 }
 
-func comparedAt(commit string) (patchrules.Version, error) {
-	v := patchrules.Version{}
-	for _, f := range patchrules.Compared {
-		text, err := git("show", commit+":"+f)
-		if err != nil {
-			return nil, err
-		}
-		v[f] = text
+// checkOwnBuild fails when a release names a new native build although its
+// native side is the one of the release before it, last.
+func checkOwnBuild(release, last string, out io.Writer) error {
+	before, err := buildAt(last)
+	if err != nil {
+		return err
 	}
-	return v, nil
+	changed, err := changedSince(last)
+	if err != nil {
+		return err
+	}
+	if len(changed) == 0 {
+		fmt.Fprintf(out, "FAIL %s: expo.runtimeVersion is new, %s, but nothing native changed since %s. "+
+			"Set it back to %s, or phones with that build wait for the stores (RELEASING.md).\n", patchrules.AppJSON, release, last, before.Runtime)
+		return errChecksFailed
+	}
+	fmt.Fprintf(out, "patch: v%s is a native build of its own. Since %s:\n", release, last)
+	for _, c := range changed {
+		fmt.Fprintln(out, "  "+c)
+	}
+	return nil
+}
+
+func buildAt(commit string) (patchrules.Build, error) {
+	text, err := git("show", commit+":"+patchrules.AppJSON)
+	if err != nil {
+		return patchrules.Build{}, err
+	}
+	return patchrules.ReadBuild(text)
+}
+
+func changedSince(tag string) ([]string, error) {
+	before, after, err := nativeSides(tag, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	return patchrules.Changed(before, after), nil
 }

@@ -1,6 +1,8 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transport/api";
 
+export { EMPTY_VIEW } from "../library/view.ts";
+
 /** A library item for tests: by default from an agent session on machine m1. */
 export function libItem(id: string, extra: Partial<LibraryItem> = {}): LibraryItem {
   return {

@@ -1,4 +1,4 @@
-// A plain text file's first lines (.txt, .md, .log) above its card, so an upload of notes reads without a
+// A plain text file's first lines (.txt, .md, .log) under its card, so an upload of notes reads without a
 // download. The text is set as text, never parsed as HTML.
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, whenVisible } from "./dom.ts";
@@ -15,7 +15,7 @@ export function isTextName(name: string): boolean {
   return /\.(txt|text|md|markdown|log)$/i.test(name);
 }
 
-/** The file's card with its first lines above it, read once it is near the screen. */
+/** The file's card with its first lines under it, read once it is near the screen. */
 export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
   if (!isTextName(f.name) || f.size > MAX_BYTES) return card;
   const box = h(ctx.doc, "div", { class: "cz-text-preview" });
@@ -26,7 +26,7 @@ export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
         if (!text.trim()) return;
         const more = text.length > MAX_CHARS;
         const pre = h(ctx.doc, "pre", { text: more ? text.slice(0, MAX_CHARS) : text });
-        box.prepend(
+        box.append(
           h(
             ctx.doc,
             "div",

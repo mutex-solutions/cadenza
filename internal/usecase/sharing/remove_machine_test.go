@@ -29,7 +29,7 @@ func TestRemoveMachineClosesItsSendRequests(t *testing.T) {
 	if len(reqs.Requests) != 1 || reqs.Requests[0].ID != stays.RequestID {
 		t.Fatalf("only the other machine's request stays: %+v", reqs.Requests)
 	}
-	_, err = f.Sharing.DecidePublish(ctx, f.ana, gone.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = f.Sharing.DecidePublish(ctx, f.ana, gone.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	wantKind(t, err, kernel.KindConflict, "allowing a closed request")
 	if n := len(f.shared(t, f.bao)); n != 0 {
 		t.Fatalf("closing sent %d copies", n)

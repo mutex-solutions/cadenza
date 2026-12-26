@@ -48,6 +48,27 @@ describe("first-run setup page", () => {
   });
 });
 
+describe("where the password will work", () => {
+  it("is said with the form, not after it, with Docker or from another computer", () => {
+    const { services, f } = makeServices({});
+    renderWith(<Login setup local tokenNeeded onDone={() => {}} />, services);
+    const note = screen.getByText(/only on the server's own computer, and with Docker usually nowhere/);
+    expect(note.textContent).toContain("Settings → Clients");
+    expect(screen.getByText(/Needed here/).textContent).toContain("docker compose logs cadenza");
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("is said on the server's own computer", () => {
+    renderWith(<Login setup local onDone={() => {}} />, makeServices({}).services);
+    expect(screen.getByText(/signs you in only on this computer/)).toBeTruthy();
+  });
+
+  it("is everywhere on a Public server, so nothing is said", () => {
+    renderWith(<Login setup tokenNeeded onDone={() => {}} />, makeServices({}).services);
+    expect(screen.queryByText(/signs you in only/)).toBeNull();
+  });
+});
+
 describe("choosing the first password", () => {
   it("shows one problem at a time: the current one", async () => {
     const { services } = makeServices({

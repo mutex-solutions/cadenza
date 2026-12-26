@@ -14,8 +14,9 @@ const wordsBatch = 500
 // goSteps are what a migration needs from Go, by its file's name without
 // the version. A step runs just before the file, in the same transaction.
 var goSteps = map[string]func(ctx context.Context, tx *sql.Tx, engine string) error{
-	"search_words.sql": makeWords,
-	"file_index.sql":   findFiles,
+	"search_words.sql":   makeWords,
+	"search_letters.sql": makeWords,
+	"file_index.sql":     findFiles,
 }
 
 // makeWords fills made_words, which the file reads and drops, with every

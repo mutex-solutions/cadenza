@@ -7,8 +7,8 @@ const photo = { sha256: "ab", name: "p.webp", type: "image/webp", size: 1 };
 
 describe("SentReply", () => {
   it.each([
-    [1, "1 photo"],
-    [2, "2 photos"],
+    [1, "1 file"],
+    [2, "2 files"],
   ])("counts %i sent with it as %s", async (n, text) => {
     await renderInApp(<SentReply reply={aReply({ files: Array.from({ length: n }, () => photo) as never })} colors={{} as never} />);
     expect(screen.getByText(text)).toBeTruthy();

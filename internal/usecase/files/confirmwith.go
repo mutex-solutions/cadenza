@@ -1,0 +1,160 @@
+// Confirming files together with the change that uses them: a change that is
+// refused leaves no record, so it costs no storage.
+
+package files
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+)
+
+// Recorder stores what makes an uploaded file the owner's: the file's record,
+// and the end of the grant it came by.
+type Recorder interface {
+	// SaveFile inserts a record; an existing record is left as it is.
+	SaveFile(ctx context.Context, r *Record) error
+	// ConsumeUploadGrant drops the owner's grant for the file when its id is
+	// uploadID, once the file is recorded.
+	ConsumeUploadGrant(ctx context.Context, owner kernel.OwnerID, sha256, uploadID string) error
+}
+
+// RecordFiles writes the records of the files a change uses for the first time,
+// in the change's own transaction.
+type RecordFiles func(ctx context.Context, r Recorder) error
+
+// RefusedFile is why a file can't be used, with its place in the list given.
+type RefusedFile struct {
+	At  int
+	Err error
+}
+
+func (e *RefusedFile) Error() string { return e.Err.Error() }
+
+// Unwrap is the reason.
+func (e *RefusedFile) Unwrap() error { return e.Err }
+
+// newFile is an uploaded file the owner has no record of yet.
+type newFile struct {
+	ref   media.FileRef
+	grant Grant
+}
+
+// ConfirmWith is Confirm for a change that is stored whole or not at all. It
+// checks every file, then calls store, which passes its transaction to the
+// function it gets before it stores a use of the files. Until store returns no
+// sweep drops the new files' bytes and no other upload uses up the room they
+// were checked against. A file that is refused is a RefusedFile, and store is
+// not called.
+func (s *Service) ConfirmWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, store func(RecordFiles) error) error {
+	for i := range refs {
+		if err := checkRefs(refs[i : i+1]); err != nil {
+			return &RefusedFile{i, err}
+		}
+	}
+	unknown, err := s.unrecorded(ctx, owner, refs)
+	if err != nil {
+		return err
+	}
+	if len(unknown) > 0 {
+		defer s.dropper.locks.lockAll(unknown)()
+		if s.quota != nil {
+			defer s.quotaLocks.lock(string(owner))()
+		}
+	}
+	added, err := s.checkNew(ctx, owner, refs, unknown)
+	if err != nil {
+		return err
+	}
+	err = store(func(ctx context.Context, r Recorder) error {
+		for _, f := range added {
+			if err := r.SaveFile(ctx, s.newRecord(owner, f.ref, f.grant.Size)); err != nil {
+				return err
+			}
+			if err := endGrantIn(ctx, r, owner, "", f.ref, f.grant); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err // the uploads stay as they are, for the next try
+	}
+	for _, f := range added {
+		if err := s.dropSpare(ctx, f.grant); err != nil {
+			// The change is stored; the spare bytes only take room.
+			slog.WarnContext(ctx, "removing the spare bytes of an upload", "error", err)
+		}
+	}
+	return nil
+}
+
+// unrecorded are the hashes of the files the owner has no record of.
+func (s *Service) unrecorded(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) ([]string, error) {
+	var out []string
+	for _, ref := range refs {
+		found, _, err := s.storedRecord(ctx, owner, ref)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			out = append(out, ref.SHA256)
+		}
+	}
+	return out, nil
+}
+
+// checkNew checks each file is the owner's, on record or by an upload, and
+// that the new ones fit in the account. The caller holds the locks of those
+// in locked: one whose record went only now counts as gone.
+func (s *Service) checkNew(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, locked []string) ([]newFile, error) {
+	var added []newFile
+	sizes := map[string]int64{} // of the new files
+	var room int64
+	for i, ref := range refs {
+		if size, ok := sizes[ref.SHA256]; ok {
+			if !sizeMatches(ref.Size, size) {
+				return nil, &RefusedFile{i, NotUploaded(ref)}
+			}
+			continue
+		}
+		found, ok, err := s.storedRecord(ctx, owner, ref)
+		if err != nil {
+			return nil, err
+		}
+		if found && ok {
+			continue
+		}
+		if found || !slices.Contains(locked, ref.SHA256) {
+			return nil, &RefusedFile{i, NotUploaded(ref)}
+		}
+		grant, ok, err := s.uploaded(ctx, owner, ref)
+		if err != nil {
+			return nil, &RefusedFile{i, err}
+		}
+		if !ok {
+			return nil, &RefusedFile{i, NotUploaded(ref)}
+		}
+		room += grant.Size
+		if s.quota != nil {
+			if err := s.quota.AllowBytes(ctx, owner, room); err != nil {
+				return nil, &RefusedFile{i, err}
+			}
+		}
+		sizes[ref.SHA256] = grant.Size
+		added = append(added, newFile{ref, grant})
+	}
+	return added, nil
+}
+
+// uploaded finds the owner's grant that brought the file's bytes.
+func (s *Service) uploaded(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) (Grant, bool, error) {
+	grants, err := s.repo.UploadGrants(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
+	if err != nil || len(grants) == 0 {
+		return Grant{}, false, err
+	}
+	return s.uploadMatchesGrant(ctx, ref, grants, "")
+}

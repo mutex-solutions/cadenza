@@ -76,6 +76,8 @@ type Signin struct {
 	appJoins appSignups
 	// onSignUp runs once an open sign-up made an account (OnSignUp).
 	onSignUp func(ctx context.Context, id kernel.OwnerID) error
+	// onSSOJoin runs once a first SSO sign-in made an account (OnSSOJoin).
+	onSSOJoin func(ctx context.Context, id kernel.OwnerID, username string)
 	// ssoJoined counts the accounts first SSO sign-ins made (SSOJoined).
 	ssoJoined atomic.Int64
 }

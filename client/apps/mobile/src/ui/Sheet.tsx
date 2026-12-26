@@ -4,8 +4,9 @@ import { Text } from "./Text";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
+import { SheetScroll, useSheetScroller } from "./sheetScroll";
 import { useSheetOpen } from "./sheetsOpen";
-import { useKeyboardHeight } from "./useKeyboardHeight";
+import { useKeyboardTop } from "./useKeyboardHeight";
 import { useOpeningTap } from "./useOpeningTap";
 
 /**
@@ -23,6 +24,8 @@ export function Sheet(props: {
   footer?: ReactNode;
   /** Names what the sheet shows now, when a press in it puts other buttons in the place of the one pressed. */
   step?: string;
+  /** Leaves what is above it in its own colors: the words are about something to be seen there. */
+  clear?: boolean;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -31,7 +34,8 @@ export function Sheet(props: {
   // so a tall sheet stops below the status bar.
   const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
   // A Modal doesn't resize for the keyboard: ride above it so fields and buttons stay in sight.
-  const keyboard = useKeyboardHeight();
+  const keyboard = useKeyboardTop();
+  const { show, scroller, content } = useSheetScroller();
   useSheetOpen(props.visible);
   const opening = useOpeningTap(props.visible && (props.step ?? true));
   return (
@@ -42,7 +46,7 @@ export function Sheet(props: {
         {...opening}
       >
         <Pressable
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: props.clear ? "transparent" : colors.scrim }]}
           onPress={props.onClose}
           // × and Back do the same: a screen reader would land on this one first, before the sheet's title.
           accessibilityElementsHidden
@@ -52,7 +56,11 @@ export function Sheet(props: {
         <View
           testID={props.testID}
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: colors.sheet, paddingBottom: keyboard ? 8 : insets.bottom + 8 }]}
+          style={[
+            styles.sheet,
+            { backgroundColor: colors.sheet, paddingBottom: keyboard ? 8 : insets.bottom + 8 },
+            props.clear && { borderColor: colors.line, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 1 },
+          ]}
         >
           <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
@@ -71,12 +79,10 @@ export function Sheet(props: {
               <Icon name="close" size={22} color={colors.text} />
             </Pressable>
           </View>
-          <ScrollView
-            testID={props.testID ? `${props.testID}-scroll` : undefined}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.body}
-          >
-            {props.children}
+          <ScrollView {...scroller} testID={props.testID ? `${props.testID}-scroll` : undefined} keyboardShouldPersistTaps="handled">
+            <View ref={content} collapsable={false} style={styles.body}>
+              <SheetScroll.Provider value={show}>{props.children}</SheetScroll.Provider>
+            </View>
           </ScrollView>
           {props.footer ? <View style={styles.footer}>{props.footer}</View> : null}
         </View>

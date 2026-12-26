@@ -49,7 +49,7 @@ describe("LibraryScreen drawing", () => {
     await rerender(<LibraryScreen {...next} />);
     expect(mockDrawn).toEqual([]);
     await fireEvent.press(screen.getByTestId("row-a2"));
-    expect(next.onOpen).toHaveBeenCalledWith("home", "a2");
+    expect(next.onOpen).toHaveBeenCalledWith("home", "a2", undefined);
   });
   it.each<[string, Partial<LibraryItem>]>([
     ["title", { title: "New title" }],

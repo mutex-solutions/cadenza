@@ -53,7 +53,7 @@ func (c *checker) fileShape(want media.Kind) string {
 }
 
 func (c *checker) galleryShape() string {
-	return fmt.Sprintf(`[{"file": %s, "caption": "Home screen"}]`, c.target(media.KindImage))
+	return fmt.Sprintf(`[{"file": %s, "alt": "What it shows", "caption": "Home screen"}]`, c.target(media.KindImage))
 }
 
 func (c *checker) compareShape() string {
@@ -62,11 +62,16 @@ func (c *checker) compareShape() string {
 }
 
 // fileValue checks {"file": ...} for block b (image, video, webpage, file)
-// and returns the normalized {"file": target}.
+// and returns the normalized {"file": target}. A picture may also have "alt":
+// what it shows, for a reader who can't see it.
 func (c *checker) fileValue(where string, v any, b Block) any {
 	want := specs[b].want
 	shape := c.fileShape(want)
-	m, ok := c.obj(where, v, specs[b].noun, shape, "file")
+	fields := []string{"file"}
+	if b == BlockImage {
+		fields = append(fields, "alt")
+	}
+	m, ok := c.obj(where, v, specs[b].noun, shape, fields...)
 	if !ok {
 		return nil
 	}
@@ -78,7 +83,11 @@ func (c *checker) fileValue(where string, v any, b Block) any {
 	if t == nil {
 		return nil
 	}
-	return map[string]any{"file": t}
+	out := map[string]any{"file": t}
+	if b == BlockImage {
+		c.optStr(m, out, where, "alt")
+	}
+	return out
 }
 
 // fileTarget checks the inside of a file value: a path or a stored reference,
@@ -194,6 +203,53 @@ func (d Definition) ReplacePaths(data json.RawMessage, refs map[string]media.Fil
 		return nil, kernel.Internal(err, "template: encoding data")
 	}
 	return out, nil
+}
+
+// WithoutAlt is data, of a template or a layout, without the descriptions of
+// its pictures, for a server from before them, and whether it had any.
+func (d Definition) WithoutAlt(data json.RawMessage) (json.RawMessage, bool, error) {
+	v, err := decodeJSON(data)
+	if err != nil {
+		return nil, false, kernel.Internal(err, "template: decoding checked data")
+	}
+	had := false
+	eachLayoutBlock(v, func(b Block, m map[string]any) { had = dropAlt(b, m["value"]) || had })
+	slots, _ := v.(map[string]any)
+	for _, s := range d.Slots {
+		had = dropAlt(s.Block, slots[s.Name]) || had
+	}
+	if !had {
+		return data, false, nil
+	}
+	out, err := encode(v)
+	if err != nil {
+		return nil, false, kernel.Internal(err, "template: encoding data")
+	}
+	return out, true, nil
+}
+
+// dropAlt drops "alt" from the pictures in a block's value, and says whether
+// there was one.
+func dropAlt(b Block, v any) bool {
+	var pictures []any
+	switch b {
+	case BlockImage:
+		pictures = []any{v}
+	case BlockGallery:
+		pictures, _ = v.([]any)
+	case BlockCompare:
+		m, _ := v.(map[string]any)
+		pictures = []any{m["before"], m["after"]}
+	}
+	had := false
+	for _, p := range pictures {
+		m, _ := p.(map[string]any)
+		if _, ok := m["alt"]; ok {
+			delete(m, "alt")
+			had = true
+		}
+	}
+	return had
 }
 
 func replace(v any, refs map[string]media.FileRef) any {

@@ -1,38 +1,58 @@
 package patchrules
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
-// The files the rules read, relative to the repository root.
-const (
-	AppJSON     = "client/apps/mobile/app.json"
-	PackageJSON = "client/apps/mobile/package.json"
-	Lockfile    = "client/pnpm-lock.yaml"
-)
+// AppJSON holds the phone app's versions, relative to the repository root.
+const AppJSON = "client/apps/mobile/app.json"
 
-// Compared are the files whose content decides, not that they changed.
-var Compared = []string{AppJSON, PackageJSON, Lockfile}
+// Side is what the official app's native build is made of: a hash for each
+// part (client/apps/mobile/scripts/native-side.mjs).
+type Side map[string]string
 
-// native matches files that end up in the native projects.
-var native = regexp.MustCompile(`^client/apps/mobile/(?:app\.config\.js$|modules/|plugins/|assets/|certs/)`)
+// ReadSide reads what native-side.mjs prints. A side without generated
+// projects or without React Native would make everything look the same.
+func ReadSide(text []byte) (Side, error) {
+	var s Side
+	if err := json.Unmarshal(text, &s); err != nil {
+		return nil, fmt.Errorf("the native side: %w", err)
+	}
+	for _, part := range []string{"android/app/build.gradle", "ios/Podfile", "package react-native"} {
+		if s[part] == "" {
+			return nil, errors.New("the native side has no " + part + "; did Expo's projects change?")
+		}
+	}
+	return s, nil
+}
 
-var prose = regexp.MustCompile(`\.md$`)
-
-// nativePackage matches a package entry of the lockfile that can bring native
-// code: Expo's and React Native's.
-var nativePackage = regexp.MustCompile(`(?m)^  '?((?:@expo/[^:'@]*|expo(?:-[^:'@]*)?|@react-native[^:'@]*|react-native[^:'@]*)@[^:']+)'?:`)
-
-// Version is one side of the change: the content of each Compared file, empty
-// when it is not there.
-type Version map[string]string
+// Changed lists the parts that differ, one line each.
+func Changed(before, after Side) []string {
+	all := maps.Clone(before)
+	maps.Copy(all, after)
+	var out []string
+	for _, part := range slices.Sorted(maps.Keys(all)) {
+		b, isBefore := before[part]
+		a, isAfter := after[part]
+		switch {
+		case !isBefore:
+			out = append(out, part+" added")
+		case !isAfter:
+			out = append(out, part+" removed")
+		case a != b:
+			out = append(out, part+" changed")
+		}
+	}
+	return out
+}
 
 // Build is the native side a release names in its app.json.
 type Build struct {
@@ -57,124 +77,40 @@ func ReadBuild(appJSON string) (Build, error) {
 	return Build{Release: a.Expo.Version, Runtime: a.Expo.RuntimeVersion}, nil
 }
 
-// Broken lists what phones with the store build of before could not take, one
-// line each: files are the changed paths, before and after the two sides.
-func Broken(files []string, before, after Version) ([]string, error) {
-	keys, err := appChanges(before[AppJSON], after[AppJSON])
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", AppJSON, err)
-	}
-	var out []string
-	for _, f := range files {
-		if native.MatchString(f) && !prose.MatchString(f) {
-			out = append(out, f+": the phone app's native side")
+var stable = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)$`)
+
+// PreviousRelease is the tag of the last stable release before a version in
+// its minor, or empty: a new minor is a store build of its own anyway.
+func PreviousRelease(tags []string, version string) string {
+	of := numbers("v" + version)
+	var best []int
+	for _, t := range tags {
+		n := numbers(t)
+		if n == nil || of == nil || !slices.Equal(n[:2], of[:2]) || n[2] >= of[2] {
+			continue
+		}
+		if best == nil || cmp.Compare(n[2], best[2]) > 0 {
+			best = n
 		}
 	}
-	for _, k := range keys {
-		out = append(out, AppJSON+": expo."+k+" is part of the native app")
+	if best == nil {
+		return ""
 	}
-	deps, err := packageJSONChanges(before[PackageJSON], after[PackageJSON])
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", PackageJSON, err)
-	}
-	for _, d := range deps {
-		out = append(out, PackageJSON+": "+d)
-	}
-	locked, err := lockChanges(before[Lockfile], after[Lockfile])
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", Lockfile, err)
-	}
-	for _, p := range locked {
-		out = append(out, Lockfile+": "+p)
-	}
-	return out, nil
+	return fmt.Sprintf("v%d.%d.%d", best[0], best[1], best[2])
 }
 
-// appChanges are the keys of expo that differ. The version changes with every
-// release, and the runtime version is what chose the build to compare with.
-func appChanges(before, after string) ([]string, error) {
-	type app struct {
-		Expo map[string]any `json:"expo"`
+func numbers(tag string) []int {
+	m := stable.FindStringSubmatch(strings.TrimSpace(tag))
+	if m == nil {
+		return nil
 	}
-	var a, b app
-	if err := parseBoth(before, after, &a, &b); err != nil {
-		return nil, err
-	}
-	for _, k := range []string{"version", "runtimeVersion"} {
-		delete(a.Expo, k)
-		delete(b.Expo, k)
-	}
-	return differing(a.Expo, b.Expo), nil
-}
-
-// packageJSONChanges are the app's dependencies that differ, and the native
-// modules it is told to leave out.
-func packageJSONChanges(before, after string) ([]string, error) {
-	type pkg struct {
-		Dependencies map[string]any `json:"dependencies"`
-		Expo         struct {
-			Autolinking map[string]any `json:"autolinking"`
-		} `json:"expo"`
-	}
-	var a, b pkg
-	if err := parseBoth(before, after, &a, &b); err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, d := range differing(a.Dependencies, b.Dependencies) {
-		out = append(out, "dependency "+d)
-	}
-	for _, k := range differing(a.Expo.Autolinking, b.Expo.Autolinking) {
-		out = append(out, "expo.autolinking."+k+" decides what is in the native app")
-	}
-	return out, nil
-}
-
-func parseBoth(before, after string, a, b any) error {
-	if err := json.Unmarshal([]byte(before), a); err != nil {
-		return err
-	}
-	return json.Unmarshal([]byte(after), b)
-}
-
-func differing(a, b map[string]any) []string {
-	keys := map[string]bool{}
-	for k := range a {
-		keys[k] = true
-	}
-	for k := range b {
-		keys[k] = true
-	}
-	return slices.DeleteFunc(slices.Sorted(maps.Keys(keys)), func(k string) bool { return reflect.DeepEqual(a[k], b[k]) })
-}
-
-func lockChanges(before, after string) ([]string, error) {
-	a, b := nativePackages(before), nativePackages(after)
-	if len(a) == 0 || len(b) == 0 {
-		return nil, errors.New("found no Expo or React Native package; did the file's format change?")
-	}
-	var out []string
-	for _, p := range slices.Sorted(maps.Keys(b)) {
-		if !a[p] {
-			out = append(out, p+" added")
+	out := make([]int, 0, 3)
+	for _, s := range m[1:] {
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			return nil
 		}
-	}
-	for _, p := range slices.Sorted(maps.Keys(a)) {
-		if !b[p] {
-			out = append(out, p+" removed")
-		}
-	}
-	return out, nil
-}
-
-// nativePackages reads the "packages:" part, which lists each version once.
-// pnpm puts its own packages in a document before the workspace's.
-func nativePackages(lock string) map[string]bool {
-	_, part, _ := strings.Cut(lock[strings.LastIndex(lock, "\n---\n")+1:], "\npackages:\n")
-	part, _, _ = strings.Cut(part, "\nsnapshots:\n")
-	out := map[string]bool{}
-	for _, m := range nativePackage.FindAllStringSubmatch(part, -1) {
-		out[m[1]] = true
+		out = append(out, n)
 	}
 	return out
 }

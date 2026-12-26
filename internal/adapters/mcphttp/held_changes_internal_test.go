@@ -124,7 +124,7 @@ func (w *askedWait) waitFor(id string, d time.Duration, steps func()) heard {
 	got := make(chan heard, 1)
 	began := time.Now()
 	go func() {
-		out, err := w.b.Wait(w.b.client, id, d)
+		out, err := w.b.Wait(w.b.client, id, d, noPictures)
 		h := heard{err: err, after: time.Since(began)}
 		switch x := out.(type) {
 		case spec.WaitOutput:
@@ -244,7 +244,7 @@ func TestAStoppedPostWaitGivesNoEarlierAnswer(t *testing.T) {
 		w.b.d.StreamContext = func(context.Context) (context.Context, func()) { return serving, func() {} }
 		out, err := any(nil), error(nil)
 		ended := make(chan struct{})
-		go func() { out, err = w.b.Wait(t.Context(), both.PostID, 20*time.Second); close(ended) }()
+		go func() { out, err = w.b.Wait(t.Context(), both.PostID, 20*time.Second, noPictures); close(ended) }()
 		synctest.Wait()
 		must(t, w.Library.TakeBack(t.Context(), w.owner, taken))
 		stop()
@@ -341,7 +341,7 @@ func TestAShareWaitTellsTheNoOnceUndoIsOver(t *testing.T) {
 		req := &sharingdomain.PublishRequest{ID: "pr_1", Owner: w.owner, SessionID: w.b.p.SessionID, MachineID: w.b.p.MachineID, Agent: w.b.p.Agent,
 			ArtifactID: w.post.ThreadID, Dest: sharingdomain.DestPerson, To: "@mai", Status: sharingdomain.RequestOpen, CreatedAt: time.Now()}
 		must(t, w.Store.Sharing().InTx(t.Context(), func(r sharing.Repo) error { return r.CreatePublishRequest(t.Context(), req) }))
-		_, err := shares.DecidePublish(t.Context(), w.owner, req.ID, sharingdomain.PublishDeny, 0)
+		_, err := shares.DecidePublish(t.Context(), w.owner, req.ID, sharing.PublishAnswer{Decision: sharingdomain.PublishDeny, Version: 0})
 		must(t, err)
 		time.Sleep(9 * time.Second)
 		if h := w.wait(req.ID, func() {}); h.err != nil || h.status != spec.ShareDenied || !h.in(time.Second) {

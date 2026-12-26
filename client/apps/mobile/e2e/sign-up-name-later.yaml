@@ -1,0 +1,52 @@
+# Nobody is stuck on the @name screen: the app closed on it opens the library, signed in, and does not ask again; Back
+# and Not now lead to the library too. The name stays kept: nobody finds it.
+# Inputs: PEOPLE_URL, PEOPLE_API, PEOPLE_TOKEN, MAIL_URL, TAG.
+appId: solutions.mutex.cadenza
+---
+- runFlow:
+    file: steps/sign-up.yaml
+    env:
+      EMAIL: closed.${TAG}@acme.dev
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 60000
+- assertNotVisible:
+    id: "name-continue"
+- runScript:
+    file: steps/find-person.js
+    env:
+      NAME: closed.${TAG}
+      WANT: nobody
+- runFlow:
+    file: steps/sign-up.yaml
+    env:
+      EMAIL: back.${TAG}@acme.dev
+- back
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 10000
+- assertNotVisible:
+    id: "email-code"
+- runFlow:
+    file: steps/sign-up.yaml
+    env:
+      EMAIL: later.${TAG}@acme.dev
+- scrollUntilVisible:
+    element:
+      id: "name-later"
+    direction: DOWN
+- tapOn:
+    id: "name-later"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 10000
+- runScript:
+    file: steps/find-person.js
+    env:
+      NAME: later.${TAG}
+      WANT: nobody

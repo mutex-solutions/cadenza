@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"sync"
 	"testing"
 	"time"
@@ -42,6 +43,11 @@ func (b *memBlobs) PresignPut(_ context.Context, uploadID string, ref media.File
 
 func (b *memBlobs) PresignGet(context.Context, string, string, string, time.Duration) (files.FileURL, error) {
 	return files.FileURL{}, nil
+}
+
+// ReadBlob: only sizes are kept, so there are no bytes to read.
+func (b *memBlobs) ReadBlob(_ context.Context, sha string) (io.ReadCloser, error) {
+	return nil, kernel.NotFound("file %s is not stored", sha)
 }
 
 func (b *memBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {

@@ -1,4 +1,4 @@
-import { canvasText, expectSaved, makeCanvas } from "../src/canvas.ts";
+import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 // The note page around the text: focus, the address after the first save, who can read it, and pictures.
@@ -54,8 +54,9 @@ test("a picture pasted into a canvas goes into its text and is not uploaded a se
     data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "seen.png", { type: "image/png" }));
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   });
-  await expect(canvasText(page)).toContainText("seen.webp");
+  await expect(canvasText(page).getByRole("img", { name: "Picture" })).toBeVisible();
   await expectSaved(page);
+  await expect.poll(() => canvasBody(cadenza.owner.client, id)).toContain("seen.webp");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -87,5 +88,25 @@ test("a picture is drawn in the canvas as soon as it was added", async ({ cadenz
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   await page.getByLabel("Choose pictures").setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   await expectSaved(page);
-  await expect(canvasText(page).locator("img")).toHaveCount(1);
+  // By role: the editor puts empty images of its own beside hidden text, which nobody sees or hears.
+  await expect(canvasText(page).getByRole("img")).toHaveCount(1);
+});
+
+test("an earlier version opens at its own buttons and keeps the size of the letters, however far down the list was read", async ({
+  cadenza,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  const { client } = cadenza.owner;
+  const id = await makeCanvas(client, "A long one", "A line of text.\n\n".repeat(60));
+  for (let n = 0; n < 12; n++) await newVersion(client, id);
+  await page.goto(`/a/${id}/edit`);
+  await expect(canvasText(page)).toContainText("A line of text.");
+  const back = page.getByRole("button", { name: "‹ Back", exact: true });
+  const size = () => back.evaluate((el) => getComputedStyle(el).fontSize);
+  const before = await size();
+  await page.getByRole("button", { name: /Versions, now/ }).click();
+  await page.getByRole("button", { name: /^v1 · / }).click();
+  await expect(page.getByRole("button", { name: "Put this version back" })).toBeInViewport({ ratio: 1 });
+  expect(await size()).toBe(before);
 });

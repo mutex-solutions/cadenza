@@ -57,12 +57,12 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    files: [LICENSE, NOTICE]
+    files: [LICENSE, NOTICE, THIRD_PARTY_LICENSES]
   - id: cadenza-server
     ids: [cadenza-server]
     formats: [tar.gz]
     name_template: 'cadenza-server_{{ .Os }}_{{ if eq .Arch "all" }}universal{{ else }}{{ .Arch }}{{ end }}'
-    files: [LICENSE, NOTICE]
+    files: [LICENSE, NOTICE, THIRD_PARTY_LICENSES]
   # The Docker Compose stacks and up.sh, no binaries: what install-docker.sh
   # downloads, so Docker needs no clone of the repository.
   - id: compose
@@ -70,6 +70,8 @@ archives:
     formats: [tar.gz]
     name_template: cadenza-compose
     files:
+      - LICENSE
+      - NOTICE
       - src: deploy/compose/*.yml
         strip_parent: true
       - src: deploy/compose/up.sh

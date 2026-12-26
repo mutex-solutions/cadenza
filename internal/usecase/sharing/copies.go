@@ -19,7 +19,12 @@ func (s *Service) Copies(ctx context.Context, owner kernel.OwnerID, artifactID s
 		return SentCopyList{}, err
 	}
 	s.askRestored(ctx, sent)
-	return s.sentWires(ctx, sent)
+	out, err := s.sentWires(ctx, sent)
+	if err != nil {
+		return SentCopyList{}, err
+	}
+	out.Left, err = s.sendsLeft(ctx, owner)
+	return out, err
 }
 
 // UpdateCopy moves a copy to the original's latest version (Update copy).
@@ -98,6 +103,7 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 	if err != nil {
 		return err
 	}
+	sent.Renamed(out.To)
 	if out.State == sharingdomain.CopyTakenDown {
 		s.learnTakenDown(ctx, sent, look, true)
 		return nil
@@ -332,6 +338,37 @@ func (s *Service) latestVersion(ctx context.Context, owner kernel.OwnerID, artif
 	return latest, err
 }
 
+// toNow is whom a copy went to: by handle, the one they have now.
+func (s *Service) toNow(ctx context.Context, sent *sharingdomain.Sent) (string, error) {
+	switch {
+	case sent.Audience == sharingdomain.AudiencePerson && sent.To == "":
+		return "Deleted account", nil // its handle went with it
+	case sent.Recipient == "" || sharingdomain.ByEmail(sent.To):
+		return sent.To, nil
+	}
+	now, err := s.handleFor(ctx, sent.Owner, sent.Recipient)
+	return cmp.Or(now, sent.To), err
+}
+
+// handleFor is person's @handle as viewer may know it, "" when they have none.
+func (s *Service) handleFor(ctx context.Context, viewer, person kernel.OwnerID) (string, error) {
+	p, err := s.d.Store.GetProfile(ctx, person)
+	if err != nil {
+		return "", err
+	}
+	away, err := s.d.Store.MovedAway(ctx, viewer)
+	if err != nil {
+		return "", err
+	}
+	if old, moved := away[person]; moved {
+		p.Handle = old
+	}
+	if p.Handle == "" {
+		return "", nil
+	}
+	return "@" + p.Handle, nil
+}
+
 // sentWire is a sent copy with how far behind it is and what its
 // recipient lets the sender see.
 func (s *Service) sentWire(ctx context.Context, sent *sharingdomain.Sent, host string) (SentCopy, error) {
@@ -353,14 +390,28 @@ func (s *Service) sentWire(ctx context.Context, sent *sharingdomain.Sent, host s
 		return SentCopy{}, err
 	}
 	v := sentView(sent, host, latest, seen)
+	if v.To, err = s.toNow(ctx, sent); err != nil {
+		return SentCopy{}, err
+	}
 	if sent.Sync == sharingdomain.SyncAuto && !sent.Removed() {
-		st, err := s.d.Artifacts.NoteState(ctx, sent.Owner, sent.ArtifactID)
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		if err := s.addWait(ctx, sent, &v); err != nil {
 			return SentCopy{}, err
-		}
-		if until := waitsUntil(st); err == nil && (v.Behind > 0 || st.Dirty) && s.d.Clock.Now().Before(until) {
-			v.WaitsUntil = kernel.Millis(until)
 		}
 	}
 	return s.takenDown(v), nil
+}
+
+// addWait says until when a copy kept up to date waits for a quiet moment.
+func (s *Service) addWait(ctx context.Context, sent *sharingdomain.Sent, v *SentCopy) error {
+	st, err := s.d.Artifacts.NoteState(ctx, sent.Owner, sent.ArtifactID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if until := waitsUntil(st); (v.Behind > 0 || st.Dirty) && s.d.Clock.Now().Before(until) {
+		v.WaitsUntil = kernel.Millis(until)
+	}
+	return nil
 }

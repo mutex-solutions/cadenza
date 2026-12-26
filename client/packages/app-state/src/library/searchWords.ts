@@ -2,8 +2,16 @@
 // a search finds the same with and without it; both are tested with the same cases.
 const MAX_WORDS = 8;
 const MAX_LETTERS = 64;
+const MAX_PIECES = 16;
 
-const WORD = /[\p{L}\p{Nd}][\p{L}\p{Nd}\u0300-\u036f]*/gu;
+// A letter, digit or sign (an emoji) with its accents, vowel and tone signs. U+FFFD stands for broken text, and a
+// variation selector only picks how a sign is drawn.
+const LETTER = "(?!\\ufffd)[\\p{L}\\p{Nd}\\p{So}](?:(?![\\u180b-\\u180d\\u180f\\ufe00-\\ufe0f\\u{e0100}-\\u{e01ef}])[\\p{Mn}\\p{Mc}])*";
+const LETTERS = new RegExp(LETTER, "gu");
+const RUN = new RegExp(`(?:${LETTER})+`, "gu");
+/** Scripts written without spaces between words, and signs. The marks listed belong to Japanese. */
+const DENSE =
+  /^[\p{So}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Bopomofo}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}〆ーｰﾞﾟ]/u;
 // In other scripts a mark makes another letter (が is not か), so only these lose theirs.
 const ACCENTED = /([\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu;
 /** Letters Unicode does not split into a letter and an accent. */
@@ -24,17 +32,45 @@ function plain(text: string): string {
     .normalize("NFC");
 }
 
-const split = (text: string): string[] => lower(text).match(WORD) ?? [];
+const split = (text: string): string[] => lower(text).match(RUN) ?? [];
 const cut = (word: string): string => Array.from(word).slice(0, MAX_LETTERS).join("");
 
-/** The words of a search. One with accents finds only itself; one without finds both. */
+/** The words of a run: letters of scripts with spaces stay together, every other letter makes a pair with each neighbour. */
+function tokens(run: string, index: boolean): string[] {
+  const letters = run.match(LETTERS) ?? [];
+  const dense = letters.map((l) => DENSE.test(l));
+  const out: string[] = [];
+  let word = "";
+  letters.forEach((l, i) => {
+    const last = i === letters.length - 1;
+    if (!dense[i]) word += l;
+    if (word && (last || dense[i + 1])) {
+      out.push(word);
+      word = "";
+    }
+    // A pair is found by its first letter too, so only the last letter is also a word of its own.
+    if (dense[i] && last && (index || i === 0)) out.push(l);
+    if (!last && (dense[i] || dense[i + 1])) out.push(l + letters[i + 1]);
+  });
+  return out;
+}
+
+/** The words of a search. One with accents finds only itself; one without finds both. Signs alone (%) are kept as they are. */
 export function queryWords(q: string): string[] {
-  return [...new Set(split(q).map(cut))].slice(0, MAX_WORDS);
+  const words = split(q);
+  const all = words.length ? words : lower(q).split(/\s+/).filter(Boolean);
+  return [...new Set(all.map(cut))].slice(0, MAX_WORDS);
 }
 
 /** The words a title is found by: each as written and, after an accented one, without its accents. */
 export function indexWords(title: string): string[] {
-  return [...new Set(split(title).flatMap((w) => [cut(w), cut(plain(w))]))];
+  return [...new Set(split(title).flatMap((run) => tokens(run, true).flatMap((w) => [cut(w), cut(plain(w))])))];
+}
+
+/** Whether a title, as indexWords gives it, has the word of a search. */
+export function hasWord(title: readonly string[], word: string): boolean {
+  const pieces = [...new Set(split(word).flatMap((run) => tokens(run, false).map(cut)))].slice(0, MAX_PIECES);
+  return pieces.length > 0 && pieces.every((p) => title.some((t) => t.startsWith(p)));
 }
 
 /** The text a word may be any part of: a name as written, then without accents. */

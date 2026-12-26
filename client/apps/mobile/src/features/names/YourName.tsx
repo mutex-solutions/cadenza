@@ -1,0 +1,130 @@
+/**
+ * Settings → People: your @name on this source, the one kept for you, or the ones you had, and Change. A server from before
+ * @names gets the same field under its old words.
+ */
+import { useState, useSyncExternalStore } from "react";
+import { StyleSheet, View } from "react-native";
+import { dayOf, keptName, knowsNames, NameChoice } from "@cadenza/app-state";
+import type { PeopleSettings } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
+import { useApp } from "../../context";
+import { MONO, useTheme } from "../../theme";
+import { Button } from "../../ui/Button";
+import { Cell } from "../../ui/Cell";
+import { CellGroup } from "../../ui/CellGroup";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
+import { Sheet } from "../../ui/Sheet";
+import { Text } from "../../ui/Text";
+import { NameField } from "./NameField";
+
+const T = S.names;
+const D = T.dialog;
+
+/** How your own name is told to you: live, kept, taken away, or as a server from before @names says it. */
+function standing(p: PeopleSettings, server: string): string {
+  if (!knowsNames(p)) return S.people.handleHint(p.handle);
+  if (p.handle) return T.on(p.handle, server);
+  const kept = keptName(p);
+  return p.handle_taken ? T.taken(p.handle_taken, kept) : T.kept(kept);
+}
+
+export function YourName(props: { people: PeopleSettings; onSaved: (p: PeopleSettings) => void; onTakeBack: (name: string) => void }) {
+  const { serverUrl } = useApp();
+  const { people } = props;
+  const [changing, setChanging] = useState(false);
+  const known = knowsNames(people);
+  const title = known ? T.title : "Your handle";
+  const waits = people.handle_change_at;
+  return (
+    <View style={styles.group}>
+      <CellGroup testID="your-name">
+        <Cell
+          title={title}
+          sub={standing(people, new URL(serverUrl).host)}
+          right={
+            waits ? undefined : (
+              <LinkButton
+                label={T.change}
+                accessibilityLabel={`${T.change} ${title.replace("Your", "your")}`}
+                onPress={() => setChanging(true)}
+                testID="your-name-change"
+              />
+            )
+          }
+        />
+        {(people.old_handles ?? []).map((old) => (
+          <Cell
+            key={old.handle}
+            title={`@${old.handle}`}
+            sub={T.keptUntil(dayOf(old.until))}
+            right={
+              // Taking it back is a change too, so it waits as one.
+              waits ? undefined : (
+                <LinkButton
+                  label={T.takeBack}
+                  accessibilityLabel={`${T.takeBack}: @${old.handle}`}
+                  onPress={() => props.onTakeBack(old.handle)}
+                />
+              )
+            }
+          />
+        ))}
+      </CellGroup>
+      {waits ? <Note>{T.changeAt(dayOf(waits))}</Note> : null}
+      {changing ? <ChangeName people={people} title={title} onClose={() => setChanging(false)} onSaved={props.onSaved} /> : null}
+    </View>
+  );
+}
+
+/** The Change sheet says what a change does before it happens; the first choice changes nothing for anybody. */
+function ChangeName(props: { people: PeopleSettings; title: string; onClose: () => void; onSaved: (p: PeopleSettings) => void }) {
+  const { colors } = useTheme();
+  const { client } = useApp();
+  const { people } = props;
+  const [choice] = useState(() => new NameChoice(client, people, people.handle || keptName(people)));
+  const state = useSyncExternalStore(choice.subscribe, choice.getState);
+  const known = knowsNames(people);
+  const change = !!people.handle;
+  const words = !known ? [] : change ? [D.atOnce, D.old(people.handle), D.again] : [D.first];
+  const save = async () => {
+    const saved = await choice.save();
+    if (!saved) return;
+    props.onSaved(saved);
+    // Chosen elsewhere meanwhile: the sheet says so, and what changing that one would do.
+    if (choice.getState().done) props.onClose();
+  };
+  return (
+    <Sheet visible title={!known ? props.title : change ? D.title : D.firstTitle} onClose={props.onClose} testID="change-name-sheet">
+      <NameField
+        label={!known ? props.title : change ? D.label : T.label}
+        typed={state.typed}
+        refusal={state}
+        disabled={state.busy}
+        onType={(t) => choice.type(t)}
+        onPick={(n) => choice.pick(n)}
+        onSubmit={() => void save()}
+      />
+      {state.unsaved ? <Note tone="error">{state.unsaved}</Note> : null}
+      {words.map((w) => (
+        <Text key={w} style={[styles.hint, { color: colors.text2 }]}>
+          {w}
+        </Text>
+      ))}
+      <Button
+        testID="change-name-save"
+        title={!known ? "Save" : change ? D.save : D.firstSave}
+        kind="primary"
+        busy={state.busy}
+        disabled={!state.typed.trim() || state.typed === people.handle}
+        onPress={() => void save()}
+      />
+      <Button title="Cancel" onPress={props.onClose} />
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  group: { marginTop: 12 },
+  hint: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
+});

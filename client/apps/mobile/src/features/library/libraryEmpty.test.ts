@@ -33,7 +33,7 @@ describe("emptyMessage", () => {
   it("says what the search missed and what search looks at", () => {
     expect(emptyMessage([lib()], { ...EMPTY_FILTER, q: "checkout" }, names)).toEqual({
       title: "Nothing matches “checkout”.",
-      body: "Search looks at titles, agents, computers and repos.",
+      body: "Every word has to match. Try fewer words, or only the start of one.",
     });
   });
   it("says what the filter left out", () => {

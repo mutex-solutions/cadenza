@@ -29,6 +29,8 @@ function setup(c: SentCopy, fail = false, words: CopyWords = WORDS) {
     "copy-sync": () => ({}),
     "copy-update": () => ({}),
     "copy-publish": () => ({}),
+    "copy-send": () => ({}),
+    "share-host-handle": () => ({ server: "w.dev", handle: "long.dinh" }),
     "copy-remove": () => {
       if (fail) throw new Error("The source is unreachable");
       return {};
@@ -122,6 +124,18 @@ describe("CopyActions", () => {
       }),
     );
     await waitFor(() => expect(s.onChanged).toHaveBeenCalledTimes(1));
+  });
+
+  it("shares a person's copy again under the @name of its source", async () => {
+    const s = setup(copy({ host_id: "h1", audience: "person", to: "@mai", state: "unconfirmed" }), false, { ...WORDS, unconfirmed: true });
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByText("Share again"));
+    await waitFor(() =>
+      expect(s.client.call).toHaveBeenCalledWith("copy-send", {
+        params: { id: "t1" },
+        body: { to: "@mai", host_id: "h1", sync: false, version: 1, as: "long.dinh" },
+      }),
+    );
   });
 
   it("says why when it can't", async () => {

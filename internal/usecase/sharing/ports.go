@@ -136,6 +136,12 @@ type Connector interface {
 	PollConnection(ctx context.Context, apiURL, id, secret string) (ConnectionPollOutput, error)
 }
 
+// NameReader asks a source how the owner of the key appears there. A source
+// from before handles were kept answers NotFound.
+type NameReader interface {
+	SourceHandle(ctx context.Context, c Conn) (SourceHandle, error)
+}
+
 // Renderer turns Markdown into safe HTML. A copy's summary is rendered
 // here, never taken as HTML from the server that sent it.
 type Renderer interface {

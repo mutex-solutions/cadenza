@@ -23,6 +23,10 @@ type RestoreInput struct {
 	SchemaVersion int64
 	// Force drops the tables already in the database first.
 	Force bool
+	// Files, unless nil, puts the stored files in place. It runs last, still
+	// under the writer claim, so no server starts on a database whose files
+	// are not there yet.
+	Files func() error
 }
 
 // Restore loads a Snapshot into the database at url: it builds the schema
@@ -30,41 +34,46 @@ type RestoreInput struct {
 // sequences past them and runs the remaining migrations. The server must be
 // stopped: Restore takes the writer claim a server holds and fails with
 // OtherWriterError while one runs. A database that already has tables is
-// emptied only with Force.
-func Restore(ctx context.Context, url string, in RestoreInput) (err error) {
+// emptied only with Force; kept is the schema its tables are kept in then. A
+// snapshot whose tables are not the schema's is refused before anything
+// changes.
+func Restore(ctx context.Context, url string, in RestoreInput) (kept string, err error) {
+	schema, err := sqlstore.TablesAt("postgres", in.SchemaVersion)
+	if err != nil {
+		return "", err
+	}
+	if err := sameTables(in.Tables, schema); err != nil {
+		return "", fmt.Errorf("this backup can't be restored: %w", err)
+	}
 	st, err := connect(ctx, url)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { err = errors.Join(err, st.Close()) }()
 	release, err := st.claim(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
-		return fmt.Errorf("connect to postgres: %w", err)
+		return "", fmt.Errorf("connect to postgres: %w", err)
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
 	registerParameters(conn.TypeMap())
-	if err := emptyDatabase(ctx, conn, in.Force); err != nil {
-		return err
+	if kept, err = emptyDatabase(ctx, conn, in.Force); err != nil {
+		return kept, err
 	}
 	if err := sqlstore.MigrateTo(ctx, st.p.Write, "postgres", in.SchemaVersion); err != nil {
-		return err
-	}
-	built, err := listTables(ctx, conn)
-	if err != nil {
-		return err
-	}
-	if err := sameTables(in.Tables, built); err != nil {
-		return err
+		return kept, err
 	}
 	if err := load(ctx, conn, in); err != nil {
-		return err
+		return kept, err
 	}
-	return sqlstore.Migrate(ctx, st.p.Write, "postgres")
+	if err := sqlstore.Migrate(ctx, st.p.Write, "postgres"); err != nil || in.Files == nil {
+		return kept, err
+	}
+	return kept, in.Files()
 }
 
 // connect opens the database without migrating it: the schema is rebuilt
@@ -98,15 +107,6 @@ func (s *Store) claim(ctx context.Context) (func() error, error) {
 	return conn.Close, nil
 }
 
-// listTables skips schema_migrations.
-func listTables(ctx context.Context, conn *pgx.Conn) ([]string, error) {
-	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename <> $1`, migrationsTable)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
 // sameTables checks that a snapshot's tables are exactly the ones the
 // schema at its version has: no table missing, none extra, none twice. Table
 // names become file names and SQL identifiers, so only known ones pass.
@@ -117,13 +117,17 @@ func sameTables(snapshot, schema []string) error {
 	}
 	seen := map[string]bool{}
 	for _, t := range snapshot {
-		if !known[t] || seen[t] {
-			return fmt.Errorf("the backup lists table %q, which the schema at its version does not have (or lists it twice): the backup is damaged", t)
+		if !known[t] {
+			return kernel.Conflict("the table %q is not one of Cadenza's", t).
+				WithFix("keep your own tables in another schema or database than Cadenza's, then make the backup again")
+		}
+		if seen[t] {
+			return fmt.Errorf("the backup lists table %q twice", t)
 		}
 		seen[t] = true
 	}
 	if len(seen) != len(known) {
-		return fmt.Errorf("the backup has %d tables and the schema at its version %d: the backup is damaged", len(seen), len(known))
+		return fmt.Errorf("it has %d of the %d tables Cadenza's schema has at its version", len(seen), len(known))
 	}
 	return nil
 }
@@ -152,35 +156,35 @@ func beforeRestoreSchema(ctx context.Context, conn *pgx.Conn) (string, error) {
 }
 
 // emptyDatabase refuses a database with tables or, when forced, moves them
-// into a fresh before-restore schema, so a mistaken --force can still be
-// undone.
-func emptyDatabase(ctx context.Context, conn *pgx.Conn, force bool) error {
+// into a fresh before-restore schema, which it returns, so a mistaken --force
+// can still be undone.
+func emptyDatabase(ctx context.Context, conn *pgx.Conn, force bool) (string, error) {
 	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`)
 	if err != nil {
-		return err
+		return "", err
 	}
 	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil || len(tables) == 0 {
-		return err
+		return "", err
 	}
 	if !force {
-		return kernel.Conflict("the database already has %d tables", len(tables)).
+		return "", kernel.Conflict("the database already has %d tables", len(tables)).
 			WithFix("restore into an empty database, or pass --force to move its tables aside first")
 	}
 	keepName, err := beforeRestoreSchema(ctx, conn)
 	if err != nil {
-		return err
+		return "", err
 	}
 	keep := pgx.Identifier{keepName}.Sanitize()
 	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+keep); err != nil {
-		return fmt.Errorf("make the schema %s: %w", keepName, err)
+		return "", fmt.Errorf("make the schema %s: %w", keepName, err)
 	}
 	for _, t := range tables {
 		if _, err := conn.Exec(ctx, "ALTER TABLE "+pgx.Identifier{t}.Sanitize()+" SET SCHEMA "+keep); err != nil {
-			return fmt.Errorf("move table %s aside: %w", t, err)
+			return keepName, fmt.Errorf("move table %s aside: %w", t, err)
 		}
 	}
-	return moveFunctions(ctx, conn, keep)
+	return keepName, moveFunctions(ctx, conn, keep)
 }
 
 // moveFunctions moves the schema's functions (the count triggers') aside
@@ -226,6 +230,9 @@ func load(ctx context.Context, conn *pgx.Conn, in RestoreInput) error {
 	}
 	if err := resetIdentities(ctx, tx, in.Tables); err != nil {
 		return err
+	}
+	if _, err := tx.Exec(ctx, sqlstore.ForgetUpdateSchedule); err != nil {
+		return fmt.Errorf("restart the update check's schedule: %w", err)
 	}
 	return tx.Commit(ctx)
 }

@@ -27,12 +27,14 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `inbox` | `GET /api/v1/responses` | own-session | Everything the owner sent since the last acknowledged check: what to do next, then each reply. |  | `ResponsesOutput` |
 | `responses-ack` | `POST /api/v1/responses/ack` | own-session | Acknowledge responses up to a cursor, or specific replies, after their files are saved. | `AckInput` |  |
 | `reply` | `POST /api/v1/replies/{id}/agent-reply` | artifact | Answer one of the owner's comments, e.g. "fixed in round 2". | `AgentReplyInput` |  |
+| `files` | `GET /api/v1/replies/{id}/files` | own-session | Get the files of a reply sent to this session again: links stop working after a few minutes. |  | `ReplyFiles` |
 | `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` | `DoneOutput` |
 | `archive` | `POST /api/v1/threads/{id}/archive` | artifact | Put away work you made. |  |  |
 | `artifacts` | `GET /api/v1/artifacts` | listed | List what exists: every listed artifact, marked read or ask. Never content. |  | `ArtifactList` |
 | `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read an artifact's published content, if the access level or a grant allows it. | `ArtifactQuery` (query) | `ArtifactContent` |
 | `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. | `OpenRequestInput` | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
+| `session-end` | `DELETE /api/v1/session` | own-session | End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent. |  |  |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
 | `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a frozen copy to a share host, or send one to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
@@ -46,7 +48,7 @@ An agent session key or a signed-in person.
 | `threads` | `GET /api/v1/threads` | listed | List artifacts. For an agent: the open ones it may continue. |  | `ThreadList` |
 | `templates` | `GET /api/v1/templates` | catalog | List templates. |  | `TemplateList` |
 | `template` | `GET /api/v1/templates/{name}` | catalog | Show one template: its slots, guide and example. |  | `TemplateInfo` |
-| `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. Usable at once, no approval. | `MakeTemplateInput` | `MakeTemplateOutput` |
+| `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. | `MakeTemplateInput` | `MakeTemplateOutput` |
 | `upload` | `POST /api/v1/uploads` | upload | Ask which files are new and get signed upload links for them. | `UploadRequest` | `UploadResponse` |
 | `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. | `FileQuery` (query) | `FileURL` |
 | `pictures` | `GET /api/v1/pictures` | upload | Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. |  | `Pictures` |
@@ -110,7 +112,7 @@ A signed-in person: the web and phone apps.
 | `drafts` | `GET /api/v1/drafts` | owner-only | Your canvas drafts, newest change first. Only you ever see drafts. |  | `DraftList` |
 | `draft` | `GET /api/v1/drafts/{id}` | owner-only | One canvas draft. |  | `Draft` |
 | `draft-save` | `POST /api/v1/drafts` | owner-only | Save a canvas draft. A new draft of a published canvas takes its current name if title matches base_title. The reply includes the saved title. | `DraftInput` | `DraftOutput` |
-| `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. | `DiscardDraftQuery` (query) |  |
+| `draft-discard` | `DELETE /api/v1/drafts/{id}` | owner-only | Discard a canvas draft. The published canvas stays as it is. | `DiscardDraftQuery` (query) | `DiscardDraftOutput` |
 | `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. | `PublishDraftQuery` (query) | `PublishOutput` |
 | `artifact-put-back` | `POST /api/v1/artifacts/{id}/put-back` | owner-only | Put an earlier version of an artifact back, yours or an agent's: it is added as a new version, and nothing is erased. | `PutBackInput` | `PublishOutput` |
 | `artifact-rename` | `POST /api/v1/artifacts/{id}/rename` | owner-only | Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. | `RenameArtifactInput` |  |
@@ -171,15 +173,18 @@ A signed-in person: the web and phone apps.
 | `account-role` | `POST /api/v1/accounts/{id}/role` | admin | Make an account an admin or a member. | `AccountRoleInput` |  |
 | `account-suspend` | `POST /api/v1/accounts/{id}/suspend` | admin | Disable an account (its sign-ins, devices, machines and keys end at once; its content stays) or enable it again. | `AccountSuspendInput` |  |
 | `account-remove` | `POST /api/v1/accounts/{id}/remove` | admin | Delete an account and everything it keeps; admins delete members, the owner deletes admins too. | `AccountDeleteInput` |  |
-| `account-quota` | `POST /api/v1/accounts/{id}/quota` | admin | Set one account's limits; 0 uses the server's default. | `AccountQuotaInput` |  |
+| `account-quota` | `POST /api/v1/accounts/{id}/quota` | admin | Set one account's limits. Both 0 use the server's defaults; a single 0 is no limit for that one. | `AccountQuotaInput` |  |
+| `account-handle-remove` | `POST /api/v1/accounts/{id}/handle/remove` | admin | Take an account's handle away: nobody can have it here again, and the person gets another. | `AccountHandleInput` |  |
 | `invites` | `GET /api/v1/invites` | admin | Invites not yet used. |  | `InviteList` |
 | `invite-create` | `POST /api/v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |
 | `invite-revoke` | `DELETE /api/v1/invites/{id}` | admin | Cancel an invite; its link stops working. |  |  |
 | `account-reports` | `GET /api/v1/admin/reports` | admin | Reports of copies and people, open first; never the snapshot. |  | `AccountReportList` |
 | `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. |  | `ReportView` |
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
-| `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, invites, quotas, reports and mode changes. |  | `AdminLog` |
+| `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. |  | `AdminLog` |
 | `admin-status` | `GET /api/v1/admin/status` | admin | The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. |  | `ServerStatus` |
+| `update-check` | `GET /api/v1/admin/update-check` | admin | The daily update check: whether it is on, exactly what it sends, and a newer version if one is out. |  | `UpdateCheck` |
+| `update-check-set` | `POST /api/v1/admin/update-check` | admin | Switch the daily update check. Refused when the server's environment sets it. | `UpdateCheckInput` | `UpdateCheck` |
 | `connection-start` | `POST /api/v1/connections` | owner-only | Connect this server to a Public source (Cadenza Hosted or another) by code: it returns the code to confirm there. | `ConnectionStartInput` | `ConnectionStart` |
 | `connection-status` | `GET /api/v1/connections/{id}` | owner-only | Whether the source confirmed a connection this server started; connected adds it as a share host. |  | `ConnectionStart` |
 | `connection-pending` | `GET /api/v1/connections/pending/{code}` | owner-only | The server waiting with a code, for the confirm page. |  | `PendingConnection` |
@@ -190,6 +195,7 @@ A signed-in person: the web and phone apps.
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
 | `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
+| `share-host-handle` | `GET /api/v1/share-hosts/{id}/handle` | owner-only | How the people on a share host see you: your handle there, or the one kept for you. |  | `SourceHandle` |
 | `agent-publishing` | `GET /api/v1/agent-publishing` | owner-only | Whether agents may make public links to what they can open, where, and whether you still have to be told. |  | `AgentPublishing` |
 | `agent-publishing-seen` | `POST /api/v1/agent-publishing/seen` | owner-only | You saw the notice about what agents may publish: no device shows it again. |  |  |
 | `agent-links` | `GET /api/v1/agent-links` | owner-only | The public links agents made that are still there, newest first. |  | `SentCopyList` |
@@ -213,6 +219,7 @@ A signed-in person: the web and phone apps.
 | `shared-report` | `POST /api/v1/shared/{id}/report` | owner-only | Report a copy sent to you to this server's admins, with its title, its text and the names of its files. It stays, and nobody is blocked. | `ShareReportInput` |  |
 | `people` | `GET /api/v1/people` | owner-only | Your handle, who can send to you, the always-accept list and the blocked list. |  | `PeopleSettings` |
 | `people-set` | `POST /api/v1/people` | owner-only | Change your handle, name, email or who can send to you. | `PeopleInput` | `PeopleSettings` |
+| `people-find` | `GET /api/v1/people/find` | owner-only | Whom the people field offers: people you know, or everybody here with a live handle, as the server is set. At most 20, never an email. | `PeopleFindQuery` (query) | `PeopleFound` |
 | `person` | `GET /api/v1/people/{id}` | owner-only | Everything with one person: what you sent them and what they sent you. |  | `PersonPage` |
 | `person-always` | `POST /api/v1/people/{id}/always` | owner-only | Always accept from this person. |  |  |
 | `person-always-remove` | `DELETE /api/v1/people/{id}/always` | owner-only | Ask first again for this person's shares. |  |  |
@@ -234,6 +241,7 @@ Another server publishing copies with a host key.
 | `incoming-copy` | `POST /api/v1/incoming/copies` | host-key | Another server publishes a copy here, or sends one to a person here. | `IncomingCopy` | `IncomingCopyOutput` |
 | `incoming-copy-update` | `POST /api/v1/incoming/copies/{id}` | host-key | Replace a copy this key made with a newer version. | `IncomingCopy` | `IncomingCopyOutput` |
 | `incoming-copy-remove` | `DELETE /api/v1/incoming/copies/{id}` | host-key | Remove a copy this key made. |  |  |
+| `incoming-handle` | `GET /api/v1/incoming/handle` | host-key | The handle of the host key's account here, or the one kept for it, to show before a send. |  | `SourceHandle` |
 
 ## Public calls
 

@@ -11,31 +11,24 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// invite makes an invite for someone without an account and
-// returns the email to send after commit. An address that stopped all
-// invites gets none; the sender sees "Sent", as for anyone who declines.
-func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (*account.Mail, error) {
+// invite makes an invite for someone without an account and returns the
+// token its email carries. An address that stopped all invites gets none, and
+// ""; the sender sees "Sent", as for anyone who declines.
+func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (token string, err error) {
 	email := to.email
 	now := s.d.Clock.Now()
 	n, err := r.CountShareInvitesSince(ctx, c.Owner, now.Add(-24*time.Hour))
 	if err != nil {
-		return nil, err
-	}
-	if err := s.d.Invites.Check(email, n); err != nil {
-		return nil, err
+		return "", err
 	}
 	if to.stopped {
-		return nil, nil
+		n = 0 // it gets no invite, so none has to be left: a refusal would tell the two apart
+	}
+	if err := s.d.Invites.Check(email, n); err != nil || to.stopped {
+		return "", err
 	}
 	inv, token := sharingdomain.NewInvite(c.Owner, email, c.ID, now)
-	if err := r.CreateShareInvite(ctx, inv); err != nil {
-		return nil, err
-	}
-	from, err := r.GetProfile(ctx, c.Owner)
-	if err != nil {
-		return nil, err
-	}
-	return s.inviteMail(from, email, token), nil
+	return token, r.CreateShareInvite(ctx, inv)
 }
 
 // inviteMail is the invite email. It never carries the title or content, and
@@ -116,6 +109,12 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 		return s.reach(ctx, r, rec, c, p, now)
 	})
 	if err != nil {
+		return SharedList{}, err
+	}
+	// The card of what they came for says which handle they get, so the
+	// screen that asks for one stays away.
+	seen := true
+	if _, err := s.SetPeople(ctx, owner, PeopleInput{HandleSeen: &seen}); err != nil {
 		return SharedList{}, err
 	}
 	return s.Shared(ctx, owner, "")

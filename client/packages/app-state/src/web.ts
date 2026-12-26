@@ -3,6 +3,7 @@
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
 export { typedAddress } from "./links/typedAddress.ts";
 export { NoteFiles } from "./artifact/noteFiles.ts";
+export { needsYouNews } from "./library/needsYouNews.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";
 export { SourceTokens } from "./sources/sourceTokens.ts";
@@ -31,4 +32,5 @@ export {
   usageLabel,
 } from "./accounts/admin.ts";
 export type { AdminSection, AdminUser } from "./accounts/admin.ts";
+export { updateCheckFixed, updateCheckHint, updateCheckNews, updateCheckStaleIn, updateCheckText } from "./accounts/updateCheck.ts";
 export { appRequest } from "./signin/appRequest.ts";

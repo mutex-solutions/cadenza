@@ -1,0 +1,70 @@
+# A new account made in the app ends on its @name, made from the email. Nobody has that name until Continue; then it
+# is live and the library is there. Inputs: PEOPLE_URL, PEOPLE_API, PEOPLE_TOKEN, MAIL_URL, TAG.
+appId: solutions.mutex.cadenza
+env:
+  EMAIL: signup.${TAG}@acme.dev
+  NAME: signup.${TAG}
+---
+- runFlow: steps/sign-up.yaml
+- assertVisible: "Your @name"
+- assertVisible:
+    id: "name-field"
+    text: ".*${NAME}.*"
+- takeScreenshot: sign-up-name-1-screen
+- runScript:
+    file: steps/find-person.js
+    env:
+      WANT: nobody
+# A Vietnamese name typed: the rule, and one that fits.
+# At the end of the text: with large text the name has several lines, and the end is on the last.
+- tapOn:
+    id: "name-field"
+    point: "96%,85%"
+- eraseText: 40
+# A long name is seen whole, on as many lines as it needs.
+- inputText: "nguyen.thi.minh.chau.nguyen"
+- hideKeyboard
+- takeScreenshot: sign-up-name-1-long
+- tapOn:
+    id: "name-field"
+    point: "96%,85%"
+- eraseText: 40
+- inputText: "Mai Tran"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "name-continue"
+    direction: DOWN
+- tapOn:
+    id: "name-continue"
+- extendedWaitUntil:
+    visible:
+      id: "name-free-.*"
+    timeout: 10000
+- takeScreenshot: sign-up-name-2-rule
+- tapOn:
+    id: "name-field"
+    point: "96%,85%"
+- eraseText: 40
+- inputText: ${NAME}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "name-continue"
+    direction: DOWN
+# The button moves while the keyboard goes: a press in between would be on Not now.
+- waitForAnimationToEnd
+- assertVisible:
+    id: "name-field"
+    text: ".*${NAME}.*"
+- takeScreenshot: sign-up-name-3-typed
+- tapOn:
+    id: "name-continue"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 30000
+- runScript:
+    file: steps/find-person.js
+    env:
+      WANT: somebody

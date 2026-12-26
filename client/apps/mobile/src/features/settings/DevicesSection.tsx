@@ -120,9 +120,9 @@ export function DevicesSection() {
   return (
     <View>
       <SectionLabel sub>Phones</SectionLabel>
-      <CellGroup testID="clients-phones">{groups.phone.length ? groups.phone.map(row) : <Cell title="No phone yet" />}</CellGroup>
+      <CellGroup testID="clients-phones">{groups.phone.length ? groups.phone.map(row) : <Cell title="No phone yet." />}</CellGroup>
       <SectionLabel sub>Browsers</SectionLabel>
-      <CellGroup testID="clients-browsers">{groups.browser.length ? groups.browser.map(row) : <Cell title="No browser yet" />}</CellGroup>
+      <CellGroup testID="clients-browsers">{groups.browser.length ? groups.browser.map(row) : <Cell title="No browser yet." />}</CellGroup>
       <Note>Local mode has no accounts. Each new phone or browser is approved once from a client you already trust.</Note>
       {pending.length > 0 ? <Note tone="strong">{S.settings.approveWarning}</Note> : null}
       {pending.map((p) => (

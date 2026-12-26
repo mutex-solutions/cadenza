@@ -147,7 +147,7 @@ export interface AskedBar {
   steps: boolean;
   /** "3 of 16": the question you are at. Empty when you are at none. */
   position: string;
-  /** "13 left", or "All answered". Empty while only the queue is left. */
+  /** "13 left", "All answered", or "No questions left" when the agent took them all back. Empty while only the queue is left. */
   left: string;
   /** How many still have no answer, not even one that waits. */
   open: number;
@@ -165,7 +165,7 @@ export function barOf(asked: readonly Asked[], current: string | undefined, comm
     show: waiting > 0 || (open > 0 && steps),
     steps,
     position: at < 0 ? "" : `${at + 1} of ${counted.length}`,
-    left: open ? `${open} left` : waiting ? "" : "All answered",
+    left: open ? `${open} left` : waiting ? "" : counted.length ? "All answered" : "No questions left",
     open,
     waiting,
   };
@@ -194,7 +194,14 @@ export function commentsElsewhere(view: ThreadView, postId: string | undefined, 
   return posts.filter((p) => p.id !== shown && commentsWait(p.id, read));
 }
 
-/** The question itself. text_html also holds the proposal and the advice, for apps that don't know those. */
+/** What the server asks in a review: 'Approve “Plan” (version 2)?'. */
+const REVIEW = /Approve “.*” \((version \d+)\)\?/s;
+
+/**
+ * The question itself. text_html also holds the proposal and the advice, for apps that don't know those. A review is
+ * shown right under the artifact's title, so it doesn't say it again.
+ */
 export function askedText(q: QuestionView): string {
+  if (q.review) return q.text_html.replace(REVIEW, "Approve $1?");
   return q.ask_html || q.text_html;
 }

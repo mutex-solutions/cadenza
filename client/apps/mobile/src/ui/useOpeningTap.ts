@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-
-/** How long what just came takes no touch, in ms: a double tap's second tap comes within 300 of the first. */
-const OPENING_TAP = 400;
+import { OPENING_TAP } from "../lib/openingTap";
 
 /**
  * For what appears under the finger: a sheet, a question in its button's place, a row that moved up. The second tap of

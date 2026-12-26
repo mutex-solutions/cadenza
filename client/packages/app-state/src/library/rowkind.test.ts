@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { libraryItem } from "@cadenza/app-transport/test/fakes";
-import { accessLabel, rowKind, rowNeed, rowThumb, rowVerdict, templateLabel, type RowItem } from "./rowkind.ts";
+import {
+  accessLabel,
+  foundVersion,
+  rowFound,
+  rowKind,
+  rowLine,
+  rowNeed,
+  rowThumb,
+  rowVerdict,
+  templateLabel,
+  type RowItem,
+} from "./rowkind.ts";
 
 const item = (over: Partial<RowItem> = {}): RowItem => ({ ...libraryItem("a"), ...over });
 
@@ -35,6 +46,33 @@ describe("row kind line", () => {
     expect(rowKind(item({ files }))).toBe("PNG · 117 KB");
     expect(rowKind(item({ files, posts: 2 }))).toBe("PNG · 117 KB · version 2");
     expect(rowKind(item({ files, template: "ui-change" }))).toBe("Before & after");
+  });
+});
+
+describe("where a search found its words", () => {
+  it("names the page, or the kind of place", () => {
+    expect(rowFound(item({ found: { in: "text", post: "p_1", page: "plan", page_title: "Kế hoạch" } }))).toBe("Found on page “Kế hoạch”");
+    expect(rowFound(item({ found: { in: "text", post: "p_1" } }))).toBe("Found in the text");
+    expect(rowFound(item({ found: { in: "question" } }))).toBe("Found in a question");
+    expect(rowFound(item({ found: { in: "answer" } }))).toBe("Found in what you wrote");
+    expect(rowFound(item({ found: { in: "reply" } }))).toBe("Found in the agent’s reply");
+  });
+
+  it("says nothing without a search, from an older server, or for a place it doesn't know", () => {
+    expect(rowFound(item())).toBe("");
+    expect(rowFound(item({ found: { in: "file" } }))).toBe("");
+    expect(rowLine(item({ template: "plan", posts: 2 }))).toBe("Plan · version 2");
+  });
+
+  it("opens the version the words are in, and nothing special for another place", () => {
+    expect(foundVersion(item({ found: { in: "text", post: "p_1" } }))).toBe("p_1");
+    expect(foundVersion(item({ found: { in: "answer" } }))).toBeUndefined();
+    expect(foundVersion(item())).toBeUndefined();
+  });
+
+  it("comes before what the artifact is, in the line under the title", () => {
+    expect(rowLine(item({ template: "plan", posts: 2, found: { in: "answer" } }))).toBe("Found in what you wrote · Plan · version 2");
+    expect(rowLine(item({ found: { in: "text", page: "a", page_title: "Risks" } }))).toBe("Found on page “Risks”");
   });
 });
 

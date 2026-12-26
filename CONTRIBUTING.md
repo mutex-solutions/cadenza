@@ -94,6 +94,8 @@ quietly breaking it.
   `// eslint-disable-next-line jsx-a11y/no-autofocus -- the page has one field`.
 - Dependencies: exact versions, at least 14 days old, with an Apache-2.0-compatible licence
   ([scripts/licenses.txt](scripts/licenses.txt)). A new dependency's PR says why it is needed, its licence and its size.
+  After any change of dependencies run `make notices`: it writes `THIRD_PARTY_LICENSES`, which every archive and
+  image carries. CI checks the file, and what the packed archives and images hold.
 
 ### Rules review checks
 
@@ -136,8 +138,8 @@ heavy features, prefer the platform to libraries, and import icons one by one.
 `scripts/phone-speed.py` measures the Android app on an emulator: cold start, a library of 1,000 rows, a long artifact,
 late frames while scrolling, and memory while artifacts are opened one after another. It starts an emulator and a server of
 its own and touches no other phone or database. Build a release APK of both versions
-(`npx expo prebuild --platform android --no-install`, then `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`)
-and run them on the same computer at the same time, so both meet the same load:
+(`npx expo prebuild --platform android --no-install`, then
+`./gradlew --init-script ../metro/function-names.gradle assembleRelease -PreactNativeArchitectures=x86_64`) and run them on the same computer at the same time, so both meet the same load:
 
 ```sh
 scripts/phone-speed.py run --label main --apk main.apk --server main/cadenza-server --cli main/cadenza --out main.json &
@@ -213,7 +215,8 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   that passes closes; a night without a free runner starts again, up to three times. A release needs a run that
   passed on the tagged commit.
 - **Release branches** (`release/vX.Y`) get the full run on every push. A pull request to one also runs
-  `cadenza-check patch`: a patch release changes the phone app's native side only as a build of its own.
+  `cadenza-check patch`: a patch release is a native build of its own when the phone app's native side changed, and only
+  then ([RELEASING.md](RELEASING.md)).
 - **Several agents at once** (`scripts/e2e-together.sh`) runs nightly on main and on demand, and reports a failed night
   the same way.
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
@@ -222,7 +225,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 - **Fail fast.** Lint runs first, in parallel per part; tests wait for it.
 - **Sharded tests.** `go test -race` is split across three runners, balanced by
   [scripts/test-weights.txt](scripts/test-weights.txt) (seconds per package; refresh it when a package gets
-  much slower).
+  much slower). The browser tests' two shards are balanced by `PWTEST_SHARD_WEIGHTS` in `ci.yml`.
 - **Caches.** Go modules and a build cache per kind of job, golangci-lint, the pnpm store, Gradle, the
   emulator's system image, the benchmark data sets and the image's Docker layers. Only pushes to main save
   them; pull requests restore main's.

@@ -1,5 +1,6 @@
 import { methodsLabel, signupLabel } from "@cadenza/app-state/web";
 import { ErrorText } from "@cadenza/ui-web";
+import { Link } from "../../app/router.tsx";
 import { useAdminVersion } from "./useAdminVersion.ts";
 import { SigninMethodsPanel } from "../signin/index.ts";
 
@@ -21,15 +22,26 @@ export function SigninSection() {
             {version.signup && (
               <li className="set-cell">
                 <span className="set-tx">
-                  <span className="set-ink">{signupLabel(version.signup)}</span>
-                  <small>Set by CADENZA_SIGNUP on the server.</small>
+                  {version.mode === "local" ? (
+                    <>
+                      <span className="set-wrap">Only you</span>
+                      <small>
+                        To add other people, switch it to Public under <Link to="/admin/server">Server</Link>, then invite them.
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <span className="set-wrap">{signupLabel(version.signup)}</span>
+                      <small>Set by CADENZA_SIGNUP on the server.</small>
+                    </>
+                  )}
                 </span>
               </li>
             )}
             {version.signin_methods && (
               <li className="set-cell">
                 <span className="set-tx">
-                  <span className="set-ink">Allowed sign-in methods</span>
+                  <span className="set-wrap">Allowed sign-in methods</span>
                   <small>{methodsLabel(version.signin_methods)}</small>
                 </span>
               </li>

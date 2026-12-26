@@ -50,6 +50,16 @@ func (r *repo) UploadGrants(ctx context.Context, owner kernel.OwnerID, sha256 st
 	return out, nil
 }
 
+func (r *repo) UnfinishedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error) {
+	n, err := r.q.UnfinishedBytes(ctx, db.UnfinishedBytesParams{OwnerID: string(owner), Since: ms(since)})
+	return n, wrap(err, "add up unfinished uploads")
+}
+
+func (r *repo) GrantedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error) {
+	n, err := r.q.GrantedBytes(ctx, db.GrantedBytesParams{OwnerID: string(owner), Since: ms(since)})
+	return n, wrap(err, "add up granted uploads")
+}
+
 func (r *repo) ConsumeUploadGrant(ctx context.Context, owner kernel.OwnerID, sha256, uploadID string) error {
 	return wrap(r.q.ConsumeUploadGrant(ctx, db.ConsumeUploadGrantParams{OwnerID: string(owner), Sha256: sha256,
 		UploadID: uploadID}), "consume an upload grant")

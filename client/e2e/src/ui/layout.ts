@@ -49,7 +49,7 @@ export function layoutProblems(): string[] {
       const line = { node, left, right, top, bottom, text };
       if (left < 4) problems.add(`viewport edge: ${text}`);
       if (card && left - card.getBoundingClientRect().left < 4) problems.add(`card edge in ${describe(card)}: ${text}`);
-      if (button && width <= 480 && !el.closest("small, .waits, .set-sub, .adm-tag, .skin-b.tf .spec, [aria-hidden=true]")) {
+      if (button && width <= 480 && !el.closest("small, .waits, .set-sub, .set-tx, .skin-b.tf .spec, [aria-hidden=true]")) {
         const first = buttons.get(button);
         if (!first) buttons.set(button, line);
         else if (top >= first.bottom || bottom <= first.top) problems.add(`wrapped button: ${first.text}`);

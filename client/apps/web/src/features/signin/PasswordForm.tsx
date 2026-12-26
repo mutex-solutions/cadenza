@@ -43,7 +43,8 @@ export function PasswordForm({ folded, onDone, onSecondFactor }: { folded?: bool
         // eslint-disable-next-line jsx-a11y/no-autofocus -- opened on purpose: typing starts here
         autoFocus={folded}
       />
-      <Button block type="submit" busy={login.busy}>
+      <ErrorText error={login.error} />
+      <Button variant={folded ? "sec" : "pri"} block type="submit" busy={login.busy}>
         Sign in with the password
       </Button>
       {needPasskey && (
@@ -51,7 +52,6 @@ export function PasswordForm({ folded, onDone, onSecondFactor }: { folded?: bool
           Now confirm with your passkey.
         </p>
       )}
-      <ErrorText error={login.error} />
     </form>
   );
 }

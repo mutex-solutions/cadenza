@@ -12,12 +12,12 @@ import (
 func TestAttemptsFloodDoesNotWipeCounters(t *testing.T) {
 	clk := kernel.NewFakeClock(time.Unix(1000, 0))
 	a := newAttempts(clk)
-	a.add("victim")
-	a.add("victim")
+	a.take("victim", maxTracked)
+	a.take("victim", maxTracked)
 	for i := 0; i < maxTracked+50; i++ {
-		a.add(fmt.Sprintf("flood-%d", i))
+		a.take(fmt.Sprintf("flood-%d", i), maxTracked)
 	}
-	if !a.over("victim", 2) {
+	if a.current("victim").n < 2 {
 		t.Fatal("a flood of new keys wiped an active counter")
 	}
 }
@@ -44,10 +44,10 @@ func TestAttemptsFloodStillCountsNewKeys(t *testing.T) {
 	clk := kernel.NewFakeClock(time.Unix(1000, 0))
 	a := newAttempts(clk)
 	for i := 0; i < maxTracked; i++ {
-		a.add(fmt.Sprintf("flood-%05d", i))
+		a.take(fmt.Sprintf("flood-%05d", i), maxTracked)
 	}
-	a.add("new")
-	if !a.over("new", 1) {
+	a.take("new", maxTracked)
+	if a.current("new").n < 1 {
 		t.Fatal("a new key was not counted after the table filled")
 	}
 	for i := 0; i < maxTracked; i++ {
@@ -67,7 +67,7 @@ func TestAttemptsStayBounded(t *testing.T) {
 	clk := kernel.NewFakeClock(time.Unix(1000, 0))
 	a := newAttempts(clk)
 	for i := 0; i < 3*maxTracked; i++ {
-		a.add(fmt.Sprintf("flood-%d", i))
+		a.take(fmt.Sprintf("flood-%d", i), maxTracked)
 		if len(a.seen) > maxTracked {
 			t.Fatalf("tracked %d windows", len(a.seen))
 		}
@@ -77,7 +77,7 @@ func TestAttemptsStayBounded(t *testing.T) {
 	}
 	for range 50 {
 		clk.Advance(attemptWindow)
-		a.add("again")
+		a.take("again", maxTracked)
 	}
 	if len(a.seen) != 1 || len(a.order) != 1 || len(a.single) != 1 {
 		t.Fatalf("after the flood expired: %d windows, %d in order, %d single", len(a.seen), len(a.order), len(a.single))

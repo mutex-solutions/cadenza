@@ -36,20 +36,20 @@ func TestEveryAgentEndpointHasACommand(t *testing.T) {
 }
 
 func TestParseFlags(t *testing.T) {
-	f, err := parseFlags([]string{"a.png", "--title", "T", "--choice=x", "--choice", "y", "--new", "b.png", "--", "--c"}, []string{"title", "choice"}, []string{"new"})
+	f, err := parseFlags("post", []string{"a.png", "--title", "T", "--choice=x", "--choice", "y", "--new", "b.png", "--", "--c"}, []string{"title", "choice"}, []string{"new"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if f.str("title") != "T" || len(f.all("choice")) != 2 || !f.bool("new") || len(f.pos) != 3 || f.pos[2] != "--c" {
 		t.Fatalf("%+v", f)
 	}
-	if _, err := parseFlags([]string{"--title"}, []string{"title"}, nil); err == nil {
+	if _, err := parseFlags("post", []string{"--title"}, []string{"title"}, nil); err == nil {
 		t.Fatal("missing value accepted")
 	}
-	if _, err := parseFlags([]string{"--nope"}, nil, nil); err == nil {
+	if _, err := parseFlags("post", []string{"--nope"}, nil, nil); err == nil {
 		t.Fatal("unknown flag accepted")
 	}
-	f, _ = parseFlags([]string{"--new=false", "-"}, nil, []string{"new"})
+	f, _ = parseFlags("post", []string{"--new=false", "-"}, nil, []string{"new"})
 	if f.bool("new") || f.pos[0] != "-" {
 		t.Fatal("bool=false and - positional")
 	}

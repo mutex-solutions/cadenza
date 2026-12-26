@@ -83,6 +83,11 @@ type CopyRepo interface {
 	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
 	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
 	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
+	// SendTookUp records that the send whose copy would have got the id sendID
+	// finished the copy sentID, which an earlier send had left unconfirmed.
+	SendTookUp(ctx context.Context, owner kernel.OwnerID, sendID, sentID string) error
+	// SentBySend is the copy with the id sendID, or the one that send finished.
+	SentBySend(ctx context.Context, owner kernel.OwnerID, sendID string) (*sharingdomain.Sent, error)
 	// UpdateSent updates the version-related columns of a sent copy; it never
 	// changes sync, which SetSentSync owns. A NotFound error if the copy was
 	// removed since it was read: removal is final.
@@ -201,6 +206,36 @@ type PeopleRepo interface {
 	SaveProfile(ctx context.Context, p sharingdomain.Profile) error
 	ProfileByHandle(ctx context.Context, handle string) (sharingdomain.Profile, error)
 
+	// LockHandles lets one transaction at a time change who has which handle.
+	// Take it after everything else a transaction changes: deleting an account
+	// does too, so the two can't wait for each other.
+	LockHandles(ctx context.Context) error
+	// HasAccount reports whether owner's account is still there.
+	HasAccount(ctx context.Context, owner kernel.OwnerID) (bool, error)
+	// HandleInUse reports whether another account than except has handle,
+	// live or kept, or one that looks like it.
+	HandleInUse(ctx context.Context, handle string, except kernel.OwnerID) (bool, error)
+	// OldHandles are the handles owner had, the last first.
+	OldHandles(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.OldHandle, error)
+	// OldHandlesLike are everyone's old handles that are handle or look like
+	// it. One of a deleted account has no owner and no text.
+	OldHandlesLike(ctx context.Context, handle string) ([]sharingdomain.OldHandle, error)
+	AddOldHandle(ctx context.Context, o sharingdomain.OldHandle) error
+	// DropOldHandle forgets that owner gave handle up.
+	DropOldHandle(ctx context.Context, owner kernel.OwnerID, handle string) error
+	PurgeOldHandles(ctx context.Context, now time.Time) error
+	// KnownPeople are the people with a live handle whom viewer knows: those
+	// they always accept from, sent to by handle or accepted something from.
+	KnownPeople(ctx context.Context, viewer kernel.OwnerID) ([]sharingdomain.Profile, error)
+	// KnownOldHandles are the handles those people changed for another, the
+	// last first.
+	KnownOldHandles(ctx context.Context, viewer kernel.OwnerID) ([]sharingdomain.OldHandle, error)
+	// MovedAway are the people who blocked viewer and got another handle
+	// since, each with the one viewer knew, "" when that is forgotten.
+	MovedAway(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]string, error)
+	// LiveHandles are everyone with a live handle.
+	LiveHandles(ctx context.Context) ([]sharingdomain.Profile, error)
+
 	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
 	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error
 	IsContact(ctx context.Context, owner, person kernel.OwnerID) (bool, error)
@@ -219,4 +254,6 @@ type PeopleRepo interface {
 	CancelShareInvites(ctx context.Context, email string, at time.Time) error
 	// OpenShareInviteFor reports whether copyID has an unclaimed, unexpired invite.
 	OpenShareInviteFor(ctx context.Context, copyID string, now time.Time) (bool, error)
+	// OpenShareInviteTo reports whether an address has an unclaimed, unexpired invite.
+	OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error)
 }

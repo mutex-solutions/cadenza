@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -27,16 +28,21 @@ import (
 type App struct {
 	// lastServer is the server address of the latest call.
 	lastServer atomic.Value
-	Stdin      io.Reader
-	Stdout     io.Writer
-	Stderr     io.Writer
-	Getenv     func(string) string
-	HTTP       *http.Client
-	ConfigDir  string // ~/.config/cadenza unless set
-	Cwd        string
-	Home       string
-	Version    string
-	Hostname   string
+	// mcpSession is the session of a running `cadenza mcp` whose client
+	// names none.
+	mcpSession atomic.Pointer[agentSession]
+	// mcpKeys are the keys that session got: an ownKey for each server.
+	mcpKeys   sync.Map
+	Stdin     io.Reader
+	Stdout    io.Writer
+	Stderr    io.Writer
+	Getenv    func(string) string
+	HTTP      *http.Client
+	ConfigDir string // ~/.config/cadenza unless set
+	Cwd       string
+	Home      string
+	Version   string
+	Hostname  string
 	// Sleep is used between polls (pairing); tests make it instant.
 	Sleep func(context.Context, time.Duration) error
 	// OpenURL opens a link in the desktop browser; nil where there is none.
@@ -84,7 +90,7 @@ type command struct {
 // runners are the code behind each command in spec.Commands.
 var runners = map[string]func(ctx context.Context, a *App, args []string) error{
 	"login": cmdLogin, "logout": cmdLogout, "post": cmdShow, "ask": cmdAsk, "withdraw": cmdWithdraw, "wait": cmdWait, "inbox": cmdResponses,
-	"reply": cmdReply, "done": cmdDone, "archive": cmdArchive, "artifacts": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
+	"reply": cmdReply, "files": cmdFiles, "done": cmdDone, "archive": cmdArchive, "artifacts": cmdThreads, "templates": cmdTemplates, "add-template": cmdMakeTemplate,
 	"list": cmdList, "open": cmdOpen, "plan-check": cmdPlanCheck, "hosts": cmdHosts, "share": cmdShare,
 	"setup": cmdSetup, "mcp": cmdMCP, "status": cmdStatus, "version": cmdVersion, "upgrade": cmdUpgrade,
 }
@@ -252,7 +258,7 @@ func (a *App) fail(err error) int {
 	}
 	if a.JSON {
 		b, _ := json.Marshal(out)
-		fmt.Fprintln(jsonText{a.Stderr}, string(b))
+		fmt.Fprintln(jsonText{a.Stderr}, string(kernel.PlainJSON(b)))
 	} else {
 		fmt.Fprintf(a.errText(), "error: %s\n", errorSentence(out["error"], a.args))
 		if out["fix"] != "" {
@@ -263,15 +269,19 @@ func (a *App) fail(err error) int {
 }
 
 // print writes v on stdout: for a person, or with --json as one line of JSON.
-// Commands such as `cd dir && cadenza setup` stay readable: no \u0026.
+// Commands such as `cd dir && cadenza setup` stay readable, and a web page
+// can be copied: no \u0026 or \u003c, also where an older server wrote them.
 func (a *App) print(v any) error {
 	v = a.reachableURLs(v)
 	if !a.JSON {
 		return human(plainText{a.Stdout}, v)
 	}
-	enc := json.NewEncoder(jsonText{a.Stdout})
-	enc.SetEscapeHTML(false)
-	return enc.Encode(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(jsonText{a.Stdout}, string(kernel.PlainJSON(b)))
+	return err
 }
 
 // reachableURLs points a link the server built on localhost (no

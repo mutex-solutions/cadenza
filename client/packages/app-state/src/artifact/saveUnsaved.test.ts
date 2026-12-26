@@ -20,13 +20,23 @@ afterEach(() => void vi.useRealTimers());
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const refused = (status: number, kind: string) => ({ status, body: { error: { kind, message: kind } } });
 
+const FULL = "this account has reached its limit of 4 artifacts";
+
 function world() {
-  const server = { up: true, refuses: false, loseAnswers: false, drafts: new Map<string, Sent & { revision: number }>(), posts: 0 };
+  const server = {
+    up: true,
+    refuses: false,
+    full: false,
+    loseAnswers: false,
+    drafts: new Map<string, Sent & { revision: number }>(),
+    posts: 0,
+  };
   const f = fakeFetch({
     "GET /api/v1/drafts": () => ({ body: { drafts: [...server.drafts].map(([id]) => ({ id })), revisions: true } }),
     "POST /api/v1/drafts": (c) => {
       server.posts++;
       if (!server.up) return refused(503, "unavailable");
+      if (server.full) return { status: 403, body: { error: { kind: "forbidden", message: FULL } } };
       if (server.refuses) return refused(400, "invalid");
       const b = c.body as Sent;
       const id = b.id ?? b.new_id!;
@@ -253,4 +263,14 @@ it("says once that the server refused a text from before the app closed, with a 
   await vi.advanceTimersByTimeAsync(65_000);
   expect(w.say).toHaveBeenCalledTimes(1);
   expect(w.texts.size).toBe(2);
+});
+
+it("says why when a limit is the reason, as changing the text wouldn't help", async () => {
+  const w = world();
+  w.server.full = true;
+  await w.typed("words", undefined, "Plan");
+  w.start();
+  await settle();
+  expect(w.say).toHaveBeenCalledTimes(1);
+  expect(w.say.mock.calls[0]?.[0]).toMatch(/^“Plan” is not saved\. This account has reached its limit of 4 artifacts/i);
 });

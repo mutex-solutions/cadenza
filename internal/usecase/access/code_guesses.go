@@ -14,20 +14,18 @@ func guessKey(owner kernel.OwnerID) string { return "code:" + string(owner) }
 
 // takeGuess counts a code against owner before it is looked up, refusing an
 // account that typed too many wrong codes lately. Counting first means
-// requests sent at once can't all pass the check; guessed gives it back.
-func (s *Service) takeGuess(owner kernel.OwnerID) error {
-	if !s.guesses.take(guessKey(owner), wrongCodesPerAccount) {
-		return kernel.RateLimited(s.guesses.left(guessKey(owner)))
+// requests sent at once can't all pass the check. guessed settles it with what
+// the code led to, and returns that error: a code that matched no live request
+// (unknown or expired) stays counted, any other outcome is given back.
+func (s *Service) takeGuess(owner kernel.OwnerID) (guessed func(error) error, err error) {
+	refund, ok := s.guesses.take(guessKey(owner), wrongCodesPerAccount)
+	if !ok {
+		return nil, kernel.RateLimited(s.guesses.left(guessKey(owner)))
 	}
-	return nil
-}
-
-// guessed settles a code counted by takeGuess and returns err: a code that
-// matched no live request (unknown or expired) stays counted, any other
-// outcome is given back.
-func (s *Service) guessed(owner kernel.OwnerID, err error) error {
-	if !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindConflict) {
-		s.guesses.refund(guessKey(owner))
-	}
-	return err
+	return func(err error) error {
+		if !kernel.Is(err, kernel.KindNotFound) && !kernel.Is(err, kernel.KindConflict) {
+			refund()
+		}
+		return err
+	}, nil
 }

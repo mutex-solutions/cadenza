@@ -22,15 +22,28 @@ export class ApiError extends Error {
   readonly artifactId: string | undefined;
   /** Seconds to wait before trying again, after a rate limit (429). */
   readonly retryAfter: number | undefined;
+  /** Which refusal of its kind this is, when the apps do something about it, e.g. "handle_not_free". */
+  readonly reason: string | undefined;
+  /** @names that are free, when the one asked for is not. */
+  readonly free: readonly string[];
 
-  constructor(kind: string, message: string, status: number, fix?: string, artifactId?: string, retryAfter?: number) {
+  constructor(
+    kind: string,
+    message: string,
+    status: number,
+    fix?: string,
+    artifactId?: string,
+    more: { retryAfter?: number; reason?: string; free?: readonly string[] } = {},
+  ) {
     super(withoutIds(message));
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
     this.fix = fix;
     this.artifactId = artifactId;
-    this.retryAfter = retryAfter;
+    this.retryAfter = more.retryAfter;
+    this.reason = more.reason;
+    this.free = more.free ?? [];
   }
 
   /** True when too many tries were made for now; retryAfter says how long to wait. */

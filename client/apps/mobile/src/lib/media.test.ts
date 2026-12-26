@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mediaTitle, readPending, splitMedia } from "./media";
+import { asPending, mediaTitle, readPending, splitMedia } from "./media";
 
 const deps = {
   toWebP: vi.fn(async (uri: string, width: number, height: number) => ({ uri: `${uri}.webp`, width, height })),
@@ -80,5 +80,27 @@ describe("readPending", () => {
     ["unreadable", {}, { ...deps, readBlob: () => Promise.reject(new Error("gone")) }],
   ])("refuses a file that is %s, by name", async (_why, extra, d) => {
     await expect(readPending({ ...file, ...extra }, d, small)).rejects.toThrow(/^Kế hoạch\.md couldn't be read, so it wasn't uploaded/);
+  });
+});
+
+describe("asPending", () => {
+  it("attaches photos and videos as they were picked, a photo to be made ready when it goes up", () => {
+    const size = { width: 9, height: 9 };
+    expect(
+      asPending(
+        [
+          { uri: "file:///1.HEIC", type: "image", ...size, fileName: "IMG_1.HEIC", mimeType: "image/heic", fileSize: 5 },
+          { uri: "file:///2.jpg", type: "image", ...size },
+          { uri: "file:///3.mov", type: "video", ...size, mimeType: "video/quicktime", fileSize: 8 },
+          { uri: "file:///4.png", type: "image", ...size, mimeType: "image/png" },
+        ],
+        42,
+      ),
+    ).toEqual([
+      { uri: "file:///1.HEIC", name: "IMG_1.HEIC", type: "application/octet-stream", size: 5, photo: true },
+      { uri: "file:///2.jpg", name: "photo-42-2.jpg", type: "application/octet-stream", size: undefined, photo: true },
+      { uri: "file:///3.mov", name: "video-42-3.mov", type: "application/octet-stream", size: 8 },
+      { uri: "file:///4.png", name: "photo-42-4.png", type: "image/png", size: undefined, photo: true },
+    ]);
   });
 });

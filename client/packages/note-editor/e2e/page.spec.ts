@@ -236,3 +236,76 @@ test("Find's controls are big enough for a finger on a phone", async ({ page }) 
   const boxes = await controls.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height));
   expect(Math.min(...boxes)).toBeGreaterThanOrEqual(44);
 });
+
+test("Close has its own place beside Find's fields, also with large text on a narrow page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  // The web app's fields and buttons take the letters around them.
+  await page.addStyleTag({ content: "html { font-size: 200% } input, button { font: inherit }" });
+  await page.evaluate(() => window.noteTest!.openFind());
+  const close = (await page.locator(".cm-search [name=close]").boundingBox())!;
+  const panel = (await page.locator(".cm-search").boundingBox())!;
+  for (const control of await page.locator(".cm-search .cm-textfield, .cm-search .cm-button:visible").all()) {
+    const box = (await control.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(close.x);
+  }
+  expect(close.x + close.width).toBeLessThanOrEqual(panel.x + panel.width);
+});
+
+test("the words of an empty title push the page's first words down when they need two lines, and the caret stays before them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "title=1");
+  await page.addStyleTag({ content: "html { font-size: 300% }" });
+  await load(page, "\n");
+  const [title, body] = await page
+    .locator(".cm-line")
+    .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+  const lineHeight = await page.locator(".md-title").evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+  expect(title!.height).toBeGreaterThan(lineHeight * 1.9);
+  expect(body!.top).toBeGreaterThanOrEqual(title!.bottom);
+  // What is typed starts where the words start.
+  const start = await page.locator(".md-title br").evaluate((el) => el.getBoundingClientRect().left);
+  expect(Math.abs(start - title!.left)).toBeLessThan(2);
+});
+
+test("a drawn picture stands for its line until the caret comes there", async ({ page }) => {
+  await open(page);
+  await load(page, "top\n\n![c](later.png)\n\nend");
+  await select(page, 0);
+  await expect(surface(page)).toContainText("![c](later.png)");
+  await page.evaluate(() => {
+    window.noteTest!.attach("later.png");
+    window.noteTest!.refreshPictures();
+  });
+  await expect(page.locator("img.md-picture")).toHaveCount(1);
+  await expect(surface(page)).not.toContainText("later.png");
+  // Down from the top reaches it by keyboard.
+  await focus(page);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(surface(page)).toContainText("![c](later.png)");
+  expect(await text(page)).toBe("top\n\n![c](later.png)\n\nend");
+});
+
+test("tick boxes grow with the text", async ({ page }) => {
+  await open(page);
+  await load(page, "top\n- [ ] milk");
+  await select(page, 0);
+  const width = () => page.locator(".md-box").evaluate((el) => el.getBoundingClientRect().width);
+  const before = await width();
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  expect(await width()).toBeCloseTo(before * 2, 0);
+});
+
+test("a tick box is an outline until it is ticked, in the theme's own colours", async ({ page }) => {
+  await open(page);
+  await load(page, "top\n- [ ] milk\n- [x] eggs");
+  await select(page, 0);
+  const boxes = page.locator(".md-box");
+  await expect(boxes).toHaveCount(2);
+  await expect(boxes.first()).toHaveCSS("appearance", "none");
+  await expect(boxes.first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(boxes.last()).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+});

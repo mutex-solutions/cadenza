@@ -158,3 +158,8 @@ export function readToPage(value: unknown): ToPage | null {
 
 export { joinNote, splitNote } from "../note.ts";
 export type { NoteSelection, VimMode } from "../types.ts";
+
+/** The page's text size: the app's Text size times the phone's own, which goes past 3 on an iPhone. */
+export function rootSize(scale?: number): string {
+  return `${Math.min(Math.max(scale || 1, 0.5), 4) * 100}%`;
+}

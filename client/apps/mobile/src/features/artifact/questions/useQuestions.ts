@@ -114,6 +114,12 @@ function usePlaced(spots: ReturnType<typeof spotsOf>, current: string | undefine
   return useMemo(() => JSON.parse(inPage) as HostQuestion[], [inPage]);
 }
 
+/** Why Send all failed. offline: no fault of anybody, so it is said quietly. */
+function whyFailed(error: string | undefined) {
+  const offline = error === questionWords.noConnection;
+  return { failed: offline ? "" : error, offline: offline ? error : "" };
+}
+
 /** Everything the artifact screen shows and does about the questions of the version on screen. */
 export function useQuestions(o: {
   view?: ThreadView;
@@ -156,12 +162,12 @@ export function useQuestions(o: {
       posts: view?.posts ?? [],
       together: !!answering.together,
       canQueue: answering.canQueue,
+      goingUp: answering.goesUp(a.q.id),
       busy: answering.busy === a.q.id || (a.state === "waiting" && answering.busy === ALL),
       error: answering.errors[a.q.id],
     });
 
   const placed = usePlaced(spots, current, card);
-
   const { find, go } = useGoing(asked, pick, o);
   const step = (dir: 1 | -1) => {
     const id = bar.steps && stepOpen(asked, stepFrom(asked, current, named), dir);
@@ -178,6 +184,7 @@ export function useQuestions(o: {
     commentGoes,
     pickFor: (a: Asked, to: string) => store.keep(wordsKey.answer(a.q.id), { ...store.read(wordsKey.answer(a.q.id)), to }),
     ...heldBy(bar.waiting, answering, stuck),
+    ...whyFailed(bar.waiting ? answering.errors[ALL] : ""),
     waiting: bar.waiting,
     /** What goes with your decision, or why it can't go yet. */
     sends: tooMuchLine(waits.length, comments.length) || sendsLine(waits.length, comments.length),

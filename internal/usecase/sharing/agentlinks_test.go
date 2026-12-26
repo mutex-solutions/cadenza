@@ -82,7 +82,7 @@ func TestCopiesSayNothingAboutWhoMadeThem(t *testing.T) {
 	must(t, err)
 	out, err := svc.AgentShare(ctx, f.agent, f.artifact, sharing.AgentShareInput{ToPerson: "@bao"})
 	must(t, err)
-	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharingdomain.PublishAllow, 0)
+	_, err = svc.DecidePublish(ctx, f.ana, out.RequestID, sharing.PublishAnswer{Decision: sharingdomain.PublishAllow, Version: 0})
 	must(t, err)
 	items := f.shared(t, f.bao)
 	_, err = svc.Decide(ctx, f.bao, items[0].ID, sharingdomain.ShareAcceptOnce)

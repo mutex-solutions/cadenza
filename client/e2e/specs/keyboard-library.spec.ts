@@ -131,7 +131,7 @@ test("/ finds, ↓ goes to the results, esc clears then leaves, and f opens the 
   // Typing is typing: s, o, u, g and l are letters here, not keys.
   await page.keyboard.type("Move orders queries to sqlc");
   await expect(app.search).toHaveValue("Move orders queries to sqlc");
-  expect(path(page)).toBe("/");
+  expect(new URL(page.url()).pathname).toBe("/");
   await expect(page.locator(ROWS).first()).toHaveAttribute("data-row", app.id("a6"));
   await press(page, "ArrowDown");
   await expect(focused(page)).toHaveAttribute("data-row", app.id("a6"));

@@ -22,7 +22,7 @@ export function countWaiting(kept: readonly (readonly [key: string, words: Words
   for (const [key, words] of kept) {
     const kind = KIND.exec(key)?.[1];
     if (kind === "comments" || kind === "spots") {
-      for (const c of parseComments(words.list)) if (c.text.trim()) comments.add(`${key}/${c.id}`);
+      for (const c of parseComments(words.list)) if (c.text.trim() || c.files?.length) comments.add(`${key}/${c.id}`);
     } else if (kind === "send" || kind === "edit" || !written(words)) continue;
     else if (kind === "comment") comments.add(key);
     else answers.add(key);

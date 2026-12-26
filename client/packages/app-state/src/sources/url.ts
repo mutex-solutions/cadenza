@@ -18,7 +18,8 @@ export function checkServerUrl(input: string): ServerUrlCheck {
     return { ok: false, error: "That doesn't look like a web address." };
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return { ok: false, error: "Use an https:// address." };
-  if (!u.hostname) return { ok: false, error: "That doesn't look like a web address." };
+  // Chrome makes "not a server" the host "not%20a%20server".
+  if (!u.hostname || u.hostname.includes("%")) return { ok: false, error: "That doesn't look like a web address." };
   const url = `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, "")}`;
   if (u.protocol === "http:") {
     if (!isPrivateHost(u.hostname)) {

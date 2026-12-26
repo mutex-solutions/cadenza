@@ -56,7 +56,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
       <form className="form" onSubmit={submit}>
         <p className="dlg-hint">
           OpenID Connect: works with Keycloak, Authentik, Okta, Entra ID and Google Workspace. Redirect URI:{" "}
-          <span className="mono">{settings.redirect_uri}</span>
+          <span className="mono set-wrap">{settings.redirect_uri}</span>
         </p>
         <TextField
           id="sso-name"

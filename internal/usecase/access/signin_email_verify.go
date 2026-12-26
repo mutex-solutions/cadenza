@@ -40,6 +40,7 @@ func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email str
 	}
 	var token string
 	var send bool
+	var refund func() // set once the email is counted
 	err = s.d.Store.InTx(ctx, func(r Repo) error {
 		acct, err := r.Account(ctx, account)
 		if err != nil {
@@ -52,8 +53,12 @@ func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email str
 			}
 			return nil
 		}
-		if s.tries.over(verifyKey(account), emailsPerWindow) {
-			return errSlowDown(s.tries.left(verifyKey(account)))
+		// Counted before it is sent, so requests at once can't all pass.
+		if refund == nil {
+			var ok bool
+			if refund, ok = s.tries.take(verifyKey(account), emailsPerWindow); !ok {
+				return errSlowDown(s.tries.left(verifyKey(account)))
+			}
 		}
 		if err := s.checkVerifiedFree(ctx, r, account, addr); err != nil {
 			return err
@@ -68,10 +73,12 @@ func (s *Signin) SetEmail(ctx context.Context, account kernel.OwnerID, email str
 		send = true
 		return nil
 	})
+	if err != nil && refund != nil {
+		refund()
+	}
 	if err != nil || !send {
 		return err
 	}
-	s.tries.add(verifyKey(account))
 	return s.sendVerifyEmail(ctx, addr, token)
 }
 
@@ -80,7 +87,8 @@ func (s *Signin) ResendVerification(ctx context.Context, account kernel.OwnerID)
 	if !s.mailReady() {
 		return kernel.Unavailable("this server can't send email").WithFix("ask your admin to set up email")
 	}
-	if s.tries.over(verifyKey(account), emailsPerWindow) {
+	refund, ok := s.tries.take(verifyKey(account), emailsPerWindow)
+	if !ok {
 		return errSlowDown(s.tries.left(verifyKey(account)))
 	}
 	var token, addr string
@@ -100,9 +108,9 @@ func (s *Signin) ResendVerification(ctx context.Context, account kernel.OwnerID)
 		return err
 	})
 	if err != nil {
+		refund()
 		return err
 	}
-	s.tries.add(verifyKey(account))
 	return s.sendVerifyEmail(ctx, addr, token)
 }
 

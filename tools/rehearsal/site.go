@@ -8,9 +8,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
 	_ "modernc.org/sqlite"             // registers the "sqlite" driver
@@ -24,8 +22,6 @@ const (
 // postgres is the PostgreSQL server the rehearsal may do anything to.
 type postgres struct {
 	url string // without a database: postgres://user:password@host:port
-	// tools runs pg_dump and pg_restore of the same version, e.g. "docker exec -i name".
-	tools []string
 }
 
 // site is one server's data: its folder and its database.
@@ -140,37 +136,6 @@ func (s site) remove(ctx context.Context) error {
 		}
 	}
 	return os.RemoveAll(s.dir)
-}
-
-// dump writes the database with pg_dump, as an operator does before an upgrade.
-func (s site) dump(ctx context.Context, file string) error {
-	f, err := os.Create(file)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return s.pg.tool(ctx, nil, f, "pg_dump", "--format=custom", "--username="+plainRole, s.name)
-}
-
-// restore loads a dump into the site's empty database.
-func (s site) restore(ctx context.Context, file string) error {
-	f, err := os.Open(file)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return s.pg.tool(ctx, f, nil, "pg_restore", "--exit-on-error", "--username="+plainRole, "--dbname="+s.name)
-}
-
-func (p *postgres) tool(ctx context.Context, in io.Reader, out io.Writer, args ...string) error {
-	args = append(append([]string{}, p.tools...), args...)
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...) //nolint:gosec // the operator names the command
-	var stderr strings.Builder
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, &stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s: %w: %s", strings.Join(args, " "), err, clip(stderr.String(), 500))
-	}
-	return nil
 }
 
 func copyTree(from, to string) error {

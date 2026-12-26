@@ -23,6 +23,7 @@ func exportFileTests() map[string]func(*testing.T, Store) {
 		"ExportDamagedFile":     testExportDamagedFile,
 		"ExportUnrecordedFiles": testExportUnrecordedFiles,
 		"ExportTwiceWithOneID":  testExportTwiceWithOneID,
+		"DeleteDuringExport":    testDeleteDuringExport,
 	}
 }
 
@@ -183,4 +184,43 @@ func testExportTwiceWithOneID(t *testing.T, s Store) {
 	if !slices.Equal(seen, []account.ExportStatus{second, second}) {
 		t.Fatalf("the last download is %+v, want %+v both times", seen, second)
 	}
+}
+
+// Deleting your account waits for the export you made first: a deletion asked
+// for while the first file is read changes nothing, and the export has every file.
+func testDeleteDuringExport(t *testing.T, s Store) {
+	w := newFileWorld(s)
+	w.member(t)
+	one, two := w.stored(t, "one"), w.stored(t, "two")
+	w.artifact(t, one, two)
+	blobs := &byteBlobs{objs: map[string]string{one.SHA256: "one", two.SHA256: "two"}}
+	svc := account.NewService(account.Deps{Store: s.Account(), Clock: w.clock, Archive: s.Archive(), Blobs: blobs, Sweeper: droppedFrom{blobs}})
+	release, err := svc.StartExport(owner, "first")
+	must(t, err)
+	blobs.before = func() {
+		if err := svc.DeleteSelf(ctx, owner, "ana@example.com"); !kernel.Is(err, kernel.KindConflict) {
+			t.Errorf("deleting the account during its export: %v, want a conflict", err)
+		}
+	}
+	must(t, svc.ExportAs(ctx, owner, "first", io.Discard))
+	if st, want := svc.ExportStatus(owner, "first"), (account.ExportStatus{State: account.ExportDone, Files: 2}); st != want {
+		t.Errorf("the export says %+v, want %+v", st, want)
+	}
+	release()
+	must(t, svc.DeleteSelf(ctx, owner, "ana@example.com"))
+	if len(blobs.objs) != 0 {
+		t.Errorf("the deleted account's files are still stored: %v", blobs.objs)
+	}
+}
+
+// droppedFrom deletes the files of a deleted account from byteBlobs.
+type droppedFrom struct{ b *byteBlobs }
+
+func (d droppedFrom) LockFiles([]string) func() { return func() {} }
+
+func (d droppedFrom) DropUnused(_ context.Context, shas []string) error {
+	for _, sha := range shas {
+		delete(d.b.objs, sha)
+	}
+	return nil
 }

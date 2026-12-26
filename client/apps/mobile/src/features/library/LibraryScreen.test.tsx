@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { FlatList } from "react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { FlatList, StyleSheet } from "react-native";
 import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
+import { EMPTY_VIEW } from "@cadenza/app-state/test/library";
 import { ApiError } from "@cadenza/app-transport";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
@@ -51,6 +52,30 @@ async function setup(
 }
 
 describe("LibraryScreen", () => {
+  it("lays the notice about agents' public links over the list, which can be scrolled clear of it", async () => {
+    const hosts = [{ id: "h1", name: "Mutex", url: "https://mutex.test", agents_may_publish: true }];
+    const { client } = fakeClient({
+      version: { features: ["agent-publishing"] },
+      "agent-publishing": { on: true, notice: true, hosts },
+      "agent-publishing-seen": undefined,
+      shared: { items: [] },
+      drafts: { drafts: [] },
+    });
+    const library = fakeLibrary({ libs: [sourceLib("home", items, { counts })] });
+    const { Wrapper } = shellWith(library, undefined, { home: { signedIn: true, client } });
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    const notice = await screen.findByTestId("agent-publish-notice");
+    expect(within(screen.getByTestId("library")).queryByTestId("agent-publish-notice")).toBeNull();
+    expect(notice).toHaveStyle({ position: "absolute" });
+    await fireEvent(notice, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 260 } } });
+    const room = () => (StyleSheet.flatten(screen.getByTestId("library-end").props.style) as { paddingBottom: number }).paddingBottom;
+    expect(room()).toBeGreaterThanOrEqual(260);
+    await fireEvent.press(screen.getByTestId("agent-publish-ok"));
+    await waitFor(() => expect(screen.queryByTestId("agent-publish-notice")).toBeNull());
+    expect(room()).toBe(0);
+  });
+
   it("shows the title with the server's totals, headings and rows", async () => {
     await setup();
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
@@ -96,7 +121,13 @@ describe("LibraryScreen", () => {
   it("opens a row in its source", async () => {
     const { props } = await setup();
     await fireEvent.press(screen.getByTestId("row-a1"));
-    expect(props.onOpen).toHaveBeenCalledWith("home", "a1");
+    expect(props.onOpen).toHaveBeenCalledWith("home", "a1", undefined);
+  });
+  it("opens the version a search found its words in", async () => {
+    const found = [libItem("a1", { title: "Checkout", found: { in: "text", post: "p_1" } })];
+    const { props } = await setup({ libs: [sourceLib("home", found, { counts })] });
+    await fireEvent.press(screen.getByTestId("row-a1"));
+    expect(props.onOpen).toHaveBeenCalledWith("home", "a1", "p_1");
   });
   it("highlights the open artifact", async () => {
     await setup(undefined, { selected: { source: "home", id: "y1" } });
@@ -336,6 +367,13 @@ describe("LibraryScreen share requests", () => {
     expect(screen.getByTestId("share-row-c1")).toBeTruthy();
   });
 
+  it("leaves requests out of Archived", async () => {
+    const { library } = await withRequests({ shared: () => ({ items: [request] }) });
+    await screen.findByTestId("share-row-c1");
+    await act(() => library.emit({ filter: { ...EMPTY_FILTER, also: ["archived"] } }));
+    expect(screen.queryByTestId("share-row-c1")).toBeNull();
+  });
+
   it("keeps requests out of artifact search and restores them on clear", async () => {
     await withRequests({ shared: () => ({ items: [request] }) });
     await screen.findByTestId("share-row-c1");
@@ -467,9 +505,19 @@ describe("LibraryScreen scrolling", () => {
   it("says nothing matches a search, with what search looks at, and shows no empty source bands", async () => {
     await setup({ libs: [sourceLib("home", []), sourceLib("work", [])], filter: { ...EMPTY_FILTER, q: "zzzqq" } });
     expect(screen.getByText("Nothing matches “zzzqq”.")).toBeTruthy();
-    expect(screen.getByText("Search looks at titles, agents, computers and repos.")).toBeTruthy();
+    expect(screen.getByText("Every word has to match. Try fewer words, or only the start of one.")).toBeTruthy();
     expect(screen.queryByRole("header", { name: /^home, / })).toBeNull();
     expect(screen.queryByRole("header", { name: /^work, / })).toBeNull();
+  });
+  it("says in a search that a source still reads older artifacts, also when nothing matches", async () => {
+    const line = "Still reading older artifacts. Text in them is found soon.";
+    const reading = sourceLib("work", [], { view: { ...EMPTY_VIEW, stillReading: true } });
+    const filter = { ...EMPTY_FILTER, q: "zzzqq" };
+    const { library } = await setup({ libs: [sourceLib("home", []), reading], filter });
+    expect(screen.getByText(line)).toBeTruthy();
+    const libs = [sourceLib("home", []), sourceLib("work", [])];
+    await act(() => library.emit({ libs, allLibs: libs }));
+    expect(screen.queryByText(line)).toBeNull();
   });
   it("comes back where you left it: keeps the offset and scrolls there once the rows are laid out", async () => {
     const to = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => undefined);

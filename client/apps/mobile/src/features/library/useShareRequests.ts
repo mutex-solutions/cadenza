@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newestOnly, personLabel, retryDelay, shareAnswerLine, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import { errorText } from "../../context";
 
 /** A share request and the source it waits on. */
@@ -16,8 +16,10 @@ interface PendingShare {
 export interface ShareActions {
   /** The request's title, shown only when asked. */
   title: (id: string) => Promise<string>;
-  /** Answers a request, then says what happened with Undo. */
-  decide: (item: SharedItem, decision: string, shownTitle?: string) => Promise<void>;
+  /** Answers a request, then says what happened with Undo. as: your @name, which an accept shows to the others. */
+  decide: (item: SharedItem, decision: string, shownTitle?: string, as?: string) => Promise<void>;
+  /** The source the request came from. */
+  client?: Client;
 }
 
 type Conns = NonNullable<ReturnType<typeof useShell>["sources"]["conns"]>;
@@ -27,15 +29,16 @@ function useShareActions(conns: Conns, load: (id: string) => Promise<void>, setE
   const { toast } = useShell();
   return useCallback(
     (id: string): ShareActions => ({
+      client: conns[id]?.client,
       title: async (shareId) => {
         const client = conns[id]?.client;
         if (!client) return "";
         return (await client.call("shared-title", { params: { id: shareId } })).title;
       },
-      decide: async (item, decision, shownTitle) => {
+      decide: async (item, decision, shownTitle, as) => {
         const client = conns[id]?.client;
         if (!client) return;
-        const out = await client.call("shared-decide", { params: { id: item.id }, body: { decision } });
+        const out = await client.call("shared-decide", { params: { id: item.id }, body: { decision, as } });
         await load(id);
         toast(shareAnswerLine({ ...out, title: out.title ?? shownTitle }, decision), () => {
           client.call("shared-undo", { params: { id: item.id } }).then(

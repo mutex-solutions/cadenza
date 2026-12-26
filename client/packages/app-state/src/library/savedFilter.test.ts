@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { libItem, yourItem } from "../test/library.ts";
 import { filterSaved } from "./savedFilter.ts";
-import { EMPTY_FILTER, type LibraryFilter } from "./sourceFilter.ts";
+import { EMPTY_FILTER, toLibraryQuery, type LibraryFilter } from "./sourceFilter.ts";
 
 const items = [
   libItem("refunds", { title: "Refunds: the plan", needs_you: true, starred: true }),
@@ -12,6 +12,12 @@ const items = [
 ];
 
 describe("filterSaved", () => {
+  it("reads as much of a pasted text as is sent to the server", () => {
+    const f = { ...EMPTY_FILTER, q: "refunds".padEnd(256) + "missing" };
+    expect(toLibraryQuery(f, "home")?.q).toBe("refunds");
+    expect(filterSaved(items, f).map((i) => i.id)).toEqual(["refunds"]);
+  });
+
   it.each<[string, Partial<LibraryFilter>, string[]]>([
     ["nothing set keeps every row", {}, ["refunds", "other", "ok", "mine", "sent"]],
     ["needs you", { need: true }, ["refunds"]],
@@ -51,12 +57,21 @@ describe("filterSaved", () => {
     ["ke ho", ["plan"]],
     ["kế", ["plan"]],
     ["munchen", ["plain"]],
+    ["会议", ["zh"]],
+    ["ข้าว", ["thai"]],
+    ["طلاق", []],
+    ["الإطلاق", ["arabic"]],
+    ["🔥", ["zh"]],
+    ["%", []],
     ["one two three four five six seven eight nine", ["long"]],
   ])("finds %s as the server does, however the accents were typed", (q, want) => {
     const saved = [
       libItem("city", { title: "Đà Nẵng" }),
       libItem("plain", { title: "Da Nang", machine: "VM-MÜNCHEN" }),
       libItem("plan", { title: "Kế hoạch" }),
+      libItem("zh", { title: "北京会议🔥" }),
+      libItem("thai", { title: "ฉันกินข้าวแล้ว" }),
+      libItem("arabic", { title: "خطة الإطلاق" }),
       libItem("long", { title: "One two three four five six seven eight" }),
     ];
     for (const form of ["NFC", "NFD"]) {

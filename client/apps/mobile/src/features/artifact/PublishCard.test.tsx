@@ -56,6 +56,19 @@ describe("PublishCard", () => {
     expect(screen.queryByText(/own words/)).toBeNull();
   });
 
+  it("gives each answer the room its words need, on a row of its own when both don't fit", async () => {
+    await renderInApp(<PublishCard req={{ ...REQ, dest: "person", host: undefined, to: "@mai" }} onDone={jest.fn()} />, {
+      client: fakeClient({}),
+      shell: fakeShell(),
+    });
+    await allowable();
+    const [deny, allowed] = [screen.getByTestId("publish-deny"), screen.getByTestId("publish-allow")];
+    // Both straight in the wrapping row, at least as wide as their words: in a box with "flex: 1" they were cut.
+    expect(allowed.parent).toBe(deny.parent);
+    expect(deny.parent).toHaveStyle({ flexWrap: "wrap" });
+    for (const button of [deny, allowed]) expect(button).toHaveStyle({ flexGrow: 1 });
+  });
+
   it("shows the agent's reason as plain text, marked unchecked", async () => {
     await renderInApp(<PublishCard req={{ ...REQ, reason: "<b>finance</b> asked" }} onDone={jest.fn()} />, {
       client: fakeClient({}),
@@ -234,5 +247,107 @@ describe("PublishCard", () => {
     );
     expect(onDone).not.toHaveBeenCalled();
     expect((await screen.findByText("Gone.")).props.accessibilityLiveRegion).toBe("polite");
+  });
+
+  describe("a send, with @names", () => {
+    const SEND: PublishRequest = { ...REQ, dest: "person", host_id: undefined, host: undefined, to: "@mai.tran", version: 3 };
+    const people = () => ({ handle: "", people_field: "known", suggested: "long.dinh", suggested_from: "email" });
+
+    it("says as whom it goes out, and Allow takes the name with it", async () => {
+      const client = fakeClient({ people, "publish-request-decide": () => ({}) });
+      const onDone = jest.fn();
+      await renderInApp(<PublishCard req={SEND} onDone={onDone} />, { client, shell: fakeShell() });
+      expect(await screen.findByText("It goes out as @long.dinh.")).toBeTruthy();
+      await allow();
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(client.call).toHaveBeenCalledWith("publish-request-decide", {
+        params: { id: "pq1" },
+        body: { decision: "allow", version: 3, as: "long.dinh" },
+      });
+    });
+
+    it("can't be allowed right after the line came and moved the buttons", async () => {
+      let answer: (v: unknown) => void = () => undefined;
+      const client = fakeClient({ people: () => new Promise((r) => (answer = r)) });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await allowable();
+      settle.ms = 60_000;
+      await act(async () => answer(people()));
+      expect(screen.getByText("It goes out as @long.dinh.")).toBeTruthy();
+      expect(screen.getByTestId("publish-allow")).toBeDisabled();
+    });
+
+    it("asks the source a send goes through", async () => {
+      const client = fakeClient({ "share-host-handle": () => ({ suggested: "long", server: "work.test" }) });
+      await renderInApp(<PublishCard req={{ ...SEND, host_id: "h1", host: "work.test" }} onDone={jest.fn()} />, { client });
+      expect(await screen.findByText("It goes out as @long on work.test.")).toBeTruthy();
+      expect(client.call).toHaveBeenCalledWith("share-host-handle", { params: { id: "h1" } });
+    });
+
+    it("sends nothing and keeps the card when the name is not free", async () => {
+      const client = fakeClient({
+        people,
+        "publish-request-decide": () => {
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_not_free", free: ["long.47"] });
+        },
+      });
+      const shell = fakeShell();
+      const onDone = jest.fn();
+      await renderInApp(<PublishCard req={SEND} onDone={onDone} />, { client, shell });
+      await screen.findByTestId("seen-as");
+      await allow();
+      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      expect(onDone).not.toHaveBeenCalled();
+      expect(shell.toast).not.toHaveBeenCalled();
+    });
+
+    it("can't be allowed right after the line said something that moved the buttons", async () => {
+      const client = fakeClient({
+        people,
+        "publish-request-decide": () => {
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_not_free", free: ["long.47"] });
+        },
+      });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await screen.findByTestId("seen-as");
+      await fireEvent.press(screen.getByRole("button", { name: "Change @long.dinh" }));
+      await waitFor(() => expect(screen.getByTestId("publish-allow")).toBeEnabled());
+      settle.ms = 60_000;
+      await fireEvent.press(screen.getByTestId("publish-allow"));
+      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId("publish-allow")).toBeDisabled());
+    });
+
+    it("makes no name live with Don't allow, and has no line for a public link", async () => {
+      const client = fakeClient({ people, "publish-request-decide": () => ({}), version: () => ({ features: [] }) });
+      const view = await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await screen.findByTestId("seen-as");
+      await fireEvent.press(screen.getByTestId("publish-deny"));
+      await waitFor(() =>
+        expect(client.call).toHaveBeenCalledWith("publish-request-decide", { params: { id: "pq1" }, body: { decision: "deny" } }),
+      );
+      await view.unmount();
+      client.call.mockClear();
+      await renderInApp(<PublishCard req={REQ} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      expect(client.call).not.toHaveBeenCalled();
+    });
+
+    it("can't be allowed again right after the line says that your live name is another one", async () => {
+      let live = "first";
+      const client = fakeClient({
+        people: () => ({ people_field: "known", handle: live }),
+        "publish-request-decide": () => {
+          live = "second";
+          throw new ApiError("conflict", "x", 409, undefined, undefined, { reason: "handle_changed", free: [live] });
+        },
+      });
+      await renderInApp(<PublishCard req={SEND} onDone={jest.fn()} />, { client, shell: fakeShell() });
+      await allowable();
+      settle.ms = 60_000;
+      await fireEvent.press(screen.getByTestId("publish-allow"));
+      expect(await screen.findByText("You are @second here now. Press again.")).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId("publish-deny")).toBeEnabled());
+      expect(screen.getByTestId("publish-allow")).toBeDisabled();
+    });
   });
 });

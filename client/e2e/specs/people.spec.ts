@@ -21,7 +21,7 @@ guideCase(
     await app.moreMenu("Shared with you");
     await expect(page.getByRole("heading", { level: 1, name: "Shared with you" })).toBeVisible();
     const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
-    await expect(row).toContainText("from Mai Tran");
+    await expect(row).toContainText("From Mai Tran");
     await row.getByRole("link").click();
     await expect(page.locator("header").getByRole("heading", { name: "Onboarding flow v2" })).toBeVisible();
     await expect(page.getByText(/Shared with you · read-only/).first()).toBeVisible();
@@ -29,22 +29,25 @@ guideCase(
   peopleTest,
 );
 
-// The browser's width decides where the buttons go; "Report" must not squeeze the title.
-peopleTest("the buttons of a shared copy sit below its title on a narrow screen", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+// The list's box cuts what sticks out of it, and only a browser shows whether it cuts a row's menu.
+peopleTest("the last shared copy's menu opens whole on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/shared");
-  const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
-  const title = await row.getByRole("link").boundingBox();
-  for (const button of [row.getByRole("button", { name: "Report Onboarding flow v2" }), row.getByRole("button", { name: "Only from" })]) {
-    expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
-  }
+  await page
+    .getByRole("list", { name: "Shared with you" })
+    .getByRole("listitem")
+    .last()
+    .getByRole("button", { name: /^More for/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Report" }).click({ timeout: 5000 });
+  await expect(page.getByRole("dialog", { name: /^Report/ })).toBeVisible();
 });
 
 // The copy's own page is drawn by the server and the question by the web app: only a browser sees both.
 peopleTest("a copy someone sent you can be reported from its page after you accepted it", async ({ page, cadenza }) => {
   await page.goto("/shared");
   const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Onboarding flow v2" });
-  await expect(row.getByRole("button", { name: "Report Onboarding flow v2" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "More for Onboarding flow v2" })).toBeVisible();
   await row.getByRole("link").click();
   await page.getByRole("link", { name: "Report this page" }).click();
   const dialog = page.getByRole("dialog", { name: "Report “Onboarding flow v2”?" });
@@ -74,10 +77,6 @@ peopleTest("a copy someone sent you can be removed from your library, with Undo"
   // From the copy's own page, which the server draws: the web app asks first.
   await page.goto("/shared");
   const row = page.getByRole("list", { name: "Shared with you" }).getByRole("listitem").filter({ hasText: "Trip notes" });
-  // Its buttons stand under the title, also on a wide screen: beside it they would squeeze a long one.
-  const title = await row.getByRole("link").boundingBox();
-  const button = await row.getByRole("button").first().boundingBox();
-  expect(button!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
   await row.getByRole("link").click();
   await page.getByRole("link", { name: "Remove from my library" }).click();
   const dialog = page.getByRole("dialog", { name: "Remove “Trip notes” from your library?" });
@@ -176,7 +175,8 @@ guideCase(
     await app.moreMenu("Shared with you");
     const shared = page.getByRole("list", { name: "Shared with you" });
     await expect(shared).toContainText("Data model notes");
-    await shared.getByRole("button", { name: "Only from Mai Tran" }).first().click();
+    await shared.getByRole("button", { name: "More for Onboarding flow v2" }).click();
+    await page.getByRole("menuitem", { name: "Only from Mai Tran" }).click();
     await expect(shared).not.toContainText("Data model notes");
     await expect(shared).toContainText("Onboarding flow v2");
     await page.getByRole("button", { name: "Everyone" }).click();
@@ -187,13 +187,13 @@ guideCase(
 
 guideCase(
   "pl-send",
-  "Send to a person",
+  "Send a copy",
   ["artifact", "canvas", "people"],
   async ({ app }) => {
     await app.open("u1");
     await app.moreMenu("Share");
     const dialog = app.dialog(/^Share/);
-    const to = dialog.getByRole("textbox", { name: "Email or @handle" });
+    const to = dialog.getByRole("combobox", { name: "Email or @name" });
     const copies = dialog.getByRole("list", { name: "Copies people have" }).getByRole("listitem");
     await to.fill("@alex");
     await dialog.getByRole("button", { name: "Send", exact: true }).click();
@@ -278,6 +278,53 @@ guideCase(
   sourcesTest,
 );
 
+// The line that shows a button works is drawn by the style sheet alone, so only a browser sees it.
+for (const motion of ["no-preference", "reduce"] as const) {
+  bareTest(`a button that waits for the server shows a line along it, with motion ${motion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((done) => (answer = done));
+    await page.route("**/api/v1/server/mode", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await held;
+      await route.abort();
+    });
+    await page.goto("/admin/server");
+    await page.getByRole("radiogroup", { name: "Server mode" }).getByRole("radio", { name: "Public" }).click();
+    const button = page.getByRole("dialog", { name: "Switch to Public mode?" }).getByRole("button", { name: "Switch to Public" });
+    const line = () =>
+      button.evaluate((el) => {
+        const busy = el.querySelector(".btn-busy");
+        if (!busy) return null;
+        // Half way along, whatever the time: nothing here waits for a frame.
+        for (const a of busy.getAnimations({ subtree: true })) {
+          a.pause();
+          a.currentTime = 750;
+        }
+        const s = getComputedStyle(busy, "::after");
+        const at = s.transform === "none" ? 0 : new DOMMatrix(s.transform).m41;
+        const [inner, outer] = [busy.getBoundingClientRect(), el.getBoundingClientRect()];
+        return {
+          seen: s.opacity === "1" && parseFloat(s.height) > 0,
+          wide: parseFloat(s.width) / busy.clientWidth,
+          moved: at > 0,
+          // It has the label's colour, so at the edge it looks like a piece missing from the button.
+          inside: inner.left - outer.left > 4 && outer.right - inner.right > 4 && outer.bottom - inner.bottom > 3,
+        };
+      });
+    expect(await line()).toBeNull();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-busy", "true");
+    const shown = await line();
+    expect(shown?.seen).toBe(true);
+    expect(shown?.inside).toBe(true);
+    expect(shown?.moved).toBe(motion === "no-preference");
+    if (motion === "reduce") expect(shown?.wide).toBeCloseTo(1, 1);
+    else expect(shown?.wide).toBeCloseTo(0.4, 1);
+    answer();
+  });
+}
+
 guideCase(
   "pl-mode",
   "Server mode",
@@ -289,6 +336,7 @@ guideCase(
     await expect(mode.getByRole("radio", { name: "Local" })).toBeChecked();
     await expect(page.getByText(/Only you, from this computer and your network/)).toBeVisible();
     await mode.getByRole("radio", { name: "Public" }).click();
+    await page.getByRole("dialog", { name: "Switch to Public mode?" }).getByRole("button", { name: "Switch to Public" }).click();
     await expect(mode.getByRole("radio", { name: "Public" })).toBeChecked();
     await expect(page.getByText(/Accounts for several people/)).toBeVisible();
     await expect(page.getByText("http://192.168.1.5:7380")).toBeVisible();

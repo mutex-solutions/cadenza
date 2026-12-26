@@ -24,7 +24,10 @@ type view struct {
 	// Post is the attachments for the viewer script; Base is the page's
 	// path, under which it finds the copy's files.
 	Post []library.AttachmentView
-	Base string
+	// Placed is the pictures and videos the summary shows, which the viewer
+	// opens over the page.
+	Placed []library.AttachmentView
+	Base   string
 	// Live is the copy's id on a page sent to a person (/s/): the page
 	// script follows the reader's changes and drops the copy when it is
 	// taken back. Empty on public pages, which have no reader to follow.
@@ -35,6 +38,9 @@ type view struct {
 	Message string
 	Form    *form
 	Link    *link
+	// Stop is the address of the question before all invites to the reader's
+	// address stop; empty hides the choice.
+	Stop string
 	// Report links to the report form about this page; empty hides it.
 	Report string
 	// Leave asks in the web app whether the reader takes this copy, sent to
@@ -96,12 +102,15 @@ type part struct {
 // The summary and every markdown field were rendered on this server. The
 // parts are drawn here without script; Post is the same attachments as
 // JSON for the app's viewer, which draws them as the app does. A file the
-// summary already shows is in neither.
+// summary already shows is in neither; Placed names it for the viewer.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
 	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base}
 	for _, a := range content.Post.Attachments {
 		if a.File != nil && placed[a.File.SHA256] {
+			if isImage(*a.File) || media.KindOf(a.File.Type) == media.KindVideo {
+				v.Placed = append(v.Placed, a)
+			}
 			continue
 		}
 		v.Post = append(v.Post, a)

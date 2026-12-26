@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -35,6 +36,24 @@ type Env struct {
 
 	srv *app.Server
 	ts  *httptest.Server
+	// stopSearch ends what keepSearch began and waits for it.
+	stopSearch func()
+}
+
+// keepSearch starts the server's own work for search: writes leave some of
+// theirs to it, so it runs here as in a real server.
+func (e *Env) keepSearch(ctx context.Context) {
+	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); e.srv.KeepSearch(ctx) }()
+	e.stopSearch = func() { stop(); <-stopped }
+}
+
+// restSearch ends that work with none left to do, until keepSearch: what is
+// counted meanwhile is not its statements.
+func (e *Env) restSearch(ctx context.Context) error {
+	e.stopSearch()
+	return e.srv.CatchUpSearch(ctx)
 }
 
 // DatasetInfo says what the run measured on and how it got it.
@@ -90,15 +109,21 @@ func Start(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workD
 		return nil, fmt.Errorf("start server: %w", err)
 	}
 	startup := time.Since(began)
+	if err := srv.CatchUpSearch(ctx); err != nil {
+		return nil, errors.Join(err, srv.Close(), ln.Close())
+	}
 	h := fault.wrap(srv.Handler())
 	ts := &httptest.Server{Listener: ln, Config: &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}}
 	ts.Start()
-	return &Env{URL: url, Handler: h, Counter: counter, Manifest: m, Startup: startup, Dataset: info, srv: srv, ts: ts}, nil
+	env := &Env{URL: url, Handler: h, Counter: counter, Manifest: m, Startup: startup, Dataset: info, srv: srv, ts: ts}
+	env.keepSearch(ctx)
+	return env, nil
 }
 
 // Close stops the server and releases storage.
 func (e *Env) Close() error {
 	e.ts.Close()
+	e.stopSearch()
 	return e.srv.Close()
 }
 

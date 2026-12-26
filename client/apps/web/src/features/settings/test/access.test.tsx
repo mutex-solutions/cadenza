@@ -221,12 +221,29 @@ describe("Settings → Requests", () => {
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     expect(await screen.findByText("Claude Code · 1 on vm-01 wants to read “Checkout plan”")).toBeTruthy();
     expect(screen.getByText(/Reason \(the agent's words\): “to compare” · shop · /)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "This session only" }));
+    fireEvent.click(screen.getByRole("button", { name: "Only this session" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/access-requests/r1/decide")[0]?.body).toEqual({ decision: "allow-session" }));
     expect(await screen.findByText("Allowed for that session only")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/mutes/mu_1")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Requests" })).toBeNull());
+  });
+
+  it("says on the button that allowing lets every agent on that computer read", async () => {
+    const r = { id: "r1", artifact_id: "a1", session_id: "s_1", machine_id: "m_1", status: "open", created_at: 1, expires_at: 9e15 };
+    const { services, f } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/access-requests": () => ({ body: { requests: [r] } }),
+        "GET /api/v1/machines": () => ({ body: { machines: [machine("m_1", "vm-01")] } }),
+        "GET /api/v1/sessions": () => ({ body: { sessions: [session("s_1", "m_1")] } }),
+        "GET /api/v1/library": () => library,
+        "POST /api/v1/access-requests/r1/decide": () => ({}),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Allow on vm-01" }));
+    expect(await screen.findByText("Agents on vm-01 can read it")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/access-requests/r1/decide")[0]?.body).toEqual({ decision: "allow" });
   });
 
   it("answers a request to edit with Allow editing or View only, and names the links that update by themselves", async () => {

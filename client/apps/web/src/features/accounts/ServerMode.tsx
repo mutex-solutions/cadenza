@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ServerMode as Mode } from "@cadenza/app-transport/api";
-import { Confirm, ErrorText, Segmented, useAction } from "@cadenza/ui-web";
+import { Confirm, ErrorText, Segmented } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
 const NOTES: Record<string, string> = {
   local:
-    "Only you, from this computer and your network. You sign in with the password on this server; phones, browsers and CLIs join when you approve them under Settings → Clients.",
+    "Only you, from this computer and your network. You sign in with the password on this server; phones, browsers and CLIs join when you approve them under Settings → Clients. To add other people, switch to Public.",
   public: "Accounts for several people. You invite them, and each signs in. Serves public links and what you send to people.",
 };
 
@@ -14,11 +14,15 @@ const MODES = [
   { value: "public", label: "Public" },
 ] as const;
 
-/** Local keeps one person's space, so ask before switching. CADENZA_MODE locks the choice. */
+/** With CADENZA_SIGNUP=open nobody needs an invite. */
+const OPEN_NOTE =
+  "Accounts for several people. Anyone who proves an email address can make one, because the server has CADENZA_SIGNUP=open. Serves public links and what you send to people.";
+
+/** The mode decides who can reach and join the server, so ask before switching. CADENZA_MODE locks the choice. */
 export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) {
   const { client } = useServices();
   const [mode, setMode] = useState<Mode | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState("");
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => {
     setError(null);
@@ -30,7 +34,6 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
     setMode(out);
     onChange?.(out.mode);
   };
-  const set = useAction(change);
   if (!mode) return <ErrorText error={error} onRetry={load} />;
   const pub = mode.mode === "public";
 
@@ -42,20 +45,16 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
       {mode.locked ? (
         <div className="set-cells">
           <div className="set-cell">
-            <span className="set-tx">{pub ? "Public" : "Local"}</span>
-            <small className="mono">set by CADENZA_MODE</small>
+            <span className="set-tx">
+              {pub ? "Public" : "Local"}
+              <small>Set by CADENZA_MODE on the server.</small>
+            </span>
           </div>
         </div>
       ) : (
-        <Segmented
-          label="Server mode"
-          options={MODES}
-          value={mode.mode}
-          busy={set.busy}
-          onChange={(next) => next !== mode.mode && (next === "local" ? setConfirming(true) : void set.run(next))}
-        />
+        <Segmented label="Server mode" options={MODES} value={mode.mode} onChange={(next) => next !== mode.mode && setConfirming(next)} />
       )}
-      <p className="set-note">{NOTES[mode.mode]}</p>
+      <p className="set-note">{pub && mode.open_signup ? OPEN_NOTE : NOTES[mode.mode]}</p>
       {pub && mode.public_url && (
         <div className="set-cells set-after-note">
           <div className="set-cell">
@@ -65,13 +64,30 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
           </div>
         </div>
       )}
-      <ErrorText error={set.error} />
-      {confirming && (
+      {confirming === "public" && (
+        <Confirm
+          title="Switch to Public mode?"
+          confirmLabel="Switch to Public"
+          onClose={() => setConfirming("")}
+          onConfirm={() => change("public")}
+        >
+          <p>
+            {mode.open_signup
+              ? "Anyone who can open this server and proves an email address can then make an account here, without an invite, because the server has CADENZA_SIGNUP=open. To let in only people you invite, take that setting out and restart the server first."
+              : "Other people can then have accounts here: you invite them, and each signs in."}{" "}
+            The server also serves public links. You can switch back while yours is the only account.
+          </p>
+          {!mode.email && (
+            <p>People join by email, and this server can&apos;t send any yet. After the switch, Admin → Invites says what to set.</p>
+          )}
+        </Confirm>
+      )}
+      {confirming === "local" && (
         <Confirm
           title="Switch to Local mode?"
           confirmLabel="Switch to Local"
           danger
-          onClose={() => setConfirming(false)}
+          onClose={() => setConfirming("")}
           onConfirm={() => change("local")}
         >
           <p>

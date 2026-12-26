@@ -5,6 +5,7 @@ import { fakeFetch, libraryItem as item } from "@cadenza/app-transport/test/fake
 import { NO_FILTERS } from "./filters.ts";
 import { buildSections } from "./sections.ts";
 import { LibraryStore } from "./store.ts";
+import { stillReading } from "./view.ts";
 
 const counts = { total: 3, matching: 3, needs_you: 0, starred: 0, clients: [], authors: [] };
 
@@ -49,6 +50,20 @@ describe("LibraryStore", () => {
     expect(queries()).toEqual(["limit=2&sessions=true", "cursor=c2&limit=2&sessions=true"]);
   });
 
+  it("tells that a search may miss text while the server still reads older artifacts", async () => {
+    let reading = true;
+    const { store } = setup((q) => ({ items: [item("a")], counts, as_of: 1, ...(reading && q.get("q") ? { still_reading: true } : {}) }));
+    const says = () => stillReading(store.getState().filters.q, [store.getState().view]);
+    await store.reload();
+    expect(says()).toBe(false);
+    store.setFilters((f) => ({ ...f, q: "refund" }));
+    await vi.runAllTimersAsync();
+    expect(says()).toBe(true);
+    reading = false;
+    await store.reload();
+    expect(says()).toBe(false);
+  });
+
   it("fetches at once for chips and after a pause for typing", async () => {
     const { store, queries } = setup(() => ({ items: [], counts, as_of: 1 }));
     store.setFilters((f) => ({ ...f, need: true }));
@@ -59,6 +74,29 @@ describe("LibraryStore", () => {
     expect(queries()).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(20);
     expect(queries()).toEqual(["limit=2&need=true", "limit=2&need=true&q=ch"]);
+  });
+
+  it("without an answer to a new search, no row says it was found and the count is known to be of the search before", async () => {
+    let down = false;
+    const { store } = setup(() =>
+      down
+        ? { status: 503, body: { error: { kind: "internal", message: "down" } } }
+        : { items: [{ ...item("a"), found: { in: "text", post: "p_1" } }], counts, as_of: 1 },
+    );
+    store.setFilters((f) => ({ ...f, q: "tapir" }));
+    await vi.runAllTimersAsync();
+    expect(store.getState().items[0]?.found).toBeTruthy();
+    expect(store.getState().searched).toBe("tapir");
+    // Another filter on the same search: what the rows say still holds.
+    store.setFilters((f) => ({ ...f, need: true }));
+    expect(store.getState().items[0]?.found).toBeTruthy();
+    down = true;
+    store.setFilters((f) => ({ ...f, q: "lemur" }));
+    expect(store.getState().items.map((i) => [i.id, i.found])).toEqual([["a", undefined]]);
+    await vi.runAllTimersAsync();
+    expect(store.getState().error).toBeTruthy();
+    expect(store.getState().items.map((i) => [i.id, i.found])).toEqual([["a", undefined]]);
+    expect(store.getState().searched).toBe("tapir");
   });
 
   it("keeps search pending when the prior page arrives during typing", async () => {

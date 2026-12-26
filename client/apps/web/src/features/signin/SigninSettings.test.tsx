@@ -10,6 +10,7 @@ import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { SecurityLog } from "./SecurityLog.tsx";
 import { SigninSettings } from "./SigninSettings.tsx";
 import { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
+import { speaks } from "../../app/test/spoken.ts";
 import { stubPasskeys } from "./webauthn.fake.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -367,6 +368,17 @@ describe("passkeys", () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("says Copied for the recovery codes in a line that was there before", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} }, configurable: true });
+    render(<RecoveryCodesDialog codes={["aaaaa-bbbbb"]} onClose={() => {}} />);
+    const line = screen.getByRole("status");
+    expect(line.textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(line.textContent).toBe("Copied"));
+    const again = async () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Copied" })));
+    expect(await speaks(line, again)).toBe(true);
   });
 
   it("closes the company SSO dialog with Escape", async () => {

@@ -67,11 +67,11 @@ describe("Settings shows only what applies", () => {
   });
 
   it("on a Public server: Clients lists phones and browsers with CLIs", async () => {
-    open(member, { mode: "public", push: false }, {}, "clients");
+    open(member, { mode: "public", push: false }, { "GET /api/v1/auth/devices": () => ({ body: { devices: [] } }) }, "clients");
     expect(await screen.findByRole("heading", { name: "Browsers" })).toBeTruthy();
-    expect(heading("Phones")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Phones" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Connect a phone or browser/ })).toBeNull();
+    expect(screen.queryByText(/^Local mode has no accounts/)).toBeNull();
   });
 
   it("on a Local server: device approval, no sign-in sections", async () => {
@@ -79,7 +79,7 @@ describe("Settings shows only what applies", () => {
     expect(await screen.findByRole("heading", { name: "Browsers" })).toBeTruthy();
     expect(heading("Your passkeys")).toBeNull();
     expect(screen.queryByRole("button", { name: /Security log/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Approve a phone or browser" })).toBeNull();
+    expect(screen.getByText(/^Local mode has no accounts/)).toBeTruthy();
   });
 
   it("hides passkeys when they're off, and notifications when push isn't set up", async () => {
