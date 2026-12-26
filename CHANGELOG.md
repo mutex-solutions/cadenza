@@ -9,6 +9,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
 - **Pictures and videos open over the artifact.** Tap one to see it large: go through the set, zoom, swipe, and close it with Back. Download, Share and Comment are right under it. It works on the web, on public links and on the phone, there also in a copy kept for offline.
+- **Answers and comments take files.** Web, Phone: attach them to an answer, a comment or a request for changes: up to 20, of any kind. On the web pick, paste or drop them; on the phone take a photo or video, or choose from your photos or files. Each shows how far it is, and Send waits until all are up.
 - **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
 - **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
 - **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
@@ -84,6 +85,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: the library of a Local server says when a phone or browser waits for your approval. Before, only Settings → Clients did.
 - Web: under your first questions one line says what **Add to queue** and **Skip** do. On the phone it is in the list of questions.
 - Web: a button shows that it works while it saves.
+- Phone: files you attached stay with your words when you are offline or close the app. They go when you press Send, and signing out deletes them.
+- Web: after a reload, files that were not fully up are named, so that you can add them again.
+- Web, Phone: files can wait in the queue with their answers. On an older server the app says that it can't take them together, instead of losing them.
+- Web: files sent with an answer can be opened from the answer, as from a comment.
+- Phone: photos alone could be sent as an answer, which the server refused. The app now asks for a few words first.
+- Web: the names of several files sent with an answer or a comment have space between them. They ran together.
 - Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
 - Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
 - Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
