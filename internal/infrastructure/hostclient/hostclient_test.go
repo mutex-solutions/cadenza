@@ -256,6 +256,7 @@ func TestAsksWhatTheHostCan(t *testing.T) {
 	for answer, want := range map[string]sharing.ShareHostCan{
 		`{"uploads":[],"existing":[],"keeps_ids":true,"sets_pages":true,"tells_people":true}`: {SetPages: true, Tell: true},
 		`{"uploads":[],"existing":[],"matches_email":true}`:                                   {MatchEmail: true},
+		`{"uploads":[],"existing":[],"sets_pages":true,"no_mail":true}`:                       {SetPages: true, NoMail: true},
 		`{"uploads":[],"existing":[],"keeps_ids":true}`:                                       {},
 		`{"error":{"kind":"invalid","message":"send 1 to 100 files, got 0"}}`:                 {},
 	} {

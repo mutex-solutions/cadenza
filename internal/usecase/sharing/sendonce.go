@@ -48,8 +48,23 @@ func (s *Service) wireOf(ctx context.Context, sent *sharingdomain.Sent, err erro
 		return SentCopy{}, err
 	}
 	out, err := s.sentWire(ctx, sent, "")
-	out.NoMail = sent.HostID == "" && sent.To != "" && s.noMail()
+	if err == nil && sent.To != "" {
+		out.NoMail = s.noMailAt(ctx, sent)
+	}
 	return out, err
+}
+
+// noMailAt reports whether the server that holds sent sends no email. A host
+// that can't be asked now says nothing: the copy is there either way.
+func (s *Service) noMailAt(ctx context.Context, sent *sharingdomain.Sent) bool {
+	if sent.HostID == "" {
+		return s.noMail()
+	}
+	can, err := s.HostCan(ctx, sent.Owner, sent.HostID)
+	if err != nil {
+		s.log.Warn("asking a source whether it sends email failed", "copy", sent.ID, "error", err)
+	}
+	return can.NoMail
 }
 
 // sentThisHour counts what owner sent to people here in the last hour: copies,

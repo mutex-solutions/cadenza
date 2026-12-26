@@ -18,10 +18,13 @@ type ShareHostCan struct {
 	SetPages   bool `json:"set_pages"`
 	Tell       bool `json:"tell"`
 	MatchEmail bool `json:"match_email"`
+	NoMail     bool `json:"no_mail,omitempty"`
 }
 
-// canAll is what this server is able to do for another.
-var canAll = ShareHostCan{SetPages: true, Tell: true, MatchEmail: true}
+// can is what this server is able to do for another.
+func (s *Service) can() ShareHostCan {
+	return ShareHostCan{SetPages: true, Tell: true, MatchEmail: true, NoMail: s.noMail()}
+}
 
 // ShareHostList is every share host.
 type ShareHostList struct {

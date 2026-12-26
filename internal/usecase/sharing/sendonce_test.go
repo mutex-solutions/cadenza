@@ -147,3 +147,29 @@ func TestWhatIsLeftDoesNotGiveAwayWhoStoppedInvites(t *testing.T) {
 		t.Fatalf("left %+v, before %+v", *after.Left, *before.Left)
 	}
 }
+
+// A send whose first answer got lost says again that no email went out, also
+// when another server holds the copy.
+func TestASendAskedAgainStillSaysThatNoEmailWentOut(t *testing.T) {
+	f, home, w, h := twoServers(t)
+	send := func() sharing.SentCopy {
+		t.Helper()
+		c, err := home.Send(ctx, f.ana, f.artifact, sharing.SendInput{HostID: h.ID, To: "@bao", SendID: "send-0001"})
+		must(t, err)
+		f.Sharing.FinishMail()
+		return c
+	}
+	for range 2 {
+		if c := send(); c.NoMail {
+			t.Errorf("the host sends email: %+v", c)
+		}
+	}
+	f.Mail.Off = true
+	if c := send(); !c.NoMail {
+		t.Errorf("the host sends none: %+v", c)
+	}
+	w.away = true
+	if c := send(); c.NoMail || c.State == "" {
+		t.Errorf("a host that is away: %+v", c)
+	}
+}

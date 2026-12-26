@@ -112,3 +112,22 @@ func TestOnlyAPersonSetsAPage(t *testing.T) {
 		t.Errorf("the page answers %d", code)
 	}
 }
+
+// A host that sends no email says so, and the sender hears it with the first
+// answer and again when it asks after a lost one.
+func TestAHostSaysThatItSendsNoEmail(t *testing.T) {
+	w := newWorld(t)
+	w.host.Mail.Off = true
+	var can spec.ShareHostCan
+	w.home.mustCall(t, "GET", "/api/v1/share-hosts/"+w.hostID+"/can", w.owner, nil, &can)
+	if !can.NoMail {
+		t.Errorf("the host can %+v", can)
+	}
+	for n := range 2 {
+		var sent spec.SentCopy
+		w.home.mustCall(t, "POST", "/api/v1/artifacts/"+w.thread+"/send", w.owner, spec.SendInput{HostID: w.hostID, To: "@bao", SendID: "send-0001"}, &sent)
+		if !sent.NoMail {
+			t.Errorf("answer %d: %+v", n+1, sent)
+		}
+	}
+}

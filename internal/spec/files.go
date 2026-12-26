@@ -23,6 +23,9 @@ type UploadResponse struct {
 	// invited address only; only incoming-upload sets them.
 	TellsPeople  bool `json:"tells_people,omitempty"`
 	MatchesEmail bool `json:"matches_email,omitempty"`
+	// NoMail is true from a server that sends no email; only incoming-upload
+	// sets it.
+	NoMail bool `json:"no_mail,omitempty"`
 }
 
 // Upload is one signed PUT, straight to object storage.

@@ -86,7 +86,7 @@ func (h here) Update(ctx context.Context, c Conn, id string, in IncomingCopy) (I
 	return h.s.ReceiveUpdate(ctx, k, id, in)
 }
 
-func (h here) Can(context.Context, Conn) (ShareHostCan, error) { return canAll, nil }
+func (h here) Can(context.Context, Conn) (ShareHostCan, error) { return h.s.can(), nil }
 
 func (h here) SetPage(ctx context.Context, c Conn, id string, in IncomingCopySet) (IncomingCopyOutput, error) {
 	k, err := h.s.AuthenticateHostKey(ctx, c.Key)

@@ -28,7 +28,7 @@ func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, 
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingUploadOutput{}, err
 	}
-	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true, Can: canAll}
+	out := IncomingUploadOutput{UploadResponse: files.UploadResponse{Uploads: []files.Upload{}, Existing: []string{}}, KeepsIDs: true, Can: s.can()}
 	if len(refs) == 0 {
 		return out, nil
 	}

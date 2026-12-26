@@ -1785,6 +1785,7 @@ export interface ShareHostCan {
   set_pages: boolean;
   tell: boolean;
   match_email: boolean;
+  no_mail?: boolean;
 }
 
 export interface ShareHostInput {
@@ -2069,6 +2070,7 @@ export interface UploadResponse {
   sets_pages?: boolean;
   tells_people?: boolean;
   matches_email?: boolean;
+  no_mail?: boolean;
 }
 
 export interface Usage {

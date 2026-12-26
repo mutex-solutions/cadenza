@@ -27,7 +27,7 @@ type across struct {
 	loseSet bool  // the next answer to setting a page is lost
 	lose    int   // answers to Create that get lost
 	deny    error // what Create answers instead of taking the copy
-	away    bool  // Remove can't reach the receiver
+	away    bool  // Remove and Can can't reach the receiver
 
 	mu      sync.Mutex
 	made    map[string]bool // the ids of the copies the receiver answered with
@@ -105,8 +105,15 @@ func (a *across) Update(ctx context.Context, c sharing.Conn, id string, in shari
 	return a.to.ReceiveUpdate(ctx, k, id, in)
 }
 
-func (a *across) Can(context.Context, sharing.Conn) (sharing.ShareHostCan, error) {
-	return sharing.ShareHostCan{SetPages: !a.noPages, Tell: !a.noPages, MatchEmail: !a.noPages}, nil
+func (a *across) Can(ctx context.Context, _ sharing.Conn) (sharing.ShareHostCan, error) {
+	if a.away {
+		return sharing.ShareHostCan{}, kernel.Unavailable("can't reach the source")
+	}
+	in, err := a.to.IncomingUpload(ctx, &sharingdomain.HostKey{}, nil)
+	if err != nil || a.noPages {
+		return sharing.ShareHostCan{}, err
+	}
+	return in.Can, nil
 }
 
 func (a *across) TellPage(ctx context.Context, c sharing.Conn, id, to string) (sharing.PageTold, error) {
