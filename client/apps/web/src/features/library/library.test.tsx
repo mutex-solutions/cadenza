@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
-import { navigate } from "../../app/router.tsx";
+import { navigate, usePath } from "../../app/router.tsx";
 import { endSearches } from "../../app/searchAddress.ts";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
@@ -113,6 +113,40 @@ describe("full-page library", () => {
     history.replaceState(null, "", "/?q=older");
     act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
     expect(input.value).toBe("older");
+  });
+
+  it("goes Back to a library without a search, from the library and from a file, and forgets the search", async () => {
+    const { services, f } = makeServices(routes);
+    // The app around the page, which stays while screens change.
+    const App = () => <>{usePath() === "/" && <LibraryPage />}</>;
+    renderWith(<App />, services);
+    await screen.findByRole("link", { name: /^Checkout redesign/ });
+    const entry = (path: string) => {
+      history.replaceState(null, "", path);
+      act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    };
+    const box = () => screen.getByRole<HTMLInputElement>("searchbox");
+    fireEvent.change(box(), { target: { value: "plan" } });
+    entry("/");
+    expect([box().value, location.search]).toEqual(["", ""]);
+    // What is typed there now is not taken for what Back led away from.
+    fireEvent.change(box(), { target: { value: "note" } });
+    expect(box().value).toBe("note");
+    await waitFor(() => expect(location.search).toBe("?q=note"));
+
+    // Back to a file, then to the library before it.
+    act(() => navigate("/a/t1"));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    entry("/");
+    expect([box().value, location.search]).toEqual(["", ""]);
+    await waitFor(() => expect(queries(f).at(-1)?.get("q") ?? "").toBe(""));
+
+    // By a link it is another visit, with the search there is.
+    fireEvent.change(box(), { target: { value: "plan" } });
+    act(() => navigate("/a/t1"));
+    act(() => navigate("/"));
+    await waitFor(() => expect(location.search).toBe("?q=plan"));
+    expect(box().value).toBe("plan");
   });
 
   it("keeps the page and what you typed when the browser takes no more address changes for now", async () => {
