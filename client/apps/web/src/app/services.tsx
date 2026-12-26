@@ -11,7 +11,7 @@ import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
 import { untilLoaded } from "./staleChunks.ts";
 import { followSources } from "../features/sources/pictures.ts";
-import { SourceRegistry } from "../features/sources/registry.ts";
+import { Sources } from "../features/sources/sources.ts";
 import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
 
 /** How far an upload is, from 0 to 1, and a way to stop it. */
@@ -38,7 +38,7 @@ export interface Services {
   /** Set by the app shell: called when the server says we're not logged in. */
   unauthorized: { handler: () => void };
   /** The other servers shown next to this one. */
-  sources: SourceRegistry;
+  sources: Sources;
   source?: Source;
   homeLibrary: LibraryStore;
   /** What this browser opened (Recently viewed); shared by every source's screens. */
@@ -106,7 +106,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     },
   });
   const toaster = new Toaster();
-  const sources = new SourceRegistry({
+  const sources = new Sources({
     shelf: browserShelf("localStorage"),
     tab: browserShelf("sessionStorage"),
     homeApi: client.baseUrl,

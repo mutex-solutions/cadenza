@@ -256,7 +256,7 @@ describe("several sources in the library", () => {
     act(() => {
       services.sources.setEnabled(true, "local");
       services.sources.start();
-      services.sources.rename("work.example", "Acme");
+      services.sources.full.rename("work.example", "Acme");
     });
     renderWith(<SourceArtifact params={{ source: "work.example", id: "t1" }} />, services);
     const path = await screen.findByRole("navigation", { name: "Where this is" });
@@ -379,7 +379,7 @@ describe("several sources in the library", () => {
     });
     renderWith(<SourcesSettings />, services);
     fireEvent.click(await screen.findByRole("button", { name: /^Work/ }));
-    const signIn = vi.spyOn(services.sources, "signIn").mockResolvedValue();
+    const signIn = vi.spyOn(services.sources.full, "signIn").mockResolvedValue();
     press(await screen.findByRole("button", { name: "Sign out" }));
     // The button stays and becomes this one: the second click of a double click isn't for it.
     press(await screen.findByRole("button", { name: "Sign in again" }), 2);
@@ -514,7 +514,7 @@ describe("Add a source", () => {
       services.sources.setAccount("o_1");
       services.sources.setAdding(true);
     });
-    const signIn = vi.spyOn(services.sources, "signIn").mockResolvedValue();
+    const signIn = vi.spyOn(services.sources.full, "signIn").mockResolvedValue();
     renderWith(<AddSourceDialog />, services);
     const dialog = screen.getByRole("dialog", { name: "Add a source" });
     fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "work.example" } });

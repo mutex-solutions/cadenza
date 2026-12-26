@@ -3,8 +3,8 @@
 import { refreshTokens } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { RegistryDeps } from "./sourceModel.ts";
+import { OWED_KEY } from "./sourcesStart.ts";
 
-const OWED_KEY = "cadenza.source-signouts";
 /** A sign-in unused for this long is over on its server, so nothing is owed after it. */
 const OWED_MAX_MS = 30 * 24 * 60 * 60 * 1000;
 

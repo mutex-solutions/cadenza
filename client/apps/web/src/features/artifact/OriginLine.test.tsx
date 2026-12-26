@@ -56,7 +56,7 @@ describe("where an opened artifact came from", () => {
 
   it("asks nobody while its source is signed out, and offers to sign in", async () => {
     const { services, asked } = show(copy, {}, false);
-    const signIn = vi.spyOn(services.sources, "signIn").mockResolvedValue();
+    const signIn = vi.spyOn(services.sources.full, "signIn").mockResolvedValue();
     fireEvent.click(await screen.findByRole("button", { name: "Sign in to Work to open the original" }));
     expect(signIn).toHaveBeenCalledWith("work.example");
     expect(asked()).toEqual([]);

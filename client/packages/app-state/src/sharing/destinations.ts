@@ -1,6 +1,6 @@
 /** Where a share link can live, named the way people say it: this source, Cadenza Hosted, or another connected source. */
 import type { PostView, SentCopy, ShareHost } from "@cadenza/app-transport/api";
-import { HOSTED_LINK_HOST, isHostedAddress as isHosted, sourceId } from "../sources/sources.ts";
+import { HOSTED_LINK_HOST, isHostedAddress as isHosted, sourceId } from "../sources/address.ts";
 import { sharedPagesLine } from "../artifact/pages.ts";
 import { isQuestion } from "./questions.ts";
 import { behindLabel, copyStateLabel, goneAsk } from "./wording.ts";

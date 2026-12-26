@@ -1,7 +1,8 @@
 # @cadenza/strings
 
-Every user-facing sentence, keyed by screen (`S` in `src/index.ts`), so wording
-stays consistent with the mock and can be translated later. No workspace imports.
+Every user-facing sentence, keyed by screen (`S`; one file per screen in `src/screens/`), so wording
+stays consistent with the mock and can be translated later. No workspace imports. The web app loads a screen's
+words with that screen, so give a new screen its own file and never pass `S` around whole.
 
 ## Commands
 

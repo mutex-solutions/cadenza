@@ -19,12 +19,11 @@ import { createClient, memoryStorage, SyncEngine } from "@cadenza/app-transport"
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { forgetWords } from "../../app/unsentWords.ts";
 import { OwedSignOuts } from "./owedSignOuts.ts";
+import { CALLBACK_PATH, emptySources, HOME_NAME_KEY, homeNameOf, LIST_KEY, registryLoaded } from "./sourcesStart.ts";
 import { reachSource, type Reached } from "./reachSource.ts";
 import { refuseAddress } from "./refuseAddress.ts";
 import {
   allowedUrl,
-  emptySources,
-  homeNameOf,
   signInBlock,
   sourceFilters,
   viewOf,
@@ -36,10 +35,7 @@ import {
   type SourceView,
 } from "./sourceModel.ts";
 
-const LIST_KEY = "cadenza.sources";
 const PENDING_KEY = "cadenza.source-pending";
-export const CALLBACK_PATH = "/sources/callback";
-const HOME_NAME_KEY = "cadenza.source-home";
 /** The home account the list and tokens belong to: another account signing in here starts empty. */
 const ACCOUNT_KEY = "cadenza.source-account";
 
@@ -496,3 +492,5 @@ export class SourceRegistry {
     for (const f of this.listeners) f();
   }
 }
+
+registryLoaded(SourceRegistry);

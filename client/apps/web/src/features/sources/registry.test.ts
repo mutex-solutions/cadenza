@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { NO_FILTERS } from "@cadenza/app-state";
 import { type TokenShelf } from "@cadenza/app-state/web";
-import { SourceRegistry, CALLBACK_PATH } from "./registry.ts";
+import { SourceRegistry } from "./registry.ts";
+import { CALLBACK_PATH } from "./sourcesStart.ts";
 import { signInBlock, sourceFilters, statusOf } from "./sourceModel.ts";
 import { finishSignIn } from "./finish.ts";
 import { forgottenMark, keepUnsentNote, unsentNotes } from "../../app/keptNotes.ts";
