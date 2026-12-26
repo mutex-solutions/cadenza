@@ -77,9 +77,10 @@ for (const width of [412, 1280]) {
 
     test("the first row of a full library waits for little", async ({ page, dense }) => {
       const all = await open(page, dense);
-      expect(scripts(all), "scripts: config.js, start.js and the app").toHaveLength(3);
-      // The page's own scripts, what start.js asks for, then what the app asks for once it knows who is there.
-      expect(longestLine(all.asked).length, longestLine(all.asked).join("\n")).toBeLessThanOrEqual(3);
+      // config.js, start.js, the app and its runtime, and two for the device that waits above the rows.
+      expect(scripts(all).length, scripts(all).join("\n")).toBeLessThanOrEqual(6);
+      // The page's own scripts, what start.js asks for, what the app asks for then, and the file for that device.
+      expect(longestLine(all.asked).length, longestLine(all.asked).join("\n")).toBeLessThanOrEqual(4);
       expect(new Set(api(all)).size, "nothing is asked for twice").toBe(api(all).length);
       expect(api(all).length, api(all).join("\n")).toBeLessThanOrEqual(9);
       expect(all.rows, "rows drawn").toBeLessThanOrEqual(25);
@@ -88,7 +89,9 @@ for (const width of [412, 1280]) {
     test("only what stands above the rows loads its file before them", async ({ page, world }) => {
       const files = scripts(await open(page, world));
       expect(files.filter((url) => /ShareRequests/.test(url))).toHaveLength(1);
-      expect(files.filter((url) => /PasskeyBanner|DeviceWaits|AgentPublishNotice|lateKeys|LibraryMenuItems|registry/.test(url))).toEqual([]);
+      expect(files.filter((url) => /PasskeyBanner|DeviceWaits|AgentPublishNotice|lateKeys|LibraryMenuItems|registry/.test(url))).toEqual(
+        [],
+      );
     });
   });
 }

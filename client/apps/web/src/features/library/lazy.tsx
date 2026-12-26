@@ -32,8 +32,7 @@ function part<P extends object>(
   };
 }
 
-export const FilterMenu = part(
-  (m) => m.FilterMenu, {
+export const FilterMenu = part((m) => m.FilterMenu, {
   meanwhile: (p) => (
     <button type="button" className="chip fbtn" aria-label={S.library.filter} disabled>
       <Icon name="funnel" size={14} />
@@ -42,8 +41,7 @@ export const FilterMenu = part(
     </button>
   ),
 });
-export const GroupByMenu = part(
-  (m) => m.GroupByMenu, {
+export const GroupByMenu = part((m) => m.GroupByMenu, {
   meanwhile: (p) => (
     <button type="button" className="grp-btn" aria-label={S.library.groupBy} disabled>
       <Icon name="lines" />
