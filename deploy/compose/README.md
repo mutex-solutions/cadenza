@@ -186,6 +186,26 @@ services:
       CADENZA_HOME_PASSWORD: "on"
 ```
 
+## The server key
+
+The server can wrap the secrets it stores with a key of its own
+([Keep the server key](../../docs/reference/server-commands.md#keep-the-server-key)).
+
+- **SQLite stacks** make `/data/secret.key` on the first start, beside the database in the `cadenza-data` volume.
+  Copy it to a private place apart from your backups: `docker compose cp cadenza:/data/secret.key .`
+- **Postgres stacks** make no key. Make one with `openssl rand -hex 32`, keep a copy in a private place apart from
+  your backups, put it in `compose.override.yml` and run `docker compose up -d`:
+
+```yaml
+services:
+  cadenza:
+    environment:
+      CADENZA_SECRET_KEY: "the 64 hexadecimal digits"
+```
+
+Without a key the server runs as before, and Admin reminds you to set one. A backup names the key it needs, and a
+restore does not work without that key.
+
 ## Upgrade, stop, remove
 
 Back up before you upgrade: a new version updates the database when it starts, and an older one will not start on it
