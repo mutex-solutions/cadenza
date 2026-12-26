@@ -5,39 +5,40 @@
 import { useEffect, useState } from "react";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
+import { useLatest } from "../../app/useLatest.ts";
 import { Link } from "../../app/router.tsx";
 import "../signin/signin.css";
 
 export function DeviceWaits() {
   const { client } = useServices();
   const [waiting, setWaiting] = useState<PendingDevice[]>([]);
+  const begin = useLatest();
   useEffect(() => {
-    let live = true;
-    const show = (list: PendingDevice[]) => live && setWaiting(list);
-    // Only owners and admins may ask; for everybody else nothing waits.
-    const load = () =>
-      client.call("trusted-device-requests").then(
-        (r) => show(r.requests),
-        () => show([]),
-      );
+    let local: boolean | undefined; // unknown until the server said its mode
+    const load = async () => {
+      const latest = begin();
+      try {
+        local ??= (await client.call("version")).mode === "local";
+        if (!local || !latest()) return;
+        const { requests } = await client.call("trusted-device-requests");
+        if (latest()) setWaiting(requests);
+      } catch {
+        // Only owners and admins may ask; for everybody else nothing waits.
+        if (latest()) setWaiting([]);
+      }
+    };
     const back = () => {
       if (!document.hidden) void load();
     };
-    client.call("version").then(
-      (v) => {
-        if (!live || v.mode !== "local") return;
-        void load();
-        window.addEventListener("focus", back);
-        document.addEventListener("visibilitychange", back);
-      },
-      () => undefined,
-    );
+    void load();
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
     return () => {
-      live = false;
+      begin(); // an answer still on its way is no longer the latest
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [client]);
+  }, [client, begin]);
   const [first] = waiting;
   if (!first) return null;
   return (

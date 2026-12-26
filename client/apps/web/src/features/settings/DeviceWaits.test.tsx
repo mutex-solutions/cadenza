@@ -35,6 +35,40 @@ describe("a device that waits for approval", () => {
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   });
 
+  it("stays when an earlier question is answered, or fails, after a later one", async () => {
+    const answers: { found: (r: object) => void; failed: (e: Error) => void }[] = [];
+    const { services } = makeServices({ "GET /api/v1/version": () => ({ body: { mode: "local" } }) });
+    const call = services.client.call.bind(services.client);
+    services.client.call = ((name: string, ...rest: []) =>
+      name === "trusted-device-requests"
+        ? new Promise((found, failed) => answers.push({ found, failed }))
+        : (call as (...a: unknown[]) => unknown)(name, ...rest)) as typeof services.client.call;
+    renderWith(<DeviceWaits />, services);
+    for (const asked of [1, 2, 3]) {
+      await waitFor(() => expect(answers).toHaveLength(asked));
+      if (asked < 3) act(() => void window.dispatchEvent(new Event("focus")));
+    }
+    await act(async () => answers[2]!.found({ requests: [phone] }));
+    expect(screen.getByRole("status").textContent).toContain("Pixel 9 waits");
+    await act(async () => answers[0]!.found({ requests: [] }));
+    await act(async () => answers[1]!.failed(new Error("offline")));
+    expect(screen.getByRole("status").textContent).toContain("Pixel 9 waits");
+  });
+
+  it("is asked for when you come back, after the server did not answer at first", async () => {
+    let up = false;
+    const { services, f } = makeServices({
+      "GET /api/v1/version": () => (up ? { body: { mode: "local" } } : { status: 503, body: {} }),
+      "GET /api/v1/trusted-devices/requests": () => ({ body: { requests: [phone] } }),
+    });
+    renderWith(<DeviceWaits />, services);
+    await waitFor(() => expect(f.of("GET", "/api/v1/version")).toHaveLength(1));
+    await act(async () => undefined);
+    up = true;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByText("Pixel 9 waits for your approval.")).toBeTruthy();
+  });
+
   it("is not asked for on a Public server", async () => {
     const t = open("public", [phone]);
     await waitFor(() => expect(t.f.of("GET", "/api/v1/version")).toHaveLength(1));
