@@ -1,9 +1,11 @@
 /**
- * Share: give away a copy of the version on screen. Send a copy goes to people, Publish makes a page anybody can open.
+ * Share: open the artifact itself to others, or give away a copy of the version on screen. Send a copy goes to people,
+ * Publish makes a page anybody can open.
  * What is one tap further (the choices, the copies sent, the public pages, one page) is a step in this same sheet.
  */
 import { useState } from "react";
 import {
+  LinkMaker,
   newCopySync,
   pagePlace,
   pageState,
@@ -12,9 +14,13 @@ import {
   Publisher,
   publishPlaces,
   readRecipient,
+  SHARE_START,
   type PageChoices,
+  type ShareChoices,
 } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
+import { useShell } from "../../app/shell";
 import { useApp } from "../../context";
 import { useShareDest } from "../../native/shareDest";
 import { useSyncNewCopies } from "../../native/syncNewCopies";
@@ -22,23 +28,32 @@ import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { CopiesSent } from "./CopiesSent";
+import { useFirstShare } from "./FirstShareCard";
 import type { GiveProps } from "./give";
 import { NewPageChoices } from "./NewPageChoices";
 import { OnePage } from "./OnePage";
+import { OriginalSteps } from "./OriginalSteps";
+import { standing, stepTitle, type OriginalStep } from "./originalSteps";
 import { OwnLink } from "./OwnLink";
 import { PublicPages } from "./PublicPages";
 import { PublishTab } from "./PublishTab";
 import { SaidLine } from "./SaidLine";
 import { SendCopyTab } from "./SendCopyTab";
+import { ShareTab, type Went } from "./ShareTab";
+import { useAct } from "./useAct";
 import { useDoubtHandles } from "./useDoubtHandles";
 import { useMade } from "./useMade";
 import { useNextEnd } from "./useNextEnd";
+import { useSharing } from "./useSharing";
+import { useSteadyBody } from "./useSteadyBody";
 import { useVia } from "./useVia";
 
 const TABS = [
+  { value: "share", label: S.shareOriginal.tab },
   { value: "copy", label: "Send a copy" },
   { value: "publish", label: "Publish" },
 ] as const;
+type Tab = (typeof TABS)[number]["value"];
 
 type Step =
   | { at: "give" }
@@ -51,12 +66,15 @@ type Step =
 
 interface GiveSheetProps extends GiveProps {
   title: string;
+  /** What kind of artifact it is, for the words about it. */
+  kind?: string;
   note?: string;
   linkQuery?: string;
   error: string;
   /** What the last press did. */
   said: string;
   onConnected: () => void;
+  onAgents?: () => void;
   onClose: () => void;
   pollMs: number;
 }
@@ -64,17 +82,42 @@ interface GiveSheetProps extends GiveProps {
 export function GiveSheet(props: GiveSheetProps) {
   const { id, here, version, latest, onChanged, onConnected, pollMs } = props;
   const { data, put, setMade } = useMade(props.data, props.onPut);
-  const redraw = useNextEnd(data.copies);
+  const of = useSharing(id, !!data.share);
+  const { sharing } = of;
+  const redraw = useNextEnd([...data.copies, ...(sharing?.links ?? [])]);
   const via = useVia(here, data.hosts);
-  const [tab, setTab] = useState<(typeof TABS)[number]["value"]>("copy");
+  const [tab, setTab] = useState<Tab>(data.share && here.mode !== "local" ? "share" : "copy");
   const [step, setStep] = useState<Step>({ at: "give" });
+  // The steps behind the tab Share, the last one on screen. Public pages and copies opened from there lead back to it.
+  const [trail, setTrail] = useState<OriginalStep[]>([]);
+  const steps = sharing ? standing(trail, sharing) : [];
+  const original = step.at === "give" ? steps.at(-1) : undefined;
   // Whoever is in a field stays there while you look at a step or the other tab.
+  const [toShare] = useState(() => new PeopleList(readRecipient));
   const [toSend] = useState(() => new PeopleList(readRecipient));
   const [toTell] = useState(() => new PeopleList(readRecipient));
   // Another page is for other people, each time.
   const [toTellNew, setToTellNew] = useState(() => new PeopleList(readRecipient));
+  const steady = useSteadyBody();
   const { client, sourceId } = useApp();
+  const { nav } = useShell();
   const [publisher] = useState(() => new Publisher(client));
+  const [maker] = useState(() => new LinkMaker(client));
+  const [shareChoices, setShareChoices] = useState<ShareChoices>(SHARE_START);
+  // What went out with these choices, and a link on its way: both outlive a look at another tab or step.
+  const [went, setWent] = useState<Went>({});
+  // Can edit stops Keep up to date, so the pages and copies are read again too.
+  const changed = () => {
+    of.reload();
+    onChanged();
+  };
+  const copying = useAct(changed, changed);
+  const look = () => {
+    props.onClose();
+    nav({ type: "open", source: sourceId, id });
+  };
+  const closed = sharing?.taken_down ? S.shareOriginal.takenDown : here.mode === "local" ? S.shareOriginal.local(here.name) : "";
+  const before = useFirstShare(id, tab === "share" && !closed ? sharing : undefined);
   const [syncNew] = useSyncNewCopies(sourceId);
   const [lastUsed, remember] = useShareDest(sourceId);
   const [picked, setPicked] = useState<Partial<PageChoices>>({});
@@ -100,7 +143,8 @@ export function GiveSheet(props: GiveSheetProps) {
   // The page on screen was unpublished, here or elsewhere: its step has nothing to show.
   const on = step.at === "page" && !page ? "pages" : step.at;
   const back = () => {
-    if (step.at === "choices") setStep({ at: step.from });
+    if (original) setTrail(steps.slice(0, -1));
+    else if (step.at === "choices") setStep({ at: step.from });
     else if (step.at === "page" && step.changing) setStep({ at: "give" });
     else setStep(on === "page" || on === "new" ? { at: "pages" } : { at: "give" });
   };
@@ -112,10 +156,11 @@ export function GiveSheet(props: GiveSheetProps) {
   const shell = {
     visible: true,
     onClose: props.onClose,
-    onBack: on === "give" ? undefined : back,
-    step: `${on} ${page?.id ?? ""}`,
-    screen: on,
+    onBack: on === "give" && !original ? undefined : back,
+    step: original ? JSON.stringify(original) : `${on} ${page?.id ?? ""}`,
+    screen: original?.at ?? on,
     testID: "share-sheet",
+    minBody: on === "give" && !original && data.share && !closed ? steady : undefined,
     footer: <SaidLine said={props.said} />,
   };
   if (page) return <OnePage key={page.id} sheet={shell} page={page} changing={step.at === "page" && !!step.changing} {...give} />;
@@ -136,7 +181,7 @@ export function GiveSheet(props: GiveSheetProps) {
     page: "",
   };
   return (
-    <Sheet {...shell} title={titles[on]}>
+    <Sheet {...shell} title={original && sharing ? stepTitle(original, sharing) : titles[on]}>
       {on === "copies" ? <CopiesSent {...give} /> : null}
       {on === "pages" ? <PublicPages {...give} onOpen={openPage} onNew={openNew} /> : null}
       {on === "new" ? (
@@ -153,11 +198,65 @@ export function GiveSheet(props: GiveSheetProps) {
       {on === "choices" ? (
         <NewPageChoices choices={choices} onChange={setPicked} places={places} onDone={back} noSync={!newCopySync(true, version, latest)} />
       ) : null}
-      {on === "give" ? (
+      {original && sharing ? (
+        <OriginalSteps
+          closed={closed}
+          before={before}
+          kind={props.kind}
+          onLook={look}
+          id={id}
+          step={original}
+          sharing={sharing}
+          maker={maker}
+          choices={shareChoices}
+          copies={data.copies}
+          onChoose={(chosen) => {
+            setShareChoices(chosen);
+            setWent({});
+            copying.forget();
+          }}
+          onPut={of.put}
+          onPerson={of.putPerson}
+          onChanged={changed}
+          onStep={(next) => setTrail([...steps, next])}
+          onBack={(n = 1) => setTrail(steps.slice(0, -n))}
+          onMade={(link) => {
+            of.put(link);
+            setTrail([...steps.slice(0, -1), { at: "link", id: link.id }]);
+          }}
+          onPages={() => setStep({ at: "pages" })}
+          onCopies={() => setStep({ at: "copies" })}
+          onAgents={props.onAgents}
+        />
+      ) : null}
+      {on === "give" && !original ? (
         <>
-          <Segmented label="How to give it" options={TABS} value={tab} onChange={setTab} testID="give-tabs" />
-          {props.note ? <Note testID="share-note">{props.note}</Note> : null}
-          {tab === "copy" ? (
+          <Segmented label="How to give it" options={data.share ? TABS : TABS.slice(1)} value={tab} onChange={setTab} testID="give-tabs" />
+          {props.note && tab !== "share" ? <Note testID="share-note">{props.note}</Note> : null}
+          {tab === "share" ? (
+            <ShareTab
+              closed={closed}
+              {...give}
+              kind={props.kind}
+              of={of}
+              people={toShare}
+              maker={maker}
+              choices={shareChoices}
+              before={before}
+              copying={copying}
+              went={went}
+              onWent={(given) => setWent((w) => ({ ...w, given }))}
+              onChanged={changed}
+              onLinked={(link) => {
+                of.put(link);
+                setWent({ given: { to: "" }, link: link.id });
+                // The name was for that link.
+                setShareChoices((c) => ({ ...c, name: "" }));
+              }}
+              onStep={(next) => setTrail([next])}
+              onLook={look}
+            />
+          ) : tab === "copy" ? (
             <>
               <SendCopyTab {...give} people={toSend} via={via} onCopies={() => setStep({ at: "copies" })} />
               <OwnLink id={id} here={here} query={props.linkQuery} />
@@ -175,9 +274,9 @@ export function GiveSheet(props: GiveSheetProps) {
           )}
         </>
       ) : null}
-      {props.error ? (
+      {props.error || of.error ? (
         <Note tone="error" testID="share-load-error">
-          {props.error}
+          {props.error || of.error}
         </Note>
       ) : null}
     </Sheet>

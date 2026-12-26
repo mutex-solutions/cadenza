@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -33,7 +34,8 @@ func (s *Service) publishUnasked(ctx context.Context, h *sharingdomain.Host, sna
 	out := AgentShareOutput{Status: sharingdomain.SharePublished}
 	if sent != nil {
 		out.Link, out.Sync = sent.Link, sent.Sync == sharingdomain.SyncAuto
-		if req.Sync && !out.Sync {
+		out.Note = pausedNote(req.Sync, sent.SyncPaused)
+		if out.Note == "" && req.Sync && !out.Sync {
 			out.Note = "the link is not kept up to date: only your human can turn that on for it, in Share"
 		}
 		return out, s.closeRequests(ctx, req)
@@ -52,7 +54,7 @@ func (s *Service) publishUnasked(ctx context.Context, h *sharingdomain.Host, sna
 	if c.State == sharingdomain.CopyTakenDown {
 		return AgentShareOutput{}, errTakenDown()
 	}
-	out.Link, out.Sync = c.Link, req.Sync
+	out.Link, out.Sync, out.Note = c.Link, c.Sync == sharingdomain.SyncAuto, pausedNote(req.Sync, c.SyncPaused)
 	return out, s.closeRequests(ctx, req)
 }
 
@@ -157,6 +159,7 @@ func (s *Service) usable(ctx context.Context, c *sharingdomain.Sent, req *sharin
 // page is not on the host any more, which only the host itself can say, and
 // LinkTakenDown that an admin took it down.
 func (s *Service) renewLink(ctx context.Context, c *sharingdomain.Sent, req *sharingdomain.PublishRequest, snap library.Snapshot) (LinkState, error) {
+	by := librarydomain.ByAgent(req.SessionID, req.Owner)
 	state, update := LinkUnknown, c.Version < snap.Version
 	if !update {
 		state = s.askPage(ctx, c)
@@ -167,9 +170,9 @@ func (s *Service) renewLink(ctx context.Context, c *sharingdomain.Sent, req *sha
 		}
 	}
 	if update {
-		err := s.updateTo(ctx, c, snap)
+		err := s.updateTo(ctx, c, snap, by)
 		if kernel.Is(err, kernel.KindNotFound) {
-			return LinkGone, s.dropGone(ctx, c)
+			return LinkGone, s.dropGone(ctx, c, by)
 		}
 		if err != nil {
 			return LinkUnknown, err
@@ -177,18 +180,18 @@ func (s *Service) renewLink(ctx context.Context, c *sharingdomain.Sent, req *sha
 		state = s.knownState(c)
 	}
 	if state == LinkGone {
-		return state, s.dropGone(ctx, c)
+		return state, s.dropGone(ctx, c, by)
 	}
 	if state == LinkTakenDown || !req.Sync || c.SyncSet || c.Sync == sharingdomain.SyncAuto {
 		return state, nil
 	}
-	return state, s.keepUpToDate(ctx, c)
+	return state, s.keepUpToDate(ctx, c, by)
 }
 
 // dropGone takes a link off the list whose page the host doesn't find. If
 // the page may still be there, the link stays listed: the owner decides.
-func (s *Service) dropGone(ctx context.Context, c *sharingdomain.Sent) error {
-	err := s.remove(ctx, c)
+func (s *Service) dropGone(ctx context.Context, c *sharingdomain.Sent, by library.TraceActor) error {
+	err := s.remove(ctx, c, by)
 	if err == nil {
 		return nil
 	}
@@ -200,14 +203,20 @@ func (s *Service) dropGone(ctx context.Context, c *sharingdomain.Sent) error {
 
 // keepUpToDate turns Keep up to date on for an agent's link. The owner is
 // told again: from now on the link shows work they have not seen.
-func (s *Service) keepUpToDate(ctx context.Context, c *sharingdomain.Sent) error {
+func (s *Service) keepUpToDate(ctx context.Context, c *sharingdomain.Sent, by library.TraceActor) error {
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		now := s.d.Clock.Now()
+		if err := holdOriginal(ctx, r, c.Owner, c.ArtifactID); err != nil {
+			return err
+		}
 		ok, err := r.SyncAgentLink(ctx, c.Owner, c.ID, now)
 		if err != nil || !ok {
 			return err
 		}
 		c.SetSync(true)
+		if err := traceSent(ctx, r, c, sentAct{syncOf(c), by}, now); err != nil {
+			return err
+		}
 		if err := rec.add(ctx, c.Owner, eventlogdomain.EventCopyPublished, c.ArtifactID, c.ID, now); err != nil {
 			return err
 		}

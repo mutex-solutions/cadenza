@@ -37,8 +37,8 @@ export async function putVersionBack(client: Pick<Client, "call">, v: OlderVersi
   try {
     return await client.call("artifact-put-back", { params: { id: v.artifactId }, body: { version: v.seq, base_version: v.base } });
   } catch (e) {
-    // Only that refusal names the artifact.
-    const { kind, artifactId } = e as Partial<ApiError>;
-    throw kind === "conflict" && artifactId ? new Error(putBackWords.newer) : e;
+    // Only that refusal names the artifact. One with a reason has words of its own: "Long is writing in this canvas now".
+    const { kind, artifactId, reason } = e as Partial<ApiError>;
+    throw kind === "conflict" && artifactId && !reason ? new Error(putBackWords.newer) : e;
   }
 }

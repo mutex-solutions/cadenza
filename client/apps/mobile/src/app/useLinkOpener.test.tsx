@@ -1,7 +1,11 @@
 import { expect, it, jest } from "@jest/globals";
 import { act, render } from "@testing-library/react-native";
 import { aSource, shellOf } from "../test/shellSources";
+import * as WebBrowser from "expo-web-browser";
+import { fakeClient } from "../test/artifact";
 import { useLinkOpener } from "./useLinkOpener";
+
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => undefined) }));
 
 it("says that a sign-in for a link is on the way to something, so that it asks nothing else", async () => {
   const { Wrapper, shell } = shellOf([aSource("https://home.test")]);
@@ -16,6 +20,41 @@ it("says that a sign-in for a link is on the way to something, so that it asks n
     </Wrapper>,
   );
   await act(async () => void ref.open?.("https://home.test/a/a_81"));
-  expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: "https://home.test", toOpen: true } });
+  expect(shell.nav).toHaveBeenCalledWith({
+    type: "push",
+    screen: { name: "add-source", url: "https://home.test", toOpen: true, link: "https://home.test/a/a_81" },
+  });
   expect(jest.mocked(shell.nav)).toHaveBeenCalledTimes(1);
+});
+
+it("opens a link to somebody's artifact in the app where the server shares artifacts, else its web page, and remembers neither", async () => {
+  const link = "https://home.test/l/tok_12345";
+  for (const features of [["share"], []]) {
+    const opened = jest.fn();
+    const client = fakeClient({ version: () => ({ features }) });
+    const { Wrapper, shell } = shellOf([aSource("https://home.test")], {
+      signedIn: ["home.test"],
+      client,
+      over: { recent: { opened } as never },
+    });
+    const ref: { open?: (text: string) => boolean } = {};
+    function Probe() {
+      ref.open = useLinkOpener().open;
+      return null;
+    }
+    await render(
+      <Wrapper>
+        <Probe />
+      </Wrapper>,
+    );
+    await act(async () => void ref.open?.(link));
+    if (features.length)
+      expect(shell.nav).toHaveBeenCalledWith({
+        type: "push",
+        screen: { name: "share-door", source: "home.test", origin: "https://home.test", token: "tok_12345" },
+      });
+    else expect(shell.nav).not.toHaveBeenCalled();
+    expect(jest.mocked(WebBrowser.openBrowserAsync).mock.calls).toEqual(features.length ? [] : [[link]]);
+    expect(opened).not.toHaveBeenCalled();
+  }
 });

@@ -242,6 +242,22 @@
       "exits": []
     },
     {
+      "name": "comment",
+      "usage": "comment ID \"text\"",
+      "summary": "Comment on work shared with Can edit. @names share nothing.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
+      "name": "note-save",
+      "usage": "note-save ID VERSION \"text\"",
+      "summary": "Shared note: replace the text, keep pictures. Use the version from open.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
       "name": "archive",
       "usage": "archive \u003cartifact-id\u003e",
       "summary": "Put away work you made.",
@@ -856,6 +872,50 @@
       ]
     },
     {
+      "name": "comment",
+      "description": "Comment on the latest version shared with your human for editing. Mentions share nothing.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "note-save",
+      "description": "Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "base_version",
+          "type": "integer",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "required": true,
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "artifacts",
       "description": "List artifacts. For an agent: the open ones it may continue.",
       "remote_only": false,
@@ -863,13 +923,13 @@
     },
     {
       "name": "list",
-      "description": "List what exists: every listed artifact, marked read or ask. Never content.",
+      "description": "List artifacts marked read or ask, never content. Shared artifacts are marked shared_by.",
       "remote_only": false,
       "arguments": []
     },
     {
       "name": "open",
-      "description": "Read an artifact's published content, if the access level or a grant allows it. If you can't yet: Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. Status waiting: call open again later.",
+      "description": "Read published content if allowed. For shared artifacts, read the notice first. If you can't yet: Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. Status waiting: call open again later.",
       "remote_only": false,
       "arguments": [
         {
@@ -1183,7 +1243,8 @@
       "auth": "session",
       "guard": "listed",
       "agent": true,
-      "summary": "List what exists: every listed artifact, marked read or ask. Never content.",
+      "summary": "List artifacts marked read or ask, never content. Shared artifacts are marked shared_by.",
+      "query": "OriginalsQuery",
       "output": "ArtifactList"
     },
     {
@@ -1193,7 +1254,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Read an artifact's published content, if the access level or a grant allows it.",
+      "summary": "Read published content if allowed. For shared artifacts, read the notice first.",
       "query": "ArtifactQuery",
       "output": "ArtifactContent"
     },
@@ -1204,8 +1265,9 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one.",
+      "summary": "Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one.",
       "input": "OpenRequestInput",
+      "query": "OriginalsQuery",
       "output": "OpenRequestOutput"
     },
     {
@@ -1482,7 +1544,8 @@
       "method": "GET",
       "path": "/api/v1/threads/{id}",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "view",
       "agent": false,
       "summary": "One artifact with its versions, questions and replies.",
       "output": "ThreadView"
@@ -1503,7 +1566,8 @@
       "method": "POST",
       "path": "/api/v1/artifacts/{id}/star",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "view",
       "agent": false,
       "summary": "Star an artifact to find it again. Starring it twice is the same as once."
     },
@@ -1512,7 +1576,8 @@
       "method": "DELETE",
       "path": "/api/v1/artifacts/{id}/star",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "view",
       "agent": false,
       "summary": "Remove your star from an artifact."
     },
@@ -1521,7 +1586,8 @@
       "method": "POST",
       "path": "/api/v1/threads/{id}/read",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "view",
       "agent": false,
       "summary": "Mark an artifact read: it stops showing as unread until it changes again."
     },
@@ -1540,7 +1606,8 @@
       "method": "POST",
       "path": "/api/v1/questions/{id}/answer",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "edit",
       "agent": false,
       "summary": "Answer a question.",
       "input": "AnswerInput",
@@ -1551,7 +1618,8 @@
       "method": "POST",
       "path": "/api/v1/threads/{id}/answers",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "edit",
       "agent": false,
       "summary": "Send collected answers, comments and a verdict together: stored whole or not at all. The same send_id again returns the first result.",
       "input": "SendAnswersInput",
@@ -1571,7 +1639,8 @@
       "method": "POST",
       "path": "/api/v1/replies",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "edit",
       "agent": false,
       "summary": "Send a note, verdict, pinned comment or sketch on a post.",
       "input": "ReplyInput",
@@ -1582,7 +1651,8 @@
       "method": "POST",
       "path": "/api/v1/replies/{id}/take-back",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "edit",
       "agent": false,
       "summary": "Take back an answer, note or comment the agent has not picked up yet; an answered question opens again."
     },
@@ -1823,7 +1893,8 @@
       "method": "POST",
       "path": "/api/v1/artifacts/{id}/put-back",
       "auth": "owner",
-      "guard": "owner-only",
+      "guard": "shared",
+      "role": "edit",
       "agent": false,
       "summary": "Put an earlier version of an artifact back, yours or an agent's: it is added as a new version, and nothing is erased.",
       "input": "PutBackInput",
@@ -2688,6 +2759,68 @@
       "output": "UpdateCheck"
     },
     {
+      "name": "copy-link-create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/copy-links",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Freeze a version on a share host and get a link: whoever signs in there and accepts it keeps the copy until you take it back. A host too old for it is refused first.",
+      "input": "CopyLinkInput",
+      "output": "SentCopy"
+    },
+    {
+      "name": "copy-link-accept",
+      "method": "POST",
+      "path": "/api/v1/copy-links/accept",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Accept a copy by its link: it is in Shared with you from then on. Accepted again, the answer is the same.",
+      "input": "CopyLinkAcceptInput",
+      "output": "SharedItem"
+    },
+    {
+      "name": "copy-readers",
+      "method": "GET",
+      "path": "/api/v1/copies/{id}/readers",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Who accepted a copy by link, and when, as its host says now.",
+      "query": "CopyReadersQuery",
+      "output": "CopyReaders"
+    },
+    {
+      "name": "copy-reader-remove",
+      "method": "DELETE",
+      "path": "/api/v1/copies/{id}/readers/{person}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Take a copy by link from one person who accepted it. The others keep it, and no link brings this person back to this copy."
+    },
+    {
+      "name": "copy-status",
+      "method": "GET",
+      "path": "/api/v1/incoming/copies/{id}/status",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "Who accepted a copy by link this key made: handles and names, never an email.",
+      "query": "CopyReadersQuery",
+      "output": "CopyReaders"
+    },
+    {
+      "name": "copy-recipient-remove",
+      "method": "POST",
+      "path": "/api/v1/incoming/copies/{id}/recipients/{person}/remove",
+      "auth": "host-key",
+      "guard": "host-key",
+      "agent": false,
+      "summary": "Take a copy by link this key made from one person who accepted it."
+    },
+    {
       "name": "hosts",
       "method": "GET",
       "path": "/api/v1/hosts",
@@ -3150,7 +3283,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Accept a share request this time or always, decline it, or block and report the sender.",
+      "summary": "Accept a share request or an invitation to an artifact, this time or always, decline it, or block and report the sender.",
       "input": "ShareDecisionInput",
       "output": "SharedItem"
     },
@@ -3161,7 +3294,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Undo your answer to a share request, or bring back a copy you removed.",
+      "summary": "Undo your answer to a share request, or bring back a copy you removed. For an artifact it undoes Decline only.",
       "output": "SharedItem"
     },
     {
@@ -3310,6 +3443,225 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead."
+    },
+    {
+      "name": "share-give",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/people",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Open one of your artifacts itself to a person, to view or to edit, once they accept. Again with the same role it changes nothing and sends nothing.",
+      "input": "ShareGiveInput",
+      "output": "ShareGiven"
+    },
+    {
+      "name": "shared-leave",
+      "method": "DELETE",
+      "path": "/api/v1/shared-artifacts/{id}",
+      "auth": "owner",
+      "guard": "shared",
+      "role": "view",
+      "agent": false,
+      "summary": "Leave an artifact somebody shared with you. Only a new invitation lets you in again."
+    },
+    {
+      "name": "share-link-create",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/links",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself.",
+      "input": "ShareLinkInput",
+      "output": "ShareLink"
+    },
+    {
+      "name": "share-link-set",
+      "method": "POST",
+      "path": "/api/v1/share-links/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Change a link's name or end, or switch it off or on. Who came by it stays.",
+      "input": "ShareLinkSetInput",
+      "output": "ShareLink"
+    },
+    {
+      "name": "share-link-renew",
+      "method": "POST",
+      "path": "/api/v1/share-links/{id}/renew",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Give a link a new address. The old one stops for good; who came by it stays. A link for one person can be used once more.",
+      "input": "ShareLinkRenewInput",
+      "output": "ShareLink"
+    },
+    {
+      "name": "share-link-address",
+      "method": "POST",
+      "path": "/api/v1/share-links/{id}/address",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "The address of one of your links, to copy it again.",
+      "output": "ShareLink"
+    },
+    {
+      "name": "share-link-delete",
+      "method": "DELETE",
+      "path": "/api/v1/share-links/{id}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Delete a link: its address leads nowhere. Who came by it stays."
+    },
+    {
+      "name": "share-link-look",
+      "method": "POST",
+      "path": "/api/v1/share-links/look",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "What a link leads to before you accept it: who shares it, what kind of thing, and your role; no title.",
+      "input": "ShareLinkTokenInput",
+      "output": "SharedItem"
+    },
+    {
+      "name": "share-link-accept",
+      "method": "POST",
+      "path": "/api/v1/share-links/accept",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Accept a link: the artifact is in your library and in Shared with you. Accepted again, the answer is the same.",
+      "input": "ShareLinkTokenInput",
+      "output": "SharedItem"
+    },
+    {
+      "name": "sharing",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{id}/sharing",
+      "auth": "owner",
+      "guard": "shared",
+      "role": "view",
+      "agent": false,
+      "summary": "Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it.",
+      "output": "ArtifactSharing"
+    },
+    {
+      "name": "shared-comment",
+      "method": "POST",
+      "path": "/api/v1/shared-artifacts/{id}/comments",
+      "auth": "session",
+      "guard": "shared",
+      "role": "edit",
+      "agent": true,
+      "summary": "Comment on the latest version shared with your human for editing. Mentions share nothing.",
+      "input": "SharedCommentInput",
+      "output": "SharedCommentOutput"
+    },
+    {
+      "name": "shared-note-save",
+      "method": "POST",
+      "path": "/api/v1/shared-artifacts/{id}/note",
+      "auth": "session",
+      "guard": "shared",
+      "role": "edit",
+      "agent": true,
+      "summary": "Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.",
+      "input": "SharedNoteInput",
+      "output": "NoteSaved"
+    },
+    {
+      "name": "member-agents-set",
+      "method": "POST",
+      "path": "/api/v1/shared-artifacts/{id}/agents",
+      "auth": "owner",
+      "guard": "shared",
+      "role": "view",
+      "agent": false,
+      "summary": "Let your agents open this shared artifact under your access rules, or keep them out.",
+      "input": "MemberAgentsInput"
+    },
+    {
+      "name": "member-file",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{id}/files/{sha256}",
+      "auth": "any",
+      "guard": "shared",
+      "role": "view",
+      "agent": false,
+      "summary": "Get a signed download link for a file one of the artifact's versions or replies shows. Agents get only files of versions they may read.",
+      "query": "FileQuery",
+      "output": "FileURL"
+    },
+    {
+      "name": "note-text",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{id}/note",
+      "auth": "owner",
+      "guard": "shared",
+      "role": "view",
+      "agent": false,
+      "summary": "The newest version of a note as Markdown, never its draft.",
+      "output": "NoteText"
+    },
+    {
+      "name": "note-save",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/note",
+      "auth": "owner",
+      "guard": "shared",
+      "role": "edit",
+      "agent": false,
+      "summary": "Save a note you can edit as its next version, which carries your name. Send Cadenza-App-Shows: authors. The owner's app saves with draft-save.",
+      "input": "NoteSaveInput",
+      "output": "NoteSaved"
+    },
+    {
+      "name": "trace",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{id}/trace",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Who did what on one of your artifacts, newest first.",
+      "query": "TraceQuery",
+      "output": "Trace"
+    },
+    {
+      "name": "first-share",
+      "method": "GET",
+      "path": "/api/v1/artifacts/{id}/first-share",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Before you first share one of your artifacts: how many versions, files, comments and pages people will see, and the first version that seems to hold a password or key.",
+      "output": "FirstShare"
+    },
+    {
+      "name": "share-person-set",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/people/{person}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Give somebody on one of your artifacts another role, or remove them. {person} is person.id in sharing, or link_id for an address that has not accepted. Removing somebody who is not there is no error.",
+      "input": "SharePersonInput",
+      "output": "SharePersonChanged"
+    },
+    {
+      "name": "shared-artifact-report",
+      "method": "POST",
+      "path": "/api/v1/shared-artifacts/{id}/report",
+      "auth": "owner",
+      "guard": "shared",
+      "role": "view",
+      "agent": false,
+      "summary": "Report an artifact somebody shared with you to the admins, who then see the version you had open. You stay in, and nobody is blocked.",
+      "input": "ShareReportInput"
     }
   ],
   "env": {

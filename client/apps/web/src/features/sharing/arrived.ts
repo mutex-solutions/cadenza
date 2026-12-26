@@ -1,8 +1,9 @@
-/** The message when someone you always accept shares something with you. Loaded when the first copy arrives. */
-import { arrivals, linkOpened, type RecentStore } from "@cadenza/app-state";
+/** The message when someone you always accept shares something with you, or can open what you shared. Loaded with the first. */
+import { arrivals, comingIn, linkOpened, type Arrival, type RecentStore } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import type { Toaster } from "@cadenza/ui-web";
+import { artifactPath } from "../../app/router.tsx";
 import type { Sources } from "../sources/sources.ts";
 
 /** The source's name, or "" while this server is the only one. */
@@ -17,29 +18,33 @@ interface Shows {
   /** The other servers in the library, and which of them sent this: none for this server. */
   sources: Pick<Sources, "getState">;
   id?: string;
-  /** Leaves for the copy's own page, on the server that holds it. */
+  /** Leaves for the copy's own page, on the server that holds it, or for an artifact. */
   go: (url: string) => void;
 }
 
 const heard = new WeakMap<Client, (e: ChangeEvent) => void>();
 
-/** Hears of a copy that arrived on the server `client` talks to. */
+/** Hears of what arrived, and of who came in to yours, on the server `client` talks to. */
 export function arrived(client: Client, e: ChangeEvent, { toaster, recent, sources, id, go }: Shows): void {
   let hear = heard.get(client);
   if (!hear) {
-    hear = arrivals(
-      client,
-      (a) => {
-        const opened = a.link ? linkOpened(a.link, a.title) : null;
-        const open = () => {
-          if (!opened) return;
-          recent.opened(opened);
-          go(opened.url);
-        };
-        toaster.news(a.text, opened ? open : undefined);
-      },
-      () => nameOf(sources.getState(), id),
-    );
+    const pathOf = (artifact: string) => `${id ? `/sources/${encodeURIComponent(id)}` : ""}${artifactPath(artifact)}`;
+    const show = (a: Arrival) => {
+      const { artifact } = a;
+      if (artifact) return toaster.news(a.text, () => go(pathOf(artifact)));
+      const opened = a.link ? linkOpened(a.link, a.title) : null;
+      const open = () => {
+        if (!opened) return;
+        recent.opened(opened);
+        go(opened.url);
+      };
+      toaster.news(a.text, opened ? open : undefined);
+    };
+    const source = () => nameOf(sources.getState(), id);
+    // The page of that artifact shows who can open it: a message would only cover its Share.
+    const skip = (a: Arrival) => innerWidth <= 640 || innerHeight <= 480 || (!!a.artifact && location.pathname === pathOf(a.artifact));
+    const [came, joined] = [arrivals(client, show, source), comingIn(client, (a) => skip(a) || show(a), source)];
+    hear = (event) => (event.kind === "sharing.changed" ? joined(event) : came(event));
     heard.set(client, hear);
   }
   hear(e);

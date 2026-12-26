@@ -77,6 +77,7 @@ type refEndpoint struct {
 	Path    string `json:"path"`
 	Auth    string `json:"auth"`
 	Guard   string `json:"guard"`
+	Role    string `json:"role,omitempty"`
 	Agent   bool   `json:"agent"`
 	Summary string `json:"summary"`
 	Input   string `json:"input,omitempty"`
@@ -136,7 +137,7 @@ func ReferenceJSON() string {
 	r.MCPTools = refTools()
 	for _, e := range spec.Endpoints {
 		r.Endpoints = append(r.Endpoints, refEndpoint{Name: e.Name, Method: e.Method, Path: e.Path, Auth: string(e.Auth),
-			Guard: string(e.Guard), Agent: e.Agent, Summary: e.Summary, Input: goTypeName(e.Input), Query: goTypeName(e.Query),
+			Guard: string(e.Guard), Role: e.Role, Agent: e.Agent, Summary: e.Summary, Input: goTypeName(e.Input), Query: goTypeName(e.Query),
 			Output: goTypeName(e.Output)})
 	}
 	for _, v := range app.EnvVars {

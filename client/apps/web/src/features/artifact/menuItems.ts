@@ -1,12 +1,14 @@
+import { leaveWords } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { MenuItem } from "./ui/Menu.tsx";
 
-export type DialogName = "comment" | "share" | "who" | "rename" | "delete" | "export" | "save-copy";
+export type DialogName = "comment" | "share" | "who" | "trace" | "rename" | "delete" | "export" | "save-copy" | "leave" | "members";
 
 export interface MenuState {
   /** Your own upload or canvas. */
   own: boolean;
-  kind?: string;
+  /** Its text is yours to change: your canvas, or somebody else's you can edit. */
+  writable?: boolean;
   /** Somebody gets a comment on the version shown: not on a copy, and on your canvas only where an agent made it. */
   heard?: boolean;
   unpublished?: boolean;
@@ -14,12 +16,18 @@ export interface MenuState {
   /** The "Who can read this" line, e.g. "Only you". */
   access?: string;
   id: string;
+  /** The server lets you read who did what on it. */
+  trace?: boolean;
   /** It lives on another source: Save a copy brings a frozen copy home. */
   elsewhere?: boolean;
   /** Yours to archive: not shared with you and not on another source. */
   archivable?: boolean;
   /** Archived: out of the library; Library ⋯ → Archived lists it. */
   archived?: boolean;
+  /** Somebody else's: only its owner shares, exports, renames or archives it. */
+  received?: boolean;
+  /** Somebody else's for certain: you can leave it. */
+  leave?: boolean;
   /** It only holds a question: there is no Share. */
   nothingToShare?: boolean;
 }
@@ -38,12 +46,14 @@ export interface MenuActions {
 export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
   const items: (MenuItem | false)[] = [
     !!s.heard && { label: "Comment", hint: "c", onSelect: () => a.open("comment") },
-    s.own && s.kind === "canvas" && { label: "Edit", hint: "e", onSelect: a.edit },
-    s.nothingToShare
-      ? { label: S.menu.nothingToShare, disabled: true, onSelect: () => {} }
-      : { label: "Share", hint: "S", onSelect: () => a.open("share") },
+    !!s.writable && { label: "Edit", hint: "e", onSelect: a.edit },
+    !s.received &&
+      (s.nothingToShare
+        ? { label: S.menu.nothingToShare, disabled: true, onSelect: () => {} }
+        : { label: "Share", hint: "S", onSelect: () => a.open("share") }),
     { label: S.menu.copyLink, hint: "y", onSelect: a.copyLink },
-    { label: "Who can read this", sub: s.access, hint: "w", onSelect: () => a.open("who") },
+    !s.received && { label: "Who can read this", sub: s.access, hint: "w", onSelect: () => a.open("who") },
+    !!s.trace && { label: "Trace", sub: "Who did what, and when", onSelect: () => a.open("trace") },
     {
       label: s.starred ? "Unstar" : "Star",
       sub: s.starred ? "Remove from Starred" : "Keep it at the top",
@@ -52,8 +62,13 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
     },
     // Not v: on the page that key goes to the versions.
     !!s.elsewhere && { label: "Save a copy", sub: "A frozen copy you own", hint: "p", onSelect: () => a.open("save-copy") },
-    { label: "Export as a file", sub: "One signed .cadenza file to send any way", hint: "x", onSelect: () => a.open("export") },
-    { label: "Copy id for agents", sub: `cadenza open ${s.id}`, hint: "i", onSelect: a.copyId },
+    !s.received && {
+      label: "Export as a file",
+      sub: "One signed .cadenza file to send any way",
+      hint: "x",
+      onSelect: () => a.open("export"),
+    },
+    !s.received && { label: "Copy id for agents", sub: `cadenza open ${s.id}`, hint: "i", onSelect: a.copyId },
     s.own && { label: "Rename", hint: "r", onSelect: () => a.open("rename") },
     s.own && {
       label: s.unpublished ? "Publish again" : "Unpublish",
@@ -67,6 +82,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
       onSelect: a.toggleArchived,
     },
     s.own && { label: "Delete", sub: "Removes it for you and every agent", hint: "d", danger: true, onSelect: () => a.open("delete") },
+    !!s.leave && { label: leaveWords.action, sub: "You can't open it any more", danger: true, onSelect: () => a.open("leave") },
   ];
   return items.filter((i): i is MenuItem => !!i);
 }

@@ -41,6 +41,8 @@ describe("putVersionBack", () => {
   it("says in plain words when something newer is there, and passes other errors on", async () => {
     const newer = Object.assign(new ApiError("conflict", "a newer version was added", 409), { artifactId: "t1" });
     await expect(putVersionBack(refusing(newer), v)).rejects.toThrow(putBackWords.newer);
+    const writing = new ApiError("conflict", "Long is writing in this canvas now", 409, undefined, "t1", { reason: "writing" });
+    await expect(putVersionBack(refusing(writing), v)).rejects.toThrow("Long is writing in this canvas now");
     const other = new ApiError("conflict", "artifact t1 is archived", 409);
     await expect(putVersionBack(refusing(other), v)).rejects.toBe(other);
   });

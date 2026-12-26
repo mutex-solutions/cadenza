@@ -92,6 +92,9 @@ func removedCopiesText(removed []sharingdomain.Sent, places map[string]string) s
 		if sent.Audience != sharingdomain.AudiencePublic {
 			label = "the copy sent to " + sent.To
 		}
+		if sent.Audience == sharingdomain.AudienceLink {
+			label = "the copy by link"
+		}
 		copies = append(copies, label+" on "+nameOfCopySource(sent, places))
 	}
 	if more := len(removed) - maxNamedRemovals; more > 0 {

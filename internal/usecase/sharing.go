@@ -57,7 +57,7 @@ func NewLegal(ctx context.Context, s Settings, p LegalPorts) (*legal.Service, er
 	svc, err := legal.NewService(ctx, legal.Deps{Store: p.Store, CheckTarget: p.Sharing.CheckReportTarget, Clock: p.Clock, Log: p.Log,
 		Hosts: s.Hosts, TermsVersion: s.TermsVersion, Notify: p.Notify, TellTakenDown: p.Sharing.TellTakenDown,
 		PageOwner: p.Sharing.PageOwner, OtherAdmin: p.Accounts.OtherAdmin,
-		TellReaders: p.Sharing.TellReaders})
+		TellReaders: p.Sharing.TellReaders, TraceTakedown: p.Sharing.TraceTakedown})
 	if err != nil {
 		return nil, err
 	}

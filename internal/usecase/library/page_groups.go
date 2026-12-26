@@ -27,7 +27,7 @@ func (r PageRow) Groups() GroupKeys {
 // Item converts a row to its wire form.
 func (r PageRow) Item() Item {
 	it := Item{ThreadSummary: r.Summary(), MachineID: r.MachineID, SessionID: r.SessionID, Repo: r.Repo,
-		Author: r.Author, Starred: r.Starred, NeedsYou: r.NeedsYou, Groups: r.Groups()}
+		Author: r.Author, Starred: r.Starred, NeedsYou: r.NeedsYou, Role: r.Role, From: r.From, Groups: r.Groups()}
 	if r.ClientName != "" {
 		it.ClientID, it.ClientName = r.ClientID, r.ClientName
 	}

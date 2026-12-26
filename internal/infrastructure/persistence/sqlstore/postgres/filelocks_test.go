@@ -173,7 +173,7 @@ func TestReplyDuringAccountDeletion(t *testing.T) {
 func TestSendDuringAccountDeletion(t *testing.T) {
 	s := openEmpty(t)
 	storetest.SendDuringAccountDeletion(t, s, func(ctx context.Context, del account.Deletion) error {
-		_, err := archive{s}.deleteAccount(ctx, del) // DeleteAccount tries again after a deadlock
+		_, err := deleteOnce(ctx, s, del)
 		return err
 	}, func() { waitForLockWait(context.Background(), t, s) })
 }
@@ -182,7 +182,7 @@ func TestSendDuringAccountDeletion(t *testing.T) {
 func TestReceiveDuringAccountDeletion(t *testing.T) {
 	s := openEmpty(t)
 	storetest.ReceiveDuringAccountDeletion(t, s, func(ctx context.Context, del account.Deletion) error {
-		_, err := archive{s}.deleteAccount(ctx, del)
+		_, err := deleteOnce(ctx, s, del)
 		return err
 	}, func() { waitForLockWait(context.Background(), t, s) })
 }
@@ -197,4 +197,11 @@ func TestFileDuringAccountDeletion(t *testing.T) {
 		must(t, err)
 		return func() { must(t, tx.Rollback()) }
 	}, func() { waitForLockWait(ctx, t, s) })
+}
+
+// deleteOnce is DeleteAccount without its second try after a deadlock.
+func deleteOnce(ctx context.Context, s *Store, del account.Deletion) ([]string, error) {
+	return s.Archive().(interface {
+		DeleteAccountOnce(context.Context, account.Deletion) ([]string, error)
+	}).DeleteAccountOnce(ctx, del)
 }

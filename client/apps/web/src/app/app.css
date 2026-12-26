@@ -136,7 +136,8 @@ p {
 /* Reading: the one sidebar (shown or hidden) beside the screen. */
 .reading.with-side {
   display: grid;
-  grid-template-columns: 19rem minmax(0, 1fr);
+  /* At large text sizes leave room to read the artifact and its requests. */
+  grid-template-columns: min(19rem, 40vw) minmax(0, 1fr);
 }
 .reading-main {
   min-width: 0;
@@ -153,6 +154,7 @@ p {
 }
 .side-h {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   padding: 0.5rem 0.5rem 0.25rem;

@@ -175,22 +175,20 @@ func (s *Service) recordedOutput(ctx context.Context, req *sharingdomain.Publish
 		return AgentShareOutput{}, false, nil
 	}
 	if req.Dest == sharingdomain.DestHost {
-		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: sent.Link, Sync: sent.Sync == sharingdomain.SyncAuto}, true, nil
+		return AgentShareOutput{Status: sharingdomain.SharePublished, Link: sent.Link, Sync: sent.Sync == sharingdomain.SyncAuto,
+			Note: pausedNote(req.Sync, sent.SyncPaused)}, true, nil
 	}
 	w, err := s.sentWire(ctx, sent, "")
 	if err != nil {
 		return AgentShareOutput{}, false, err
 	}
-	return AgentShareOutput{Status: w.State}, true, nil
+	return AgentShareOutput{Status: w.State, Note: pausedNote(req.Sync, w.SyncPaused)}, true, nil
 }
 
 // holdIfThere takes the lock of the request's artifact, which an agent asking
 // again takes too, so each sees what the other did.
 func holdIfThere(ctx context.Context, r Repo, req *sharingdomain.PublishRequest) error {
-	if err := r.HoldArtifact(ctx, req.Owner, req.ArtifactID); err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return err
-	}
-	return nil
+	return holdOriginal(ctx, r, req.Owner, req.ArtifactID)
 }
 
 func (s *Service) recordDecision(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {

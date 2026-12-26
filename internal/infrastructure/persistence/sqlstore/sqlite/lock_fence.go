@@ -9,7 +9,7 @@ import (
 
 // openWriterFence holds the database file lock taken by Open before
 // migrations run, until ClaimWriter adopts the lock or Close releases it.
-// It satisfies sqlstore.WriterFence so the generated Store.Close releases it.
+// It satisfies sqlstore.WriterFence so store.Store.Close releases it.
 type openWriterFence struct {
 	mu   sync.Mutex
 	file *os.File

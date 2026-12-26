@@ -29,6 +29,8 @@ interface Props extends EditorEvents {
   ref?: Ref<NoteEditorHandle>;
   /** The note's text when the editor opens: the title is its first line. */
   text: string;
+  /** Somebody else's note: the title is theirs, and no line of the text. */
+  bodyOnly?: boolean;
   readOnly: boolean;
   vim: boolean;
   /** Where the page draws attached pictures from, by their name in the text. */
@@ -85,7 +87,7 @@ export function NoteEditorView(props: Props) {
 
   // Once: later texts come through apply, so nothing typed is replaced.
   useEffect(() => {
-    link.open({ text: props.text, readOnly: props.readOnly, vim: props.vim });
+    link.open({ text: props.text, titleLine: !props.bodyOnly, readOnly: props.readOnly, vim: props.vim });
     return () => link.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the text at opening only
   }, [link]);

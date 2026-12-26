@@ -43,7 +43,14 @@ export default defineConfig({
       : [
           {
             name: "webkit",
-            testMatch: ["public-forms.spec.ts", "wide-table.spec.ts", "outage.spec.ts", "narrow-reading.spec.ts", "pages.spec.ts"],
+            testMatch: [
+              "public-forms.spec.ts",
+              "wide-table.spec.ts",
+              "outage.spec.ts",
+              "offline-start.spec.ts",
+              "narrow-reading.spec.ts",
+              "pages.spec.ts",
+            ],
             use: { ...devices["Desktop Safari"] },
           },
         ]),

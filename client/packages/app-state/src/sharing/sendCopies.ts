@@ -234,7 +234,7 @@ class Sending {
  * reached stays in the field, and the line says why. `first` runs once somebody can be reached; when it fails nobody
  * gets anything. Undefined when there is nobody, or it is sending already.
  */
-async function giveEach(
+export async function giveEach(
   client: Pick<Client, "call">,
   people: PeopleList,
   way: Way,

@@ -252,6 +252,11 @@ func (s fixedSeq) AppendEvent(_ context.Context, e *eventlogdomain.Event) error 
 	return nil
 }
 
+func (s fixedSeq) AppendEventForAll(ctx context.Context, e, _ eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	err := s.AppendEvent(ctx, &e)
+	return []eventlogdomain.Event{e}, err
+}
+
 // Run must not return (and let main close the database) while a
 // notification worker is still finishing.
 func TestRunWaitsForNotificationWorkers(t *testing.T) {

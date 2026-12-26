@@ -113,7 +113,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 }
 
 // addFixtureCopies sends copies of some threads: a public one, a public one
-// removed since, or one to a person. Only the first makes it public.
+// removed since, one to a person, or one by link on a host. Only the first makes it public.
 func addFixtureCopies(t *testing.T, s Store, th *library.Thread, i int) bool {
 	t.Helper()
 	send := func(audience string, removed bool) {
@@ -121,6 +121,11 @@ func addFixtureCopies(t *testing.T, s Store, th *library.Thread, i int) bool {
 		if removed {
 			sent.Remove(t0)
 		}
+		must(t, s.Sharing().CreateSent(ctx, sent))
+	}
+	if i%7 == 6 {
+		sent := sharingdomain.NewSent(sharingdomain.Original{Owner: th.Owner, ArtifactID: th.ID, Title: th.Title, Version: 1}, sharingdomain.AudienceLink, false, t0)
+		sent.HostID, sent.RemoteID = "sh_1", "c_there"
 		must(t, s.Sharing().CreateSent(ctx, sent))
 	}
 	switch i % 7 {

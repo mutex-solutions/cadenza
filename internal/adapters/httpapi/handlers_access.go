@@ -6,23 +6,27 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
+
+func artifactActor(r *http.Request, p *accessdomain.Principal) library.Actor {
+	a := actor(p)
+	a.Originals = r.URL.Query().Get("originals") == "true"
+	return a
+}
 
 // accessHandlers serve who can read what: agents listing, reading and asking
 // for artifacts, and the owner's level, rules, grants, requests and mutes.
 func (a *API) accessHandlers() map[string]handler {
 	return map[string]handler{
 		"artifacts": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(specmap.Result(specmap.ArtifactListToSpec)(a.d.Library.Artifacts(r.Context(), actor(p))))
+			return respond(w)(specmap.Result(specmap.ArtifactListToSpec)(a.d.Library.Artifacts(r.Context(), artifactActor(r, p))))
 		},
 		"artifact": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(specmap.Result(specmap.ArtifactContentToSpec)(a.d.Library.ReadArtifact(r.Context(), actor(p), r.PathValue("id"), r.URL.Query().Get("decisions_before"))))
+			return respond(w)(specmap.Result(specmap.ArtifactContentToSpec)(a.d.Library.ReadArtifact(r.Context(), artifactActor(r, p), r.PathValue("id"), r.URL.Query().Get("decisions_before"))))
 		},
 		"artifact-request":    a.artifactRequest,
 		"access-request-wait": a.requestWait,
-		"reply-take-back": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.TakeBack(r.Context(), p.Owner, r.PathValue("id")))
-		},
 		"access": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.AccessSettingsToSpec)(a.d.Permission.Settings(r.Context(), p.Owner)))
 		},
@@ -126,7 +130,7 @@ func (a *API) artifactRequest(w http.ResponseWriter, r *http.Request, p *accessd
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	return respond(w)(specmap.Result(specmap.OpenRequestOutputToSpec)(a.d.Library.RequestAccess(r.Context(), actor(p), r.PathValue("id"), in.Reason, in.Edit)))
+	return respond(w)(specmap.Result(specmap.OpenRequestOutputToSpec)(a.d.Library.RequestAccess(r.Context(), artifactActor(r, p), r.PathValue("id"), in.Reason, in.Edit)))
 }
 
 // grantEdit switches a session's access between reading and editing.

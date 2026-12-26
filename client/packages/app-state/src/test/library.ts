@@ -1,6 +1,8 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transport/api";
 
+import { heardFeatures } from "../serverFeatures.ts";
+
 export { EMPTY_VIEW } from "../library/view.ts";
 
 /** A library item for tests: by default from an agent session on machine m1. */
@@ -110,5 +112,6 @@ export function fakeLibrary(rows: LibraryItem[], { countsSessions = true } = {})
     return answer;
   };
   lib.client = { baseUrl: "", call, url: () => "", authHeaders: () => ({}) } as unknown as Client;
+  heardFeatures(lib.client);
   return lib;
 }

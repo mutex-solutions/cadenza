@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import {
   agentLabel,
   answerWords,
@@ -19,9 +19,10 @@ import {
 import type { PostView, Spot } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { useAnswers } from "./cards/answers.ts";
-import { GoesTo, orAskAgain, useGoes } from "./GoesTo.tsx";
+import { computerOf, GoesTo, orAskAgain, useGoes } from "./GoesTo.tsx";
 import type { Notify } from "./notify.ts";
 import type { AccessData } from "./useArtifactAccess.ts";
+import { WritersContext } from "./writers.ts";
 import { WriteDialog } from "./WriteDialog.tsx";
 
 /**
@@ -82,7 +83,9 @@ export function CommentDialog({
   const at = on ? draftSpot(on.place) : spot;
   const keepAs = at ? wordsKey.spot(post.id, at) : wordsKey.comment(post.id);
   const [begun] = useState(() => answers.read(keepAs).part);
-  const goes = useGoes(commentRecipient(post, access.access));
+  const { owner } = useContext(WritersContext);
+  // Who else can get it is only told to the owner; somebody else's goes to the artifact's agent.
+  const goes = useGoes(commentRecipient(post, access.access ?? (owner && {})));
   const failed = !!access.error && !access.access;
   useEffect(() => {
     // Who can get it couldn't be loaded with the page: asked again, or this could never be sent.
@@ -128,12 +131,13 @@ export function CommentDialog({
       disabled={!goes.ready}
       parts={at ? [] : partsToPick(post, begun)}
       onClose={onClose}
-      onSend={async (text, part, once, files) => {
+      computer={computerOf(goes, by)}
+      onSend={async (text, part, once, files, more) => {
         const to = goes.session ? { session_id: goes.session } : {};
         const pointedAt = spot ?? part?.spot;
         const said = text ? { text } : {};
         const what = on ? commentSaid(on.place, text) : pointedAt ? { kind: "comment", text, spot: pointedAt } : { kind: "note", ...said };
-        const body = once({ post_id: post.id, ...what, ...(files.length ? { files } : {}), ...to });
+        const body = once({ post_id: post.id, ...what, ...(files.length ? { files } : {}), ...more, ...to });
         const out = stillThere(await orAskAgain(() => client.call("add-reply", { body }), notify.changed));
         onClose();
         notify.done("Comment added", () => client.call("reply-take-back", { params: { id: out.reply } }));

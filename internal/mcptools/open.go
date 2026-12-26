@@ -169,6 +169,9 @@ func resolve(ctx context.Context, o Opener, ref string) (string, error) {
 	names := make([]string, len(matches))
 	for i, m := range matches {
 		names[i] = fmt.Sprintf("%s %q", m.ID, m.Title)
+		if m.Notice != "" {
+			names[i] = m.Notice + " " + names[i]
+		}
 	}
 	return "", kernel.Invalid("%q matches %d artifacts: %s", ref, len(matches), strings.Join(names, ", ")).
 		WithFix("open one of them by id")

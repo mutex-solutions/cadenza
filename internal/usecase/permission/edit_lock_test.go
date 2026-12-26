@@ -25,6 +25,11 @@ func (s orderSpy) LockArtifact(ctx context.Context, o kernel.OwnerID, id string)
 	return s.memStore.LockArtifact(ctx, o, id)
 }
 
+func (s orderSpy) LockRequestArtifact(ctx context.Context, o kernel.OwnerID, id string) (permissiondomain.Artifact, error) {
+	*s.did = append(*s.did, "lock "+id)
+	return s.memStore.LockRequestArtifact(ctx, o, id)
+}
+
 func (s orderSpy) DeleteGrant(ctx context.Context, o kernel.OwnerID, id string) error {
 	*s.did = append(*s.did, "take away")
 	return s.memStore.DeleteGrant(ctx, o, id)

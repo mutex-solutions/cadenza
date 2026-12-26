@@ -97,12 +97,14 @@ the artifact's title nor the agent's reason.
 A server in **Public mode** has sign-in and more than one account. It is meant for teams, companies and share hosts.
 What protects people on it:
 
-- **Each account is its own workspace.** Accounts can't see each other's artifacts, machines or settings. A machine
-  belongs to the account that approved its pairing code, and its agents read only within that account.
+- **Each account is its own workspace.** A machine belongs to the account that approved its pairing code.
+  Sharing one artifact opens its history, not the rest of the account or its machines and settings.
+  People sign in on the artifact's server. **Can edit** includes answering agents and approving plans without
+  another OK from the owner. Closing a share link stops new arrivals. Use **Remove** to end a person's access.
 - **Roles:** owner (the first account), admin, member. Admins manage accounts, invites, sign-in settings, quotas
-  and reports, and see account names, usage numbers and the security log. **Admins never open anyone's content**;
-  the one exception is a copy someone reported: the snapshot the report carries and, while it is open, the copy's
-  text now. Both are visible only to the admin handling that report, who is
+  and reports, and see account names, usage numbers and the security log. **The admin role alone does not open artifacts**;
+  a report can show the admin handling it a snapshot of the reported version, not the artifact's history. For a
+  reported copy, that admin also sees its current text while the report is open. The admin handling the report is
   another one than the admin it is about, if there is another. Admin actions go to the security log.
 - **Sign-in:** passkeys first, one-time email codes (6 digits, bound to the browser or app that asked, 5 tries per
   code, 10 minutes; ten wrong codes for an address lock its codes for an hour, then a day, while the email's link,
@@ -137,8 +139,8 @@ What protects people on it:
   and **Report this page**. Their owner can end them, switch them off or give them a new address; anybody with the address
   can read them until then. See [Sharing](https://mutex.solutions/docs/cadenza/use/share-an-artifact/).
 - **Email verification**: an email address identifies an account only after the person opens its verification
-  link; shares, invites and email-link sign-in never route to a pending address. An invite to a copy or a page opens only
-  for the account with the address it went to (invites from before v0.3.9: for whoever has the link).
+  link; shares, invites and email-link sign-in never route to a pending address. An email invitation to an artifact,
+  copy or page opens only for the account with that address (before v0.3.9: for whoever has the link).
 
 What the operator of a Public server should know:
 

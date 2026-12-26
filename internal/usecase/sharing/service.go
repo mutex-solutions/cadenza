@@ -57,6 +57,9 @@ type Deps struct {
 	Renderer  Renderer
 	// Mailer sends invite emails; nil when the server has no email.
 	Mailer Mailer
+	// Sealer hides the links of copies in the database; without one this
+	// server holds no copies by link.
+	Sealer Sealer
 	// Accounts files reports and keeps the "stop all invites" list.
 	Accounts  Accounts
 	Clock     kernel.Clock
@@ -120,11 +123,13 @@ func (s *Service) server() string {
 // link is a copy's address: /p/ for public, /s/ for a person,
 // at the address the request came in on when the server is in Local mode
 // (linkbase), else at the server's own.
-func (s *Service) link(ctx context.Context, c *Copy) string {
+func (s *Service) link(ctx context.Context, c *Copy) string { return s.base(ctx) + c.path() }
+
+func (s *Service) base(ctx context.Context) string {
 	if b := linkbase.From(ctx); b != "" {
-		return b + c.path()
+		return b
 	}
-	return s.d.BaseURL + c.path()
+	return s.d.BaseURL
 }
 
 func (s *Service) tx(ctx context.Context, fn func(r Repo, rec *recorder) error) error {

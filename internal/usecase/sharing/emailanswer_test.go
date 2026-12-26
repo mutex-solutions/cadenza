@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -288,4 +289,88 @@ func TestADeletedAccountLeavesNoStopLink(t *testing.T) {
 	}
 	must(t, p.Accounts.DeleteSelf(ctx, p.bao, "bao@example.com"))
 	wantKind(t, p.Sharing.StopInvites(ctx, token), kernel.KindNotFound, "the link afterwards")
+}
+
+// Sharing an artifact itself with an address is answered, listed and counted
+// the same whoever has it.
+func TestSharingWithAnEmailTellsNothing(t *testing.T) {
+	p := published{fixture: setup(t)}
+	p.everybody(t)
+	for _, to := range addresses {
+		before := p.at(t)
+		out, err := p.give(p.artifact, to, librarydomain.RoleEdit)
+		must(t, err)
+		w := out.With
+		wants(t, to, []any{w.To, w.Person == nil, w.State, w.Role, w.CameBy}, []any{to, true, librarydomain.ShareInvited, librarydomain.RoleEdit, sharing.CameByEmail})
+		if w.LinkID == "" || out.NoMail {
+			t.Errorf("%s is answered %+v", to, out)
+		}
+		after := p.at(t)
+		if after.Invites != before.Invites-1 || after.Copies != before.Copies-1 {
+			t.Errorf("%s: %+v left of %+v", to, after, before)
+		}
+	}
+	want := make([]string, 0, len(addresses))
+	for _, to := range addresses {
+		want = append(want, to+" edit invited")
+	}
+	got := p.listed(t)
+	slices.Sort(got)
+	slices.Sort(want)
+	wants(t, "the list", got, want)
+}
+
+// Nor does being refused say whose address it is.
+func TestSharingWithAnEmailIsRefusedTheSame(t *testing.T) {
+	p := published{fixture: setup(t)}
+	p.everybody(t)
+	for i := range sharingdomain.InvitesPerDay {
+		must(t, p.Store.Sharing().CreateShareInvite(ctx, sharingdomain.NewAsked(p.ana, fmt.Sprintf("p%d@else.example", i), "c", p.Clock.Now())))
+	}
+	var said []string
+	for _, to := range addresses {
+		_, err := p.give(p.artifact, to, librarydomain.RoleView)
+		wantKind(t, err, kernel.KindForbidden, "sharing with "+to)
+		said = append(said, fmt.Sprint(err))
+	}
+	if said = slices.Compact(said); len(said) != 1 {
+		t.Errorf("refused in several ways: %q", said)
+	}
+}
+
+// Every email about an artifact shared with somebody can be stopped.
+func TestEveryShareEmailCanBeStopped(t *testing.T) {
+	for _, to := range []string{"@bao", "bao@example.com", "nobody@example.com"} {
+		t.Run(to, func(t *testing.T) {
+			f := setup(t)
+			f.gives(t, to, librarydomain.RoleView)
+			mail := f.lastMail(t)
+			_, rest, ok := strings.Cut(mail, "/invites/stop?token=")
+			if !ok {
+				t.Fatalf("the email has no stop link: %q", mail)
+			}
+			must(t, f.Sharing.StopInvites(ctx, strings.TrimSpace(rest)))
+		})
+	}
+}
+
+// The address and its invitation token differ, not the words or the links.
+func TestShareInvitationReadsTheSameWithOrWithoutAnAccount(t *testing.T) {
+	f := setup(t)
+	invite := func(to string) string {
+		t.Helper()
+		before := f.mails()
+		f.gives(t, to, librarydomain.RoleView)
+		if f.mails() != before+1 || f.Mail.Last().To != to {
+			t.Fatalf("expected one invitation to %s", to)
+		}
+		m := f.Mail.Last()
+		if !strings.Contains(m.Text, "/invites/"+sharingdomain.PrefixInvite) {
+			t.Fatalf("no invitation link for %s", to)
+		}
+		return m.Subject + "\n" + strings.ReplaceAll(m.Text, tokenIn(t, m.Text), "TOKEN")
+	}
+	if invite("nobody@example.com") != invite("bao@example.com") {
+		t.Error("invitation wording depends on whether the address has an account")
+	}
 }

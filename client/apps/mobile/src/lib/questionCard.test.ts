@@ -22,7 +22,16 @@ const reply = (over: Partial<ReplyView> = {}): ReplyView => ({
   created_at: Date.now(),
   ...over,
 });
-const context: CardContext = { agent: "Codex", position: "2 of 3", posts: [], together: true, canQueue: true, busy: false };
+const context: CardContext = {
+  agent: "Codex",
+  position: "2 of 3",
+  posts: [],
+  together: true,
+  canQueue: true,
+  busy: false,
+  who: () => "You",
+  answering: "",
+};
 const card = (a: Partial<Asked>, words: Words = {}, c: Partial<CardContext> = {}) =>
   questionCard({ q: q(), state: "open", ...a }, () => words, { ...context, ...c });
 const acts = (c: ReturnType<typeof card>) => c.buttons.map((b) => b.act);

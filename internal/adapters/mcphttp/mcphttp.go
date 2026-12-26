@@ -114,7 +114,7 @@ type backend struct {
 }
 
 func (b *backend) actor() library.Actor {
-	return library.Actor{Owner: b.p.Owner, SessionID: b.p.SessionID, MachineID: b.p.MachineID, MachineName: b.p.MachineName, Agent: b.p.Agent}
+	return library.Actor{Originals: true, Owner: b.p.Owner, SessionID: b.p.SessionID, MachineID: b.p.MachineID, MachineName: b.p.MachineName, Agent: b.p.Agent}
 }
 
 func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
@@ -200,7 +200,7 @@ func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
 			return nil, err
 		}
 	}
-	if len(out.Content.Posts) == 0 {
+	if len(out.Content.Posts) == 0 || out.Content.Artifact.SharedBy != "" {
 		return out, nil
 	}
 	return out, b.d.Library.Acknowledge(ctx, b.actor(), specmap.AckInputFromSpec(mcptools.OpenedVersion(out.Content)))
@@ -250,4 +250,25 @@ func (b *backend) MakeTemplate(ctx context.Context, def json.RawMessage) (any, e
 
 func (b *backend) Upload(ctx context.Context, refs []media.FileRef) (any, error) {
 	return specmap.Result(specmap.UploadResponseToSpec)(b.d.Library.AgentPrepareUpload(ctx, b.actor(), refs))
+}
+
+func (b *backend) sharedEditor(ctx context.Context, id string) (library.Reach, error) {
+	return b.d.Library.Resolve(ctx, library.Caller{Account: b.p.Owner, SessionID: b.p.SessionID}, id, spec.RoleEdit)
+}
+
+func (b *backend) Comment(ctx context.Context, id string, in spec.SharedCommentInput) (any, error) {
+	x, err := b.sharedEditor(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	reply, err := b.d.Library.SharedComment(ctx, x, in.Text)
+	return spec.SharedCommentOutput{ReplyID: reply}, err
+}
+
+func (b *backend) SaveNote(ctx context.Context, id string, in spec.SharedNoteInput) (any, error) {
+	x, err := b.sharedEditor(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return specmap.Result(specmap.NoteSavedToSpec)(b.d.Library.SharedNoteSave(ctx, x, in.BaseVersion, *in.Body))
 }

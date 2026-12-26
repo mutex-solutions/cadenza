@@ -18,6 +18,9 @@ var otherParty = []string{
 	"copy_recipients.person_id",
 	"shared_pages.person_id",
 	"shared_pages.from_id",
+	"share_people.person_id",
+	"member_marks.person_id",
+	"member_usage.person_id",
 	"share_contacts.person_id",
 	"share_blocks.person_id",
 	"grants.subject_id",
@@ -35,10 +38,15 @@ var otherParty = []string{
 func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) ([]string, error) {
 	p := placeholder(d, 1)
 	id := string(del.Owner)
+	// The account's lock before every other: what it is storing in somebody
+	// else's artifact right now is stored before, and goes too.
+	if err := LockAccount(ctx, tx, d, del.Owner); err != nil {
+		return nil, err
+	}
 	if err := checkDeletion(ctx, tx, p, del); err != nil {
 		return nil, err
 	}
-	// The machines' request locks first, in the order minting a session
+	// Then the machines' request locks, in the order minting a session
 	// key takes them before the session's row, so the two can't deadlock.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM request_locks WHERE owner_id = "+p, id); err != nil { //nolint:gosec // p is a placeholder
 		return nil, kernel.Internal(err, "delete account rows")
@@ -54,6 +62,13 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		// Who sent it something by handle keeps the copy, not the handle; an
 		// address is what they typed themselves.
 		"UPDATE sent_copies SET recipient_id = '', to_person = CASE WHEN to_person LIKE '@%' OR to_person NOT LIKE '%@%' THEN '' ELSE to_person END WHERE recipient_id = " + p,
+		// A link for one person that it used stays used, to a copy and to an artifact.
+		"UPDATE copies SET used_by = '' WHERE used_by = " + p,
+		"UPDATE share_links SET used_by = '' WHERE used_by = " + p,
+		// What only it attached on other people's artifacts closes to their agents.
+		"DELETE FROM grants WHERE id IN (SELECT g.grant_id FROM reply_grants g JOIN replies r ON r.owner_id = g.owner_id AND r.id = g.reply_id" +
+			" GROUP BY g.grant_id HAVING COUNT(*) = SUM(CASE WHEN r.author_id = " + p + " THEN 1 ELSE 0 END))",
+		"DELETE FROM reply_grants WHERE reply_id IN (SELECT id FROM replies WHERE author_id = " + p + ")",
 		// Invites it sent stop working; reports it was handling go back to the other admins.
 		"DELETE FROM invites WHERE invited_by = " + p,
 		"UPDATE account_reports SET handled_by = '' WHERE handled_by = " + p + " AND closed_at IS NULL",

@@ -412,3 +412,102 @@ it("keeps an answer whose file never came up, when another device gave the same 
   const answered = view(["p1"], [question({ status: "answered" })], [answer({ choice: "Yes" })]);
   expect(unsentWords(answered, reader({ q: { choice: "Yes", files } }))).toMatchObject({ arrived: [], unsent: [{ key: "q" }] });
 });
+
+describe("words for a question somebody else answered first", () => {
+  const mai = { id: "o_2", handle: "mai", name: "Mai", server: "" };
+  const answered = question({ status: "answered" });
+
+  const owner = { handle: "long", name: "Long" };
+  const artifacts = JSON.stringify([{ id: "plan", title: "Plan" }]);
+  it.each([{ choice: "Yes" }, { skipped: true }])("keeps words when the owner was first: %o", (reply) => {
+    const v = view(["p1"], [answered], [answer(reply)]);
+    expect(unsentWords(v, reader({ q: { choice: "Yes", artifacts } }), "p1", owner)).toMatchObject({
+      arrived: [],
+      unsent: [{ key: "q", why: expect.stringContaining("Long") }],
+    });
+  });
+  it("holds the version for a draft when somebody else skipped it", () => {
+    const v = view(["p1", "p2"], [answered], [answer({ skipped: true, author: mai })]);
+    const read = reader({ q: { note: "still typing" } });
+    expect(writingOn(v, "p1", read)).toBe(true);
+    const byOwner = view(["p1", "p2"], [answered], [answer({ skipped: true })]);
+    expect(writingOn(byOwner, "p1", read, owner)).toBe(true);
+    expect(writingOn(byOwner, "p1", read)).toBe(false);
+  });
+  it("names the first writer even if the owner already corrected that answer", () => {
+    const v = view(["p1"], [answered], [answer({ author: mai, choice: "Yes" }), answer({ correction: true, choice: "No" })]);
+    expect(unsentWords(v, reader({ q: { choice: "Yes" } })).unsent[0]?.why).toBe(answerWords.unsent.answeredBy("Mai"));
+  });
+  it("does not take another person's correction for the owner's", () => {
+    const v = view(["p1"], [answered], [answer({ choice: "Yes", author: mai, correction: true })]);
+    expect(unsentWords(v, reader({ "q.again": { choice: "Yes", failed: "1" } })).arrived).toEqual([]);
+  });
+  it("checks the attached ids even on your own answer and names what didn't go", () => {
+    const check = (ids: string[]) =>
+      unsentWords(view(["p1"], [answered], [answer({ choice: "Yes", artifacts: ids })]), reader({ q: { choice: "Yes", artifacts } }));
+    expect(check(["other"])).toMatchObject({ arrived: [], unsent: [{ text: expect.stringContaining("Plan") }] });
+    expect(check(["plan"]).arrived).toEqual(["q"]);
+  });
+  it("keeps even a draft with only an artifact and a comment like somebody else's", () => {
+    const v = view(["p1"], [answered], [answer({ author: mai, kind: "note", text: "same" })]);
+    expect(unsentWords(v, reader({ q: { artifacts }, "p1.comment": { text: "same", failed: "1" } }))).toMatchObject({
+      arrived: [],
+      unsent: [{ text: expect.stringContaining("Plan") }],
+    });
+  });
+
+  it("say who just answered, and keep the words to copy", () => {
+    const v = view(["p1"], [answered], [answer({ choice: "Yes", author: mai })]);
+    const { unsent, arrived } = unsentWords(v, reader({ q: { choice: "No", note: "not yet" } }), "p1");
+    expect(unsent).toMatchObject([{ why: "Mai just answered. Your words are still here to copy.", text: "No\nnot yet" }]);
+    expect(arrived).toEqual([]);
+  });
+
+  it("name the owner to who can edit, whose correction can't go", () => {
+    const v = view(["p1"], [answered], [answer({ choice: "Yes" })]);
+    const why = (key: string) => unsentWords(v, reader({ [key]: { note: "No" } }), "p1", { handle: "long", name: "Long" }).unsent[0]?.why;
+    expect(why("q")).toBe("Long just answered. Your words are still here to copy.");
+    expect(why(wordsKey.again("q"))).toBe("Long just answered. Your words are still here to copy.");
+  });
+
+  it("stay when that answer says the same, on your artifact and on somebody else's", () => {
+    const words = reader({ q: { choice: "Yes" } });
+    const theirs = view(["p1"], [answered], [answer({ choice: "Yes", author: mai })]);
+    expect(unsentWords(theirs, words)).toMatchObject({ arrived: [], unsent: [{ key: "q" }] });
+    const owners = view(["p1"], [answered], [answer({ choice: "Yes" })]);
+    expect(unsentWords(owners, words, "p1", { handle: "long", name: "Long" })).toMatchObject({ arrived: [], unsent: [{ key: "q" }] });
+  });
+
+  it("stay when your own answer has other artifacts, and go when it has the same", () => {
+    const artifacts = JSON.stringify([
+      { id: "t_1", title: "Price list" },
+      { id: "t_2", title: "" },
+    ]);
+    const words = reader({ q: { choice: "Yes", artifacts } });
+    const with_ = (ids?: string[]) => unsentWords(view(["p1"], [answered], [answer({ choice: "Yes", artifacts: ids })]), words);
+    expect(with_()).toMatchObject({ arrived: [], unsent: [{ text: "Yes\nArtifacts: Price list, Untitled" }] });
+    expect(with_(["t_1"]).arrived).toEqual([]);
+    expect(with_(["t_2", "t_1"])).toEqual({ arrived: ["q"], unsent: [] });
+  });
+
+  it("stay to copy when somebody else skipped it, and wait for Answer after all when you did", () => {
+    const words = reader({ q: { note: "not yet" } });
+    const skipped = (author?: ReplyView["author"]) => view(["p1"], [answered], [answer({ skipped: true, author })]);
+    const long = { handle: "long", name: "Long" };
+    expect(unsentWords(skipped(mai), words).unsent).toMatchObject([
+      { why: "Mai just skipped this. Your words are still here to copy.", text: "not yet" },
+    ]);
+    expect(unsentWords(skipped(), words, "p1", long).unsent).toHaveLength(1);
+    expect(unsentWords(skipped(), words).unsent).toEqual([]);
+    expect(unsentWords(skipped({ ...mai, you: true }), words, "p1", long).unsent).toEqual([]);
+    expect(writingOn(skipped(mai), "p1", words)).toBe(true);
+    expect(writingOn(skipped(), "p1", words, long)).toBe(true);
+    expect(writingOn(skipped(), "p1", words)).toBe(false);
+  });
+
+  it("say it as before when the answer is your own", () => {
+    const v = view(["p1"], [answered], [answer({ choice: "Yes", author: { ...mai, you: true } })]);
+    const { unsent } = unsentWords(v, reader({ q: { note: "No" } }), "p1", { handle: "long", name: "Long" });
+    expect(unsent[0]?.why).toBe(answerWords.unsent.answered);
+  });
+});

@@ -46,6 +46,10 @@ type failingArtifacts struct {
 	order  []string
 }
 
+func (*failingArtifacts) Resolve(context.Context, library.Caller, string, string) (library.Reach, error) {
+	return library.Reach{}, kernel.Unavailable("not used")
+}
+
 func (*failingArtifacts) DeleteUncopied(context.Context, kernel.OwnerID, string) (bool, error) {
 	return false, nil
 }
@@ -146,6 +150,14 @@ func (s *mutatingStore) ListAutoSync(_ context.Context, after time.Time, afterID
 
 func (s *mutatingStore) InTx(_ context.Context, fn func(sharing.Repo) error) error { return fn(s) }
 
+func (s *mutatingStore) HoldArtifact(context.Context, kernel.OwnerID, string) error { return nil }
+
+func (s *mutatingStore) ArtifactDown(context.Context, kernel.OwnerID, string) (bool, error) {
+	return false, nil
+}
+
+func (s *mutatingStore) AddTrace(context.Context, library.TraceLine) error { return nil }
+
 func (s *mutatingStore) UpdateSent(_ context.Context, sent *sharingdomain.Sent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,8 +189,17 @@ func (s *mutatingStore) AppendEvent(_ context.Context, e *eventlogdomain.Event) 
 	return nil
 }
 
+func (s *mutatingStore) AppendEventForAll(ctx context.Context, e, _ eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	err := s.AppendEvent(ctx, &e)
+	return []eventlogdomain.Event{e}, err
+}
+
 // dueArtifacts has a newer published version for every copy.
 type dueArtifacts struct{}
+
+func (dueArtifacts) Resolve(context.Context, library.Caller, string, string) (library.Reach, error) {
+	return library.Reach{}, kernel.Unavailable("not used")
+}
 
 func (dueArtifacts) DeleteUncopied(context.Context, kernel.OwnerID, string) (bool, error) {
 	return false, nil

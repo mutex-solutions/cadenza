@@ -281,6 +281,7 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 	if !rep.ShownAt.IsZero() {
 		view.ShownAt = kernel.Millis(rep.ShownAt)
 	}
+	view.Artifact = s.d.Remover != nil && s.d.Remover.OfArtifact(*rep)
 	if rep.Status == ReportOpen && s.d.Remover != nil && rep.TargetRef != "" {
 		view.CopyState, view.CopyNow, err = s.copySince(ctx, rep)
 	}
@@ -366,16 +367,19 @@ func (s *Service) actStored(ctx context.Context, rep *Report, action string, fir
 		return nil
 	case action == ReportRemoved && s.onRemoved != nil:
 		// The copy is gone whether or not its readers hear of it, so the answer stands.
-		if err := s.onRemoved(context.WithoutCancel(ctx), rep.TargetRef); err != nil {
+		if err := s.onRemoved(context.WithoutCancel(ctx), rep.AccountID, rep.TargetRef); err != nil {
 			s.d.Log.Error("the readers of a removed copy were not told", "copy", rep.TargetRef, "error", err)
 		}
 	}
 	return nil
 }
 
-// OnCopyRemoved sets what tells the people a copy was sent to that a report
-// removed it, so what they have open closes. Set it before the server serves.
-func (s *Service) OnCopyRemoved(f func(ctx context.Context, copyID string) error) { s.onRemoved = f }
+// OnCopyRemoved sets what tells the people a copy was sent to, or an artifact
+// was shared with, that a report removed it, so what they have open closes. ref
+// is Report.TargetRef. Set it before the server serves.
+func (s *Service) OnCopyRemoved(f func(ctx context.Context, owner kernel.OwnerID, ref string) error) {
+	s.onRemoved = f
+}
 
 // answered is what an admin hears who answers a closed report: nothing when
 // it was closed with the same answer, else where it stands.

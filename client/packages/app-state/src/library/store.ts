@@ -1,5 +1,7 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
+import { askLibrary } from "./askLibrary.ts";
+import { BrowserRows, offlineCounts, type LibraryKeeper } from "./keptRows.ts";
 import { BOX_ROWS, boxKey } from "./boxKeys.ts";
 import { boxTotal } from "./boxes.ts";
 import { bringRest, fillSessions, type ShownView } from "./bringRest.ts";
@@ -51,6 +53,7 @@ export interface LibraryState {
 
 export interface LibraryStoreOptions {
   client: Client;
+  kept?: LibraryKeeper;
   /** Rows per page. Default 50. */
   pageSize?: number;
   /** Typing in search and bursts of changes are fetched once after this delay. Default 150 ms. */
@@ -91,6 +94,8 @@ export class LibraryStore {
   private state: LibraryState;
   private readonly listeners = new Set<(s: LibraryState) => void>();
   private readonly client: Client;
+  private readonly kept: LibraryKeeper | undefined;
+  private copy: BrowserRows | undefined;
   private readonly pageSize: number;
   private readonly debounceMs: number;
   private readonly now: () => number;
@@ -115,6 +120,8 @@ export class LibraryStore {
 
   constructor(o: LibraryStoreOptions) {
     this.client = o.client;
+    this.kept = o.kept;
+    this.copy = o.kept && new BrowserRows(o.kept);
     this.pageSize = o.pageSize ?? 50;
     this.debounceMs = o.debounceMs ?? 150;
     this.now = o.now ?? Date.now;
@@ -179,6 +186,7 @@ export class LibraryStore {
     const need = this.state.filters.need;
     if (!had) this.sortSince ??= this.now();
     const settled = new Set(this.gone);
+    const keep = this.keeping();
     this.set({ loading: true });
     try {
       const query = this.query();
@@ -223,12 +231,28 @@ export class LibraryStore {
         if (seq !== this.seq) return;
         this.show({ ...addStarred(this.state.view, starred), needing });
       }
+      keep?.(this.state.view);
       void this.fill();
     } catch (e) {
       if (seq !== this.seq) return;
       this.sortSince = undefined;
-      this.set({ loading: false, ready: true, error: asApiError(e) });
+      const error = asApiError(e);
+      const kept = error.offline ? await this.keptView() : undefined;
+      if (seq !== this.seq) return;
+      if (kept) this.resort = false;
+      this.show(kept ?? this.state.view, { loading: false, ready: true, error });
     }
+  }
+
+  private keeping() {
+    return isFiltered(this.state.filters) ? undefined : this.copy?.keeping();
+  }
+
+  /** Only a cold start needs the saved copy. An empty list can be the result of a deletion. */
+  private async keptView(): Promise<LibraryView | undefined> {
+    if (this.state.ready || isFiltered(this.state.filters)) return undefined;
+    const kept = await this.kept?.load();
+    return kept && sortView({ ...EMPTY_VIEW, pages: kept.items, starred: kept.starred, counts: offlineCounts(kept) }, this.now());
   }
 
   /** The starred rows and those that need you below the pages; when they can't be read, the next reload asks again. */
@@ -260,11 +284,13 @@ export class LibraryStore {
     const { next, loadingMore } = this.state;
     if (!next || loadingMore) return;
     const { seq, life } = this;
+    const keep = this.keeping();
     this.set({ loadingMore: true });
     try {
-      const page = await this.client.call("library", { query: this.query(next, this.pageSize) });
+      const page = await askLibrary(this.client, this.query(next, this.pageSize));
       if (seq !== this.seq) return this.set({ loadingMore: false });
       this.show(addPage(this.state.view, page, this.now()), { loadingMore: false, error: undefined });
+      keep?.(this.state.view);
       void this.fill();
     } catch (e) {
       if (life === this.life) this.set({ loadingMore: false, error: asApiError(e) });
@@ -353,7 +379,10 @@ export class LibraryStore {
     this.back.delete(id);
     this.gone.add(id);
     this.moved++;
-    this.show(dropRow(this.state.view, id));
+    // A page or separate list of stars already on its way may still contain the row.
+    this.seq++;
+    this.show(dropRow(this.state.view, id), { loading: false, loadingMore: false });
+    void this.copy?.removed(id);
     this.schedule();
   }
 
@@ -428,6 +457,7 @@ export class LibraryStore {
     clearTimeout(this.timer);
     this.seq++;
     this.life++;
+    this.copy = this.kept && new BrowserRows(this.kept);
     this.current = "";
     this.resort = true;
     this.sortSince = undefined;

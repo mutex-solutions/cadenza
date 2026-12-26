@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
-import { isOwnArtifact, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
+import { isOriginal, isOwnArtifact, leaveWords, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -24,16 +24,21 @@ export interface RowMenuActions {
   report?: (item: LibraryItem) => void;
   /** Take a copy someone sent you out of your library; absent on a server that can't. */
   removeReceived?: (item: LibraryItem) => void;
+  /** Leave somebody else's artifact, after a prompt. */
+  leave?: (item: LibraryItem) => void;
   toast: (text: string) => void;
 }
 
 /**
  * A row's menu (long-press). A copy shared with you shows only Copy id, Report and Remove from my library: it is someone else's artifact.
+ * Somebody else's artifact itself you can star and leave; what only its owner does isn't offered.
  * One that only holds a question has no Share: there is nothing to share yet.
  */
 export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenuActions; onClose: () => void }) {
   const x = props.item;
-  const shared = x?.author === "shared";
+  const original = !!x && isOriginal(x);
+  const copied = x?.author === "shared" && !original;
+  const shared = copied || original;
   const run = (f: () => void) => () => {
     props.onClose();
     f();
@@ -50,7 +55,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
             )
           ) : null}
           {!shared ? <SheetItem icon="lock" label="Who can read this" onPress={run(() => props.actions.access(x))} /> : null}
-          {!shared ? (
+          {!copied ? (
             <SheetItem
               icon="star"
               label={x.starred ? S.menu.unstar : S.menu.star}
@@ -67,15 +72,27 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
               onPress={run(() => props.actions.copyLink(x))}
             />
           ) : null}
-          <SheetItem
-            icon="copy"
-            label="Copy id for agents"
-            hint={`cadenza open ${x.id}`}
-            onPress={run(() => {
-              void Clipboard.setStringAsync(`cadenza open ${x.id}`).then(() => props.actions.toast(S.toast.copied));
-            })}
-          />
-          {shared && props.actions.report ? (
+          {!original ? (
+            <SheetItem
+              icon="copy"
+              label="Copy id for agents"
+              hint={`cadenza open ${x.id}`}
+              onPress={run(() => {
+                void Clipboard.setStringAsync(`cadenza open ${x.id}`).then(() => props.actions.toast(S.toast.copied));
+              })}
+            />
+          ) : null}
+          {original && props.actions.leave ? (
+            <SheetItem
+              icon="x"
+              danger
+              testID="row-leave"
+              label={leaveWords.action}
+              hint="You can't open it any more"
+              onPress={run(() => props.actions.leave?.(x))}
+            />
+          ) : null}
+          {copied && props.actions.report ? (
             <SheetItem
               icon="flag"
               danger
@@ -85,7 +102,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
               onPress={run(() => props.actions.report?.(x))}
             />
           ) : null}
-          {shared && props.actions.removeReceived ? (
+          {copied && props.actions.removeReceived ? (
             <SheetItem
               icon="x"
               danger

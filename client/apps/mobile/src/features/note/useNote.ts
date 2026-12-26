@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { AppState } from "react-native";
-import { isGone, mergeNote, NoteWaits, type DraftText } from "@cadenza/app-state";
+import { isGone, mergeNote, noteWaiting, NoteWaits, type DraftText } from "@cadenza/app-state";
 import { errorLine, type Client, type SyncEngine } from "@cadenza/app-transport";
 import { joinNote, splitNote } from "@cadenza/note-editor/phone";
-import { NoteSession, type SessionState } from "../../lib/notes/session";
+import { NoteSession } from "../../lib/notes/session";
+import type { SessionState } from "../../lib/notes/sessionState";
 import { newNoteKey, PHONE } from "../../lib/notes/store";
 import { notePrefs } from "../../native/notePrefs";
 import { randomBytes } from "../../native/randomBytes";
 import type { NoteEditorHandle } from "./NoteEditorView";
 import { notes } from "./notes";
 import { openNotes } from "./openNotes";
-import { sourceAway, sourceLink } from "./sourceLink";
+import { noteClosed, ownerWrites, sourceAway, sourceLink } from "./sourceLink";
 
 /** Which note to open: nothing for a new one. */
 export interface NoteAt {
@@ -30,8 +31,12 @@ export interface NoteSource {
   sync: SyncEngine;
 }
 
-const textOf = (joined: string, files: DraftText["files"]): DraftText => ({ ...splitNote(joined), files });
-const joined = (t: DraftText) => joinNote(t.title, t.body);
+/** The title is the text's first line, except in somebody else's note: there it is theirs, and stands over the text. */
+const textOf = (typed: string, { text, owner }: SessionState): DraftText => ({
+  ...(owner ? { title: text.title, body: typed } : splitNote(typed)),
+  files: text.files,
+});
+const joined = (t: DraftText, owner: SessionState["owner"]) => (owner ? t.body : joinNote(t.title, t.body));
 
 /** Opens the note's file and its hold on the source, and makes the session that keeps both. */
 async function makeSession(
@@ -65,12 +70,14 @@ async function makeSession(
     link,
     record,
     resumed,
-    apply: async (next, from) => (await editor.current?.apply(joined(next), joined(from))) ?? false,
+    apply: async (next, from) => (await editor.current?.apply(joined(next, link?.owner), joined(from, link?.owner))) ?? false,
     merge: mergeNote,
     waits: (e) => (e instanceof NoteWaits ? e : undefined),
     deleted: isGone,
+    closed: noteClosed,
+    writing: ownerWrites,
     away: sourceAway,
-    errorText: errorLine,
+    errorText: (e) => (ownerWrites(e) && link?.owner ? noteWaiting(link.owner) : errorLine(e)),
     now: Date.now,
     setTimer: (f, ms) => setTimeout(f, ms),
     clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
@@ -86,6 +93,7 @@ function useAppAway(session: SessionRef): void {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
       if (s !== "active") void session.current?.keep();
+      else if (session.current?.state.owner) session.current.changed();
       else session.current?.retry();
     });
     return () => sub.remove();
@@ -151,14 +159,17 @@ export function useNote(
       void made
         ?.leave()
         .catch((e: unknown) => hear.current(e))
-        .finally(() => key.current && openNotes.remove(at.place, key.current));
+        .finally(() => {
+          const state = made?.state;
+          if (key.current) openNotes.remove(at.place, key.current, !!state?.owner && !state.closed && state.status !== "saved");
+        });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one note per screen: the page gives each note its own
   }, []);
   useAppAway(session);
   useSourceChanges(source?.sync, session);
 
-  const typed = useCallback((text: string) => session.current?.typed(textOf(text, session.current.state.text.files)), []);
+  const typed = useCallback((text: string) => session.current?.typed(textOf(text, session.current.state)), []);
   const setFiles = useCallback((next: DraftText["files"]) => {
     const s = session.current;
     if (s) s.typed({ ...s.state.text, files: next });
@@ -170,7 +181,7 @@ export function useNote(
     /** The note's file on this phone. */
     key,
     /** The text the editor opens with; undefined until there is one. */
-    opening: state?.loaded ? joined(state.text) : undefined,
+    opening: state?.loaded ? joined(state.text, state.owner) : undefined,
     files: state?.text.files ?? [],
     typed,
     setFiles,

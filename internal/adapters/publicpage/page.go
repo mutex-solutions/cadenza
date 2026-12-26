@@ -15,7 +15,11 @@ func pageHTML(v view) string {
 	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 		"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
 		"<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"referrer\" content=\"same-origin\">\n" +
-		"<title>" + escText(v.Title) + " · Cadenza</title>\n<style>" + style + "</style>\n</head>\n<body>\n<main>")
+		"<title>" + escText(v.Title) + " · Cadenza</title>\n<style>" + style + "</style>\n</head>\n<body>\n<main")
+	if v.Copy == nil {
+		b.WriteString(` class="door"`)
+	}
+	b.WriteString(">")
 	if v.App != nil {
 		b.WriteString("\n<aside class=\"app\"><span>Have the Cadenza app?</span> " +
 			`<a class="open" href="` + escAddress(v.App.Open) + `">Open in Cadenza</a>`)
@@ -90,21 +94,36 @@ func writeCopy(b *strings.Builder, v view) {
 // writeMessage writes a page that is not a copy: a title, a sentence, and
 // an optional link, one-button form and way to stop invites.
 func writeMessage(b *strings.Builder, v view) {
-	b.WriteString("\n<h1>" + escText(v.Title) + "</h1>\n<p>" + escText(v.Message) + "</p>")
+	b.WriteString("\n<p class=\"mark\">Cadenza</p>\n<h1>" + escText(v.Title) + "</h1>")
+	if v.Meta != "" {
+		b.WriteString("\n<p class=\"meta\">" + escText(v.Meta) + "</p>")
+	}
+	b.WriteString("\n<p>" + escText(v.Message) + "</p>")
 	if v.Link != nil {
-		b.WriteString("\n<p><a href=\"" + escLink(v.Link.Href) + `">` + escText(v.Link.Text) + "</a></p>")
+		b.WriteString("\n<p><a")
+		if v.Link.Button {
+			b.WriteString(` class="go"`)
+		}
+		b.WriteString(" href=\"" + escLink(v.Link.Href) + `">` + escText(v.Link.Text) + "</a></p>")
 	}
 	if f := v.Form; f != nil {
 		b.WriteString("\n<form method=\"post\" action=\"" + escLink(f.Action) + "\">\n" +
 			`<input type="hidden" name="token" value="` + escText(f.Token) + "\">\n" +
 			`<input type="hidden" name="csrf" value="` + escText(f.CSRF) + `">`)
+		if f.As != "" {
+			b.WriteString("\n<input type=\"hidden\" name=\"as\" value=\"" + escText(f.As) + `">`)
+		}
 		if f.TurnstileKey != "" {
 			// html/template reads data-action as an address, so it is escaped as one.
 			b.WriteString("\n<div class=\"cf-turnstile\" data-sitekey=\"" + escText(f.TurnstileKey) + `" data-action="` + escLink(f.TurnstileAction) +
 				`" data-appearance="interaction-only" data-size="flexible" data-theme="auto" data-refresh-expired="auto"></div>` +
 				"\n<script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\" async defer></script>")
 		}
-		b.WriteString("\n<button type=\"submit\">" + escText(f.Button) + "</button>\n</form>")
+		b.WriteString("\n<button type=\"submit\">" + escText(f.Button) + "</button>")
+		if f.Decline != "" {
+			b.WriteString("\n<a class=\"go no\" href=\"" + escLink(f.Decline) + `">Decline</a>`)
+		}
+		b.WriteString("\n</form>")
 	}
 	if v.Stop != "" {
 		// The invite email names this choice (inviteMail in usecase/account).

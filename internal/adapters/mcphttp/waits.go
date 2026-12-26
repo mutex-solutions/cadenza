@@ -192,14 +192,15 @@ func (b *backend) endedOr(ctx context.Context, err error) error {
 // waker wakes a polling wait when an event names what it waits on; without
 // a bus it only sleeps.
 type waker struct {
-	bus *eventlog.Bus
-	sub *eventlog.Subscription
+	bus   *eventlog.Bus
+	owner kernel.OwnerID
+	sub   *eventlog.Subscription
 }
 
 func (b *backend) subscribe() *waker {
-	w := &waker{bus: b.d.Bus}
+	w := &waker{bus: b.d.Bus, owner: b.p.Owner}
 	if w.bus != nil {
-		w.sub = w.bus.Subscribe(64)
+		w.sub = w.bus.SubscribeTo(w.owner, 64)
 	}
 	return w
 }
@@ -233,7 +234,7 @@ func (w *waker) napFor(ctx context.Context, deadline time.Time, about func(event
 			return ctx.Err() == nil
 		case <-lagged:
 			w.sub.Close()
-			w.sub = w.bus.Subscribe(64)
+			w.sub = w.bus.SubscribeTo(w.owner, 64)
 			return ctx.Err() == nil
 		case e := <-events:
 			if about(e) {

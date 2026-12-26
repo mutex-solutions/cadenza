@@ -221,7 +221,7 @@ func TestReportShared(t *testing.T) {
 	}
 	open, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)
 	must(t, err)
-	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.CopyState != account.CopySame {
+	if !strings.HasPrefix(open.Snapshot, "Plan\nVersion 1\n\n") || open.CopyState != account.CopySame || open.Artifact {
 		t.Fatalf("snapshot %q, copy %q", open.Snapshot, open.CopyState)
 	}
 	if open.ShownAt != kernel.Millis(f.Clock.Now()) || open.SeenVersion != 0 {

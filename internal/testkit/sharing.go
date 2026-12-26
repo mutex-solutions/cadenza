@@ -1,12 +1,14 @@
 package testkit
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/hostclient"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/sealed"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -15,10 +17,14 @@ import (
 // HTTP, so a test points a host at another Env served by httptest.
 func (e *Env) wireSharing() {
 	hc := hostclient.New(nil, "test")
+	sealer, err := sealed.New(bytes.Repeat([]byte{7}, sealed.KeySize))
+	if err != nil {
+		panic(err)
+	}
 	e.Sharing = sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Files: e.Files,
-		Remote: hc, Connector: hc, LinkChecker: hc, NameReader: hc, Renderer: Markdown{}, Mailer: e.Mail, Accounts: e.Accounts, Clock: e.Clock,
+		Remote: hc, Connector: hc, LinkChecker: hc, NameReader: hc, Renderer: Markdown{}, Mailer: e.Mail, Sealer: sealer, Accounts: e.Accounts, Clock: e.Clock,
 		Publisher: e.Bus, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}, AllowLoopback: true})
-	e.Accounts.OnCopyRemoved(e.Sharing.TellReadersOfCopy)
+	e.Accounts.OnCopyRemoved(e.Sharing.TellRemoved)
 	e.Accounts.OnHandleImported(e.Sharing.KeepImported)
 	e.Signin.OnSSOJoin(e.Sharing.KeepCompanyName)
 }

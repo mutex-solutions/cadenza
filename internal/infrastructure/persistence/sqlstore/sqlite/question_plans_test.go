@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
 )
 
@@ -52,7 +53,7 @@ func TestQuestionReadsUseTheirNarrowIndex(t *testing.T) {
 		{"the open questions of a session, counted on every ask",
 			planOf(t, s, storetest.NamedQuery(t, "library.sql", "CountOpenQuestionsOfSession", "'x'")), "USING INDEX questions_session (session_id=? AND status=?)"},
 		{"the questions an inbox page answers", planOf(t, s, inbox, inboxArgs...), "SEARCH q USING INDEX sqlite_autoindex_questions_1 (id=?)"},
-		{"the open questions of a library page's rows", planOf(t, s, rowFactsSQL(len(ids)), facts...), "SEARCH q USING INDEX questions_thread (thread_id=?)"},
+		{"the open questions of a library page's rows", planOf(t, s, store.RowFactsSQL(dialect, len(ids)), facts...), "SEARCH q USING INDEX questions_thread (thread_id=?)"},
 		{"the artifacts of an inbox page", planOf(t, s, made, madeArgs...), "SEARCH t USING INDEX sqlite_autoindex_threads_1 (id=?)"},
 		{"the answer a wait gives", waited, "SEARCH r USING INDEX replies_question (question_id=?)"},
 		{"the first answer to a waited question", waited, "SEARCH f USING INDEX replies_question (question_id=?)"},

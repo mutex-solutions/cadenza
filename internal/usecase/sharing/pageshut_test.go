@@ -78,3 +78,17 @@ func TestAPageWithAFileThatWasTakenDownGetsNoNewAddress(t *testing.T) {
 		}
 	})
 }
+
+// The same for a copy by link: its door gets no new address meanwhile.
+func TestACopyByLinkWithAFileThatWasTakenDownGetsNoNewAddress(t *testing.T) {
+	eachPlace(t, func(t *testing.T, p published) {
+		c := p.link(t, sharing.CopyLinkInput{})
+		p.Sharing.UseTakedowns(func(link string) bool { return strings.HasSuffix(link, "/files/"+p.file.SHA256) })
+		_, err := p.svc.RenewPage(ctx, p.ana, c.ID, c.Link)
+		wantKind(t, err, kernel.KindConflict, "a new link while a file is down")
+		p.Sharing.UseTakedowns(func(string) bool { return false })
+		if n, err := p.svc.RenewPage(ctx, p.ana, c.ID, c.Link); err != nil || n.Link == c.Link {
+			t.Errorf("after the file is back: %+v %v", n, err)
+		}
+	})
+}

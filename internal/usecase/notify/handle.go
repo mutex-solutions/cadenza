@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -20,10 +21,14 @@ const PostCooldown = 2 * time.Minute
 // approves it; a repeat request merges into the first and a muted
 // agent's is refused, so neither makes an event.
 func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
-	if !notifies(e.Kind) {
+	if !notifies(e) {
 		return nil
 	}
 	n, ok, err := s.compose(ctx, e)
+	if kernel.Is(err, kernel.KindNotFound) {
+		// Deleted, or closed to them since: nothing to say, and no failure.
+		return nil
+	}
 	if err != nil || !ok {
 		return err
 	}
@@ -47,12 +52,15 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	return err
 }
 
-func notifies(kind string) bool {
-	switch kind {
+func notifies(e eventlogdomain.Event) bool {
+	switch e.Kind {
 	case eventlogdomain.EventQuestionAsked, eventlogdomain.EventPostAdded, eventlogdomain.EventThreadReady,
 		eventlogdomain.EventAccessRequested, eventlogdomain.EventPublishRequested, eventlogdomain.EventCopyPublished,
-		eventlogdomain.EventCopyShared, eventlogdomain.EventCopyTakenDown, eventlogdomain.EventDeviceSignedIn:
+		eventlogdomain.EventCopyShared, eventlogdomain.EventCopyTakenDown, eventlogdomain.EventDeviceSignedIn,
+		eventlogdomain.EventSharingChanged, eventlogdomain.EventReplyAdded, eventlogdomain.EventArtifactPublished:
 		return true
+	case eventlogdomain.EventSharedChanged:
+		return e.ThreadID != "" // an artifact itself; a copy has events of its own
 	}
 	return false
 }
@@ -67,7 +75,20 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 	if err != nil {
 		return note{}, false, err
 	}
+	if info.ViewOnly {
+		// A question asks nothing of somebody who can't answer it.
+		if e.Kind == eventlogdomain.EventQuestionAsked {
+			return note{}, false, nil
+		}
+		info.Asks = info.OnlyAsks
+	}
 	switch e.Kind {
+	case eventlogdomain.EventReplyAdded, eventlogdomain.EventArtifactPublished:
+		return s.byPerson(ctx, e, info)
+	case eventlogdomain.EventSharedChanged:
+		return note{kind: notifydomain.KindShared, info: info}, true, nil
+	case eventlogdomain.EventSharingChanged:
+		return note{kind: notifydomain.KindShared, info: info, came: true}, true, nil
 	case eventlogdomain.EventAccessRequested, eventlogdomain.EventPublishRequested:
 		return note{kind: notifydomain.KindRequest, info: info, phrase: phraseRequest, body: bodyRequest}, true, nil
 	case eventlogdomain.EventQuestionAsked:
@@ -85,6 +106,12 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 	case eventlogdomain.EventCopyTakenDown:
 		return note{kind: notifydomain.KindTakedown, info: info}, true, nil
 	}
+	return s.posted(ctx, e, info)
+}
+
+// posted is the note of a new version; false when its question notifies for
+// it, or it comes too soon after the last.
+func (s *Service) posted(ctx context.Context, e eventlogdomain.Event, info library.EventInfo) (note, bool, error) {
 	posted := note{kind: notifydomain.KindReview, info: info, phrase: phrasePosted, body: bodyPosted}
 	if info.Asks {
 		// One post never buzzes twice: its question notifies for it. A post
@@ -97,13 +124,13 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 		}
 		posted.unless = asked
 	}
-	quiet, err := s.cooling(ctx, e, info)
+	quiet, err := s.cooling(ctx, e, info, PostCooldown)
 	return posted, !quiet, err
 }
 
-// cooling reports whether a post comes too soon after the thread's last
+// cooling reports whether an event comes less than pause after the thread's last
 // notification. A thread's first post always notifies.
-func (s *Service) cooling(ctx context.Context, e eventlogdomain.Event, info library.EventInfo) (bool, error) {
+func (s *Service) cooling(ctx context.Context, e eventlogdomain.Event, info library.EventInfo, pause time.Duration) (bool, error) {
 	if info.FirstPost {
 		return false, nil
 	}
@@ -111,5 +138,5 @@ func (s *Service) cooling(ctx context.Context, e eventlogdomain.Event, info libr
 	if err != nil {
 		return false, err
 	}
-	return !last.IsZero() && s.clock.Now().Sub(last) < PostCooldown, nil
+	return !last.IsZero() && s.clock.Now().Sub(last) < pause, nil
 }

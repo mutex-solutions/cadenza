@@ -15,7 +15,9 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { AccessSheet } from "./AccessSheet";
+import { MemberMenu } from "./member/MemberMenu";
 import { ShareSheet } from "./ShareSheet";
+import { TraceSheet } from "./TraceSheet";
 import { StarItem } from "./StarItem";
 import { useArchive } from "./useArchive";
 import { ExportSheet } from "../fileshare/ExportSheet";
@@ -36,10 +38,14 @@ export function ArtifactBar(props: {
   /** Comment on a part: pick a block or spot in the body. */
   onComment?: () => void;
   onChanged: () => void;
+  canTrace?: boolean;
+  /** Somebody else's artifact, or it isn't known yet whose: what only its owner does isn't offered. */
+  received?: { edits: boolean; onPeople?: () => void; onLeave?: () => void };
 }) {
   const { colors } = useTheme();
   const { client, sourceId } = useApp();
   const { sources, toast, nav } = useShell();
+  const [trace, setTrace] = useState(false);
   const [menu, setMenu] = useState(false);
   const [access, setAccess] = useState<string | null>(null);
   // Kept from when Share opened: a version that arrives meanwhile changes neither what is shared nor what is said about it.
@@ -77,6 +83,9 @@ export function ArtifactBar(props: {
   const heard = !props.view || hasReader(props.view, shown);
   // The viewer lets you pick a part of an attachment, not of a version that is only text, such as a canvas.
   const hasParts = !!shown?.attachments.length;
+  const { received } = props;
+  const editCanvas = () => t && nav({ type: "push", screen: { name: "canvas", source: sourceId, id: t.id } });
+  const writes = heard && !!received?.edits;
   return (
     <View style={styles.bar}>
       {props.sidebar ? (
@@ -101,64 +110,74 @@ export function ArtifactBar(props: {
       <View style={styles.fill} />
       <IconButton icon="dots" label="More" onPress={() => setMenu(true)} testID="artifact-more" />
       <Sheet visible={menu && !!t} title={t?.title || "Untitled"} onClose={() => setMenu(false)}>
-        <CellGroup>
-          {t?.kind === "canvas" ? (
-            <SheetItem
-              icon="canvas"
-              label="Edit canvas"
-              testID="menu-edit-canvas"
-              onPress={run(() => nav({ type: "push", screen: { name: "canvas", source: sourceId, id: t.id } }))}
-            />
-          ) : null}
-          {heard ? <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} /> : null}
-          {heard && hasParts && props.onComment ? (
-            <SheetItem
-              icon="pen"
-              label="Comment on a part"
-              hint="Tap a block or a spot"
-              testID="menu-comment"
-              onPress={run(props.onComment)}
-            />
-          ) : null}
-          {holdsOnlyQuestions(posts) ? (
-            <Cell title={S.menu.nothingToShare} />
-          ) : (
-            <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(openShare)} />
-          )}
-          <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
-          {t ? <StarItem id={t.id} onPick={() => setMenu(false)} /> : null}
-          <SheetItem
-            icon="copy"
-            label="Copy id for agents"
-            hint={t ? `cadenza open ${t.id}` : undefined}
-            onPress={run(() => t && void Clipboard.setStringAsync(`cadenza open ${t.id}`).then(() => toast("Copied")))}
+        {t && received ? (
+          <MemberMenu
+            id={t.id}
+            onEdit={received.edits && t.kind === "canvas" ? editCanvas : undefined}
+            onReply={writes ? props.onReply : undefined}
+            onComment={writes && hasParts ? props.onComment : undefined}
+            onRead={!writes && props.view?.replies.length ? props.onReply : undefined}
+            onPeople={received.onPeople}
+            onLeave={received.onLeave}
+            onClose={() => setMenu(false)}
           />
-          {canCopy ? (
+        ) : (
+          <CellGroup>
+            {t?.kind === "canvas" ? (
+              <SheetItem icon="canvas" label="Edit canvas" testID="menu-edit-canvas" onPress={run(editCanvas)} />
+            ) : null}
+            {heard ? <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} /> : null}
+            {heard && hasParts && props.onComment ? (
+              <SheetItem
+                icon="pen"
+                label="Comment on a part"
+                hint="Tap a block or a spot"
+                testID="menu-comment"
+                onPress={run(props.onComment)}
+              />
+            ) : null}
+            {holdsOnlyQuestions(posts) ? (
+              <Cell title={S.menu.nothingToShare} />
+            ) : (
+              <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(openShare)} />
+            )}
+            <SheetItem icon="lock" label="Who can read this" onPress={run(() => t && setAccess(t.id))} />
+            {props.canTrace ? <SheetItem label={S.artifact.trace} onPress={run(() => setTrace(true))} /> : null}
+            {t ? <StarItem id={t.id} onPick={() => setMenu(false)} /> : null}
             <SheetItem
               icon="copy"
-              label="Save a copy"
-              hint="A frozen copy you own, on another source"
-              testID="menu-save-copy"
-              onPress={run(() => setCopying(true))}
+              label="Copy id for agents"
+              hint={t ? `cadenza open ${t.id}` : undefined}
+              onPress={run(() => t && void Clipboard.setStringAsync(`cadenza open ${t.id}`).then(() => toast("Copied")))}
             />
-          ) : null}
-          <SheetItem icon="upload" label="Export as a file" testID="menu-export" onPress={run(() => t && setExporting(t.id))} />
-          {t && isOwnArtifact(t) ? (
+            {canCopy ? (
+              <SheetItem
+                icon="copy"
+                label="Save a copy"
+                hint="A frozen copy you own, on another source"
+                testID="menu-save-copy"
+                onPress={run(() => setCopying(true))}
+              />
+            ) : null}
+            <SheetItem icon="upload" label="Export as a file" testID="menu-export" onPress={run(() => t && setExporting(t.id))} />
+            {t && isOwnArtifact(t) ? (
+              <SheetItem
+                icon="lock"
+                label={t.unpublished ? "Publish again" : "Unpublish"}
+                hint={t.unpublished ? "Agents you allowed can read it again" : "Agents see nothing until you publish again"}
+                testID="menu-unpublish"
+                onPress={run(() => void setPublished(!!t.unpublished))}
+              />
+            ) : null}
             <SheetItem
-              icon="lock"
-              label={t.unpublished ? "Publish again" : "Unpublish"}
-              hint={t.unpublished ? "Agents you allowed can read it again" : "Agents see nothing until you publish again"}
-              testID="menu-unpublish"
-              onPress={run(() => void setPublished(!!t.unpublished))}
+              icon="dl"
+              label={t?.status === "archived" ? S.menu.restore : S.menu.archive}
+              onPress={run(() => archive(t?.status !== "archived"))}
             />
-          ) : null}
-          <SheetItem
-            icon="dl"
-            label={t?.status === "archived" ? S.menu.restore : S.menu.archive}
-            onPress={run(() => archive(t?.status !== "archived"))}
-          />
-        </CellGroup>
+          </CellGroup>
+        )}
       </Sheet>
+      {trace && t && props.canTrace ? <TraceSheet key={t.id} id={t.id} posts={posts} onClose={() => setTrace(false)} /> : null}
       <AccessSheet id={access} artifact={t && { kind: t.kind, origin: props.view?.origin }} onClose={() => setAccess(null)} />
       <SaveCopySheet from={copying && t ? { source: sourceId, id: t.id, title: t.title } : null} onClose={() => setCopying(false)} />
       <ExportSheet
@@ -171,7 +190,12 @@ export function ArtifactBar(props: {
         {...share}
         id={share?.id ?? null}
         title={t?.title || "Untitled"}
+        kind={t?.kind}
         latest={shareVersions(posts).latest}
+        onAgents={() => {
+          setShare(null);
+          if (t) setAccess(t.id);
+        }}
         onClose={() => setShare(null)}
       />
     </View>

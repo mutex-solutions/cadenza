@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { makeServices } from "../../app/test/helpers.tsx";
+import { heardFeatures } from "@cadenza/app-state";
+import { makeServices, threadView } from "../../app/test/helpers.tsx";
 import { arrived } from "./arrived.ts";
 import { shared } from "./fixtures.ts";
 
 beforeEach(() => void vi.useFakeTimers());
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const hear = async (link: string | undefined, id?: string, others: string[] = []) => {
   const { services } = makeServices({
@@ -57,4 +61,44 @@ it("leaves an Undo on screen when several things arrive together, and tells of t
   services.toaster.show("“Plan” is back");
   await vi.advanceTimersByTimeAsync(4000);
   expect(services.toaster.getState()?.text).toBe("Mai shared 2 things with you");
+});
+
+it.each([
+  ["/", true, 1024],
+  ["/", false, 360],
+  ["/a/t1", false],
+])("tells you who can open what you shared, and Open opens it, unless it is on screen: on %s", async (path, told, width = 1024) => {
+  vi.stubGlobal("innerWidth", width);
+  history.replaceState(null, "", path);
+  const at = Date.now();
+  const person = { id: "o_khoa", handle: "khoa", name: "Khoa", server: "c.test" };
+  const { services } = makeServices({
+    "GET /api/v1/artifacts/t1/sharing": () => ({ body: { people: [{ person, role: "view", state: "in", at }] } }),
+    "GET /api/v1/threads/t1": () => ({ body: threadView("t1") }),
+  });
+  const go = vi.fn();
+  arrived(services.client, { seq: 1, kind: "sharing.changed", ref: "o_khoa", thread: "t1", at }, { ...services, go });
+  await vi.advanceTimersByTimeAsync(500);
+  history.replaceState(null, "", "/");
+  if (!told) return void expect(services.toaster.getState()).toBeNull();
+  expect(services.toaster.getState()?.text).toMatch(/^Khoa can now open “/);
+  services.toaster.getState()?.open?.();
+  expect(go).toHaveBeenCalledWith("/a/t1");
+});
+
+it("opens an artifact somebody opened to you in the app, on the server it is on", async () => {
+  const at = Date.now();
+  const item = shared({ id: "t1", what: "original", role: "edit", state: "accepted", title: "Plan", created_at: at });
+  for (const [id, path] of [
+    [undefined, "/a/t1"],
+    ["mutex", "/sources/mutex/a/t1"],
+  ] as const) {
+    const { services } = makeServices({ "GET /api/v1/shared": () => ({ body: { items: [item] } }) });
+    heardFeatures(services.client, ["share"]);
+    const go = vi.fn();
+    arrived(services.client, { seq: 1, kind: "shared.changed", ref: "t1", thread: "t1", at }, { ...services, id, go });
+    await vi.advanceTimersByTimeAsync(500);
+    services.toaster.getState()?.open?.();
+    expect(go).toHaveBeenCalledWith(path);
+  }
 });

@@ -1,7 +1,7 @@
 /** Shared state for a reply form: text, busy, error, files and sending. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Client } from "@cadenza/app-transport";
-import { answerWords, holdsWords, onDevice, sameWords, sendWords, TakenBackError, type Words } from "@cadenza/app-state";
+import { answerWords, artifactsBody, holdsWords, onDevice, sameWords, sendWords, TakenBackError, type Words } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../../context";
 import { wordsPlace } from "../attach/attaching";
@@ -34,7 +34,9 @@ export function useReply(onSent: () => void, key: string, field: "note" | "text"
     setError("");
   }, [words]);
 
-  async function run(action: (client: Client, files: FileRef[], text: string, once: OnceKept) => Promise<void>) {
+  async function run(
+    action: (client: Client, files: FileRef[], text: string, once: OnceKept, more: { artifacts?: string[] }) => Promise<void>,
+  ) {
     setBusy(true);
     setError("");
     const going: NonNullable<typeof left.current> = {};
@@ -51,7 +53,7 @@ export function useReply(onSent: () => void, key: string, field: "note" | "text"
           return sent;
         };
         try {
-          await action(client, files, text.trim(), kept);
+          await action(client, files, text.trim(), kept, artifactsBody(sending));
         } catch (err) {
           if (err instanceof TakenBackError) left.current = undefined;
           throw err;

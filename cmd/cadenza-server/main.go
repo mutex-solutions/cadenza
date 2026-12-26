@@ -36,8 +36,8 @@ Usage:
   cadenza-server restore <file> [--force]
                                          restore a backup into this configuration; stop the server first
   cadenza-server open-links save|check|close <file>
-                                         going back to a backup: save which links are open, then list or close
-                                         the ones the restore opened again (see open-links --help)
+                                         save who has access, then check or close links, accounts and access
+                                         to shared artifacts after a restore (see open-links --help)
   cadenza-server host-copies <backup|time>
                                          before a restore: list what was shared, changed or removed on other
                                          servers since that backup; reads only
@@ -264,7 +264,8 @@ is replaced with the backup's. One that is not in the backup is moved to
 blobs/damaged-before-restore in the data folder, and the answer names it.
 The backup may be of any size that fits on the disk.
 
-Links and accounts closed after the backup are open again: see
+Before restoring, save who can open shared artifacts, links and accounts with
+cadenza-server open-links save <file>. Keep the file private. See
 cadenza-server open-links --help before you let people in. Copies on other
 servers stay as they are there: run cadenza-server host-copies first.
 `,
@@ -407,8 +408,8 @@ func runRestore(cfg app.Config, args []string) error {
 		return err
 	}
 	answer := map[string]any{"restored": file, "replaced_database_kept_as": m.KeptAside, "made_by": m.CadenzaVersion, "created_at": m.CreatedAt, "engine": m.Engine,
-		"files": m.Files, "note": storageNote(m.Storage), "before_you_start_the_server": "links and accounts closed after this backup are open again; " +
-			"cadenza-server open-links closes them: " + goBackDoc}
+		"files": m.Files, "note": storageNote(m.Storage), "before_you_start_the_server": "a restore can let people back into shared artifacts and reopen links and accounts; " +
+			"run cadenza-server open-links check and close with the private list saved before restoring: " + goBackDoc}
 	if len(m.MovedAside) > 0 {
 		answer["damaged_files_moved_to"] = m.MovedAside
 	}

@@ -27,17 +27,6 @@ func (a *API) questionRoutes() map[string]handler {
 			return ok(w, specmap.WithdrawOutputToSpec(out))
 		},
 		"post-answers": a.postAnswers,
-		"send-answers": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			var in spec.SendAnswersInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			out, err := a.d.Library.SendAnswers(r.Context(), p.Owner, r.PathValue("id"), specmap.SendAnswersInputFromSpec(in))
-			if err != nil {
-				return err
-			}
-			return ok(w, specmap.SendAnswersOutputToSpec(out))
-		},
 	}
 }
 
@@ -93,6 +82,12 @@ func inboxFor(r *http.Request, out spec.ResponsesOutput) spec.ResponsesOutput {
 // inWords puts a skip or a decision into the answer's text, for an agent
 // whose CLI drops the fields that say so: a "no" must not arrive empty.
 func inWords(ans *spec.Response) {
+	if ans.From != "" { // its text says it, with whose words they are
+		if ans.Note != "" {
+			ans.Text += "\n\n" + ans.Note
+		}
+		return
+	}
 	say := ""
 	switch {
 	case ans.Skipped:

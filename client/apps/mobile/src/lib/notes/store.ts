@@ -37,6 +37,8 @@ export interface NoteRecord {
   draftId?: string;
   /** A move to a source that began: what its next try goes on from. */
   moving?: unknown;
+  /** Its owner no longer shares it: the words not sent stay here, to copy. */
+  closed?: boolean | "view";
   /** Earlier texts of a phone-only note, newest last. */
   versions?: LocalVersion[];
   /** In the file only: the id of the sign-in it was written under. */

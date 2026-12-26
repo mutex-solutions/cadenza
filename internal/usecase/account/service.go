@@ -81,7 +81,7 @@ type Service struct {
 	// unended are the accounts whose sign-ins could not all be ended (endSignIns).
 	unended map[kernel.OwnerID]bool
 	// onRemoved tells the readers of a copy a report removed (OnCopyRemoved).
-	onRemoved func(ctx context.Context, copyID string) error
+	onRemoved func(ctx context.Context, owner kernel.OwnerID, ref string) error
 	// onReport tells the admins about a stored report (OnReport).
 	onReport         func(ctx context.Context, id string, by kernel.OwnerID)
 	onHandle         func(ctx context.Context, id kernel.OwnerID, handle string) error // OnHandleImported

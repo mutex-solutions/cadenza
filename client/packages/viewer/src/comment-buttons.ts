@@ -21,6 +21,8 @@ class CommentButton {
   readonly el: HTMLButtonElement;
   private readonly word: HTMLElement;
   private n = 0;
+  /** It may still get the hint: it had none so far. */
+  private fresh = true;
 
   constructor(
     doc: Document,
@@ -29,7 +31,6 @@ class CommentButton {
   ) {
     this.word = h(doc, "span");
     this.el = h(doc, "button", { class: "cz-comment", attrs: { type: "button" } }, mark(doc), this.word);
-    if (!host.readOnly && host.hint?.()) this.el.classList.add("cz-comment-say", "cz-comment-wide");
     this.el.addEventListener("click", (e) => {
       e.stopPropagation();
       // The hint is over once any of the buttons was pressed. Its room stays, so that a long title doesn't break anew.
@@ -48,6 +49,12 @@ class CommentButton {
 
   show(n: number): void {
     this.n = n;
+    const readOnly = !!this.host.readOnly?.();
+    // Somebody who may comment only now, as when it wasn't known yet whose this is, gets the hint then.
+    if (this.fresh && !readOnly) {
+      this.fresh = false;
+      if (this.host.hint?.()) this.el.classList.add("cz-comment-say", "cz-comment-wide");
+    }
     this.el.setAttribute("aria-label", commentButtonName(this.place.label, n));
     this.el.classList.toggle("cz-commented", n > 0);
     // The first button also says what it is when it has comments: the hint shows only once.
@@ -55,7 +62,7 @@ class CommentButton {
     const hint = n ? `${n} ${n === 1 ? "comment" : "comments"}` : "Comment";
     this.word.textContent = say ? hint : `${n || ""}`;
     // Someone who can only read has nothing to open where nobody commented.
-    this.el.hidden = !!this.host.readOnly && !n;
+    this.el.hidden = readOnly && !n;
   }
 }
 

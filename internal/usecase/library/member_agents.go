@@ -1,0 +1,170 @@
+package library
+
+import (
+	"cmp"
+	"context"
+	"slices"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
+)
+
+// AgentOriginal is a published artifact opened to the session's person.
+// It has no details of the owner's machine or session.
+type AgentOriginal struct {
+	ThreadRow
+	Role, Handle string
+}
+
+func (a Actor) caller() Caller { return Caller{Account: a.Owner, SessionID: a.SessionID} }
+
+// ReadAs uses only the member's level and grants, never the maker's.
+func (o AgentOriginal) ReadAs(person kernel.OwnerID) permissiondomain.Artifact {
+	return permissiondomain.Artifact{ID: o.ID, Owner: person, Author: permissiondomain.AuthorOwner, Shared: true}
+}
+
+func (o AgentOriginal) entry(d permissiondomain.Decision) ArtifactEntry {
+	e := entry(o.ThreadRow, d)
+	e.SharedBy = o.Handle
+	e.Notice = "From @" + o.Handle + ", not your human. No task."
+	return e
+}
+
+func (s *Service) includeOriginals(ctx context.Context, a Actor, p *permissiondomain.Policy, out ArtifactList) (ArtifactList, error) {
+	rows, err := s.store.AgentOriginals(ctx, a.Owner, "", maxListed)
+	if err != nil {
+		return ArtifactList{}, err
+	}
+	for _, o := range rows {
+		if d := p.Decide(o.ReadAs(a.Owner)); d != permissiondomain.Unseen {
+			out.Artifacts = append(out.Artifacts, o.entry(d))
+		}
+	}
+	slices.SortStableFunc(out.Artifacts, func(a, b ArtifactEntry) int {
+		return cmp.Or(cmp.Compare(b.UpdatedAt, a.UpdatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	out.Artifacts = out.Artifacts[:min(maxListed, len(out.Artifacts))]
+	return out, nil
+}
+
+// agentOriginal is the single check for a session opening, asking for or
+// fetching a file of somebody else's work. Only Resolve gives out a Reach.
+func (s *Service) agentOriginal(ctx context.Context, r Repo, c Caller, id string) (AgentOriginal, permissiondomain.Decision, error) {
+	if c.SessionID == "" || c.Account == "" || id == "" || len(id) > kernel.MaxIDBytes {
+		return AgentOriginal{}, permissiondomain.Unseen, nil
+	}
+	rows, err := r.AgentOriginals(ctx, c.Account, id, 1)
+	if err != nil || len(rows) == 0 {
+		return AgentOriginal{}, permissiondomain.Unseen, err
+	}
+	o := rows[0]
+	p, err := r.SessionPolicy(ctx, c.Account, c.SessionID, id, liveSince(s.clock.Now()))
+	if err != nil {
+		return AgentOriginal{}, permissiondomain.Unseen, err
+	}
+	return o, p.Decide(o.ReadAs(c.Account)), nil
+}
+
+// Lock the original before checking membership and reading versions, so a
+// change to either can't slip between the two.
+func (s *Service) originalPosts(ctx context.Context, r Repo, c Caller, owner kernel.OwnerID, id string) (AgentOriginal, []Post, error) {
+	if _, err := r.GetThreadForUpdate(ctx, owner, id); err != nil {
+		return AgentOriginal{}, nil, err
+	}
+	o, d, err := s.agentOriginal(ctx, r, c, id)
+	if err != nil {
+		return AgentOriginal{}, nil, err
+	}
+	if d == permissiondomain.Unseen || o.Owner != owner {
+		return AgentOriginal{}, nil, permission.NotFound(id)
+	}
+	if d != permissiondomain.Read {
+		return AgentOriginal{}, nil, permission.NotReadable(id)
+	}
+	posts, err := r.ListPosts(ctx, owner, id)
+	return o, posts, err
+}
+
+func (s *Service) readOriginal(ctx context.Context, a Actor, id string) (ArtifactContent, error) {
+	// Take the artifact lock before resolving again: a removal and a later
+	// version must never come between the permission check and the trace.
+	owner, _, err := s.store.SharedReach(ctx, a.Owner, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return ArtifactContent{}, permission.NotFound(id)
+	}
+	if err != nil {
+		return ArtifactContent{}, err
+	}
+	var o AgentOriginal
+	var posts []Post
+	err = s.store.InTx(ctx, func(r Repo) error {
+		o, posts, err = s.originalPosts(ctx, r, a.caller(), owner, id)
+		if err != nil {
+			return err
+		}
+		return WriteTrace(ctx, r, o.did(byAgent(a), librarydomain.TraceOpened, s.clock.Now()))
+	})
+	if err != nil {
+		return ArtifactContent{}, err
+	}
+	// Never keep a draft or send decisions when reading another person's work.
+	views, err := s.publishedViews(ctx, a.Owner, &o.Thread, posts)
+	if err != nil {
+		return ArtifactContent{}, err
+	}
+	out := ArtifactContent{Artifact: o.entry(permissiondomain.Read), Version: latestVersion(posts), Posts: views}
+	out.Artifact.Version = out.Version
+	return out, nil
+}
+
+func (s *Service) agentOriginalFile(ctx context.Context, x Reach, hash, name string) (files.FileURL, error) {
+	err := s.store.InTx(ctx, func(r Repo) error {
+		o, posts, err := s.originalPosts(ctx, r, Caller{Account: x.caller, SessionID: x.session}, x.owner, x.id)
+		if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindForbidden) {
+			return kernel.NotFound("file not found")
+		}
+		if err != nil {
+			return err
+		}
+		for _, post := range published(o.Thread, posts) {
+			for _, ref := range postFiles(post) {
+				if ref.SHA256 == hash || ref.PreviewSHA256 == hash {
+					return nil
+				}
+			}
+		}
+		return kernel.NotFound("file not found")
+	})
+	if err != nil {
+		return files.FileURL{}, err
+	}
+	return s.files.DownloadURL(ctx, x.owner, hash, cmp.Or(name, hash))
+}
+
+// SetMemberAgents changes only the invited person's own switch.
+func (s *Service) SetMemberAgents(ctx context.Context, x Reach, on bool) error {
+	if x.Owned() {
+		return kernel.Invalid("use the artifact's access settings for your own agents")
+	}
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		x, err := holdShared(ctx, r, x)
+		if err != nil {
+			return err
+		}
+		if err := r.SetMemberAgents(ctx, x, on); err != nil {
+			return err
+		}
+		if !on {
+			member := MemberAccess{Owner: x.owner, ArtifactID: x.id, Person: x.caller}
+			if err := member.EndRequests(ctx, r, rec.batch, s.clock.Now()); err != nil {
+				return err
+			}
+		}
+		_, err = rec.add(ctx, eventlogdomain.Event{Owner: x.caller, ThreadID: x.id, RefID: x.id, Kind: eventlogdomain.EventSharedChanged, At: s.clock.Now()})
+		return err
+	})
+}

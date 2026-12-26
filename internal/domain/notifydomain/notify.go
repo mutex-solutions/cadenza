@@ -96,6 +96,11 @@ type Repo interface {
 	HeldOwners(ctx context.Context) ([]kernel.OwnerID, error)
 	// CountHeld is how many notifications quiet hours hold back for owner.
 	CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
+	// HeldOfOthers lists the artifacts of other people that the owner's held
+	// notifications are about.
+	HeldOfOthers(ctx context.Context, owner kernel.OwnerID) ([]string, error)
+	// DropHeld forgets the owner's held notifications about one artifact.
+	DropHeld(ctx context.Context, owner kernel.OwnerID, artifactID string) error
 	// ClaimHeld moves the owner's held notifications to summarizing and
 	// returns how many it claimed, so only one summary can go out.
 	ClaimHeld(ctx context.Context, owner kernel.OwnerID) (int, error)

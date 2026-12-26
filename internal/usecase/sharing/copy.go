@@ -25,6 +25,9 @@ type Copy struct {
 	Origin   CopyOrigin
 	// Page is the end and the switch of a public copy.
 	Page sharingdomain.Page
+	// Door is the link of a copy for whoever accepts it (AudienceLink), with
+	// Page as the end and the switch of that link.
+	Door Door
 	// KeyID is the host key that made it, which alone may change it.
 	KeyID     string
 	CreatedAt time.Time
@@ -34,8 +37,9 @@ type Copy struct {
 
 // NewCopy freezes content for an audience.
 func NewCopy(owner kernel.OwnerID, audience string, c CopyContent, o CopyOrigin, now time.Time) (*Copy, error) {
-	if audience != sharingdomain.AudiencePublic && audience != sharingdomain.AudiencePerson {
-		return nil, kernel.Invalid("a copy is %q or %q, not %q", sharingdomain.AudiencePublic, sharingdomain.AudiencePerson, audience)
+	if audience != sharingdomain.AudiencePublic && audience != sharingdomain.AudiencePerson && audience != sharingdomain.AudienceLink {
+		return nil, kernel.Invalid("a copy is %q, %q or %q, not %q", sharingdomain.AudiencePublic, sharingdomain.AudiencePerson,
+			sharingdomain.AudienceLink, audience)
 	}
 	if err := checkContent(c); err != nil {
 		return nil, err

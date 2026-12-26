@@ -80,6 +80,15 @@ export class App {
     await this.page.context().addCookies([{ name: sessionCookie, value: token, url: this.cadenza.server.url }]);
   }
 
+  /** The server says it can do this too, as a later release of it will. */
+  async serverNames(feature: string): Promise<void> {
+    await this.page.route("**/api/v1/version", async (route) => {
+      const response = await route.fetch();
+      const version = (await response.json()) as { features?: string[] };
+      await route.fulfill({ response, json: { ...version, features: [...(version.features ?? []), feature] } });
+    });
+  }
+
   async settings(section?: string): Promise<void> {
     await this.page.goto(paths.settings(section));
   }

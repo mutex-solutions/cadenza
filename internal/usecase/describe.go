@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -36,8 +37,44 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 		return d.sh.DescribeTakenDown(ctx, e.Owner, e.RefID)
 	case eventlogdomain.EventCopyPublished:
 		return d.published(ctx, e)
+	case eventlogdomain.EventSharingChanged:
+		return d.cameIn(ctx, e)
 	}
-	return d.lib.Describe(ctx, e)
+	info, err := d.lib.Describe(ctx, e)
+	if err != nil {
+		return info, err
+	}
+	if info.Owner == "" {
+		if info.Person != "" {
+			info.Machine = ""
+			info.Agent, err = d.sh.NameOf(ctx, info.Person)
+		}
+		return info, err
+	}
+	if e.Kind == eventlogdomain.EventSharedChanged {
+		// It also says that a role changed; only what is new notifies.
+		if _, err := d.sh.CameIn(ctx, info.Owner, e.ThreadID, e.Owner, e.At); err != nil {
+			return library.EventInfo{}, err
+		}
+	}
+	info.SharedBy, err = d.sh.NameOf(ctx, info.Owner)
+	return info, err
+}
+
+// cameIn names the person who can open the owner's artifact since the event.
+func (d eventDescriber) cameIn(ctx context.Context, e eventlogdomain.Event) (library.EventInfo, error) {
+	name, err := d.sh.CameIn(ctx, e.Owner, e.ThreadID, kernel.OwnerID(e.RefID), e.At)
+	if err != nil {
+		return library.EventInfo{}, err
+	}
+	info, err := d.lib.Describe(ctx, e)
+	info.Agent, info.Machine = name, ""
+	return info, err
+}
+
+// Opens reports whether the account can open the artifact now.
+func (d eventDescriber) Opens(ctx context.Context, account kernel.OwnerID, artifactID string) (bool, error) {
+	return d.lib.Opens(ctx, account, artifactID)
 }
 
 // published names the agent that made the link, which may not be the one that

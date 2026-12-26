@@ -32,7 +32,9 @@ describe("ShareRequestCard", () => {
     const a = actions();
     await render(<ShareRequestCard item={item} actions={a} />);
     expect(screen.getByText("Alex Le wants to share a post")).toBeTruthy();
-    expect(screen.getByText("@alex on c.test")).toBeTruthy();
+    expect(screen.getByText(/^@alex on c\.test · /)).toBeTruthy();
+    // The sheet's title says that it is a request.
+    expect(screen.queryByText(S.sharing.request)).toBeNull();
     expect(screen.queryByText(/Launch checklist/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Show title" }));
     expect(await screen.findByText("Alex Le wants to share “Launch checklist”")).toBeTruthy();

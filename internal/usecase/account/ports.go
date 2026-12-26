@@ -5,6 +5,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -74,6 +76,14 @@ type Repo interface {
 	// RemoveCopy removes a copy sent from this server, unless it is gone
 	// already.
 	RemoveCopy(ctx context.Context, id string, at time.Time) error
+	// What a removal after a report changes beside a copy: the artifact it was
+	// about, and the trace of the artifact a copy was made of.
+	TakeDownArtifact(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
+	CloseHeldPages(ctx context.Context, owner kernel.OwnerID, artifactID string, at time.Time) ([]string, error)
+	RemoveSent(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
+	ListActiveSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
+	AddTrace(ctx context.Context, l librarydomain.TraceLine) error
 
 	// Handles are the live handles by account.
 	Handles(ctx context.Context) (map[kernel.OwnerID]string, error)
@@ -186,11 +196,15 @@ type BlobSweeper interface {
 // Remover shows and takes down what a report was about (a copy on a share
 // host); share hosts provide it. Nil until they do.
 type Remover interface {
-	// RemoveReported removes the reported copy in repo's transaction, the one
+	// RemoveReported removes the reported copy, or closes the reported artifact
+	// to everybody but its owner, in repo's transaction, the one
 	// that closes the report. A copy already gone counts as removed.
 	RemoveReported(ctx context.Context, repo Repo, r Report) error
 	// ReportedNow is the reported copy's text as it is now, made as the
 	// report's snapshot was, and when its sender last updated it. A NotFound
 	// error if the copy is gone.
 	ReportedNow(ctx context.Context, r Report) (text string, updated time.Time, err error)
+	// OfArtifact reports whether r is about an artifact that is shared, not
+	// about a copy or a page.
+	OfArtifact(r Report) bool
 }

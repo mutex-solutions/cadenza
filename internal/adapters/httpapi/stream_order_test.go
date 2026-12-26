@@ -41,6 +41,11 @@ func (n numbered) AppendEvent(_ context.Context, e *eventlogdomain.Event) error 
 	return nil
 }
 
+func (n numbered) AppendEventForAll(ctx context.Context, e, _ eventlogdomain.Event) ([]eventlogdomain.Event, error) {
+	err := n.AppendEvent(ctx, &e)
+	return []eventlogdomain.Event{e}, err
+}
+
 func (l *memLog) commit(e eventlogdomain.Event) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

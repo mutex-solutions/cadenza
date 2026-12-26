@@ -312,3 +312,12 @@ describe("the public pages", () => {
     expect(document.activeElement?.className).toBe("share-view");
   });
 });
+
+it("explains whose words will go public when resuming a paused page", async () => {
+  open({}, { copies: [sent({ sync: "manual", sync_paused: true })] });
+  await publishTab();
+  click("Change the end and more");
+  const change = within(screen.getByRole("dialog", { name: "Change" }));
+  fireEvent.click(change.getByRole("switch", { name: "Keep up to date" }));
+  expect(change.queryByText(/what they write appears there/i)).not.toBeNull();
+});

@@ -203,6 +203,10 @@ deleted). `reject` closes such a report.
 A report about a private link (`/s/…`) is kept also when nothing was ever at that address, because the form must not
 tell whether a private link exists. The log line `content reported` then says `exists=false`: `reject` it.
 
+A report from someone on a shared artifact shows a snapshot of the version reported, not access to the whole
+artifact. Taking the artifact down closes it to everyone but its owner. Taking down a share link alone only stops
+people joining through that link. It does not remove people who joined already.
+
 A **Block and report** is in the list **Reports** on the same page: open it, then dismiss it, remove the page or
 suspend the account. The actions below are for the reports from the public form.
 
@@ -274,6 +278,13 @@ A release that brought no new files in `internal/infrastructure/persistence/sqls
 the one before it without a restore: name exactly that release in the infrastructure repository, by a merge request, and
 let Argo CD sync. Nothing opens again then. With new files there, the older release refuses the database, so follow the steps below.
 
+**Share (schema 0070).** Going back to v0.3.9 loses the new shares and everything written since the backup.
+Tell owners to check what agents already did on approvals. If restoring a backup that already has Share,
+use v0.3.10 or later for all three `open-links` commands. Before step 7, keep Hosted isolated and compare
+**Who can see it**, invitations and links with the owners against the later state. Restore removals, blocks and
+role changes and check automatic updates as in [Server commands](../reference/server-commands.md#go-back-to-an-earlier-version).
+Do not reopen if access is uncertain.
+
 ### Going back to the backup
 
 The same steps as for [everybody](../reference/server-commands.md#go-back-to-an-earlier-version), and the ones the
@@ -283,7 +294,8 @@ to step 7, so nobody can open anything early.
 1. Post on the status page. Stop Argo CD from syncing the application and scale the API to 0
    (`kubectl -n <ns> scale deploy/<api> --replicas=0`). `kubectl -n <ns> get pods` must show no API pod.
 2. Take a backup of the database as it is now, and save which links are open, both with `<new>` and the API's settings.
-   The image runs as user 65532, so the folder has to be its own; `before.tar.gz` is the backup from before the deploy:
+   Keep this list private like the backup. The image runs as user 65532, so the folder has to be its own.
+   `before.tar.gz` is the backup from before the deploy:
    ```sh
    mkdir going-back && cp before.tar.gz going-back/ && sudo chown -R 65532 going-back
    docker run --rm --env-file <the API's settings> -v "$PWD/going-back:/out" ghcr.io/mutex-solutions/cadenza:<new> backup /out/after.tar.gz
@@ -295,8 +307,14 @@ to step 7, so nobody can open anything early.
 4. Bring back the R2 objects that were deleted since that backup, from the bucket's versions. Don't delete newer ones.
 5. `open-links check /out/open-links.json` with `<new>`. Compare `links` and `accounts` with the admin log and the reports of the
    last days: a takedown you remember must be in the list.
-6. `open-links close /out/open-links.json` with `<new>`, then `check` again: `links` and `accounts` must be empty. Decide about
-   `older`, the links that show another text: when in doubt close them too (`close --older`).
+   From v0.3.10, `open-links` checks share links and people separately. Review `shares`. If an old list warns that
+   it cannot check Share, keep Hosted isolated and compare **Who can see it**, invitations and links with owners by hand.
+   `missing_shares` lists access the restore lost. It is not granted again. If an invitation is pending again,
+   the person must accept again. A backup before schema 0070 loses all shares on originals.
+6. `open-links close /out/open-links.json` with `<new>`, then `check` again: `links`, `accounts` and `shares` must be empty.
+   `people_removed` counts memberships and invitations closed. People who left can accept an open link again.
+   Owner removals and explicit **Can view** limits still apply. Pass notices to owners. Check roles, blocks and automatic updates.
+   Decide about `older`, the links that show another text: when in doubt close them too (`close --older`).
 7. Name exactly `<old>` in the infrastructure repository, let Argo CD sync, and check `/healthz` and `/api/v1/version`.
 8. Open some links from step 5: each must say that it is gone. Then:
    - Delete again, under **Admin → Users**, the accounts that were deleted before. Until then their data is back.

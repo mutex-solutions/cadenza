@@ -93,13 +93,14 @@ it("gives the library a source's word without making the list anew", async () =>
   const diskOf = () => disk;
   const { result } = await renderHook(() => useSources(store, diskOf));
   const lib = () => result.current.library.getState().libs[0];
-  await waitFor(() => expect(lib()?.reachable).toBe(true));
+  await waitFor(() => expect(asked).toContain("/api/v1/version"));
   await act(async () => undefined);
   const { library } = result.current;
   expect(lib()?.source.mode).toBeUndefined();
   await act(async () => answer());
   await waitFor(() => expect(result.current.modes).toEqual({ [HOME.id]: "Public" }));
   result.current.conns[HOME.id]?.sync.stop();
+  await waitFor(() => expect(lib()?.reachable).toBe(true));
   expect(result.current.library).toBe(library);
   expect(lib()?.source.mode).toBe("Public");
   // It is asked once: only a source without an answer is asked again.

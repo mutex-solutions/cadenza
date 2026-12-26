@@ -12,3 +12,15 @@ export function oldCli(release: (typeof oldReleases)[number]): string {
   }
   return path;
 }
+
+/** The release whose web app a browser tab may still have open beside this server. */
+export const oldWebRelease = "v0.3.8";
+
+/** The server of that release, as it was published: its web app is inside it. */
+export function oldServer(): string {
+  const path = join(process.env.CADENZA_E2E_OLD_CLI ?? "", oldWebRelease, "cadenza-server");
+  if (!process.env.CADENZA_E2E_OLD_CLI || !existsSync(path)) {
+    throw new Error(`the server of ${oldWebRelease} is missing: run scripts/e2e-together.sh, which fetches it`);
+  }
+  return path;
+}

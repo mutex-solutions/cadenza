@@ -12,6 +12,12 @@ export interface Shared {
   latest?: number;
   /** A line about what is given, e.g. that it is every page. */
   note?: string;
+  /** What it is: canvas, upload, plan and so on. */
+  kind?: string;
+  /** Which agents can read it, in a few words. */
+  agents?: string;
+  /** Opens another dialog about the artifact in place of Share. */
+  onDialog?: (name: "who" | "trace") => void;
   /** Reads the copies again, after one was made or changed. */
   reload: () => void;
   /** Shows a copy as a change of it answered, before the copies are read again. */

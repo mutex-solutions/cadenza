@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Deleting an artifact together with its copies, and what a copy made at the
@@ -30,7 +31,7 @@ func (s *Service) DeleteWithCopies(ctx context.Context, owner kernel.OwnerID, id
 			return len(removed), err
 		}
 		for i := range sent {
-			if err := s.remove(ctx, &sent[i]); err != nil {
+			if err := s.remove(ctx, &sent[i], library.ByPerson(owner)); err != nil {
 				return len(removed), s.deleteCopyError(ctx, &sent[i], removed, err)
 			}
 			removed = append(removed, sent[i])
@@ -45,16 +46,28 @@ func (s *Service) DeleteWithCopies(ctx context.Context, owner kernel.OwnerID, id
 
 // keepSent records a copy a source now holds; unasked also tells the owner
 // that an agent published it. If the original was deleted while the copy was
-// made, the copy goes too: that delete may have promised that none is left.
+// made, the copy goes too: that delete may have promised that none is left. So
+// it does if an admin took the original down meanwhile.
 func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source string, unasked bool) error {
 	record := func(r Repo, rec *recorder) error {
 		if err := r.CreateSent(ctx, sent); err != nil {
 			return err
 		}
+		if err := traceSent(ctx, r, sent, madeOf(sent), sent.CreatedAt); err != nil {
+			return err
+		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.CreatedAt)
 	}
+	why, down := "the artifact was deleted", false
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.HoldArtifact(ctx, sent.Owner, sent.ArtifactID); err != nil {
+			return err
+		}
+		var err error
+		if down, err = r.ArtifactDown(ctx, sent.Owner, sent.ArtifactID); err != nil || down {
+			return err
+		}
+		if err := bornPaused(ctx, r, sent, s.d.Clock.Now()); err != nil {
 			return err
 		}
 		if unasked {
@@ -64,17 +77,19 @@ func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source
 		}
 		return record(r, rec)
 	})
-	if !kernel.Is(err, kernel.KindNotFound) {
+	if down {
+		why = "an admin closed the artifact to other people"
+	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}
 	// Recorded first, so a copy that can't be removed now stays listed.
 	if err := s.tx(ctx, record); err != nil {
 		return err
 	}
-	if err := s.remove(ctx, sent); err != nil {
-		s.log.Warn("removing a copy whose original was deleted meanwhile", "copy", sent.ID, "error", err)
-		return kernel.Conflict("the artifact was deleted while its copy was made, and the copy on %s could not be removed", source).
+	if err := s.remove(ctx, sent, madeOf(sent).by); err != nil {
+		s.log.Warn("removing a copy whose original was deleted or taken down meanwhile", "copy", sent.ID, "error", err)
+		return kernel.Conflict("%s while its copy was made, and the copy on %s could not be removed", why, source).
 			WithFix("remove the copy in Settings → Sharing")
 	}
-	return kernel.NotFound("the artifact was deleted while its copy was made, so the copy was removed")
+	return kernel.NotFound("%s while its copy was made, so the copy was removed", why)
 }

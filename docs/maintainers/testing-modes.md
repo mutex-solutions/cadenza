@@ -99,8 +99,8 @@ setup call, and the web app's unit tests cover the checkbox.
 `scripts/e2e-together.sh [playwright args]` runs `client/e2e/src/together`: every case has a server of its own, two
 paired computers with an agent each (the real CLI), and two browsers of the owner, each signed in for itself. Each
 case runs on SQLite and on Postgres. The script starts Postgres in a container that is gone at the end, and fetches
-the CLIs of v0.3.1 and v0.3.3 once, checked against the sums in it. It runs nightly on main
-(`.github/workflows/e2e-together.yml`; a failure opens an issue) and before a new minor (RELEASING.md).
+the CLIs of v0.3.1 and v0.3.3 and the server of v0.3.8 (for its web app) once, checked against the sums in it. It runs
+nightly on main (`.github/workflows/e2e-together.yml`; a failure opens an issue) and before a new minor (RELEASING.md).
 
 ```sh
 scripts/e2e-together.sh                                          # everything, about a minute after the build
@@ -110,6 +110,10 @@ CADENZA_E2E_PREBUILT=1 scripts/e2e-together.sh --repeat-each 10  # look for race
 
 - `cadenza.server.outage(during, signal)` stops the server (`SIGTERM`) or kills it (`SIGKILL`), runs `during` while
   nothing listens, and starts it again on the same port and data.
+- The `share-*` cases use the fixture of `people.ts`: Long and Mai, two accounts on one Public server, each with a
+  browser and an agent, and a second server as share host where a case asks for one.
+- On a busy disk a server can take over 15 seconds to start: `CADENZA_E2E_TMP=/tmp/together` keeps the data in memory
+  where `/tmp` is a tmpfs.
 - Nothing is retried: a case that fails one time in ten has found a race, in the product or in the case.
 - Cases for a part that is not built yet are written with `scenario("<part>", …)` and listed as skipped. The change
   that brings the part adds it to the list in `next.ts`; a server that names the part in its `features` without

@@ -106,17 +106,8 @@ func (r *run) useTeam(ctx context.Context) {
 		}
 	}
 	r.report.check(open == len(t.pages), "%d of %d pages from before open on a server that is still on the old release", open, len(t.pages))
-	can := r.do(ctx, owner.token, "GET", "/share-hosts/"+t.id+"/can", nil)
-	r.report.check(can["set_pages"] != true && can["tell"] != true && can["match_email"] != true, "the app learns that this server can't end, switch off or tell (%v)", can)
-
 	end := time.Now().Add(24 * time.Hour).UnixMilli()
-	fresh := r.write(ctx, owner, "", "Chưa đăng", "Có hạn.")
-	r.refusedThere(ctx, "a new page with an end", "/artifacts/"+fresh+"/copies", obj{"host_id": t.id, "ends_at": end})
-	r.report.check(len(r.do(ctx, owner.token, "GET", "/artifacts/"+fresh+"/copies", nil).list("copies")) == 0, "nothing was made for the page that was refused")
-	r.refusedThere(ctx, "the switch", "/copies/"+t.pages[0].copy, obj{"on": false})
-	r.refusedThere(ctx, "a new address", "/copies/"+t.pages[0].copy+"/renew", obj{"link": t.pages[0].url})
-	r.refusedThere(ctx, "telling somebody", "/copies/"+t.pages[0].copy+"/tell", obj{"to": "@lan"})
-	r.report.check(r.opens(ctx, t.pages[0]), "the page is as it was after each refusal")
+	r.tryTeamPages(ctx, end)
 	r.do(ctx, owner.token, "DELETE", "/copies/"+t.pages[1].copy, nil)
 	r.report.check(!r.opens(ctx, t.pages[1]), "Unpublish works on a server of the old release")
 
@@ -133,6 +124,30 @@ func (r *run) useTeam(ctx context.Context) {
 	}
 }
 
+// tryTeamPages uses the other server while only the first has been upgraded.
+func (r *run) tryTeamPages(ctx context.Context, end int64) {
+	t, owner := r.team, r.people[0]
+	can := r.do(ctx, owner.token, "GET", "/share-hosts/"+t.id+"/can", nil)
+	// A v0.3.9 host already has page controls. Leave page zero untouched
+	// for the rollback comparison, and change a different page after upgrade.
+	if !older(r.options.release, "v0.3.9") {
+		r.report.check(can["set_pages"] == true && can["tell"] == true && can["match_email"] == true, "the other server still supports pages and matching email (%v)", can)
+		r.setTeamPage(ctx, &t.pages[3], end)
+		r.do(ctx, owner.token, "POST", "/copies/"+t.pages[3].copy+"/tell", obj{"to": "@lan"})
+		r.makeTeamPage(ctx, teamText+" mới 1", end)
+		return
+	}
+	r.report.check(can["set_pages"] != true && can["tell"] != true && can["match_email"] != true, "the app learns that this server can't end, switch off or tell (%v)", can)
+
+	fresh := r.write(ctx, owner, "", "Chưa đăng", "Có hạn.")
+	r.refusedThere(ctx, "a new page with an end", "/artifacts/"+fresh+"/copies", obj{"host_id": t.id, "ends_at": end})
+	r.report.check(len(r.do(ctx, owner.token, "GET", "/artifacts/"+fresh+"/copies", nil).list("copies")) == 0, "nothing was made for the page that was refused")
+	r.refusedThere(ctx, "the switch", "/copies/"+t.pages[0].copy, obj{"on": false})
+	r.refusedThere(ctx, "a new address", "/copies/"+t.pages[0].copy+"/renew", obj{"link": t.pages[0].url})
+	r.refusedThere(ctx, "telling somebody", "/copies/"+t.pages[0].copy+"/tell", obj{"to": "@lan"})
+	r.report.check(r.opens(ctx, t.pages[0]), "the page is as it was after each refusal")
+}
+
 func (r *run) refusedThere(ctx context.Context, what, path string, in obj) {
 	status, out := r.try(ctx, r.people[0].token, "POST", path, in)
 	r.report.check(status == http.StatusConflict && out.sub("error").str("reason") == "old_host", "%s is refused, because the other server is older (%d %s)", what, status, out.sub("error").str("reason"))
@@ -142,7 +157,32 @@ func (r *run) refusedThere(ctx context.Context, what, path string, in obj) {
 func (r *run) useUpgradedTeam(ctx context.Context, end int64) {
 	t, owner := r.team, r.people[0]
 	r.report.check(r.opens(ctx, t.pages[0]) && !r.opens(ctx, t.pages[1]), "the other server's own upgrade opens and closes nothing")
-	page := &t.pages[2]
+	r.setTeamPage(ctx, &t.pages[2], end)
+
+	app := *t.client
+	app.app = true // its token lasts 15 minutes, and the rehearsal may take longer
+	t.lan.token = app.do(ctx, "", "POST", "/auth/app/token", obj{"grant": "refresh_token", "refresh_token": t.lan.refresh}).str("access_token")
+	before := len(t.do(ctx, t.lan.token, "GET", "/shared", nil).list("items"))
+	r.report.check(before == 1, "lan still has what was sent from the first server (%d rows)", before)
+	withPages := before
+	if !older(r.options.release, "v0.3.9") {
+		withPages++
+		got := len(t.do(ctx, t.lan.token, "GET", "/shared?pages=true", nil).list("items"))
+		r.report.check(got == withPages && r.opens(ctx, t.pages[3]), "lan still has the page at its new address after the other server's upgrade")
+	}
+	r.do(ctx, owner.token, "POST", "/copies/"+t.pages[2].copy+"/tell", obj{"to": "@lan"})
+	for _, asks := range []struct {
+		path string
+		want int
+	}{{"/shared", before}, {"/shared?pages=true", withPages + 1}} {
+		got := len(t.do(ctx, t.lan.token, "GET", asks.path, nil).list("items"))
+		r.report.check(got == asks.want, "after lan was told about the page, %s has %d rows, and %d before", asks.path, got, before)
+	}
+	r.makeTeamPage(ctx, teamText+" mới", end)
+}
+
+func (r *run) setTeamPage(ctx context.Context, page *teamPage, end int64) {
+	t, owner := r.team, r.people[0]
 	at := "/copies/" + page.copy
 	r.do(ctx, owner.token, "POST", at, obj{"on": false, "ends_at": end})
 	status, body := t.get(ctx, page.url)
@@ -152,25 +192,14 @@ func (r *run) useUpgradedTeam(ctx context.Context, end int64) {
 	page.url = r.do(ctx, owner.token, "POST", at+"/renew", obj{"link": old}).str("link")
 	status, _ = t.get(ctx, old)
 	r.report.check(status == http.StatusNotFound && page.url != old && r.opens(ctx, *page), "it is on again, at a new address only (%d at the old one)", status)
+}
 
-	app := *t.client
-	app.app = true // its token lasts 15 minutes, and the rehearsal may take longer
-	t.lan.token = app.do(ctx, "", "POST", "/auth/app/token", obj{"grant": "refresh_token", "refresh_token": t.lan.refresh}).str("access_token")
-	before := len(t.do(ctx, t.lan.token, "GET", "/shared", nil).list("items"))
-	r.report.check(before == 1, "lan still has what was sent from the first server (%d rows)", before)
-	r.do(ctx, owner.token, "POST", at+"/tell", obj{"to": "@lan"})
-	for _, asks := range []struct {
-		path string
-		want int
-	}{{"/shared", before}, {"/shared?pages=true", before + 1}} {
-		got := len(t.do(ctx, t.lan.token, "GET", asks.path, nil).list("items"))
-		r.report.check(got == asks.want, "after lan was told about the page, %s has %d rows, and %d before", asks.path, got, before)
-	}
-	text := teamText + " mới"
+func (r *run) makeTeamPage(ctx context.Context, text string, end int64) {
+	t, owner := r.team, r.people[0]
 	id := r.write(ctx, owner, "", text, joined(text, "Đăng sau nâng cấp."))
 	cp := r.do(ctx, owner.token, "POST", "/artifacts/"+id+"/copies", obj{"host_id": t.id, "ends_at": end})
 	t.pages = append(t.pages, teamPage{artifact: id, copy: cp.str("id"), url: cp.str("link"), text: text})
-	r.report.check(r.opens(ctx, t.pages[len(t.pages)-1]), "a page with an end is made once the other server is upgraded")
+	r.report.check(r.opens(ctx, t.pages[len(t.pages)-1]), "a page with an end opens on the other server")
 }
 
 // listForTeam asks, before going back, what the other server keeps that the
@@ -214,18 +243,28 @@ func (r *run) inviteStranger(ctx context.Context, address string) invite {
 	return invite{address: address, token: strings.TrimPrefix(mail, "/invites/")}
 }
 
-// claimInvites uses an invite from before with another account, which its
-// link always allowed, and tries the same with one made after.
+// claimInvites tries both invites with another account. Only links sent
+// before v0.3.9 were good for an address other than the one invited.
 func (r *run) claimInvites(ctx context.Context, before invite) {
 	other := r.people[len(r.people)-1]
 	count := func() int { return len(r.do(ctx, other.token, "GET", "/shared", nil).list("items")) }
 	had := count()
-	r.do(ctx, other.token, "POST", "/invites/claim", obj{"token": before.token})
-	r.report.check(count() == had+1, "an invite from before opens for whoever has its link, as it did")
+	want := r.claimBefore(ctx, before, other, had)
+	r.report.check(count() == want, "claiming the earlier invite leaves %d items", want)
 	after := r.inviteStranger(ctx, "sau@rehearsal.test")
 	status, out := r.try(ctx, other.token, "POST", "/invites/claim", obj{"token": after.token})
-	r.report.check(status == http.StatusForbidden && out.sub("error").str("reason") == "other_address" && count() == had+1,
+	r.report.check(status == http.StatusForbidden && out.sub("error").str("reason") == "other_address" && count() == want,
 		"an invite made after the upgrade is refused for an account with another address (%d %s)", status, out.sub("error").str("reason"))
+}
+
+func (r *run) claimBefore(ctx context.Context, before invite, other *person, had int) int {
+	if older(r.options.release, "v0.3.9") {
+		r.do(ctx, other.token, "POST", "/invites/claim", obj{"token": before.token})
+		return had + 1
+	}
+	status, out := r.try(ctx, other.token, "POST", "/invites/claim", obj{"token": before.token})
+	r.report.check(status == http.StatusForbidden && out.sub("error").str("reason") == "other_address", "the earlier invite still requires its address (%d %s)", status, out.sub("error").str("reason"))
+	return had
 }
 
 // nobodyTold checks that the upgrade alone gives nobody a page.

@@ -237,18 +237,40 @@ describe("the queue", () => {
     expect(s.read("a")).toEqual({ note: "why" });
   });
 
+  it("takes no answer with an artifact, which it can't send, and leaves the words", () => {
+    const artifacts = '[{"id":"t_1","title":"Price list"}]';
+    const s = store({ a: { choice: "A", artifacts } });
+    expect(() => queueAnswer(s, q("a"), s.read("a"))).toThrow(/can't wait in the queue/);
+    expect(() => queueAnswer(s, q("a"), { choice: "A" })).toThrow(/can't wait in the queue/);
+    expect(s.read("a")).toEqual({ choice: "A", artifacts });
+  });
+
   it("says in one line what waits", () => {
     expect(waitingAnswer(q("a"), { choice: "Fixed", note: "until Monday" })).toBe("Fixed · “until Monday”");
     expect(waitingAnswer(proposal, { decision: "change", note: "Sync" })).toBe("Change · “Sync”");
   });
 
+  it.each(["recommended", "approvals", "direct"])("keeps attached artifacts out of %s queues", (how) => {
+    const draft = { artifacts: JSON.stringify([{ id: "plan", title: "Plan" }]) };
+    const s = store({ a: draft });
+    const item = q("a", how === "approvals" ? { proposal_html: "Plan" } : { choices: ["A"], recommend: "A" });
+    const list = asked([item], s);
+    if (how === "direct") expect(() => queueAnswer(s, item, { ...draft, choice: "A" })).toThrow(/can't wait in the queue/);
+    else if (how === "recommended") expect(queueRecommended(s, list)).toBe(0);
+    else expect(queueApprovals(s, list)).toEqual([]);
+    expect(s.read("a")).toEqual(draft);
+    expect(asked([item], s)[0]?.state).toBe("open");
+  });
+
   it("fills the recommended answer only where you said nothing, and never approves a proposal", () => {
-    const s = store({ mine: { choice: "B" }, typed: { note: "well" } });
+    const attached = { artifacts: '[{"id":"t_1","title":"Price list"}]' };
+    const s = store({ mine: { choice: "B" }, typed: { note: "well" }, attached });
     const pick = { choices: ["A", "B"], recommend: "A" };
-    const list = [q("x", pick), q("mine", pick), q("typed", pick), q("none"), q("odd", { ...pick, recommend: "Z" })];
+    const list = [q("x", pick), q("mine", pick), q("typed", pick), q("attached", pick), q("none"), q("odd", { ...pick, recommend: "Z" })];
     expect(queueRecommended(s, asked([...list, { ...proposal, recommend: "A", choices: ["A"] }], s))).toBe(1);
     expect(s.read("x")).toMatchObject({ choice: "A", queued: "1" });
     expect(s.read("mine")).toEqual({ choice: "B" });
+    expect(s.read("attached")).toEqual(attached);
     expect(s.read("p")).toEqual({});
   });
 
@@ -263,6 +285,7 @@ describe("the queue", () => {
         noted: { note: "hm" },
         reasoned: { why: "too long" },
         going: { sending: "1" },
+        attached: { artifacts: '[{"id":"t_1","title":"Price list"}]' },
       };
       const s = store({ ...said, routed: { to: "s_2" } });
       const list = asked(

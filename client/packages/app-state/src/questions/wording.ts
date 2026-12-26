@@ -30,6 +30,8 @@ export const questionWords = {
   all: "All",
   open: "Open",
   questions: "Questions",
+  /** Read-only groups stay in place. Up to three are always open. */
+  toggleGroup: (n: number, expanded: boolean) => (n > 3 ? `${expanded ? "Hide" : "Show all"} ${count(n, "question")}` : ""),
   previous: "Previous open question",
   next: "Next open question",
   skipped: "Skipped",

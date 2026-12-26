@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { receivedLine, receivedTitle, shortAgo } from "@cadenza/app-state";
+import { givenLine, heardHas, receivedLine, receivedTitle, shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
@@ -37,7 +37,9 @@ export function SharedPages(props: {
     <View testID="shared-pages" style={styles.list}>
       {props.pages.map((p) => {
         const { item } = p;
-        const line = [receivedLine(item.from, item.version, item.what), props.sources ? p.sourceName : ""].filter(Boolean).join(" · ");
+        const its = conns[p.sourceId]?.client;
+        const what = its && heardHas(its, "share") ? givenLine(item) : receivedLine(item.from, item.version, item.what);
+        const line = [what, props.sources ? p.sourceName : ""].filter(Boolean).join(" · ");
         return (
           <View key={`${p.sourceId}/${item.id}`} style={[styles.row, { borderBottomColor: colors.line }]}>
             <Pressable

@@ -25,6 +25,7 @@ type SharingPorts struct {
 	Remote   sharing.Remote
 	Renderer sharing.Renderer
 	Mailer   sharing.Mailer
+	Sealer   sharing.Sealer
 	Clock    kernel.Clock
 	Bus      *eventlog.Bus
 	Log      *slog.Logger
@@ -35,7 +36,7 @@ type SharingPorts struct {
 // and /s/.
 func NewSharing(s Settings, p SharingPorts) *sharing.Service {
 	d := sharing.Deps{Store: p.Store, Artifacts: p.Library, Files: p.Files, Remote: p.Remote,
-		Renderer: p.Renderer, Mailer: p.Mailer, Accounts: p.Accounts, Clock: p.Clock, Publisher: p.Bus, Log: p.Log,
+		Renderer: p.Renderer, Mailer: p.Mailer, Sealer: p.Sealer, Accounts: p.Accounts, Clock: p.Clock, Publisher: p.Bus, Log: p.Log,
 		BaseURL: s.PublicURL, Invites: sharingdomain.InviteRules{Domains: s.InviteDomains}, AllowLoopback: s.ShareHostsLoopback,
 		HostedOff: s.HostedOff, ReservedNames: s.ReservedNames, OffersEverybody: s.OffersEverybody}
 	// The share host client also connects to sources by code and checks links.

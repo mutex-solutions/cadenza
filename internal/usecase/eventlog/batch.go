@@ -12,6 +12,10 @@ import (
 // implements it.
 type Appender interface {
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
+	// AppendEventForAll stores e, an event of an artifact's owner, and in the
+	// same statement member once for each other person who can open the
+	// artifact now. It returns what it stored: e first, then theirs by Seq.
+	AppendEventForAll(ctx context.Context, e, member eventlogdomain.Event) ([]eventlogdomain.Event, error)
 }
 
 // Batch carries one transaction's events to the bus. Make one per
@@ -32,13 +36,24 @@ type Batch struct {
 // Batch starts a batch. Nothing is held back until its first Append.
 func (b *Bus) Batch() *Batch { return &Batch{bus: b} }
 
-// Append stores e through to and remembers it for Commit. The batch opens on
+// Append stores e through to and remembers it for Commit. Other people who can
+// open e's artifact get a row of their own beside it
+// (eventlogdomain.Event.ForMembers); it is done here, so that no change can
+// forget them. The batch opens on
 // the first call, before storage numbers the event, which is what lets the
 // bus tell a number that may still commit from one that never will.
 func (t *Batch) Append(ctx context.Context, to Appender, e eventlogdomain.Event) (eventlogdomain.Event, error) {
 	if !t.opened {
 		t.bus.register(t)
 		t.opened = true
+	}
+	if member, ok := e.ForMembers(); ok {
+		all, err := to.AppendEventForAll(ctx, e, member)
+		if err != nil {
+			return e, err
+		}
+		t.events = append(t.events, all...)
+		return all[0], nil
 	}
 	if err := to.AppendEvent(ctx, &e); err != nil {
 		return e, err

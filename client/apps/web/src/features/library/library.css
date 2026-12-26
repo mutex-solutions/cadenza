@@ -552,6 +552,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* What you may do comes last in it, so a long name takes a second line and never cuts it off. */
+.compact .meta .from > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Beside something that waits there is no room for it: it takes a line of its own. */
+.compact .meta:has(:is(.flag, .verdict) ~ .from) {
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto minmax(0, 1fr);
+  row-gap: 0.125rem;
+}
+.compact .meta :is(.flag, .verdict) ~ .from {
+  grid-column: 1 / -1;
+  order: 1;
+}
 .compact .lrow[data-current] .row {
   /* Muted grey is too faint on the pencil tint. */
   --muted: color-mix(in srgb, var(--text2) 80%, var(--ink));

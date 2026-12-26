@@ -3,7 +3,8 @@ import { noteServer } from "@cadenza/app-state/test/notes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepUnsentNote, onNoteLeft, unsentNotes } from "../../../app/keptNotes.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
-import { NoteSession, SAVE_AFTER_MS, startNote, type NoteView } from "./noteSession.ts";
+import { NoteSession, SAVE_AFTER_MS, type NoteView } from "./noteSession.ts";
+import { startNote } from "./noteStart.ts";
 import { sendAllUnsentNotes, sendUnsentNotes, type KeptNote } from "./noteSending.ts";
 import { paper } from "./test/paper.ts";
 

@@ -20,6 +20,15 @@ type PutBackInput struct {
 // owner's artifact or an agent's. Nothing is erased: the versions between and
 // a draft stay. The new version is the owner's and asks no question again.
 func (s *Service) PutBack(ctx context.Context, owner kernel.OwnerID, id string, in PutBackInput) (PublishOutput, error) {
+	return s.PutBackAs(ctx, own(owner, id), in)
+}
+
+// PutBackAs is PutBack for who may edit the artifact. The version an invited
+// person puts back is theirs: it renames nothing, and the owner's read mark
+// stays. While the owner's draft holds text that is no version yet it waits,
+// since what they are writing is not an invited person's to publish.
+func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (PublishOutput, error) {
+	owner, id := x.owner, x.id
 	if in.Version < 1 || in.BaseVersion < 1 {
 		return PublishOutput{}, kernel.Invalid("putting a version back needs its number and the newest version's").
 			WithFix("send version and base_version, both from 1")
@@ -35,41 +44,72 @@ func (s *Service) PutBack(ctx context.Context, owner kernel.OwnerID, id string, 
 	}
 	// What the owner wrote since the latest version is kept first: it is
 	// then a newer version, and the person looks at it before putting back.
-	if err := s.KeepNote(ctx, owner, id); err != nil {
-		return PublishOutput{}, err
+	if x.Owned() {
+		if err := s.KeepNote(ctx, owner, id); err != nil {
+			return PublishOutput{}, err
+		}
 	}
-	now := s.clock.Now()
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		t, err := r.GetThreadForUpdate(ctx, owner, id)
+		w, err := holdToPutBack(ctx, r, x)
 		if err != nil {
 			return err
 		}
-		if err := t.mayPutBack(in); err != nil {
+		t, now := w.t, s.clock.Now()
+		if err := s.mayPutBackNow(ctx, r, w, in); err != nil {
 			return err
 		}
-		if d, err := dirtyDraft(ctx, r, owner, id); d != nil || err != nil {
-			if err != nil {
-				return err
-			}
-			return kernel.Conflict("the canvas was written in since you looked").WithFix("try again").WithArtifact(t.ID)
+		if err := countVersion(ctx, r, x, old.Summary, now); err != nil {
+			return err
 		}
-		seq, err := t.PutBack(old.Title, now)
+		title := w.titleBack(old)
+		seq, err := t.PutBack(title, now)
 		if err != nil {
 			return err
 		}
 		if err := r.UpdateThread(ctx, t); err != nil {
 			return err
 		}
-		post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: old.Title, Summary: old.Summary, SummaryHTML: old.SummaryHTML,
+		post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: title, Author: x.author(), Summary: old.Summary, SummaryHTML: old.SummaryHTML,
 			CreatedAt: now, Attachments: old.Attachments, RestoredFrom: old.Seq}
 		out = PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}
-		if err := addOwnerPost(ctx, r, rec, t, post, refs); err != nil {
+		if err := rec.addOwnerPost(ctx, t, post, refs, w.by.actor()); err != nil {
 			return err
 		}
-		return s.followVersion(ctx, r, rec, t, post, now)
+		if err := s.followVersion(ctx, r, rec, t, post, now); err != nil {
+			return err
+		}
+		return w.wrote(ctx, r, now)
 	})
 	return out, err
+}
+
+// titleBack is the title the version gets: a canvas takes the old one again,
+// but only its owner renames it.
+func (w held) titleBack(old *Post) string {
+	if !w.by.Owned() && w.t.Kind == librarydomain.KindCanvas {
+		return w.t.Title
+	}
+	return old.Title
+}
+
+// mayPutBackNow is mayPutBack, and refuses while the owner's draft holds text
+// that is no version yet.
+func (s *Service) mayPutBackNow(ctx context.Context, r Repo, w held, in PutBackInput) error {
+	if err := w.t.mayPutBack(in); err != nil {
+		return err
+	}
+	return ownerAtRest(ctx, r, w)
+}
+
+// holdToPutBack locks the artifact a person adds a version to. No agent's reply
+// goes out, so the owner's own needs no machine.
+func holdToPutBack(ctx context.Context, r Repo, x Reach) (held, error) {
+	if !x.Owned() {
+		return holdFor(ctx, r, x, holding{id: x.id})
+	}
+	t, err := r.GetThreadForUpdate(ctx, x.owner, x.id)
+	return held{t: t, by: x}, err
 }
 
 // versionToPutBack is version n of the artifact, refused when it only asks a

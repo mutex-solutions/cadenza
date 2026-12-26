@@ -23,15 +23,28 @@ func NewTakedowns(store Store, clock kernel.Clock) *Takedowns {
 	return &Takedowns{store: store, clock: clock}
 }
 
-// RemoveReported removes the reported copy, in the transaction that closes
+// RemoveReported removes the reported copy, or closes the reported artifact
+// (original_down.go), in the transaction that closes
 // the report; its link stops working. One already gone counts as removed.
 func (t *Takedowns) RemoveReported(ctx context.Context, repo account.Repo, r account.Report) error {
-	return repo.RemoveCopy(ctx, r.TargetRef, t.clock.Now())
+	if id, ok := reportedOriginal(r.TargetRef); ok {
+		return takeDownOriginal(ctx, repo, r.AccountID, id, t.clock.Now())
+	}
+	return takeDownCopy(ctx, repo, r.AccountID, r.TargetRef, t.clock.Now())
+}
+
+// OfArtifact reports whether r is about an artifact itself (original_down.go).
+func (t *Takedowns) OfArtifact(r account.Report) bool {
+	_, ok := reportedOriginal(r.TargetRef)
+	return ok
 }
 
 // ReportedNow is the reported copy's text as it is now, made as its snapshot
 // was, and when its sender last updated it.
 func (t *Takedowns) ReportedNow(ctx context.Context, r account.Report) (string, time.Time, error) {
+	if id, ok := reportedOriginal(r.TargetRef); ok {
+		return t.originalNow(ctx, r, id)
+	}
 	c, err := t.store.GetCopy(ctx, r.TargetRef)
 	if err != nil {
 		return "", time.Time{}, err

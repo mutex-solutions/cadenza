@@ -50,7 +50,7 @@ export function Home(props: {
   const [asking, setAsking] = useState<"canvas" | "file" | null>(null);
   const [fileTo, setFileTo] = useState<string>();
   const [pairing, setPairing] = useState(false);
-  const [share, setShare] = useState<{ source: string; id: string; title: string } | null>(null);
+  const [share, setShare] = useState<{ source: string; id: string; title: string; kind: string } | null>(null);
   const [shown, setShown] = useState(false);
   const [full, setFull] = useState(false);
   // The full library unmounts while an artifact is open; Back puts it where it was.
@@ -100,7 +100,11 @@ export function Home(props: {
       onOpen={(source, id, post) => nav({ type: "open", source, id, ...(post ? { at: { post } } : {}) })}
       onOpenLink={(t) => void links.open(t)}
       onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
-      menu={{ copyLink, access: (source, id) => setAccess({ source, id }), share: (source, id, title) => setShare({ source, id, title }) }}
+      menu={{
+        copyLink,
+        access: (source, id) => setAccess({ source, id }),
+        share: (source, id, title, kind) => setShare({ source, id, title, kind }),
+      }}
     />
   );
   const sidebar = side.canShow ? { shown, toggle: () => setShown((s) => !s), needsYou } : undefined;
@@ -246,7 +250,16 @@ export function Home(props: {
       ) : null}
       {share ? (
         <SourceScope sourceId={share.source}>
-          <ShareSheet id={share.id} title={share.title} onClose={() => setShare(null)} />
+          <ShareSheet
+            id={share.id}
+            title={share.title}
+            kind={share.kind}
+            onAgents={() => {
+              setShare(null);
+              setAccess({ source: share.source, id: share.id });
+            }}
+            onClose={() => setShare(null)}
+          />
         </SourceScope>
       ) : null}
       {access ? (

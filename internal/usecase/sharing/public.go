@@ -86,7 +86,23 @@ func (s *Service) RemovePublic(ctx context.Context, viewer kernel.OwnerID, slug 
 	if err != nil {
 		return err
 	}
-	return s.d.Store.RemoveCopy(ctx, c.ID, s.d.Clock.Now())
+	return s.tx(ctx, func(r Repo, _ *recorder) error {
+		if err := r.LockOwner(ctx, c.Owner); err != nil {
+			return err
+		}
+		now, err := r.GetCopy(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		if now.Removed() {
+			return kernel.NotFound("no such page")
+		}
+		at := s.d.Clock.Now()
+		if err := r.RemoveCopy(ctx, c.ID, at); err != nil {
+			return err
+		}
+		return s.tracePageGone(ctx, r, c, viewer, at)
+	})
 }
 
 // CheckPersonLink checks the link before asking someone to sign in, without returning the copy.
@@ -100,6 +116,9 @@ func (s *Service) CheckPersonLink(ctx context.Context, slug string) error {
 // and every admin reads these reports, so a copy sent to a person gives only
 // its version: its recipient reports it with its text (ReportShared).
 func (s *Service) CheckReportTarget(ctx context.Context, path string) (legal.Shown, error) {
+	if id, ok := strings.CutPrefix(path, shareLinkPath); ok {
+		return s.reportedLink(ctx, id)
+	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	if len(parts) != 2 && len(parts) != 4 {
 		return legal.Shown{}, kernel.NotFound("no such page")
@@ -113,7 +132,13 @@ func (s *Service) CheckReportTarget(ctx context.Context, path string) (legal.Sho
 	default:
 		return legal.Shown{}, kernel.NotFound("no such page")
 	}
-	c, err := s.bySlug(ctx, parts[1], audience)
+	var c *Copy
+	var err error
+	if audience == sharingdomain.AudiencePublic {
+		c, err = s.bySlug(ctx, parts[1], audience)
+	} else {
+		c, err = s.sentHere(ctx, parts[1])
+	}
 	if err != nil {
 		return legal.Shown{}, err
 	}
@@ -124,16 +149,31 @@ func (s *Service) CheckReportTarget(ctx context.Context, path string) (legal.Sho
 		return legal.Shown{}, kernel.NotFound("no such page")
 	}
 	shown := legal.Shown{Version: c.Content.Version, At: c.UpdatedAt}
+	if c.Audience == sharingdomain.AudienceLink {
+		// A takedown is of the copy, and a new link must not get around it.
+		shown.Path = c.path() + strings.TrimPrefix(path, "/s/"+parts[1])
+	}
 	if audience == sharingdomain.AudiencePublic {
 		shown.Title, shown.Summary = c.Content.Title, c.Content.Summary
 	}
 	return shown, nil
 }
 
+// sentHere is the copy at /s/<slug>: one sent to a person, one by link that
+// its readers opened, or the one a link leads to.
+func (s *Service) sentHere(ctx context.Context, slug string) (*Copy, error) {
+	for _, audience := range []string{sharingdomain.AudiencePerson, sharingdomain.AudienceLink} {
+		if c, err := s.bySlug(ctx, slug, audience); !kernel.Is(err, kernel.KindNotFound) {
+			return c, err
+		}
+	}
+	return s.byDoor(ctx, s.d.Store, slug)
+}
+
 // PersonCopy is the copy at /s/<slug> for a signed-in viewer: its
 // recipient, once accepted, or its sender: the server checks who opens it.
 func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug string) (*Copy, error) {
-	c, err := s.bySlug(ctx, slug, sharingdomain.AudiencePerson)
+	c, err := s.sentHere(ctx, slug)
 	if err != nil {
 		return nil, err
 	}

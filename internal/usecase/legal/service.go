@@ -38,6 +38,9 @@ type Deps struct {
 	// With both, DecideAs keeps an admin from deciding about their own page.
 	PageOwner  func(ctx context.Context, path string) (kernel.OwnerID, error)
 	OtherAdmin func(ctx context.Context, admin kernel.OwnerID) (bool, error)
+	// TraceTakedown, when set, writes that the content at the path went down, or
+	// is back, where its owner reads what was done on it.
+	TraceTakedown func(ctx context.Context, path string, down bool) error
 	// TellReaders, when set, tells the apps of the people the content at the
 	// path was sent to that it went down or came back.
 	TellReaders func(ctx context.Context, path string) error
@@ -188,6 +191,7 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 	if err := r.Decide(in.Action, in.Note, s.d.Clock.Now()); err != nil {
 		return OperatorReport{}, err
 	}
+	_, was := s.Disabled(r.Path)
 	if err := s.d.Store.UpdateReport(ctx, r, from); err != nil {
 		if kernel.Is(err, kernel.KindConflict) {
 			return s.overtaken(ctx, id, from, in.Action, err)
@@ -199,6 +203,7 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 	if err := s.reload(context.WithoutCancel(ctx)); err != nil {
 		return OperatorReport{}, err
 	}
+	s.traceTakedown(context.WithoutCancel(ctx), *r, was)
 	if from == ReportReceived && r.Status == ReportDisabled {
 		s.tellTakenDown(context.WithoutCancel(ctx), *r)
 	}
@@ -231,6 +236,19 @@ func (s *Service) overtaken(ctx context.Context, id, from, action string, lost e
 // isDown reports whether a report with this status keeps its content down.
 func isDown(status string) bool {
 	return status == ReportDisabled || status == ReportCountered || status == ReportUpheld
+}
+
+// traceTakedown writes the line of a decision that took r's content down or
+// brought it back; was is whether it was down before. Another report can hold
+// the same content down already, or still.
+func (s *Service) traceTakedown(ctx context.Context, r Report, was bool) {
+	_, down := s.Disabled(r.Path)
+	if s.d.TraceTakedown == nil || down == was {
+		return
+	}
+	if err := s.d.TraceTakedown(ctx, r.Path, down); err != nil {
+		s.d.Log.Error("writing a takedown into the trace failed", "report", r.ID, "err", err)
+	}
 }
 
 // tellTakenDown tells the account whose content went down: a notice in

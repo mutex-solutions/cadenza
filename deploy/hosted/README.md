@@ -57,7 +57,7 @@ with its port: the cookie that lets pictures from added servers load is named af
 
 | Variable | Required | What it does |
 |---|---|---|
-| `CADENZA_API_URL` | yes | The API's origin (`https://…`, no path). Written into `/config.js` for the app, added to the page's security policy, and where `/p/`, `/s/`, `/invites/` and `/invite/` on the web host are redirected (those pages, and their takedowns, live on the API host). The container refuses to start without a valid origin. |
+| `CADENZA_API_URL` | yes | The API's origin (`https://…`, no path). Written into `/config.js` for the app, added to the page's security policy, and where `/p/`, `/s/`, `/l/`, `/invites/` and `/invite/` on the web host are redirected (those pages, and their takedowns, live on the API host). The container refuses to start without a valid origin. |
 | `CADENZA_FILES_URL` | with R2 | Origins the app loads files from (the R2 endpoint), comma-separated; `https://*.<host>` covers virtual-host style buckets. Added to the security policy's `img-src`, `media-src` and `connect-src`. |
 | `CADENZA_ANDROID_APP_ID`, `CADENZA_ANDROID_CERT_SHA256`, `CADENZA_APPLE_APP_ID` | for the phone apps | The same values as the API's: the web host serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, so links on `cadenza.mutex.solutions` open the apps. |
 | `CADENZA_TURNSTILE_SITE_KEY` | with Turnstile | The API's Turnstile site key: allows Turnstile's script and frame (`https://challenges.cloudflare.com`) in the page's security policy. Leave it unset when the API doesn't use Turnstile. |

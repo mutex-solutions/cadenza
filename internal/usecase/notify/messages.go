@@ -2,6 +2,7 @@ package notify
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -43,6 +44,16 @@ type note struct {
 	phrase string // after the agent's name, with private titles on
 	body   string // with private titles off
 	unless string // a kind whose own notification replaces this one when it is on
+	came   bool   // somebody can open the owner's artifact now
+}
+
+// where is what a title names after the agent: your computer, or for somebody
+// else's artifact its owner, whose computers are not yours to know.
+func (n note) where() string {
+	if n.info.Owner != "" {
+		return n.info.SharedBy
+	}
+	return n.info.Machine
 }
 
 // questionNote is a question's notification: a review asks for your OK.
@@ -66,14 +77,17 @@ func questionNote(info library.EventInfo) note {
 const SharedPath = "/shared"
 
 func (n note) message(private bool) Message {
-	if n.kind == notifydomain.KindShared {
+	if n.kind == notifydomain.KindShared && n.info.Owner == "" && !n.came && n.info.Did == "" {
 		return Message{Kind: n.kind, Title: sharedTitle(n.info, private), Body: bodyPrivate, URL: SharedPath, Titled: !private}
 	}
-	msg := Message{Kind: n.kind, ThreadID: n.info.ThreadID}
+	msg := Message{Kind: n.kind, ThreadID: n.info.ThreadID, shared: n.info.Owner != ""}
 	if n.info.ThreadID != "" {
 		msg.URL = ArtifactPath(n.info.ThreadID)
 	}
 	switch n.kind {
+	case notifydomain.KindShared:
+		msg.Title, msg.Body, msg.Titled = n.openedTitle(private), bodyPrivate, !private
+		return msg
 	case notifydomain.KindDevice:
 		msg.Title, msg.Body, msg.URL = "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings.", "/settings"
 		return msg
@@ -82,10 +96,10 @@ func (n note) message(private bool) Message {
 		return msg
 	}
 	if !private {
-		msg.Title, msg.Body, msg.Titled = Title(n.info.Agent, n.info.Machine, n.info.Title), n.body, true
+		msg.Title, msg.Body, msg.Titled = Title(n.info.Agent, n.where(), n.info.Title), n.body, true
 		return msg
 	}
-	msg.Title, msg.Body = cut(n.info.Agent+" "+n.phrase+" · "+n.info.Machine), bodyPrivate
+	msg.Title, msg.Body = cut(n.info.Agent+" "+n.phrase+" · "+n.where()), bodyPrivate
 	if n.kind == notifydomain.KindRequest {
 		msg.Body = bodyOpenRequest
 	}
@@ -111,6 +125,24 @@ func sharedTitle(info library.EventInfo, private bool) string {
 		return cut(info.Agent + " shared something with you")
 	}
 	return cut(info.Agent + " shared “" + info.Title + "” with you")
+}
+
+// openedTitle is sharedTitle for an artifact itself, or for its owner "Khoa can
+// open what you shared".
+func (n note) openedTitle(private bool) string {
+	if did, ok := personDid[n.info.Did]; ok {
+		if private || n.info.Title == "" {
+			return cut(n.info.Agent + " " + did[1])
+		}
+		return cut(n.info.Agent + " " + strings.Replace(did[0], "%s", n.info.Title, 1))
+	}
+	if !n.came {
+		return sharedTitle(library.EventInfo{Agent: n.info.SharedBy, Title: n.info.Title}, private)
+	}
+	if private || n.info.Title == "" {
+		return cut(n.info.Agent + " can now open something you shared")
+	}
+	return cut(n.info.Agent + " can now open “" + n.info.Title + "”")
 }
 
 // ArtifactPath is an artifact's address in the apps: /a/<id>.

@@ -54,6 +54,23 @@ describe("sendWaiting", () => {
     expect(await s.store.get("a")).toMatchObject({ unsent: false, artifactId: "art-a", draftId: "d-a", state: { draftId: "d-a" } });
   });
 
+  it("rechecks a note closed while the previous one was being sent", async () => {
+    const s = setup([note("a"), note("b", { updatedAt: 2 })]);
+    await s.ready;
+    const link = (r: NoteRecord) => {
+      const l = s.link(r);
+      return {
+        ...l,
+        save: async (text: DraftText) => {
+          if (r.key === "a") await s.store.put(note("b", { closed: true }));
+          return l.save(text);
+        },
+      };
+    };
+    await sendWaiting(s.store, { open: () => false, link, away });
+    expect(s.calls).toEqual(["save a", "keep a"]);
+  });
+
   it("leaves a note that is open to its page", async () => {
     const s = setup([note("a"), note("b")]);
     await s.ready;
@@ -91,6 +108,26 @@ describe("sendWaiting", () => {
     expect(await sendWaiting(s.store, { open: () => false, link, away })).toBe(0);
     expect(await s.store.get("a")).toMatchObject({ text: { body: "newer" }, unsent: true });
     expect(s.calls).toEqual([]);
+  });
+
+  it("keeps a note its owner closed to you, says so in its file, and tries it no more", async () => {
+    const s = setup([note("a", { artifactId: "t1" }), note("b", { updatedAt: 2 })]);
+    await s.ready;
+    let tries = 0;
+    const link = (r: NoteRecord): OutboxLink => ({
+      ...s.link(r),
+      artifactId: undefined,
+      save: async (mine) => {
+        if (r.key !== "a") return { text: mine };
+        tries++;
+        throw new Error("closed");
+      },
+    });
+    const closed = (e: unknown) => e instanceof Error && e.message === "closed";
+    expect(await sendWaiting(s.store, { open: () => false, link, away, closed })).toBe(1);
+    expect(await s.store.get("a")).toMatchObject({ unsent: true, closed: true, text: T("a", "text") });
+    await sendWaiting(s.store, { open: () => false, link, away, closed });
+    expect(tries).toBe(1);
   });
 
   it("sends the others when the source refuses one, or one waits for the person's choice", async () => {

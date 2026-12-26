@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -78,6 +79,13 @@ func (s *Service) Request(ctx context.Context, v permissiondomain.Viewer, a perm
 	var out OpenRequestOutput
 	run := func() error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			// Either the level change sees this request or the request sees
+			// the new level when it rechecks the original.
+			if a.Shared {
+				if err := r.LockOwner(ctx, v.Owner); err != nil {
+					return err
+				}
+			}
 			var err error
 			out, err = s.requestIn(ctx, r, rec, req)
 			return err
@@ -150,8 +158,18 @@ func (s *Service) requestIn(ctx context.Context, r Repo, rec *recorder, req *Req
 	if m, err := r.Muted(ctx, req.Owner, req.SessionID, req.MachineID); err != nil || m {
 		return OpenRequestOutput{}, orErr(err, muted())
 	}
-	if err := checkArtifact(ctx, r, req.Owner, req.ArtifactID); err != nil {
+	a, err := req.lockTarget(ctx, r)
+	if err != nil {
 		return OpenRequestOutput{}, err
+	}
+	if a.Shared {
+		covered, err := req.covered(ctx, r, a)
+		if err != nil {
+			return OpenRequestOutput{}, err
+		}
+		if covered {
+			return OpenRequestOutput{Status: permissiondomain.OpenReadable}, nil
+		}
 	}
 	if out, err := s.standing(ctx, r, rec, req); err != nil || out != nil {
 		return orZero(out), err
@@ -249,6 +267,22 @@ type recorder struct {
 func (rc *recorder) add(ctx context.Context, e eventlogdomain.Event) error {
 	_, err := rc.batch.Append(ctx, rc.repo, e)
 	return err
+}
+
+// changed records what the owner changed about who may read or edit an
+// artifact: its event, and its line in the artifact's trace.
+func (rc *recorder) changed(ctx context.Context, e eventlogdomain.Event) error {
+	if err := rc.add(ctx, e); err != nil {
+		return err
+	}
+	l, ok := librarydomain.AccessLine(e)
+	if !ok {
+		return kernel.Internal(nil, "%s is no change of access", e.Kind)
+	}
+	if err := l.Check(); err != nil {
+		return err
+	}
+	return rc.repo.AddTrace(ctx, l)
 }
 
 func (s *Service) event(owner kernel.OwnerID, kind, artifactID, ref string, at time.Time) eventlogdomain.Event {

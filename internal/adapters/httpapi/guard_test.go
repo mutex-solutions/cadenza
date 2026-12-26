@@ -105,11 +105,14 @@ var agentCases = map[string]guardCase{
 	"reply": denied("POST", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/agent-reply" },
 		func(*guarded) any { return spec.AgentReplyInput{Text: "mine now"} }, http.StatusForbidden),
 	// Another session's reply is not found, as a missing one is.
-	"files":    denied("GET", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/files" }, noBody, http.StatusNotFound),
-	"done":     denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/done" }, func(*guarded) any { return spec.DoneInput{} }, http.StatusForbidden),
-	"archive":  denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/archive" }, noBody, http.StatusForbidden),
-	"file-url": denied("GET", func(g *guarded) string { return "/api/v1/files/" + g.file }, noBody, http.StatusNotFound),
-	"artifact": denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread }, noBody, http.StatusForbidden),
+	"files":            denied("GET", func(g *guarded) string { return "/api/v1/replies/" + g.note + "/files" }, noBody, http.StatusNotFound),
+	"done":             denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/done" }, func(*guarded) any { return spec.DoneInput{} }, http.StatusForbidden),
+	"archive":          denied("POST", func(g *guarded) string { return "/api/v1/threads/" + g.thread + "/archive" }, noBody, http.StatusForbidden),
+	"shared-comment":   denied("POST", func(g *guarded) string { return "/api/v1/shared-artifacts/" + g.thread + "/comments" }, func(*guarded) any { return spec.SharedCommentInput{Text: "hello"} }, http.StatusNotFound),
+	"shared-note-save": denied("POST", func(g *guarded) string { return "/api/v1/shared-artifacts/" + g.thread + "/note" }, func(*guarded) any { return spec.NoteSaveInput{BaseVersion: 1, Body: "hi"} }, http.StatusNotFound),
+	"member-file":      denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/files/" + g.file }, noBody, http.StatusNotFound),
+	"file-url":         denied("GET", func(g *guarded) string { return "/api/v1/files/" + g.file }, noBody, http.StatusNotFound),
+	"artifact":         denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread }, noBody, http.StatusForbidden),
 	"artifact-request": func(t *testing.T, g *guarded) {
 		denied("POST", func(g *guarded) string { return "/api/v1/artifacts/" + g.hidden + "/request" }, func(*guarded) any { return spec.OpenRequestInput{} },
 			http.StatusNotFound)(t, g)

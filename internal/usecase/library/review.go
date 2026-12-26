@@ -47,13 +47,22 @@ func answerQuestion(q *Question, in AnswerInput, now time.Time) error {
 // the agent has it, it stays: the owner sends a new reply instead. A verdict
 // changed the thread's status, so the owner changes the status instead.
 func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string) error {
-	now := s.clock.Now()
+	return s.TakeBackAs(ctx, own(owner, ""), id)
+}
+
+// TakeBackAs is TakeBack for who may edit the artifact; an invited person
+// takes back their own replies only.
+func (s *Service) TakeBackAs(ctx context.Context, x Reach, id string) error {
+	owner := x.owner
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		rep, w, err := replyForUpdate(ctx, r, owner, id)
+		rep, w, err := replyForUpdate(ctx, r, x, id)
 		if err != nil {
 			return err
 		}
-		t := w.t
+		if err := mayChange(w.by, rep); err != nil {
+			return err
+		}
+		t, now := w.t, s.clock.Now()
 		switch {
 		case rep.Kind == librarydomain.ReplyVerdict:
 			return kernel.Conflict("a verdict can't be taken back").WithFix("set the artifact's status instead")
@@ -77,26 +86,28 @@ func (s *Service) TakeBack(ctx context.Context, owner kernel.OwnerID, id string)
 		if err != nil {
 			return err
 		}
-		for i := range grants {
-			g := &grants[i]
-			e := eventlogdomain.Event{Owner: g.Owner, Kind: eventlogdomain.EventAccessRevoked, ThreadID: g.ArtifactID, RefID: g.ID, At: now}
-			if _, err := rec.add(ctx, e); err != nil {
-				return err
-			}
+		if err := rec.revoked(ctx, grants, ByPerson(x.caller), now); err != nil {
+			return err
 		}
-		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventReplyTakenBack, t, rep.ID, now))
-		return err
+		if _, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventReplyTakenBack, t, rep.ID, now)); err != nil {
+			return err
+		}
+		if err := rec.trace(ctx, t.did(ByPerson(x.caller), librarydomain.TraceTookBack, now).About(librarydomain.SubjectReply, rep.ID)); err != nil {
+			return err
+		}
+		return w.wrote(ctx, r, now)
 	})
 }
 
 // replyForUpdate is a reply and its artifact, both read under the artifact's
 // locks. The reply is read first only to learn which artifact that is.
-func replyForUpdate(ctx context.Context, r Repo, owner kernel.OwnerID, id string) (*Reply, held, error) {
+func replyForUpdate(ctx context.Context, r Repo, x Reach, id string) (*Reply, held, error) {
+	owner := x.owner
 	rep, err := r.GetReply(ctx, owner, id)
 	if err != nil {
 		return nil, held{}, err
 	}
-	w, err := hold(ctx, r, owner, holding{id: rep.ThreadID})
+	w, err := holdFor(ctx, r, x, holding{id: rep.ThreadID})
 	if err != nil {
 		return nil, held{}, err
 	}

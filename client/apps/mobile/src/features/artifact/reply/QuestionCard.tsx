@@ -8,12 +8,19 @@ import type { Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Field } from "../../../ui/Field";
 import { Message } from "../../../ui/Message";
+import { ArtifactsRow } from "../attach/ArtifactsRow";
 import { AttachRow } from "../attach/AttachRow";
 import { RecipientLine, useRecipient } from "../Recipient";
 import { replyStyles as styles } from "./replyStyles";
 import { useReply } from "./useReply";
 
-export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: () => void }) {
+export function QuestionCard(props: {
+  q: QuestionView;
+  /** In your own artifact: only its owner dismisses a question. */
+  mine: boolean;
+  colors: Colors;
+  onSent: () => void;
+}) {
   const { q, colors } = props;
   const { words, keep, write, hint, text, setText, busy, error, attached, run, quietly } = useReply(
     props.onSent,
@@ -27,8 +34,8 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
   const enough = !!choice || !!text.trim();
 
   const send = () =>
-    run(async (client, files, trimmed) => {
-      const body = { choice, text: trimmed || undefined, files: files.length ? files : undefined, session_id: to.sessionId };
+    run(async (client, files, trimmed, _, more) => {
+      const body = { choice, text: trimmed || undefined, files: files.length ? files : undefined, ...more, session_id: to.sessionId };
       await to.sent(client.call("answer", { params: { id: q.id }, body }));
     });
 
@@ -77,6 +84,7 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
         style={styles.input}
       />
       <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} />
+      <ArtifactsRow words={words} off={busy} onChange={(artifacts) => write({ artifacts })} />
       <RecipientLine {...to.line} />
       {error ? <Message kind="error">{error}</Message> : null}
       {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
@@ -88,7 +96,7 @@ export function QuestionCard(props: { q: QuestionView; colors: Colors; onSent: (
           busy={busy}
           disabled={!enough || attached.goingUp || to.blocked}
         />
-        <Button title="Dismiss" onPress={() => void dismiss()} disabled={busy} />
+        {props.mine ? <Button title="Dismiss" onPress={() => void dismiss()} disabled={busy} /> : null}
       </View>
     </View>
   );

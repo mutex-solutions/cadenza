@@ -147,8 +147,8 @@ const isEmpty = (b: Batch) => !b.answers && !b.comments && !b.review;
 /** The words of a request for changes, to tell later whether they were edited after a send. */
 function changesWords(store: WordsStore, review: Batch["review"]): string | undefined {
   if (!review) return undefined;
-  const { text, part, files } = store.read(wordsKey.changes(review.question_id));
-  return JSON.stringify([text ?? "", part ?? "", ...(files ? [fileIds({ files })] : [])]);
+  const { text, part, files, artifacts } = store.read(wordsKey.changes(review.question_id));
+  return JSON.stringify([text ?? "", part ?? "", ...(files || artifacts ? [fileIds({ files })] : []), ...(artifacts ? [artifacts] : [])]);
 }
 
 /** Whether the words kept for an answer are still the ones in a send. */

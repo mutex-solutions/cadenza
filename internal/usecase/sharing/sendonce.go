@@ -68,14 +68,18 @@ func (s *Service) noMailAt(ctx context.Context, sent *sharingdomain.Sent) bool {
 }
 
 // sentThisHour counts what owner sent to people here in the last hour: copies,
-// and public pages they told somebody about.
+// public pages they told somebody about, and artifacts they gave.
 func sentThisHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) (int, error) {
 	copies, err := r.CountPersonCopiesSince(ctx, owner, now.Add(-time.Hour))
 	if err != nil {
 		return 0, err
 	}
 	told, err := r.CountToldSince(ctx, owner, now.Add(-time.Hour))
-	return copies + told, err
+	if err != nil {
+		return 0, err
+	}
+	given, err := r.CountGivenSince(ctx, owner, now.Add(-time.Hour))
+	return copies + told + given, err
 }
 
 // sendsLeft is what owner may still send to people here, by the counts deliver

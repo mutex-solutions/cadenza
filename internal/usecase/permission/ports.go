@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
@@ -71,6 +72,9 @@ type Repo interface {
 	// checked here and written in the same transaction never names an
 	// artifact deleted meanwhile (its delete removes them otherwise).
 	LockArtifact(ctx context.Context, owner kernel.OwnerID, artifactID string) (deleted bool, err error)
+	// LockRequestArtifact locks an owned artifact or the actual original a
+	// member's agent may ask to read. Shared targets never permit editing.
+	LockRequestArtifact(ctx context.Context, person kernel.OwnerID, id string) (permissiondomain.Artifact, error)
 	GetRequest(ctx context.Context, owner kernel.OwnerID, id string) (*Request, error)
 	// UpdateRequest stores r's status if the stored request is still open;
 	// a Conflict error if it was answered or closed meanwhile.
@@ -104,6 +108,10 @@ type Repo interface {
 	Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machineID string) (bool, error)
 
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
+	// AppendEventForAll is eventlog.Appender's.
+	AppendEventForAll(ctx context.Context, e, member eventlogdomain.Event) ([]eventlogdomain.Event, error)
+	// AddTrace writes a line into the trace of an artifact.
+	AddTrace(ctx context.Context, l librarydomain.TraceLine) error
 }
 
 // LiveSession is a session whose key works, with the names it goes by.

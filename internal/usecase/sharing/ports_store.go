@@ -18,8 +18,12 @@ type Repo interface {
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
 	HostRepo
 	CopyRepo
+	DoorRepo
 	CopyPurgeRepo
 	PeopleRepo
+	OriginalsRepo
+	AttachedRepo
+	ShareLinkRepo
 	// SubjectLive takes the request lock of the machine (or the session's
 	// machine) and reports whether it is still there. Removing a machine takes
 	// the same lock and closes its requests, so one opened under it never
@@ -52,6 +56,8 @@ type Repo interface {
 	// answered ones too, newest first.
 	ListArtifactPublishRequests(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.PublishRequest, error)
 	AppendEvent(ctx context.Context, e *eventlogdomain.Event) error
+	// AppendEventForAll is eventlog.Appender's.
+	AppendEventForAll(ctx context.Context, e, member eventlogdomain.Event) ([]eventlogdomain.Event, error)
 }
 
 // HostRepo stores share hosts (this server's side) and host keys (the
@@ -108,8 +114,11 @@ type CopyRepo interface {
 	// the owner's own choice (SyncSet).
 	SetSentSync(ctx context.Context, owner kernel.OwnerID, id, sync string, at time.Time) error
 	// SyncAgentLink turns Keep up to date on for a link an agent made; false
-	// if the owner chose its setting or removed it.
+	// if the owner chose its setting or removed it, or it is paused.
 	SyncAgentLink(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
+	// PauseSync turns Keep up to date off for every copy of the artifact that is
+	// not removed, until SetSentSync: use pauseSync, which also tells the owner.
+	PauseSync(ctx context.Context, owner kernel.OwnerID, artifactID string) error
 	// ListAgentLinks lists every public link agents made that is still
 	// there, newest first.
 	ListAgentLinks(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Sent, error)

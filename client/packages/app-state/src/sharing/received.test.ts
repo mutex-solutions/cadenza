@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
-import { arrivals, GATHER_MS, removeReceived, type Arrival } from "./received.ts";
+import { arrivals, GATHER_MS, letYourselfIn, removeReceived, type Arrival } from "./received.ts";
 import { receivedItems } from "./waiting.ts";
 
 const mai = { id: "o_mai", handle: "mai", name: "Mai Tran", server: "c.test" };
@@ -27,6 +27,11 @@ describe("the list of what people sent you", () => {
   it.each([
     ["has pages where the server can tell people about them", ["give"], { from: "o_mai", pages: true }],
     ["asks an older server as before", [], { from: "o_mai" }],
+    [
+      "has artifacts themselves where the server names sharing",
+      ["give", "share"],
+      { from: "o_mai", pages: true, what: "copy,page,original" },
+    ],
   ])("%s", async (_, features, query) => {
     const { fn, client } = fake(() => ({ items: [copy("c1")] }), features);
     expect(await receivedItems(client, "o_mai")).toEqual([copy("c1")]);
@@ -115,6 +120,42 @@ describe("what arrives from someone you always accept", () => {
       [{ ref: "c1" }, { ref: "c2", ago: 2 * 60 * 60 * 1000 }, { ref: "c3" }, { ref: "c2", kind: "share.decided" }],
     );
     expect(none.said).toEqual([]);
+  });
+
+  describe("an artifact itself", () => {
+    const now = 1_000_000_000;
+    const plan = copy("t1", { what: "original", role: "edit", link: undefined, created_at: now });
+    const changed = { ref: "t1", kind: "shared.changed" };
+
+    it("is said with its id, which opens it", async () => {
+      const { said } = await hear([plan], [changed]);
+      expect(said).toEqual([{ text: "Mai Tran shared “Plan t1” with you", artifact: "t1", title: "Plan t1" }]);
+    });
+
+    it("is no news when you accepted it yourself, when only your role changed, or when it closed", async () => {
+      expect((await hear([plan], [changed, { ref: "t1", kind: "share.decided" }])).said).toEqual([]);
+      expect((await hear([{ ...plan, created_at: now - 5 }], [changed])).said).toEqual([]);
+      expect((await hear([], [changed])).said).toEqual([]);
+    });
+
+    it("is no news when you let yourself in by a link, also when the event comes first", async () => {
+      const { client } = fake(() => ({ items: [plan] }));
+      const said: Arrival[] = [];
+      arrivals(
+        client,
+        (a) => said.push(a),
+        () => "",
+      )({ seq: 1, kind: "shared.changed", ref: "t1", at: now });
+      letYourselfIn(client, plan);
+      await vi.advanceTimersByTimeAsync(GATHER_MS);
+      expect(said).toEqual([]);
+      // Let in again later by somebody: that is another arrival.
+      expect((await hear([{ ...plan, created_at: now + GATHER_MS }], [changed])).said).toHaveLength(1);
+    });
+
+    it("doesn't make news of a copy you have, whose list changed", async () => {
+      expect((await hear([copy("t1", { created_at: now })], [changed])).said).toEqual([]);
+    });
   });
 
   it("stays quiet when the list can't be read", async () => {

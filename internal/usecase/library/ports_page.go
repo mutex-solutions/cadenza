@@ -37,6 +37,9 @@ type Pages interface {
 	SearchBehind(ctx context.Context, owner kernel.OwnerID) (bool, error)
 	// LibraryPlaces lists the owner's machines, agents and repos.
 	LibraryPlaces(ctx context.Context, owner kernel.OwnerID) (librarydomain.Places, error)
+	// SharedAgents are the agents that made the artifacts other people opened
+	// to person, each once.
+	SharedAgents(ctx context.Context, person kernel.OwnerID) ([]string, error)
 	// LibraryRowFacts reads what the rows say about each of the owner's
 	// artifacts ids, one statement per fact for the whole page. Artifacts
 	// with nothing to say are missing from the map.
@@ -81,6 +84,8 @@ type RowFacts struct {
 	ArchivedAt time.Time
 	// AskedBy is the agent whose review waits, else whose question does.
 	AskedBy string
+	// SharedWith is how many people it is opened to that can open it now.
+	SharedWith int
 }
 
 // Stars are the owner's marks on artifacts.

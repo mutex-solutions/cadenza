@@ -3,6 +3,7 @@
 import type { FileRef, PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { saidOn } from "../artifact/commenting.ts";
 import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
+import { artifactsText, attachArtifactWords, keptArtifacts } from "../artifact/attachArtifacts.ts";
 import { countFiles, fileSaid, filesText, keptFiles, refsOf, type KeptFile, type QueuedFile } from "../artifact/keptFiles.ts";
 import { newId } from "../artifact/newId.ts";
 import { tryOf, wordsKey, written, type Words } from "../artifact/unsent.ts";
@@ -65,6 +66,7 @@ export function canSend(q: QuestionView, words: Words): boolean {
 
 /** Puts an answer in the queue. */
 export function queueAnswer(store: WordsStore, q: QuestionView, words: Words): void {
+  if (words.artifacts || store.read(wordsKey.answer(q.id)).artifacts) throw new Error(attachArtifactWords.notQueued);
   store.keep(wordsKey.answer(q.id), {
     choice: words.choice,
     note: words.note,
@@ -100,7 +102,7 @@ export function recommendedRest(asked: readonly Asked[], read: (key: string) => 
   return asked.filter(({ q, state }) => {
     if (state !== "open" || q.proposal_html || !q.recommend || !q.choices?.includes(q.recommend)) return false;
     const w = read(wordsKey.answer(q.id));
-    return !w.choice && !w.note?.trim() && !w.files;
+    return !written(w) && !w.sending;
   });
 }
 
@@ -116,7 +118,7 @@ export function openProposals(asked: readonly Asked[], read: (key: string) => Wo
   return asked.filter(({ q, state }) => {
     if (state !== "open" || !q.proposal_html) return false;
     const w = read(wordsKey.answer(q.id));
-    return !w.decision && !w.note?.trim() && !w.why?.trim() && !w.files && !w.sending;
+    return !written(w) && !w.sending;
   });
 }
 
@@ -216,8 +218,8 @@ export function dropComment(store: WordsStore, postId: string, id: string): void
   );
 }
 
-/** A comment begun on a part, with the id and content of its last try, and its files (kept as with any words). */
-type SpotDraft = Omit<QueuedComment, "files"> & Pick<Words, "send_id" | "body" | "failed"> & { files?: KeptFile[] };
+/** A comment begun on a part, with the id and content of its last try, its files and artifacts (kept as with any words). */
+type SpotDraft = Omit<QueuedComment, "files"> & Pick<Words, "send_id" | "body" | "failed" | "artifacts"> & { files?: KeptFile[] };
 
 const spotDrafts = (read: (key: string) => Words, postId: string): SpotDraft[] =>
   parseComments(read(wordsKey.spots(postId)).list) as SpotDraft[];
@@ -235,11 +237,17 @@ function draftAt(read: (key: string) => Words, postId: string, part: string): Sp
 
 const draftOn = (read: (key: string) => Words, postId: string, spot: Spot) => draftAt(read, postId, spotPart(spot));
 
-/** Keeps one, in the place of the one there was. Without words or files it goes. */
+/** Keeps one, in the place of the one there was. Without words, files or artifacts it goes. */
 function putDraft(store: WordsStore, postId: string, draft: SpotDraft): void {
   const others = spotDrafts((key) => store.read(key), postId).filter((c) => c.id !== draft.id && c.id !== oldPart(draft.id));
-  keepSpots(store, postId, draft.text.trim() || draft.files?.length ? [...others, draft] : others);
+  keepSpots(store, postId, draft.text.trim() || draft.files?.length || draft.artifacts ? [...others, draft] : others);
 }
+
+/** What is attached to one. */
+const withIt = ({ files, artifacts }: Pick<SpotDraft, "files" | "artifacts"> = {}) => ({
+  ...(files?.length ? { files } : {}),
+  ...(artifacts ? { artifacts } : {}),
+});
 
 /** The words begun for a comment on this part of a version. */
 export function spotDraft(read: (key: string) => Words, postId: string, spot: Spot): string {
@@ -251,7 +259,7 @@ export function keepSpotDraft(store: WordsStore, postId: string, spot: Spot, tex
   const read = (key: string) => store.read(key);
   const draft = draftOn(read, postId, spot);
   const { send_id, body } = (text.trim() ? (tried ?? draft) : undefined) ?? {};
-  putDraft(store, postId, { id: spotPart(spot), text, send_id, body, ...(draft?.files?.length ? { files: draft.files } : {}) });
+  putDraft(store, postId, { id: spotPart(spot), text, send_id, body, ...withIt(draft) });
 }
 
 /**
@@ -264,10 +272,11 @@ export function onSpots(store: WordsStore): WordsStore {
     read: (key) => {
       const at = split(key);
       if (!at) return store.read(key);
-      const { text, send_id, body, failed, files } = draftAt((k) => store.read(k), ...at) ?? {};
+      const { text, send_id, body, failed, files, artifacts } = draftAt((k) => store.read(k), ...at) ?? {};
       return {
         ...(text ? { text } : {}),
         ...(files?.length ? { files: filesText(files) } : {}),
+        ...(artifacts ? { artifacts } : {}),
         ...(send_id ? { send_id, body } : {}),
         ...(failed ? { failed } : {}),
       };
@@ -275,15 +284,14 @@ export function onSpots(store: WordsStore): WordsStore {
     keep: (key, words) => {
       const at = split(key);
       if (!at) return store.keep(key, words);
-      const { text, send_id, body, sending, failed, files } = words;
-      const kept = keptFiles(files);
+      const { text, send_id, body, sending, failed, files, artifacts } = words;
       putDraft(store, at[0], {
         id: at[1],
         text: text ?? "",
         send_id,
         body,
         failed: sending ? "1" : failed,
-        ...(kept.length ? { files: kept } : {}),
+        ...withIt({ files: keptFiles(files), artifacts }),
       });
     },
   };
@@ -297,8 +305,7 @@ export function moveSpotDraft(store: WordsStore, postId: string, from: Spot, to:
   const read = (key: string) => store.read(key);
   const draft = draftOn(read, postId, from);
   if (!draft || spotPart(from) === spotPart(to) || draftOn(read, postId, to)) return;
-  const { text, files } = draft;
-  putDraft(store, postId, { id: spotPart(to), text, ...(files?.length ? { files } : {}) });
+  putDraft(store, postId, { id: spotPart(to), text: draft.text, ...withIt(draft) });
   putDraft(store, postId, { id: spotPart(from), text: "" });
 }
 
@@ -319,10 +326,18 @@ export function endSpotTry(store: WordsStore, postId: string, spot: Spot, sendId
   if (!draft || draft.send_id !== sendId) return;
   const text = draft.text.trim() === sent ? "" : draft.text;
   const files = sent === undefined ? draft.files : notSent(draft);
-  putDraft(store, postId, { id: draft.id, text, ...(files?.length ? { files } : {}) });
+  const artifacts = sent === undefined ? draft.artifacts : artifactsNotSent(draft);
+  putDraft(store, postId, { id: draft.id, text, ...withIt({ files, artifacts }) });
 }
 
-const triedBody = (body: string | null | undefined) => JSON.parse(body || "{}") as { kind?: string; text?: string; files?: FileRef[] };
+const triedBody = (body: string | null | undefined) =>
+  JSON.parse(body || "{}") as { kind?: string; text?: string; files?: FileRef[]; artifacts?: string[] };
+
+/** The artifacts added since the last try. */
+function artifactsNotSent(draft: SpotDraft): string | undefined {
+  const went = triedBody(draft.body).artifacts ?? [];
+  return artifactsText(keptArtifacts(draft).filter((a) => !went.includes(a.id)));
+}
 
 /** The files added since the last try. The same bytes under another name, or once more, are another file. */
 function notSent({ body, files }: SpotDraft): KeptFile[] {
@@ -338,7 +353,7 @@ function notSent({ body, files }: SpotDraft): KeptFile[] {
 function spotArrived(draft: SpotDraft, view: ThreadView): boolean {
   const { id, send_id, body, text } = draft;
   if (!send_id || !view.replies.some((r) => r.send_id === send_id)) return false;
-  return saidOn(triedBody(body), text.trim(), (spot) => spotPart(spot) === id) && !notSent(draft).length;
+  return saidOn(triedBody(body), text.trim(), (spot) => spotPart(spot) === id) && !notSent(draft).length && !artifactsNotSent(draft);
 }
 
 /** The versions with begun comments on parts that arrived after all, though their answers got lost. */

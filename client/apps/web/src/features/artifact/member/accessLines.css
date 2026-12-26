@@ -1,0 +1,11 @@
+/* Side by side, or one under the other where the names or the text are too large for one line. */
+.cz-access-lines {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+}
+.cz-access-lines .cz-access-line {
+  flex: 1 1 min(11rem, 100%);
+  width: auto;
+  min-width: 0;
+}

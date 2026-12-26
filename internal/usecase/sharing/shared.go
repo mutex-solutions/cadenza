@@ -45,11 +45,15 @@ func (s *Service) listBoth(ctx context.Context, person, from kernel.OwnerID, aft
 }
 
 func (s *Service) received(ctx context.Context, owner kernel.OwnerID, from string, list lister) (SharedList, error) {
-	rows, err := s.inbox(ctx, owner, kernel.OwnerID(from), list)
+	v, err := s.viewer(ctx, owner)
 	if err != nil {
 		return SharedList{}, err
 	}
-	v, err := s.viewer(ctx, owner)
+	return s.receivedItems(ctx, owner, from, list, v)
+}
+
+func (s *Service) receivedItems(ctx context.Context, owner kernel.OwnerID, from string, list lister, v *viewer) (SharedList, error) {
+	rows, err := s.inbox(ctx, owner, kernel.OwnerID(from), list)
 	if err != nil {
 		return SharedList{}, err
 	}
@@ -228,9 +232,10 @@ func (s *Service) accepted(ctx context.Context, r Repo, owner kernel.OwnerID, id
 }
 
 // checkOpens refuses a public page that is switched off or ended, which its
-// readers can't open here either.
+// readers can't open here either. Whoever accepted a copy by link keeps it:
+// there the switch and the end are of the link.
 func (s *Service) checkOpens(c *Copy) error {
-	if c.Page.Shut(s.d.Clock.Now()) {
+	if c.Audience == sharingdomain.AudiencePublic && c.Page.Shut(s.d.Clock.Now()) {
 		return errOff()
 	}
 	return nil

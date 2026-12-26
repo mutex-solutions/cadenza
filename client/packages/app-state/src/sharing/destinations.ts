@@ -38,7 +38,7 @@ export interface CopyWords {
 /** The artifact's own address, on both tabs of the new Share. */
 export const ownLink = (here: ShareSource): { title: string; line: string } => ({
   title: "Link for yourself",
-  line: `Only you can open it, signed in to ${serverName(here.name, here.url)}.`,
+  line: `For people who already have access on ${serverName(here.name, here.url)}.`,
 });
 
 /** What a row that holds a link carries besides its words. */

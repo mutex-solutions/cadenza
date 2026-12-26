@@ -148,7 +148,7 @@ func (s *Service) SetArtifactAccess(ctx context.Context, owner kernel.OwnerID, a
 		if err := r.ForgetDenials(ctx, owner, artifactID); err != nil {
 			return err
 		}
-		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, artifactID, artifactID, now))
+		return rec.changed(ctx, s.event(owner, eventlogdomain.EventAccessChanged, artifactID, artifactID, now))
 	})
 	if err != nil {
 		return err
@@ -193,7 +193,7 @@ func (s *Service) AddGrant(ctx context.Context, owner kernel.OwnerID, in GrantIn
 		if err != nil {
 			return err
 		}
-		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
+		return rec.changed(ctx, s.event(owner, eventlogdomain.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
 	})
 	if err == nil {
 		err = s.answerCovered(ctx, owner, g.ArtifactID)
@@ -214,7 +214,7 @@ func (s *Service) raise(ctx context.Context, r Repo, rec *recorder, g *permissio
 	if err := r.SetGrantEdit(ctx, g.Owner, has.ID, true); err != nil {
 		return "", err
 	}
-	return has.ID, rec.add(ctx, s.event(g.Owner, eventlogdomain.EventAccessChanged, g.ArtifactID, has.ID, g.CreatedAt))
+	return has.ID, rec.changed(ctx, s.event(g.Owner, eventlogdomain.EventAccessChanged, g.ArtifactID, has.ID, g.CreatedAt))
 }
 
 // SetGrantEdit switches a session's grant between Can edit and Can view.
@@ -251,7 +251,7 @@ func (s *Service) SetGrantEdit(ctx context.Context, owner kernel.OwnerID, id str
 		if err := r.SetGrantEdit(ctx, owner, id, in.CanEdit); err != nil {
 			return ownerNotFound(err, "grant", id)
 		}
-		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessChanged, g.ArtifactID, id, now))
+		return rec.changed(ctx, s.event(owner, eventlogdomain.EventAccessChanged, g.ArtifactID, id, now))
 	})
 	if err != nil {
 		return err
@@ -271,7 +271,7 @@ func (s *Service) lower(ctx context.Context, r Repo, rec *recorder, req *Request
 	if err := r.SetGrantEdit(ctx, req.Owner, has.ID, false); err != nil {
 		return err
 	}
-	return rec.add(ctx, s.event(req.Owner, eventlogdomain.EventAccessChanged, req.ArtifactID, has.ID, now))
+	return rec.changed(ctx, s.event(req.Owner, eventlogdomain.EventAccessChanged, req.ArtifactID, has.ID, now))
 }
 
 // ownerNotEditable is the owner trying to let an agent edit an upload or a copy.
@@ -297,7 +297,7 @@ func (s *Service) RemoveGrant(ctx context.Context, owner kernel.OwnerID, id stri
 		if err := r.DeleteGrant(ctx, owner, id); err != nil {
 			return err
 		}
-		return rec.add(ctx, s.event(owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now))
+		return rec.changed(ctx, s.event(owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now))
 	})
 }
 
@@ -329,7 +329,7 @@ func (s *Service) DecideRequest(ctx context.Context, owner kernel.OwnerID, id, d
 		if err != nil {
 			return err
 		}
-		if err := s.applyOutcome(ctx, r, rec, out); err != nil {
+		if err := s.applyOutcome(ctx, r, rec, req, out); err != nil {
 			return err
 		}
 		// req was read before any lock, so another decision or a revoke may
@@ -361,7 +361,7 @@ func (s *Service) UndoDecision(ctx context.Context, owner kernel.OwnerID, id str
 		if err != nil {
 			return err
 		}
-		if err := checkArtifact(ctx, r, owner, req.ArtifactID); err != nil {
+		if _, err := req.lockTarget(ctx, r); err != nil {
 			return err
 		}
 		was, err := req.Reopen(now)
@@ -404,7 +404,7 @@ func (s *Service) takeBack(ctx context.Context, r Repo, rec *recorder, req *Requ
 		if err := r.DeleteGrant(ctx, req.Owner, g.ID); err != nil {
 			return false, err
 		}
-		if err := rec.add(ctx, s.event(req.Owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now)); err != nil {
+		if err := rec.changed(ctx, s.event(req.Owner, eventlogdomain.EventAccessRevoked, g.ArtifactID, g.ID, now)); err != nil {
 			return false, err
 		}
 	}
@@ -416,7 +416,7 @@ func (s *Service) takeBack(ctx context.Context, r Repo, rec *recorder, req *Requ
 
 // applyOutcome stores the grant or mute a decision made. A grant the agent
 // already has (from an earlier yes for its machine) is kept as it is.
-func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out Outcome) error {
+func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, req *Request, out Outcome) error {
 	if out.Mute != nil {
 		return r.CreateMute(ctx, out.Mute)
 	}
@@ -425,6 +425,9 @@ func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out O
 	}
 	// No grant for a session revoked, or a machine removed, since it asked.
 	if err := checkSubject(ctx, r, out.Grant.Owner, out.Grant.Scope, out.Grant.SubjectID); err != nil {
+		return err
+	}
+	if _, err := req.lockTarget(ctx, r); err != nil {
 		return err
 	}
 	err := r.CreateGrant(ctx, out.Grant)
@@ -439,7 +442,7 @@ func (s *Service) applyOutcome(ctx context.Context, r Repo, rec *recorder, out O
 		return err
 	}
 	g := out.Grant
-	return rec.add(ctx, s.event(g.Owner, eventlogdomain.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
+	return rec.changed(ctx, s.event(g.Owner, eventlogdomain.EventAccessGranted, g.ArtifactID, g.ID, g.CreatedAt))
 }
 
 // checkArtifact returns a NotFound error if the artifact was deleted, under

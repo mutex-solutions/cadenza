@@ -50,4 +50,6 @@ export interface SyncOptions {
    * restarted: changes were missed without an onEvent, so whatever follows onEvent should reload too.
    */
   onResync?: () => void;
+  /** Called by clear(): drops what else is kept of the same person. */
+  onClear?: () => Promise<void>;
 }

@@ -154,3 +154,8 @@ export function inForceLine(c: SentCopy, now: number = Date.now()): string {
   const yours = c.behind > 0 ? `You are at version\u00a0${c.version + c.behind}.` : "";
   return c.name ? [`“${c.name}”`, yours].filter(Boolean).join(" · ") : [pageStateLine(c, now), yours].filter(Boolean).join(" ");
 }
+
+/** What turning Keep up to date back on will send, including changes by other people. */
+export function syncHint(copy: SentCopy, line: string): string {
+  return copy.sync_paused ? `Paused. Others can edit. If you turn this on, what they write appears there too. ${line}` : line;
+}

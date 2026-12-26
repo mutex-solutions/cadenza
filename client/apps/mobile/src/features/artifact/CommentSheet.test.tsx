@@ -1,14 +1,30 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { aReply, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
 import type { PostView, ThreadView } from "@cadenza/app-transport/api";
 import { CommentSheet } from "./CommentSheet";
+import { WritersContext } from "./writers";
 import { EditorsContext } from "./Recipient";
 import { useUnsent } from "./useWords";
 import { unsent } from "../../lib/unsent";
 
 describe("CommentSheet", () => {
+  it("keeps the access reminder beside Send instead of offering a queue that cannot carry artifacts", async () => {
+    const client = fakeClient({ library: () => ({ items: [{ id: "prices", kind: "canvas", author: "you", title: "Price list" }] }) });
+    const target = { postId: "p1", spot: { attachment: 0, block: "Summary" } };
+    await renderInApp(
+      <WritersContext.Provider value={{ who: () => "You", answering: "", attachTo: "t1" }}>
+        <CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={jest.fn()} onQueue={jest.fn()} />
+      </WritersContext.Provider>,
+      { client },
+    );
+    await fireEvent.press(screen.getByTestId("attach-artifact"));
+    await fireEvent.press(await screen.findByText("Price list"));
+    expect(within(screen.getByTestId("comment-send").parent!).getByTestId("artifacts-read")).toHaveTextContent(/Every agent/);
+    expect(screen.queryByTestId("comment-queue")).toBeNull();
+  });
+
   it("pins a comment on the picked block and says it went to the agent", async () => {
     const client = fakeClient({ "add-reply": () => ({ reply: "r1" }) });
     const shell = fakeShell();

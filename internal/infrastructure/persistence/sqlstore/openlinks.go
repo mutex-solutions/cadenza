@@ -52,10 +52,11 @@ type OpenAccount struct {
 type OpenThings struct {
 	Links    []OpenLink
 	Accounts []OpenAccount
+	Shares   []OpenShare // nil before 0070
 }
 
 // ReadOpen reads what is open in db at one moment, changing nothing.
-func ReadOpen(ctx context.Context, db *sql.DB, d Dialect) (OpenThings, error) {
+func ReadOpen(ctx context.Context, db *sql.DB, d Dialect, limits []OpenShare) (OpenThings, error) {
 	opts := &sql.TxOptions{ReadOnly: true}
 	if d == Postgres {
 		opts.Isolation = sql.LevelRepeatableRead
@@ -65,10 +66,10 @@ func ReadOpen(ctx context.Context, db *sql.DB, d Dialect) (OpenThings, error) {
 		return OpenThings{}, kernel.Internal(err, "begin reading")
 	}
 	defer func() { _ = tx.Rollback() }()
-	return openThings(ctx, tx, d)
+	return openThings(ctx, tx, d, limits)
 }
 
-func openThings(ctx context.Context, q Querier, d Dialect) (OpenThings, error) {
+func openThings(ctx context.Context, q Querier, d Dialect, limits []OpenShare) (OpenThings, error) {
 	var out OpenThings
 	if err := refuseHiddenRows(ctx, q, d); err != nil {
 		return out, err
@@ -119,7 +120,11 @@ func openThings(ctx context.Context, q Querier, d Dialect) (OpenThings, error) {
 	if err != nil {
 		return out, kernel.Internal(err, "read the accounts")
 	}
-	return out, nil
+	err = openShares(ctx, q, d, down, &out)
+	if err == nil && out.Shares != nil {
+		err = missingPeople(ctx, q, d, limits, &out)
+	}
+	return out, err
 }
 
 // pagesShut is what to select from copies for a page's end and switch: zeros
@@ -136,13 +141,13 @@ func pagesShut(ctx context.Context, q Querier, d Dialect) (string, error) {
 // what is open in db, in one transaction. The sender's record of a link is
 // closed with it, so Share shows it removed and Keep in sync leaves it alone.
 // The caller holds the claim of a stopped server.
-func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, pick func(OpenThings) (OpenThings, error)) error {
+func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, limits []OpenShare, pick func(OpenThings) (OpenThings, error)) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return kernel.Internal(err, "begin closing")
 	}
 	defer func() { _ = tx.Rollback() }()
-	open, err := openThings(ctx, tx, d)
+	open, err := openThings(ctx, tx, d, limits)
 	if err != nil {
 		return err
 	}
@@ -166,6 +171,11 @@ func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, pick fu
 		// public link by the id its share host gave it, also when that is this server.
 		if err := run("UPDATE sent_copies SET removed_at = "+p(1)+", updated_at = "+p(2)+" WHERE removed_at IS NULL AND (copy_id = "+p(3)+
 			" OR remote_id = "+p(4)+")", now, now, l.ID, l.ID); err != nil {
+			return err
+		}
+	}
+	for _, s := range picked.Shares {
+		if err := closeShare(s, now, d, run); err != nil {
 			return err
 		}
 	}

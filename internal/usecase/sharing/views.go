@@ -18,8 +18,14 @@ func (s *Service) hostView(h *sharingdomain.Host, copies []SentCopy) ShareHost {
 // version and seen what its recipient lets the sender know.
 func sentView(s *sharingdomain.Sent, host string, latest int, seen sharingdomain.Seen) SentCopy {
 	return SentCopy{ID: s.ID, ArtifactID: s.ArtifactID, Title: s.Title, Audience: s.Audience, HostID: s.HostID, Host: host,
-		Link: s.Link, To: s.To, Version: s.Version, Behind: s.Behind(latest), Sync: s.Sync, State: s.State(seen), SentBy: s.SentBy, MachineID: s.MachineID,
+		Link: s.Link, To: s.To, Version: s.Version, Behind: s.Behind(latest), Sync: s.Sync, SyncPaused: pausedFor(s), State: s.State(seen), SentBy: s.SentBy, MachineID: s.MachineID,
 		CreatedAt: kernel.Millis(s.CreatedAt), UpdatedAt: kernel.Millis(s.UpdatedAt), Name: s.Name, Off: !s.Page.OffAt.IsZero(), EndsAt: endMillis(s.Page)}
+}
+
+// pausedFor is whether the owner reads that Keep up to date stopped for s: not
+// for a copy by link, where it can't be turned on.
+func pausedFor(s *sharingdomain.Sent) bool {
+	return s.SyncPaused && !s.Removed() && s.Audience != sharingdomain.AudienceLink
 }
 
 // endMillis is the end of a page for the apps, 0 for never.

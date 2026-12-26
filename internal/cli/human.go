@@ -113,6 +113,8 @@ func shownInHeadline(m map[string]any, k string) bool {
 // keyRank puts identifiers and links first and long notes last.
 func keyRank(k string) int {
 	switch k {
+	case "notice":
+		return -1
 	case "status", "id", "thread", "question", "title":
 		return 0
 	case "url":

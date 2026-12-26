@@ -41,7 +41,9 @@ export interface HostQuestion {
   words?: { text: string; empty: boolean; label: string };
   /** Who gets the answer, and who can get it instead when that agent can't. */
   goes?: Goes;
-  /** What you said, once it isn't in the form any more. */
+  /** What to know before you answer: who else can, and who can read what is attached. */
+  before?: string;
+  /** What was said, once it isn't in the form any more. */
   said?: string;
   /** What happened to it, e.g. "Waiting to be sent". */
   state?: string;
@@ -133,6 +135,7 @@ export const QUESTIONS_SCRIPT = `
         card.appendChild(to);
       }
     }
+    if (q.before) card.appendChild(el("p", "cz-q-note", q.before));
     if (q.error) {
       var bad = el("p", "cz-q-error", q.error);
       bad.setAttribute("role", "alert");
@@ -260,7 +263,7 @@ export const QUESTIONS_CSS = [
   "#posts .cz-q-choice small{display:block;font-size:.78em;color:var(--cz-muted)}",
   "#posts .cz-q-proposal{border:1px solid var(--cz-line);border-radius:12px;background:var(--cz-bg);padding:12px 14px;overflow-wrap:anywhere}",
   "#posts .cz-q-said{white-space:pre-wrap;overflow-wrap:anywhere}",
-  "#posts .cz-q-note{font-size:.82em;line-height:1.5;color:var(--cz-muted);overflow-wrap:anywhere}",
+  "#posts .cz-q-note{white-space:pre-line;font-size:.82em;line-height:1.5;color:var(--cz-muted);overflow-wrap:anywhere}",
   "#posts .cz-q-error{font-size:.82em;line-height:1.5;color:var(--cz-bad)}",
   "#posts .cz-q-words{width:100%;min-height:48px;padding:11px 13px;border:1px solid var(--cz-edge);border-radius:12px;background:var(--cz-bg);white-space:pre-wrap;overflow-wrap:anywhere}",
   "#posts .cz-q-empty{color:var(--cz-muted)}",

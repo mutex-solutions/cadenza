@@ -72,6 +72,29 @@ it("keeps a revised request for changes when an earlier send turns up after a lo
   expect(store.read(key).text).toBe("Keep the legend and fix its units");
 });
 
+it("keeps a request for changes that got an artifact while its send had no answer", async () => {
+  const { send, view, store, review, postId, calls } = device();
+  const key = wordsKey.changes(review.questionId);
+  const artifacts = '[{"id":"t_1","title":"Price list"}]';
+  store.keep(key, { text: review.text });
+  await expect(sendQueue({ ...send, review })).rejects.toThrow("Lost response");
+  store.keep(key, { text: review.text, artifacts });
+  view.replies.push({
+    id: "r_first",
+    thread: view.thread.id,
+    post: postId,
+    kind: "answer",
+    question: review.questionId,
+    send_id: calls[0]!.send_id,
+    text: review.text,
+    verdict: review.verdict,
+    delivered: false,
+    created_at: 2,
+  });
+  expect(settleSend(view, store)).toBe(true);
+  expect(store.read(key).artifacts).toBe(artifacts);
+});
+
 it("does not send a verdict with only the first hundred comments", async () => {
   const { send, store, postId, calls, review } = device();
   const comments = Array.from({ length: 101 }, (_, i) => ({ id: `n${i}`, text: `Change ${i}` }));

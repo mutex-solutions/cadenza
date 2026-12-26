@@ -1,0 +1,266 @@
+package library
+
+import (
+	"context"
+	"slices"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+)
+
+// NoteSave is a note's text as somebody who may edit it wrote it.
+type NoteSave struct {
+	// BaseVersion is the version the text was made from (NoteText.Version).
+	BaseVersion int
+	Body        string
+	Files       []media.FileRef
+}
+
+// NoteSaved is the version that holds the text of a save.
+type NoteSaved struct {
+	ArtifactID, PostID string
+	Version            int
+}
+
+func (in NoteSave) check() error {
+	if in.BaseVersion < 1 {
+		return kernel.Invalid("saving a note needs the version the text was made from").WithFix("send base_version, from 1")
+	}
+	return DraftContent{Body: in.Body, Files: in.Files}.check()
+}
+
+// isNote reports whether t is a note: a canvas its owner made.
+func (t *Thread) isNote() bool { return t.OwnerMade() && t.Kind == librarydomain.KindCanvas }
+
+// SaveNote adds a version with this text to a note, for who may edit it. It is
+// theirs, and changes only the text and pictures: the note keeps its name and
+// stays archived or taken back from agents. The save is refused, and stores
+// nothing, when the note has another version by now or its owner is writing in
+// it. A save of just what the latest version holds answers with that version,
+// so repeating one whose answer was lost is safe.
+func (s *Service) SaveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved, error) {
+	if x.Agent() {
+		return NoteSaved{}, kernel.NotFound("artifact not found")
+	}
+	return s.saveNote(ctx, x, in)
+}
+
+func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved, error) {
+	t, err := s.store.GetThread(ctx, x.owner, x.id)
+	if err != nil {
+		return NoteSaved{}, err
+	}
+	if !t.isNote() {
+		return NoteSaved{}, kernel.NotFound("this artifact is not a note")
+	}
+	if err := in.check(); err != nil {
+		return NoteSaved{}, err
+	}
+	html, added, err := s.readySave(ctx, x, &in)
+	if err != nil {
+		return NoteSaved{}, err
+	}
+	var out NoteSaved
+	err = s.txWithFiles(ctx, x, added, func(r Repo, rec *recorder, record files.RecordFiles) error {
+		w, err := s.holdSave(ctx, r, x)
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		same, err := maySave(ctx, r, w, in)
+		if err != nil {
+			return err
+		}
+		if same != nil {
+			out = NoteSaved{ArtifactID: x.id, PostID: same.ID, Version: same.Seq}
+			return nil
+		}
+		if err := record(ctx, r); err != nil {
+			return err
+		}
+		if err := countVersion(ctx, r, x, in.Body, now); err != nil {
+			return err
+		}
+		post := &Post{ID: kernel.NewID("p"), Title: w.t.Title, Author: x.author(), AuthorAgent: w.authorAgent, Summary: in.Body, SummaryHTML: html,
+			CreatedAt: now, Attachments: version{files: in.Files}.attachments()}
+		if err := s.addSaved(ctx, r, rec, w, post, in.Files); err != nil {
+			return err
+		}
+		out = NoteSaved{ArtifactID: x.id, PostID: post.ID, Version: post.Seq}
+		return w.wrote(ctx, r, now)
+	})
+	return out, err
+}
+
+// readySave does what a save needs no locks for: it settles in's files, and
+// returns the text as HTML and the files the note does not have yet.
+func (s *Service) readySave(ctx context.Context, x Reach, in *NoteSave) (html string, added []media.FileRef, err error) {
+	posts, err := s.versionsWith(ctx, x, in.Files)
+	if err != nil {
+		return "", nil, err
+	}
+	if in.Files, added, err = noteFiles(x, posts, in.Files); err != nil {
+		return "", nil, err
+	}
+	old := slices.DeleteFunc(withPreviews(in.Files), func(f media.FileRef) bool { return slices.Contains(added, f) })
+	if err := s.files.Confirm(ctx, x.owner, old); err != nil {
+		return "", nil, err
+	}
+	return RenderWithFiles(s.render, in.Body, in.Files), added, nil
+}
+
+// versionsWith are the versions needed to tell what the note has of refs: every
+// save would else read the whole history. The latest is enough when it has them
+// all just so, as nearly always.
+func (s *Service) versionsWith(ctx context.Context, x Reach, refs []media.FileRef) ([]Post, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	latest, err := s.store.LatestPost(ctx, x.owner, x.id)
+	if err != nil {
+		return nil, err
+	}
+	has := attachedFiles(*latest)
+	if !slices.ContainsFunc(refs, func(f media.FileRef) bool { return !slices.Contains(has, f) }) {
+		return []Post{*latest}, nil
+	}
+	return s.store.ListPosts(ctx, x.owner, x.id)
+}
+
+// maySave refuses a save that would cover words its author has not seen. It
+// returns the latest version when that holds just what is saved.
+func maySave(ctx context.Context, r Repo, w held, in NoteSave) (same *Post, err error) {
+	latest, err := latestPost(ctx, r, w.t)
+	if err != nil {
+		return nil, err
+	}
+	sameFiles := slices.Equal(attachedFiles(*latest), in.Files)
+	if latest.Summary == in.Body && sameFiles {
+		return latest, nil
+	}
+	// Only a person may change pictures, including while an agent's save waits.
+	if in.BaseVersion != w.t.Version() || w.by.Agent() && !sameFiles {
+		return nil, staleNote(ctx, r, w, latest)
+	}
+	return nil, ownerAtRest(ctx, r, w)
+}
+
+// addSaved stores post as the note's next version, under the name the note has.
+func (s *Service) addSaved(ctx context.Context, r Repo, rec *recorder, w held, post *Post, refs []media.FileRef) error {
+	var err error
+	if post.Seq, err = w.t.KeepVersion(w.t.Title, post.CreatedAt); err != nil {
+		return err
+	}
+	if err := r.UpdateThread(ctx, w.t); err != nil {
+		return err
+	}
+	if err := rec.addOwnerPost(ctx, w.t, post, withPreviews(refs), w.by.actor()); err != nil {
+		return err
+	}
+	return s.followVersion(ctx, r, rec, w.t, post, post.CreatedAt)
+}
+
+// noteFiles are the files of a save as it stores them, and which of them, with
+// their previews, the note does not have yet. A file one of its versions has
+// stays what it is there, under the name the save gives it: an invited person
+// adds pictures and nothing else, also not by calling a picture a page later.
+// What is new must be the caller's own upload, so nobody gets at a file of the
+// owner's by naming it.
+func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.FileRef, err error) {
+	var known []media.FileRef // newest version first
+	stored := map[string]bool{}
+	for i := range slices.Backward(posts) {
+		for _, f := range attachedFiles(posts[i]) {
+			known = append(known, f)
+			stored[f.SHA256], stored[f.PreviewSHA256] = true, true
+		}
+	}
+	refs = slices.Clone(in)
+	for i, f := range refs {
+		if was, ok := sameFile(known, f); ok {
+			was.Name = f.Name
+			refs[i] = was
+			continue
+		}
+		if !x.Owned() && media.KindOf(f.Type) != media.KindImage {
+			return nil, nil, kernel.Invalid("only pictures can be added to somebody else's note, and %q is none", f.Name).
+				WithFix("attach it to a comment instead")
+		}
+	}
+	added = slices.DeleteFunc(withPreviews(refs), func(f media.FileRef) bool { return stored[f.SHA256] })
+	return refs, added, nil
+}
+
+// sameFile is f as the note has it: just so, else under its name, else under
+// any. A picture can be there twice, and a save sent again has to find what the
+// first one stored.
+func sameFile(known []media.FileRef, f media.FileRef) (media.FileRef, bool) {
+	var found media.FileRef
+	for _, was := range known {
+		switch {
+		case was == f:
+			return was, true
+		case was.SHA256 != f.SHA256:
+		case found.SHA256 == "", was.Name == f.Name && found.Name != f.Name:
+			found = was
+		}
+	}
+	return found, found.SHA256 != ""
+}
+
+// staleNote refuses a save whose text was not made from the latest version,
+// and says who made that one.
+func staleNote(ctx context.Context, r Repo, w held, latest *Post) error {
+	who := latest.Author
+	if who == "" {
+		who = w.t.Owner
+	}
+	var name string
+	switch {
+	case w.by.Agent():
+		name = "somebody else"
+	case latest.AuthorAgent != "":
+		p, err := r.PersonName(ctx, who)
+		if err != nil {
+			return err
+		}
+		name = MemberAgentLabel(latest.AuthorAgent, p.Handle)
+	case latest.Author == "" && latest.ByAgent != "":
+		name = "an agent"
+	case who == w.by.caller:
+		name = "you"
+	default:
+		p, err := r.PersonName(ctx, who)
+		if err != nil {
+			return err
+		}
+		name = p.shown()
+	}
+	return kernel.Conflict("%s changed the note meanwhile", name).WithReason(kernel.ReasonStale).
+		WithFix("read the note again, bring your changes into it, then save with its version").WithArtifact(w.t.ID)
+}
+
+// ownerAtRest refuses a version while the owner's draft holds text that is no
+// version yet: what they are writing is theirs to publish, and a version made
+// without it would be news they have not seen.
+func ownerAtRest(ctx context.Context, r Repo, w held) error {
+	d, err := dirtyDraft(ctx, r, w.t.Owner, w.t.ID)
+	if d == nil || err != nil {
+		return err
+	}
+	if w.by.Owned() {
+		return kernel.Conflict("you are writing in this canvas in another window").WithReason(kernel.ReasonWriting).
+			WithFix("go on there, or try again in a few minutes").WithArtifact(w.t.ID)
+	}
+	if w.by.Agent() {
+		return kernel.Conflict("the owner is writing in this note now").WithReason(kernel.ReasonWriting).WithFix("try again in a few minutes").WithArtifact(w.t.ID)
+	}
+	name, err := r.PersonName(ctx, w.t.Owner)
+	if err != nil {
+		return err
+	}
+	return kernel.Conflict("%s is writing in this canvas now", name.shown()).WithReason(kernel.ReasonWriting).
+		WithFix("try again in a few minutes").WithArtifact(w.t.ID)
+}

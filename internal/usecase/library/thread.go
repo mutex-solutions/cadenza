@@ -66,7 +66,16 @@ func (t *Thread) AddPost(now time.Time) (int, error) {
 }
 
 // MarkRead records that the owner has seen the thread as it is now.
-func (t *Thread) MarkRead(now time.Time) { t.ReadAt = now }
+func (t *Thread) MarkRead(now time.Time) { t.ReadAt = t.seenAt(now) }
+
+// seenAt is the read mark of somebody who sees the thread at now: a change in
+// the same millisecond as another mark is kept as a moment later (wrote).
+func (t *Thread) seenAt(now time.Time) time.Time {
+	if t.UpdatedAt.After(now) {
+		return t.UpdatedAt
+	}
+	return now
+}
 
 // Unread reports whether the thread changed since the owner last looked.
 func (t *Thread) Unread() bool { return t.UpdatedAt.After(t.ReadAt) }

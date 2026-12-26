@@ -92,6 +92,14 @@ func (f *fakeBackend) Archive(_ context.Context, id string) (any, error) {
 	f.rec("archive " + id)
 	return map[string]bool{"ok": true}, nil
 }
+func (f *fakeBackend) Comment(_ context.Context, id string, in spec.SharedCommentInput) (any, error) {
+	f.rec("comment " + id + " " + in.Text)
+	return spec.SharedCommentOutput{}, nil
+}
+func (f *fakeBackend) SaveNote(_ context.Context, id string, in spec.SharedNoteInput) (any, error) {
+	f.rec("note-save " + id + " " + *in.Body)
+	return spec.NoteSaved{}, nil
+}
 func (f *fakeBackend) Threads(context.Context) (any, error) {
 	f.rec("threads")
 	return spec.ThreadList{}, nil

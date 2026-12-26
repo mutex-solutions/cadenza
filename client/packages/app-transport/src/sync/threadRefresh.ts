@@ -118,6 +118,10 @@ export class ThreadRefresh {
         this.evict(id, err instanceof ApiError ? err : new ApiError("not_found", "Not found", 404));
         return { result: "ok", error: err };
       }
+      if (err instanceof ApiError && err.reason === "needs_update") {
+        this.refuse(id, err);
+        return { result: "ok", error: err };
+      }
       this.h.fail(err);
       return { result: isStopError(err) ? "stop" : "retry", error: err };
     }
@@ -144,6 +148,19 @@ export class ThreadRefresh {
     const older = order.findIndex((x) => (this.openedAt.get(x) ?? 0) < at);
     order.splice(older < 0 ? order.length : older, 0, id);
     return order;
+  }
+
+  /**
+   * The server has the thread but gives it only to a newer app: the copy from before would show others' words as the
+   * owner's, so it goes and the screen says why. Its row in the lists stays.
+   */
+  private refuse(id: string, err: ApiError): void {
+    this.h.queue.resolve(`thread:${id}`);
+    const { [id]: _, ...threads } = this.h.getState().threads;
+    this.h.setOrder(this.h.getOrder().filter((x) => x !== id));
+    this.h.set({ threads, unavailable: { ...this.h.getState().unavailable, [id]: err } });
+    this.h.settle();
+    this.h.flushPersist();
   }
 
   /** Drops a thread the server confirmed is gone from the cache, list, saved copy and screen state. */

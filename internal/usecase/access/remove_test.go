@@ -1,6 +1,9 @@
 package access_test
 
 import (
+	"maps"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -197,6 +200,42 @@ func TestRemoveMachineClosesItsQuestions(t *testing.T) {
 	evs, _ := e.Store.Events().ListEvents(ctx, owner, before, 10)
 	if len(evs) != 2 || evs[0].Kind != eventlogdomain.EventQuestionChanged || evs[0].RefID != closed.QuestionID || evs[0].ThreadID != closed.ThreadID {
 		t.Fatalf("events %+v", evs)
+	}
+}
+
+// Each question a removed machine leaves unanswered is closed in the trace of
+// its artifact, by the owner who removed the machine, with its number.
+func TestQuestionsClosedWithAMachineAreInTheTrace(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	_, gone := e.Session(t, e.Machine(t, "macbook"), "gone")
+	ref := e.UploadAs(t, gone, "a.html", media.TypeHTML, []byte("<p>a"))
+	out, err := e.Library.Show(ctx, gone, library.ShowInput{Title: "Plan", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}},
+		Questions: []library.PostQuestion{{Text: "Ship it?"}, {Text: "Tell the team?"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Access.RemoveMachine(ctx, owner, gone.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := e.Store.Sharing().ListTrace(ctx, owner, out.ThreadID, math.MaxInt64, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, closed := map[string]int{}, map[string]int{}
+	for _, l := range lines {
+		switch l.Action {
+		case librarydomain.TraceAsked:
+			asked[l.SubjectID] = l.QuestionNo
+		case librarydomain.TraceDismissed:
+			closed[l.SubjectID] = l.QuestionNo
+			if l.By != librarydomain.ByPerson(owner) || l.SubjectKind != librarydomain.SubjectQuestion {
+				t.Errorf("closed by or about the wrong one: %+v", l)
+			}
+		}
+	}
+	if len(asked) != 2 || !maps.Equal(asked, closed) || slices.Max(slices.Collect(maps.Values(closed))) != 2 {
+		t.Errorf("asked %v, closed in the trace %v", asked, closed)
 	}
 }
 

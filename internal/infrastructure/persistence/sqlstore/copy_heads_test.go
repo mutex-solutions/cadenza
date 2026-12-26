@@ -33,14 +33,15 @@ func TestCopyHeads(t *testing.T) {
 		exec(t, d, engine, `DELETE FROM copies WHERE id = 'c_new'`)
 		h.want("c_new", "")
 
+		exec(t, d, engine, `INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send) VALUES ('ana', 'ana-t', 'Ana', '', '')`)
 		// Without the copies themselves the library still has their rows.
 		exec(t, d, engine, `ALTER TABLE copies RENAME TO copies_away`)
 		query, args := SharedPageSQL(h.dialect(), "bao", nil, 0)
-		if got := h.lines(query, args...); got != "c_old slug-c_old Old mole post 4 1 5 0\nc_odd slug-c_odd   0 1 1 0" {
+		if got := h.lines(query, args...); got != "c_old slug-c_old Old mole post 4 1 5 ana ana-t Ana 0\nc_odd slug-c_odd   0 1 1 ana ana-t Ana 0" {
 			t.Errorf("the rows a search goes through, which counts them itself: %q", got)
 		}
 		query, args = SharedPageSQL(h.dialect(), "bao", nil, 1)
-		if got := h.lines(query, args...); got != "c_old slug-c_old Old mole post 4 1 5 2" {
+		if got := h.lines(query, args...); got != "c_old slug-c_old Old mole post 4 1 5 ana ana-t Ana 2" {
 			t.Errorf("a page of one row, with how many there are: %q", got)
 		}
 		query, args = SharedCountSQL(h.dialect(), "bao")

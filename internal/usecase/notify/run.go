@@ -20,6 +20,10 @@ const (
 	HandleTimeout = 30 * time.Second
 	// SendTimeout bounds one send to one device.
 	SendTimeout = 10 * time.Second
+	// busQueue is how many events wait between the bus and the owners' queues:
+	// room for a few changes at once to artifacts with a hundred people. What
+	// is over it is read from the event log.
+	busQueue = 1024
 	// ownerQueue is how many events wait per owner in memory; newer ones are
 	// read back from the event log once those are handled.
 	ownerQueue = 64
@@ -38,7 +42,7 @@ func (s *Service) Run(ctx context.Context, bus *eventlog.Bus) {
 	defer d.wg.Wait()
 	d.wg.Add(1)
 	go d.tick(ctx)
-	d.follow(ctx, bus, bus.Subscribe(256))
+	d.follow(ctx, bus, bus.Subscribe(busQueue))
 }
 
 // dispatcher hands each event to its owner's worker, starting one when
@@ -63,7 +67,7 @@ func (d *dispatcher) follow(ctx context.Context, bus *eventlog.Bus, sub *eventlo
 			return
 		case <-sub.Lagged:
 			d.s.log.Warn("notifications fell behind; catching up from the event log")
-			next := bus.Subscribe(256)
+			next := bus.Subscribe(busQueue)
 			for {
 				err := d.catchUp(ctx, after, next.From)
 				if err == nil {

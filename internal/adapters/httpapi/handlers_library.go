@@ -11,7 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// libraryHandlers serve the owner's library in pages, and stars.
+// libraryHandlers serve the owner's library in pages.
 func (a *API) libraryHandlers() map[string]handler {
 	return map[string]handler{
 		"library": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
@@ -24,12 +24,6 @@ func (a *API) libraryHandlers() map[string]handler {
 				return err
 			}
 			return ok(w, specmap.LibraryPageToSpec(out))
-		},
-		"star": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.Star(r.Context(), p.Owner, r.PathValue("id")))
-		},
-		"unstar": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.Unstar(r.Context(), p.Owner, r.PathValue("id")))
 		},
 	}
 }
@@ -46,7 +40,8 @@ func libraryQuery(v url.Values) (spec.LibraryQuery, error) {
 		}
 		q.Limit = n
 	}
-	for name, dst := range map[string]*bool{"need": &q.NeedsYou, "star": &q.Starred, "archived": &q.Archived, "sessions": &q.Sessions} {
+	for name, dst := range map[string]*bool{"need": &q.NeedsYou, "star": &q.Starred, "archived": &q.Archived, "sessions": &q.Sessions,
+		"originals": &q.Originals} {
 		if s := v.Get(name); s != "" {
 			b, err := strconv.ParseBool(s)
 			if err != nil {

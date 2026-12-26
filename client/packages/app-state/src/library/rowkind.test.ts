@@ -70,6 +70,12 @@ describe("where a search found its words", () => {
     expect(foundVersion(item())).toBeUndefined();
   });
 
+  it("doesn't say that you wrote an answer in somebody else's artifact", () => {
+    const from = { id: "o", handle: "mai", name: "Mai" };
+    expect(rowFound(item({ author: "shared", role: "edit", from, found: { in: "answer" } }))).toBe("Found in an answer");
+    expect(rowFound(item({ found: { in: "answer" } }))).toBe("Found in what you wrote");
+  });
+
   it("comes before what the artifact is, in the line under the title", () => {
     expect(rowLine(item({ template: "plan", posts: 2, found: { in: "answer" } }))).toBe("Found in what you wrote · Plan · version 2");
     expect(rowLine(item({ found: { in: "text", page: "a", page_title: "Risks" } }))).toBe("Found on page “Risks”");
@@ -103,6 +109,8 @@ describe("access line", () => {
     expect(accessLabel(item({ access: { mode: "only_you", grants: 2, first_grant: "codex on macbook" } }))).toBe(
       "Codex on macbook + 1 more",
     );
+    // "Only you" would be wrong beside "Shared with 3".
+    expect(accessLabel(item({ access: { mode: "only_you", grants: 0 }, shared_with: 3 }))).toBe("");
   });
 });
 

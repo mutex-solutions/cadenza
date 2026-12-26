@@ -3,6 +3,7 @@ package storetest
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		fileLossTests, exportFileTests, askEndTests, agentArchiveTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, sharingTests, clientTests,
-		unconfirmedSentTests, publicPageTests, signinTests, noteTests, handleTests,
+		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests,
 	}
 	for _, tests := range groups {
 		for name, fn := range tests() {
@@ -424,6 +425,19 @@ func testFiles(t *testing.T, s Store) {
 	must(t, err)
 	if got.Size != 3 || got.Name != "a.pdf" {
 		t.Fatalf("SaveFile must keep the first record: %+v", got)
+	}
+	fresh := strings.Repeat("e", 64)
+	for _, x := range []struct {
+		sha  string
+		want bool
+	}{{sha, false}, {fresh, true}, {fresh, false}} {
+		must(t, s.Library().InTx(ctx, func(r library.Repo) error {
+			added, err := r.AddFile(ctx, &files.Record{Owner: owner, SHA256: x.sha, Size: 3, Type: media.TypePDF, Name: "a.pdf", CreatedAt: t0})
+			if added != x.want {
+				t.Errorf("AddFile of %s says %v", x.sha, added)
+			}
+			return err
+		}))
 	}
 }
 

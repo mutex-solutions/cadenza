@@ -174,8 +174,7 @@ func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder
 	if err := r.SaveArtifactSetting(ctx, t.Owner, set); err != nil {
 		return err
 	}
-	_, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventAccessChanged, t, t.ID, aud.at))
-	return err
+	return rec.addAccess(ctx, ownerEvent(t.Owner, eventlogdomain.EventAccessChanged, t, t.ID, aud.at), ByPerson(t.Owner))
 }
 
 // PublishDraft publishes a canvas draft as the canvas's next version:
@@ -408,7 +407,7 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 	if v.retryID != "" {
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
 	}
-	if err := addOwnerPost(ctx, r, rec, t, post, used); err != nil {
+	if err := rec.addOwnerPost(ctx, t, post, used, ByPerson(t.Owner)); err != nil {
 		return PublishOutput{}, err
 	}
 	return PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}, nil
@@ -416,7 +415,8 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 
 // addOwnerPost stores a version the owner made of t, keeps its files from a
 // purge, records it, and closes the reviews of the versions before.
-func addOwnerPost(ctx context.Context, r Repo, rec *recorder, t *Thread, post *Post, used []media.FileRef) error {
+func (rec *recorder) addOwnerPost(ctx context.Context, t *Thread, post *Post, used []media.FileRef, by TraceActor) error {
+	r := rec.repo
 	if err := keepFiles(ctx, r, t.Owner, used); err != nil {
 		return err
 	}
@@ -428,6 +428,9 @@ func addOwnerPost(ctx context.Context, r Repo, rec *recorder, t *Thread, post *P
 		return err
 	}
 	if _, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventArtifactPublished, t, post.ID, post.CreatedAt)); err != nil {
+		return err
+	}
+	if err := tracePost(ctx, rec, t, by, post); err != nil {
 		return err
 	}
 	if t.OpenQuestions == 0 {

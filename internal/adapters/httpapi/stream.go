@@ -31,11 +31,11 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, p *accessdomain.Princ
 // timers end a held call (deadline) or have it read the state again.
 type timers struct{ deadline, again <-chan time.Time }
 
-// waitForChange blocks until an event may have changed what the caller
+// waitForChange blocks until an event of owner may have changed what the caller
 // waits on or it is time to look again, or the deadline passed (last), or
 // the client left (gone).
 // A server that is stopping answers unavailable, so the agent asks again.
-func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, t timers,
+func (a *API) waitForChange(ctx context.Context, owner kernel.OwnerID, sub **eventlog.Subscription, t timers,
 	changed func(eventlogdomain.Event) bool) (last, gone bool, err error) {
 	for {
 		select {
@@ -50,7 +50,7 @@ func (a *API) waitForChange(ctx context.Context, sub **eventlog.Subscription, t 
 			return false, false, nil
 		case <-(*sub).Lagged:
 			(*sub).Close()
-			*sub = a.d.Bus.Subscribe(64)
+			*sub = a.d.Bus.SubscribeTo(owner, 64)
 			return false, false, nil
 		case e := <-(*sub).C:
 			if changed(e) {
@@ -132,7 +132,7 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 	}
 	defer leave()
 	// Subscribe before reading so an answer between the read and the wait is not missed.
-	sub := a.d.Bus.Subscribe(64)
+	sub := a.d.Bus.SubscribeTo(owner, 64)
 	defer func() { sub.Close() }()
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
@@ -157,7 +157,7 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 		}
 		var gone bool
 		again, stopAgain := next.again()
-		last, gone, err = a.waitForChange(ctx, &sub, timers{deadline: deadline.C, again: again}, changed)
+		last, gone, err = a.waitForChange(ctx, owner, &sub, timers{deadline: deadline.C, again: again}, changed)
 		stopAgain()
 		if gone || err != nil {
 			return err
@@ -224,7 +224,7 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 		return err
 	}
 	defer leave()
-	sub := a.d.Bus.Subscribe(256)
+	sub := a.d.Bus.SubscribeTo(p.Owner, 256)
 	defer sub.Close()
 	a.streams.Add(1)
 	defer a.streams.Add(-1)
@@ -346,7 +346,7 @@ func (s sse) send(event string, id int64, data any) error {
 		return err
 	}
 	if id > 0 {
-		if _, err := fmt.Fprintf(s.w, "id: %d\n", id); err != nil {
+		if _, err := fmt.Fprintf(s.w, "id: %d\n", id); err != nil { //nolint:gosec // G705: a number
 			return err
 		}
 	}

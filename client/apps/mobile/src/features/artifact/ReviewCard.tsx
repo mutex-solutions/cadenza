@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import {
   agentLabel,
   agoText,
   answerWords,
+  artifactsBody,
+  attachArtifactWords,
   askedText,
   changesBody,
   correctionRecipient,
@@ -33,6 +35,7 @@ import { RichText } from "../../ui/RichText";
 import { LiveText } from "../../ui/spoken";
 import { useFieldFocus } from "../../ui/useFieldFocus";
 import { useOpeningTap } from "../../ui/useOpeningTap";
+import { ArtifactsRow } from "./attach/ArtifactsRow";
 import { AttachRow } from "./attach/AttachRow";
 import { wordsPlace } from "./attach/attaching";
 import { useAttached } from "./attach/useAttached";
@@ -42,6 +45,7 @@ import { ALL } from "./questions/useAnswering";
 import type { Questions } from "./questions/useQuestions";
 import { RecipientLine, useRecipient } from "./Recipient";
 import { useWords, useWordsStore } from "./useWords";
+import { WritersContext } from "./writers";
 
 type Verdict = "approve" | "request_changes";
 
@@ -57,6 +61,7 @@ export function ReviewCard(props: {
   /** The versions: a request for changes can point at a part of the one reviewed. */
   posts?: PostView[];
   again?: boolean;
+  another?: boolean;
   /** Who has the first decision: a correction goes only there. */
   has?: AgentRef;
   /** The queue of the version reviewed. */
@@ -68,6 +73,7 @@ export function ReviewCard(props: {
   const { client } = useApp();
   const { toast } = useShell();
   const { q, questions } = props;
+  const { owner, answering } = useContext(WritersContext);
   const agent = agentLabel(props.agent);
   const key = props.again ? wordsKey.again(q.id) : wordsKey.changes(q.id);
   const [words, keep, whileSending] = useWords(key);
@@ -159,6 +165,7 @@ export function ReviewCard(props: {
               verdict,
               ...(text ? (part ? await changesBody(client, text, part) : { text }) : {}),
               ...(files.length ? { files } : {}),
+              ...(verdict === "request_changes" ? artifactsBody(words) : {}),
               ...(postId ? { post_id: postId } : {}),
               ...(props.again ? { again: true } : {}),
               ...goes,
@@ -175,6 +182,8 @@ export function ReviewCard(props: {
     });
   };
 
+  // What waits goes in one send, which takes no artifacts.
+  const alone = along && !!words.artifacts;
   const text = note.trim() || undefined;
   const parts = changes ? postParts(post) : [];
   const part = parts.find((p) => p.key === words.part);
@@ -189,7 +198,9 @@ export function ReviewCard(props: {
       </View>
       <RichText style={[cardStyles.question, { color: colors.text }]} html={askedText(q)} />
       {stale ? <Text style={[cardStyles.small, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
-      {props.again ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{answerWords.correctionHint(agent)}</Text> : null}
+      {props.again ? (
+        <Text style={[cardStyles.small, { color: colors.text2 }]}>{answerWords.correctionHint(agent, props.another)}</Text>
+      ) : null}
       {queue && post ? (
         <CommentRows comments={queue.comments} post={post} store={queue.store} goesOf={queue.commentGoes} busy={busy} />
       ) : null}
@@ -224,7 +235,10 @@ export function ReviewCard(props: {
         />
       ) : null}
       {changes ? <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} /> : null}
+      {changes && (!along || alone) ? <ArtifactsRow words={words} off={busy} onChange={(artifacts) => write({ artifacts })} /> : null}
+      {changes && alone ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{attachArtifactWords.notQueued}</Text> : null}
       <RecipientLine {...to.line} />
+      {answering && !props.again ? <Text style={[cardStyles.small, { color: colors.mutedOnFill }]}>{answering}</Text> : null}
       {error ? (
         <LiveText accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
           {error}
@@ -237,7 +251,7 @@ export function ReviewCard(props: {
         </Text>
       ) : null}
       <View style={cardStyles.actions}>
-        {stale || (!props.again && to.line.who?.blocked) ? (
+        {!owner && (stale || (!props.again && to.line.who?.blocked)) ? (
           <Button
             testID="dismiss-review"
             title={S.artifact.dismiss}
@@ -254,7 +268,7 @@ export function ReviewCard(props: {
             size="small"
             grow
             busy={busy}
-            disabled={!enough || attached.goingUp || stale || !!held || to.blocked}
+            disabled={!enough || alone || attached.goingUp || stale || !!held || to.blocked}
             onPress={() => decide("request_changes", S.artifact.askedForChanges, text, part)}
           />
         ) : (

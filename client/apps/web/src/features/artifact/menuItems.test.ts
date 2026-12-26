@@ -20,12 +20,12 @@ describe("the artifact menu's letters", () => {
     expect(actions.open).toHaveBeenCalledWith("save-copy");
   });
   it("offers Comment on your canvas only for a version an agent made", () => {
-    const labels = (heard: boolean) => artifactMenu({ own: true, id: "t1", kind: "canvas", heard }, actions).map((m) => m.label);
+    const labels = (heard: boolean) => artifactMenu({ own: true, id: "t1", writable: true, heard }, actions).map((m) => m.label);
     expect([labels(true).includes("Comment"), labels(false).includes("Comment")]).toEqual([true, false]);
   });
   it("never shows one letter beside two items", () => {
     for (const own of [true, false]) {
-      const menu = artifactMenu({ own, id: "t1", kind: "canvas", elsewhere: !own, archivable: own }, actions);
+      const menu = artifactMenu({ own, id: "t1", writable: true, elsewhere: !own, archivable: own }, actions);
       const letters = menu.flatMap((m) => (m.hint ? [m.hint] : []));
       expect(new Set(letters).size).toBe(letters.length);
       expect(letters).not.toContain("v");

@@ -5,11 +5,12 @@ import { NoteHold } from "@cadenza/app-state";
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { SourceTokens } from "@cadenza/app-state/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { unsentNotes } from "../../../app/keptNotes.ts";
+import { keepUnsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 import { enterSource } from "../../../app/unsentStore.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
 import { sendUnsentNotes, untilForgotten, type KeptNote } from "./noteSending.ts";
-import { NoteSession, SAVE_AFTER_MS, startNote } from "./noteSession.ts";
+import { NoteSession, SAVE_AFTER_MS } from "./noteSession.ts";
+import { startNote } from "./noteStart.ts";
 import { paper } from "./test/paper.ts";
 
 let ids = 0;
@@ -51,6 +52,28 @@ function storageWith(step: { setItem?: (real: Storage, k: string, v: string) => 
   };
   vi.stubGlobal("localStorage", new Proxy(real, { get }));
 }
+
+it("leaves the words of a note that was closed to the person for them, also once they may edit it again", async () => {
+  const server = noteServer();
+  const client = createClient({ fetch: server.fetch });
+  const text = (body: string) => ({ title: "Trip", body, files: [] });
+  const keep = (id: string, closed?: true) => {
+    const member = { handle: "long", name: "Long" };
+    const state = { artifactId: id, newId: `d_${id}`, revision: 0, baseVersion: 1, base: text("one"), member };
+    keepUnsentNote(id, {
+      scope: "home",
+      note: `a:${id}`,
+      at: Date.now(),
+      kept: { text: text("one\nmine"), state, ...(closed && { closed }) },
+    });
+  };
+  keep("t_1", true);
+  keep("t_2");
+  await sendUnsentNotes(client, "home");
+  const saves = server.calls.filter((c) => c.method === "POST" && c.path.endsWith("/note")).map((c) => c.path);
+  expect(saves).toEqual(["/api/v1/artifacts/t_2/note"]);
+  expect(unsentNotes<KeptNote>("home").map((n) => n.editor)).toContain("t_1");
+});
 
 describe("text stored while an earlier one is being sent", () => {
   // A browser without locks, as over plain HTTP; a test that needs them has them.

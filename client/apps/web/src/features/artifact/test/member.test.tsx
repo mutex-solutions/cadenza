@@ -1,0 +1,469 @@
+// Somebody else's artifact, opened to you as itself: whose it is, what you may do, leaving it, and when it closed.
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ArtifactSharing, ThreadView } from "@cadenza/app-transport/api";
+import type { Routes } from "../../../app/test/helpers.tsx";
+import { openArtifact, ownView, question, request, threadView } from "./setup.tsx";
+
+vi.mock("@cadenza/viewer", async () => ({ ...(await import("./idleViewer.ts")), downloadFile: () => undefined }));
+
+const long = { id: "", handle: "long", name: "Long", server: "" };
+const mai = { id: "", handle: "mai", name: "Mai", server: "" };
+const SHARING = "/api/v1/artifacts/t1/sharing";
+const LEAVE = "/api/v1/shared-artifacts/t1";
+const gone = { status: 404, body: { error: { kind: "not_found", message: "no artifact t1" } } };
+
+const received = (role: string, more: Routes = {}, features = ["share", "put-back"]): Routes => ({
+  "GET /api/v1/version": () => ({ body: { features } }),
+  [`GET ${SHARING}`]: () => ({
+    body: { role, owner: long, people: [{ person: mai, role: "view" }], links: [], copies: [] } as unknown as ArtifactSharing,
+  }),
+  ...more,
+});
+const note = (extra: Partial<ThreadView> = {}): ThreadView => ({ ...ownView("canvas"), ...extra });
+const topLine = () => screen.findByRole("button", { name: /^Long's · you can/ });
+async function menu() {
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
+  return screen.findByRole("menu", { name: "More" });
+}
+
+beforeEach(() => history.replaceState(null, "", "/a/t1"));
+afterEach(() => history.replaceState(null, "", "/"));
+
+describe("somebody else's artifact", () => {
+  it("keeps each saved switch change even when the next read fails", async () => {
+    let saved = false;
+    const { f } = openArtifact(
+      note(),
+      received(
+        "view",
+        {
+          [`GET ${SHARING}`]: () => (saved ? gone : { body: { role: "view", owner: long, people: [] } }),
+          [`POST ${LEAVE}/agents`]: () => {
+            saved = true;
+            return { body: {} };
+          },
+        },
+        ["share", "member-agents"],
+      ),
+    );
+    fireEvent.click(await topLine());
+    await screen.findByRole("dialog", { name: "Who can see it" });
+    const toggle = screen.getByRole("switch", { name: "Your agents can open this" });
+    for (const on of [false, true]) {
+      fireEvent.click(toggle);
+      await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe(String(on)));
+    }
+    expect(f.of("POST", `${LEAVE}/agents`).map((c) => c.body)).toEqual([{ on: false }, { on: true }]);
+  });
+
+  it.each(["view", "edit"])("does not offer public publishing on a member's read request (%s)", async (role) => {
+    openArtifact(
+      note(),
+      received(role, { "GET /api/v1/agent-publishing": () => ({ body: { on: true, hosts: [] } }) }, [
+        "share",
+        "member-agents",
+        "agent-publishing",
+      ]),
+      { requests: [request("ar_1")] },
+    );
+    await screen.findByRole("button", { name: "Allow on vm0" });
+    await act(async () => {});
+    expect(screen.queryByText(/can also publish/)).toBeNull();
+  });
+
+  it("does not undo a saved switch change when an older read arrives last", async () => {
+    const slow = Promise.withResolvers<void>();
+    let off = true;
+    let hold = false;
+    const { f } = openArtifact(
+      note(),
+      received(
+        "view",
+        {
+          [`GET ${SHARING}`]: async () => {
+            const body = { role: "view", owner: long, people: [], agents_off: off };
+            if (hold) await slow.promise;
+            return { body };
+          },
+          [`POST ${LEAVE}/agents`]: ({ body }) => {
+            off = !(body as { on: boolean }).on;
+            hold = !off;
+            return { body: {} };
+          },
+        },
+        ["share", "member-agents"],
+      ),
+    );
+    fireEvent.click(await topLine());
+    const toggle = await screen.findByRole("switch", { name: "Your agents can open this" });
+    // Initial load and a fresh list when the dialog opens, then one read per switch change.
+    expect(f.of("GET", SHARING)).toHaveLength(2);
+    for (const on of [true, false]) {
+      await act(async () => fireEvent.click(toggle));
+      expect(toggle.getAttribute("aria-checked")).toBe(String(on));
+    }
+    expect(f.of("GET", SHARING)).toHaveLength(4);
+    await act(async () => slow.resolve());
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("offers to retry a member's failed agent requests and shows the recovered card", async () => {
+    let down = true;
+    const { f } = openArtifact(
+      note(),
+      received(
+        "view",
+        {
+          "GET /api/v1/access-requests": () => (down ? { status: 503 } : { body: { requests: [request("ar_1")] } }),
+        },
+        ["share", "member-agents"],
+      ),
+    );
+    await topLine();
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    down = false;
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Allow on vm0" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(f.of("GET", "/api/v1/access-requests").length).toBeGreaterThan(1);
+  });
+
+  it("keeps a direct link read-only if the server cannot say whether it supports sharing", async () => {
+    const { f } = openArtifact(note({ questions: [question("q1")] }), { "GET /api/v1/version": () => ({ status: 503 }) });
+    const more = await menu();
+    expect(within(more).queryByRole("menuitem", { name: /^Share/ })).toBeNull();
+    expect(within(more).queryByRole("menuitem", { name: /^Leave/ })).toBeNull();
+    expect(screen.getByText("Not answered yet")).toBeTruthy();
+    expect(f.of("GET", "/api/v1/artifacts/t1/access")).toHaveLength(0);
+  });
+
+  it("does not claim ownership while sharing is unknown and lets you retry", async () => {
+    let down = true;
+    openArtifact(
+      note(),
+      received(
+        "view",
+        {
+          [`GET ${SHARING}`]: () => (down ? { status: 503 } : { body: { role: "view", owner: long, people: [] } }),
+        },
+        ["share", "member-agents"],
+      ),
+    );
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByRole("alert").textContent).toMatch(/sharing/i);
+    expect(screen.queryByText("Yours")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    down = false;
+    fireEvent.click(retry);
+    await topLine();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("lets a reader allow their own agent without the owner's access settings", async () => {
+    const path = "/api/v1/access-requests/ar_1/decide";
+    const { f } = openArtifact(
+      note(),
+      received(
+        "view",
+        {
+          "GET /api/v1/artifacts/t1/access": () => gone,
+          [`POST ${path}`]: () => ({ body: {} }),
+        },
+        ["share", "member-agents"],
+      ),
+      { requests: [request("ar_1")] },
+    );
+    await topLine();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow on vm0" }));
+    await waitFor(() => expect(f.of("POST", path)[0]?.body).toEqual({ decision: "allow" }));
+  });
+
+  it("says at the top whose it is and what you may do, and lists who can see it", async () => {
+    openArtifact(note(), received("edit"));
+    const line = await topLine();
+    expect(line.textContent).toBe("Long's · you can edit · 2 people");
+    expect(screen.queryByText(/Readable by/)).toBeNull();
+    fireEvent.click(line);
+    const dialog = await screen.findByRole("dialog", { name: "Who can see it" });
+    expect(within(dialog).queryByRole("switch")).toBeNull();
+    expect(
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Long@longOwner", "Mai@maiCan view"]);
+  });
+
+  it("offers in the menu only what is yours to do", async () => {
+    openArtifact(note(), received("view"));
+    await topLine();
+    const names = within(await menu())
+      .getAllByRole("menuitem")
+      .map((m) => m.textContent);
+    expect(names).toHaveLength(3);
+    for (const [n, name] of ["Copy link", "Star", "Leave"].entries()) expect(names[n]).toContain(name);
+  });
+
+  it("asks nothing about your agents once it knows, and shows no error for them", async () => {
+    const { services } = openArtifact(note(), { ...received("view"), "GET /api/v1/artifacts/t1/access": () => gone });
+    await topLine();
+    const call = vi.spyOn(services.client, "call");
+    act(() => window.dispatchEvent(new Event("online")));
+    expect(call.mock.calls.map(([name]) => name)).not.toContain("access");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("folds a long group for a reader, with every question and answer still there in order", async () => {
+    const questions = Array.from({ length: 18 }, (_, i) => question(`q_${i}`, { text_html: `<p>Step ${i}?</p>` }));
+    questions[3] = question("q_3", { waiting: false, status: "answered" });
+    const reply = { id: "r1", kind: "answer", question: "q_3", thread: "t1", choice: "Retry once", created_at: 1, delivered: true };
+    openArtifact(threadView("t1", { questions, replies: [reply] }), received("view"));
+    await topLine();
+    expect(screen.queryAllByText("Not answered yet")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 18 questions" }));
+    expect(screen.getAllByText("Not answered yet")).toHaveLength(17);
+    expect(screen.getByRole("region", { name: "The answer" }).textContent).toContain("Long answered Retry once");
+    fireEvent.click(screen.getByRole("button", { name: "Hide 18 questions" }));
+    expect(screen.queryByText("Step 17?")).toBeNull();
+  });
+
+  it("shows every question without a form to somebody who can only view, and the answer with the name of who gave it", async () => {
+    const reply = { id: "r1", question: "q_2", choice: "Retry once", artifacts: ["t2"], created_at: Date.now(), to: "" };
+    const view = threadView("t1", {
+      questions: [
+        question("q_1", { text_html: "<p>Ship it?</p>" }),
+        question("q_3", { text_html: "<p>And then?</p>" }),
+        question("q_2", { waiting: false, status: "answered" }),
+      ],
+      replies: [reply as unknown as ThreadView["replies"][number]],
+    });
+    openArtifact(view, received("view"));
+    await topLine();
+    expect(await screen.findAllByText("Not answered yet")).toHaveLength(2);
+    expect(screen.getByRole("region", { name: "The answer" }).textContent).toContain("Retry once");
+    expect(screen.queryByRole("button", { name: /Send|Retry once|Quarantine/ })).toBeNull();
+    expect(screen.getByRole("region", { name: "The answer" }).textContent).toContain("Long answered Retry once · 1 artifact");
+    expect(document.body.textContent).not.toContain("You answered");
+  });
+
+  it.each([
+    ["edit", "/api/v1/artifacts/t1/files/abc"],
+    ["owner", "/api/v1/files/abc"],
+  ])("asks for a file where it opens, as %s", async (role, path) => {
+    const files = [{ sha256: "abc", name: "a.pdf" }];
+    const reply = { id: "r1", question: "q_2", text: "See this", created_at: Date.now(), to: "", files };
+    const view = threadView("t1", {
+      questions: [question("q_2", { waiting: false, status: "answered" })],
+      replies: [reply as unknown as ThreadView["replies"][number]],
+    });
+    const { f } = openArtifact(view, received(role));
+    await (role === "edit" ? topLine() : screen.findByText(/You answered/));
+    fireEvent.click(await screen.findByRole("button", { name: /a\.pdf/ }));
+    expect(screen.queryByText(/with a\.pdf/)).toBeNull();
+    await waitFor(() => expect(f.calls.map((c) => c.url.split("?")[0])).toContain(path));
+  });
+
+  it("asks before leaving, then goes to the library and says so", async () => {
+    const { f, services } = openArtifact(note(), received("edit", { [`DELETE ${LEAVE}`]: () => ({ body: {} }) }));
+    await topLine();
+    fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^Leave/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Leave “Copy rules”?" });
+    expect(dialog.textContent).toContain("Long sees that you left. What you wrote in it stays.");
+    expect(f.of("DELETE", LEAVE)).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(location.pathname).toBe("/"));
+    expect(f.of("DELETE", LEAVE)).toHaveLength(1);
+    expect(services.toaster.getState()?.text).toBe("You left “Copy rules”");
+    expect(services.toaster.getState()?.undo).toBeUndefined();
+  });
+
+  it("opens Leave from a row's menu, once it is known whose it is", async () => {
+    history.replaceState(null, "", "/a/t1?do=leave");
+    openArtifact(note(), received("view"));
+    expect(await screen.findByRole("dialog", { name: /^Leave/ })).toBeTruthy();
+    expect(location.search).toBe("");
+  });
+
+  it("never offers to leave your own", async () => {
+    history.replaceState(null, "", "/a/t1?do=leave");
+    openArtifact(note(), received("owner"));
+    await waitFor(() => expect(location.search).toBe(""));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says whose it was when it closes while you read, without a reason", async () => {
+    let open = true;
+    const { services } = openArtifact(note(), received("view", { "GET /api/v1/threads/t1": () => (open ? { body: note() } : gone) }));
+    await topLine();
+    open = false;
+    await act(() => services.sync.refreshThread("t1").catch(() => undefined));
+    const said = await screen.findByRole("alert");
+    expect(said.textContent).toContain("Long");
+    expect(screen.queryByText("Copy rules")).toBeNull();
+  });
+
+  it("says on your own that Only you means the agents once people are in, and how many can open it", async () => {
+    const own = (state: string): Routes => {
+      const people = [
+        { person: mai, role: "view", state },
+        { person: { ...mai, handle: "hoa", name: "Hoa" }, role: "edit", state },
+      ];
+      return {
+        "GET /api/v1/version": () => ({ body: { features: ["share"] } }),
+        [`GET ${SHARING}`]: () => ({ body: { role: "owner", owner: long, people, links: [], copies: [] } as unknown as ArtifactSharing }),
+      };
+    };
+    const invited = openArtifact(note(), own("invited"));
+    expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
+    await waitFor(() => expect(invited.f.of("GET", SHARING)).toHaveLength(1));
+    expect(screen.queryByText(/people$/)).toBeNull();
+    cleanup();
+    openArtifact(note(), own("in"));
+    expect(await screen.findByRole("button", { name: "Agents: Only you" })).toBeTruthy();
+    expect(screen.queryByText(/Readable by/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "3 people" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("says that the page needs an update when others wrote in it, and offers to reload", async () => {
+    const refused = {
+      status: 409,
+      body: { error: { kind: "conflict", message: "update the app to open this", fix: "it opens in the browser", reason: "needs_update" } },
+    };
+    openArtifact(note(), received("edit", { "GET /api/v1/threads/t1": () => refused }));
+    const said = await screen.findByRole("alert");
+    expect(said.textContent).toContain("This page needs an update to open this artifact");
+    expect(said.textContent).not.toContain("browser");
+    expect(within(said).getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(screen.queryByText("Copy rules")).toBeNull();
+  });
+
+  describe("while the server can't say whose it is", () => {
+    const broken = { status: 500, body: { error: { kind: "internal", message: "Something went wrong" } } };
+    const asks = () =>
+      threadView("t1", { questions: [question("q_1", { text_html: "<p>Ship it?</p>", choices: ["Yes", "No"], recommend: "Yes" })] });
+
+    it.each([
+      ["somebody else's", "view"],
+      ["your own", "owner"],
+    ])("offers nothing only one of them has, and says so; then it is %s", async (_, role) => {
+      let up = false;
+      const routes = received(role);
+      const known = routes[`GET ${SHARING}`]!;
+      openArtifact(asks(), { ...routes, [`GET ${SHARING}`]: (c) => (up ? known(c) : broken) });
+      const alert = await screen.findByRole("alert");
+      expect(await screen.findByText("Not answered yet")).toBeTruthy();
+      expect(screen.queryByRole("radio")).toBeNull();
+      const more = await menu();
+      expect(within(more).queryByRole("menuitem", { name: /^Leave/ })).toBeNull();
+      fireEvent.keyDown(more, { key: "Escape" });
+      up = true;
+      fireEvent.click(within(alert.parentElement!).getByRole("button", { name: "Try again" }));
+      if (role === "view") await topLine();
+      else expect(await screen.findByRole("radio", { name: /^Yes/ })).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("doesn't call a note yours", async () => {
+      const { f } = openArtifact(note(), { ...received("view"), [`GET ${SHARING}`]: () => broken });
+      await waitFor(() => expect(f.of("GET", SHARING).length).toBeGreaterThan(0));
+      expect((await screen.findByRole("navigation", { name: "Where this is" })).textContent).toBe("Copy rules");
+    });
+
+    it("shows no form while the answer is on its way", async () => {
+      let say = () => undefined as void;
+      const wait = new Promise<void>((done) => (say = done));
+      const routes = received("view");
+      const known = routes[`GET ${SHARING}`]!;
+      const { f } = openArtifact(asks(), { ...routes, [`GET ${SHARING}`]: async (c) => (await wait, known(c)) });
+      await waitFor(() => expect(f.of("GET", SHARING)).toHaveLength(1));
+      expect(await screen.findByText("Not answered yet")).toBeTruthy();
+      expect(screen.queryByRole("radio")).toBeNull();
+      say();
+      await topLine();
+      expect(screen.queryByRole("radio")).toBeNull();
+    });
+  });
+
+  it("keeps the newest answer about what you may do when an older one comes last", async () => {
+    const answers: (() => void)[] = [];
+    const routes = received("edit");
+    const say = (role: string) => received(role)[`GET ${SHARING}`]!;
+    const { f } = openArtifact(note(), {
+      ...routes,
+      [`GET ${SHARING}`]: async (c) => {
+        const role = answers.length ? "view" : "edit";
+        await new Promise<void>((done) => answers.push(done));
+        return say(role)(c);
+      },
+    });
+    await waitFor(() => expect(f.of("GET", SHARING)).toHaveLength(1));
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]!());
+    expect((await topLine()).textContent).toBe("Long's · you can view · 2 people");
+    await act(async () => answers[0]!());
+    expect((await topLine()).textContent).toBe("Long's · you can view · 2 people");
+  });
+
+  it("asks who can see it again each time that opens", async () => {
+    let people = [{ person: mai, role: "view" }];
+    openArtifact(note(), {
+      ...received("view"),
+      [`GET ${SHARING}`]: () => ({ body: { role: "view", owner: long, people, links: [], copies: [] } }),
+    });
+    const line = await topLine();
+    people = [];
+    fireEvent.click(line);
+    const dialog = await screen.findByRole("dialog", { name: "Who can see it" });
+    await waitFor(() => expect(within(dialog).getAllByRole("listitem")).toHaveLength(1));
+  });
+
+  it("shows what the agent recommends and why, with nothing to press", async () => {
+    const view = threadView("t1", {
+      questions: [question("q_1", { choices: ["Retry once", "Quarantine"], recommend: "Retry once", reason: "It is safe" })],
+    });
+    openArtifact(view, received("view"));
+    await topLine();
+    const list = (await screen.findByText("Quarantine")).closest("ul")!;
+    const [first, second] = within(list).getAllByRole("listitem");
+    expect(first!.textContent).toMatch(/^Retry once.*It is safe/);
+    expect(second!.textContent).toBe("Quarantine");
+  });
+
+  it("doesn't say in the list of questions that an answer in it is yours", async () => {
+    const reply = { id: "r1", question: "q_2", choice: "Retry once", created_at: Date.now(), to: "" };
+    const view = threadView("t1", {
+      questions: [question("q_1"), question("q_2", { waiting: false, status: "answered" })],
+      replies: [reply as unknown as ThreadView["replies"][number]],
+    });
+    openArtifact(view, received("edit"));
+    await topLine();
+    fireEvent.click(document.querySelector(".cz-qbar-where")!);
+    const list = await screen.findByRole("dialog");
+    expect(list.textContent).toContain("Long answered Retry once");
+    expect(list.textContent).not.toContain("You answered");
+  });
+
+  it("changes nothing on your own artifact, nor on an older server", async () => {
+    for (const [role, features] of [
+      ["owner", ["share"]],
+      ["view", []],
+    ] as const) {
+      const { f } = openArtifact(
+        note(),
+        received(
+          role,
+          role === "owner" ? { [`GET ${SHARING}`]: () => ({ body: { role, owner: long, people: [], links: [], copies: [] } }) } : {},
+          [...features],
+        ),
+      );
+      await screen.findByRole("button", { name: "Edit" });
+      await waitFor(() => expect(f.of("GET", "/api/v1/version").length).toBeGreaterThan(0));
+      expect(await screen.findByText(/Readable by/)).toBeTruthy();
+      expect(screen.queryByText(/you can/)).toBeNull();
+      if (!features.length) expect(f.of("GET", SHARING)).toHaveLength(0);
+      document.body.innerHTML = "";
+    }
+  });
+});

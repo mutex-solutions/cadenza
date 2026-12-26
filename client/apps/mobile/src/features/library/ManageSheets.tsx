@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DELETE_TEXT, deleteArtifact, showDeleted, whenServerSays } from "@cadenza/app-state";
+import { DELETE_TEXT, deleteArtifact, isOriginal, showDeleted, whenServerSays } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -9,14 +9,15 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { LeaveSheet } from "../shared/LeaveSheet";
 import { ReportSheet } from "../shared/ReportSheet";
 import { SheetItem } from "../../ui/SheetItem";
 
-/** What a row's Rename, Delete or Report is about: the item and its source. */
+/** What a row's Rename, Delete, Report or Leave is about: the item and its source. */
 export interface Managed {
   source: string;
   item: LibraryItem;
-  action: "rename" | "delete" | "report";
+  action: "rename" | "delete" | "report" | "leave";
 }
 
 /** The Rename and Report sheets and the Delete prompt from a row's menu; the library reloads after each. */
@@ -102,6 +103,13 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
         />
       </Sheet>
       <ReportSheet client={client} copy={t?.action === "report" ? { id: t.item.id, title: t.item.title } : null} onClose={props.onClose} />
+      <LeaveSheet
+        source={t?.source ?? ""}
+        artifact={
+          t?.action === "leave" && isOriginal(t.item) ? { id: t.item.id, title: t.item.title, role: t.item.role, owner: t.item.from } : null
+        }
+        onClose={props.onClose}
+      />
       <ConfirmSheet
         visible={deleting}
         title={`Delete “${t?.item.title || "Untitled"}”?`}

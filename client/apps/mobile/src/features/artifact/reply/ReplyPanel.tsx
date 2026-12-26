@@ -1,5 +1,5 @@
 /** The reply sheet over an artifact: the open question you are at, reviews and a note form on one fixed version. */
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { type ComponentRef, useContext, useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../../ui/Text";
@@ -14,6 +14,7 @@ import type { Questions } from "../questions/useQuestions";
 import { ReviewCard } from "../ReviewCard";
 import { UnsentCard } from "../UnsentCard";
 import { useUnsent } from "../useWords";
+import { WritersContext } from "../writers";
 import { QuestionCard } from "./QuestionCard";
 import { ReplyForm } from "./ReplyForm";
 import { SentReply } from "./SentReply";
@@ -22,6 +23,8 @@ import { SentReply } from "./SentReply";
 const ABOVE = 14;
 
 interface Props {
+  /** What you may do with it, when it is somebody else's: what was sent may be another person's. */
+  role?: string;
   view: ThreadView;
   /** The version on screen: a note is about it. The latest without one. */
   postId?: string;
@@ -38,7 +41,11 @@ interface Props {
 export function ReplyPanel(props: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { view } = props;
+  const { view, role } = props;
+  const { owner } = useContext(WritersContext);
+  const viewsOnly = role !== undefined && role !== "edit";
+  const alone = role === undefined && !view.replies.some((r) => r.author);
+  const sent = alone ? "Your replies" : S.member.said;
   // The questions themselves are on the version, with their place and the queue. Here is the one you are at, to answer
   // with files; a proposal takes none.
   const { asked, current: atId } = props.questions;
@@ -60,7 +67,7 @@ export function ReplyPanel(props: Props) {
   const reviews = view.questions.filter((q) => q.status === "open" && q.review && (q.post_id || lastPost?.id) === targetId);
   const stale = !!target && !!lastPost && target.id !== lastPost.id;
   const corrected = correctedReplies(view.replies);
-  const unsent = useUnsent(view);
+  const unsent = useUnsent(view, undefined, owner);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useSheetOpen(props.visible);
   // What is above may still grow, so it is kept in place until the person touches the sheet.
@@ -95,7 +102,7 @@ export function ReplyPanel(props: Props) {
         >
           <View style={[styles.top, { borderBottomColor: colors.line }]}>
             <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
-              {S.menu.reply}
+              {viewsOnly ? sent : S.menu.reply}
             </Text>
             <Button title="Close" onPress={props.onClose} />
           </View>
@@ -117,21 +124,24 @@ export function ReplyPanel(props: Props) {
                 questions={props.questions}
               />
             ))}
-            {at && !at.q.proposal_html ? <QuestionCard key={at.q.id} q={at.q} colors={colors} onSent={props.onSent} /> : null}
+            {at && !at.q.proposal_html ? (
+              <QuestionCard key={at.q.id} q={at.q} mine={role === undefined} colors={colors} onSent={props.onSent} />
+            ) : null}
             {unsent.map((u) => (
               <UnsentCard key={u.key} unsent={u} />
             ))}
             {/* A pin opens the sheet on any version; a new note is offered only where the menu offers Reply. */}
-            {target && hasReader(view, target) ? (
+            {target && !viewsOnly && hasReader(view, target) ? (
               <ReplyForm post={target} version={workVersion(view.posts, target.id)} stale={stale} onSent={props.onSent} colors={colors} />
             ) : null}
-            {view.replies.length ? <Text style={[styles.section, { color: colors.muted }]}>Your replies</Text> : null}
+            {view.replies.length && !viewsOnly ? <Text style={[styles.section, { color: colors.muted }]}>{sent}</Text> : null}
             {view.replies.map((r) => (
               <View key={r.id} testID={`reply-${r.id}`} onLayout={r.id === props.at ? (e) => goTo(e.nativeEvent.layout.y) : undefined}>
                 <SentReply
                   reply={r}
                   post={view.posts.find((p) => p.id === r.post)}
-                  corrected={corrected.has(r.id)}
+                  received={role !== undefined}
+                  corrected={corrected.has(r.id) ? view.replies.filter((x) => x.question === r.question).at(-1) : undefined}
                   opened={r.id === props.at}
                   onShow={props.onShow && r.post ? (place) => props.onShow?.(r.post ?? "", place) : undefined}
                   colors={colors}

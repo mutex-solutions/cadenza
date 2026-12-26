@@ -22,7 +22,7 @@ echo "$(basename "$0") $1 $([ "$1" = open-links ] && echo "$2 ")$(basename "$HOM
 case "$1 $2" in
   serve*) exec '%s' answer ;;
   *close) touch "$HOME/data/closed" ;;
-  *check) [ -e "$HOME/data/closed" ] || { echo '{"links":[{"id":"c"}],"accounts":[]}'; exit; } ;;
+  *check) [ -e "$HOME/data/closed" ] || { echo '{"links":[{"id":"c"}],"accounts":[],"missing_shares":[{"artifact":"a","link":"l"},{"artifact":"a","person":"p"}]}'; exit; } ;;
 esac
 echo '{"links":[],"accounts":[]}'
 `
@@ -66,9 +66,12 @@ func TestGoingBackClosesLinksBeforeTheServerStarts(t *testing.T) {
 	}
 	h := host{port: port, dumps: t.TempDir()}
 	closed, kept := publicLink{url: "/p/closed", text: "its text", live: true}, publicLink{url: "/p/kept", text: "its text", live: true}
-	r := &run{client: newClient(h.url(), newReport(io.Discard), "v0.3.6"), host: h, closed: []publicLink{closed}, links: []publicLink{closed, kept}}
+	r := &run{client: newClient(h.url(), newReport(io.Discard), "v0.3.6"), host: h, original: "a", closed: []publicLink{closed}, links: []publicLink{closed, kept}}
 	r.oldServer, r.newServer = filepath.Join(dir, "old"), filepath.Join(dir, "new")
 	r.goBack(t.Context(), before{archive: "backup"}, s)
+	if !strings.Contains(r.report.text.String(), "ok: the older backup loses the remaining person and share link (people: 1, links: 1)") {
+		t.Error("missing Share comparison")
+	}
 	for _, p := range r.report.problems {
 		if strings.Contains(p, "link") || strings.Contains(p, "release") {
 			t.Error(p)
@@ -149,6 +152,14 @@ func TestThePasskeyOfferMayEndOnlyWithItsTime(t *testing.T) {
 		d := compareAnswers(map[string][]byte{"mai /me": []byte(`{"needs_passkey":true}`)}, map[string][]byte{"mai /me": []byte(`{}`)})
 		if _, open := d.sort([]rule{offerIsOver(time.Now().Add(-ago))}); len(open) != problems {
 			t.Errorf("signed in %s ago: %d problems, want %d", ago, len(open), problems)
+		}
+	}
+}
+
+func TestGoingBackCountsLostShares(t *testing.T) {
+	for _, table := range []string{"share_people", "share_links"} {
+		if madeByPeople[table] == "" {
+			t.Errorf("not reporting lost %s", table)
 		}
 	}
 }

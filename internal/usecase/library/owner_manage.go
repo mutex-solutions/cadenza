@@ -34,6 +34,13 @@ func (s *Service) SetPublished(ctx context.Context, owner kernel.OwnerID, id str
 	})
 }
 
+// changeAction is what the trace calls each change ownerChange makes.
+var changeAction = map[string]string{
+	eventlogdomain.EventArtifactRenamed:     librarydomain.TraceRenamed,
+	eventlogdomain.EventArtifactUnpublished: librarydomain.TraceUnpublished,
+	eventlogdomain.EventArtifactPublished:   librarydomain.TracePublished,
+}
+
 // ownerChange runs one change the owner makes to a thread in a
 // transaction: load it under its row lock, apply change, save it and record
 // an event of kind.
@@ -59,8 +66,10 @@ func (s *Service) ownerChange(ctx context.Context, owner kernel.OwnerID, id, kin
 				return err
 			}
 		}
-		_, err = rec.add(ctx, ownerEvent(owner, kind, t, t.ID, now))
-		return err
+		if _, err = rec.add(ctx, ownerEvent(owner, kind, t, t.ID, now)); err != nil {
+			return err
+		}
+		return rec.trace(ctx, t.did(ByPerson(owner), changeAction[kind], now))
 	})
 }
 
@@ -103,7 +112,7 @@ func renameDraft(ctx context.Context, r Repo, rec *recorder, t *Thread, oldTitle
 // DeleteGrace, starting from the deleted list RemoveArtifact
 // records; until then Restore brings it back.
 func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) error {
-	_, err := s.remove(ctx, owner, id, func(Repo, *Thread) (bool, error) { return true, nil })
+	_, err := s.remove(ctx, owner, id, ByPerson(owner), func(Repo, *Thread) (bool, error) { return true, nil })
 	return err
 }
 
@@ -111,7 +120,7 @@ func (s *Service) Delete(ctx context.Context, owner kernel.OwnerID, id string) e
 // and reports whether it deleted. A copy is recorded under the lock this
 // holds, and only while its artifact exists, so none can appear afterwards.
 func (s *Service) DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id string) (bool, error) {
-	return s.remove(ctx, owner, id, func(r Repo, _ *Thread) (bool, error) {
+	return s.remove(ctx, owner, id, ByPerson(owner), func(r Repo, _ *Thread) (bool, error) {
 		copied, err := r.HasActiveCopies(ctx, owner, id)
 		return !copied, err
 	})
@@ -121,14 +130,15 @@ func (s *Service) DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id s
 // archived, and last changed at or before before, when the transaction reads
 // it. It reports whether it deleted.
 func (s *Service) deleteIfArchivedBefore(ctx context.Context, owner kernel.OwnerID, id string, before time.Time) (bool, error) {
-	return s.remove(ctx, owner, id, func(_ Repo, t *Thread) (bool, error) {
+	return s.remove(ctx, owner, id, TraceActor{Kind: librarydomain.ActorServer}, func(_ Repo, t *Thread) (bool, error) {
 		return t.Archived() && !t.UpdatedAt.After(before), nil
 	})
 }
 
 // remove deletes the artifact if ok says so of it as read in the
 // transaction, and reports whether it did.
-func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, ok func(Repo, *Thread) (bool, error)) (removed bool, err error) {
+func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, by TraceActor,
+	ok func(Repo, *Thread) (bool, error)) (removed bool, err error) {
 	now := s.clock.Now()
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, err := r.GetThreadForUpdate(ctx, owner, id)
@@ -156,8 +166,21 @@ func (s *Service) remove(ctx context.Context, owner kernel.OwnerID, id string, o
 				return err
 			}
 		}
-		_, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventArtifactDeleted, t, t.ID, now))
-		return err
+		if _, err = rec.add(ctx, ownerEvent(owner, eventlogdomain.EventArtifactDeleted, t, t.ID, now)); err != nil {
+			return err
+		}
+		// After the event, which also tells the people it closes for.
+		if err := endAttached(ctx, r, rec, t, by, now); err != nil {
+			return err
+		}
+		members := MemberAccess{Owner: owner, ArtifactID: t.ID}
+		if err := members.EndRequests(ctx, r, rec.batch, now); err != nil {
+			return err
+		}
+		if err := r.EndSharing(ctx, owner, t.ID, now); err != nil {
+			return err
+		}
+		return rec.trace(ctx, t.did(by, librarydomain.TraceDeleted, now))
 	})
 	return removed && err == nil, err
 }

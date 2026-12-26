@@ -22,8 +22,8 @@ import (
 // A backup brings back every link and account that was removed, taken down,
 // disabled or deleted since it was made. SaveOpen writes what is open before
 // the restore; whatever the restored database has open beyond that was closed
-// in between. It lists what is open, not what was closed, because deleting an
-// account leaves nothing to list.
+// in between. A share link can stay open to everyone but a particular
+// person, so the list includes personal restrictions too.
 
 // openFormat is the version of the file SaveOpen writes.
 const openFormat = 1
@@ -37,6 +37,7 @@ type openFile struct {
 	Server   string               `json:"server"`
 	Links    map[string]savedLink `json:"links"` // by the copy's id
 	Accounts []string             `json:"accounts"`
+	Shares   []sqlstore.OpenShare `json:"shares"` // nil if the list predates Share; [] means nobody
 }
 
 type savedLink struct {
@@ -76,7 +77,11 @@ type Reopened struct {
 	Accounts []ReopenedAccount `json:"accounts"`
 	// Older are links that were open but showed another text or were to end
 	// at another time.
-	Older []ReopenedLink `json:"older"`
+	Older         []ReopenedLink `json:"older"`
+	Shares        []ShareChange  `json:"shares"`
+	MissingShares []ShareChange  `json:"missing_shares"`
+	Warning       string         `json:"warning,omitempty"`
+	PeopleRemoved int            `json:"people_removed"`
 }
 
 // ReopenedLink is one link. Path is left out for a copy sent to a person,
@@ -94,18 +99,18 @@ type ReopenedAccount struct {
 	Email string `json:"email"`
 }
 
-func (t Target) readOpen(ctx context.Context) (sqlstore.OpenThings, error) {
+func (t Target) readOpen(ctx context.Context, limits []sqlstore.OpenShare) (sqlstore.OpenThings, error) {
 	engine, db := t.engine()
 	if engine == "sqlite" {
-		return sqlite.ReadOpen(ctx, db)
+		return sqlite.ReadOpen(ctx, db, limits)
 	}
-	return postgres.ReadOpen(ctx, db)
+	return postgres.ReadOpen(ctx, db, limits)
 }
 
 // SaveOpen writes which links and accounts are open in t to out, which must
 // not exist yet, and returns how many of each.
 func SaveOpen(ctx context.Context, t Target, out string, now time.Time) (links, accounts int, err error) {
-	open, err := t.readOpen(ctx)
+	open, err := t.readOpen(ctx, nil)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -124,6 +129,7 @@ func SaveOpen(ctx context.Context, t Target, out string, now time.Time) (links, 
 	for _, a := range open.Accounts {
 		saved.Accounts = append(saved.Accounts, a.ID)
 	}
+	links += saved.saveShares(open.Shares)
 	b, err := json.Marshal(saved)
 	if err != nil {
 		return 0, 0, err
@@ -156,9 +162,9 @@ func readOpenFile(file string) (openFile, error) {
 
 // against is what of open was closed, or showed another text or end, when f was
 // saved. What was made or changed later, on a server that runs again, was not.
-func (f openFile) against(open sqlstore.OpenThings) (closed, older sqlstore.OpenThings, err error) {
+func (f openFile) against(open sqlstore.OpenThings, withOlder bool) (closed sqlstore.OpenThings, out Reopened, err error) {
 	if serverOf(open) != f.Server {
-		return closed, older, kernel.Conflict("the file was saved on another server").
+		return closed, out, kernel.Conflict("the file was saved on another server").
 			WithFix("use the file saved from this server before the restore")
 	}
 	active := make(map[string]bool, len(f.Accounts))
@@ -171,15 +177,21 @@ func (f openFile) against(open sqlstore.OpenThings) (closed, older sqlstore.Open
 			closed.Accounts = append(closed.Accounts, a)
 		}
 	}
+	var older []sqlstore.OpenLink
 	for _, l := range open.Links {
 		switch wasClosed, wasOther := f.linkThen(l); {
 		case wasClosed:
 			closed.Links = append(closed.Links, l)
 		case wasOther:
-			older.Links = append(older.Links, l)
+			older = append(older, l)
 		}
 	}
-	return closed, older, nil
+	out = f.reopened(closed, older)
+	closed.Shares = f.compareShares(open.Shares, &out)
+	if withOlder {
+		closed.Links = append(closed.Links, older...)
+	}
+	return closed, out, nil
 }
 
 // linkThen is whether a link that may be open now was closed when f was
@@ -201,8 +213,8 @@ func (f openFile) linkThen(l sqlstore.OpenLink) (closed, other bool) {
 	return up || was.Shut || moved, (was.Text != is.Text || was.Ends != is.Ends) && l.UpdatedAt <= since
 }
 
-func (f openFile) reopened(closed, older sqlstore.OpenThings) Reopened {
-	out := Reopened{SavedAt: f.SavedAt, Links: shownLinks(closed.Links), Older: shownLinks(older.Links), Accounts: []ReopenedAccount{}}
+func (f openFile) reopened(closed sqlstore.OpenThings, older []sqlstore.OpenLink) Reopened {
+	out := Reopened{SavedAt: f.SavedAt, Links: shownLinks(closed.Links), Older: shownLinks(older), Accounts: []ReopenedAccount{}}
 	for _, a := range closed.Accounts {
 		out.Accounts = append(out.Accounts, ReopenedAccount{ID: a.ID, Email: a.Email})
 	}
@@ -228,15 +240,12 @@ func CheckOpen(ctx context.Context, t Target, file string) (Reopened, error) {
 	if err != nil {
 		return Reopened{}, err
 	}
-	open, err := t.readOpen(ctx)
+	open, err := t.readOpen(ctx, saved.limits())
 	if err != nil {
 		return Reopened{}, err
 	}
-	closed, older, err := saved.against(open)
-	if err != nil {
-		return Reopened{}, err
-	}
-	return saved.reopened(closed, older), nil
+	_, out, err := saved.against(open, false)
+	return out, err
 }
 
 // CloseAgain closes what CheckOpen lists: it removes the links and disables
@@ -249,21 +258,20 @@ func CloseAgain(ctx context.Context, t Target, file string, withOlder bool, now 
 	}
 	var out Reopened
 	pick := func(open sqlstore.OpenThings) (sqlstore.OpenThings, error) {
-		closed, older, err := saved.against(open)
-		if err != nil {
-			return closed, err
+		closed, report, err := saved.against(open, withOlder)
+		out = report
+		for _, s := range closed.Shares {
+			if s.Remove && s.Person != "" {
+				out.PeopleRemoved++
+			}
 		}
-		out = saved.reopened(closed, older)
-		if withOlder {
-			closed.Links = append(closed.Links, older.Links...)
-		}
-		return closed, nil
+		return closed, err
 	}
 	engine, db := t.engine()
 	if engine == "sqlite" {
-		err = sqlite.CloseOpen(ctx, db, now, pick)
+		err = sqlite.CloseOpen(ctx, db, now, saved.limits(), pick)
 	} else {
-		err = postgres.CloseOpen(ctx, db, now, pick)
+		err = postgres.CloseOpen(ctx, db, now, saved.limits(), pick)
 	}
 	return out, err
 }

@@ -120,15 +120,17 @@ describe("someone else signs in on this browser", () => {
   });
 
   it("does not show them the last person's share requests, not even until their own are read", async () => {
-    let reads = 0;
+    let ana = true;
     const { at, expire, f } = start({
-      "GET /api/v1/shared": () => (++reads === 1 ? { body: { items: [shared()] } } : new Promise<never>(() => undefined)),
+      "GET /api/v1/shared": () => (ana ? { body: { items: [shared()] } } : new Promise<never>(() => undefined)),
     });
     expect(await screen.findByText(/Mai wants to share a post/)).toBeTruthy();
     await expire();
+    ana = false;
     at.next = "ben";
+    const before = f.of("GET", "/api/v1/shared").length;
     await signIn();
-    await waitFor(() => expect(f.of("GET", "/api/v1/shared")).toHaveLength(2));
+    await waitFor(() => expect(f.of("GET", "/api/v1/shared").length).toBeGreaterThan(before));
     expect(screen.queryByText(/Mai wants to share a post/)).toBeNull();
   });
 

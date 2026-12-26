@@ -11,8 +11,11 @@ const DONE: Record<string, string> = {
   suspended: "Account suspended",
 };
 
-/** What became of the reported copy since; a server that doesn't say shows nothing. */
+/** What became of the reported copy, or shared artifact, since; a server that doesn't say shows nothing. */
 function CopySince({ report }: { report: Report }) {
+  if (report.artifact && report.copy_state === "same") return <small>The artifact still has the reported version.</small>;
+  if (report.artifact && report.copy_state === "gone")
+    return <small>The reported version is gone, or the artifact is closed to other people.</small>;
   switch (report.copy_state) {
     case "same":
       return <small>The copy is still as it was reported.</small>;
@@ -46,11 +49,12 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
   useEffect(load, [load]);
   const resolve = async (action: string) => {
     await client.call("account-report-resolve", { params: { id }, body: { action } });
-    onClosed(DONE[action] ?? "Report closed");
+    onClosed(report?.artifact && action === "removed" ? "Closed to other people" : (DONE[action] ?? "Report closed"));
   };
   const dismiss = useAction(() => resolve("dismissed"));
   if (!report) return <ErrorText error={openError} onRetry={load} />;
   const owner = report.account_name || "unknown";
+  const remove = report.artifact ? "Close it to other people" : "Remove the page";
   return (
     <div className="stack set-after-note" aria-label="Report">
       <small>
@@ -61,7 +65,7 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
       <pre className="set-box snapshot">{report.snapshot}</pre>
       {report.shown_at ? (
         <small>
-          The copy held this since {momentText(report.shown_at)}.
+          {report.artifact ? "The artifact has had this since" : "The copy held this since"} {momentText(report.shown_at)}.
           {report.seen_version ? ` The reporter had version ${report.seen_version} open.` : ""}
         </small>
       ) : null}
@@ -72,7 +76,7 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
             Dismiss
           </Button>
           <Button small disabled={dismiss.busy} onClick={() => setConfirming("removed")}>
-            Remove the page
+            {remove}
           </Button>
           <Button small variant="danger" disabled={dismiss.busy} onClick={() => setConfirming("suspended")}>
             Suspend {firstName(owner)}
@@ -81,14 +85,15 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
       )}
       <ErrorText error={dismiss.error} />
       {confirming === "removed" && (
-        <Confirm
-          title="Remove the page?"
-          confirmLabel="Remove the page"
-          danger
-          onClose={() => setConfirming(null)}
-          onConfirm={() => resolve("removed")}
-        >
-          <p>“{report.title}” stops being reachable. This cannot be undone. A copy someone already saved to their library stays there.</p>
+        <Confirm title={`${remove}?`} confirmLabel={remove} danger onClose={() => setConfirming(null)} onConfirm={() => resolve("removed")}>
+          {report.artifact ? (
+            <p>
+              “{report.title}” opens only for its owner. Its public pages and copies by link on this server close too. This cannot be
+              undone. A copy that was sent to someone stays with them.
+            </p>
+          ) : (
+            <p>“{report.title}” stops being reachable. This cannot be undone. A copy someone already saved to their library stays there.</p>
+          )}
         </Confirm>
       )}
       {confirming === "suspended" && (

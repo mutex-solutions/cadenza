@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
 import {
   agentLabel,
+  artifactsBody,
+  attachArtifactWords,
   commentRecipient,
   commentSaid,
   commentsOn,
@@ -33,6 +35,9 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { unsent } from "../../lib/unsent";
+import { ArtifactReminder } from "./attach/ArtifactReminder";
+import { ArtifactsRow } from "./attach/ArtifactsRow";
 import { AttachRow } from "./attach/AttachRow";
 import { wordsPlace } from "./attach/attaching";
 import { useAttached } from "./attach/useAttached";
@@ -76,6 +81,8 @@ export function CommentSheet(props: {
   replies?: ReplyView[];
   /** The person can only read the comments. */
   readOnly?: boolean;
+  /** In somebody else's artifact: a comment may be another person's. */
+  received?: boolean;
   /** Lets the person point at one spot of a picture, once the sheet is closed. */
   onPoint?: () => void;
   onClose: () => void;
@@ -94,6 +101,9 @@ export function CommentSheet(props: {
   const store = useWordsStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const spots = useMemo(() => onSpots(store), [store]);
+  const at = draft && wordsKey.spot(draft.postId, draft.spot);
+  const artifacts = useSyncExternalStore(unsent.subscribe, () => (at ? spots.read(at).artifacts : undefined));
   const filesAt = useMemo(() => draft && wordsPlace(onSpots(store), wordsKey.spot(draft.postId, draft.spot)), [store, draft]);
   const attached = useAttached(filesAt ?? undefined, () => setError(""));
   useEffect(() => {
@@ -113,7 +123,7 @@ export function CommentSheet(props: {
     setError("");
     const { postId, spot } = draft;
     const words = text.trim();
-    const said = { post_id: postId, ...commentSaid(place, words), session_id: to.sessionId };
+    const said = { post_id: postId, ...commentSaid(place, words), ...artifactsBody({ artifacts }), session_id: to.sessionId };
     let body: (typeof said & { send_id: string }) | undefined;
     try {
       const files = attached.files.length ? await attached.settle() : [];
@@ -162,7 +172,8 @@ export function CommentSheet(props: {
 
   const off = busy || empty || attached.goingUp || to.blocked;
   const said = target && place ? commentsOn(props.replies ?? [], target.postId, place) : [];
-  const comments = place && said.map((r) => <SentReply key={r.id} reply={r} post={props.post} listed={place} colors={colors} />);
+  const comments =
+    place && said.map((r) => <SentReply key={r.id} reply={r} post={props.post} listed={place} received={props.received} colors={colors} />);
   const title = place && target?.label !== undefined ? capital(placeName(place)) : "Comment";
   if (props.readOnly)
     return (
@@ -181,7 +192,9 @@ export function CommentSheet(props: {
       testID="comment-sheet"
       footer={
         <>
-          {props.onQueue ? (
+          {artifacts ? (
+            <ArtifactReminder artifacts={artifacts} />
+          ) : props.onQueue ? (
             <Button testID="comment-queue" title={questionWords.addToQueue} disabled={off} onPress={() => void queue()} />
           ) : null}
           <Button title="Send" kind="accent" busy={busy} disabled={off} onPress={() => void send()} testID="comment-send" />
@@ -204,6 +217,16 @@ export function CommentSheet(props: {
         />
       ) : null}
       <AttachRow attached={attached} off={busy} needsWords={empty} said={error} />
+      <ArtifactsRow
+        words={{ artifacts }}
+        reminderInFooter
+        off={busy}
+        onChange={(next) => {
+          setError("");
+          if (at) spots.keep(at, { ...spots.read(at), artifacts: next, failed: undefined });
+        }}
+      />
+      {artifacts && props.onQueue ? <Text style={[styles.hint, { color: colors.text2 }]}>{attachArtifactWords.notQueued}</Text> : null}
       <RecipientLine {...to.line} />
       {error ? <Note tone="error">{error}</Note> : null}
     </Sheet>

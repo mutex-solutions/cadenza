@@ -111,24 +111,25 @@ func SharedCountSQL(d Dialect, person string) (string, []any) {
 }
 
 // SharedPageSQL reads the accepted copies person sees after the cursor as
-// library rows, newest first. Limit 0 reads them all, for a search, which
+// library rows with who sent them, newest first. Limit 0 reads them all, for a search, which
 // counts them itself. A first page has beside each row how many there are in
 // all, else 0; it counts before it reads the rows, so that it keeps only
 // their ids while it does.
 func SharedPageSQL(d Dialect, person string, after *library.Cursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	const cols = "SELECT h.copy_id, h.slug, h.title, h.kind, h.posts, h.created_at, h.updated_at, "
+	const cols = "SELECT h.copy_id, h.slug, h.title, h.kind, h.posts, h.created_at, h.updated_at, h.owner_id, COALESCE(pr.handle, ''), COALESCE(pr.name, ''), "
+	const sender = " LEFT JOIN share_profiles pr ON pr.owner_id = h.owner_id"
 	order := "\nORDER BY h.updated_at DESC, " + b.byteOrder("h.copy_id") + " DESC"
-	from := "\nFROM " + received + " WHERE " + b.shown(person, "") + " AND r.state = '" + sharingdomain.ShareAccepted + "'"
+	where := " WHERE " + b.shown(person, "") + " AND r.state = '" + sharingdomain.ShareAccepted + "'"
 	if after != nil {
-		from += " AND (h.updated_at < " + b.arg(after.UpdatedAt) + " OR (h.updated_at = " + b.arg(after.UpdatedAt) +
+		where += " AND (h.updated_at < " + b.arg(after.UpdatedAt) + " OR (h.updated_at = " + b.arg(after.UpdatedAt) +
 			" AND " + b.byteOrder("h.copy_id") + " < " + b.byteOrderArg(after.ID) + "))"
 	}
-	sql := cols + "0" + from + order
+	sql := cols + "0\nFROM " + received + sender + where + order
 	switch {
 	case limit > 0 && after == nil:
-		sql = cols + "p.total FROM (SELECT h.copy_id AS id, COUNT(*) OVER () AS total" + from + order + " LIMIT " + b.arg(limit) +
-			") p JOIN copy_heads h ON h.copy_id = p.id" + order
+		sql = cols + "p.total FROM (SELECT h.copy_id AS id, COUNT(*) OVER () AS total\nFROM " + received + where + order + " LIMIT " + b.arg(limit) +
+			") p JOIN copy_heads h ON h.copy_id = p.id" + sender + order
 	case limit > 0:
 		sql += " LIMIT " + b.arg(limit)
 	}

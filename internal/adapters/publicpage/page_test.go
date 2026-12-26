@@ -30,8 +30,8 @@ func hostileCopy() view {
 
 // Nothing in a view can start a tag, close an element or leave an attribute.
 func TestPageEscapesEveryField(t *testing.T) {
-	message := view{Title: hostile, Message: hostile, Link: &link{Href: hostile, Text: hostile},
-		Form: &form{Action: hostile, Token: hostile, CSRF: hostile, Button: hostile, TurnstileKey: hostile, TurnstileAction: hostile}}
+	message := view{Title: hostile, Meta: hostile, Message: hostile, Link: &link{Href: hostile, Text: hostile},
+		Form: &form{Action: hostile, Token: hostile, CSRF: hostile, Button: hostile, TurnstileKey: hostile, TurnstileAction: hostile, Decline: hostile}}
 	for name, v := range map[string]view{"copy": hostileCopy(), "message": message} {
 		got := draw(t, v)
 		// Quotes are fine inside the attachments' JSON (the next test reads it).

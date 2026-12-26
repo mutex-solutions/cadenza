@@ -78,6 +78,18 @@ func TestRemovalAndAsksTakeLocksInTheSameOrder(t *testing.T) {
 	storetest.LockOrder(t, s, func() { waitForLockWait(context.Background(), t, s) })
 }
 
+// Two people who mark each other's artifact at the same moment lock the two
+// accounts in the same order, so neither waits for the other for ever.
+func TestMarksBothWaysTakeLocksInTheSameOrder(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	s := openForTest(t, url)
+	storetest.StarsBothWays(t, s, func() { waitForLockWait(context.Background(), t, s) })
+}
+
 // waitForLockWait waits until a session of the test database waits for a
 // row lock. Postgres has no event for that, so it polls.
 func waitForLockWait(ctx context.Context, t *testing.T, s *Store) {

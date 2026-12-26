@@ -1,0 +1,136 @@
+// The app opened while its server is away: what this browser kept shows, only to who kept it, and goes on by itself.
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { memoryStorage } from "@cadenza/app-transport";
+import { beforeEach, describe, expect, it } from "vitest";
+import { shared } from "../features/sharing/fixtures.ts";
+import { App } from "./App.tsx";
+import { SIGNED_IN } from "./kept.ts";
+import { fakeFetch, libItem, libPage, makeServices, renderWith, type Routes } from "./test/helpers.tsx";
+import "./test/screens.ts";
+
+const refused = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials" } } };
+const routes: Routes = {
+  "GET /api/v1/version": () => ({
+    body: { server: "1.0.0", api: 1, min_cli_version: "1.0.0", setup_needed: false, mode: "local", web_sources: true },
+  }),
+  "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
+  "GET /api/v1/me": () => ({ body: { owner_id: "o" } }),
+  "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+  "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+  "GET /api/v1/library": () => libPage([libItem("t1", { title: "Saved plan" })]),
+  "GET /api/v1/shared": () => ({ body: { items: [] } }),
+};
+
+/** One browser and one server: each `open` is a new page, with what the browser keeps. */
+function browser() {
+  const storage = memoryStorage();
+  const at = { away: false, routes };
+  const fetch = ((input, init) =>
+    at.away ? Promise.reject(new TypeError("Failed to fetch")) : fakeFetch(at.routes).fetch(input, init)) as typeof globalThis.fetch;
+  const open = () => {
+    cleanup();
+    const { services } = makeServices({}, { fetch, storage, pollMs: 10 });
+    renderWith(<App />, services);
+    return services;
+  };
+  const kept = () => storage.dump()["library:v1"];
+  return { at, open, kept, storage };
+}
+
+const row = () => screen.findByRole("link", { name: /^Saved plan/ });
+const away = () => screen.findAllByText(/Can't reach the/);
+
+beforeEach(() => history.replaceState(null, "", "/"));
+
+describe("the app opened while its server is away", () => {
+  it("shows the library it saw last and that the server is away, without a heading for share requests", async () => {
+    const b = browser();
+    b.open();
+    await row();
+    await waitFor(() => expect(b.kept()).toBeTruthy());
+    b.at.away = true;
+    b.open();
+    expect(await row()).toBeTruthy();
+    expect(screen.getByText(/Showing what was loaded before/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Share requests" })).toBeNull();
+  });
+
+  it("goes on by itself when the server is back, and learns then what the server is", async () => {
+    const b = browser();
+    b.open();
+    await row();
+    await waitFor(() => expect(b.kept()).toBeTruthy());
+    b.at.away = true;
+    const services = b.open();
+    await row();
+    expect(services.sources.getState().enabled).toBe(false);
+    b.at.routes = {
+      ...routes,
+      "GET /api/v1/library": () => libPage([libItem("t2", { title: "New plan" }), libItem("t1", { title: "Saved plan" })]),
+      "GET /api/v1/shared": () => ({ body: { items: [shared()] } }),
+    };
+    b.at.away = false;
+    const show = await screen.findByRole("button", { name: /1 new artifact\. Show/ });
+    expect(screen.queryByRole("link", { name: /^New plan/ })).toBeNull();
+    fireEvent.click(show);
+    expect(await screen.findByRole("link", { name: /^New plan/ })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Share requests" })).toBeTruthy();
+    expect(screen.queryByText(/Showing what was loaded before/)).toBeNull();
+    await waitFor(() => expect(services.sources.getState().enabled).toBe(true));
+  });
+
+  it("does not restore the sign-in mark after the session ended during reconnect", async () => {
+    const b = browser();
+    b.open();
+    await row();
+    await waitFor(() => expect(b.kept()).toBeTruthy());
+    b.at.away = true;
+    const services = b.open();
+    await row();
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    let started = false;
+    b.at.routes = {
+      ...routes,
+      "GET /api/v1/me": async () => {
+        started = true;
+        await gate;
+        return { body: { owner_id: "o" } };
+      },
+    };
+    b.at.away = false;
+    await waitFor(() => expect(started).toBe(true));
+    await act(async () => services.unauthorized.handler());
+    await screen.findByRole("heading", { name: "Sign in" });
+    expect(localStorage.getItem(SIGNED_IN)).toBeNull();
+    await act(async () => release());
+    expect(localStorage.getItem(SIGNED_IN)).toBeNull();
+  });
+
+  it("shows nothing kept under another sign-in", async () => {
+    const b = browser();
+    b.open();
+    await row();
+    await waitFor(() => expect(b.kept()).toBeTruthy());
+    b.at.away = true;
+    localStorage.setItem(SIGNED_IN, "somebody else's");
+    b.open();
+    await away();
+    expect(screen.queryByText(/Saved plan/)).toBeNull();
+  });
+
+  it("keeps no rows of a session that ended", async () => {
+    const b = browser();
+    const services = b.open();
+    await row();
+    await waitFor(() => expect(b.kept()).toBeTruthy());
+    b.at.routes = { ...routes, "GET /api/v1/library": () => refused, "GET /api/v1/me": () => refused };
+    await act(() => services.library.reload());
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    await waitFor(() => expect(b.kept()).toBeUndefined());
+    b.at.away = true;
+    b.open();
+    expect(await screen.findByText("Can't open Cadenza")).toBeTruthy();
+    expect(screen.queryByText(/Saved plan/)).toBeNull();
+  });
+});

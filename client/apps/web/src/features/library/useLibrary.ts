@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
-import { buildSections, hasBoxes, isFiltered, noAnswerText, rowOrder, type Section } from "@cadenza/app-state";
+import { buildSections, hasBoxes, isFiltered, isOriginal, noAnswerText, rowOrder, type Section } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -58,7 +58,7 @@ export function useStar(): (item: LibraryItem) => void {
   const { library, toaster } = useServices();
   return useCallback(
     (item: LibraryItem) => {
-      if (item.author === "shared" || item.shared_url) return;
+      if ((item.author === "shared" && !isOriginal(item)) || item.shared_url) return;
       const on = !item.starred;
       const run = (v: boolean) => library.setStar(item.id, v).catch((e: unknown) => toaster.show(noAnswerText(e) ?? S.toast.starFailed));
       void run(on);

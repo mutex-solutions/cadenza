@@ -100,6 +100,13 @@ func (r *Recipient) Leave(now time.Time) {
 	}
 }
 
+// TakeOut is the sender taking the copy back from this person alone.
+func (r *Recipient) TakeOut(now time.Time) {
+	if r.State != ShareTakenOut {
+		r.State, r.Prev, r.UpdatedAt = ShareTakenOut, "", now
+	}
+}
+
 // Undo puts the share back as it was before the last answer.
 func (r *Recipient) Undo(now time.Time) error {
 	if r.Prev == "" {

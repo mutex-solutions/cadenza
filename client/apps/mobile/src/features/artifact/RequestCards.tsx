@@ -1,10 +1,10 @@
-import { StyleSheet, View } from "react-native";
+import { useContext } from "react";
+import { StyleSheet } from "react-native";
 import { artifactCards, commentsElsewhere, commentsElsewhereLine, elsewhereLine, waitingElsewhere, workVersion } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { Text } from "../../ui/Text";
-import { useOpeningTap } from "../../ui/useOpeningTap";
-import { AccessCard } from "./AccessCard";
+import { AccessCards } from "./AccessCards";
 import { AnsweredCard } from "./AnsweredCard";
 import { PublishCards } from "./PublishCards";
 import { TopQuestions } from "./questions/TopQuestions";
@@ -13,10 +13,14 @@ import { ReviewCard } from "./ReviewCard";
 import { UnsentCard } from "./UnsentCard";
 import type { useArtifactRequests } from "./useArtifactRequests";
 import { useUnsent } from "./useWords";
+import { WritersContext } from "./writers";
 
-/** The cards above a version: what an agent asks about it, what you said, and a line for each version that still waits. */
+/** The cards above a version you may answer on: what an agent asks about it, what was said, and a line for each version that still waits. */
 export function RequestCards(props: {
+  received?: boolean;
   view: ThreadView;
+  /** Includes other people’s answers, so a draft they beat stays to copy. */
+  whole?: ThreadView;
   /** The version shown: cards belong to it. */
   postId?: string;
   questions: Questions;
@@ -31,11 +35,12 @@ export function RequestCards(props: {
   const { colors } = useTheme();
   const { view, postId, questions, requests: req, onChanged } = props;
   const { posts, thread } = view;
-  const cards = artifactCards(view, postId);
-  const unsent = useUnsent(view, postId);
+  const { owner } = useContext(WritersContext);
+  const cards = artifactCards(view, postId, owner);
+  const unsent = useUnsent(props.whole ?? view, postId, owner);
   // When a card goes, the next one's Allow moves up under the finger.
   const above = cards.reviews.length + questions.top.cards.length + cards.answered.length + req.requests.length;
-  const opening = useOpeningTap(`${above} ${req.requests.map((r) => r.id).join()}`);
+
   return (
     <>
       {cards.reviews.map((q) => (
@@ -92,11 +97,7 @@ export function RequestCards(props: {
           {commentsElsewhereLine(workVersion(posts, p.id))} · Show
         </Text>
       ))}
-      <View {...opening}>
-        {req.requests.map((r) => (
-          <AccessCard key={r.id} req={r} session={req.sessionOf(r.session_id)} onDone={() => void req.reload()} />
-        ))}
-      </View>
+      <AccessCards req={req} above={above} received={props.received} />
       <PublishCards req={req} above={above} />
     </>
   );

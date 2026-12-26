@@ -1,6 +1,6 @@
 import type { Client } from "@cadenza/app-transport";
 import { describe, expect, it, vi } from "vitest";
-import { askServerHas, serverHas, whenServerSays } from "./serverFeatures.ts";
+import { askServerHas, askVersion, serverHas, whenServerSays } from "./serverFeatures.ts";
 
 const server = (version: () => Promise<unknown>) => ({ call: vi.fn(version) }) as unknown as Pick<Client, "call">;
 
@@ -35,6 +35,19 @@ describe("what a server can do", () => {
     const c = server(async () => answers.shift());
     expect(await askServerHas(c, "notes")).toBe(true);
     expect(await askServerHas(c, "notes", true)).toBe(false);
+  });
+
+  it("is one request for all who ask at the same time, also when it fails", async () => {
+    const answers = [() => Promise.reject(new Error("offline")), async () => ({ features: ["share"] })];
+    const c = server(() => answers.shift()!());
+    const first = askVersion(c).catch((e: Error) => e.message);
+    expect(await serverHas(c, "share")).toBe(false);
+    expect(await first).toBe("offline");
+    expect(c.call).toHaveBeenCalledTimes(1);
+    const later = askVersion(c);
+    expect(await serverHas(c, "share")).toBe(true);
+    expect((await later).features).toEqual(["share"]);
+    expect(c.call).toHaveBeenCalledTimes(2);
   });
 
   it("is told to a screen once the server says it, also after it could not be asked", async () => {

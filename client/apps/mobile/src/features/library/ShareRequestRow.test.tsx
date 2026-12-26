@@ -25,4 +25,15 @@ describe("ShareRequestRow", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(screenReaderProblems()).toEqual([]);
   });
+
+  it.each([
+    ["edit", "Can edit"],
+    ["view", "Can view"],
+  ])("says what an invitation lets you do, not twice that they want to share (%s)", async (role, may) => {
+    await render(<ShareRequestRow item={{ ...item, what: "original", role, kind: "canvas" }} first last onOpen={jest.fn()} />);
+    expect(screen.getByText(may)).toBeTruthy();
+    expect(screen.queryByText("Wants to share with you")).toBeNull();
+    // At large text its end was cut off.
+    expect(screen.getByText("Alex Le wants to share a note")).not.toHaveProp("numberOfLines");
+  });
 });

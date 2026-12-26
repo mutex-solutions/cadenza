@@ -47,6 +47,22 @@ describe("connect", () => {
   });
 });
 
+describe("an artifact others write in", () => {
+  it("opens: the app tells the server that it shows who wrote what", async () => {
+    const headers: Record<string, string>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_: unknown, init?: RequestInit) => {
+        headers.push(init?.headers as Record<string, string>);
+        return new Response(JSON.stringify({ posts: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
+    await conn.client.call("thread-view", { params: { id: "t1" } });
+    expect(headers[0]).toMatchObject({ "Cadenza-App-Shows": "authors" });
+  });
+});
+
 describe("a note written on this phone", () => {
   it("is named to the library when it is kept, and when the source kept it by itself", async () => {
     vi.useFakeTimers();

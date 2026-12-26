@@ -229,6 +229,8 @@ export interface ArtifactContent {
 }
 
 export interface ArtifactEntry {
+  notice?: string;
+  shared_by?: string;
   id: string;
   title: string;
   author: string;
@@ -245,7 +247,18 @@ export interface ArtifactList {
 }
 
 export interface ArtifactQuery {
+  originals?: boolean;
   decisions_before?: string;
+}
+
+export interface ArtifactSharing {
+  agents_off?: boolean;
+  role: string;
+  owner: Person;
+  people: SharedWith[];
+  copies: SentCopy[];
+  links: ShareLink[];
+  taken_down?: boolean;
 }
 
 export interface ArtifactUpdate extends ArtifactVersion {
@@ -320,6 +333,10 @@ export interface AttachmentView {
   file?: FileRef;
 }
 
+export interface Author extends Person {
+  you?: boolean;
+}
+
 export interface CeremonyInput {
   ceremony_id: string;
   response: unknown;
@@ -387,11 +404,45 @@ export interface CopyContent {
   post: PostView;
 }
 
+export interface CopyLinkAcceptInput {
+  slug: string;
+  as?: string;
+}
+
+export interface CopyLinkInput {
+  host_id: string;
+  version?: number;
+  name?: string;
+  ends_at?: number;
+  one_person?: boolean;
+  as?: string;
+  send_id: string;
+}
+
 export interface CopyOrigin {
   source: string;
   artifact_id: string;
   version: number;
   at: number;
+}
+
+export interface CopyReader {
+  id: string;
+  handle?: string;
+  name: string;
+  accepted_at: number;
+}
+
+export interface CopyReaders {
+  state: string;
+  one_person?: boolean;
+  used?: boolean;
+  people: CopyReader[];
+  next?: string;
+}
+
+export interface CopyReadersQuery {
+  after?: string;
 }
 
 export interface CopyRenewInput {
@@ -449,6 +500,7 @@ export interface Decision {
   question?: string;
   question_id?: string;
   key?: string;
+  from?: string;
   choice?: string;
   text?: string;
   verdict?: string;
@@ -729,6 +781,14 @@ export interface FileURL {
   expires: number;
 }
 
+export interface FirstShare {
+  versions: number;
+  files: number;
+  comments: number;
+  pages: number;
+  check: SecretCheck;
+}
+
 export interface FoundPerson {
   id: string;
   handle: string;
@@ -813,6 +873,7 @@ export interface IncomingCopy {
   origin: CopyOrigin;
   as?: string;
   ends_at?: number;
+  one_person?: boolean;
 }
 
 export interface IncomingCopyOutput {
@@ -912,6 +973,8 @@ export interface LibraryItem extends ThreadSummary, LibraryRowExtras {
   starred?: boolean;
   needs_you?: boolean;
   shared_url?: string;
+  role?: string;
+  from?: LibrarySharedBy;
   groups: LibraryGroups;
   found?: LibraryFound;
 }
@@ -937,6 +1000,7 @@ export interface LibraryQuery {
   also?: string;
   archived?: boolean;
   sessions?: boolean;
+  originals?: boolean;
 }
 
 export interface LibraryRowAccess {
@@ -961,6 +1025,7 @@ export interface LibraryRowExtras {
   wants_ok?: boolean;
   archived_by?: ArchivedBy;
   asked_by?: string;
+  shared_with?: number;
 }
 
 export interface LibraryRowFiles {
@@ -981,6 +1046,12 @@ export interface LibrarySessionCount {
   total: number;
   unread: number;
   needs_you: number;
+}
+
+export interface LibrarySharedBy {
+  id: string;
+  handle: string;
+  name: string;
 }
 
 export interface LinkQuery {
@@ -1025,6 +1096,7 @@ export interface MadeBy {
   session_id?: string;
   agent?: string;
   machine?: string;
+  from?: string;
   ended?: boolean;
 }
 
@@ -1050,6 +1122,10 @@ export interface Me {
   csrf?: string;
 }
 
+export interface MemberAgentsInput {
+  on: boolean;
+}
+
 export interface Mute {
   id: string;
   scope: string;
@@ -1073,6 +1149,27 @@ export interface NoteDraft {
   live?: boolean;
   dirty?: boolean;
   updated_at: number;
+}
+
+export interface NoteSaveInput {
+  base_version: number;
+  body: string;
+  files?: FileRef[];
+}
+
+export interface NoteSaved {
+  artifact_id: string;
+  post_id: string;
+  version: number;
+}
+
+export interface NoteText {
+  artifact_id: string;
+  version: number;
+  title: string;
+  body: string;
+  files: FileRef[];
+  created_at: number;
 }
 
 export interface NotificationEntry {
@@ -1140,6 +1237,10 @@ export interface OpenRequestOutput {
   status: string;
   request_id?: string;
   wants?: string;
+}
+
+export interface OriginalsQuery {
+  originals?: boolean;
 }
 
 export interface PageTellInput {
@@ -1337,13 +1438,14 @@ export interface PostView {
   id: string;
   seq: number;
   title: string;
+  made_by?: MadeBy;
   summary?: string;
   summary_html?: string;
   attachments: AttachmentView[];
   created_at: number;
-  made_by?: MadeBy;
   base_version?: number;
   restored_from?: number;
+  author?: Author;
 }
 
 export interface PublishDecisionInput {
@@ -1531,6 +1633,7 @@ export interface ReplyView extends Response {
   delivered: boolean;
   session_ended?: boolean;
   to?: AgentRef;
+  author?: Author;
 }
 
 export interface Report {
@@ -1593,6 +1696,7 @@ export interface ReportSummary {
 
 export interface ReportView extends ReportSummary {
   snapshot: string;
+  artifact?: boolean;
   copy_state?: string;
   copy_now?: string;
   shown_at?: number;
@@ -1607,6 +1711,7 @@ export interface Response {
   question?: string;
   question_text?: string;
   correction?: boolean;
+  from?: string;
   choice?: string;
   text?: string;
   verdict?: string;
@@ -1667,6 +1772,14 @@ export interface SSOStartInput {
 
 export interface SSOStartOutput {
   url: string;
+}
+
+export interface SecretCheck {
+  state: string;
+  version?: number;
+  number?: number;
+  kind?: string;
+  where?: string;
 }
 
 export interface SecurityEntry {
@@ -1733,6 +1846,7 @@ export interface SentCopy {
   ends_at?: number;
   ended?: boolean;
   off?: boolean;
+  sync_paused?: boolean;
   no_mail?: boolean;
 }
 
@@ -1823,6 +1937,18 @@ export interface ShareDecisionInput {
   as?: string;
 }
 
+export interface ShareGiveInput {
+  to: string;
+  role: string;
+  ends_at?: number;
+  as?: string;
+}
+
+export interface ShareGiven {
+  with: SharedWith;
+  no_mail?: boolean;
+}
+
 export interface ShareHost {
   here?: boolean;
   id: string;
@@ -1840,6 +1966,7 @@ export interface ShareHostCan {
   tell: boolean;
   match_email: boolean;
   no_mail?: boolean;
+  copy_links: boolean;
 }
 
 export interface ShareHostInput {
@@ -1859,6 +1986,54 @@ export interface ShareHostSettings {
   key?: string;
 }
 
+export interface ShareLink {
+  id: string;
+  artifact_id: string;
+  name?: string;
+  role: string;
+  one_person?: boolean;
+  state: string;
+  ends_at?: number;
+  used_by?: Person;
+  created_at: number;
+  address?: string;
+}
+
+export interface ShareLinkInput {
+  name?: string;
+  role: string;
+  one_person?: boolean;
+  ends_at?: number;
+  send_id: string;
+  as?: string;
+}
+
+export interface ShareLinkRenewInput {
+  address: string;
+}
+
+export interface ShareLinkSetInput {
+  name?: string;
+  on?: boolean;
+  ends_at?: number;
+}
+
+export interface ShareLinkTokenInput {
+  token: string;
+  as?: string;
+}
+
+export interface SharePersonChanged {
+  with?: SharedWith;
+  link?: ShareLink;
+}
+
+export interface SharePersonInput {
+  role?: string;
+  removed?: boolean;
+  renew_link?: boolean;
+}
+
 export interface ShareReportInput {
   reason?: string;
   version?: number;
@@ -1866,6 +2041,14 @@ export interface ShareReportInput {
 
 export interface ShareTitle {
   title: string;
+}
+
+export interface SharedCommentInput {
+  text: string;
+}
+
+export interface SharedCommentOutput {
+  reply: string;
 }
 
 export interface SharedCopy {
@@ -1880,6 +2063,7 @@ export interface SharedItem {
   from: Person;
   state: string;
   kind: string;
+  role?: string;
   title?: string;
   version?: number;
   link?: string;
@@ -1891,9 +2075,26 @@ export interface SharedList {
   items: SharedItem[];
 }
 
+export interface SharedNoteInput {
+  base_version: number;
+  body: string;
+}
+
 export interface SharedQuery {
   from?: string;
   pages?: boolean;
+  what?: string;
+}
+
+export interface SharedWith {
+  person?: Person;
+  to?: string;
+  role: string;
+  state: string;
+  came_by?: string;
+  link_id?: string;
+  at?: number;
+  closed?: boolean;
 }
 
 export interface ShowInput {
@@ -2073,6 +2274,33 @@ export interface ThreadView {
   draft?: NoteDraft;
 }
 
+export interface Trace {
+  lines: TraceLine[];
+  next?: number;
+}
+
+export interface TraceLine {
+  seq: number;
+  at: number;
+  by_kind: string;
+  person?: Person;
+  agent?: string;
+  action: string;
+  subject_kind?: string;
+  subject_id?: string;
+  version?: number;
+  question?: number;
+  about?: Person;
+  link_id?: string;
+  role_from?: string;
+  role_to?: string;
+}
+
+export interface TraceQuery {
+  before?: number;
+  limit?: number;
+}
+
 export interface TrustedDevice {
   id: string;
   name: string;
@@ -2132,6 +2360,7 @@ export interface UploadResponse {
   tells_people?: boolean;
   matches_email?: boolean;
   no_mail?: boolean;
+  copy_links?: boolean;
 }
 
 export interface Usage {
@@ -2225,11 +2454,11 @@ export const endpoints = {
   "upload": { method: "POST", path: "/api/v1/uploads", auth: "any" },
   /** Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. */
   "file-url": { method: "GET", path: "/api/v1/files/{sha256}", auth: "any" },
-  /** List what exists: every listed artifact, marked read or ask. Never content. */
+  /** List artifacts marked read or ask, never content. Shared artifacts are marked shared_by. */
   "artifacts": { method: "GET", path: "/api/v1/artifacts", auth: "session" },
-  /** Read an artifact's published content, if the access level or a grant allows it. */
+  /** Read published content if allowed. For shared artifacts, read the notice first. */
   "artifact": { method: "GET", path: "/api/v1/artifacts/{id}", auth: "session" },
-  /** Ask the owner to read an artifact, or with edit to add versions to it. Readable ones need no request; repeats merge into one. */
+  /** Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. */
   "artifact-request": { method: "POST", path: "/api/v1/artifacts/{id}/request", auth: "session" },
   /** Wait for the owner to answer your access request. The server holds the call up to 30 s. */
   "access-request-wait": { method: "GET", path: "/api/v1/access-requests/{id}/wait", auth: "session" },
@@ -2521,6 +2750,18 @@ export const endpoints = {
   "update-check": { method: "GET", path: "/api/v1/admin/update-check", auth: "owner" },
   /** Switch the daily update check. Refused when the server's environment sets it. */
   "update-check-set": { method: "POST", path: "/api/v1/admin/update-check", auth: "owner" },
+  /** Freeze a version on a share host and get a link: whoever signs in there and accepts it keeps the copy until you take it back. A host too old for it is refused first. */
+  "copy-link-create": { method: "POST", path: "/api/v1/artifacts/{id}/copy-links", auth: "owner" },
+  /** Accept a copy by its link: it is in Shared with you from then on. Accepted again, the answer is the same. */
+  "copy-link-accept": { method: "POST", path: "/api/v1/copy-links/accept", auth: "owner" },
+  /** Who accepted a copy by link, and when, as its host says now. */
+  "copy-readers": { method: "GET", path: "/api/v1/copies/{id}/readers", auth: "owner" },
+  /** Take a copy by link from one person who accepted it. The others keep it, and no link brings this person back to this copy. */
+  "copy-reader-remove": { method: "DELETE", path: "/api/v1/copies/{id}/readers/{person}", auth: "owner" },
+  /** Who accepted a copy by link this key made: handles and names, never an email. */
+  "copy-status": { method: "GET", path: "/api/v1/incoming/copies/{id}/status", auth: "host-key" },
+  /** Take a copy by link this key made from one person who accepted it. */
+  "copy-recipient-remove": { method: "POST", path: "/api/v1/incoming/copies/{id}/recipients/{person}/remove", auth: "host-key" },
   /** List the share hosts: name, address, and whether agents may publish there. */
   "hosts": { method: "GET", path: "/api/v1/hosts", auth: "session" },
   /** Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. */
@@ -2609,9 +2850,9 @@ export const endpoints = {
   "shared-file": { method: "GET", path: "/api/v1/shared/{id}/files/{sha256}", auth: "owner" },
   /** Show a share request's title. */
   "shared-title": { method: "GET", path: "/api/v1/shared/{id}/title", auth: "owner" },
-  /** Accept a share request this time or always, decline it, or block and report the sender. */
+  /** Accept a share request or an invitation to an artifact, this time or always, decline it, or block and report the sender. */
   "shared-decide": { method: "POST", path: "/api/v1/shared/{id}/decide", auth: "owner" },
-  /** Undo your answer to a share request, or bring back a copy you removed. */
+  /** Undo your answer to a share request, or bring back a copy you removed. For an artifact it undoes Decline only. */
   "shared-undo": { method: "POST", path: "/api/v1/shared/{id}/undo", auth: "owner" },
   /** Take an accepted copy out of your library. The sender isn't told. To send it again they first remove their copy. */
   "shared-remove": { method: "DELETE", path: "/api/v1/shared/{id}", auth: "owner" },
@@ -2643,6 +2884,46 @@ export const endpoints = {
   "publish-request-decide": { method: "POST", path: "/api/v1/publish-requests/{id}/decide", auth: "owner" },
   /** Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. */
   "publish-request-undo": { method: "POST", path: "/api/v1/publish-requests/{id}/undo", auth: "owner" },
+  /** Open one of your artifacts itself to a person, to view or to edit, once they accept. Again with the same role it changes nothing and sends nothing. */
+  "share-give": { method: "POST", path: "/api/v1/artifacts/{id}/people", auth: "owner" },
+  /** Leave an artifact somebody shared with you. Only a new invitation lets you in again. */
+  "shared-leave": { method: "DELETE", path: "/api/v1/shared-artifacts/{id}", auth: "owner" },
+  /** Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself. */
+  "share-link-create": { method: "POST", path: "/api/v1/artifacts/{id}/links", auth: "owner" },
+  /** Change a link's name or end, or switch it off or on. Who came by it stays. */
+  "share-link-set": { method: "POST", path: "/api/v1/share-links/{id}", auth: "owner" },
+  /** Give a link a new address. The old one stops for good; who came by it stays. A link for one person can be used once more. */
+  "share-link-renew": { method: "POST", path: "/api/v1/share-links/{id}/renew", auth: "owner" },
+  /** The address of one of your links, to copy it again. */
+  "share-link-address": { method: "POST", path: "/api/v1/share-links/{id}/address", auth: "owner" },
+  /** Delete a link: its address leads nowhere. Who came by it stays. */
+  "share-link-delete": { method: "DELETE", path: "/api/v1/share-links/{id}", auth: "owner" },
+  /** What a link leads to before you accept it: who shares it, what kind of thing, and your role; no title. */
+  "share-link-look": { method: "POST", path: "/api/v1/share-links/look", auth: "owner" },
+  /** Accept a link: the artifact is in your library and in Shared with you. Accepted again, the answer is the same. */
+  "share-link-accept": { method: "POST", path: "/api/v1/share-links/accept", auth: "owner" },
+  /** Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. */
+  "sharing": { method: "GET", path: "/api/v1/artifacts/{id}/sharing", auth: "owner" },
+  /** Comment on the latest version shared with your human for editing. Mentions share nothing. */
+  "shared-comment": { method: "POST", path: "/api/v1/shared-artifacts/{id}/comments", auth: "session" },
+  /** Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing. */
+  "shared-note-save": { method: "POST", path: "/api/v1/shared-artifacts/{id}/note", auth: "session" },
+  /** Let your agents open this shared artifact under your access rules, or keep them out. */
+  "member-agents-set": { method: "POST", path: "/api/v1/shared-artifacts/{id}/agents", auth: "owner" },
+  /** Get a signed download link for a file one of the artifact's versions or replies shows. Agents get only files of versions they may read. */
+  "member-file": { method: "GET", path: "/api/v1/artifacts/{id}/files/{sha256}", auth: "any" },
+  /** The newest version of a note as Markdown, never its draft. */
+  "note-text": { method: "GET", path: "/api/v1/artifacts/{id}/note", auth: "owner" },
+  /** Save a note you can edit as its next version, which carries your name. Send Cadenza-App-Shows: authors. The owner's app saves with draft-save. */
+  "note-save": { method: "POST", path: "/api/v1/artifacts/{id}/note", auth: "owner" },
+  /** Who did what on one of your artifacts, newest first. */
+  "trace": { method: "GET", path: "/api/v1/artifacts/{id}/trace", auth: "owner" },
+  /** Before you first share one of your artifacts: how many versions, files, comments and pages people will see, and the first version that seems to hold a password or key. */
+  "first-share": { method: "GET", path: "/api/v1/artifacts/{id}/first-share", auth: "owner" },
+  /** Give somebody on one of your artifacts another role, or remove them. {person} is person.id in sharing, or link_id for an address that has not accepted. Removing somebody who is not there is no error. */
+  "share-person-set": { method: "POST", path: "/api/v1/artifacts/{id}/people/{person}", auth: "owner" },
+  /** Report an artifact somebody shared with you to the admins, who then see the version you had open. You stay in, and nobody is blocked. */
+  "shared-artifact-report": { method: "POST", path: "/api/v1/shared-artifacts/{id}/report", auth: "owner" },
 } as const satisfies Record<string, Endpoint>;
 
 export type EndpointName = keyof typeof endpoints;
@@ -2814,6 +3095,12 @@ export interface EndpointTypes {
   "admin-status": { input: void; output: ServerStatus };
   "update-check": { input: void; output: UpdateCheck };
   "update-check-set": { input: UpdateCheckInput; output: UpdateCheck };
+  "copy-link-create": { input: CopyLinkInput; output: SentCopy };
+  "copy-link-accept": { input: CopyLinkAcceptInput; output: SharedItem };
+  "copy-readers": { input: void; output: CopyReaders };
+  "copy-reader-remove": { input: void; output: void };
+  "copy-status": { input: void; output: CopyReaders };
+  "copy-recipient-remove": { input: void; output: void };
   "hosts": { input: void; output: AgentHostList };
   "share": { input: AgentShareInput; output: AgentShareOutput };
   "share-wait": { input: void; output: AgentShareOutput };
@@ -2875,12 +3162,34 @@ export interface EndpointTypes {
   "publish-requests": { input: void; output: PublishRequestList };
   "publish-request-decide": { input: PublishDecisionInput; output: AgentShareOutput };
   "publish-request-undo": { input: void; output: void };
+  "share-give": { input: ShareGiveInput; output: ShareGiven };
+  "shared-leave": { input: void; output: void };
+  "share-link-create": { input: ShareLinkInput; output: ShareLink };
+  "share-link-set": { input: ShareLinkSetInput; output: ShareLink };
+  "share-link-renew": { input: ShareLinkRenewInput; output: ShareLink };
+  "share-link-address": { input: void; output: ShareLink };
+  "share-link-delete": { input: void; output: void };
+  "share-link-look": { input: ShareLinkTokenInput; output: SharedItem };
+  "share-link-accept": { input: ShareLinkTokenInput; output: SharedItem };
+  "sharing": { input: void; output: ArtifactSharing };
+  "shared-comment": { input: SharedCommentInput; output: SharedCommentOutput };
+  "shared-note-save": { input: SharedNoteInput; output: NoteSaved };
+  "member-agents-set": { input: MemberAgentsInput; output: void };
+  "member-file": { input: void; output: FileURL };
+  "note-text": { input: void; output: NoteText };
+  "note-save": { input: NoteSaveInput; output: NoteSaved };
+  "trace": { input: void; output: Trace };
+  "first-share": { input: void; output: FirstShare };
+  "share-person-set": { input: SharePersonInput; output: SharePersonChanged };
+  "shared-artifact-report": { input: ShareReportInput; output: void };
 }
 
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
   "file-url": FileQuery;
+  "artifacts": OriginalsQuery;
   "artifact": ArtifactQuery;
+  "artifact-request": OriginalsQuery;
   "link-resolve": LinkQuery;
   "library": LibraryQuery;
   "draft-discard": DiscardDraftQuery;
@@ -2888,8 +3197,12 @@ export interface EndpointQueries {
   "account-export": ExportQuery;
   "account-export-status": ExportQuery;
   "account-import": ImportQuery;
+  "copy-readers": CopyReadersQuery;
+  "copy-status": CopyReadersQuery;
   "shared": SharedQuery;
   "people-find": PeopleFindQuery;
+  "member-file": FileQuery;
+  "trace": TraceQuery;
 }
 
 export const QuestionOpen = "open";

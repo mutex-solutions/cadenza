@@ -2,6 +2,8 @@ package library
 
 import (
 	"encoding/json"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
@@ -54,16 +56,24 @@ type PostView struct {
 	// RestoredFrom is the seq of the version this one puts back; left out for
 	// a new one, and in what agents and copies get.
 	RestoredFrom int `json:"restored_from,omitempty"`
+	// AuthorID is the invited person who made it, for whoever names them.
+	AuthorID    kernel.OwnerID `json:"-"`
+	AuthorAgent string         `json:"-"`
 }
+
+// MadeByPerson is the MadeBy kind of an invited person's version.
+const MadeByPerson = "person"
 
 // MadeBy is who made a version: the owner, or an agent session with the
 // names it and its computer had then. A version from before makers were
 // recorded has only the kind.
 type MadeBy struct {
-	Kind      string `json:"kind"` // agent or owner
+	Kind      string `json:"kind"` // agent, owner or person
 	SessionID string `json:"session_id,omitempty"`
 	Agent     string `json:"agent,omitempty"`
 	Machine   string `json:"machine,omitempty"`
+	// From says who it is when an invited person made it (kind "person").
+	From string `json:"from,omitempty"`
 	// Ended: that session gets nothing more. Only the owner's apps are told.
 	Ended bool `json:"ended,omitempty"`
 }
@@ -120,6 +130,9 @@ type ReplyView struct {
 	SessionEnded bool `json:"session_ended,omitempty"`
 	// To is the agent session it is for; absent when nobody gets it.
 	To *AgentRef `json:"to,omitempty"`
+	// AuthorID is the invited person who wrote it, for whoever names them.
+	AuthorID    kernel.OwnerID `json:"-"`
+	AuthorAgent string         `json:"-"`
 }
 
 // AnswerInput answers a question. A review question takes a Verdict
