@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -229,6 +230,9 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 
 // waitable refuses an id wait can't take, saying what does wait for it.
 func waitable(id string) error {
+	if err := mcptools.NotAnArtifact(id); err != nil {
+		return err
+	}
 	if strings.HasPrefix(id, "ar_") {
 		return kernel.Invalid("%s is a request to read an artifact; wait takes a question (q_…) or a share request (pr_…)", id).
 			WithFix("run `cadenza open <artifact id> --wait`: it waits for your human, then prints the artifact")

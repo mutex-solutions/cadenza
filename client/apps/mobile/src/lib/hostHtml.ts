@@ -7,24 +7,11 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { COLORS, type HostColors } from "./hostColors";
 import { LOOK_SCRIPT } from "./hostLook";
+import { PICTURES_SCRIPT } from "./hostPictures";
+import { SIDEWAYS_SCRIPT } from "./hostSideways";
 import { QUESTIONS_CSS, QUESTIONS_SCRIPT } from "./hostQuestions";
-
-/** The app's colours the page draws with, so it matches the screen around it. */
-interface HostColors {
-  bg: string;
-  surface: string;
-  line: string;
-  text: string;
-  text2: string;
-  muted: string;
-  /** Quiet text on a tinted card. */
-  mutedOnFill: string;
-  accent: string;
-  good: string;
-  bad: string;
-  warn: string;
-}
 
 interface LookOptions {
   theme: "light" | "dark";
@@ -178,7 +165,7 @@ const BRIDGE = `
     });
   }
 ${LOOK_SCRIPT}
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); } });
+  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); }, media: function () { return part("media"); } });
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -213,6 +200,8 @@ ${LOOK_SCRIPT}
     openLink: function (url) { send({ type: "open", url: String(url) }); },
     onMarkerClick: function (id) { send({ type: "marker", id: String(id) }); }
   };
+${PICTURES_SCRIPT}
+${SIDEWAYS_SCRIPT}
   function clear() {
     for (var k in viewers) { try { viewers[k].destroy(); } catch (e) {} }
     summaryTables.forEach(function (cleanup) { cleanup(); });
@@ -225,8 +214,8 @@ ${LOOK_SCRIPT}
   var shown = false;
 ${QUESTIONS_SCRIPT}
   window.__cz = {
-    // at: the place each paged post opens on, by its id.
-    render: function (posts, at) {
+    // at: the place each paged post opens on, by its id. comments: somebody reads a comment on an opened picture.
+    render: function (posts, at, comments) {
       shown = true;
       unfollow();
       clear();
@@ -247,6 +236,7 @@ ${QUESTIONS_SCRIPT}
           s.className = "cz-host-summary cz-md";
           s.innerHTML = safeHtml(post.summary_html);
           // A kept viewer from an older server may not have this method yet.
+          var pictures = [];
           var cleanup = V.prepareMarkdownTables && V.prepareMarkdownTables(s, post.title);
           if (cleanup) summaryTables.push(cleanup);
           // A canvas image of one of its attached files comes as cadenza-file:<sha256>: fetch its link.
@@ -258,6 +248,7 @@ ${QUESTIONS_SCRIPT}
               img.setAttribute("width", file.file.width);
               img.setAttribute("height", file.file.height);
             }
+            opensIn(pictures, post.id, img, file);
             // Once it is there its own size counts; without a link it keeps no place.
             var drop = function () {
               img.removeAttribute("width");
@@ -274,6 +265,7 @@ ${QUESTIONS_SCRIPT}
         var o = {};
         for (var k in opts) o[k] = opts[k];
         o.pages = pagesOf(post.id, (at || {})[post.id]);
+        o.media = openedOn(post.id, comments);
         try { viewers[post.id] = V.renderPost(box, post.attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
         placeQuestions(post.id);
@@ -323,20 +315,15 @@ ${QUESTIONS_SCRIPT}
     },
     questions: questions,
     where: whereQuestion,
-    // Asked by the phone while a finger is coming down (modules/cadenza-sideways): is there anything under it that goes sideways?
-    // x and y are on the glass; zoomed in, the glass shows only a part of the page, larger.
-    sideways: function (x, y) {
-      var seen = window.visualViewport;
-      if (seen) { x = seen.offsetLeft + x / seen.scale; y = seen.offsetTop + y / seen.scale; }
-      for (var el = document.elementFromPoint(x, y); el && el !== root; el = el.parentElement) {
-        // What a web page or a player does with a finger can't be seen from here.
-        if (/^(iframe|video)$/i.test(el.tagName) || el.type === "range") return true;
-        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
-      }
-      return false;
-    },
+    sideways: sideways,
     screen: function (px) { root.style.setProperty("--cz-screen", px + "px"); },
+    // The comment asked for from an opened picture is written, or was left.
+    commented: function () {
+      if (commented) commented();
+      commented = null;
+    },
     leaveFullScreen: function () {
+      if (closePicture) { closePicture(); return; }
       var b = root.querySelector(FULL + " .cz-fullscreen-btn");
       if (b) b.click();
     }
@@ -345,6 +332,7 @@ ${QUESTIONS_SCRIPT}
   var FULL = ".cz-webpage.cz-fullscreen";
   var fullBox = null;
   function setFull(box) {
+    if (box === fullBox) return;
     var was = fullBox;
     fullBox = box;
     root.classList.toggle("cz-host-full", !!box);
@@ -363,7 +351,7 @@ ${QUESTIONS_SCRIPT}
     if (box && !fullBox) setFull(box);
   });
   new MutationObserver(function () {
-    if (fullBox && !root.querySelector(FULL)) setFull(null);
+    if (fullBox && !root.querySelector(FULL + "," + PICTURE)) setFull(null);
   }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   // The app shows the page inside its own scroll view: tell it how tall the page is, now and whenever it changes.
   var lastH = 0;
@@ -398,36 +386,6 @@ const SIZES = [
   "#posts.cz-host-full .cz-post{container-type:normal}",
 ];
 
-/** The app's own colours (lib/palette) when none are given: Terminal · Cadenza. */
-const COLORS: Record<"light" | "dark", HostColors> = {
-  light: {
-    bg: "#F4F4F5",
-    surface: "#F8F8F9",
-    line: "#DEDEE2",
-    text: "#0C0C0E",
-    text2: "#45454B",
-    muted: "#6A6A72",
-    mutedOnFill: "#3A3A3F",
-    accent: "#5B3DF5",
-    good: "#1B6E3F",
-    bad: "#B3261E",
-    warn: "#8A5700",
-  },
-  dark: {
-    bg: "#09090B",
-    surface: "#1E1E21",
-    line: "#2F2F33",
-    text: "#E9E9EE",
-    text2: "#A6A6B0",
-    muted: "#7E7E89",
-    mutedOnFill: "#B3B3BC",
-    accent: "#A594FF",
-    good: "#59C48B",
-    bad: "#F2766E",
-    warn: "#E3A84E",
-  },
-};
-
 /**
  * The page's styles: the app's colours on the viewer's --cz-* variables, the
  * reading type (sans 17/27, at the reader's Text size and in their font) and
@@ -440,7 +398,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   const mono = family(t.mono) ? `"${family(t.mono)}",` : "";
   return [
     `html,body{margin:0;background:${c.bg};color:${c.text};font:${px(17, t.scale)}/${px(27, t.scale)} ${sans}system-ui,-apple-system,sans-serif;color-scheme:${theme};-webkit-text-size-adjust:100%}`,
-    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-radius:10px;--cz-u:${px(1, Math.max(1, t.scale))};--cz-mono:${mono}ui-monospace,monospace}`,
+    `#posts{padding:10px ${SIDE}px 24px;max-width:${READING_WIDTH}px;margin:0 auto;--cz-bg:${c.bg};--cz-surface:${c.surface};--cz-line:${c.line};--cz-text:${c.text};--cz-muted:${c.muted};--cz-muted-on-fill:${c.mutedOnFill};--cz-accent:${c.accent};--cz-good:${c.good};--cz-bad:${c.bad};--cz-warn:${c.warn};--cz-a1:${c.a1};--cz-a2:${c.a2};--cz-a3:${c.a3};--cz-radius:10px;--cz-u:${px(1, Math.max(1, t.scale))};--cz-mono:${mono}ui-monospace,monospace}`,
     ".cz-host-post{margin:0;counter-reset:blk}",
     // The viewer's Markdown rules take their colours from its root, which a summary stands outside of.
     `.cz-host-summary{color:${c.text};margin:22px 0 4px;--_line:${c.line};--_surface:${c.surface};--_muted:${c.muted};--_accent:${c.accent};--_mono:var(--cz-mono)}`,

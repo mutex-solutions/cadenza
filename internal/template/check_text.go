@@ -51,6 +51,12 @@ func checkChecklist(c *checker, where string, v any, lim int) any {
 	out := make([]any, 0, len(a))
 	for i, it := range a {
 		w := item(where, i)
+		if _, plain := it.(string); plain { // a step not done yet
+			if s, ok := c.str(w, it, MaxTextChars, true); ok {
+				out = append(out, map[string]any{"done": false, "text": markdown(s)})
+			}
+			continue
+		}
 		m, ok := c.obj(w, it, "a checklist item", `{"text": "Write tests", "done": false}`, "text", "done")
 		if !ok {
 			continue

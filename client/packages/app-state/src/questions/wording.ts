@@ -1,4 +1,5 @@
 // What the apps say about questions that come together: the same on the web and the phone.
+import { ApiError } from "@cadenza/app-transport";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { agentOn, type AgentRef } from "../artifact/editing.ts";
 import { decisionNames } from "../artifact/wording.ts";
@@ -10,12 +11,14 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export const questionWords = {
   recommended: "Recommended",
   writeYourOwn: "Write your own…",
-  addNote: "Add a note…",
+  addNote: "Add a note (optional)",
   newWording: "The new wording",
   addReason: "Add a reason…",
   send: "Send",
   addToQueue: "Add to queue",
   skip: "Skip",
+  /** What the two do, for somebody who sees them for the first time. */
+  queueHint: "Add to queue keeps your answer here until you press Send all. Skip tells the agent you won't answer this one.",
   approve: decisionNames.approve,
   change: decisionNames.change,
   reject: decisionNames.reject,
@@ -35,9 +38,12 @@ export const questionWords = {
   /** In the list, beside a question without an answer. */
   notAnswered: "Not answered",
   nothingOpen: "Nothing is open",
+  comment: "Comment",
   addComment: "Add a comment",
   asking: "Checking with the server…",
   noConnection: "No connection. Your answers are kept here.",
+  /** The server failed: its own words are a status number. */
+  notSent: "Not sent. Your answers are kept here. Try again.",
   /** A server before 0.3.5, with something in the queue. */
   notTogether: "This server can't take several things at once. Send your answers one by one, and take out the comments.",
   /** Something that waits is for an agent that can't get it. */
@@ -72,6 +78,13 @@ export function togetherLine(together: boolean | undefined, unreached: boolean):
   if (together) return "";
   if (together === false) return questionWords.notTogether;
   return unreached ? questionWords.noConnection : questionWords.asking;
+}
+
+/** Why Send all failed, when the server didn't say why: no connection, or a fault of its own. Empty when it did. */
+export function notSentLine(error: unknown): string {
+  if (!(error instanceof ApiError)) return "";
+  if (error.offline) return questionWords.noConnection;
+  return error.status >= 500 ? questionWords.notSent : "";
 }
 
 /** "5 waiting": answers and comments you haven't sent. */

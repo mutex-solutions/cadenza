@@ -18,6 +18,8 @@ export interface Note {
   phase: "loading" | "load-error" | "ready";
   error: unknown;
   view: NoteView | undefined;
+  /** Its first line, as of the last change it told of. */
+  title: string;
   /** The element the editor fills. */
   host: RefObject<HTMLDivElement | null>;
   editor: NoteEditor | undefined;
@@ -78,7 +80,7 @@ interface PageParts {
   start: NoteStart;
   mod: typeof import("@cadenza/note-editor");
   urls: Map<string, string>;
-  show: (view: NoteView) => void;
+  show: (view: NoteView, title: string) => void;
   onSelection: (s: NoteSelection) => void;
   onVimMode: (mode: VimMode) => void;
   leave: () => void;
@@ -124,7 +126,10 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     onVimCommand: (c) => (c === "save" ? void late.session?.leave() : p.leave()),
   });
   const paper = paperOf(editor, mod);
-  const session = new NoteSession({ scope: p.scope, paper, show: p.show, onSaved: draftsChanged }, start);
+  const session = new NoteSession(
+    { scope: p.scope, paper, show: (view) => p.show(view, paper.text().title), onSaved: draftsChanged },
+    start,
+  );
   late.session = session;
   const stop = () => {
     paper.end();
@@ -210,7 +215,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
   const host = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<Note["phase"]>("loading");
   const [error, setError] = useState<unknown>(null);
-  const [view, setView] = useState<NoteView>();
+  const [{ view, title }, setShown] = useState<Pick<Note, "title"> & { view?: NoteView }>({ title: "" });
   const [attempt, setAttempt] = useState(0);
   const [live, setLive] = useState<Live>();
   const [vimMode, setVimMode] = useState<VimMode>("off");
@@ -233,7 +238,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
         start,
         mod,
         urls,
-        show: (v) => on && setView(v),
+        show: (v, t) => on && setShown({ view: v, title: t }),
         onSelection: (s) => setTask(s.task),
         onVimMode: setVimMode,
         leave: () => leaveRef.current(),
@@ -242,6 +247,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
       news.to(page.session);
       setVimMode(page.editor.vimMode());
       setLive(page);
+      setShown((s) => ({ ...s, title: start.text.title }));
       setPhase("ready");
     };
     begin().catch((e: unknown) => {
@@ -277,5 +283,5 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     setAttempt((n) => n + 1);
   }, []);
 
-  return { phase, error, view, host, editor: live?.editor, session: live?.session, vimMode, task, reload, addPictures };
+  return { phase, error, view, title, host, editor: live?.editor, session: live?.session, vimMode, task, reload, addPictures };
 }

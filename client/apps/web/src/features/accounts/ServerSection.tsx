@@ -99,7 +99,12 @@ export function ServerSection({ onModeChange }: { onModeChange: () => void }) {
         {version && (
           <ul className="set-cells">
             <ValueRow label="Version" value={version.server} mono />
-            {version.signup && <ValueRow label="Sign-up" value={version.signup === "open" ? "Open" : "Invite only"} />}
+            {version.signup && (
+              <ValueRow
+                label="Sign-up"
+                value={version.mode === "local" ? "Only you" : version.signup === "open" ? "Open" : "Invite only"}
+              />
+            )}
             <ValueRow label="Other servers in this web app" value={version.web_sources ? "On" : "Off"} />
           </ul>
         )}

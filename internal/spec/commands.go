@@ -167,7 +167,9 @@ var Commands = []Command{
 			{ExitWaiting, "waiting for your human's OK"},
 			{ExitNotAllowed, "not found or not allowed (see stderr)"},
 		}},
-	{Name: "templates", Agent: true, Usage: "templates [name]", Help: "List templates or show one with its example."},
+	{Name: "templates", Agent: true, Usage: "templates [name] [--start FILE]", Example: "templates web-page --start page.html",
+		Help:  "List templates or show one.",
+		Flags: valued("start")},
 	{Name: "add-template", Agent: true, Usage: "add-template <file.json|->", Example: "add-template ./my-template.json"},
 
 	{Name: "login", Usage: "login <address> [--name NAME] [--no-browser] [--console-key FILE [--no-wait]]",

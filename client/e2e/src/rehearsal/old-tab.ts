@@ -48,10 +48,34 @@ const question = await open(context, `/t/${encodeURIComponent(artifact)}`);
 const editor = await open(context, `/t/${encodeURIComponent(canvas)}`);
 const library = await open(context, "/");
 
-const body = editor.page.getByRole("textbox", { name: "Body" });
+// Up to v0.3.6 a canvas is a form with Publish; from v0.3.7 on it is one text that saves itself, its title in the first line.
+const form = editor.page.getByRole("textbox", { name: "Body" });
+const note = editor.page.getByRole("textbox", { name: "Canvas text" });
 await editor.page.getByRole("button", { name: "Edit", exact: true }).click();
-await body.fill(text);
-await editor.page.getByText(/^Draft saved/).waitFor();
+await form.or(note).first().waitFor();
+const savesItself = await note.isVisible();
+
+/** Adds words at the end of a canvas that saves itself, and waits until the server has them. */
+async function typeOn(words: string): Promise<void> {
+  await note.click();
+  await editor.page.keyboard.press("ControlOrMeta+End");
+  await editor.page.keyboard.insertText(words);
+  await editor.page
+    .getByRole("status")
+    .filter({ hasText: /^Saving/ })
+    .waitFor({ timeout: 5_000 })
+    .catch(() => {}); // it may have been quicker
+  await editor.page
+    .getByRole("status")
+    .filter({ hasText: /^Saved$/ })
+    .waitFor();
+}
+
+if (savesItself) await typeOn(`\n\n${text}`);
+else {
+  await form.fill(text);
+  await editor.page.getByText(/^Draft saved/).waitFor();
+}
 await question.page.getByRole("radio", { name: "Phải" }).click();
 say({ step: "open" });
 
@@ -63,9 +87,15 @@ await step("sends the answer picked before the upgrade", question.page, async ()
   return `(loaded again ${question.loads()} times)`;
 });
 await step("saves and publishes canvas text typed on both sides of it", editor.page, async () => {
-  await body.fill(`${text} Và sau đó.`);
-  await editor.page.getByRole("button", { name: "Publish", exact: true }).click();
-  await body.waitFor({ state: "detached" });
+  if (savesItself) {
+    await typeOn(" Và sau đó.");
+    await editor.page.getByRole("button", { name: /Back/ }).click();
+    await note.waitFor({ state: "detached" });
+  } else {
+    await form.fill(`${text} Và sau đó.`);
+    await editor.page.getByRole("button", { name: "Publish", exact: true }).click();
+    await form.waitFor({ state: "detached" });
+  }
   await editor.page.getByRole("main").getByText("Và sau đó.").waitFor();
   return `(loaded again ${editor.loads()} times)`;
 });

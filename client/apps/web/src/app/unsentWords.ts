@@ -26,8 +26,17 @@ export const kept = (prefix: string) => names(() => localStorage, prefix);
 const forgotten = new Map<string, number>();
 const times = (source: string) => forgotten.get(source) ?? 0;
 
+/**
+ * The sign-in a source's words are written under: random ids, new each time they are forgotten, which all tabs see. What
+ * is kept carries it (unsentStore.ts), so a tab that writes as another one forgets leaves nothing for the next person.
+ */
+export const signInOf = (source: string) => [read(MARK), read(MARK + encodeURIComponent(source))].join("/");
+
 /** A mark that changes when a source's words are forgotten: words that belong to an earlier one are not kept any more. */
-export const markOf = (source: string) => [read(MARK), read(MARK + encodeURIComponent(source)), times(""), times(source)].join("/");
+export const markOf = (source: string) => [signInOf(source), times(""), times(source)].join(" ");
+
+/** The sign-in a mark was taken under. */
+export const signInAt = (mark: string) => mark.split(" ")[0] ?? "";
 
 export const oldAnswers = () => names(() => sessionStorage, OLD_ANSWERS);
 
@@ -38,9 +47,12 @@ export function dropOldAnswers(): void {
 /** Forgets what was written for one source, or for all of them. */
 export function forgetWords(source = ""): void {
   // First: another tab that hears of the words going must already see that they were forgotten.
-  write(MARK + encodeURIComponent(source), Math.random().toString(36));
+  const id = Math.random().toString(36);
+  write(MARK + encodeURIComponent(source), id);
   forgotten.set(source, times(source) + 1);
   for (const k of kept(source ? placeOf(source) : PREFIX)) write(k, null);
+  // A full browser takes it only now.
+  if (read(MARK + encodeURIComponent(source)) !== id) write(MARK + encodeURIComponent(source), id);
   if (!source || source === HOME) dropOldAnswers();
 }
 

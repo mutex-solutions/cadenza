@@ -98,6 +98,7 @@ func (u upgrader) notRunning(old, want string, why error) error {
 		} else {
 			msg += ": " + backupsDoc
 		}
+		msg += "\nA restore opens again the links and accounts that were closed after the backup. Close them before you start the server: " + goBackDoc
 	}
 	return errors.New(msg)
 }

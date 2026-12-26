@@ -43,10 +43,11 @@ export function untilForgotten(client: Client, scope: string, mark = forgottenMa
  * server can't be reached; the text stays kept.
  */
 export async function send(client: Client, scope: string, editor: string): Promise<void> {
+  const own = untilForgotten(client, scope);
   const now = unsentNote<KeptNote>(scope, editor);
   if (!now) return;
   const { text, state } = now.entry.kept;
-  const hold = NoteHold.from(untilForgotten(client, scope), state);
+  const hold = NoteHold.from(own, state);
   await hold.save(text);
   dropUnsentNote(scope, editor, now.stored);
   await hold.keep();

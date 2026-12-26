@@ -51,7 +51,7 @@ func TestRestoreChecksTheSearchIndex(t *testing.T) {
 	if cerr := db.Close(); err != nil || cerr != nil {
 		t.Fatal(err, cerr)
 	}
-	err = Restore(ctx, cp, filepath.Join(t.TempDir(), "x.db"), v, false)
+	err = Restore(ctx, cp, filepath.Join(t.TempDir(), "x.db"), v, false, nil)
 	if err == nil || !strings.Contains(err.Error(), "search index") {
 		t.Fatalf("a copy with a broken search index must fail: %v", err)
 	}
@@ -101,7 +101,7 @@ INSERT INTO threads_search (rowid, words) SELECT search_key, title_words FROM th
 	if cerr := db.Close(); err != nil || cerr != nil {
 		t.Fatal(err, cerr)
 	}
-	err = Restore(ctx, cp, filepath.Join(t.TempDir(), "x.db"), v, false)
+	err = Restore(ctx, cp, filepath.Join(t.TempDir(), "x.db"), v, false, nil)
 	if err == nil || !strings.Contains(err.Error(), "search index disagrees with its artifacts") {
 		t.Fatalf("a copy with a broken content index must fail: %v", err)
 	}

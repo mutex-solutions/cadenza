@@ -29,8 +29,11 @@ update check off. The official phone apps check the update service each time the
   stay for when you sign in again.
 - **Your email address**, on a server with accounts. You enter it to sign in, and your server uses it for sign-in
   codes, invites and shares.
-- **Your phone's model and IP address.** When you sign in, the app sends the phone's model name. Your server keeps it
-  with the IP address in your list of clients and its sign-in log.
+- **Your device and IP address when you sign in.** The app sends the phone's model name; a browser says which browser and
+  system it is. Your server keeps this with the IP address, for each signed-in device and in your account's sign-in log,
+  also when a sign-in fails or somebody asks for a code for your address. The entries stay until the account is deleted. An
+  email with a sign-in code names the device and IP address it was asked from, and so does the email about a device that
+  was signed in with a code, so your mail provider and the server's mail service see them too.
 - **Photos, videos and files.** The camera, the photo library and your files are used only when you choose to add
   something to your library or to an answer, or share something to Cadenza from another app. What you add is sent to
   your server. Photos are resized on the device first, which removes their location; videos, GIFs and other files are
@@ -47,7 +50,8 @@ update check off. The official phone apps check the update service each time the
   was reported for the server's admins. They stay with the report when the page is gone. While a report about a copy
   sent to you is open, the admin handling it also sees the copy's title and text as they are now. The public report form
   also asks for an email address; about a copy sent to one person it keeps the version, not the title or text. A
-  counter-notice goes to the person who reported the content.
+  counter-notice, with the name, email address and postal address in it, is emailed to the person who reported the
+  content. The server deletes no reports by itself, and a restored backup can bring back an older state of them.
 - **Notifications.** If your server has phone notifications turned on, the app registers a push token (or, for
   configured official apps, a sealed handle from the Cadenza push relay) with your server. How notifications travel
   depends on the route your server offers:
@@ -169,8 +173,11 @@ All data lives on the Cadenza server you or your operator run, under the control
 the database, and the uploaded files: in trial mode they are stored on the server's disk, and with S3-compatible
 storage they are stored in the bucket the operator configured (apps and agents fetch them through short-lived
 signed links directly from that storage). Whoever operates the server, its database or its bucket can read what is
-stored there; on a Public-mode server, admin roles in the app never open other people's content, but they do not
-change what the operator can access on the infrastructure.
+stored there; on a Public-mode server, admin roles in the app never open other people's content, with one
+exception: a reported copy (see Reports above). Roles do not change what the operator can access on the infrastructure.
+
+Backups the operator made keep what was in them, also what you delete later. When an operator goes back to a backup, it can
+be there again; from v0.3.8 on the server has a command that closes public links and accounts again before it starts.
 
 Your account export includes a read-only file, `sharing.jsonl`, with your handle, contacts, blocks and references
 to copies you sent or received. It does not include other people's email addresses or the contents of copies.

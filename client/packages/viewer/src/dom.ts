@@ -21,6 +21,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+/** How a move to another place looks: at once for a reader who asks for less motion. */
+export function glide(): ScrollBehavior {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
 /** True for absolute http(s) URLs, the only links Cadenza opens. */
 export function isWebUrl(url: unknown): url is string {
   if (typeof url !== "string") return false;

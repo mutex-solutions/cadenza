@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { KeptMap } from "./keptMap";
+import { signInKey } from "./storeKeys";
 
 const text = (v: unknown) => (typeof v === "string" ? v : undefined);
 
@@ -48,4 +49,23 @@ it("deletes also what it could not read when the person leaves the source", asyn
   await map.forget("home");
   expect(data.has("k.home")).toBe(false);
   expect(await map.readable("home")).toBe(true);
+});
+
+it("reads back only what was written under the sign-in there is, and deletes another's", async () => {
+  for (const next of ["ana-1", "ben-1"]) {
+    const { data, state, store, map } = setup();
+    state.locked = false;
+    data.clear();
+    data.set(signInKey("home"), "ana-1");
+    await map.load(store, "home");
+    map.set("home", "q1", "Ana's");
+    await map.saved("home");
+    data.set(signInKey("home"), next);
+    const again = new KeptMap<string>((s) => `k.${s}`, text);
+    await again.load(store, "home");
+    await again.saved("home");
+    const same = next === "ana-1";
+    expect(again.all("home")).toEqual(same ? [["q1", "Ana's"]] : []);
+    expect(data.has("k.home")).toBe(same);
+  }
 });

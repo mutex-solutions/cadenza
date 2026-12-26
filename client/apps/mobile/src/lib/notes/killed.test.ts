@@ -5,6 +5,8 @@ import { mergeNote, NoteHold, NoteWaits, whileSignedIn, type DraftText, type Not
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { expect, it } from "vitest";
 import { memoryDisk } from "../../test/noteDisk";
+import { sourceAuth } from "../sourceAuth";
+import type { SourceToken } from "../sourceStore";
 import { moveToSource, type MoveLink } from "./move";
 import { sendWaiting } from "./outbox";
 import { NoteSession, type SessionDeps } from "./session";
@@ -16,7 +18,7 @@ const settle = async () => {
 };
 
 /** The hold as Move has it. */
-const moveLink = (hold: NoteHold): MoveLink => Object.assign(hold, { takeBack: (mine: DraftText) => hold.deleteNew(mine) });
+const moveLink = (hold: NoteHold): MoveLink => Object.assign(hold, { takeBack: () => hold.deleteNew(true) });
 
 function phone(
   client: ReturnType<typeof createClient>,
@@ -192,7 +194,7 @@ it("a second Move leaves alone what was written in the source's copy after the f
     moveToSource(
       "n1",
       { place: "home", onlyYou: false },
-      { from, to, link: (_, state) => moveLink(link(state)), nameOf: () => "Home", settle: () => page.session.flush() },
+      { from, at: () => to, link: (_, state) => moveLink(link(state)), nameOf: () => "Home", settle: () => page.session.flush() },
     );
 
   // The new file is still being written when the person leaves the note, opens it again and writes on.
@@ -248,15 +250,29 @@ async function halfMoved() {
     moveToSource(
       "n1",
       { place: "home", onlyYou },
-      { from, to, link: (at, state) => moveLink(link(state, at.onlyYou)), nameOf: () => "Home", settle: () => page.session.flush() },
+      {
+        from,
+        at: () => to,
+        link: (at, state) => moveLink(link(state, at.onlyYou)),
+        nameOf: () => "Home",
+        settle: () => page.session.flush(),
+      },
     );
   const local = phone(client, here, undefined, undefined, from);
   await local.session.start();
   local.type("start");
   let release = () => {};
-  there.hold = new Promise((open) => (release = open));
+  const held = new Promise<void>((open) => (release = open));
+  const writing = new Promise<void>((begun) => {
+    const { write } = there;
+    there.write = async (name, text) => {
+      begun();
+      await held;
+      await write(name, text);
+    };
+  });
   const first = move(local, false).catch((e: unknown) => e);
-  await settle();
+  await writing;
   local.type("start\nmore");
   release();
   expect(String(await first)).toContain("changed while it moved");
@@ -272,7 +288,8 @@ it("a second Move with other readers deletes nothing that was written in the sou
   await copy.session.start();
   copy.type("start\nsourceUnique");
   await copy.session.leave();
-  await settle();
+  // What talks to the source about the note goes one after another: this comes when it is sent.
+  await m.to.request("n1", async () => undefined);
   expect(await m.to.get("n1")).toMatchObject({ unsent: false, text: { body: "start\nsourceUnique" } });
 
   await expect(m.move(true)).rejects.toThrow("already put this note on Home");
@@ -312,4 +329,156 @@ it("a second Move with other readers takes back what only this phone wrote", asy
   expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
   expect(await m.from.list()).toEqual([]);
   expect((await m.to.get("n1"))?.text.body).toBe("start\nmore");
+});
+
+it("a second Move with other readers deletes nothing that another device wrote there, though this phone has the same words unsent", async () => {
+  const m = await halfMoved();
+  const other = new NoteHold(m.client, { draftId: [...m.server.drafts.keys()][0] });
+  await other.open();
+  await other.save(T("start\nmore"));
+  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  expect(m.texts()).toEqual(["start\nmore"]);
+});
+
+it("a second Move with other readers knows every text this phone sent, also one whose answer was lost", async () => {
+  const m = await halfMoved();
+  const { call } = m.client;
+  m.client.call = (async (...args: Parameters<typeof call>) => {
+    // The save that goes on from the first text arrives, and its answer is lost.
+    if (args[0] === "draft-save" && (args[1] as { body: { id?: string } }).body.id) m.server.state.loseAnswer = true;
+    return call(...args);
+  }) as typeof call;
+  await expect(m.move(false)).rejects.toThrow();
+  expect(m.texts()).toEqual(["start\nmore"]);
+  await m.move(true);
+  expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
+});
+
+/** Another device has the source keep a version just before the first try's copy is deleted. */
+async function keptJustBefore() {
+  const m = await halfMoved();
+  const other = new NoteHold(createClient({ fetch: m.server.fetch }), { draftId: [...m.server.drafts.keys()][0] });
+  await other.open();
+  const { call } = m.client;
+  m.client.call = (async (...args: Parameters<typeof call>) => {
+    if (args[0] === "draft-discard") await other.keep();
+    return call(...args);
+  }) as typeof call;
+  await expect(m.move(true)).rejects.toThrow("already put this note on Home. It is still there, for whoever could read it then.");
+  expect(m.server.text("t_1")).toBe("start");
+  expect(await m.from.list()).toHaveLength(1);
+  return m;
+}
+
+it("a second Move with other readers says so when the source kept a version as the first copy was deleted", async () => {
+  const m = await keptJustBefore();
+  // It stays so until the person deletes it there.
+  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  m.server.notes.get("t_1")!.deleted = true;
+  await m.move(true);
+  expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
+  expect(await m.from.list()).toEqual([]);
+});
+
+it("such a note moved as chosen first goes on where it is, and is not there twice", async () => {
+  const m = await keptJustBefore();
+  await m.move(false).catch(() => undefined);
+  expect(m.server.notes.size).toBe(1);
+  expect(m.server.text("t_1")).toBe("start\nmore");
+});
+
+it("a second Move whose source can't say what became of the first copy doesn't go on", async () => {
+  const m = await halfMoved();
+  const { call } = m.client;
+  let away = true;
+  m.client.call = (async (...args: Parameters<typeof call>) => {
+    if (args[0] === "events" && away) throw new Error("no answer");
+    return call(...args);
+  }) as typeof call;
+  await expect(m.move(true)).rejects.toThrow("no answer");
+  expect(await m.from.list()).toHaveLength(1);
+  away = false;
+  await m.move(true);
+  expect(await m.from.list()).toEqual([]);
+});
+
+it("Move sends nothing to the next account while a refreshed token is saved", async () => {
+  const [from, to] = [new NoteStore(memoryDisk()), new NoteStore(memoryDisk())];
+  await from.put({ key: "n1", updatedAt: 1, text: T("phonePrivate") });
+  const still = to.samePerson();
+  let token: SourceToken = { kind: "app", access: "first", refresh: "test", expiresAt: 1 };
+  const next = noteServer();
+  let [release, began] = [() => {}, () => {}];
+  const waiting = new Promise<void>((r) => (began = r));
+  const disk = new Promise<void>((r) => (release = r));
+  const auth = sourceAuth({
+    origin: "https://home.test",
+    now: () => 1000,
+    get: () => token,
+    async save(t) {
+      token = t;
+      began();
+      await disk;
+    },
+    async fetch(input, init) {
+      if (String(input).endsWith("/token"))
+        return new Response(JSON.stringify({ access_token: "fresh", refresh_token: "test2", expires: 900000 }));
+      if (new Headers(init?.headers).get("Authorization") !== "Bearer next") throw new Error("not next");
+      return next.fetch(input, init);
+    },
+  });
+  const client = createClient({ token: auth.token, fetch: auth.fetch });
+  const link = () => moveLink(new NoteHold(whileSignedIn(client, still), { onlyYou: true }));
+  const moving = moveToSource(
+    "n1",
+    { place: "home", onlyYou: true },
+    { from, at: () => to, link, settle: async () => {}, nameOf: () => "Home" },
+  );
+  const failed = expect(moving).rejects.toThrow("signed out");
+  await waiting;
+  await to.clear();
+  token = { kind: "password", token: "next" };
+  release();
+  await failed;
+  expect([...next.drafts.values()].map((d) => d.body)).toEqual([]);
+});
+
+it("a second Move to another source leaves no file of the first try at the first source", async () => {
+  const m = await halfMoved();
+  const work = new NoteStore(memoryDisk());
+  await moveToSource(
+    "n1",
+    { place: "work", onlyYou: true },
+    {
+      from: m.from,
+      at: (place) => (place === "work" ? work : m.to),
+      link: (at, state) => moveLink(m.link(state, at.onlyYou)),
+      nameOf: (p) => p,
+      settle: async () => undefined,
+    },
+  );
+  expect((await work.get("n1"))?.text.body).toBe("start\nmore");
+  expect(m.texts()).toEqual(["start\nmore"]);
+  expect(await m.to.list()).toEqual([]);
+});
+
+it("a word taken back after a save without an answer is taken back on the source too", async () => {
+  const server = noteServer();
+  const client = createClient({ fetch: server.fetch });
+  server.note("t_1", "base");
+  const n = phone(client, memoryDisk(), new NoteHold(client, { artifactId: "t_1" }));
+  await n.session.start();
+  n.type("base one");
+  await n.session.flush();
+  await n.store.request("n1", async () => undefined);
+  server.state.loseAnswer = true;
+  n.type("base one two");
+  await n.session.flush();
+  await n.store.request("n1", async () => undefined);
+  expect(server.text("t_1")).toBe("base one two");
+  n.type("base one");
+  await n.session.flush();
+  await n.store.request("n1", async () => undefined);
+  expect(server.text("t_1")).toBe("base one");
+  expect(await n.store.get("n1")).toMatchObject({ unsent: false });
 });

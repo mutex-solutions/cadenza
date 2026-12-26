@@ -24,6 +24,9 @@ function CopyLine({ text, label }: { text: string; label: string }) {
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
+      <p className="sr-only" role="status">
+        {copied && "Copied"}
+      </p>
       <ErrorText error={copy.error} />
     </>
   );

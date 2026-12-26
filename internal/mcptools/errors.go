@@ -20,6 +20,7 @@ var toolPhrases = strings.NewReplacer(
 	"upload it first: cadenza does this for you; retry the command", "send its bytes to storage, then make this call again",
 	"`cadenza reply <id> <text>`", "the reply tool",
 	"`cadenza ask \"…\" --why \"…\" --if-yes \"…\" --if-no \"…\"`", `call ask with "text", "why", "if_yes" and "if_no"`,
+	"or post the file itself: `cadenza post --title \"…\" report.md`", "or call post with your file and no template",
 	"add --", "pass --",
 )
 
@@ -33,6 +34,8 @@ var (
 	postCommand = regexp.MustCompile("`cadenza post --artifact ([^` ]+)`")
 	// toolCommand is a command that is a tool of the same name.
 	toolCommand = regexp.MustCompile("(run )?`cadenza (" + strings.Join(localTools, "|") + ")`")
+	// waitCommand is a wait for, or a withdrawal of, what an id names.
+	waitCommand = regexp.MustCompile("(?:run )?`cadenza (wait|withdraw) ([a-z]+_[^` ]+)`")
 	flagName    = regexp.MustCompile(`--[a-z][a-z-]*`)
 )
 
@@ -62,6 +65,13 @@ func toolFix(fix string) string {
 	})
 	fix = nextVersion.ReplaceAllString(fix, `bring the changes of version $1 into yours, then call post again with "base_version": $1`)
 	fix = postCommand.ReplaceAllString(fix, `post and "thread_id": "$1"`)
+	fix = waitCommand.ReplaceAllStringFunc(fix, func(s string) string {
+		m := waitCommand.FindStringSubmatch(s)
+		if m[1] == "wait" {
+			return `call wait with "question_id": "` + m[2] + `"`
+		}
+		return `call withdraw with "ids": ["` + m[2] + `"]`
+	})
 	fix = toolCommand.ReplaceAllStringFunc(fix, func(s string) string {
 		m := toolCommand.FindStringSubmatch(s)
 		if m[1] != "" {

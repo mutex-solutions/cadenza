@@ -204,7 +204,7 @@ func TestDoubleDashAcceptsTextStartingWithDash(t *testing.T) {
 	if in.Text != "-5 is wrong --not-a-flag" {
 		t.Fatalf("ask text %q", in.Text)
 	}
-	_, err := parseFlags([]string{"-5"}, nil, nil)
+	_, err := parseFlags("post", []string{"-5"}, nil, nil)
 	var ke *kernel.Error
 	if !errors.As(err, &ke) || !strings.Contains(ke.Fix, "put -- before") {
 		t.Fatalf("unknown flag fix must mention --: %v", err)

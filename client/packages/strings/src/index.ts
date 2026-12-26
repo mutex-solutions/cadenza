@@ -60,6 +60,7 @@ export const S = {
     olderSessions: "Older sessions",
     done: "Done",
     nothingNeedsYou: "Nothing needs you.",
+    newNeedsYou: (title: string, more: number) => (more ? `New: ${title} and ${more} more need you` : `New: ${title} needs you`),
     sessionFilter: "Show only this session",
     yours: "Yours",
     untitledCanvas: "Untitled canvas",
@@ -308,3 +309,5 @@ export const S = {
     count: (n: number) => (n ? `${n} ${n === 1 ? "artifact" : "artifacts"}` : "Nothing matches"),
   },
 } as const;
+
+export { PICTURES } from "./pictures.ts";

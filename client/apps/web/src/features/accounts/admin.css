@@ -45,3 +45,13 @@
     display: none;
   }
 }
+
+/* The settings email needs, before an invite can go out. */
+p + .adm-email {
+  margin-top: 0.625rem;
+}
+.adm-email pre {
+  margin: 0.625rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

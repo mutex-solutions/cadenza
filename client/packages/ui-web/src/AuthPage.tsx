@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Logo } from "./Icon.tsx";
 
 /** The page every sign-in, setup and first-run screen sits on. */
@@ -15,6 +15,9 @@ export function AuthPage({
   /** The small print at the bottom. */
   fine?: ReactNode;
 }) {
+  useEffect(() => {
+    document.title = title.includes("Cadenza") ? title : `${title} · Cadenza`;
+  }, [title]);
   return (
     <main id="main" className="auth">
       <div className="auth-in">

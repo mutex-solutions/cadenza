@@ -73,7 +73,7 @@ func TestServerUpgradeSaysWhenTheNewVersionDoesNotRun(t *testing.T) {
 	}{
 		"systemd": {"linux", "0.2.11", refused, []string{"connection refused", "journalctl --user -u cadenza-server",
 			"cadenza-server upgrade --version 0.2.11", "systemctl --user stop cadenza-server",
-			" restore ", " --force", "systemctl --user start cadenza-server"}, nil},
+			" restore ", " --force", "systemctl --user start cadenza-server", goBackDoc}, nil},
 		"launchd": {"darwin", "0.2.11", refused, []string{"Library/Logs/cadenza-server.log", "cadenza-server upgrade --version 0.2.11",
 			"launchctl bootout gui/", "launchctl bootstrap gui/"}, []string{"systemctl", "journalctl"}},
 		"the old version still answers": {"linux", "0.2.11", func(context.Context) (string, error) { return "0.2.11", nil },

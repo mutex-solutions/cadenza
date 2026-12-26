@@ -1,4 +1,5 @@
 /** The strip of a post's attachments: which one is on screen, moving to another, and, side by side, its height. */
+import { glide } from "./dom.ts";
 import { keepFile } from "./keep-file.ts";
 
 export interface Strip {
@@ -46,7 +47,7 @@ export function strip(track: HTMLElement, sections: HTMLElement[], shown: (i: nu
       going = current;
       const s = sections[current];
       // Only sideways: the page itself stays where it is.
-      if (s && typeof track.scrollTo === "function") track.scrollTo({ left: s.offsetLeft - track.offsetLeft, behavior: "smooth" });
+      if (s && typeof track.scrollTo === "function") track.scrollTo({ left: s.offsetLeft - track.offsetLeft, behavior: glide() });
     },
     stop() {
       grown?.disconnect();

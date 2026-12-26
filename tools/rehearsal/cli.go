@@ -135,11 +135,26 @@ type waitingCLI struct {
 	done     chan error
 }
 
-func (r *run) startWaiting(ctx context.Context) (*waitingCLI, error) {
-	post := r.must(ctx, r.cli, r.oldCLI, cliSession, "post", "--title", "Chờ qua lúc nâng cấp", "--new", "--template", "progress", "--data", `{"summary":"đang làm"}`)
-	asked := r.must(ctx, r.cli, r.oldCLI, cliSession, "ask", "Đăng luôn?", "--about", post.str("post"), "--choice", "Có", "--choice", "Không")
+// waitingAgents is how many agents wait for an answer while the server is replaced.
+const waitingAgents = 3
+
+func (r *run) startWaiting(ctx context.Context) ([]*waitingCLI, error) {
+	var out []*waitingCLI
+	for i := range waitingAgents {
+		w, err := r.startWait(ctx, fmt.Sprintf("%s-waits-%d", cliSession, i))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, nil
+}
+
+func (r *run) startWait(ctx context.Context, session string) (*waitingCLI, error) {
+	post := r.must(ctx, r.cli, r.oldCLI, session, "post", "--title", "Chờ qua lúc nâng cấp", "--new", "--template", "progress", "--data", `{"summary":"đang làm"}`)
+	asked := r.must(ctx, r.cli, r.oldCLI, session, "ask", "Đăng luôn?", "--about", post.str("post"), "--choice", "Có", "--choice", "Không")
 	w := &waitingCLI{question: question{who: r.people[0], id: asked.str("question"), choice: "Có", thread: post.str("thread")}, said: &output{}, done: make(chan error, 1)}
-	cmd := r.cli.command(ctx, r.oldCLI, cliSession, "wait", w.question.id, "--timeout", "10m")
+	cmd := r.cli.command(ctx, r.oldCLI, session, "wait", w.question.id, "--timeout", "10m")
 	cmd.Stdout, cmd.Stderr = w.said, w.said
 	if err := cmd.Start(); err != nil {
 		return nil, err

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 
@@ -181,10 +182,17 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
+	start := f.str("start")
+	if start != "" && len(f.pos) == 0 {
+		return kernel.Invalid("--start needs a template").WithFix("cadenza templates web-page --start page.html")
+	}
 	if len(f.pos) > 0 {
 		var out spec.TemplateInfo
 		if err := c.call(ctx, "template", map[string]string{"name": f.pos[0]}, nil, nil, &out); err != nil {
 			return err
+		}
+		if start != "" {
+			return a.writeStart(out, start)
 		}
 		if a.JSON {
 			return a.print(mcptools.ShownTemplateOf(out))
@@ -196,6 +204,35 @@ func cmdTemplates(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	return a.print(out)
+}
+
+// writeStart writes the page a template's guide starts from to file, so the
+// agent needs not type it again. It never writes over a file.
+func (a *App) writeStart(t spec.TemplateInfo, file string) error {
+	var def struct {
+		Guide string `json:"guide"`
+	}
+	if err := json.Unmarshal(t.Definition, &def); err != nil {
+		return err
+	}
+	_, page, found := strings.Cut(def.Guide, "```html\n")
+	page, _, ends := strings.Cut(page, "```")
+	if !found || !ends {
+		return kernel.Invalid("template %s has no page to start from", t.Name).
+			WithFix("only web-page has one; `cadenza templates %s` shows this one's slots and example", t.Name)
+	}
+	out, err := os.OpenFile(a.abs(file), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // the agent names its own file
+	if errors.Is(err, fs.ErrExist) {
+		return kernel.Invalid("%s exists already; nothing was written", file).WithFix("name a file that doesn't exist yet")
+	}
+	if err != nil {
+		return kernel.Invalid("writing the page: %v", err)
+	}
+	_, err = out.WriteString(page)
+	if err = errors.Join(err, out.Close()); err != nil {
+		return kernel.Invalid("writing the page: %v", err)
+	}
+	return a.print(map[string]string{"file": file, "next": "write your page between <body> and </body>, then run `cadenza post --title \"…\" " + file + "`"})
 }
 
 func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {

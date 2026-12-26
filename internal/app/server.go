@@ -96,7 +96,14 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 		}
 	}
 	s, _, err := initialize(ctx, cfg, Version(version), log, o.wrapDriver)
-	return s, err
+	if err != nil {
+		return nil, err
+	}
+	if err := cfg.SaveListen(); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 type parts struct {

@@ -136,10 +136,12 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
           Waiting for approval…
         </p>
         {local && (
-          <p className="msg">
-            Or on the server's computer, as the account that runs it: <span className="mono">cadenza-server device approve {req.code}</span>{" "}
-            (Docker: run it inside the container).
-          </p>
+          <div className="msg">
+            <p>Or on the server&apos;s computer, as the account that runs it:</p>
+            <p className="mono cmd-line">cadenza-server device approve {req.code}</p>
+            <p>With Docker, in the folder with the stack (~/cadenza after install-docker.sh):</p>
+            <p className="mono cmd-line">docker compose exec cadenza /cadenza-server device approve {req.code}</p>
+          </div>
         )}
         <Button
           block

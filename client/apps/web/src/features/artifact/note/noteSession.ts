@@ -20,7 +20,6 @@ import {
   forgottenMark,
   keepUnsentNote,
   noteLeft,
-  storedNote,
   unsentNote,
   unsentNotes,
   type UnsentNote,
@@ -333,27 +332,24 @@ export class NoteSession {
     const { owner } = this.start;
     const { scope } = this.o;
     const entry = { scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) };
-    const stored = tabLocks() ? keepUnsentNote(this.editor, entry) : this.keepApart(entry);
+    const stored = tabLocks() ? keepUnsentNote(this.editor, entry, this.start.mark) : this.keepApart(entry);
     this.kept = stored !== undefined;
     this.stored = stored ?? this.stored;
   }
 
   /**
    * Without locks another page may go on from the same stored text, or be about to remove it as sent. So a name is
-   * written once: what is removed under it is never newer than what was read. The one before goes after this one is there.
+   * written once: what is removed under it is never newer than what was read. The one before goes after this one is
+   * there. No room for both is not kept: in the place of the one before, it could go as that one is sent.
    */
   private keepApart(entry: UnsentNote<KeptNote>): string | undefined {
     const { scope } = this.o;
     const name = `${this.own}.${++this.writes}`;
-    const stored = keepUnsentNote(name, entry);
-    if (stored !== undefined) {
-      dropUnsentNote(scope, this.editor, this.stored);
-      this.editor = name;
-      return stored;
-    }
-    // No room for both: in the place of the one before, while that is still this page's.
-    const there = storedNote(scope, this.editor);
-    return there !== undefined && there === this.stored ? keepUnsentNote(this.editor, entry) : undefined;
+    const stored = keepUnsentNote(name, entry, this.start.mark);
+    if (stored === undefined) return undefined;
+    dropUnsentNote(scope, this.editor, this.stored);
+    this.editor = name;
+    return stored;
   }
 
   /** Signed out, or somebody else is signed in: what is typed here is not theirs to keep or to send. */

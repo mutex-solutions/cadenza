@@ -19,6 +19,7 @@ import { GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import type { Notify } from "../notify.ts";
 import { useAnswers } from "./answers.ts";
 import { ChoiceList, type Choice } from "./ChoiceList.tsx";
+import { answeredBeforePref, QueueHint } from "./QueueHint.tsx";
 
 const DECISIONS: readonly (Choice & { value: ProposalDecision })[] = [
   { value: "approve", label: questionWords.approve, hint: "a", shortcut: "a" },
@@ -40,7 +41,7 @@ function choicesOf(q: QuestionView): readonly Choice[] {
 function boxLabel(q: QuestionView, words: Words, own: boolean): string {
   if (q.proposal_html) return words.decision === "change" ? questionWords.newWording : questionWords.addNote;
   if (!q.choices?.length) return "Your answer";
-  return own && !words.choice ? questionWords.writeYourOwn : "Add a note (optional)";
+  return own && !words.choice ? questionWords.writeYourOwn : questionWords.addNote;
 }
 
 /** A reload while an answer is on its way would drop it without a word: the browser asks first. */
@@ -102,11 +103,13 @@ export function AnswerForm({
       () => client.call("answer", { params: { id: q.id }, body: { ...body, ...(goes.session ? { session_id: goes.session } : {}) } }),
       notify.changed,
     );
-  const said = (out: ReplyOutput, done: string) =>
+  const said = (out: ReplyOutput, done: string) => {
+    answeredBeforePref.set(true);
     notify.done(done, async () => {
       await client.call("reply-take-back", { params: { id: out.reply } });
       notify.changed();
     });
+  };
   const send = useAction(async () => {
     const body = { ...answerBody(q, words), ...(again ? { again } : {}) };
     const out = await sendWords(answers.whileSending(key, words), words, () => post(body));
@@ -133,8 +136,8 @@ export function AnswerForm({
       {choices.length > 0 && <ChoiceList choices={choices} picked={picked} onPick={pick} onSend={trySend} />}
       {(choices.length === 0 || canQueue || !!picked || !!words.note) && (
         <textarea
-          className="cz-field"
-          rows={1}
+          className={choices.length ? "cz-field" : "cz-field cz-long"}
+          rows={choices.length ? 1 : 3}
           aria-label={label}
           placeholder={label}
           value={words.note ?? ""}
@@ -158,6 +161,7 @@ export function AnswerForm({
         />
       )}
       <GoesTo goes={goes} />
+      {canQueue && !again && <QueueHint />}
       <div className="cz-send">
         {canQueue && !again ? (
           <button type="button" className="cz-link" disabled={busy || !goes.ready} onClick={() => void skip.run()}>

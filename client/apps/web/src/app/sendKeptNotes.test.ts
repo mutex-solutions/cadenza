@@ -82,3 +82,15 @@ it("stops", async () => {
   await vi.advanceTimersByTimeAsync(600_000);
   expect(sendAll).toHaveBeenCalledTimes(1);
 });
+
+it("sends what another tab left as it closed while the server was away, once the connection is back", async () => {
+  const c = connection();
+  const sendAll = vi.fn(async () => sent());
+  stop = sendKeptNotes(c, sendAll);
+  c.set("offline");
+  // The other tab stores its text and is closed. This one hears nothing of it.
+  keep();
+  c.set("live");
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(sendAll).toHaveBeenCalledTimes(1);
+});

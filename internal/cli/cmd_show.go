@@ -144,6 +144,9 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		if err != nil {
 			return in, nil, cleanup, err
 		}
+		if data, warnings, err = c.knownAlt(ctx, def, data, warnings); err != nil {
+			return in, nil, cleanup, err
+		}
 		data, warnings = redactData(data, warnings)
 		in.Attachments = append(in.Attachments, spec.Attachment{Template: name, Version: version, Data: data})
 	}

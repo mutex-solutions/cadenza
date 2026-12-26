@@ -191,7 +191,7 @@ describe("questions at the top", () => {
     await fireEvent.changeText(within(screen.getByTestId("answer-sheet")).getByLabelText("The new wording"), "Sync hourly");
     expect(screen.getByTestId("answer-why").props.accessibilityLabelledBy).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Add a reason…"), "Fresher.");
-    const borderColor = colorsFor("light", null).colors.lineStrong;
+    const borderColor = colorsFor("light", null).colors.muted;
     expect(screen.getByTestId("answer-text")).toHaveStyle({ borderColor });
     expect(screen.getByTestId("answer-why")).toHaveStyle({ borderColor });
     await press("answer-send");
@@ -268,6 +268,12 @@ describe("your own words", () => {
     await fireEvent(screen.getByTestId("answer-sheet-root").parent!, "requestClose");
     expect(screen.queryByTestId("answer-sheet")).toBeNull();
     expect(screen.getByRole("tab", { name: /Version 1/ }).props.accessibilityState.selected).toBe(true);
+  });
+
+  it("say in the list what Add to queue and Skip do, while a question is open", async () => {
+    await openArtifact(asking([ask("a"), ask("b")]), {}, ["questions"]);
+    await press("question-list");
+    expect(within(screen.getByTestId("question-sheet")).getByText(/until you press Send all\. Skip tells the agent/)).toBeTruthy();
   });
 
   it("can't change while they are on their way, and sending closes only its own sheet", async () => {
@@ -490,7 +496,7 @@ describe("questions at a part of the post", () => {
     await fireEvent.changeText(screen.getByTestId("answer-text"), "but darker");
     await press("answer-queue");
     expect(screen.queryByTestId("answer-sheet")).toBeNull();
-    expect(drawn()[0]).toMatchObject({ open: false, state: "Waiting to be sent", said: "but darker" });
+    expect(drawn()[0]).toMatchObject({ open: false, state: "Waiting to be sent", said: "Blue · “but darker”", choices: [] });
     expect(bar().getByText("1 waiting")).toBeTruthy();
   });
 
@@ -569,7 +575,8 @@ describe("the queue", () => {
     });
     await queueFirst();
     await press("question-send-all");
-    expect(bar().getByRole("alert")).toHaveTextContent("Can't reach the server.");
+    expect(bar().getByText("No connection. Your answers are kept here.")).toBeTruthy();
+    expect(bar().queryByRole("alert")).toBeNull();
     expect(bar().getByText("1 waiting")).toBeTruthy();
     fail = false;
     await press("question-send-all");

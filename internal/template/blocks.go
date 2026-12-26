@@ -16,8 +16,8 @@ const (
 	BlockCallout   Block = "callout"   // {"tone": "info", "text": "markdown"}
 	BlockChecklist Block = "checklist" // [{"text": "markdown", "done": true}]
 	BlockList      Block = "list"      // ["markdown", ...], a bullet list
-	BlockImage     Block = "image"     // {"file": ...}, WebP
-	BlockGallery   Block = "gallery"   // [{"file": ..., "caption": "..."}]
+	BlockImage     Block = "image"     // {"file": ..., "alt": "..."}, WebP
+	BlockGallery   Block = "gallery"   // [{"file": ..., "alt": "...", "caption": "..."}]
 	BlockCompare   Block = "compare"   // {"before": {"file": ...}, "after": {"file": ...}, "caption": "..."}
 	BlockVideo     Block = "video"     // {"file": ...}, MP4
 	BlockChart     Block = "chart"     // a Vega-Lite spec object
@@ -38,7 +38,7 @@ const (
 	MaxTextChars    = 20_000    // any markdown or plain text field
 	MaxCodeChars    = 100_000   // code and diff bodies
 	MaxMermaidChars = 20_000
-	MaxShortChars   = 300 // labels, titles, captions, units, file names
+	MaxShortChars   = 300 // labels, titles, captions, pictures' descriptions, units, file names
 	MaxCellChars    = 1_000
 	MaxListItems    = 100 // list, checklist, links
 	MaxGalleryItems = 30
@@ -78,8 +78,8 @@ var specs = map[Block]blockSpec{
 	BlockCallout:   {noun: "a callout", shape: `{"tone": "info", "text": "Some markdown"}`, max: MaxTextChars},
 	BlockChecklist: {noun: "a checklist", shape: `[{"text": "Write tests", "done": true}]`, max: MaxListItems},
 	BlockList:      {noun: "a list", shape: `["First point", "Second point"]`, max: MaxListItems},
-	BlockImage:     {noun: "an image", shape: `{"file": "<path>"}`, want: media.KindImage},
-	BlockGallery:   {noun: "a gallery", shape: `[{"file": "<path>", "caption": "Home screen"}]`, max: MaxGalleryItems},
+	BlockImage:     {noun: "an image", shape: `{"file": "<path>", "alt": "What it shows"}`, want: media.KindImage},
+	BlockGallery:   {noun: "a gallery", shape: `[{"file": "<path>", "alt": "What it shows", "caption": "Home screen"}]`, max: MaxGalleryItems},
 	BlockCompare:   {noun: "a before/after comparison", shape: `{"before": {"file": "<path>"}, "after": {"file": "<path>"}, "caption": "..."}`},
 	BlockVideo:     {noun: "a video", shape: `{"file": "<path>"}`, want: media.KindVideo},
 	BlockChart:     {noun: "a Vega-Lite chart", shape: `{"mark": "bar", "data": {"values": [{"x": "a", "y": 1}]}, "encoding": {"x": {"field": "x"}, "y": {"field": "y", "type": "quantitative"}}}`},

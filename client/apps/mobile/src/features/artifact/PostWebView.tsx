@@ -3,7 +3,6 @@ import { ActivityIndicator, Linking, StyleSheet, useWindowDimensions } from "rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
-import type { PagePlace } from "@cadenza/app-state";
 import type { Spot } from "@cadenza/app-transport/api";
 import { fromHost, jsCall, type BridgeMessage, type HostMarker, type HostPost } from "../../lib/bridge";
 import { newBridgeKey } from "../../native/bridgeKey";
@@ -13,6 +12,7 @@ import { fileHints } from "../../lib/kept/files";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
 import { SidewaysArea } from "../../../modules/cadenza-sideways";
+import { useDrawnPosts, type GoTo } from "./useDrawnPosts";
 import { usePageLook } from "./usePageLook";
 import { usePageQuestions } from "./usePageQuestions";
 import { useViewerScript } from "./useViewerScript";
@@ -23,14 +23,6 @@ import { useViewerScript } from "./useViewerScript";
 const Web = WebView<{}>;
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- see above
 type Web = WebView<{}>;
-
-/** A page to open on a post, once; another request is another object. */
-export interface GoTo {
-  postId: string;
-  place: PagePlace;
-  /** push: a step Back returns from. */
-  how: "push" | "replace";
-}
 
 interface Props {
   serverUrl: string;
@@ -46,6 +38,13 @@ interface Props {
   openKept?: (sha256: string) => void;
   /** The text of a file the phone kept, for the viewer's preview of notes or a table. */
   readKept?: (sha256: string) => Promise<string | undefined>;
+  /** Saves an opened picture or video on the phone, or hands it to another app. */
+  saveFile?: (sha256: string) => Promise<string>;
+  sendFile?: (sha256: string) => Promise<string>;
+  /** Somebody reads a comment on an opened picture; it comes as onSpot, and the picture stays open. */
+  comments?: boolean;
+  /** The words for a spot are being written: once they are sent or left, an opened picture drops its new pin. */
+  commenting?: boolean;
   onSpot?: (postId: string, spot: Spot | null) => void;
   /** A post to pick a spot on (Comment on a part); null stops picking. */
   pickFor?: string | null;
@@ -72,7 +71,7 @@ interface Props {
   onWhere?: (id: string, px: number) => void;
   /** Where the questions on the page shown are, from its top. */
   onPlaces?: (list: Extract<BridgeMessage, { type: "places" }>["list"]) => void;
-  /** A web page fills the screen. */
+  /** A web page or an opened picture fills the screen. */
   full: boolean;
   onFull: (on: boolean) => void;
   /** How far from the window's left a swipe is the screen's own (dp). */
@@ -153,37 +152,7 @@ export function PostWebView(props: Props) {
     if (ready && !full) web.current?.injectJavaScript(jsCall("leaveFullScreen"));
   }, [ready, full]);
 
-  // Drawing again reloads web pages and starts a paged post over, so what arrives in full screen waits, a new reply only
-  // changes the pins, and a post is drawn again only when it changed or one of its files didn't load.
-  const drawn = useRef<(Pick<Props, "posts" | "markers"> & { json: string }) | null>(null);
-  const fileFailed = useRef(false);
-  /** The page each post was on last, to draw it there again. */
-  const pageOf = useRef<Record<string, PagePlace>>({});
-  const went = useRef<GoTo | null>(null);
-  const { posts, markers, go, onDraw } = props;
-  useEffect(() => {
-    if (!ready || full) return;
-    const run = (js: string) => web.current?.injectJavaScript(js);
-    const last = drawn.current;
-    const json = last?.posts === posts ? last.json : JSON.stringify(posts);
-    const redraw = !last || last.json !== json || (last.posts !== posts && fileFailed.current);
-    const to = go && go !== went.current && posts.some((p) => p.id === go.postId) ? go : null;
-    if (to) went.current = to;
-    if (redraw) {
-      fileFailed.current = false;
-      const at = posts.flatMap((p) => {
-        const place = to?.postId === p.id ? to.place : pageOf.current[p.id];
-        return place ? [[p.id, place] as const] : [];
-      });
-      run(at.length ? jsCall("render", posts, Object.fromEntries(at)) : jsCall("render", posts));
-      onDraw?.();
-    } else if (to) run(jsCall("openPage", to.postId, to.place, to.how));
-    if (redraw) for (const [postId, list] of Object.entries(markers)) run(jsCall("markers", postId, list));
-    else if (last.markers !== markers)
-      for (const postId of new Set([...Object.keys(last.markers), ...Object.keys(markers)]))
-        run(jsCall("markers", postId, markers[postId] ?? []));
-    drawn.current = { posts, markers, json };
-  }, [ready, loads, full, posts, markers, go, onDraw]);
+  const { drawn, fileFailed, pageOf } = useDrawnPosts(web, { ready, loads }, props);
 
   // After drawing, so a new page has the post to pick on.
   useEffect(() => {
@@ -211,6 +180,13 @@ export function PostWebView(props: Props) {
   const postId = props.posts[0]?.id;
   usePageQuestions(web, { ready, loads, full, postId }, props.questions, props.find);
 
+  /** Tells the page what came of what it asked for; null when it failed or nobody does that here. */
+  function answer(asked: Promise<string | undefined> | undefined, reply: (got: string | null) => string) {
+    const tell = (got?: string) => web.current?.injectJavaScript(reply(got ?? null));
+    if (asked) asked.then(tell, () => tell());
+    else tell();
+  }
+
   function onMessage(e: WebViewMessageEvent) {
     const m = fromHost(e.nativeEvent.data, key);
     if (!m) return;
@@ -237,18 +213,18 @@ export function PostWebView(props: Props) {
       case "openKept":
         props.openKept?.(m.sha256);
         break;
-      case "read": {
-        const answer = (text?: string) => web.current?.injectJavaScript(jsCall("resolved", m.id, text ?? null));
-        if (props.readKept) props.readKept(m.sha256).then(answer, () => answer());
-        else answer();
+      case "read":
+        answer(props.readKept?.(m.sha256), (text) => jsCall("resolved", m.id, text));
         break;
-      }
-      case "part": {
-        const answer = (text?: string) => web.current?.injectJavaScript(jsCall("part", m.name, text ?? null));
-        if (props.part) props.part(m.name).then(answer, () => answer());
-        else answer();
+      case "saveFile":
+        answer(props.saveFile?.(m.sha256), (how) => jsCall("resolved", m.id, how));
         break;
-      }
+      case "sendFile":
+        answer(props.sendFile?.(m.sha256), (how) => jsCall("resolved", m.id, how));
+        break;
+      case "part":
+        answer(props.part?.(m.name), (text) => jsCall("part", m.name, text));
+        break;
       case "spot":
         props.onSpot?.(m.postId, m.spot);
         break;

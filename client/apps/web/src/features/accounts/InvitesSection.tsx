@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { dayLabel } from "@cadenza/app-state/web";
-import type { Invite, InviteOutput } from "@cadenza/app-transport/api";
+import type { Invite, InviteOutput, SigninSettings } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useLatest } from "../../app/useLatest.ts";
+import { Link } from "../../app/router.tsx";
+import { EmailSetup } from "./EmailSetup.tsx";
 import { InviteReceipt } from "./InviteReceipt.tsx";
 import { InviteForm } from "./InviteForm.tsx";
 
@@ -28,6 +30,11 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
     );
   }, [client, begin]);
   useEffect(load, [load]);
+  // undefined until they are read; null when they can't be: the form is there then, and the server says what is missing.
+  const [signin, setSignin] = useState<SigninSettings | null>();
+  useEffect(() => void client.call("signin-settings").then(setSignin, () => setSignin(null)), [client]);
+  const ssoOnly = !!signin?.sso?.on && !!signin.sso.only;
+  const canInvite = signin === null || (!!signin?.mail_ready && signin.email_link && !ssoOnly);
   const update = useAction(async (i: Invite, resend: boolean) => {
     setDone("");
     try {
@@ -59,14 +66,31 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
         </h2>
         <div className="set-cells">
           <div className="set-form">
-            <InviteForm
-              owner={owner}
-              onSent={(invite) => {
-                setSent({ invite, resent: false });
-                setDone("");
-                load();
-              }}
-            />
+            {signin === undefined ? (
+              <p>Loading…</p>
+            ) : signin && !signin.mail_ready ? (
+              <EmailSetup />
+            ) : ssoOnly ? (
+              <p>
+                An invite is accepted by email, but everybody signs in with company SSO only. Under{" "}
+                <Link to="/admin/signin">Sign-up and sign-in</Link>, open Company SSO and turn SSO only off
+                {signin?.email_link ? "" : ", then turn Email code on"}. Then invite people here.
+              </p>
+            ) : !canInvite ? (
+              <p>
+                An invite is accepted by email, but the sign-in method Email code is off. Turn it on under{" "}
+                <Link to="/admin/signin">Sign-up and sign-in</Link>, then invite people here.
+              </p>
+            ) : (
+              <InviteForm
+                owner={owner}
+                onSent={(invite) => {
+                  setSent({ invite, resent: false });
+                  setDone("");
+                  load();
+                }}
+              />
+            )}
           </div>
         </div>
       </section>
@@ -96,14 +120,17 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
                 {/* An admin's invite is the owner's to resend or cancel (as an admin's account is). */}
                 {(owner || i.role !== "admin") && (
                   <span className="set-actions">
-                    <Button
-                      variant="link"
-                      disabled={update.busy}
-                      onClick={() => void update.run(i, true)}
-                      aria-label={`Resend the invite to ${i.email}`}
-                    >
-                      Resend
-                    </Button>
+                    {/* Resending ends the old invite first, so it is offered only when a new one can be made. */}
+                    {canInvite && (
+                      <Button
+                        variant="link"
+                        disabled={update.busy}
+                        onClick={() => void update.run(i, true)}
+                        aria-label={`Resend the invite to ${i.email}`}
+                      >
+                        Resend
+                      </Button>
+                    )}
                     <Button
                       variant="link-danger"
                       disabled={update.busy}

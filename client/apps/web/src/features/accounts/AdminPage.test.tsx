@@ -99,6 +99,26 @@ describe("/admin", () => {
     expect(within(nav).getByRole("link", { name: /^Server/ })).toBeTruthy();
   });
 
+  it("says in Local mode where other people are added, not that they join from an invite", async () => {
+    screenWidth(true);
+    open("signin", { ...meOwner, mode: "local" }, { ...current, mode: "local" });
+    expect(await screen.findByText(/Only you \(Local mode\)/)).toBeTruthy();
+    expect(screen.queryByText(/Invite only/)).toBeNull();
+    expect(
+      screen
+        .getByText(/To add other people/)
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/admin/server");
+  });
+
+  it("says Only you beside Sign-up on the Server page in Local mode", async () => {
+    screenWidth(true);
+    open("server", { ...meOwner, mode: "local" }, { ...current, mode: "local" });
+    expect(await screen.findByText("Only you")).toBeTruthy();
+    expect(screen.queryByText("Invite only")).toBeNull();
+  });
+
   it("shows admins the locked mode, version and sign-up policy", async () => {
     screenWidth(true);
     open("server", { ...meOwner, role: "admin" });

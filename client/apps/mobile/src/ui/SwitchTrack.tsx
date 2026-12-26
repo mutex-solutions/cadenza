@@ -15,8 +15,13 @@ export function SwitchTrack(props: { value: boolean; disabled?: boolean }) {
     }).start();
   }, [props.value, x]);
   return (
-    <View style={[styles.track, { backgroundColor: props.value ? colors.accent : colors.lineStrong, opacity: props.disabled ? 0.5 : 1 }]}>
-      <Animated.View style={[styles.knob, { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }]} />
+    <View style={[styles.track, { backgroundColor: props.value ? colors.accent : colors.muted, opacity: props.disabled ? 0.5 : 1 }]}>
+      <Animated.View
+        style={[
+          styles.knob,
+          { backgroundColor: colors.accentText, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] },
+        ]}
+      />
     </View>
   );
 }
@@ -27,7 +32,6 @@ const styles = StyleSheet.create({
     width: 27,
     height: 27,
     borderRadius: 13.5,
-    backgroundColor: "#FFFFFF",
     shadowColor: "#000",
     shadowOpacity: 0.2,
     shadowRadius: 2.5,

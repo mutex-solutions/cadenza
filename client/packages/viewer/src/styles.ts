@@ -58,13 +58,19 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-compare-block{margin:0}
 .cz-compare{display:grid;grid-template-columns:minmax(0,auto);overflow:hidden;border-radius:var(--_r);border:1px solid var(--_line)}
 .cz-compare>.cz-image{grid-area:1/1;width:auto}
-.cz-compare img{outline:0;border-radius:0;min-width:100%;cursor:default}
+.cz-compare img{outline:0;border-radius:0;min-width:100%}
 .cz-compare-line,.cz-tag{z-index:1}
 .cz-compare-line{grid-area:1/1;justify-self:start;margin-left:var(--cz-split,50%);width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);pointer-events:none}
 .cz-tag{grid-area:1/1;align-self:start;justify-self:start;margin:8px;font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.6);color:#fff;pointer-events:none}
 .cz-tag-after{justify-self:end}
 .cz-compare-range{width:100%;margin:8px 0 0;accent-color:var(--_accent)}
 .cz-video-wrap video{display:block;width:100%;max-height:70vh;border-radius:var(--_r);background:#000}
+.cz-video-box{position:relative;width:fit-content}
+.cz-video-wrap .cz-video-box{width:auto}
+.cz-play{position:absolute;inset:0;width:100%;border:0;padding:0;border-radius:var(--_r);background:none;cursor:pointer}
+.cz-play::before{content:"";position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:rgb(255 255 255/.92);box-shadow:0 1px 6px rgb(0 0 0/.35)}
+.cz-play::after{content:"";position:absolute;left:50%;top:50%;margin:-11px 0 0 -7px;border-style:solid;border-width:11px 0 11px 18px;border-color:transparent transparent transparent #0c0c0e}
+.cz-picking .cz-play{cursor:crosshair}
 .cz-video-bar{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin-top:8px}
 .cz-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .cz-source{font-family:var(--_mono);font-size:calc(12*var(--_u));background:var(--_surface);border:1px solid var(--_line);border-radius:var(--_r);padding:10px;overflow:auto;max-height:320px;margin:0;white-space:pre}

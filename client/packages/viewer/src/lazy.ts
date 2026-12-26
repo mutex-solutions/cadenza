@@ -1,7 +1,7 @@
-import type { InPageModule, LazyLoaders, PagesModule } from "./types.ts";
+import type { InPageModule, LazyLoaders, MediaModule, PagesModule } from "./types.ts";
 
 const missing = () => Promise.reject(new Error("no loader for this part of the viewer"));
-let loaders: Required<LazyLoaders> = { chart: missing, diagram: missing, pages: missing, inpage: missing };
+let loaders: Required<LazyLoaders> = { chart: missing, diagram: missing, pages: missing, inpage: missing, media: missing };
 let cache: { [K in keyof LazyLoaders]?: ReturnType<Required<LazyLoaders>[K]> } = {};
 
 /**
@@ -46,4 +46,13 @@ export function loadInPage(): Promise<InPageModule> {
     throw e;
   });
   return cache.inpage;
+}
+
+/** Loads the code that shows a picture or video over the page, once. */
+export function loadMedia(): Promise<MediaModule> {
+  cache.media ??= loaders.media().catch((e: unknown) => {
+    cache.media = undefined;
+    throw e;
+  });
+  return cache.media;
 }

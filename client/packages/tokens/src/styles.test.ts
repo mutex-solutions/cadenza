@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { contrast, mix } from "./color.ts";
 import { DEFAULT_STYLE, STYLE_IDS } from "./ids.ts";
 import { STYLES, styleById, TEXT_SIZES } from "./styles.ts";
+import { styleFailures } from "./test/readability.ts";
 
 describe("styles", () => {
   it("has the six styles, in order, with unique ids", () => {
@@ -29,6 +30,14 @@ describe("styles", () => {
       }
     }
   });
+
+  // Terminal's colours are its schemes', which tokens.test.ts checks.
+  it.each(STYLES.filter((s) => !s.takesScheme).map((s) => [s.id, s] as const))(
+    "%s: text and edges pass on what they sit on",
+    (_id, style) => {
+      expect(styleFailures(style)).toEqual([]);
+    },
+  );
 
   it("lets only Terminal take a colour scheme and font pair", () => {
     expect(STYLES.filter((s) => s.takesScheme).map((s) => s.id)).toEqual(["terminal"]);

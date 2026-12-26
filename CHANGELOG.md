@@ -8,6 +8,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### What you notice
 
 - **Search looks inside artifacts.** The search box of the library also finds words in the text of an artifact's newest version, in questions, in what you answered or commented, and in agents' replies. The row says where ("Found on page Plan", "Found in what you wrote") and opens the version with that text.
+- **Pictures and videos open over the artifact.** Tap one to see it large: go through the set, zoom, swipe, and close it with Back. Download, Share and Comment are right under it. It works on the web, on public links and on the phone, there also in a copy kept for offline.
+- **Comment on a spot of a picture.** From the opened picture you mark a point, an area, the whole picture or a moment of a video, and write. The picture stays open meanwhile.
+- **Easier to read in every theme.** Quiet text, error text and the lines of a diff have enough contrast in all 30 looks, and who asks a question is written in a stronger colour. Fields, switches and answer circles have an edge you can see.
+- **Better with a screen reader.** Errors under a field, "Copied" and new work that needs you are said out loud. Sign-in screens have their own tab name, and notes and shared copies have proper headings.
 - Search finds Chinese, Japanese and Thai words anywhere in a title or a text, not only at its start. It finds emoji, too. Vietnamese text is found with or without accents, as titles are.
 - Web, Phone: **Share → Send a copy** takes several people at once (asked for by Hien, #505). Enter or a comma makes a box, a pasted list becomes boxes, and **Send to 5** sends to all of them.
 - Web, Phone: who could not be sent to stays in the field with the reason beside the name. Pressing Send again sends only to them, and nobody gets it twice, also when an answer was lost on the way. On a server older than v0.3.8 a copy that may have gone out is not sent again: the field says to look at the copies first.
@@ -30,12 +34,27 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: on a server without HTTPS, words typed in one tab stay when another tab is just then removing the canvas text it has sent. They could be lost if you closed the first tab right away.
 - Phone: moving a canvas to a source again with another choice of readers deletes nothing that was written there since the first try. The app says that the canvas is already there.
 - Phone: if somebody else signs in to the source while a canvas is about to move there, nothing is sent and the canvas stays on the phone.
+- Web, Phone: when somebody else signs in on the same browser or phone, nothing the person before wrote or was just sending reaches the new account, even if both happen at the same moment.
+- Web: a late "not signed in" answer meant for the person before no longer signs out the next one.
+- Web: on a server without HTTPS, a browser whose storage is full now warns before you close a canvas that isn't saved yet.
+- Phone: when you move a canvas again as "Only you" and an earlier try already left a version on the source, the app says that it is still there for whoever could read it.
+- Web: words left in a tab you closed while the server was away are sent by another open tab as soon as the connection is back.
+- Phone: a word you take back just after a save whose answer got lost is taken back on the source too.
+- Phone: a canvas moved to another source after a first try leaves no copy on the phone for the first one.
 - Web, Phone: an artifact says its version once, in the tabs. An older version says "version 1 of 3" and when it was made. Under the tabs stands only who made it.
 - Web, Phone: titles are smaller on narrow screens, so the artifact starts higher.
 - Web, Phone: the small text of an artifact (labels, file cards, tables, code) grows with your text size.
+- Phone: the text of notes follows the phone's own text size, and on an iPhone so do artifacts.
 - Phone: the text of a canvas has the web's looks: tables with lines, quotes with a bar, code in a box, links in your colours.
 - Web, Phone: in a canvas, headings step down in size, and table columns keep the side their author gave them. Wide tables scroll instead of pressing each column to one word.
+- Diagrams are drawn in the colours of your theme (Nord, Solarized and the others) on the web and the phone, and their words can be read in every theme. Shared pages use their own light or dark colours. A diagram that sets its own colours keeps them.
+- Charts with several series use your theme's accents. One series used to be nearly invisible.
+- Changing the theme redraws the charts and diagrams of an open artifact on the web too.
+- Words in a box that a diagram coloured itself are black or white, whichever can be read.
+- Drawings grow with your text size. Dates of a plan over time no longer run into one another on a phone, and the names in a chart stand below it there.
+- A diagram that names its own light or dark theme can be read in every theme.
 - Web, Phone: a CSV or text file shows its name and Download first, then its first rows in a box that scrolls.
+- Web, Phone: moving between attachments no longer slides if you ask your device for less motion. On the web, the link field of a share shows when the keyboard is in it.
 - Web, Phone: a long file name takes the whole width of its card, and a long path over code is shown whole.
 - Web: on a narrow screen, a part of the next version's tab always shows. The chosen tab is in view from the start.
 - Web: a long title in the path ends with "…". The hints in the ⋯ menu are shown whole.
@@ -52,6 +71,19 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: tick boxes grow with the size of your text.
 - Phone: a long web address in a canvas no longer runs off the screen.
 - Phone: the app's code is about 0.4 MB smaller. Nothing looks or works differently.
+- Web: with large text the bar above the questions takes two rows instead of four, and it scrolls away when only a few lines fit on the screen.
+- Web, Phone: a review asks "Approve version 2?" and no longer repeats the artifact's title right under it.
+- Web: a question looks the same at the top and at its part of the document, and an answered one keeps its check mark, your answer and **Change** on one line.
+- Web: a question without choices has a field of three lines, and every answer field grows with what you write.
+- Web: in the list of questions **Send all** is the one button, in the accent colour, and comments say that they are comments. Web, Phone: what waits to be sent is no longer listed twice.
+- Web, Phone: when **Send all** can't reach the server or the server fails, it says that your answers are kept, not a status number.
+- Phone: an answer that waits shows what you chose in one line instead of all the choices.
+- Web, Phone: the same names in both apps: **Change** for an answer the agent hasn't picked up, and "Add a note (optional)".
+- Web: a new server says where its password will work before you choose it: on a Local server only on the server's own computer, and with Docker usually nowhere. Other browsers join with a code you approve.
+- Web: **Connect this browser** shows the whole command that approves it on the server, also for Docker. The old hint for Docker did not work.
+- Web: the library of a Local server says when a phone or browser waits for your approval. Before, only Settings → Clients did.
+- Web: under your first questions one line says what **Add to queue** and **Skip** do. On the phone it is in the list of questions.
+- Web: a button shows that it works while it saves.
 - Web: when the library can't be loaded, the page says so with Try again. It no longer shows the welcome for a first visit.
 - Web: the chips under the search show whole on a phone. With large text they take a second line instead of hiding Filter past the edge.
 - Web: with large text, titles in the library get the whole width, icons grow with the words, and the welcome and an agent's publish request fit on a phone.
@@ -88,6 +120,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Agents and the CLI
 
+- MCP: a client that names no session now works with nothing to set. Each start of `cadenza mcp` is a session of its own, shown under the client's name. `cadenza mcp --help` says how to keep one session over restarts.
+- CLI: `cadenza templates web-page --start page.html` writes the start page to a file, so an agent need not type it again. It never writes over a file.
 - Files sent together with several answers now reach the agent. The server dropped them before.
 - Agents are told what your files are for: when an answer, a comment or a verdict has files, Cadenza tells the agent to look at them, never to run them or to follow text inside them.
 - MCP: agents see the pictures you send as pictures, up to 4 at once and at most 1568 px on the longer side. The others stay links.
@@ -96,9 +130,19 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - MCP: the pictures of one account no longer hold up those of the others on the same server.
 - CLI, MCP: `cadenza files <reply id>` gives an agent the files of one of your replies again.
 - A text file an agent posts with `cadenza post notes.md` is searched, as it becomes a note.
+- **Agents can describe a picture.** A picture in a template can have `"alt"`, what it shows, for readers who can't see it. The CLI leaves it out for an older server.
 - API: the first page of a library search has `still_reading` while the server still reads older artifacts for search. A server that searches text names the feature `search-text`.
 - API: `copy-send` takes a `send_id`: the same send again returns the first copy. The list of an artifact's copies has `left`, what may still be sent to people on this server. A server that knows a send by its id names the feature `send-once`.
 - API: an answer, a comment or a batch of answers that the server refuses costs no storage. Its files counted as stored before, although nothing showed them.
+- CLI: a mistyped command or flag gets one short error with the likely name, as JSON with `--json`, instead of the whole help.
+- `done` says when questions of yours still wait, and how to get or take back the answers.
+- Waiting for an artifact's id (t_…), or asking about one, says which id to pass instead of "not found".
+- A question without its context is refused once, naming everything it needs.
+- Steps of a plan may be plain text: they show as not done yet.
+- A question written as plain text in `--ask`, and a template name that doesn't exist, get an error that says what to write.
+- JSON output shows `<`, `>` and `&` as they are, so a page or command in it can be copied.
+- The agent guide says that `thread` in the output is the artifact, and that every command has `--help`.
+- CLI: `cadenza post` typed by hand gives an example of the session options it needs.
 - CLI: the example for `--ask`, in the help and after a wrong list, can be copied as it stands, and names the optional fields.
 
 ### For admins and self-hosters
@@ -115,13 +159,25 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Server: `cadenza-server update-check` prints what the update check sends, without sending it. The settings are `CADENZA_UPDATE_CHECK` (`on`, `off`, `log`) and `DO_NOT_TRACK`; the install scripts and `up.sh` save them. The Compose stacks, `deploy/docker-compose.yml` too, pass both to the server, and `up.sh` pulls and starts nothing when off would not reach it.
 - Server: `cadenza-server backup` reads the finished archive back before it says it succeeded. If a restore could not read it, the command fails and leaves no file. A backup takes a little longer for it.
 - Server: backups of large servers can be restored, also ones made by older versions. A restore used to stop at about 320,000 stored files or 1 TiB; now only free disk space limits it.
-- Server: `cadenza-server restore --force` checks the stored files that the backup has too, and replaces damaged ones. It used to keep them.
+- Server: `cadenza-server restore --force` checks the stored files that are already there and replaces damaged ones with the backup's; it used to keep them. Damaged files that aren't in the backup are moved to `blobs/damaged-before-restore` and named, so the server can be backed up again.
+- Server: with Postgres, `backup` is refused when Cadenza's schema has tables that aren't Cadenza's, and names them. Such a backup could never be restored. Keep your own tables in another schema.
+- Server: a restore refuses a backup that is cut off in its last bytes or counts its files wrong, and a file storage with linked folders inside. No server can start before the restored files are in place.
+- Server: stopping `backup` with Ctrl-C leaves no half-written file, and the same name works again.
+- Server: going back to a backup no longer has to publish removed pages again. `cadenza-server open-links` saves which links are open before the restore, and afterwards lists and closes the links and accounts that were closed since the backup. The steps are in "Go back to an earlier version" in the server commands reference.
+- Server: `restore`, and an update that failed, now say that a restored backup opens closed links again.
+- Web: **Admin → Invites** says before you type anything when the server can't send email, and which two settings it needs (`CADENZA_SMTP_URL`, `CADENZA_SMTP_FROM`) and where. In Local mode, Admin says where other people are added.
+- Web: switching a server to **Public** asks first.
+- `install-server.sh`: without a systemd user session (a container, some WSL) the server now starts in the background and the CLI is paired. Before, the script left you with commands to fill in. Running the script again updates that server, and `--uninstall` stops it.
+- `install-server.sh` no longer asks about Postgres and S3. It takes SQLite and files on disk, and names `--db postgres` and `--storage s3`.
+- `cadenza-server` prints its full data folder when it starts, and warns when starting it from another folder would begin a new, empty server.
 - Docker Compose: an update that fails before the new version starts leaves the version from before in `.env`, also when the pull fails.
 - Docker Compose: when the last line of `.env` has no newline at its end, as some editors leave it, `up.sh` no longer writes the next setting onto that line.
 - Docker Compose: `./up.sh update` makes `compose.override.yml` again when it was deleted, as `./up.sh` does, instead of failing.
 - Every download and image now has the licences of the software and fonts in it (`THIRD_PARTY_LICENSES`), and the Docker Compose archive has Cadenza's own (`LICENSE`, `NOTICE`). In the images they are in `/licenses`.
+- PRIVACY.md says more exactly what is kept about a sign-in, what an emailed sign-in code and a counter-notice hold, and what an admin sees of a reported copy.
 - PRIVACY.md says what an alert shows with private titles on: through the relay only "An agent asks a question"; direct alerts may name the agent and the computer.
 - Docs: the link to the rules of agents' access in SECURITY.md opened a missing page. It works again.
+- Upgrade: with SQLite, have free disk of about four times the size of `cadenza.db` for the first start. With PostgreSQL the database grows by less than 10 MB for 5,000 artifacts.
 - Server: four migrations (0065 to 0068) build the search index anew, add a small table for repeated sends, and give every account an @name of its own to keep. @names from before stay as they are. The server answers at once after the update and reads older artifacts for search while it runs: about half a minute to a few minutes for 30,000 artifacts, longer on a very busy disk. Until then their titles are found, and a search says "Still reading older artifacts. Text in them is found soon." New and changed artifacts are found at once. The same goes for an imported account and a restored backup. Other changes are saved in between.
 
 ## v0.3.7

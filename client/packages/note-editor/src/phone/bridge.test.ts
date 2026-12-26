@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { changesBetween } from "../version.ts";
-import { TextCopy, type ToHost, applyChanges, fontFaceCss, fromHardwareKeyboard, readToPage } from "./bridge.ts";
+import { TextCopy, type ToHost, applyChanges, fontFaceCss, fromHardwareKeyboard, readToPage, rootSize } from "./bridge.ts";
 
 describe("the app's copy of the text", () => {
   it("follows the page change by change", () => {
@@ -114,4 +114,8 @@ describe("a keyboard with real keys", () => {
     expect(fromHardwareKeyboard({ key: "Enter", code: "Enter" })).toBe(false);
     expect(fromHardwareKeyboard({ key: "Backspace", code: "Backspace" })).toBe(false);
   });
+});
+
+it("the text can be four times its size, as an iPhone's largest asks, and no word of the app breaks it", () => {
+  expect([1, 1.3 * 3.1, 9, 0, NaN].map(rootSize)).toEqual(["100%", "400%", "400%", "100%", "100%"]);
 });

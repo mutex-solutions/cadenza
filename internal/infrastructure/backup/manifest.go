@@ -49,12 +49,22 @@ type Entry struct {
 }
 
 // check verifies that the extracted entries are exactly the ones the
-// manifest lists, with the same sizes and checksums.
+// manifest lists, each once, with the same sizes and checksums, and that it
+// counts the stored files right: a restore goes by that count.
 func (m Manifest) check(got map[string]Entry) error {
 	if m.Format != Format {
 		return fmt.Errorf("this backup has format %d; this cadenza-server reads format %d", m.Format, Format)
 	}
+	listed := make(map[string]bool, len(m.Entries))
+	files := 0
 	for _, e := range m.Entries {
+		if listed[e.Path] {
+			return fmt.Errorf("the manifest lists %s twice: the backup is damaged", e.Path)
+		}
+		listed[e.Path] = true
+		if strings.HasPrefix(e.Path, filesDir) {
+			files++
+		}
 		g, ok := got[e.Path]
 		if !ok {
 			return fmt.Errorf("the backup is missing %s", e.Path)
@@ -65,6 +75,9 @@ func (m Manifest) check(got map[string]Entry) error {
 	}
 	if len(got) != len(m.Entries) {
 		return fmt.Errorf("the backup holds %d files but its manifest lists %d", len(got), len(m.Entries))
+	}
+	if files != m.Files || files > 0 && m.Storage != StorageDisk {
+		return fmt.Errorf("the backup holds %d stored files, but its manifest says %d in %q storage: the backup is damaged", files, m.Files, m.Storage)
 	}
 	return nil
 }

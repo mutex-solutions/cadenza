@@ -3,12 +3,12 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { fileCard, image, isFileRef, video, webpage } from "../media.ts";
 import type { Ctx, ViewSlot } from "../types.ts";
 import { source } from "./source.ts";
-import { obj } from "./values.ts";
+import { obj, str } from "./values.ts";
 
 type DrawFile = (ctx: Ctx, file: FileRef, slot: ViewSlot) => HTMLElement;
 
 const DRAW: Record<string, DrawFile> = {
-  image: (ctx, f, slot) => image(ctx, f, slot.label),
+  image: (ctx, f, slot) => image(ctx, f, str(obj(slot.value).alt).trim() || slot.label),
   video: (ctx, f) => video(ctx, f),
   file: (ctx, f) => fileCard(ctx, f),
   webpage: (ctx, f, slot) => webpage(ctx, f, slot.label),

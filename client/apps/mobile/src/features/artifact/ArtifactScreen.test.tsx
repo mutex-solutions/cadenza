@@ -19,6 +19,7 @@ import {
   renderInApp,
 } from "../../test/artifact";
 import type { AppContextValue } from "../../context";
+import { shareFile } from "../../native/shareFile";
 import { screenReaderOn } from "../../test/reader";
 import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
 import { ArtifactScreen } from "./ArtifactScreen";
@@ -28,10 +29,15 @@ import { libItem } from "../../test/library";
 jest.mock("../../../modules/cadenza-sideways", () => ({
   SidewaysArea: jest.requireActual<typeof import("react-native")>("react-native").View,
 }));
+const mockInject = jest.fn((_: string) => undefined);
 jest.mock("react-native-webview", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { WebView: (props: object) => React.createElement(View, { ...props, testID: "webview" }) };
+  function WebView(props: { ref?: unknown }) {
+    React.useImperativeHandle(props.ref as never, () => ({ injectJavaScript: mockInject }));
+    return React.createElement(View, { ...props, ref: undefined, testID: "webview" });
+  }
+  return { WebView };
 });
 
 function setup(
@@ -53,6 +59,10 @@ type Files = AppContextValue["files"];
 
 const bar = { onBack: jest.fn() };
 
+jest.mock("../../native/shareFile", () => ({
+  shareFile: jest.fn(async () => undefined),
+  downloadToShare: jest.fn(async (_: string, name: string) => `file:///${name}`),
+}));
 jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
 const webPage = () => (screen.getByTestId("webview").props.source as { html: string }).html;
 const pageSays = (on: boolean) =>
@@ -133,7 +143,7 @@ describe("ArtifactScreen", () => {
     await fireEvent.press(screen.getByText("Show less"));
     expect(lines()).toBe(2);
   });
-  it("keeps your answer on the version, with what was asked, when, pickup and Take back", async () => {
+  it("keeps your answer on the version, with what was asked, when, pickup and Change", async () => {
     const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
     const reply = aReply({ id: "r1", question: "q1", choice: "Blue", text: "", delivered: false });
     const s = setup(aView({ questions: [q], replies: [reply] }), []);
@@ -142,18 +152,18 @@ describe("ArtifactScreen", () => {
     expect(screen.getByText("Which colour?")).toBeTruthy();
     expect(screen.getByText("You answered Blue")).toBeTruthy();
     expect(screen.getByText("just now · Not picked up yet")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change your answer" }));
     expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r1" } });
     expect(s.shell.toast).toHaveBeenCalledWith("Taken back. Nothing was sent");
   });
-  it("says the agent has your answer and offers no Take back once it does", async () => {
+  it("says the agent has your answer and offers no Change once it does", async () => {
     const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
     const reply = aReply({ id: "r1", question: "q1", verdict: "approve", text: "", delivered: true });
     const s = setup(aView({ questions: [q], replies: [reply] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText("You approved")).toBeTruthy();
     expect(screen.getByText("just now · Claude Code has it")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Take back your answer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change your answer" })).toBeNull();
   });
   it("answers again once the agent has your answer, as a correction", async () => {
     const q = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
@@ -177,7 +187,7 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText("You answered Red")).toBeTruthy();
     expect(screen.getByText("just now · Correction · Not picked up yet")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change your answer" }));
     expect(s.shell.toast).toHaveBeenCalledWith("Taken back. Claude Code keeps your earlier answer");
   });
   it("says a correction can't reach a session that has ended, before you type one", async () => {
@@ -198,7 +208,7 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ questions: [q], replies: [first, fix] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByText("just now · Correction · Not picked up: the agent's session has ended")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Take back your answer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Change your answer" }));
     expect(s.client.call).toHaveBeenCalledWith("reply-take-back", { params: { id: "r2" } });
   });
   it("reads an open artifact again when the session its correction waits for is revoked or its CLI removed", async () => {
@@ -309,6 +319,16 @@ describe("ArtifactScreen", () => {
     await screen.unmount();
     expect(onFullScreen).toHaveBeenLastCalledWith(false);
     listen.mockRestore();
+  });
+  it("takes the words for a spot over an open picture, which stays open", async () => {
+    await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(), []));
+    await pageSays(true);
+    const spot = { attachment: 0, x: 0.5, y: 0.5 };
+    await fireEvent(screen.getByTestId("webview"), "message", {
+      nativeEvent: { data: JSON.stringify({ type: "spot", postId: aView().posts[0]!.id, spot, k: "test-key" }) },
+    });
+    expect(screen.getByTestId("comment-text")).toBeTruthy();
+    expect(screen.getByTestId("artifact-scroll", hidden).props.scrollEnabled).toBe(false);
   });
   it("allows a long filename to break at a separator without changing its spoken name", async () => {
     const title = "pricing-prototype.html";
@@ -471,6 +491,44 @@ describe("ArtifactScreen", () => {
     });
     expect(screen.getByTestId("reply-r1")).toBeTruthy();
     expect(!!screen.queryByLabelText("Your note")).toBe(writes);
+  });
+
+  it("keeps the version of an open picture when a newer one arrives, and shares the picture under its name", async () => {
+    const sha256 = "a".repeat(64);
+    const file = { sha256, size: 10, name: "old.png", type: "image/png" };
+    const post = (id: string, seq: number, attachments: { index: number; file: typeof file }[]) => ({
+      id,
+      seq,
+      title: id,
+      attachments,
+      created_at: 1,
+    });
+    const first = post("p1", 1, [{ index: 0, file }]);
+    const s = setup(aView({ posts: [first] }), []);
+    const ui = () => inApp(<ArtifactScreen id="t1" bar={bar} />, s);
+    const { rerender } = await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    await pageSays(true);
+    (s.sync.getState() as { threads: object }).threads = { t1: aView({ posts: [first, post("p2", 2, [])] }) };
+    await rerender(ui());
+    await fireEvent(screen.getByTestId("webview"), "message", {
+      nativeEvent: { data: JSON.stringify({ type: "sendFile", id: 1, sha256, k: "test-key" }) },
+    });
+    await act(async () => undefined);
+    expect(shareFile).toHaveBeenCalledWith("file:///old.png", "old.png", "image/png");
+    expect(screen.getByRole("tab", { name: "Version 1 · p1", ...hidden }).props.accessibilityState).toEqual({ selected: true });
+    await pageSays(false);
+    expect(screen.getByRole("tab", { name: "Version 2 · p2" }).props.accessibilityState).toEqual({ selected: true });
+  });
+
+  it.each([
+    ["an agent's work", {}, true],
+    ["a copy opened from a file", { origin: { sender: "Mai", fingerprint: "3f2a", title: "Notes", version: 1, opened_at: 1 } }, false],
+  ])("offers a comment on an opened picture where somebody reads it: %s", async (_, more, offered) => {
+    mockInject.mockClear();
+    await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(more), []));
+    await fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ type: "ready", k: "test-key" }) } });
+    const drew = mockInject.mock.calls.map(([js]) => js).filter((js) => js.includes("__cz.render"));
+    expect(drew.map((js) => js.includes("},true)"))).toEqual([offered]);
   });
 
   describe("a version with pages", () => {

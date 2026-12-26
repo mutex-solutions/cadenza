@@ -51,13 +51,9 @@ export const LOOK_SCRIPT = `
     d.work = d.work.then(function () {
       var el = d.el;
       if (!el || !el.isConnected) return;
-      var before = el.querySelector("svg");
-      var width = before ? before.style.minWidth : "";
       // Its room stays while it is empty, or the page would move.
       el.style.minHeight = el.offsetHeight + "px";
       function done() {
-        var svg = el.querySelector("svg");
-        if (svg && width) svg.style.minWidth = width;
         if (d.name === "diagram") plainWords(el);
         el.style.minHeight = "";
       }

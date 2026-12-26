@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   agoText,
   answerWords,
+  askedText,
   changesBody,
   postParts,
   sendsLine,
@@ -114,7 +115,6 @@ export function Verdict({
       {changing && (
         <WriteDialog
           keepAs={kept}
-          about={<Html className="cz-about" html={q.text_html} />}
           title="What should change?"
           placeholder="What should change?"
           hint={
@@ -180,7 +180,7 @@ export function ReviewCard({
         <span>{agent} wants your OK</span>
         <span className="cz-mono">{agoText(q.created_at)}</span>
       </div>
-      <Html className="cz-ask-q" html={q.text_html} />
+      <Html className="cz-ask-q" html={askedText(q)} />
       {stale ? (
         <p className="cz-hint" role="status">
           {S.artifact.staleReview}

@@ -8,7 +8,15 @@ set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
-trap 'rm -rf "$t"' EXIT
+# The stand-in servers of section 16 end with the test.
+ended() {
+  touch "$t/served"
+  while read -r pid; do
+    if grep -q "$t" "/proc/$pid/cmdline" 2>/dev/null; then kill "$pid"; fi
+  done <"$t/served"
+  rm -rf "$t"
+}
+trap ended EXIT
 fails=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
@@ -26,7 +34,9 @@ case "$arch" in x86_64|amd64) arch=amd64 ;; *) arch=arm64 ;; esac
 # The stand-in server's address command reports how it was called, and fails
 # while $t/address-fails exists; its health command fails while $t/no-answer
 # exists, after five seconds while $t/slow does, and answers for another
-# server when CADENZA_ADDR is :11111. The stand-in cadenza CLI records how it was
+# server when CADENZA_ADDR is :11111. Without a user session it answers only
+# while its serve command runs, which notes its process in $t/served and stays
+# until it is ended, or stops at once while $t/serve-fails exists. The stand-in cadenza CLI records how it was
 # run and fails login when FAKE_LOGIN=fail. 0.2.11 prints its version as
 # plain text, as old releases did; 9.9.9 prints JSON.
 make_release() {
@@ -40,7 +50,14 @@ if [ "\$1" = address ]; then
   [ -z "\$CADENZA_ADDR" ] || echo "address of \$CADENZA_ADDR"
   exit 0
 fi
+if [ "\$1" = serve ]; then
+  [ ! -e "$t/serve-fails" ] || { echo "no room"; exit 1; }
+  echo "data=\$CADENZA_DATA_DIR database=\$CADENZA_DATABASE"
+  echo \$\$ >>"$t/served"
+  read -r _ <"$t/never"
+fi
 [ "\$1" != health ] || [ "\$CADENZA_ADDR" != :11111 ] || exit 0
+[ "\$1" != health ] || [ ! -e "$t/no-session" ] || grep -q serve "/proc/\$(tail -1 "$t/served" 2>/dev/null || echo none)/cmdline" 2>/dev/null || exit 1
 [ "\$1" != health ] || [ ! -e "$t/slow" ] || sleep 5
 [ "\$1" != health ] || [ ! -e "$t/no-answer" ] || exit 1
 echo cadenza-server $1
@@ -64,6 +81,7 @@ make_release 0.2.11 'cadenza 0.2.11'
 make_release 9.9.9 '{"cadenza":"9.9.9"}'
 rel="$t/release-9.9.9"
 mkdir -p "$t/fakebin"
+mkfifo "$t/never"
 
 # A systemctl that records what it was asked, and fails as one with no user
 # session does while $t/no-session exists. The service is down while $t/down
@@ -132,6 +150,17 @@ run() {
 }
 envf="$home/.config/cadenza-server/env"
 
+# Record questions and take the defaults, even when the test has a terminal.
+# With the folder, service and CLI chosen, storage needs no more answers.
+# shellcheck disable=SC2016 # sed and the stand-in read the $ signs
+sed '/^ask() {$/,/^}$/c\
+ask() { printf "%s\\n" "$1" >>"$HOME/questions"; printf "%s" "$2"; }
+' "$t/install-server.sh" >"$t/record-questions.sh"
+env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" \
+  CADENZA_INSTALL_DIR="$t/check-bin" CADENZA_CONFIG_DIR="$t/check-config" \
+  sh "$t/record-questions.sh" --no-cli --no-service --data-dir "$t/check-data" </dev/null >"$t/out" 2>&1 || fail "defaults without --yes"
+[ ! -s "$home/questions" ] || fail "unexpected questions: $(cat "$home/questions")"
+
 # 1. The defaults: SQLite and files on disk, no service.
 run --yes --no-service || { cat "$t/out"; fail "default install"; }
 [ -x "$t/bin/cadenza-server" ] || fail "binary not installed"
@@ -144,6 +173,10 @@ lacks "$envf" "CADENZA_ADDR="
 has "$t/out" "fake address address --wait 0 data=$home/.local/share/cadenza-server"
 has "$t/out" "cadenza-server address"
 [ "$(tail -1 "$t/out")" = "    export PATH=\"$t/bin:\$PATH\"" ] || fail "PATH fix must come last"
+
+# It says which database and storage it takes, and how to choose others.
+has "$t/out" "Database: SQLite, in the data folder. For Postgres, run this with --db postgres."
+has "$t/out" "Files: on disk, in the data folder. For S3 object storage, run this with --storage s3."
 
 # 2. Postgres + S3, keys from the environment; the old file is kept as .bak.
 S3_KEYS=1 run --yes --no-service --db postgres --postgres-url 'postgres://u:p@db:5432/c?sslmode=disable&x=1' \
@@ -373,32 +406,118 @@ if run --yes --no-service --db postgres; then fail "postgres without a URL must 
 [ ! -e "$t/bin/cadenza-server" ] || fail "wrong settings still installed the binary"
 [ ! -e "$envf" ] || fail "wrong settings still wrote the settings file"
 
-# 16. Without a systemd user session no service starts, so the CLI cannot be
-# paired: it is installed all the same, and the output says why it is not
-# paired and how to pair it.
+# 16. Without a systemd user session the server runs in the background and
+# the CLI is paired with it, as with a service.
 touch "$t/no-session"
-run --yes --service || { cat "$t/out"; fail "install without a user session"; }
-has "$t/out" "No systemd user session here; start the server yourself:"
-[ -x "$t/bin/cadenza" ] || fail "the CLI was not installed without a user session"
-has "$t/out" "The cadenza CLI is not paired yet: the server is not running."
-has "$t/out" "$t/bin/cadenza login http://localhost:<port> --console-key \"$data/console.key\""
-has "$t/out" "Claude Code, Codex, Gemini, OpenCode, DeepSeek Harness"
-has "$t/out" "$t/bin/cadenza setup"
-has "$t/out" "<port> is in the address the server prints when it starts."
-lacks "$t/out" "the service uses the full path"
-[ ! -e "$t/cadenza.log" ] || fail "the CLI ran with no server to pair with"
-[ ! -e "$unit" ] || fail "a unit was written without a user session"
-# An update with --cli names the port the server saved when it ran before;
-# without --cli an update leaves the CLI alone, and --no-cli says nothing.
+runs() { [ -s "$t/served" ] && grep -qx -- "$1" "$t/served" && grep -q serve "/proc/$1/cmdline" 2>/dev/null; }
+mkdir -p "$data"
 echo '{"port": 24411}' >"$data/server.json"
-run --cli || { cat "$t/out"; fail "update with --cli without a user session"; }
-has "$t/out" "The cadenza CLI is not paired yet: the server is not running."
-has "$t/out" "$t/bin/cadenza login http://localhost:24411 --console-key \"$data/console.key\""
+run --yes --service || { cat "$t/out"; fail "install without a user session"; }
+state="$home/.config/cadenza-server"
+bg="$state/background"
+noted() { cut -d' ' -f1 "$bg/process" 2>/dev/null || echo none; }
+by_hand() { env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_DATA_DIR="$data" "$t/bin/cadenza-server" serve >/dev/null 2>&1 & hand=$!; until runs "$hand"; do /usr/bin/sleep 0.1; done; }
+first=$(noted)
+runs "$first" || fail "the server does not run without a user session"
+has "$bg/log" "data=$data"
+[ "$(stat -c %a "$bg")" = 700 ] || fail "the folder with the server's log is not private"
+[ "$(stat -c %a "$bg/log")" = 600 ] || fail "the server's log is not private"
+has "$t/out" "Started the server in the background (logs: $bg/log)."
+has "$t/out" "After a restart of this computer or container, or a change of the settings, start it again:"
+has "$t/out" "fake address address --wait 15"
+has "$t/cadenza.log" "login http://localhost:24411 --console-key $data/console.key"
+has "$t/cadenza.log" "setup"
+lacks "$t/out" "not paired yet"
 lacks "$t/out" "<port>"
+[ ! -e "$unit" ] || fail "a unit was written without a user session"
+# An update ends that process and starts the new version; the pairing stays.
+rm "$t/cadenza.log"
 run || { cat "$t/out"; fail "update without a user session"; }
-lacks "$t/out" "not paired yet"
-run --yes --service --no-cli --db sqlite || { cat "$t/out"; fail "--no-cli without a user session"; }
-lacks "$t/out" "not paired yet"
+second=$(noted)
+if runs "$first"; then fail "the old server still runs after an update"; fi
+runs "$second" || fail "the new server does not run after an update"
+lacks "$t/cadenza.log" "login"
+# The command it gives restarts the server, also while it runs, as after a
+# change of the settings. The server gets its own settings, not the shell's,
+# and the next update knows it.
+again=$(sed -n 's/.*start it again: //p' "$t/out")
+again() { env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_DATABASE=sqlite:/different.db sh -c "$again"; }
+again || fail "the command that starts the server again"
+third=$(noted)
+if runs "$second"; then fail "the restart left the old server running"; fi
+runs "$third" || fail "the restart lost the server"
+kill "$third"
+again || fail "the command that starts a stopped server"
+second=$(noted)
+runs "$second" || fail "the command did not start a stopped server"
+lacks "$bg/log" "different.db"
+run || { cat "$t/out"; fail "update of a server started again"; }
+if runs "$second"; then fail "an update left the server that was started again"; fi
+# After a restart of the computer another process may have the noted number,
+# even the same program started by hand. It is not ended, nothing is started
+# beside it, and the CLI is not paired with it.
+second=$(noted)
+started=$(cut -d' ' -f2 "$bg/process")
+kill "$second"
+by_hand
+echo "$hand $started" >"$bg/process"
+if run --cli; then fail "an update beside a server started by hand must say that it did not start the new one"; fi
+runs "$hand" || fail "the update ended a server it did not start"
+[ "$(tail -1 "$t/served")" = "$hand" ] || fail "a second server was started beside one that runs"
+has "$t/out" "something else answers at this server's address already"
+has "$t/out" "The cadenza CLI is not paired yet: what answers at its address was not started by this script."
+lacks "$t/cadenza.log" "login"
+run --uninstall || { cat "$t/out"; fail "uninstall beside a server started by hand"; }
+runs "$hand" || fail "--uninstall ended a server it did not start"
+kill "$hand"
+# Once there is a session, the service takes over from the background.
+run || { cat "$t/out"; fail "back in the background"; }
+third=$(noted)
+runs "$third" || fail "the server is not back in the background"
+rm "$t/no-session"
+run || { cat "$t/out"; fail "update once there is a session"; }
+if runs "$third"; then fail "the server runs beside the service"; fi
+# From a shell without that session, such as su or cron, nothing is started
+# beside the service, and it is said how to restart it.
+touch "$t/no-session"
+: >"$t/served"
+if run; then fail "an update that can't restart the service must say so"; fi
+has "$t/out" "systemctl --user restart cadenza-server"
+lacks "$t/out" "by hand"
+[ ! -s "$t/served" ] || fail "a server was started beside the service"
+rm "$unit"
+run || { cat "$t/out"; fail "back to no session"; }
+third=$(noted)
+# --uninstall ends it. Other files beside the settings stay, whatever their names.
+echo mine >"$state/server.pid"
+echo mine >"$state/server.log"
+run --uninstall --purge || { cat "$t/out"; fail "uninstall without a user session"; }
+if runs "$third"; then fail "the server still runs after --uninstall"; fi
+if [ "$(cat "$state/server.pid" "$state/server.log" 2>/dev/null | grep -c mine)" != 2 ]; then fail "--purge removed files that are not the server's"; fi
+[ "$(ls -A "$state")" = "$(printf 'server.log\nserver.pid')" ] || fail "--purge left $(ls -A "$state")"
+rm -r "$state"
+# A folder of that name that somebody else made is not used.
+mkdir -p "$bg"
+echo mine >"$bg/log"
+if run --yes --service; then fail "a folder that is not the server's must stop the install"; fi
+has "$t/out" "$bg is there already and is not this script's"
+run --uninstall --purge || { cat "$t/out"; fail "uninstall beside a folder that is not the server's"; }
+[ "$(cat "$bg/log")" = mine ] || fail "somebody else's log was changed"
+rm -r "$state"
+# Another program at the server's port is not taken for the server.
+: >"$t/served"
+rm -f "$t/cadenza.log"
+if run --yes --service --cli --port 11111; then fail "another program at the port must fail the install"; fi
+has "$t/out" "something else answers at this server's address already"
+[ ! -s "$t/served" ] || fail "a server was started at a port that is in use"
+lacks "$t/cadenza.log" "login"
+run --uninstall --purge || { cat "$t/out"; fail "uninstall of a server that never started"; }
+# A server that stops at once is an error that names the log.
+touch "$t/serve-fails"
+if run --yes --service; then fail "a background server that stops must fail the install"; fi
+has "$t/out" "error: the server did not start. Its log says why: $bg/log"
+has "$t/out" "The cadenza CLI is not paired yet: the server is not running."
+rm "$t/serve-fails"
 rm "$t/no-session"
 
 # 17. --no-service with --cli says the same; without --cli it stays quiet.

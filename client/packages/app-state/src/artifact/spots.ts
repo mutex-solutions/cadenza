@@ -49,6 +49,15 @@ export function describeSpot(spot: Spot, post?: SpotPost): string {
   return part;
 }
 
+/**
+ * The part a spot is on, without the place in it: the attachment, its block, and which picture of a gallery or a before
+ * and after pair. Words begun for a comment are kept under it.
+ */
+export function spotPart({ attachment, block, quote }: Spot): string {
+  const picture = /^(Image \d+|Before$|After$)/.exec(quote ?? "")?.[0] ?? "";
+  return `${attachment}:${block ?? ""}:${picture}`;
+}
+
 /** A part of a version a request for changes can point at: a block of its template, or an attached file. */
 export interface PostPart {
   key: string;

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { InvitesSection } from "./InvitesSection.tsx";
@@ -28,11 +28,73 @@ function setup(emailed: boolean) {
   });
 }
 
+const settings = { passkey: true, email_link: true, password: false, mail_ready: true };
+const withSettings = (s: object) =>
+  makeServices({
+    "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+    "GET /api/v1/auth/settings": () => ({ body: { ...settings, ...s } }),
+  }).services;
+
 describe("Admin → Invites", () => {
-  it("shows a local error for an invalid email without sending", () => {
+  it("says which settings email needs, and where, instead of a form that can't work", async () => {
+    renderWith(<InvitesSection owner />, withSettings({ mail_ready: false }));
+    const lines = await screen.findByText(/CADENZA_SMTP_URL=/);
+    expect(lines.textContent).toContain("CADENZA_SMTP_FROM='Cadenza <cadenza@example.com>'");
+    expect(screen.getByText("~/.config/cadenza-server/env")).toBeTruthy();
+    expect(screen.getByText("compose.override.yml")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  });
+
+  it.each([
+    ["Email code is off", { email_link: false }, "Email code is off. Turn it on under Sign-up and sign-in"],
+    ["only company SSO signs in", { sso: { on: true, only: true } }, "open Company SSO and turn SSO only off. Then"],
+    [
+      "only company SSO signs in and Email code is off",
+      { email_link: false, sso: { on: true, only: true } },
+      "open Company SSO and turn SSO only off, then turn Email code on. Then",
+    ],
+  ])("says what to change in the sign-in methods when %s", async (_, s, how) => {
+    renderWith(<InvitesSection owner />, withSettings(s));
+    const link = await screen.findByRole("link", { name: "Sign-up and sign-in" });
+    expect(link.getAttribute("href")).toBe("/admin/signin");
+    expect(link.closest("p")?.textContent).toContain(how);
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+  });
+
+  it("shows no form before it knows that invites work, and the form when that can't be read", async () => {
+    let fail: (e: Error) => void = () => undefined;
+    const services = withSettings({});
+    const call = services.client.call.bind(services.client);
+    services.client.call = ((name: string, ...rest: []) =>
+      name === "signin-settings"
+        ? new Promise((_, reject) => (fail = reject))
+        : (call as (...a: unknown[]) => unknown)(name, ...rest)) as typeof services.client.call;
+    renderWith(<InvitesSection owner />, services);
+    expect(await screen.findByText(/No pending invites/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+    act(() => fail(new Error("an older server")));
+    expect(await screen.findByRole("button", { name: "Invite" })).toBeTruthy();
+  });
+
+  it.each([
+    ["email is not set up", { mail_ready: false }],
+    ["Email code is off", { email_link: false }],
+  ])("offers Revoke but not Resend, which would end the old invite first, when %s", async (_, s) => {
+    const { services, f } = makeServices({
+      "GET /api/v1/invites": () => ({ body: { invites: [pending] } }),
+      "GET /api/v1/auth/settings": () => ({ body: { ...settings, ...s } }),
+    });
+    renderWith(<InvitesSection owner />, services);
+    expect(await screen.findByRole("button", { name: "Revoke the invite to bo@acme.dev" })).toBeTruthy();
+    await screen.findByText(/CADENZA_SMTP_URL=|Email code is off/);
+    expect(screen.queryByRole("button", { name: "Resend the invite to bo@acme.dev" })).toBeNull();
+    expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(0);
+  });
+
+  it("shows a local error for an invalid email without sending", async () => {
     const { services, f } = setup(false);
     renderWith(<InvitesSection owner />, services);
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "mai@" } });
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "mai@" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
     expect(f.of("POST", "/api/v1/invites")).toHaveLength(0);
     expect(screen.getByRole("alert").textContent).toMatch(/email address/);
@@ -41,7 +103,7 @@ describe("Admin → Invites", () => {
   it("explains that a copied link still needs email sign-in after a delivery failure", async () => {
     const { services, f } = setup(false);
     renderWith(<InvitesSection owner />, services);
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "mai@acme.dev" } });
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "mai@acme.dev" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "admin" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
     expect((await screen.findByText(/The invite email failed/)).textContent).toContain("Joining still requires a sign-in email");

@@ -1,6 +1,6 @@
 import { clock } from "@cadenza/app-state";
 import { h } from "./dom.ts";
-import type { Marker, Spot } from "./types.ts";
+import type { Marker, MediaPlace, Spot } from "./types.ts";
 
 /** A point where a pick started. */
 export interface PickStart {
@@ -46,6 +46,36 @@ function pickArea(spot: Spot, target: Element, x: number, y: number, s: PickStar
     spot.quote = `Image ${item.dataset.item}${cap ? `: ${cap}` : ""}`;
   }
   return true;
+}
+
+/** How big a picture is inside the area its spots count in: the same, except for a before and after pair. */
+function frameOf(el: HTMLElement | undefined): { x: number; y: number; w: number; h: number } {
+  const area = el?.closest<HTMLElement>(".cz-pick-area")?.getBoundingClientRect();
+  const img = el?.querySelector("img")?.getBoundingClientRect();
+  if (!area || !img || !(area.width * area.height * img.width * img.height)) return { x: 0, y: 0, w: 1, h: 1 };
+  return {
+    x: (img.left - area.left) / area.width,
+    y: (img.top - area.top) / area.height,
+    w: img.width / area.width,
+    h: img.height / area.height,
+  };
+}
+
+/** A place on the picture el shows, as a spot in its area on the page. */
+export function fromPicture(el: HTMLElement | undefined, p: MediaPlace): MediaPlace {
+  if (p.x === undefined || p.y === undefined) return p;
+  const f = frameOf(el);
+  const [x, y] = [round4(f.x + p.x * f.w), round4(f.y + p.y * f.h)];
+  return p.w === undefined || p.h === undefined ? { x, y } : { x, y, w: round4(p.w * f.w), h: round4(p.h * f.h) };
+}
+
+/** The other way: where on the picture itself a spot of the page is. */
+export function onPicture(el: HTMLElement | undefined, s: Spot): MediaPlace {
+  if (s.time_ms !== undefined) return { time_ms: s.time_ms };
+  if (s.x === undefined || s.y === undefined) return {};
+  const f = frameOf(el);
+  const [x, y] = [round4((s.x - f.x) / f.w), round4((s.y - f.y) / f.h)];
+  return s.w === undefined || s.h === undefined ? { x, y } : { x, y, w: round4(s.w / f.w), h: round4(s.h / f.h) };
 }
 
 /**

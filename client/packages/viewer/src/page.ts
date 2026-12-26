@@ -1,6 +1,8 @@
 import { RECENT_KEY, dropPictureSpace, linkOpened, pagesOf, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
 import { pagesInAddress } from "./address.ts";
-import type { AttachmentView, PostViewer, ViewerOptions } from "./types.ts";
+import { backCloses } from "./back.ts";
+import { opensPicture, opensVideo } from "./opener.ts";
+import type { AttachmentView, LooseFile, PostViewer, ViewerOptions } from "./types.ts";
 
 type RenderPost = (container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions) => PostViewer;
 
@@ -15,17 +17,59 @@ function hasScripts(html: string): boolean {
   );
 }
 
+/** The attachments the server wrote into the page; none without a list. */
+function listOf(doc: Document, id: string): AttachmentView[] {
+  const list = JSON.parse(doc.getElementById(id)?.textContent || "[]") as unknown;
+  return Array.isArray(list) ? (list as AttachmentView[]) : [];
+}
+
+/** Has the pictures and videos in the page's text, which the server drew, open over the page. One in a link stays the link's. */
+function openText(doc: Document, placed: AttachmentView[], base: string, viewer: PostViewer): void {
+  const bySrc = new Map<string | null, LooseFile["file"]>(
+    placed.flatMap(({ file }) => (file ? [[`${base}/files/${encodeURIComponent(file.sha256)}`, file] as const] : [])),
+  );
+  const files: LooseFile[] = [];
+  for (const el of doc.querySelectorAll<HTMLImageElement | HTMLVideoElement>("main .summary img, main .summary video")) {
+    const file = bySrc.get(el.getAttribute("src"));
+    if (!file || el.closest("a")) continue;
+    const at = files.length;
+    if (el instanceof HTMLVideoElement)
+      files.push({ file, el: opensVideo(el, file.name, (without) => viewer.openFiles(files, at, without)) });
+    else {
+      files.push({ file, el, caption: el.alt });
+      opensPicture(el, el.alt || file.name, () => viewer.openFiles(files, at));
+    }
+  }
+}
+
+/** The viewer of the copy on the page. */
+const drawn = new WeakMap<Document, PostViewer>();
+
+/** Takes the copy off the page, and what is open over it. */
+function clear(doc: Document): void {
+  drawn.get(doc)?.destroy();
+  drawn.delete(doc);
+  doc.querySelector("main")?.replaceChildren();
+}
+
+/** A copy's parts come right under its title, one level higher than in the app, where the post has a title of its own. */
+function underTitle(box: HTMLElement): void {
+  for (const el of box.querySelectorAll(".cz-slot > h3")) el.setAttribute("aria-level", "2");
+  for (const el of box.querySelectorAll(".cz-choice > h4")) el.setAttribute("aria-level", "3");
+}
+
 /**
  * Draws a copy's page (/p/ and /s/) with the app's viewer and returns whether it drew. The server's script-free
  * drawing (#cz-fallback) is removed only once the viewer has drawn, so a failure leaves it in place.
  */
 export function bootPage(doc: Document, renderPost: RenderPost): boolean {
-  const data = doc.getElementById("cz-post");
   const box = doc.getElementById("cz-view");
-  if (!data || !box) return false;
+  if (!box) return false;
+  let attachments: AttachmentView[];
   try {
-    const attachments = JSON.parse(data.textContent || "[]") as AttachmentView[];
-    if (!Array.isArray(attachments) || attachments.length === 0) return false;
+    attachments = listOf(doc, "cz-post");
+    const placed = listOf(doc, "cz-placed");
+    if (!attachments.length && !placed.length) return false;
     const base = box.dataset.base ?? "";
     const first = attachments.map((a) => pagesOf(a.data)[0]?.id).find(Boolean);
     // A copy holds every page; its address can name one of them.
@@ -33,16 +77,22 @@ export function bootPage(doc: Document, renderPost: RenderPost): boolean {
     const viewer: PostViewer = renderPost(box, attachments, {
       resolveFile: (sha) => Promise.resolve(`${base}/files/${encodeURIComponent(sha)}`),
       document: doc,
+      followsLook: true,
       // This page's policy keeps a webpage's scripts from running.
       pageNote: (html) => (hasScripts(html) ? "Parts of this page work only in Cadenza." : undefined),
+      // Without a comment button: nobody would get what a reader of a copy says.
+      media: { back: backCloses },
       ...(pages ? { pages: pages.host } : {}),
     });
+    drawn.set(doc, viewer);
+    openText(doc, placed, base, viewer);
+    if (!pages) underTitle(box);
   } catch {
     box.replaceChildren();
     return false;
   }
   doc.getElementById("cz-fallback")?.remove();
-  box.hidden = false;
+  box.hidden = !attachments.length;
   return true;
 }
 
@@ -111,7 +161,7 @@ export function watchPage(doc: Document, open: (url: string) => Stream, reload: 
       stream.close();
       if (ev.kind === "copy.taken_back") return takenBack(doc);
       // Not left on the screen while the page loads, or when it can't.
-      doc.querySelector("main")?.replaceChildren();
+      clear(doc);
       reload();
     });
   };
@@ -120,13 +170,12 @@ export function watchPage(doc: Document, open: (url: string) => Stream, reload: 
 
 /** Replaces the copy on the page with a note that it was taken back. */
 function takenBack(doc: Document): void {
-  const main = doc.querySelector("main");
-  if (!main) return;
+  clear(doc);
   const h1 = doc.createElement("h1");
   h1.textContent = "This was taken back";
   const p = doc.createElement("p");
   p.textContent = "Whoever shared it with you took it back. Nothing of it stays here.";
-  main.replaceChildren(h1, p);
+  doc.querySelector("main")?.append(h1, p);
   doc.title = "Taken back · Cadenza";
 }
 

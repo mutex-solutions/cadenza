@@ -59,6 +59,14 @@ func TestModeSwitches(t *testing.T) {
 	}
 }
 
+// The question before the switch to Public says who can then join.
+func TestLocalModeTellsThatPublicHasOpenSignup(t *testing.T) {
+	svc := account.NewService(account.Deps{Config: account.Config{DefaultMode: account.ModeLocal, OpenSignup: true}})
+	if !svc.ServerMode().OpenSignup {
+		t.Fatalf("%+v", svc.ServerMode())
+	}
+}
+
 // CADENZA_MODE wins and the setting can't change it.
 func TestModeLockedByEnvironment(t *testing.T) {
 	e := testkit.New(t)
@@ -66,6 +74,9 @@ func TestModeLockedByEnvironment(t *testing.T) {
 	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Clock: e.Clock,
 		Config: account.Config{ModeEnv: account.ModePublic}})
 	must(t, svc.Load(ctx))
+	if svc.ServerMode().OpenSignup {
+		t.Fatal("sign-up is by invite unless CADENZA_SIGNUP opens it")
+	}
 	if svc.Mode() != account.ModePublic || !svc.ServerMode().Locked {
 		t.Fatalf("locked: %+v", svc.ServerMode())
 	}

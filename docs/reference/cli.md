@@ -312,10 +312,20 @@ Exit codes of its own:
 ### templates
 
 ```sh
-cadenza templates [name]
+cadenza templates [name] [--start FILE]
 ```
 
-List templates or show one with its example.
+List templates or show one.
+
+Example:
+
+```sh
+cadenza templates web-page --start page.html
+```
+
+| Flag | Takes a value |
+|---|---|
+| `--start` | yes |
 
 ### add-template
 

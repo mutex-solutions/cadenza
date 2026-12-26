@@ -1,9 +1,9 @@
 // What a person wrote on an artifact and hasn't sent: which version and question the words belong to, sending them,
 // and which of them can't be sent any more. Each app keeps the words its own way.
-import type { PostView, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
+import type { PostView, QuestionView, ReplyView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { newId } from "./newId.ts";
 import { answerWords, decisionNames } from "./wording.ts";
-import { changesText, postParts } from "./spots.ts";
+import { changesText, postParts, spotPart } from "./spots.ts";
 
 /**
  * The words of one answer or comment. Only the fields someone filled in; sending is set while they are on their way,
@@ -46,6 +46,8 @@ export const wordsKey = {
   edit: (commentId: string) => `${commentId}.edit`,
   /** The comments begun on parts of a version, neither sent nor collected. */
   spots: (postId: string) => `${postId}.spots`,
+  /** One of those, for a store that knows them by part (onSpots). */
+  spot: (postId: string, spot: Spot) => `${postId}.spots/${spotPart(spot)}`,
   /** A send of an artifact's queue until its outcome is known. */
   send: (artifactId: string) => `${artifactId}.send`,
 };

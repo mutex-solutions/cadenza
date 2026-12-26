@@ -1,0 +1,146 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildHostHtml } from "./hostHtml";
+
+interface File {
+  sha256: string;
+  name: string;
+  type: string;
+}
+interface Media {
+  mount: HTMLElement;
+  onOpen: (on: boolean) => void;
+  back: (close: () => void) => () => void;
+  save: (f: File) => Promise<unknown>;
+  send: (f: File) => Promise<unknown>;
+  comment?: (spot: object) => Promise<unknown>;
+}
+type Sent = Record<string, unknown> & { type: string };
+interface Bridge {
+  render: (posts: object[], at?: object, comments?: boolean) => void;
+  resolved: (id: number, answer: string | null) => void;
+  commented: () => void;
+  leaveFullScreen: () => void;
+}
+
+const SHA = "a".repeat(64);
+const file: File = { sha256: SHA, name: "a.png", type: "image/png" };
+const post = { id: "p1", attachments: [{ index: 3, file }] };
+
+let sent: Sent[];
+let media: Media[];
+let openFiles: ReturnType<typeof vi.fn>;
+
+/** Runs the host page's bridge in this DOM with a viewer that remembers what it is given. */
+function boot(viewer: object = {}): Bridge {
+  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+  document.body.innerHTML = '<div id="posts"></div>';
+  const w = window as unknown as Record<string, unknown>;
+  w.ReactNativeWebView = { postMessage: (m: string) => sent.push(JSON.parse(m) as Sent) };
+  w.CadenzaViewer = {
+    renderPost: (_box: unknown, _attachments: unknown, opts: { media: Media }) => {
+      media.push(opts.media);
+      return { destroy: () => undefined, openFiles };
+    },
+    setLazyLoaders: () => undefined,
+    ...viewer,
+  };
+  new Function(script)();
+  return w.__cz as Bridge;
+}
+const of = (type: string) => sent.filter((m) => m.type === type);
+/** What the viewer does when a picture opens. */
+const opened = (m: Media, close = vi.fn()) => {
+  const over = document.createElement("div");
+  over.className = "cz-over";
+  m.mount.append(over);
+  const done = m.back(close);
+  m.onOpen(true);
+  return () => {
+    over.remove();
+    m.onOpen(false);
+    done();
+  };
+};
+
+beforeEach(() => {
+  sent = [];
+  media = [];
+  openFiles = vi.fn();
+});
+
+describe("a picture that is opened on the phone", () => {
+  it("fills the screen while it is open", () => {
+    boot().render([post]);
+    const root = document.getElementById("posts")!;
+    const leave = opened(media[0]!);
+    expect(of("fullscreen").map((m) => m.on)).toEqual([true]);
+    expect(root.classList.contains("cz-host-full")).toBe(true);
+    leave();
+    expect(of("fullscreen").map((m) => m.on)).toEqual([true, false]);
+    expect(root.classList.contains("cz-host-full")).toBe(false);
+  });
+
+  it("closes with the phone's Back, once", () => {
+    const cz = boot();
+    cz.render([post]);
+    const close = vi.fn();
+    const leave = opened(media[0]!, close);
+    cz.leaveFullScreen();
+    expect(close).toHaveBeenCalledTimes(1);
+    leave();
+    cz.leaveFullScreen();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("has the app save the file and hand it on, and hears how that went", async () => {
+    const cz = boot();
+    cz.render([post]);
+    const saved = media[0]!.save(file);
+    const failed = media[0]!.send(file);
+    const [save, send] = [of("saveFile")[0]!, of("sendFile")[0]!];
+    expect([save.sha256, send.sha256, save.k]).toEqual([SHA, SHA, "k"]);
+    cz.resolved(save.id as number, "left");
+    cz.resolved(send.id as number, null);
+    await expect(saved).resolves.toBe("left");
+    await expect(failed).rejects.toThrow("file unavailable");
+  });
+
+  it("asks the app for the words of a comment, only where somebody reads them", async () => {
+    const cz = boot();
+    cz.render([post]);
+    expect(media[0]!.comment).toBeUndefined();
+    cz.render([post], {}, true);
+    const spot = { attachment: 3, x: 0.5, y: 0.5 };
+    let over = false;
+    const done = media[1]!.comment!(spot).then(() => (over = true));
+    expect(of("spot")).toEqual([{ type: "spot", postId: "p1", spot, k: "k" }]);
+    await Promise.resolve();
+    expect(over).toBe(false);
+    cz.commented();
+    await done;
+    // Nothing waits: a comment made from the page itself.
+    cz.commented();
+  });
+});
+
+describe("a picture in the text of a canvas", () => {
+  const text = (html: string) => ({ ...post, summary_html: html });
+  const img = `<img src="cadenza-file:${SHA}" alt="The header">`;
+
+  it("opens like the others, except inside a link", () => {
+    const opensPicture = vi.fn();
+    boot({ opensPicture }).render([text(`<p>${img}</p><p><a href="https://example.com">${img}</a></p>`)]);
+    expect(opensPicture).toHaveBeenCalledTimes(1);
+    const [el, name, open] = opensPicture.mock.calls[0] as [HTMLElement, string, () => void];
+    expect(name).toBe("The header");
+    open();
+    expect(openFiles).toHaveBeenCalledWith([{ file, el, caption: "The header", attachment: 3 }], 0);
+  });
+
+  it("is drawn as before by a viewer from an older server", () => {
+    boot().render([text(img)]);
+    expect(document.querySelector("img[data-file]")).not.toBeNull();
+  });
+});

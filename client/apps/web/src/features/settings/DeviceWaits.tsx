@@ -1,0 +1,50 @@
+/**
+ * Over the library of a Local server: a phone or browser waits for your approval, which happens in Settings → Clients.
+ * Asked when the library opens and each time you come back to it, as after pressing Connect on the phone.
+ */
+import { useEffect, useState } from "react";
+import type { PendingDevice } from "@cadenza/app-transport/api";
+import { useServices } from "../../app/services.tsx";
+import { useLatest } from "../../app/useLatest.ts";
+import { Link } from "../../app/router.tsx";
+import "../signin/signin.css";
+
+export function DeviceWaits() {
+  const { client } = useServices();
+  const [waiting, setWaiting] = useState<PendingDevice[]>([]);
+  const begin = useLatest();
+  useEffect(() => {
+    let local: boolean | undefined; // unknown until the server said its mode
+    const load = async () => {
+      const latest = begin();
+      try {
+        local ??= (await client.call("version")).mode === "local";
+        if (!local || !latest()) return;
+        const { requests } = await client.call("trusted-device-requests");
+        if (latest()) setWaiting(requests);
+      } catch {
+        // Only owners and admins may ask; for everybody else nothing waits.
+        if (latest()) setWaiting([]);
+      }
+    };
+    const back = () => {
+      if (!document.hidden) void load();
+    };
+    void load();
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      begin(); // an answer still on its way is no longer the latest
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [client, begin]);
+  const [first] = waiting;
+  if (!first) return null;
+  return (
+    <p className="signin-nudge" role="status">
+      <span>{waiting.length === 1 ? `${first.name} waits` : `${waiting.length} devices wait`} for your approval.</span>
+      <Link to="/settings/clients">Look at it in Settings → Clients</Link>
+    </p>
+  );
+}

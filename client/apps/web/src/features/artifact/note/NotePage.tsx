@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { noteStatusWords, noteWords, oldDraftLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { navigate, PathBase, renameHere } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
@@ -101,6 +102,8 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           ))}
       </header>
       <div className="cz-col">
+        {/* The title is the text's first line, which the editor doesn't make a heading. */}
+        {ready && <h1 className="sr-only">{note.title.trim() || S.library.untitledCanvas}</h1>}
         {note.phase === "loading" && <p className="cz-hint">Loading…</p>}
         {note.phase === "load-error" && (
           <p className="cz-hint" role="alert">

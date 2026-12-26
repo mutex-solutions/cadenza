@@ -359,10 +359,15 @@
     },
     {
       "name": "templates",
-      "usage": "templates [name]",
-      "summary": "List templates or show one with its example.",
+      "usage": "templates [name] [--start FILE]",
+      "summary": "List templates or show one.",
       "agent": true,
-      "flags": [],
+      "flags": [
+        {
+          "name": "start",
+          "value": true
+        }
+      ],
       "exits": []
     },
     {

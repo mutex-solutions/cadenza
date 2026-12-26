@@ -14,6 +14,8 @@ export type BridgeMessage =
   | { type: "openKept"; sha256: string }
   /** The text of a kept file, for the viewer's preview of notes or a table. */
   | { type: "read"; id: number; sha256: string }
+  /** Saves an opened picture or video on the phone, or hands it to another app; answered once that is over. */
+  | { type: "saveFile" | "sendFile"; id: number; sha256: string }
   /** A part of the viewer it loads when needed, e.g. "chart". */
   | { type: "part"; name: string }
   | { type: "spot"; postId: string; spot: Spot | null }
@@ -27,7 +29,7 @@ export type BridgeMessage =
   | { type: "where"; id: string; px: number }
   /** Where the questions on the page shown are, from its top, again when that changes. */
   | { type: "places"; list: { id: string; top: number; bottom: number }[] }
-  /** The reader opened a web page in full screen, or left it. */
+  /** The reader opened a web page in full screen or a picture, or left it. */
   | { type: "fullscreen"; on: boolean }
   /** A paged post moved to a page; depth is how many steps Back can undo there, contents whether Contents is open. */
   | { type: "page"; postId: string; page: string; part?: string; depth: number; contents: boolean }
@@ -146,6 +148,8 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
       return { type: "ready" };
     case "resolve":
     case "read":
+    case "saveFile":
+    case "sendFile":
       if (!isInt(v.id) || typeof v.sha256 !== "string" || !SHA.test(v.sha256)) return null;
       return { type: v.type, id: v.id, sha256: v.sha256 };
     case "open":
@@ -224,6 +228,7 @@ export function jsCall(
     | "markers"
     | "screen"
     | "leaveFullScreen"
+    | "commented"
     | "scrolled"
     | "openPage"
     | "pageBack"

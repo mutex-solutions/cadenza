@@ -161,13 +161,14 @@ export function useQuestions(o: {
     });
 
   const placed = usePlaced(spots, current, card);
-
   const { find, go } = useGoing(asked, pick, o);
   const step = (dir: 1 | -1) => {
     const id = bar.steps && stepOpen(asked, stepFrom(asked, current, named), dir);
     return id ? () => go(id) : undefined;
   };
   const waits = asked.filter((a) => a.state === "waiting");
+  const failed = bar.waiting ? answering.errors[ALL] : "";
+  const offline = failed === questionWords.noConnection;
   const stuck = [...waits.map((a) => goesOf(a)), ...comments.map(commentGoes)].find((g) => g.blocked)?.who;
   return {
     ...at,
@@ -178,6 +179,9 @@ export function useQuestions(o: {
     commentGoes,
     pickFor: (a: Asked, to: string) => store.keep(wordsKey.answer(a.q.id), { ...store.read(wordsKey.answer(a.q.id)), to }),
     ...heldBy(bar.waiting, answering, stuck),
+    /** Why Send all failed. offline: no fault of anybody, so it is said quietly. */
+    failed: offline ? "" : failed,
+    offline: offline ? failed : "",
     waiting: bar.waiting,
     /** What goes with your decision, or why it can't go yet. */
     sends: tooMuchLine(waits.length, comments.length) || sendsLine(waits.length, comments.length),
