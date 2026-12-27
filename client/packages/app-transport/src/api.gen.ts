@@ -209,6 +209,7 @@ export interface ArtifactAccess {
   hidden: boolean;
   grants: Grant[];
   readers: number;
+  all_agents?: boolean;
   maker?: AgentRef;
   editors: Editor[];
 }
@@ -1118,6 +1119,7 @@ export interface LibraryRowAccess {
   machine?: string;
   grants: number;
   first_grant?: string;
+  title_only?: boolean;
 }
 
 export interface LibraryRowExtras {

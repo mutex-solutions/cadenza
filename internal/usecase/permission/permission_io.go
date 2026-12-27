@@ -28,6 +28,8 @@ type ArtifactAccess struct {
 	// Readers is how many agent sessions can read it while it is published:
 	// those that have not ended and were used in the last 30 days.
 	Readers int `json:"readers"`
+	// AllAgents includes agents that have not started a session yet.
+	AllAgents bool `json:"all_agents,omitempty"`
 	// Editors are the live sessions that can edit it without having made it.
 	Editors []EditorSession `json:"-"`
 	// MadeBy is the agent session that made it; "" for the owner's own work.

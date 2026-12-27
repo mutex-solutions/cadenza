@@ -2,6 +2,7 @@
 // when two wrote at once.
 import type { ArtifactAccess, MadeBy } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
+import { TITLE_ONLY } from "./access.ts";
 import { isAnothers } from "./authors.ts";
 import { agentOn } from "./editing.ts";
 
@@ -58,7 +59,7 @@ export function oldDraftLine(updatedAt: number, now = Date.now()): string {
   return `Changes from ${date} that agents haven't seen.`;
 }
 
-type Access = Pick<ArtifactAccess, "rule" | "hidden" | "readers"> & {
+type Access = Pick<ArtifactAccess, "rule" | "hidden" | "readers" | "all_agents"> & {
   grants?: readonly unknown[];
   editors?: readonly { agent?: string; machine?: string; ended?: boolean }[];
 };
@@ -72,11 +73,11 @@ export function accessLine(access: Access | undefined, o: { publicLink?: boolean
   if (!access) return noteWords.onlyYou;
   const editors = [...new Set((access.editors ?? []).flatMap((e) => (e.agent && !e.ended ? [agentLabel(e.agent)] : [])))];
   if (editors.length) return `${editors[0]}${editors.length > 1 ? ` and ${editors.length - 1} more` : ""} can edit`;
-  if (access.readers > 0) {
-    const all = access.rule === "agents" || (access.rule === "follow" && !access.grants?.length);
-    return all ? "All your agents can read this" : "Some agents can read this";
-  }
-  return access.hidden ? noteWords.onlyYou : "Agents see the title";
+  // Readers counts recent sessions, not everyone allowed by the rule. Older servers omit all_agents.
+  const followsAll = access.rule === "follow" && !access.hidden && access.readers > 0 && !access.grants?.length;
+  if (access.all_agents || access.rule === "agents" || followsAll) return "All your agents can read this";
+  if (access.rule === "machine" || access.grants?.length || access.readers > 0) return "Some agents can read this";
+  return access.hidden ? noteWords.onlyYou : TITLE_ONLY;
 }
 
 /**

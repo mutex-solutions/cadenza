@@ -369,7 +369,9 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         now={Date.now()}
         onPutBack={(text) => void n.session.current?.putBack(text)}
       />
-      {place && sheet === "access" ? <AccessSheet id={state?.artifactId ?? null} onClose={() => setSheet(null)} /> : null}
+      {place && sheet === "access" ? (
+        <AccessSheet artifact={{ kind: "canvas" }} id={state?.artifactId ?? null} onClose={() => setSheet(null)} />
+      ) : null}
     </AboveKeyboard>
   );
 }

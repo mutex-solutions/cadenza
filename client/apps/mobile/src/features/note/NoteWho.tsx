@@ -50,7 +50,7 @@ function useWho({ client, sync }: Place, artifactId: string) {
     loadLink();
     return sync.onChange((e) => {
       const mine = !e || e.thread === artifactId;
-      if (mine) loadAccess();
+      if (mine || e.kind === "access.level") loadAccess();
       // A link's wait moves with every save.
       if (mine || e.kind.startsWith("copy.")) loadLink();
     });

@@ -198,6 +198,8 @@ type LibraryRowAccess struct {
 	Machine    string `json:"machine,omitempty"`
 	Grants     int    `json:"grants"`
 	FirstGrant string `json:"first_grant,omitempty"`
+	// TitleOnly distinguishes a listed note from a hidden one when no agent reads the text.
+	TitleOnly *bool `json:"title_only,omitempty"`
 }
 
 // LibraryRowPublished is the agent (its id) that sent a live copy, and

@@ -60,3 +60,10 @@ it("says a link is up to date only when the server says so, and offers Update no
   expect(copyWaitLine({ behind: 1, state: "unconfirmed" }, 1000)).toEqual({ text: "Published · not confirmed", updateNow: false });
   expect(copyWaitLine({}, 1000)).toEqual({ text: "Published · up to date", updateNow: false });
 });
+
+it("does not mistake zero recent sessions for a private note", () => {
+  expect(accessLine(access("follow", 0, { all_agents: true }))).toBe("All your agents can read this");
+  expect(accessLine(access("agents", 0))).toBe("All your agents can read this");
+  expect(accessLine(access("machine", 0))).toBe("Some agents can read this");
+  expect(accessLine(access("owner", 0, { grants: [{}] }))).toBe("Some agents can read this");
+});

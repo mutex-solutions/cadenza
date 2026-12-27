@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -137,5 +138,31 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNoteRowSaysWhenAgentsSeeOnlyTheTitle(t *testing.T) {
+	f := newRowsFixture(t)
+	id := f.canvas(t, "Listed", "words").ArtifactID
+	for _, hidden := range []bool{false, true} {
+		must(t, f.Permission.SetArtifactAccess(ctx, f.owner, id, permission.ArtifactAccessInput{Rule: permissiondomain.RuleFollow, Hidden: hidden}))
+		data, err := json.Marshal(f.items(t)[id].Access)
+		must(t, err)
+		var got struct {
+			TitleOnly *bool `json:"title_only"`
+		}
+		must(t, json.Unmarshal(data, &got))
+		if got.TitleOnly == nil || *got.TitleOnly == hidden {
+			t.Fatalf("hidden %t: title visibility missing or wrong in %s", hidden, data)
+		}
+	}
+}
+
+func TestHiddenNoteStillCountsExplicitAgentAccess(t *testing.T) {
+	f := newRowsFixture(t)
+	id := f.canvas(t, "Allowed", "words").ArtifactID
+	must(t, f.Permission.SetArtifactAccess(ctx, f.owner, id, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents, Hidden: true}))
+	if got := f.items(t)[id].Access.Mode; got != library.AccessAll {
+		t.Fatalf("got %s, want all", got)
 	}
 }

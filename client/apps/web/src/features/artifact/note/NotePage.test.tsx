@@ -247,6 +247,13 @@ describe("a note with versions", () => {
     expect(view.container.querySelector(".cz-note")).toBeNull();
   });
 
+  it("explains the title on the selected access rule", async () => {
+    await open({ id: "t_1" });
+    fireEvent.click(await screen.findByRole("button", { name: /Agents see the title/ }));
+    const rule = await screen.findByRole("radio", { checked: true });
+    expect(rule.textContent).toContain("Agents see the title");
+  });
+
   it("opens Agent access from the line under the title", async () => {
     await open({ id: "t_1" });
     fireEvent.click(await screen.findByRole("button", { name: /Agents see the title/ }));

@@ -106,20 +106,20 @@ export class Session {
     this.refused = undefined;
     // Strokes are no typing, but a reload must wait for the person just the same.
     keepPage();
-    clearTimeout(this.timer);
     clearTimeout(this.idle);
-    this.timer = setTimeout(() => this.keep(), 1000);
+    this.timer ??= setTimeout(() => this.keep(), 1000);
     if (!this.start.insert) this.idle = setTimeout(() => void this.save(), 300000);
     this.notify();
   }
   keep() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
     if (this.dirty && !this.blocked && !this.store.keep(this.draft)) {
       this.error = S.drawing.full;
       this.notify();
     }
   }
   stop() {
-    clearTimeout(this.timer);
     clearTimeout(this.idle);
     this.keep();
   }

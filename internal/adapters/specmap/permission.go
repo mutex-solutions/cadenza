@@ -42,6 +42,7 @@ func ArtifactAccessToSpec(v library.ArtifactAccess) spec.ArtifactAccess {
 		Hidden:     v.Hidden,
 		Grants:     mapSlice(v.Grants, GrantToSpec),
 		Readers:    v.Readers,
+		AllAgents:  v.AllAgents,
 	}
 }
 

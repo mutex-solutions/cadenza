@@ -148,6 +148,8 @@ type RowAccess struct {
 	Machine    string `json:"machine,omitempty"`
 	Grants     int    `json:"grants"`
 	FirstGrant string `json:"first_grant,omitempty"`
+	// TitleOnly distinguishes a listed note from a hidden one when no agent reads the text.
+	TitleOnly *bool `json:"title_only,omitempty"`
 }
 
 // RowPublished is the agent that sent a live copy, and when (Unix ms).
