@@ -302,6 +302,6 @@ describe("Settings → Requests", () => {
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Review all access you gave" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Remove / }));
-    expect(await screen.findByText(/^Removed access to “.+”\. Claude Code can still read this: all your agents can\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^Removed access to “.+”\. Claude Code can still read this \(All my agents\)\.$/)).toBeTruthy();
   });
 });

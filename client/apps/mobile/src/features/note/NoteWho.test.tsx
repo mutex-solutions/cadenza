@@ -33,7 +33,7 @@ it.each(["copies", "access"])("keeps the latest %s when an earlier answer arrive
   await waitFor(() => expect(held).toBe(true));
   if (what === "copies") s.says.copies = [{ id: "c1", audience: "public", state: "live", sync: "manual" }];
   await s.tell("t1");
-  const line = what === "copies" ? "Published" : "All your agents can read this";
+  const line = what === "copies" ? "Published" : "All my agents";
   await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent(line));
   await act(async () => release());
   expect(screen.getByTestId("note-who")).toHaveTextContent(line);
@@ -54,7 +54,7 @@ it("updates both access lines on a source-wide change of level", async () => {
       }}
     />,
   );
-  await waitFor(() => expect(menu).toBe("All your agents can read this"));
+  await waitFor(() => expect(menu).toBe("All my agents"));
   s.says.access = { ...s.says.access, rule: "follow", readers: 0 };
   await s.levelChanged();
   expect(menu).toBe("Agents see the title");
@@ -67,10 +67,10 @@ it("says at once that an unpublished note is hidden from agents, and what holds 
     <NoteWho opening={false} people={{ count: 1 }} place={s.place} artifactId="t1" onOpen={() => undefined} onAgents={() => undefined} />,
   );
   const line = () => screen.getByTestId("note-who");
-  await waitFor(() => expect(line()).toHaveTextContent("All your agents can read this"));
+  await waitFor(() => expect(line()).toHaveTextContent("All my agents"));
   for (const [unpublished, says] of [
     [true, "Hidden from agents"],
-    [false, "All your agents can read this"],
+    [false, "All my agents"],
   ] as const) {
     s.says.access = { ...s.says.access, unpublished };
     await s.tell("t1");

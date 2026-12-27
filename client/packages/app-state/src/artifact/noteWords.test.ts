@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { accessLine, copyWaitLine, mergeStrip, oldDraftLine, versionLine } from "./noteWords.ts";
+import { accessLine, copyWaitLine, mergeStrip, newNoteLine, noteWords, oldDraftLine, versionLine } from "./noteWords.ts";
 
 const access = (rule: string, readers: number, more: object = {}) => ({ rule, hidden: false, readers, ...more });
+
+it("says of a new note what will be true of it", () => {
+  expect(newNoteLine(true, 4)).toBe("Only you");
+  expect(newNoteLine(false)).toBe("Agents will see the title");
+  expect(newNoteLine(false, 3)).toBe("Agents will see the title");
+  expect(newNoteLine(false, 4)).toBe("All my agents");
+});
+
+it("names the agents in the line under New notes", () => {
+  expect(noteWords.seeTitleHint).toBe("At the access level Everything, agents can read it too.");
+});
 
 describe("accessLine", () => {
   it("says a new note without a version is only yours", () => {
@@ -12,8 +23,8 @@ describe("accessLine", () => {
     expect(accessLine(access("owner", 0, { hidden: true }))).toBe("Only you");
     expect(accessLine(access("owner", 0))).toBe("Agents see the title");
     expect(accessLine(access("follow", 0))).toBe("Agents see the title");
-    expect(accessLine(access("follow", 3))).toBe("All your agents can read this");
-    expect(accessLine(access("agents", 2))).toBe("All your agents can read this");
+    expect(accessLine(access("follow", 3))).toBe("All my agents");
+    expect(accessLine(access("agents", 2))).toBe("All my agents");
     expect(accessLine(access("machine", 2))).toBe("Some agents can read this");
     expect(accessLine(access("follow", 1, { grants: [{}] }))).toBe("Some agents can read this");
     expect(accessLine(access("owner", 1, { editors: [{ agent: "codex" }] }))).toBe("Codex can edit");
@@ -67,8 +78,8 @@ it("says a link is up to date only when the server says so, and offers Update no
 });
 
 it("does not mistake zero recent sessions for a private note", () => {
-  expect(accessLine(access("follow", 0, { all_agents: true }))).toBe("All your agents can read this");
-  expect(accessLine(access("agents", 0))).toBe("All your agents can read this");
+  expect(accessLine(access("follow", 0, { all_agents: true }))).toBe("All my agents");
+  expect(accessLine(access("agents", 0))).toBe("All my agents");
   expect(accessLine(access("machine", 0))).toBe("Some agents can read this");
   expect(accessLine(access("owner", 0, { grants: [{}] }))).toBe("Some agents can read this");
 });

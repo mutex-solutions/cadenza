@@ -116,7 +116,7 @@ it("keeps caret motion inside the editor when the checklist state stays the same
         ]);
         await act(async () => release());
         step("agent access", 2);
-        expect(screen.getByTestId("note-who")).toHaveTextContent("All your agents can read this");
+        expect(screen.getByTestId("note-who")).toHaveTextContent("All my agents");
       } else step(state, 0);
     }
     await view.unmount();

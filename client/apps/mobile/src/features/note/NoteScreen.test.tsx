@@ -575,7 +575,7 @@ describe("NoteScreen", () => {
     const heard = jest.mocked(AppState.addEventListener).mock.calls.flatMap(([kind, f]) => (kind === "change" ? [f] : []));
     await act(async () => heard.forEach((f) => (f as (s: string) => void)("background")));
     await waitFor(() => expect(s.server.versions("t_1")).toEqual(["secret"]));
-    expect(await screen.findByText("All your agents can read this")).toBeTruthy();
+    expect(await screen.findByText("All my agents")).toBeTruthy();
   });
 
   it("follows a new note the source kept by itself: who can read it, and an agent's version", async () => {
@@ -587,7 +587,7 @@ describe("NoteScreen", () => {
     const [draft] = [...s.server.drafts.keys()];
     s.server.idle();
     await s.tell("t_1", draft);
-    expect(await screen.findByText("All your agents can read this")).toBeTruthy();
+    expect(await screen.findByText("All my agents")).toBeTruthy();
     expect(s.server.agentPost("t_1", "one\ntwo")).toBe(true);
     await s.tell("t_1", "p_2");
     await waitFor(() => expect(notePage.text).toBe("Plan\none\ntwo"));
@@ -650,9 +650,9 @@ describe("NoteScreen", () => {
     const s = source();
     s.server.note("t1", "one");
     await show({ place: HOME.id, artifactId: "t1" }, s.place);
-    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent("All your agents can read this"));
+    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent("All my agents"));
     await fireEvent.press(screen.getByTestId("note-more"));
-    expect(screen.getByTestId("note-access")).toHaveAccessibleName("Agent access, All your agents can read this");
+    expect(screen.getByTestId("note-access")).toHaveAccessibleName("Agent access, All my agents");
   });
 
   it("says how many people can open the note once others are in", async () => {
@@ -661,9 +661,7 @@ describe("NoteScreen", () => {
     s.says.people = [{ state: "in" }, { state: "invited" }];
     await show({ place: HOME.id, artifactId: "t1" }, s.place);
     await waitFor(() =>
-      expect(screen.getByTestId("note-who")).toHaveTextContent(
-        `All your agents can read this · ${S.member.count(2)} · ${S.member.invited(1)}`,
-      ),
+      expect(screen.getByTestId("note-who")).toHaveTextContent(`All my agents · ${S.member.count(2)} · ${S.member.invited(1)}`),
     );
   });
 

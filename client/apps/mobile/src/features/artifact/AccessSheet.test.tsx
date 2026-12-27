@@ -86,11 +86,11 @@ describe("AccessSheet", () => {
     await renderInApp(<Two />, { client, shell: fakeShell() });
     await fireEvent.press(await screen.findByRole("radio", { name: /^Only you/ }));
     await fireEvent.press(screen.getByText("Open the other", { includeHiddenElements: true }));
-    await waitFor(() => expect(radio(/^All your agents/).props.accessibilityState.checked).toBe(true));
+    await waitFor(() => expect(radio(/^All my agents/).props.accessibilityState.checked).toBe(true));
     if (how === "saved") rules.t1 = "owner";
     await act(async () => end());
     expect(screen.queryByText("Server down.")).toBeNull();
-    expect(radio(/^All your agents/).props.accessibilityState.checked).toBe(true);
+    expect(radio(/^All my agents/).props.accessibilityState.checked).toBe(true);
     expect(radio(/^Only you/).props.accessibilityState.checked).toBe(false);
   });
   it("loads the artifact's access and shows the rules and machines with the current one checked", async () => {
@@ -100,7 +100,7 @@ describe("AccessSheet", () => {
     expect(s.client.call).toHaveBeenCalledWith("artifact-access", { params: { id: "t1" } });
     expect(radio(/^Follow my access level/).props.accessibilityState.checked).toBe(false);
     expect(radio(/^Only you/)).toBeTruthy();
-    expect(radio(/^All your agents/)).toBeTruthy();
+    expect(radio(/^All my agents/)).toBeTruthy();
     expect(radio(/^Agents on laptop/).props.accessibilityState.checked).toBe(false);
     expect(radio(/^Agents on desktop/).props.accessibilityState.checked).toBe(true);
     expect(screen.getByRole("switch", { name: "Hide from agents" }).props.accessibilityState.checked).toBe(false);
@@ -128,14 +128,19 @@ describe("AccessSheet", () => {
     expect(radio(/^Agents on laptop/).props.accessibilityState.checked).toBe(true);
   });
   it("the hide switch keeps the rule and flips hidden", async () => {
-    const s = setup({ rule: "agents" });
+    const s = setup({ rule: "owner" });
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);
     await fireEvent.press(await screen.findByRole("switch", { name: "Hide from agents" }));
     expect(s.client.call).toHaveBeenCalledWith("artifact-access-set", {
       params: { id: "t1" },
-      body: { rule: "agents", machine_id: undefined, hidden: true },
+      body: { rule: "owner", machine_id: undefined, hidden: true },
     });
     expect(screen.getByRole("switch", { name: "Hide from agents" }).props.accessibilityState.checked).toBe(true);
+  });
+  it("doesn't look hidden while All my agents can read it", async () => {
+    await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, setup({ rule: "agents", hidden: true }));
+    const { checked, disabled } = (await screen.findByRole("switch", { name: "Hide from agents" })).props.accessibilityState;
+    expect({ checked, disabled }).toEqual({ checked: false, disabled: true });
   });
   it("lists who else is allowed, removes one, and gives access to another", async () => {
     const g = (id: string, scope: string, subject_id: string) => ({

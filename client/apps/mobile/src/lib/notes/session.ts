@@ -48,6 +48,11 @@ export class NoteSession {
     this.hasFile = !!d.record;
   }
 
+  /** A note of this phone only has no agents. */
+  get startsOnlyYou(): boolean {
+    return this.d.link?.startsOnlyYou ?? true;
+  }
+
   private get local(): boolean {
     return !this.d.link;
   }

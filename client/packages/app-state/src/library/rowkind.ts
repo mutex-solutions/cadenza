@@ -2,7 +2,7 @@
 // from the artifact's kind and template rather than its thread state.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
-import { NO_AGENT, TITLE_ONLY } from "../artifact/access.ts";
+import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "../artifact/access.ts";
 import { drawingNotice } from "./drawingNotice.ts";
 import { isOriginal } from "../sharing/theirRow.ts";
 
@@ -136,7 +136,7 @@ export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): str
   if (it.unpublished && it.canvas_version !== 0)
     return context === "row" && onlyInvited(it) ? `${NO_AGENT} · ${it.invited} invited` : NO_AGENT;
   const extra = a.grants ? ` + ${a.grants} more` : "";
-  if (a.mode === "all") return "All my agents";
+  if (a.mode === "all") return ALL_AGENTS;
   if (a.mode === "level") return `Access level${extra}`;
   if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;

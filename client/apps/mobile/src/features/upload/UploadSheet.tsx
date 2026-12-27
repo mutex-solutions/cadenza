@@ -289,7 +289,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
         <>
           <SectionLabel inSheet>{`Who can read ${n > 1 ? "them" : "it"}`}</SectionLabel>
           <CellGroup>
-            <SheetItem kind="radio" label="Only you, for now" checked={who === "owner"} onPress={() => setChoice("owner")} />
+            <SheetItem kind="radio" label="Only you" checked={who === "owner"} onPress={() => setChoice("owner")} />
             {machines.map((m) => (
               <SheetItem
                 key={m.id}
