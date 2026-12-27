@@ -47,16 +47,7 @@ export function useOffers({
   const open = on && people.length > 0;
   useEffect(() => setAt(undefined), [people]);
   useEffect(() => () => offers.close(), [offers, on]);
-  useEffect(() => {
-    if (at !== undefined) list.current?.children[at]?.scrollIntoView?.({ block: "nearest" });
-  }, [at]);
-  // The field is often the last thing in a sheet, where its list would open below the edge. The field comes last, so
-  // it stays in sight when not all fit; Send, which the list pushes down, comes first.
-  useEffect(() => {
-    if (!open) return;
-    const field = document.activeElement;
-    inView(sendButton(field), list.current, field);
-  }, [open, people]);
+  useInSight(list, open, people, at);
   const leave = useLeave(open, () => offers.close());
   const pick = (p: FoundPerson) => {
     offers.close();
@@ -97,6 +88,20 @@ export function useOffers({
     close: () => offers.close(),
     list: open && <Offers ref={list} id={id} people={people} at={at} server={server} onlyKnown={onlyKnown} onPick={pick} />,
   };
+}
+
+/** Keeps the list, and the row the keys are on, where you can see them. */
+function useInSight(list: RefObject<HTMLUListElement | null>, open: boolean, people: readonly FoundPerson[], at: number | undefined) {
+  useEffect(() => {
+    if (at !== undefined) list.current?.children[at]?.scrollIntoView?.({ block: "nearest" });
+  }, [list, at]);
+  // The field is often the last thing in a sheet, where its list would open below the edge. The field comes last, so
+  // it stays in sight when not all fit; Send, which the list pushes down, comes first.
+  useEffect(() => {
+    if (!open) return;
+    const field = document.activeElement;
+    inView(sendButton(field), list.current, field);
+  }, [list, open, people]);
 }
 
 /**
