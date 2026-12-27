@@ -83,7 +83,7 @@ export function ShareTab(
     if (given) props.onWent(given);
     return done;
   };
-  const send = usePeopleSend(people, giveAll, props.onChanged);
+  const send = usePeopleSend(people, giveAll, props.onChanged, choices.onePerson);
   if (!sharing) return of.error ? null : <Note>Loading…</Note>;
   const count = outCount(sharing, data.copies);
   const who = count ? (
@@ -190,7 +190,7 @@ export function ShareTab(
           {act.error || send.failed}
         </Note>
       ) : null}
-      <Text style={[styles.small, { color: colors.muted }]}>{words.accept}</Text>
+      {!(one && went.given?.to && !went.given.lost) && <Text style={[styles.small, { color: colors.muted }]}>{words.accept}</Text>}
       {who}
     </>
   );

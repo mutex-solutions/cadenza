@@ -37,7 +37,7 @@ it("says what a change does before it happens; Cancel changes nothing", async ()
   fireEvent.click(change()!);
   const dialog = screen.getByRole("dialog", { name: "Change your @name" });
   expect(dialog.textContent).toContain("People you share with see the new name at once.");
-  expect(dialog.textContent).toContain("@long.dinh stays yours for 90 days. Nobody else can take it, and you can take it back.");
+  expect(dialog.textContent).toContain("@long.dinh stays yours for 90 days. You can switch back. Others won't find you by that name.");
   expect(dialog.textContent).toContain("You can change again in 30 days.");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect([posts(), screen.queryByRole("dialog")]).toEqual([[], null]);
@@ -50,7 +50,7 @@ it("keeps the dialog open with the reason when the change didn't happen", async 
   fireEvent.change(field("New @name"), { target: { value: "long" } });
   const save = () => fireEvent.click(screen.getByRole("button", { name: "Change name" }));
   save();
-  expect((await screen.findByRole("alert")).textContent).toBe("@long is not free here.");
+  expect((await screen.findByRole("alert")).textContent).toBe("@long isn't available.");
   fireEvent.click(screen.getByRole("button", { name: "@long.47" }));
   answer = () => Promise.reject(new TypeError("Failed to fetch"));
   save();

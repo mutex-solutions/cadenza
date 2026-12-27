@@ -2,8 +2,8 @@
  * The people a field offers while you type, for any field that takes a person: put `input` on it, ask `onKey` first
  * about a key, and show `list` under it. Nobody is chosen before you say so, so Enter sends what is typed.
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
-import { offerLine, PeopleOffers } from "@cadenza/app-state";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
+import { offerLine, PeopleOffers, unchosenPeople, type PersonBox } from "@cadenza/app-state";
 import type { FoundPerson } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { inView, sendButton } from "../../app/inView.ts";
@@ -15,10 +15,12 @@ export function useOffers({
   typed,
   on,
   onlyKnown,
+  chosen,
   server,
   onPick,
 }: {
   typed: string;
+  chosen?: readonly PersonBox[];
   /** Off when another source sends: the people there aren't known here. */
   on: boolean;
   /** The server offers only people you know, which the list then says. */
@@ -30,7 +32,15 @@ export function useOffers({
 }) {
   const { client } = useServices();
   const [offers] = useState(() => new PeopleOffers(client));
-  const { people } = useSyncExternalStore(offers.subscribe, offers.getState);
+  const { people: found } = useSyncExternalStore(offers.subscribe, offers.getState);
+  const people = useMemo(
+    () =>
+      unchosenPeople(
+        found,
+        chosen?.map((b) => b.name),
+      ),
+    [chosen, found],
+  );
   const [at, setAt] = useState<number>();
   const id = useId();
   const list = useRef<HTMLUListElement>(null);
@@ -56,11 +66,11 @@ export function useOffers({
   const onKey = (e: KeyboardEvent): boolean => {
     if (!open || e.nativeEvent.isComposing) return false;
     const n = people.length;
-    const chosen = at === undefined ? undefined : people[at];
+    const current = at === undefined ? undefined : people[at];
     if (e.key === "ArrowDown") setAt(at === undefined ? 0 : (at + 1) % n);
     else if (e.key === "ArrowUp") setAt(at === undefined ? n - 1 : (at + n - 1) % n);
     else if (e.key === "Escape") offers.close();
-    else if (e.key === "Enter" && chosen) pick(chosen);
+    else if (e.key === "Enter" && current) pick(current);
     else return false;
     e.preventDefault();
     // Escape closes the list, not the dialog around it.

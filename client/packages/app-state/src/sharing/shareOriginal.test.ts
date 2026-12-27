@@ -116,13 +116,13 @@ describe("links", () => {
   it("says the choices in force", () => {
     expect(shareChoicesLine(SHARE_START, NOW)).toEqual({
       line: "Can view",
-      more: "expires in 7\u00a0days · anyone with the\u00a0link",
+      more: "expires in 7\u00a0days · anyone\u00a0with\u00a0the\u00a0link",
     });
     expect(shareChoicesLine({ role: "edit", days: 0, onePerson: true, name: "Binh" }, NOW)).toEqual({
       line: "Can edit",
       more: "“Binh” · never\u00a0expires · one\u00a0person",
     });
-    expect(linkHolds(link(), NOW)).toEqual({ line: "Can view", more: "anyone with the\u00a0link" });
+    expect(linkHolds(link(), NOW)).toEqual({ line: "Can view", more: "anyone\u00a0with\u00a0the\u00a0link" });
     // Nobody else can come by a used link, whatever its end was.
     expect(linkHolds(link({ state: "used", one_person: true }), NOW).more).toBe("one\u00a0person");
   });
@@ -136,6 +136,12 @@ describe("links", () => {
     const all = [link({ id: "a", state: "off" }), link({ id: "b", created_at: 1 }), link({ id: "c" })];
     const { active, shut } = shareLinks(all, NOW);
     expect([active.map((l) => l.id), shut.map((l) => l.id)]).toEqual([["c", "b"], ["a"]]);
+  });
+
+  it("shows the limit before copying a one-person link and separates it from expiry", () => {
+    const one = link({ one_person: true });
+    expect.soft(shareLinkLine(one, [], NOW)).toContain("one\u00a0person");
+    expect(shareLinkStateLine(one, NOW)).toBe("Only the first person to accept can join. Expires 31\u00a0Dec.");
   });
 
   it("says who joined via it", () => {
@@ -282,7 +288,7 @@ describe("people", () => {
     expect(sharedPersonLine(person("Mai", { closed: true }), [], NOW)).toMatch(/ · account suspended$/);
     const thu: SharedWith = { to: "thu@example.com", role: "view", state: "invited", link_id: "sl9", at: NOW };
     expect(sharedName(thu)).toBe("thu@example.com");
-    expect(sharedPersonLine(thu, [], NOW)).toBe("Invited · today\u00a021:55");
+    expect(sharedPersonLine(thu, [], NOW)).toBe("Invited today\u00a021:55");
     // Where the page says how they came, the line doesn't.
     expect(sharedPersonLine(hoa, undefined, NOW)).toBe("@hoa · today\u00a018:05");
     expect([personKey(hoa), personKey(thu)]).toEqual(["p_Hoa", "sl9"]);
@@ -300,6 +306,7 @@ describe("people", () => {
     const copy = { audience: "person", state: "sent", to: "@bao" } as SentCopy;
     const none = { people: [], links: [] };
     expect(outCount(none, [])).toBe("");
+    expect(outCount(none, [{ ...copy, audience: "link" }, copy])).toBe("1 copy sent · 1 copy link");
     expect(outCount(none, [page])).toBe("1 public page");
     expect(outCount(none, [page, page, copy, copy])).toBe("2 public pages · 2 copies sent");
     expect(outCount({ people: [hoa], links: [] }, [page])).toBe("Shared with 1");
@@ -321,7 +328,8 @@ describe("people", () => {
     });
     expect(removePersonWords(person("Mai", { state: "invited" }))).toMatchObject({
       title: "Revoke invitation?",
-      line: "",
+      line: "Mai won't be able to accept it.",
+      row: "Revoke invitation",
       action: "Revoke",
       done: "Invitation revoked",
       note: "",
@@ -365,7 +373,7 @@ describe("giveOriginal", () => {
     };
     expect(room()).toEqual([true, true, ""]);
     people.type("@Mai,");
-    expect(room({ to: "@mai" })).toEqual([false, false, "Already sent to @mai, and it's for one person"]);
+    expect(room({ to: "@mai" })).toEqual([false, false, "Invited @mai"]);
     expect(room({ to: "@mai", lost: true })).toEqual([true, false, ""]);
     expect(room({ to: "" })).toEqual([false, true, "This link is for one person"]);
     people.type("@bao,");

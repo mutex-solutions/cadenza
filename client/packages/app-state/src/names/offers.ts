@@ -12,6 +12,13 @@ export interface OffersState {
 
 const NOBODY: OffersState = { people: [] };
 
+/** A typed @name can have different casing from the same person in suggestions. */
+export function unchosenPeople(found: readonly FoundPerson[], chosen?: readonly string[]): readonly FoundPerson[] {
+  if (!chosen?.length) return found;
+  const names = new Set(chosen.map((name) => name.toLowerCase()));
+  return found.filter((p) => !names.has(`@${p.handle}`.toLowerCase()));
+}
+
 export class PeopleOffers {
   private state = NOBODY;
   private readonly listeners = new Set<() => void>();

@@ -91,7 +91,13 @@ export function SendToPerson(props: {
       {personCopies(copies).map((c) => {
         const words = personCopy(c, props.here, hosts);
         return (
-          <ShareDest key={c.id} icon="users" title={words.title} line={words.status} testID={`share-person-${c.id}`}>
+          <ShareDest
+            key={c.id}
+            icon={c.audience === "link" ? "link" : "users"}
+            title={words.title}
+            line={words.status}
+            testID={`share-person-${c.id}`}
+          >
             <CopyActions copy={c} words={words} onChanged={props.onDone} />
           </ShareDest>
         );

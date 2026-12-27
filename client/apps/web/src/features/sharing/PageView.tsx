@@ -2,6 +2,7 @@
 import { useState } from "react";
 import {
   endLine,
+  holdsLine,
   FINISH_FIRST,
   resetPageAsk,
   OLD_HOST,
@@ -94,7 +95,7 @@ export function PageView({
       {page.link && <LinkRow key={page.link} link={page.link} label="Link" />}
       {open && (
         <div className="cell-g">
-          <Cell line={endLine(page.ends_at)} more={`version ${page.version} · Keep up to date is ${page.sync === "auto" ? "on" : "off"}`}>
+          <Cell line={endLine(page.ends_at)} more={`version ${page.version} · ${holdsLine({ sync: page.sync === "auto" })}`}>
             <Button variant="link" onClick={() => setAsking("change")}>
               Change
             </Button>

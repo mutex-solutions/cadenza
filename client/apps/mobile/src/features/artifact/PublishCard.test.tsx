@@ -301,7 +301,7 @@ describe("PublishCard", () => {
       await renderInApp(<PublishCard req={SEND} onDone={onDone} />, { client, shell });
       await screen.findByTestId("seen-as");
       await allow();
-      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      expect(await screen.findByText("@long.dinh isn't available.")).toBeTruthy();
       expect(onDone).not.toHaveBeenCalled();
       expect(shell.toast).not.toHaveBeenCalled();
     });
@@ -319,7 +319,7 @@ describe("PublishCard", () => {
       await waitFor(() => expect(screen.getByTestId("publish-allow")).toBeEnabled());
       settle.ms = 60_000;
       await fireEvent.press(screen.getByTestId("publish-allow"));
-      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      expect(await screen.findByText("@long.dinh isn't available.")).toBeTruthy();
       await waitFor(() => expect(screen.getByTestId("publish-allow")).toBeDisabled());
     });
 

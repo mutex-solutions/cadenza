@@ -304,6 +304,11 @@ describe("sending to a person", () => {
       where: "sent to @bao",
       removeAsk: "Take the copy back from @bao? They may have seen it already.",
     });
+    expect(personCopy({ ...asked, audience: "link", to: undefined }, home, [])).toMatchObject({
+      title: "Copy link",
+      status: "version 2",
+      removeAsk: "Take back this copy? The link stops working and everyone loses access.",
+    });
     expect(personCopy(asked, home, [])).toMatchObject({ title: "bob@acme.dev", status: "Invited · version 2" });
     expect(personCopy({ ...sent, state: "declined" }, home, []).status).toMatch(/^Sent · /);
   });

@@ -18,7 +18,7 @@ export function PersonCopyCard({
   const words = personCopy(copy, here, hosts);
   return (
     <li className="cz-dest">
-      <DestHead icon="people" title={words.title}>
+      <DestHead icon={copy.audience === "link" ? "link" : "people"} title={words.title}>
         {words.status}
       </DestHead>
       <CopyControls copy={copy} words={words} onChanged={onChanged} />

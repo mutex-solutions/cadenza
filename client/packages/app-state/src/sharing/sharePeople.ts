@@ -64,7 +64,7 @@ export function onePersonRoom(people: PeopleList, given?: OneGiven): { line: str
   }
   const { to, lost } = given;
   if (!to) return { line: `This link is for one person. ${ELSE}`, send: false, copy: true };
-  if (!lost) return { line: `Already sent to ${to}, and it's for one person. ${ELSE}`, send: false, copy: false };
+  if (!lost) return { line: `Invited ${to}. ${ELSE}`, send: false, copy: false };
   const same = names.every((n) => n.toLowerCase() === to.toLowerCase());
   return { line: same ? "" : `${to} may already have it, and it's for one person. ${ELSE}`, send: same, copy: false };
 }
@@ -100,7 +100,10 @@ function wayOf(p: SharedWith, links: readonly ShareLink[]): string {
 export function sharedPersonLine(p: SharedWith, links?: readonly ShareLink[], now: number = Date.now()): string {
   const handle = p.person?.handle && p.person.name ? `@${p.person.handle}` : "";
   const when = p.at ? unbroken(whenText(p.at, now)) : "";
-  if (p.state !== "in") return [handle, links && "Invited", when].filter(Boolean).join(" · ");
+  if (p.state !== "in") {
+    const invited = links ? `Invited ${when}`.trim() : when;
+    return [handle, invited].filter(Boolean).join(" · ");
+  }
   return [handle, links && wayOf(p, links), when, p.closed && "account suspended"].filter(Boolean).join(" · ");
 }
 
@@ -122,8 +125,14 @@ function sharedCount({ people, links }: Pick<ArtifactSharing, "people" | "links"
 export function outCount(s: Pick<ArtifactSharing, "people" | "links">, copies: readonly SentCopy[], now: number = Date.now()): string {
   const { active, shut } = publicPages(copies);
   const pages = active.length + shut.length;
-  const sent = personCopies(copies).length;
-  const others = [pages && `${pages} public ${pages === 1 ? "page" : "pages"}`, sent && `${sent} ${sent === 1 ? "copy" : "copies"} sent`];
+  const privateCopies = personCopies(copies);
+  const links = privateCopies.filter((c) => c.audience === "link").length;
+  const sent = privateCopies.length - links;
+  const others = [
+    pages && `${pages} public ${pages === 1 ? "page" : "pages"}`,
+    sent && `${sent} ${sent === 1 ? "copy" : "copies"} sent`,
+    links && `${links} copy ${links === 1 ? "link" : "links"}`,
+  ];
   return sharedCount(s, now) || others.filter(Boolean).join(" · ");
 }
 
@@ -141,7 +150,8 @@ export function removePersonWords(p: SharedWith, link?: ShareLink) {
   if (p.state !== "in") {
     return {
       title: "Revoke invitation?",
-      line: "",
+      line: `${who} won't be able to accept it.`,
+      row: "Revoke invitation",
       note: "",
       action: "Revoke",
       done: "Invitation revoked",
@@ -152,6 +162,7 @@ export function removePersonWords(p: SharedWith, link?: ShareLink) {
     title: `Remove ${who}?`,
     line: "They'll lose access and can't rejoin by link.",
     note: "They may have kept what they saw.",
+    row: "Remove",
     action: "Remove",
     done: `Removed ${who}`,
     renew,

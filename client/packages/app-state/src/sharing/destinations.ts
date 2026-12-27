@@ -272,23 +272,33 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
   const state = takenDown(c) ? "Taken down by an admin after a report, so they can't open it" : copyStateLabel(c);
   const disconnected = !!c.host_id && (!h || !!h.disconnected);
   const waiting = disconnected ? UNCONFIRMED : UNCONFIRMED_ASK;
-  const parts = [unconfirmed(c) ? waiting : state, `version ${c.version}`];
+  const link = c.audience === "link";
+  const parts = [unconfirmed(c) ? waiting : link && !takenDown(c) ? "" : state, `version ${c.version}`];
   if (disconnected) parts.push("source disconnected");
   else if (c.behind > 0) parts.push(behindLabel(c));
   if (via) parts.push(`via ${via}`);
   if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
-  const title = c.to || "A person";
+  const title = link ? "Copy link" : c.to || "A person";
   return {
     title,
-    status: parts.join(" · "),
-    where: `sent to ${title}`,
-    removeAsk: `Take the copy back from ${title}? They may have seen it already.`,
+    status: parts.filter(Boolean).join(" · "),
+    where: link ? "shared by link" : `sent to ${title}`,
+    removeAsk: link
+      ? "Take back this copy? The link stops working and everyone loses access."
+      : `Take the copy back from ${title}? They may have seen it already.`,
     ...(unconfirmed(c) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
   };
 }
 
-/** The copies sent to people that still stand. */
+/** A link can exist before anyone received the copy. */
+export function copiesTitle(copies: readonly SentCopy[]): string {
+  const live = personCopies(copies);
+  if (!live.some((c) => c.audience === "link")) return "Copies sent";
+  return live.every((c) => c.audience === "link") ? "Copy links" : "Copies and links";
+}
+
+/** The copies sent to people or shared by link that still stand. */
 export function personCopies(copies: readonly SentCopy[]): SentCopy[] {
   return copies.filter((c) => c.audience !== "public" && c.state !== "removed");
 }

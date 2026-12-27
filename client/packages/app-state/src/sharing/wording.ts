@@ -36,6 +36,7 @@ export function behindLabel(c: SentCopy): string {
 /** Where a copy went: its host for a public page, the person for a send; and that its source never confirmed it. */
 export function copyWhere(c: SentCopy): string {
   const via = c.host ? ` via ${c.host}` : "";
+  if (c.audience === "link") return `Copy link${via}${c.state === "unconfirmed" ? " · not confirmed" : ""}`;
   const where = c.audience !== "public" ? `${c.to ?? ""}${via}` : c.host ? `Published on ${c.host}` : "Published";
   return c.state === "unconfirmed" ? `${where} · not confirmed` : where;
 }
@@ -123,6 +124,7 @@ export function goneAsk(name: string): string {
 
 /** What removing one copy from a source (by its name) asks, wherever copies are listed: the original may be deleted already. */
 export function removeCopyAsk(c: SentCopy, source: string, disconnected = false): string {
+  if (c.audience === "link") return `Take “${c.title}” back? The link stops working and everyone loses access.`;
   if (c.audience !== "public") return `Take “${c.title}” back from ${c.to || "them"}? They may have seen it.`;
   if (disconnected) return goneAsk(source);
   return `Unpublish “${c.title}” from ${source}? The link stops working. People who opened it may have saved it.`;

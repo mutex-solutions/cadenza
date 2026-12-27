@@ -56,6 +56,12 @@ describe("CopyActions", () => {
     });
   });
 
+  it("does not offer sync for a copy link", async () => {
+    const s = setup(copy({ audience: "link" }));
+    await renderInApp(s.ui, s);
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
   it("turns Keep up to date on and off with one switch, and has no Update for a current copy", async () => {
     const s = setup(copy({ sync: "auto" }));
     await renderInApp(s.ui, s);

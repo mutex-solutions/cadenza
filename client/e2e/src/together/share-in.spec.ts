@@ -13,8 +13,8 @@ async function share(device: Device, id: string) {
 
 async function mayEdit(device: Device) {
   await device.share.getByRole("button", { name: "Change what they may do and more" }).click();
-  await device.dialog("Change").getByRole("radio", { name: "Can edit" }).click();
-  await device.dialog("Change").getByRole("button", { name: "Done" }).click();
+  await device.dialog("Access").getByRole("radio", { name: "Can edit" }).click();
+  await device.dialog("Access").getByRole("button", { name: "Done" }).click();
 }
 
 /** What the people of an artifact are, as Long's list says it. */

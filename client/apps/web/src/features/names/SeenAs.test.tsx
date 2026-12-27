@@ -52,7 +52,7 @@ it("changes the name in place, and a name that is not free keeps the person and 
   expect([field.value, document.activeElement]).toEqual(["mai.tran", field]);
   fireEvent.change(field, { target: { value: "mai" } });
   press();
-  expect(await screen.findByText("@mai is not free here.")).toBeTruthy();
+  expect(await screen.findByText("@mai isn't available.")).toBeTruthy();
   expect(screen.getByRole("list", { name: "People added" }).textContent).toBe("@thu.le");
   free = true;
   fireEvent.click(screen.getByRole("button", { name: "@mai.47" }));

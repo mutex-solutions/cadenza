@@ -105,7 +105,7 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
     person_removed: l.about ? `removed ${about}` : "revoked an invitation by email",
     role_changed: join(l.about ? `changed what ${about} can do` : "changed an invitation by email", role),
     person_left: "left",
-    link_made: `made ${link}`,
+    link_made: `created ${link}`,
     link_changed: `changed ${link}`,
     link_deleted: "deleted a link",
     // An admin's doing after a report; without a subject it is the artifact itself.

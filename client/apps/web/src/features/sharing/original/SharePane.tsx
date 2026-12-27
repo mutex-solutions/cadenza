@@ -53,6 +53,7 @@ export function useShareDraft({ id, reload }: Shared, here: ShareSource, sharing
       reload();
     },
     { at: "", name: here.name, host: "" },
+    choices.onePerson,
   );
   return { sending, choices, setChoices, links, copied, setCopied, went, setWent, copying };
 }
@@ -170,7 +171,7 @@ export function SharePane({
       {again && copied?.address && !copied.ok && <ByHand link={copied.address} />}
       <ActionError error={copy.error} />
       {notice}
-      <p className="note">{W.accept}</p>
+      {!(one && went?.to && !went.lost) && <p className="note">{W.accept}</p>}
       {who}
       {changing && (
         <ChangeChoices

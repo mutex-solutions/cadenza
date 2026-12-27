@@ -95,20 +95,14 @@ export function ShareRequestCard(props: { item: SharedItem; sourceName?: string;
           <Button title={S.sharing.acceptAlways} size="small" disabled={busy} onPress={() => accept("always")} />
         </>
       )}
-      <Pressable
-        accessibilityRole="button"
-        // A block of a copy's sender has an Undo; this one closes what they opened to you, so it is said first.
-        onPress={() => (invited ? setBlocking(true) : refuse("block"))}
-        disabled={busy}
-        style={styles.link}
-      >
+      <Pressable accessibilityRole="button" onPress={() => setBlocking(true)} disabled={busy} style={styles.link}>
         <Text style={[styles.linkText, { color: colors.danger }]}>{S.sharing.block}</Text>
       </Pressable>
-      {invited ? (
+      {blocking && (
         <ConfirmSheet
-          visible={blocking}
+          visible
           title={`${S.sharing.block}?`}
-          message={`${personLabel(from)}${from.name && from.handle ? ` (@${from.handle})` : ""}\n\n${S.member.blocking}`}
+          message={`${personLabel(from)}${from.name && from.handle ? ` (@${from.handle})` : ""}\n\n${invited ? S.member.blocking : S.sharing.blockCopy}`}
           confirmLabel={S.sharing.block}
           cancelLabel="Cancel"
           danger
@@ -117,7 +111,7 @@ export function ShareRequestCard(props: { item: SharedItem; sourceName?: string;
           onConfirm={() => refuse("block")}
           onCancel={() => setBlocking(false)}
         />
-      ) : null}
+      )}
     </View>
   );
 }

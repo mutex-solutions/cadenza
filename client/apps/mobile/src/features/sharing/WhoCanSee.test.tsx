@@ -26,7 +26,7 @@ describe("Who can see it", () => {
     expect(screen.getByRole("header", { name: "Who can see it" })).toBeTruthy();
     expect(screen.getByText("You")).toBeTruthy();
     expect(screen.getByText(/^@hoa · joined via “Customer” · /)).toBeTruthy();
-    expect(screen.getByText(/^Invited · /)).toBeTruthy();
+    expect(screen.getByText(/^Invited (today|yesterday) /)).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await press("who-copies");
     expect(screen.getByRole("header", { name: "Copies sent" })).toBeTruthy();
@@ -115,12 +115,13 @@ describe("Who can see it", () => {
   it("takes an invitation by email back by its link", async () => {
     const s = await who();
     await press("who-sl9");
+    expect(screen.getByText("Revoke invitation")).toBeTruthy();
     // A title has no room for an address: the page says it.
     expect(screen.getByRole("header", { name: "Invite" })).toBeTruthy();
-    expect(screen.getByText(/^thu@example\.com · Invited · /)).toBeTruthy();
+    expect(screen.getByText(/^thu@example\.com · Invited (today|yesterday) /)).toBeTruthy();
     await press("person-remove");
     expect(screen.getByRole("header", { name: "Revoke invitation?" })).toBeTruthy();
-    expect(screen.getByText("thu@example.com")).toBeTruthy();
+    expect(screen.getByText("thu@example.com won't be able to accept it.")).toBeTruthy();
     expect(screen.queryByTestId("person-renew")).toBeNull();
     await press("person-yes");
     await waitFor(() => expect(s.calls("share-person-set")).toEqual([{ params: { id: "t1", person: "sl9" }, body: { removed: true } }]));

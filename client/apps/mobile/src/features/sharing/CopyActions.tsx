@@ -41,7 +41,7 @@ export function CopyActions({ copy, words, onChanged }: { copy: SentCopy; words:
   };
   return (
     <>
-      {!changes ? null : (
+      {!changes || copy.audience === "link" ? null : (
         <Switch
           value={copy.sync === "auto"}
           disabled={act.busy}

@@ -71,7 +71,7 @@ export function PersonView({
       <RoleField label={W.they} role={role} busy={set.busy} onChange={(r) => void set.run(r)} />
       <ActionError error={set.error} />
       <div className="cell-g">
-        <Cell danger line={words.action} more={words.line} onOpen={() => setRemoving(true)} />
+        <Cell danger line={words.row} more={person.state === "in" ? words.line : undefined} onOpen={() => setRemoving(true)} />
       </div>
       {removing && <RemovePerson id={id} person={person} link={link} onDone={onGone} onClose={() => setRemoving(false)} />}
     </>

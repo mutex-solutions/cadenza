@@ -1,6 +1,15 @@
 /** Share: one place to give an artifact away, as a copy sent to people or as a public page, and to see what is out. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { finishFirst, pagePlace, pageTitle, personCopies, unanswered, type ShareCopies, type ShareSource } from "@cadenza/app-state";
+import {
+  copiesTitle,
+  finishFirst,
+  pagePlace,
+  pageTitle,
+  personCopies,
+  unanswered,
+  type ShareCopies,
+  type ShareSource,
+} from "@cadenza/app-state";
 import { Dialog, ErrorText, Segmented } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import { shareTabPref } from "../../app/prefs.ts";
@@ -145,7 +154,7 @@ export function ShareSheet({
   switch (view.at) {
     case "copies":
       return shell(
-        "Copies sent",
+        copiesTitle(data.copies),
         <ul className="share-list" aria-label="Copies people have">
           {personCopies(data.copies).map((c) => (
             <PersonCopyCard key={c.id} copy={c} here={here} hosts={data.hosts} onChanged={what.reload} />

@@ -23,7 +23,7 @@ test("a link for one person is copied, accepted at its door, and listed with who
   await expect(sheet).toContainText("2 versions");
   await expect(sheet).toContainText("No passwords or keys found.");
   await sheet.getByRole("button", { name: "Change what they may do and more" }).click();
-  const change = app.dialog("Change");
+  const change = app.dialog("Access");
   await change.getByRole("radio", { name: "Can edit" }).click();
   await app.setSwitch(change.getByRole("switch", { name: "Only for one person" }), true);
   await change.getByRole("textbox").fill("Binh");
@@ -174,7 +174,7 @@ for (const colorScheme of ["light", "dark"] as const)
     await check();
     await page.getByRole("button", { name: "Change what they may do and more" }).click();
     await check();
-    await app.dialog("Change").getByRole("button", { name: "Done" }).click();
+    await app.dialog("Access").getByRole("button", { name: "Done" }).click();
     const link = await call("share-link-create", {
       params: { id },
       body: { role: "view", name: "Customer", send_id: `press-${colorScheme}` },
@@ -227,13 +227,13 @@ test("for one person only one is let in, and a link moved in another tab is copi
   const sheet = app.dialog("Offer for one");
   const change = async (one: boolean) => {
     await sheet.getByRole("button", { name: "Change what they may do and more" }).click();
-    await app.setSwitch(app.dialog("Change").getByRole("switch", { name: "Only for one person" }), one);
-    await app.dialog("Change").getByRole("button", { name: "Done" }).click();
+    await app.setSwitch(app.dialog("Access").getByRole("switch", { name: "Only for one person" }), one);
+    await app.dialog("Access").getByRole("button", { name: "Done" }).click();
   };
   await change(true);
   await sheet.getByRole("combobox").fill("@mai");
   await sheet.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(sheet).toContainText("Already sent to @mai, and it's for one person.");
+  await expect(sheet).toContainText("Invited @mai. Press Change to invite someone else.");
   await sheet.getByRole("combobox").fill("@alex");
   await expect(sheet.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await expect(sheet.getByRole("button", { name: "Copy link" })).toBeDisabled();

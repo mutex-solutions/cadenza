@@ -128,6 +128,9 @@ func TestPersonPageSignedOutTellsNothing(t *testing.T) {
 	if code != http.StatusUnauthorized || otherCode != code || strings.ReplaceAll(otherBody, nowhere, rp.slug) != body {
 		t.Fatalf("a copy: %d %s\nnowhere: %d %s", code, body, otherCode, otherBody)
 	}
+	if !strings.Contains(body, `Sign in to continue`) || !strings.Contains(body, `Use your account on this server.`) || !strings.Contains(body, `class="go" href="/signin?return=%2Fs%2F`) {
+		t.Error("signed-out copy needs a clear sign-in button")
+	}
 	if code, _ := rp.openAt(nowhere, rp.chiToken); code != http.StatusNotFound {
 		t.Fatalf("nowhere, signed in: %d", code)
 	}

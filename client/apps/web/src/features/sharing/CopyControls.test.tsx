@@ -7,6 +7,12 @@ import { sent } from "./fixtures.ts";
 const words = { status: "", where: "on Mutex", removeAsk: "Unpublish this from Mutex? The link stops working." };
 
 describe("CopyControls", () => {
+  it("does not offer sync for a copy link", () => {
+    const { services } = makeServices({});
+    renderWith(<CopyControls copy={sent({ audience: "link" })} words={words} onChanged={() => {}} />, services);
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
   it("says a canvas's copy waits ten quiet minutes, and Update now sends at once", async () => {
     const { services, f } = makeServices({ "POST /api/v1/copies/sc1/update": () => ({ body: sent() }) });
     const waiting = sent({ sync: "auto", waits_until: Date.now() + 600_000 });

@@ -86,7 +86,13 @@ describe("the line before a first share", () => {
     line.type("mai");
     await line.ready();
     expect(await line.refused(notFree("mai.47"), "", "mai")).toBe(true);
-    expect(line.getState()).toMatchObject({ open: true, typed: "mai", error: "@mai is not free here.", offer: "Free:", names: ["mai.47"] });
+    expect(line.getState()).toMatchObject({
+      open: true,
+      typed: "mai",
+      error: "@mai isn't available.",
+      offer: "Available:",
+      names: ["mai.47"],
+    });
     expect(await line.refused(new ApiError("not_found", "nobody is @thu", 404), "", "mai")).toBe(false);
   });
 
@@ -217,7 +223,7 @@ describe("the line before a first share", () => {
     await line.load();
     const refuse = (e: Error) => () => Promise.reject(e);
     expect(await line.go(refuse(notFree("mai.47")))).toBeUndefined();
-    expect(line.getState()).toMatchObject({ open: true, error: "@mai.tran is not free here." });
+    expect(line.getState()).toMatchObject({ open: true, error: "@mai.tran isn't available." });
     await expect(line.go(refuse(offline()))).rejects.toThrow("no answer");
     // It didn't go out, so the name is not live and the line stays.
     expect(line.getState().name).toBe("mai.tran");

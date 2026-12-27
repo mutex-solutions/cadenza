@@ -331,8 +331,10 @@ export function tellPeople(
 
 const who = (names: string[]): string => (names.length === 1 ? names.join() : `${names.length} people`);
 
-export const copiesSentLine = ({ sent, noMail }: SendResult): string =>
-  sent.length ? `Sent to ${who(sent)}${noMail ? ". No email sent: this server doesn't send email" : ""}` : "";
+export function copiesSentLine({ sent, noMail }: SendResult, hasReceipt = false): string {
+  if (!sent.length) return "";
+  return [!hasReceipt && `Sent to ${who(sent)}`, noMail && "No email sent: this server doesn't send email"].filter(Boolean).join(". ");
+}
 
 /**
  * Who didn't get it, or "" when everybody did. Closed: the field is gone, so it names them. One whose answer was lost is
@@ -358,10 +360,13 @@ export function copiesNotSentLine(result: SendResult, closed = false): string {
 }
 
 /** The row that leads to the copies people have: "To thu@example.com · version 3", "To 3 people". */
-export function copiesSentCount(copies: readonly Pick<SentCopy, "to" | "version">[]): string {
-  const people = new Set(copies.map((c) => c.to ?? ""));
-  const [only] = copies;
-  return only && people.size === 1 ? `To ${only.to || "one person"} · version ${only.version}` : `To ${people.size} people`;
+export function copiesSentCount(copies: readonly (Pick<SentCopy, "to" | "version"> & { audience?: string })[]): string {
+  const sent = copies.filter((c) => c.audience !== "link");
+  const links = copies.length - sent.length;
+  const people = new Set(sent.map((c) => c.to ?? ""));
+  const [only] = sent;
+  const to = only && people.size === 1 ? `To ${only.to || "one person"} · version ${only.version}` : `To ${people.size} people`;
+  return [only && to, links && `${links} ${links === 1 ? "link" : "links"}`].filter(Boolean).join(" · ");
 }
 
 /** The most people offered beside the field. */

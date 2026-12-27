@@ -321,6 +321,7 @@ export {
   addressOf,
   newCopySync,
   ownLink,
+  copiesTitle,
   personCopies,
   personCopy,
   sendVia,
@@ -429,7 +430,7 @@ export { FINISH_FIRST, finishFirst, shareAgain } from "./sharing/shareAgain.ts";
 export { dayOf, keptName, knowsNames, madeFrom, NAME_RULE, usedBeforeLine, wasLine } from "./names/names.ts";
 export { NameChoice, type NameChoiceState } from "./names/nameChoice.ts";
 export { NameLine } from "./names/nameLine.ts";
-export { offerLine, PeopleOffers } from "./names/offers.ts";
+export { offerLine, PeopleOffers, unchosenPeople } from "./names/offers.ts";
 export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";
 export {
   copiesNotSentLine,

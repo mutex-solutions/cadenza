@@ -57,7 +57,9 @@ export function publishPlaces(
 
 /** What holds for a page in smaller words: its name, where it is if there are several places, and Keep up to date. */
 export const holdsLine = (p: { name?: string; place?: string; sync: boolean }): string =>
-  [p.name && `“${p.name}”`, p.place && `on ${p.place}`, `Keep up to date is\u00a0${p.sync ? "on" : "off"}`].filter(Boolean).join(" · ");
+  [p.name && `“${p.name}”`, p.place && `on ${p.place}`, p.sync ? "Updates with new versions" : "Doesn't update"]
+    .filter(Boolean)
+    .join(" · ");
 
 /** The choices in force, said in one line and a smaller one. The place is named only where there are several. */
 export function choicesLine(c: PageChoices, place: { name: string } | undefined, now: number = Date.now()): { line: string; more: string } {

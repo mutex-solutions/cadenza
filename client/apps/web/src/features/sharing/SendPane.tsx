@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   addressOf,
   copiesSentCount,
+  copiesTitle,
   hasEmails,
   limitLine,
   openInviteLine,
@@ -78,7 +79,7 @@ export function SendPane({
       <p className="note">{S.shareOriginal.accept}</p>
       {sent.length > 0 && (
         <div className="cell-g">
-          <Cell line="Copies sent" more={copiesSentCount(sent)} onOpen={onCopies} />
+          <Cell line={copiesTitle(sent)} more={copiesSentCount(sent)} onOpen={onCopies} />
         </div>
       )}
     </>

@@ -101,8 +101,8 @@ describe("the tab Share", () => {
   it("gives it with the role that was chosen, and shows who has it", async () => {
     const { f } = open();
     await press("Change what they may do and more");
-    fireEvent.click(inDialog("Change").getByRole("radio", { name: "Can edit" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("radio", { name: "Can edit" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     expect(screen.getByText("Can edit")).toBeTruthy();
     await press("Add @mai");
     await press("Send");
@@ -115,7 +115,7 @@ describe("the tab Share", () => {
     open();
     await press("Change what they may do and more");
     fireEvent.click(screen.getByRole("switch", { name: "Only for one person" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     const field = screen.getByRole("combobox");
     for (const to of ["@mai", "@hoa"]) {
       fireEvent.change(field, { target: { value: to } });
@@ -134,7 +134,7 @@ describe("the tab Share", () => {
     const { f } = open();
     await press("Change what they may do and more");
     fireEvent.click(screen.getByRole("switch", { name: "Only for one person" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     await press("Copy link");
     await press("Copied");
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(2));
@@ -242,9 +242,9 @@ describe("Who can see it", () => {
     await toWho();
     await press(/^thu@example\.com/);
     // The heading may have no room for a long address: the first row says it, once.
-    expect(inDialog("Invite").getByText("thu@example.com").nextSibling?.textContent?.replaceAll("\u00a0", " ")).toMatch(/^Invited · today/);
-    await press(/^Revoke/);
-    expect(inDialog("Revoke invitation?").getByText("thu@example.com")).toBeTruthy();
+    expect(inDialog("Invite").getByText("thu@example.com").nextSibling?.textContent?.replaceAll("\u00a0", " ")).toMatch(/^Invited today/);
+    await press("Revoke invitation");
+    expect(inDialog("Revoke invitation?").getByText("thu@example.com won't be able to accept it.")).toBeTruthy();
     fireEvent.click(inDialog("Revoke invitation?").getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/people/sl_m")[0]?.body).toEqual({ removed: true }));
   });
@@ -320,8 +320,8 @@ describe("the links", () => {
     expect(await one.findByText("Active")).toBeTruthy();
 
     fireEvent.click(one.getByRole("button", { name: "Change" }));
-    fireEvent.click(inDialog("Change").getByRole("radio", { name: "Never" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("radio", { name: "Never" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     expect(await one.findByText(/never expires/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/share-links/sl_c").at(-1)?.body).toEqual({ ends_at: 0 });
 

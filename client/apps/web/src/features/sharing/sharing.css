@@ -102,6 +102,11 @@
 .share-req .share-acts {
   gap: 0.5rem;
 }
+@media (pointer: coarse) {
+  .share-req .share-acts > button {
+    min-height: max(44px, 2.25rem);
+  }
+}
 /* Where all four don't fit in a row: Decline and Accept once side by side, Always accept as wide as both, Block and report below. */
 @container (max-width: 36rem) {
   .share-req .share-acts > .btn {
