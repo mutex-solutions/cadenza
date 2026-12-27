@@ -5,6 +5,7 @@ import { S } from "@cadenza/strings";
 import { PeopleRows } from "./PeopleRows";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
+import { signOf } from "../../ui/signOf";
 import type { OriginalStep } from "./originalSteps";
 
 const words = S.shareOriginal;
@@ -49,7 +50,14 @@ export function WhoCanSee(props: {
             <Cell title={copiesTitle(sent)} sub={copiesSentCount(sent)} chevron onPress={props.onCopies} testID="who-copies" />
           ) : null}
           {props.onAgents ? (
-            <Cell title={S.menu.whoCanRead} sub={props.agents || undefined} chevron onPress={props.onAgents} testID="who-agents" />
+            <Cell
+              icon={signOf(props.agents)}
+              title={S.menu.whoCanRead}
+              sub={props.agents || undefined}
+              chevron
+              onPress={props.onAgents}
+              testID="who-agents"
+            />
           ) : null}
         </CellGroup>
       ) : null}

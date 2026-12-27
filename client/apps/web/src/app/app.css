@@ -429,3 +429,6 @@ p {
 body:has(.cz-over) #notices {
   bottom: 5.5rem;
 }
+.access-sign {
+  display: inline-flex;
+}

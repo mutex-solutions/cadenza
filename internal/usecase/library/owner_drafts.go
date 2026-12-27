@@ -37,6 +37,9 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
 		return DraftOutput{}, err
 	}
+	if in.Live && in.ArtifactID == "" && in.ID == "" && in.OnlyYou == nil {
+		in.OnlyYou = new(s.startsOnlyYou(ctx, owner))
+	}
 	now := s.clock.Now()
 	to, late, err := s.saveOrKeep(ctx, owner, in, now)
 	if err != nil {
@@ -206,7 +209,7 @@ func (s *Service) startDraft(ctx context.Context, r Repo, owner kernel.OwnerID, 
 		d.ID, d.Revision = in.NewID, kernel.RandomStart()
 	}
 	d.ClientID, d.ClientName, d.BaseVersion = in.ClientID, in.ClientName, in.BaseVersion
-	d.Live, d.OnlyOwner = in.Live, in.Live && in.OnlyYou && artifactID == ""
+	d.Live, d.OnlyOwner = in.Live, in.Live && in.OnlyYou != nil && *in.OnlyYou && artifactID == ""
 	return draftSave{draft: d, created: true}, nil
 }
 

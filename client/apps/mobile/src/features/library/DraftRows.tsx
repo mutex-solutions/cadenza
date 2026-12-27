@@ -152,7 +152,7 @@ export function DraftRows(props: {
               </Text>
               {row.kind ? <Text style={[styles.small, { color: colors.muted }]}>{row.kind}</Text> : null}
               <View style={styles.meta}>
-                {row.lock ? <Icon name="lock" size={14} color={colors.muted} /> : null}
+                {row.lock ? <Icon name="me" size={14} color={colors.muted} /> : null}
                 <Text style={[styles.small, { color: colors.muted }]}>{row.line}</Text>
               </View>
             </View>

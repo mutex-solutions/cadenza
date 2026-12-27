@@ -95,7 +95,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  notesStartPref.set("level");
+  notesStartPref.set("owner");
   notesVimPref.set(false);
   everythingSeenPref.set(false);
 });
@@ -161,7 +161,7 @@ describe("a new note", () => {
     await pause();
     expect(screen.getByText("Saved")).toBeTruthy();
     expect(server.saves()).toMatchObject([{ title: "Plan", body: "first words, and more", live: true }]);
-    expect(server.saves()[0]?.only_you).toBeUndefined();
+    expect(server.saves()[0]?.only_you).toBe(true);
   });
 
   it("does not say Saved before anything was written", async () => {
@@ -190,19 +190,8 @@ describe("a new note", () => {
     expect(server.saves()[0]?.only_you).toBe(true);
   });
 
-  it("says once, at level Everything, that agents read along, and Make new notes Only you does it for this one too", async () => {
-    world.level = 4;
-    const { editor } = await open();
-    expect(await screen.findByText(/Your agents can read notes while you write them\./)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Make new notes Only you" }));
-    expect(screen.queryByText(/Your agents can read notes/)).toBeNull();
-    expect(notesStartPref.get()).toBe("owner");
-    await type(editor, "Plan\nwords");
-    await pause();
-    expect(server.saves()[0]?.only_you).toBe(true);
-  });
-
   it("does not say it below Everything, nor again after OK", async () => {
+    notesStartPref.set("level");
     await open();
     await act(() => vi.advanceTimersByTimeAsync(10));
     expect(screen.queryByText(/Your agents can read notes/)).toBeNull();

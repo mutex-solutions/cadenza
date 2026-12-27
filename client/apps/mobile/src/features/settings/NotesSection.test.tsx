@@ -14,12 +14,12 @@ const shell = shellOf([], { over: { settingsSync: { syncNow } as never } });
 describe("Settings → Notes", () => {
   beforeEach(() => noteMocks.reset());
 
-  it("starts new notes by the access level until Only you is chosen, and remembers it", async () => {
+  it("starts new notes as Only you until the person chooses that agents see the title, and remembers it", async () => {
     await render(<NotesSection />, { wrapper: shell.Wrapper });
-    expect(await screen.findByRole("radio", { name: "Follow my access level" })).toBeChecked();
-    await fireEvent.press(screen.getByRole("radio", { name: "Only you" }));
-    expect(screen.getByRole("radio", { name: "Only you" })).toBeChecked();
-    expect(noteMocks.flags.get("cadenza.notes.start")).toBe("owner");
+    expect(await screen.findByRole("radio", { name: /^Only you/ })).toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Agents see the title/ }));
+    expect(screen.getByRole("radio", { name: /^Agents see the title/ })).toBeChecked();
+    expect(noteMocks.flags.get("cadenza.notes.start")).toBe("level");
     // The other devices hear of it now, not at the next start.
     await waitFor(() => expect(syncNow).toHaveBeenCalledTimes(1));
     expect(screenReaderProblems()).toEqual([]);

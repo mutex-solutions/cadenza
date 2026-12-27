@@ -5,6 +5,7 @@ import { useFeature } from "../../../app/useFeature.ts";
 import { ApiError } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { newNoteAudience } from "../../../app/notePrefs.ts";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
@@ -57,7 +58,13 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
   }, [client]);
 
   const done = useAction(async () => {
-    const audience = typeof who === "string" ? { rule: who, hidden: false } : { rule: "machine", machine_id: who.machine, hidden: false };
+    // "Only you" is just that, unless new things may show agents their title.
+    const audience =
+      who === "owner"
+        ? { rule: who, hidden: newNoteAudience().hidden }
+        : typeof who === "string"
+          ? { rule: who, hidden: false }
+          : { rule: "machine", machine_id: who.machine, hidden: false };
     if (canDraw && editable && ok[0]) {
       const { importDrawing } = await import("../drawing/importDrawing.ts");
       const result = await importDrawing(ok[0], upload);

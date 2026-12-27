@@ -1,4 +1,4 @@
-import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion } from "../src/canvas.ts";
+import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion, writeCanvas } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 import { pasteItem } from "../src/clipboard.ts";
 
@@ -26,8 +26,24 @@ test("on a phone a wide table does not cut off the text around it", async ({ cad
   expect(right).toBeLessThanOrEqual(390);
 });
 
+test("a new note is Only you, stays so with a version, and says when agents are allowed in one press", async ({ cadenza, page }) => {
+  const { client } = cadenza.owner;
+  await page.goto("/new");
+  await writeCanvas(page, "Known to me alone");
+  await page.locator("button.cz-note-access").click();
+  const dialog = page.getByRole("dialog", { name: "Agent access" });
+  await expect(dialog.getByRole("radio", { name: "Only you No agent reads it unless you allow it below" })).toBeChecked();
+  await expect(dialog).not.toContainText("Agents see what exists");
+  const mine = (await client.call("library", {})).items.find((i) => i.title === "Known to me alone");
+  const { readers, hidden } = await client.call("artifact-access", { params: { id: mine?.id ?? "" } });
+  expect({ readers, hidden }).toEqual({ readers: 0, hidden: true });
+  await dialog.getByRole("radio", { name: /^All my agents/ }).click();
+  await expect(page.locator(".cz-note-access").first()).toContainText("All your agents can read this");
+});
+
 test("a new canvas does not say Only you once an agent can read it", async ({ cadenza, page }) => {
   const { client } = cadenza.owner;
+  await page.addInitScript(() => localStorage.setItem("cadenza.notes.start", "level"));
   await page.goto("/new");
   await expect(canvasText(page)).toBeVisible();
   await canvasText(page).focus();

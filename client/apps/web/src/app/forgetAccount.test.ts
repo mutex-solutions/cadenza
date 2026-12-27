@@ -2,6 +2,7 @@
 import { agentPublishing, agentsPublished } from "@cadenza/app-state";
 import { expect, it } from "vitest";
 import { forgetAccount } from "./forgetAccount.ts";
+import { notesStartPref } from "./notePrefs.ts";
 import { makeServices } from "./test/helpers.tsx";
 
 it("drops held and waiting messages, file links and publishing choices between accounts", async () => {
@@ -39,4 +40,10 @@ it("ignores a publishing choice that arrives after the account was forgotten", a
   release();
   await pending;
   expect(agentsPublished(services.client)).toBe(false);
+});
+
+it("starts the next person's notes as Only you, whatever the last one chose", async () => {
+  notesStartPref.set("level");
+  await forgetAccount(makeServices({}).services);
+  expect(notesStartPref.get()).toBe("owner");
 });

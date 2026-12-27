@@ -85,7 +85,8 @@ describe("uploads", () => {
     const body = f.of("POST", "/api/v1/artifacts/uploads")[0]?.body as { title: string; rule: string; hidden: boolean };
     expect(body.title).toBe("Launch plan");
     expect(body.rule).toBe("owner");
-    expect(body.hidden).toBe(false);
+    // Agents do not see its title either.
+    expect(body.hidden).toBe(true);
     expect(f.of("POST", "/api/v1/artifacts/t_10/access")).toHaveLength(0);
   });
 

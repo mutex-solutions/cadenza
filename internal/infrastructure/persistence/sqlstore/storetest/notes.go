@@ -153,7 +153,7 @@ func testNoteExportedAndImported(t *testing.T, s Store) {
 	w := newFileWorld(s)
 	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "a@example.test", Role: account.RoleMember, CreatedAt: t0}))
 	from := int64(0)
-	live, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "still writing", Revision: &from, Live: true, OnlyYou: true})
+	live, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "still writing", Revision: &from, Live: true, OnlyYou: new(true)})
 	must(t, err)
 	private, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Old", Body: "private", Revision: &from})
 	must(t, err)

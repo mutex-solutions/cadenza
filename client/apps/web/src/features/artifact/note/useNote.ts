@@ -397,7 +397,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     let stop = () => undefined as void;
     const news = listen(onChange);
     const begin = async () => {
-      const onlyYou = !artifactId && !draftId && notesStartPref.get() === "owner";
+      const onlyYou = artifactId || draftId ? undefined : notesStartPref.get() === "owner";
       const [start, mod] = await Promise.all([startNote(client, scope, { artifactId, draftId, onlyYou }), loadEditor()]);
       if (!on || !host.current) return start.release();
       const page = makePage({

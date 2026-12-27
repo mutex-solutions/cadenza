@@ -6,10 +6,12 @@ import { errorText } from "../../context";
 import { placesOf } from "../../lib/newPlace";
 import { moveWords } from "../../lib/notes/move";
 import type { LocalVersion } from "../../lib/notes/store";
+import { notePrefs } from "../../native/notePrefs";
 import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { signOf } from "../../ui/signOf";
 import { SheetItem } from "../../ui/SheetItem";
 import { SourcePicker } from "../sources/SourcePicker";
 
@@ -50,7 +52,13 @@ export function NoteMenuSheet(props: {
         {props.onMove ? <SheetItem icon="upload" label={words.move} onPress={run(props.onMove)} testID="note-move" /> : null}
         {props.onVersions ? <SheetItem icon="clock" label={words.versions} onPress={run(props.onVersions)} testID="note-versions" /> : null}
         {props.onAccess ? (
-          <SheetItem icon="lock" label={words.access} hint={props.agentAccess} onPress={run(props.onAccess)} testID="note-access" />
+          <SheetItem
+            icon={signOf(props.agentAccess)}
+            label={words.access}
+            hint={props.agentAccess}
+            onPress={run(props.onAccess)}
+            testID="note-access"
+          />
         ) : null}
         {props.onOpen ? <SheetItem icon="share" label={words.open} onPress={run(props.onOpen)} testID="note-open" /> : null}
         {props.onDelete ? <SheetItem icon="close" label="Delete" onPress={run(props.onDelete)} testID="note-delete" /> : null}
@@ -94,6 +102,11 @@ export function MoveNoteSheet(props: {
       live = false;
     };
   }, [client]);
+  // The way new notes start stands out.
+  const [mine, setMine] = useState(true);
+  useEffect(() => {
+    if (props.visible) void notePrefs.start().then((s) => setMine(s === "owner"));
+  }, [props.visible]);
   async function move(onlyYou: boolean) {
     if (!to) return;
     setBusy(true);
@@ -117,10 +130,17 @@ export function MoveNoteSheet(props: {
           {problem}
         </Note>
       ) : null}
-      <Button title="Move" kind="primary" disabled={!to || busy} busy={busy} onPress={() => void move(false)} testID="note-move-go" />
+      <Button
+        title="Move"
+        kind={mine ? "secondary" : "primary"}
+        disabled={!to || busy}
+        busy={busy}
+        onPress={() => void move(false)}
+        testID="note-move-go"
+      />
       <Button
         title="Move as Only you"
-        kind="secondary"
+        kind={mine ? "primary" : "secondary"}
         disabled={!to || busy}
         onPress={() => void move(true)}
         testID="note-move-only-you"

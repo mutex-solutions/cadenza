@@ -47,6 +47,21 @@ describe("ItemRow", () => {
     expect(screen.getByText("DOCX · 2.0 KB")).toBeTruthy();
     expect(screen.queryByText(/round|Working/)).toBeNull();
   });
+  it("shows a person for only you and another sign once agents are allowed, and says so where the words don't", async () => {
+    const drawn: string[] = [];
+    for (const access of [
+      { mode: "only_you", grants: 0, title_only: false },
+      { mode: "only_you", grants: 0, title_only: true },
+      { mode: "level", grants: 0 },
+    ]) {
+      const { ui } = setup(libItem("a4", { title: "Note", author: "yours", kind: "canvas", canvas_version: 1, access } as never));
+      const view = await render(ui);
+      drawn.push(JSON.stringify(view.toJSON()).match(/M4 21a8|M1\.5 20a5/)?.[0] ?? "");
+      if (access.mode === "level") expect(screen.getByRole("button", { name: /Access level, Agents allowed/ })).toBeTruthy();
+      await view.unmount();
+    }
+    expect(drawn).toEqual(["M4 21a8", "M1.5 20a5", "M1.5 20a5"]);
+  });
   it("says the page where a search found its words", async () => {
     const found = { in: "text", post: "p_2", page: "risks", page_title: "Risks" };
     await render(setup(libItem("a6", { title: "Review", template: "plan", found, updated_at: now })).ui);

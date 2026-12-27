@@ -572,6 +572,17 @@ describe("text never becomes readable for more than the person chose", () => {
     expect(h.artifactId).toBe("t_2");
   });
 
+  it("tells the server which of the two was chosen, and nothing when a text kept by an older app does not know", async () => {
+    for (const onlyYou of [true, false, undefined]) {
+      const server = noteServer();
+      const h = new NoteHold(createClient({ fetch: server.fetch }), { onlyYou });
+      const kept = h.snapshot();
+      expect(kept.onlyYou).toBe(onlyYou);
+      await h.save(note("first"));
+      expect(server.saves()[0]?.only_you).toBe(onlyYou);
+    }
+  });
+
   it("does not say a new note became Only you when its first save is already on its way", async () => {
     const { server, hold } = world();
     const h = hold();

@@ -241,6 +241,31 @@ describe("useSettingsSync", () => {
     expect(server.docs.notes!.notes_start).toMatchObject({ v: "level", by: "phone" });
   });
 
+  it("never sends the new default as a choice: a phone that saw the old one keeps quiet", async () => {
+    // What 0.3.15 kept on a phone whose person never chose.
+    mockKept.set(
+      "cadenza.settings-sync",
+      JSON.stringify({ ...SYNC_OFF, on: true, joined: true, through: home.url, categories: ["notes"] }),
+    );
+    mockKept.set(
+      "cadenza.settings-sync.stamps",
+      JSON.stringify({ account: "ana", notes: { notes_start: 0 }, notesSeen: { notes_start: "level", everything_seen: false } }),
+    );
+    const server = fakeServer({}, ["notes"]);
+    const { ref, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    await act(async () => ref.current!.syncNow());
+    expect(server.docs.notes!.notes_start?.t ?? 0).toBe(0);
+    expect(await notePrefs.start()).toBe("owner");
+  });
+
+  it("keeps a choice of the old default that came by sync and was never written down here", async () => {
+    mockKept.set("cadenza.settings-sync.stamps", JSON.stringify({ notes: { notes_start: 5 } }));
+    expect(await notePrefs.start()).toBe("level");
+    mockKept.set("cadenza.settings-sync.stamps", JSON.stringify({ notes: { notes_start: 0 } }));
+    expect(await notePrefs.start()).toBe("owner");
+  });
+
   it("sends nothing about notes to a source older than notes, which would refuse it", async () => {
     const server = fakeServer();
     const { ref, Probe } = setup(server, [home]);

@@ -48,6 +48,10 @@
   color: var(--muted);
   font-size: 0.75rem;
 }
+.cz-menu-text svg {
+  margin-inline-end: 0.3rem;
+  vertical-align: -0.2em;
+}
 .cz-key {
   padding: 0 0.3rem;
   border-radius: 0.25rem;

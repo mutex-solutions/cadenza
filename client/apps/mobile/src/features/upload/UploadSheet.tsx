@@ -17,6 +17,7 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { placesOf, startPlace } from "../../lib/newPlace";
+import { notePrefs } from "../../native/notePrefs";
 import { placeAnswered, useSavedPlace } from "../../native/newPlace";
 import { PlaceChoice } from "../place/PlaceChoice";
 import { AlsoLinks } from "../sharing/AlsoLinks";
@@ -184,10 +185,11 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
 
   async function done() {
     if (!conn || !to) return;
-    const audience: UploadAudience =
-      typeof who === "string" ? { rule: who, hidden: false } : { rule: "machine", machine_id: who.machine, hidden: false };
     setBusy(true);
     setError("");
+    // "Only you" is just that, unless new things may show agents their title.
+    const hidden = who === "owner" && (await notePrefs.start()) === "owner";
+    const audience: UploadAudience = typeof who === "string" ? { rule: who, hidden } : { rule: "machine", machine_id: who.machine, hidden };
     try {
       const after = await send(conn.client, to);
       const went = after.filter((r) => r.sent);

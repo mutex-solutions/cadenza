@@ -426,6 +426,9 @@ it("uses server tones and nests a custom slot under its name", async () => {
   await waitFor(() =>
     expect(f.calls.find((c) => c.url.endsWith("/artifacts/pages"))?.body).toMatchObject({
       title: "My plan",
+      // A new page starts as a new note does.
+      rule: "owner",
+      hidden: true,
       data: { warning: { tone: "warning", text: "Review" }, report: { title: "This week" } },
     }),
   );

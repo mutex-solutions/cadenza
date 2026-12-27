@@ -1,11 +1,11 @@
-/** Settings → Notes: whether a new canvas follows the access level or starts for you only. Settings sync carries it. */
+/** Settings → Notes: whether a new note starts for you only or agents see its title. Settings sync carries it. */
 import { noteWords } from "@cadenza/app-state";
 import { Segmented } from "@cadenza/ui-web";
 import { notesStartPref } from "../../app/notePrefs.ts";
 
 const OPTIONS = [
-  { value: "level", label: noteWords.followLevel },
   { value: "owner", label: noteWords.onlyYou },
+  { value: "level", label: noteWords.seeTitle },
 ] as const;
 
 export function NotesSection() {
@@ -18,14 +18,10 @@ export function NotesSection() {
       <ul className="set-cells">
         <li className="set-cell">
           <span className="set-tx">
-            {noteWords.startAs}
-            <small>
-              {start === "owner"
-                ? "Agents can't see a new note until you allow it under Agent access."
-                : "Agents your access level allows can read a new note while you write it."}
-            </small>
+            {noteWords.newNotes}
+            <small>{start === "owner" ? noteWords.onlyYouHint : noteWords.seeTitleHint}</small>
           </span>
-          <Segmented label={noteWords.startAs} options={OPTIONS} value={start} onChange={(v) => notesStartPref.set(v)} small />
+          <Segmented label={noteWords.newNotes} options={OPTIONS} value={start} onChange={(v) => notesStartPref.set(v)} small />
         </li>
       </ul>
     </section>

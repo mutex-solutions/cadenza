@@ -1,5 +1,6 @@
 import { Icon, MenuButton, useOpeningClick, type MenuParts } from "@cadenza/ui-web";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { AccessSign } from "../../../app/AccessSign.tsx";
 import { useKeys } from "../../../app/keys.tsx";
 import { inReadingPane } from "../keys.ts";
 import "./iconButton.css";
@@ -12,6 +13,8 @@ export interface MenuItem {
   label: string;
   /** A second line, e.g. the current setting. */
   sub?: string;
+  /** Words of who can read it, whose sign stands before the second line. */
+  readers?: string;
   /** The letter that picks it while the menu is open. */
   hint?: string;
   danger?: boolean;
@@ -111,7 +114,12 @@ function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { ite
         >
           <span className="cz-menu-text">
             {item.label}
-            {item.sub && <small>{item.sub}</small>}
+            {item.sub && (
+              <small>
+                {item.readers && <AccessSign words={item.readers} size={14} />}
+                {item.sub}
+              </small>
+            )}
           </span>
           {item.hint && (
             <kbd className="cz-key" aria-hidden="true">

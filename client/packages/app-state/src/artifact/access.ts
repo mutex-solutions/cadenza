@@ -57,6 +57,25 @@ export const NO_AGENT = "Hidden from agents";
 const ONLY_YOU = "Only you";
 const ALL_AGENTS = "All my agents";
 
+/** The sign beside who can read it, told apart by its shape: a person for only you, a person with an agent once agents are allowed. */
+export interface AccessSign {
+  icon: "me" | "agents";
+  /** What the sign says to who can't see it, where the words beside it don't speak of agents: "Access level", "macbook". */
+  name?: string;
+}
+
+/** The sign for the words of accessLabel, ruleLabel or accessLine, so that the two can't disagree. */
+export function accessSign(words: string): AccessSign {
+  if (words.startsWith(ONLY_YOU) || words.startsWith(NO_AGENT)) return { icon: "me" };
+  return { icon: "agents", ...(!/agent/i.test(words) && { name: "Agents allowed" }) };
+}
+
+/** The words of an access line with what its sign adds, for a label that is read aloud. */
+export function spokenAccess(words: string): string {
+  const { name } = accessSign(words);
+  return words && name ? `${words}, ${name}` : words;
+}
+
 function ruleOnly(access: Pick<ArtifactAccess, "rule" | "machine_id">, level: number, names: Names, own: boolean): string {
   switch (access.rule) {
     case "owner":

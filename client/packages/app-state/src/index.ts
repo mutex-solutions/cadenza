@@ -21,7 +21,9 @@ export {
   grantLabel,
   machineName,
   openRequestsFor,
+  accessSign,
   ruleLabel,
+  spokenAccess,
   sessionName,
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
@@ -58,10 +60,17 @@ export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
 export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts.ts";
-export { DraftConflict, draftConflictWords, DraftMoved, type DraftChoice, type DraftText } from "./artifact/draftTexts.ts";
+export {
+  DraftConflict,
+  draftConflictWords,
+  DraftMoved,
+  isGone,
+  sameText,
+  type DraftChoice,
+  type DraftText,
+} from "./artifact/draftTexts.ts";
 export { openDraft } from "./artifact/openDraft.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
-export { isGone, sameText } from "./artifact/draftTexts.ts";
 export { drawingPicture, isDrawingFile } from "./artifact/noteFiles.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
 export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
@@ -70,8 +79,7 @@ export { ownWork } from "./library/ownWork.ts";
 export { whileSignedIn } from "./artifact/whileSignedIn.ts";
 export { NoteWaits, type NoteHoldState, type NoteSaved, type OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
-export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
-export type { NoteStrip } from "./artifact/noteWords.ts";
+export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine, type NoteStrip } from "./artifact/noteWords.ts";
 export { MEMBER_SAVE_AFTER_MS, NoteClosed, noteOwner, noteWaiting, type NoteOwner } from "./artifact/memberNote.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./artifact/cards.ts";

@@ -141,7 +141,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       leave: !!member,
       heard: !!view && hasReader(view, view.posts[round], shared) && !viewsOnly,
       unpublished: t?.unpublished,
-      access: count > 1 && accessText ? S.member.readBy(accessText, true) + accessText : accessText,
+      access: accessText ? { readers: accessText, shared: count > 1 } : undefined,
       id,
       trace,
       starred: listed?.starred,

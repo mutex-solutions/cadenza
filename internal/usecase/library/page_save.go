@@ -168,7 +168,8 @@ func (s *Service) FillBlock(ctx context.Context, owner kernel.OwnerID, name stri
 	return refs[0], nil
 }
 
-// NewPage creates a filled page with the same access choices as uploads.
+// NewPage creates a filled page with the same access choices as uploads; one
+// without a choice starts as a new note does.
 func (s *Service) NewPage(ctx context.Context, owner kernel.OwnerID, up UploadArtifactInput, name string, data json.RawMessage) (PublishOutput, error) {
 	at, err := s.page(ctx, owner, name, data, nil)
 	if err != nil {
@@ -178,7 +179,7 @@ func (s *Service) NewPage(ctx context.Context, owner kernel.OwnerID, up UploadAr
 	if up.Title == "" {
 		up.Title = name
 	}
-	out, err := s.upload(ctx, owner, up, nil, &at)
+	out, err := s.upload(ctx, owner, s.asNewNote(ctx, owner, up), nil, &at)
 	if err == nil {
 		s.used(ctx, owner, name, at.View)
 	}

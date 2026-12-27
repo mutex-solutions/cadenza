@@ -362,7 +362,7 @@ func TestAnOldDraftOpenedInANewAppBecomesANoteForTheOwnerOnly(t *testing.T) {
 func TestANewNoteCanStartForTheOwnerOnly(t *testing.T) {
 	n := setupNotes(t)
 	rev := int64(0)
-	out, err := n.Library.SaveDraft(ctx, n.owner, library.DraftInput{Title: "Diary", Body: "today", Revision: &rev, Live: true, OnlyYou: true})
+	out, err := n.Library.SaveDraft(ctx, n.owner, library.DraftInput{Title: "Diary", Body: "today", Revision: &rev, Live: true, OnlyYou: new(true)})
 	mustOK(t, err)
 	n.draft, n.rev = out.ID, out.Revision
 	n.rest(t, library.KeepAfter)
