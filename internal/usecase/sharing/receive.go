@@ -34,6 +34,8 @@ func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, 
 		return out, nil
 	}
 	var err error
+	refs = slices.Clone(refs)
+	media.CleanStoredNames(refs)
 	out.UploadResponse, err = s.d.Files.PrepareUpload(ctx, k.Owner, refs)
 	return out, err
 }
@@ -417,6 +419,17 @@ func keepFiles(ctx context.Context, r Repo, c *Copy) error {
 // safe renders the summary here, from Markdown and the copy's own files:
 // HTML from the server that sent the copy is never kept.
 func (s *Service) safe(c CopyContent) CopyContent {
+	c.Post.Attachments = slices.Clone(c.Post.Attachments)
+	for i := range c.Post.Attachments {
+		a := &c.Post.Attachments[i]
+		if a.File != nil {
+			f := *a.File
+			f.Name = media.StoredName(f.Name)
+			a.File = &f
+		} else {
+			_, a.Data = library.StoredBlockNames(nil, a.Data)
+		}
+	}
 	c.Post.SummaryHTML = ""
 	if c.Summary != "" {
 		var attached []media.FileRef

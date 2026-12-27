@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -108,4 +109,47 @@ func testOldAppPublishKnownBase(t *testing.T, s Store) {
 		t.Fatalf("version %d is %q, want version 2 untouched", n, body)
 	}
 	w.holds(d.ID, "finished on the phone")
+}
+
+// Seed storage directly: new uploads no longer accept these names.
+func testPutBackOldFileNames(t *testing.T, s Store) {
+	machine, session := seed(t, s)
+	actor := library.Actor{Owner: owner, MachineID: machine, SessionID: session}
+	store := s.Library()
+	w := newFileWorld(s)
+	ref := w.stored(t, "plan")
+	ref.Name = "plan\n\t\u202e.png"
+	th := library.NewThread(actor, "Plan", t0)
+	th.NextSeq = 3
+	must(t, store.CreateThread(ctx, th))
+	file, _ := json.Marshal(ref)
+	data := json.RawMessage(`{"after":{"file":` + string(file) + `}}`)
+	view := json.RawMessage(`{"template":"ui-change","slots":[{"name":"after","block":"image","label":"After","value":{"file":` + string(file) + `}}]}`)
+	for i, retry := range []string{"first", "second"} {
+		p := &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: th.ID, Seq: i + 1, SessionID: session, RetryID: retry, Summary: retry, CreatedAt: t0}
+		if i == 0 {
+			p.Attachments = []library.Attachment{{File: &ref}, {Index: 1, Template: "ui-change", Data: data, View: view}}
+			p.Files = []string{ref.SHA256}
+		}
+		must(t, store.CreatePost(ctx, p))
+	}
+	out, err := w.lib.PutBack(ctx, owner, th.ID, library.PutBackInput{Version: 1, BaseVersion: 2})
+	must(t, err)
+	for _, version := range []int{1, out.Version} {
+		snap, err := w.lib.Snapshot(ctx, owner, th.ID, version)
+		must(t, err)
+		if len(snap.Files) != 2 {
+			t.Fatalf("version %d: %d files", version, len(snap.Files))
+		}
+		for _, r := range snap.Files {
+			if r.Name != "plan___.png" || r.SHA256 != ref.SHA256 {
+				t.Errorf("version %d: %q", version, r.Name)
+			}
+		}
+		ex, err := w.lib.Export(ctx, owner, th.ID, version)
+		must(t, err)
+		if ex.Files[0].Name != "plan___.png" || ex.Blocks[0].Problem != "" {
+			t.Errorf("export %d: %q %s", version, ex.Files[0].Name, ex.Blocks[0].Problem)
+		}
+	}
 }
