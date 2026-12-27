@@ -43,7 +43,18 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	if err != nil || !first {
 		return err
 	}
-	msg := n.message(set.PrivateTitles)
+	msg := n.messageOf(e, set.PrivateTitles)
+	// A new sign-in may be someone else: it is never held back.
+	if set.QuietAt(s.clock.Now()) && n.kind != notifydomain.KindDevice {
+		return s.hold(ctx, e.Owner, msg)
+	}
+	_, err = s.sendAll(ctx, e.Owner, msg)
+	return err
+}
+
+// messageOf is the note's message, with what e refers to.
+func (n note) messageOf(e eventlogdomain.Event, private bool) Message {
+	msg := n.message(private)
 	msg.activity = activityKind(n.info.Did)
 	if e.Kind == eventlogdomain.EventQuestionAsked {
 		msg.question = e.RefID
@@ -51,12 +62,7 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	if n.kind == notifydomain.KindRequest && e.RefID != "" {
 		msg.Data = map[string]string{"request": e.RefID}
 	}
-	// A new sign-in may be someone else: it is never held back.
-	if set.QuietAt(s.clock.Now()) && n.kind != notifydomain.KindDevice {
-		return s.hold(ctx, e.Owner, msg)
-	}
-	_, err = s.sendAll(ctx, e.Owner, msg)
-	return err
+	return msg
 }
 
 func (n note) claimSequence(e eventlogdomain.Event) int64 {

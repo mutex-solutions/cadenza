@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
+// MentionSettingsToSpec maps the owner's mention settings.
 func MentionSettingsToSpec(settings sharing.MentionSettings) spec.MentionSettings {
 	out := spec.MentionSettings{Level: settings.Level}
 	for _, p := range settings.Allowed {

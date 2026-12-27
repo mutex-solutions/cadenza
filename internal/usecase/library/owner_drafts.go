@@ -34,32 +34,7 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 		return DraftOutput{}, err
 	}
 	now := s.clock.Now()
-	read, err := draftBefore(ctx, s.store, owner, in)
-	if err != nil {
-		return DraftOutput{}, err
-	}
-	var view noteRender
-	if read != nil && in.late(read) {
-		view = s.renderNote(read, now)
-	}
-	var to draftSave
-	var late *Draft
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		if err := r.LockOwner(ctx, owner); err != nil {
-			return err
-		}
-		var err error
-		// Committed with the refusal: the text a late save would have
-		// covered is a version before its editor hears of it.
-		if late, err = s.keepBeforeLateSave(ctx, r, rec, in, view); late != nil || err != nil {
-			return err
-		}
-		to, err = s.draftFor(ctx, r, owner, in, read, now)
-		if err != nil {
-			return err
-		}
-		return to.store(ctx, r, rec, owner, in, now)
-	})
+	to, late, err := s.saveOrKeep(ctx, owner, in, now)
 	if err != nil {
 		return DraftOutput{}, err
 	}
@@ -92,45 +67,6 @@ func (to draftSave) store(ctx context.Context, r Repo, rec *recorder, owner kern
 	}
 	_, err := rec.add(ctx, draftEvent(to.draft, to.draft.ArtifactID, now))
 	return err
-}
-
-// keepBeforeLateSave keeps a live draft's text as a version when the save
-// was made from an older revision, or without knowing that the canvas has a
-// draft by now, and returns that draft: the save is refused.
-func (s *Service) keepBeforeLateSave(ctx context.Context, r Repo, rec *recorder, in DraftInput, view noteRender) (*Draft, error) {
-	if view.read == nil {
-		return nil, nil
-	}
-	t, d, err := lockReadNote(ctx, r, view.read)
-	if err != nil || !in.late(d) {
-		return nil, err
-	}
-	if _, err := s.keepIn(ctx, r, rec, t, d, view); err != nil {
-		return nil, err
-	}
-	return d, nil
-}
-
-func (in DraftInput) late(d *Draft) bool {
-	return d.Dirty() && (in.ID == "" || d.Revision != *in.Revision)
-}
-
-// draftBefore is the draft a save may cover: the one it names, or for a first
-// save of an app that knows live drafts the one its canvas has. An older app
-// finds that draft in its list and asks the person. Nil when there is none.
-func draftBefore(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput) (d *Draft, err error) {
-	switch {
-	case in.Revision == nil:
-		return nil, nil
-	case in.ID != "":
-		d, err = r.GetDraft(ctx, owner, in.ID)
-	case in.ArtifactID != "" && in.Live:
-		d, err = r.ArtifactDraft(ctx, owner, in.ArtifactID)
-	}
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, nil
-	}
-	return d, err
 }
 
 // goLive checks a save that makes d a draft the server keeps. On a canvas

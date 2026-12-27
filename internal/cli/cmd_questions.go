@@ -204,6 +204,7 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 	retry := pollRetry{delay: waitRetryInitial}
 	gone := 0
 	saved := make(map[string]*pickedUp)
+	var seen spec.PostAnswers // the last state the server gave
 	for {
 		var out spec.PostAnswers
 		last, err := c.pollPost(ctx, id, pollWindow{deadline, !forever, retry.deleted}, &out)
@@ -216,6 +217,7 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 			return out, err
 		}
 		if err == nil {
+			out = lastSeen(&seen, out)
 			if !last && out.Status != spec.AnswersClosed && (forever || time.Now().Before(deadline)) {
 				retry.ok()
 				continue
@@ -233,6 +235,15 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 			return out, rerr
 		}
 	}
+}
+
+// lastSeen is out, or what was read before it when out only says that the
+// call ran into the deadline (stillWaiting).
+func lastSeen(seen *spec.PostAnswers, out spec.PostAnswers) spec.PostAnswers {
+	if out.ThreadID != "" || seen.ThreadID == "" {
+		*seen = out
+	}
+	return *seen
 }
 
 // A post may already have answers while the server waits for the rest.

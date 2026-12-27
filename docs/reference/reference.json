@@ -627,7 +627,7 @@
           "name": "base_version",
           "type": "integer",
           "required": false,
-          "description": "version from open when updating"
+          "description": "version from open"
         },
         {
           "name": "data",
@@ -651,7 +651,7 @@
           "name": "lang",
           "type": "string",
           "required": false,
-          "description": "BCP 47 language; omit to keep"
+          "description": "BCP 47; omit to keep"
         },
         {
           "name": "new_thread",
@@ -669,7 +669,7 @@
           "name": "questions",
           "type": "array of object",
           "required": false,
-          "description": "Up to 100 questions with choices or a proposal. Wait on the post id. Use at to place after part, 2:part or file:2; default: top."
+          "description": "Up to 100, with choices or a proposal. Wait on the post id. at: after part, 2:part or file:2; default: top."
         },
         {
           "name": "review",
@@ -681,7 +681,7 @@
           "name": "summary",
           "type": "string",
           "required": false,
-          "description": "1–2 Markdown sentences"
+          "description": "1-2 Markdown sentences"
         },
         {
           "name": "template",
@@ -712,7 +712,7 @@
           "name": "at",
           "type": "string",
           "required": false,
-          "description": "place after this part (needs post_id)"
+          "description": "after this part (needs post_id)"
         },
         {
           "name": "choices",
@@ -778,7 +778,7 @@
           "name": "replaces",
           "type": "string",
           "required": false,
-          "description": "open question id to replace"
+          "description": "open question id"
         },
         {
           "name": "review",
@@ -840,7 +840,7 @@
           "name": "brief",
           "type": "boolean",
           "required": false,
-          "description": "post id: while questions are open, give only how many and the answers you don't have yet"
+          "description": "only new answers until all are in"
         },
         {
           "name": "seconds",
@@ -903,7 +903,7 @@
           "name": "thread_id",
           "type": "string",
           "required": false,
-          "description": "defaults to latest open artifact"
+          "description": "default: latest open"
         }
       ]
     },

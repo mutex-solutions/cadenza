@@ -1,9 +1,8 @@
 import { DrawingActions, isExported } from "../drawing/actions.ts";
+import { convertButton } from "../drawing/convertButton.ts";
+import { inlineEdit } from "../drawing/inlineEdit.ts";
 import { useServices } from "../../../app/services.tsx";
 import { usePaper } from "../drawing/paper.ts";
-import { words } from "../../../app/unsentStore.ts";
-import { HOME, onUnsaved } from "../../../app/unsentWords.ts";
-import { S } from "@cadenza/strings";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useContext, useEffect, useRef } from "react";
 import { headingCounts, isAnothers, pinnedReplies, postPages } from "@cadenza/app-state";
@@ -153,24 +152,10 @@ export function PostCard({
       pageFrame: "/page-frame.html",
       editDiagram:
         convert && actions
-          ? (source) => {
-              const button = document.createElement("button");
-              button.className = "cz-btn draw-convert";
-              button.type = "button";
-              button.textContent = S.drawing.convert;
-              if (!/^\s*(flowchart|graph)\s/i.test(source)) {
-                // Other kinds can fall back to a single bitmap. That isn't an editable diagram.
-                button.hidden = true;
-                void import("@excalidraw/mermaid-to-excalidraw")
-                  .then((m) => m.parseMermaidToExcalidraw(source))
-                  .then(({ elements }) => {
-                    button.hidden = !elements.some((e) => e.type !== "image");
-                  })
-                  .catch(() => undefined);
-              }
-              button.onclick = () => actions.open({ title: actions.copyTitle(), resolve: resolveFile, diagram: { source, post: post.id } });
-              return button;
-            }
+          ? (source) =>
+              convertButton(source, () =>
+                actions.open({ title: actions.copyTitle(), resolve: resolveFile, diagram: { source, post: post.id } }),
+              )
           : undefined,
       followsLook: true,
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: glide(), block: "center" }),
@@ -230,30 +215,7 @@ export function PostCard({
         for (const img of el.querySelectorAll("img")) {
           const ref = img.dataset.file ?? img.getAttribute("src");
           if (ref !== file.name && ref !== `cadenza-file:${file.sha256}`) continue;
-          const edit = document.createElement("button");
-          edit.type = "button";
-          edit.className = "cz-btn draw-inline";
-          edit.textContent = S.drawing.edit;
-          edit.setAttribute("aria-label", `${S.drawing.edit}: ${img.alt || file.name}`);
-          edit.onclick = () =>
-            actions.open({
-              title: actions.title,
-              id: actions.id,
-              version: actions.version,
-              file,
-              inline: file.name,
-              resolve: resolveFile,
-              fresh: actions.fresh(file.name),
-            });
-          const mark = document.createElement("span");
-          mark.className = "draw-inline draw-unsaved";
-          mark.textContent = S.drawing.dirty;
-          const show = () => {
-            mark.hidden = words.read(app.source?.id ?? HOME, "drawing", `${actions.id}/${file.name}`) === null;
-          };
-          show();
-          marks.push(onUnsaved(show));
-          img.after(edit, mark);
+          marks.push(inlineEdit(img, file, actions, resolveFile, app.source?.id));
         }
       return [{ ...file, type: "image/png" }];
     });

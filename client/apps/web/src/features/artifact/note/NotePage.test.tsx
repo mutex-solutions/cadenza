@@ -543,6 +543,15 @@ describe("the page over time", () => {
     expect(document.activeElement).toBe(old.editor.box);
   });
 
+  it("starts under the title of a canvas with text, so the first words typed leave the title alone", async () => {
+    const fresh = await open();
+    expect(fresh.editor.box.selectionStart).toBe(0);
+    server.note("t_1", "one");
+    const { editor } = await open({ id: "t_1" });
+    const { selectionStart: from, selectionEnd: to, value } = editor.box;
+    expect([value.slice(0, from), value.slice(to)]).toEqual([value.slice(0, value.indexOf("\n") + 1), "one"]);
+  });
+
   it("says who can read a new canvas once the server kept its first version, and offers Delete no more", async () => {
     const { editor, news } = await open();
     await type(editor, "Plan\nfirst words");

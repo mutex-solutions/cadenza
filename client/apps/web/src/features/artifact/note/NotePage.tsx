@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ClipboardEvent } from "react";
+import type { NoteEditor } from "@cadenza/note-editor";
 import { isDrawingFile, NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -26,6 +27,16 @@ const STATUS = {
   kept: noteStatusWords.inBrowser,
   failed: noteStatusWords.failed,
 } as const;
+
+/** Before the editor consumes a missing plain copy as an empty replacement. Leaves Find alone. */
+function pasteText(e: ClipboardEvent, editor: NoteEditor, nothing: () => void): void {
+  if (e.target instanceof HTMLInputElement) return;
+  const text = pastedText(e.clipboardData);
+  if (text === undefined) return;
+  e.preventDefault();
+  if (text) editor.insert(text);
+  else nothing();
+}
 
 /**
  * A note: one page to write on. It saves itself and the server keeps its versions, so there is nothing to publish;
@@ -259,15 +270,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           ref={note.host}
           className="cz-note-text"
           hidden={!ready || !!versions}
-          onPasteCapture={(e) => {
-            // Before the editor consumes a missing plain copy as an empty replacement. Leave Find alone.
-            if (!tools || !editor || e.target instanceof HTMLInputElement) return;
-            const text = pastedText(e.clipboardData);
-            if (text === undefined) return;
-            e.preventDefault();
-            if (text) editor.insert(text);
-            else toaster.show("No text to paste.");
-          }}
+          onPasteCapture={(e) => tools && editor && pasteText(e, editor, () => toaster.show("No text to paste."))}
           onPaste={(e) => dropped(e.clipboardData.files, () => e.preventDefault())}
           onDragOver={(e) => {
             if (drawings && e.dataTransfer.types.includes("Files")) e.preventDefault();

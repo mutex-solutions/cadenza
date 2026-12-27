@@ -4,6 +4,29 @@ import { untilLoaded } from "./staleChunks.ts";
 
 export type HomeSync = Omit<SyncEngine, "firstReads" | "refreshInbox">;
 
+/** Who hears how the connection is. They may start to listen before its file is here. */
+function stateListeners() {
+  const listeners = new Set<(state: SyncState) => void>();
+  return {
+    tell(state: SyncState) {
+      for (const f of listeners) f(state);
+    },
+    subscribe(f: (state: SyncState) => void) {
+      listeners.add(f);
+      return () => listeners.delete(f);
+    },
+  };
+}
+
+/** What a thread's screen asks of the connection, once that is here. */
+function threadReads(read: <T>(run: (engine: SyncEngine) => Promise<T>) => Promise<T>) {
+  return {
+    openThread: (id: string) => read((engine) => engine.openThread(id)),
+    refreshThread: (id: string) => read((engine) => engine.refreshThread(id)),
+    markRead: (id: string) => read((engine) => engine.markRead(id)),
+  };
+}
+
 export function homeSync(
   onChange: SyncEngine["onChange"],
   options: ConstructorParameters<typeof SyncEngine>[0],
@@ -14,14 +37,12 @@ export function homeSync(
   let running = false;
   let resting = false;
   let cursor = 0;
-  const listeners = new Set<(state: SyncState) => void>();
+  const { tell, subscribe } = stateListeners();
 
   function load() {
     return (loading ??= untilLoaded(() => import("./live.ts")).then(({ connect }) => {
       live = connect(options);
-      live.subscribe((state) => {
-        for (const f of listeners) f(state);
-      });
+      live.subscribe(tell);
       if (resting) live.rest();
       return live;
     }));
@@ -44,10 +65,7 @@ export function homeSync(
   return {
     onChange,
     getState: () => live?.getState() ?? emptySyncState,
-    subscribe(f) {
-      listeners.add(f);
-      return () => listeners.delete(f);
-    },
+    subscribe,
     followFrom(after) {
       if (!running && Number.isSafeInteger(after) && after > 0) cursor = after;
     },
@@ -85,8 +103,6 @@ export function homeSync(
     },
     reconnect: () => live?.reconnect(),
     scheduleThread: (id) => live?.scheduleThread(id),
-    openThread: (id) => read((engine) => engine.openThread(id)),
-    refreshThread: (id) => read((engine) => engine.refreshThread(id)),
-    markRead: (id) => read((engine) => engine.markRead(id)),
+    ...threadReads(read),
   };
 }

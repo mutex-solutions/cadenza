@@ -37,12 +37,15 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
 /** What a menu's button opens; nothing while it is closed. Beside the button, in a .cz-menu-wrap. */
 function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { items: MenuItem[] }) {
   const list = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState<number>();
   useOpeningClick(open);
   // It takes all the height under its button, and scrolls only when that isn't enough.
+  // Set on the element itself: kept in state, every opening would draw twice.
   useLayoutEffect(() => {
     if (!open) return;
-    const fit = () => list.current && setRoom(window.innerHeight - list.current.getBoundingClientRect().top - EDGE);
+    const fit = () => {
+      const menu = list.current;
+      if (menu) menu.style.maxHeight = `${window.innerHeight - menu.getBoundingClientRect().top - EDGE}px`;
+    };
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
@@ -94,7 +97,7 @@ function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { ite
 
   if (!open) return null;
   return (
-    <div className="cz-menu" role="menu" id={id} aria-label={label} ref={list} onKeyDown={onKey} tabIndex={-1} style={{ maxHeight: room }}>
+    <div className="cz-menu" role="menu" id={id} aria-label={label} ref={list} onKeyDown={onKey} tabIndex={-1}>
       {items.map((item) => (
         <button
           key={item.label}

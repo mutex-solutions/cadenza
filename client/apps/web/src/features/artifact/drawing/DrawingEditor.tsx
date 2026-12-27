@@ -1,6 +1,6 @@
 // The app owns Save and navigation. Only the canvas and export know about the editor package.
 import { useRef, useLayoutEffect, useEffect, useReducer, useState, useCallback } from "react";
-import { Dialog } from "../ui/Dialog.tsx";
+import { LinkDialog } from "./LinkDialog.tsx";
 import { ToolsStatus } from "./ToolsStatus.tsx";
 import { composing, Icon } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
@@ -228,20 +228,7 @@ export default function DrawingEditor({
       ) : (
         <>
           {(s.resume || c) && <DrawingChoices session={s} owner={owner} discard={discard} />}
-          {url && (
-            <Dialog title={text.link} onClose={() => link("")}>
-              <p className="draw-address">{url}</p>
-              <p className="cz-hint">{text.leaves}</p>
-              <div className="draw-actions">
-                <button className="cz-btn" data-autofocus onClick={() => link("")}>
-                  {text.cancel}
-                </button>
-                <a className="cz-btn primary" href={url} target="_blank" rel="noopener noreferrer" onClick={() => link("")}>
-                  {text.open}
-                </a>
-              </div>
-            </Dialog>
-          )}
+          {url && <LinkDialog url={url} close={() => link("")} />}
           {engine && (
             <div
               className="draw-board"

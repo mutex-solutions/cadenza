@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
@@ -52,6 +53,9 @@ type Service struct {
 	summariesMu  sync.Mutex
 	summaries    map[kernel.OwnerID]bool
 	pace         pace
+	// prunedHour is the last hour (Unix time of its start) in which old
+	// claims were cleared; the hour of the first tick counts as done.
+	prunedHour atomic.Int64
 	// settingsMu keeps a settings change from being read and saved around
 	// another one. One server writes to a database, so this process is enough.
 	settingsMu sync.Mutex

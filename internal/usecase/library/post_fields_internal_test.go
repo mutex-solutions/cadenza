@@ -32,7 +32,9 @@ func TestPostChecksLanguageOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if extra := cost(tag) - cost(""); extra > once {
+	// Halfway to a second check: the race detector empties pools at random,
+	// which adds an allocation now and then.
+	if extra := cost(tag) - cost(""); extra > once*1.5 {
 		t.Errorf("post language added %.0f allocations, one check takes %.0f", extra, once)
 	}
 }

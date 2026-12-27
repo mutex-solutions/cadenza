@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
@@ -17,8 +18,8 @@ func (s *Service) hold(ctx context.Context, owner kernel.OwnerID, msg Message) e
 }
 
 // Tick retries failed questions and sends one summary to each owner whose quiet hours ended with
-// notifications held back, and forgets handled events older than the event
-// log keeps (they can't be delivered again). One owner's failure does not
+// notifications held back, and once an hour forgets handled events older than
+// the event log keeps (they can't be delivered again). One owner's failure does not
 // stop the others; their errors are joined.
 func (s *Service) Tick(ctx context.Context) error {
 	var retries error
@@ -30,7 +31,7 @@ func (s *Service) Tick(ctx context.Context) error {
 }
 
 func (s *Service) tickSummaries(ctx context.Context) error {
-	if err := s.repo.PruneClaims(ctx, s.clock.Now().Add(-eventlogdomain.Retention)); err != nil {
+	if err := s.pruneClaims(ctx); err != nil {
 		return err
 	}
 	owners, err := s.repo.HeldOwners(ctx)
@@ -55,6 +56,22 @@ func (s *Service) tickSummaries(ctx context.Context) error {
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// pruneClaims forgets old handled events on the first tick of each hour:
+// they wait a month, so clearing them each minute is a write for nothing.
+// A failed clearing runs again on the next tick.
+func (s *Service) pruneClaims(ctx context.Context) error {
+	now := s.clock.Now()
+	hour := now.Truncate(time.Hour).Unix()
+	if s.prunedHour.CompareAndSwap(0, hour) || s.prunedHour.Load() == hour {
+		return nil
+	}
+	if err := s.repo.PruneClaims(ctx, now.Add(-eventlogdomain.Retention)); err != nil {
+		return err
+	}
+	s.prunedHour.Store(hour)
+	return nil
 }
 
 // summarize sends the owner one summary of what quiet hours held back,

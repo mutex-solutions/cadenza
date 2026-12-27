@@ -22,9 +22,9 @@ const MaxWait = 45 * time.Second
 
 // ShowArgs is the post tool's input.
 type ShowArgs struct {
-	Lang        string          `json:"lang,omitempty" jsonschema:"BCP 47 language; omit to keep"`
+	Lang        string          `json:"lang,omitempty" jsonschema:"BCP 47; omit to keep"`
 	Title       string          `json:"title"`
-	Summary     string          `json:"summary,omitempty" jsonschema:"1–2 Markdown sentences"`
+	Summary     string          `json:"summary,omitempty" jsonschema:"1-2 Markdown sentences"`
 	Template    string          `json:"template,omitempty"`
 	Data        map[string]any  `json:"data,omitempty" jsonschema:"template slots or standalone pages"`
 	Files       []string        `json:"files,omitempty" jsonschema:"attachment paths (local only)"`
@@ -34,8 +34,8 @@ type ShowArgs struct {
 	NotifyTitle string          `json:"notify_title,omitempty"`
 	Review      bool            `json:"review,omitempty" jsonschema:"request approval; wait for the answer"`
 	// Questions go with the post: one notification, answered together.
-	Questions   []spec.PostQuestion `json:"questions,omitempty" jsonschema:"Up to 100 questions with choices or a proposal. Wait on the post id. Use at to place after part, 2:part or file:2; default: top."`
-	BaseVersion int                 `json:"base_version,omitempty" jsonschema:"version from open when updating"`
+	Questions   []spec.PostQuestion `json:"questions,omitempty" jsonschema:"Up to 100, with choices or a proposal. Wait on the post id. at: after part, 2:part or file:2; default: top."`
+	BaseVersion int                 `json:"base_version,omitempty" jsonschema:"version from open"`
 }
 
 // AskArgs is the ask tool's input: spec.AskInput without the retry id, which
@@ -46,7 +46,7 @@ type AskArgs struct {
 	Text        string   `json:"text" jsonschema:"Markdown"`
 	Choices     []string `json:"choices,omitempty"`
 	Waiting     bool     `json:"waiting,omitempty" jsonschema:"blocked on the answer"`
-	Replaces    string   `json:"replaces,omitempty" jsonschema:"open question id to replace"`
+	Replaces    string   `json:"replaces,omitempty" jsonschema:"open question id"`
 	NotifyTitle string   `json:"notify_title,omitempty"`
 	NewThread   bool     `json:"new_thread,omitempty"`
 	Title       string   `json:"title,omitempty"`
@@ -54,7 +54,7 @@ type AskArgs struct {
 	Why         string   `json:"why,omitempty" jsonschema:"context; required without post_id"`
 	IfYes       string   `json:"if_yes,omitempty" jsonschema:"required for standalone yes/no or review"`
 	IfNo        string   `json:"if_no,omitempty" jsonschema:"required with if_yes"`
-	At          string   `json:"at,omitempty" jsonschema:"place after this part (needs post_id)"`
+	At          string   `json:"at,omitempty" jsonschema:"after this part (needs post_id)"`
 	Recommend   string   `json:"recommend,omitempty" jsonschema:"highlight, never preselect"`
 	Reason      string   `json:"reason,omitempty" jsonschema:"why you recommend it"`
 	Proposal    string   `json:"proposal,omitempty" jsonschema:"Markdown for approval, changes or rejection"`
@@ -95,7 +95,7 @@ type MakeTemplateArgs struct {
 type WaitArgs struct {
 	QuestionID string `json:"question_id" jsonschema:"question, post (all answers) or share request id"`
 	Seconds    int    `json:"seconds,omitempty"`
-	Brief      bool   `json:"brief,omitempty" jsonschema:"post id: while questions are open, give only how many and the answers you don't have yet"`
+	Brief      bool   `json:"brief,omitempty" jsonschema:"only new answers until all are in"`
 }
 
 // ReplyArgs is the reply tool's input.
@@ -111,7 +111,7 @@ type FilesArgs struct {
 
 // DoneArgs is the done tool's input.
 type DoneArgs struct {
-	ThreadID string `json:"thread_id,omitempty" jsonschema:"defaults to latest open artifact"`
+	ThreadID string `json:"thread_id,omitempty" jsonschema:"default: latest open"`
 	Summary  string `json:"summary,omitempty"`
 }
 

@@ -80,6 +80,10 @@ type kept struct {
 	added bool
 }
 
+// renderTries is how often a text is read and rendered anew because its owner
+// saved it again before the lock was taken.
+const renderTries = 5
+
 // A render belongs to one draft revision. Its files, like its text, change
 // only with the revision. Never pair the HTML with a later save.
 type noteRender struct {
@@ -252,6 +256,15 @@ func dirtyDraft(ctx context.Context, r Drafts, owner kernel.OwnerID, artifactID 
 // own transaction: the version stays when what follows is refused. An
 // artifact that is no canvas, or has nothing new, is left alone.
 func (s *Service) KeepNote(ctx context.Context, owner kernel.OwnerID, id string) error {
+	for try := 1; ; try++ {
+		// Who only reads the canvas is not refused because its owner is typing.
+		if err := s.keepNoteOnce(ctx, owner, id); try == renderTries || !kernel.Is(err, kernel.KindConflict) {
+			return err
+		}
+	}
+}
+
+func (s *Service) keepNoteOnce(ctx context.Context, owner kernel.OwnerID, id string) error {
 	d, err := dirtyDraft(ctx, s.store, owner, id)
 	if d == nil || err != nil {
 		return err

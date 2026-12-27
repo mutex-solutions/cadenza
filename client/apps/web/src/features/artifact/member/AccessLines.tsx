@@ -28,7 +28,7 @@ export function AccessLines({ readers, count, invited, onReaders, onPeople }: Pr
         </button>
       )}
       {(people || invited > 0) && (
-        <button type="button" className="cz-access-line" onClick={onPeople}>
+        <button type="button" className="cz-access-line cz-access-people" onClick={onPeople}>
           <Icon name="people" size={16} />
           <span>
             <b>{S.member.others(count, invited)}</b>

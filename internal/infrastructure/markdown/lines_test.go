@@ -164,10 +164,10 @@ func TestNoteLinesFile(t *testing.T) {
 	b.WriteString("\n]\n")
 	const name = "testdata/note-lines.json"
 	if *update {
-		if err := os.MkdirAll("testdata", 0o755); err != nil {
+		if err := os.MkdirAll("testdata", 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(name, []byte(b.String()), 0o644); err != nil {
+		if err := os.WriteFile(name, []byte(b.String()), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

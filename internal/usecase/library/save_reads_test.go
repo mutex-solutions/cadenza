@@ -67,10 +67,10 @@ func TestLiveSaveReadsDraftOnceBeforeLocking(t *testing.T) {
 	reads.checkDraftReads(t)
 }
 
-func (reads *saveReads) checkDraftReads(t *testing.T) {
+func (r *saveReads) checkDraftReads(t *testing.T) {
 	t.Helper()
-	if reads.plain != 1 || reads.locked != 1 {
-		t.Errorf("draft reads: %d before lock, %d locked; want one of each", reads.plain, reads.locked)
+	if r.plain != 1 || r.locked != 1 {
+		t.Errorf("draft reads: %d before lock, %d locked; want one of each", r.plain, r.locked)
 	}
 }
 
