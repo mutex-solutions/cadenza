@@ -119,7 +119,7 @@ cadenza withdraw p_123
 ### wait
 
 ```sh
-cadenza wait <question-id|post-id|request-id> [--timeout 10m]
+cadenza wait <question-id|post-id|request-id> [--timeout 10m] [--brief]
 ```
 
 Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…).
@@ -133,6 +133,7 @@ cadenza wait q_123 --timeout 30m
 | Flag | Takes a value |
 |---|---|
 | `--timeout` | yes |
+| `--brief` | no |
 
 Exit codes of its own:
 

@@ -1,9 +1,9 @@
-package cli
+package kernel
 
-// nearest is the word in words that name was most likely meant to be, "" when
+// Nearest is the word in words that name was most likely meant to be, "" when
 // none is close: at most two letters wrong, missing, added or swapped, and
 // fewer than half of the word.
-func nearest(name string, words []string) string {
+func Nearest(name string, words []string) string {
 	best, at := "", 3
 	for _, w := range words {
 		if d := typos(name, w); d < at && 2*d < len(w) {

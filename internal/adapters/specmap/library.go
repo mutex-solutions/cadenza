@@ -46,6 +46,7 @@ func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
 		Version:         v.Version,
 		Posts:           mapSlice(v.Posts, PostViewToSpec),
 		CanEdit:         v.CanEdit,
+		CanSaveNote:     v.CanSaveNote,
 		Decisions:       mapSlice(v.Decisions, func(d library.Decision) spec.Decision { return spec.Decision(d) }),
 		DecisionsBefore: v.DecisionsBefore,
 	}

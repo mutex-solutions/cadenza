@@ -82,7 +82,7 @@ func (b *backend) takeAnswer(ctx context.Context, out library.WaitOutput) (_ lib
 }
 
 // RequestState holds the call until the owner answers the request or d passes.
-func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
+func (o *opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
 	var out spec.OpenRequestOutput
 	err := o.b.hold(ctx, d, spec.EventAccessDecided, id, func(ctx context.Context) (bool, error) {
 		s, err := o.b.d.Library.AccessRequestState(ctx, o.b.actor(), id)

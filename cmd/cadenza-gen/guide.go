@@ -96,7 +96,7 @@ const guideTemplatesAndFiles = `
 ` + "`cadenza templates NAME`" + ` shows slots and example;
 fill them with ` + "`--data`" + ` (JSON or ` + "`@file.json`" + `); file slots take ` + "`{\"file\": \"<path>\"}`" + `. ` + "`options`" + ` also asks a
 question. None fits? ` + "`cadenza add-template`" + `, pages (` + "`post --help`" + `), or files: ` + "`cadenza post --title \"Perf\" report.html demo.mp4`" + `.
-Text files: 100,000 characters. A webpage is **one self-contained HTML file** (no network).
+Text files: 100,000 characters. A webpage is one self-contained HTML file (no network).
 To match your human's theme, start from ` + "`templates web-page`" + ` (background and text color together). Secrets in text and pages are hidden, in other files only warned about; secret files refused.
 `
 
@@ -130,7 +130,7 @@ no, don't ask again. Never publish work shared by another person. To edit others
 const guideThreads = `
 ## Artifacts, versions and questions
 
-Each ` + "`post`" + ` makes a **new artifact** (` + "`thread`" + ` in the output); ` + "`--artifact <id>`" + ` adds a version.
+Each ` + "`post`" + ` makes a new artifact (` + "`thread`" + ` in the output); ` + "`--artifact <id>`" + ` adds a version.
 The same ` + "`post`" + ` again returns the first; ` + "`--retry-id <new id>`" + ` makes another.
 A revision, or the fix after "request changes"? A version. Anything else: new.
 

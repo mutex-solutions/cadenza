@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"slices"
 	"strconv"
 
@@ -11,19 +12,21 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
+const drawFix = "cadenza draw ID VERSION changes.json"
+
 func cmdDraw(ctx context.Context, a *App, args []string) error {
 	f, err := parseCommandFlags("draw", args)
 	if err != nil {
 		return err
 	}
 	if len(f.pos) != 3 {
-		return kernel.Invalid("draw needs an artifact, version and changes").WithFix("cadenza draw ID VERSION changes.json")
+		return kernel.Invalid("draw needs an artifact, version and changes").WithFix("%s", drawFix)
 	}
 	v, err := strconv.Atoi(f.pos[1])
 	if err != nil || v < 1 {
 		return kernel.Invalid("use the version from cadenza open ID")
 	}
-	b, err := a.readData("@" + f.pos[2])
+	b, err := a.readChanges(f.pos[2])
 	if err != nil {
 		return err
 	}
@@ -43,6 +46,22 @@ func cmdDraw(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	return a.print(out)
+}
+
+// readChanges reads the changes file of draw.
+func (a *App) readChanges(path string) (json.RawMessage, error) {
+	b, err := os.ReadFile(a.abs(path))
+	if err != nil {
+		return nil, kernel.Invalid("can't read the changes: %v", err).WithFix("%s", drawFix)
+	}
+	if b, err = utf8JSON(path, b); err != nil {
+		return nil, err
+	}
+	if !json.Valid(b) {
+		return nil, kernel.Invalid("%s is not one JSON object", path).
+			WithFix(`put add, set and remove together in one object, {"add": […], "set": […], "remove": […]}, then run %s`, drawFix)
+	}
+	return b, nil
 }
 
 func (c *client) draw(ctx context.Context, id string, in spec.DrawInput) (spec.NoteSaved, error) {

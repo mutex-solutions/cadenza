@@ -24,7 +24,7 @@ func PostAnswersToSpec(v library.PostAnswers) spec.PostAnswers {
 	return spec.PostAnswers{PostID: v.PostID, ThreadID: v.ThreadID, Status: v.Status, Open: v.Open,
 		NextStep: v.NextStep,
 		Items: mapSlice(v.Items, func(it library.PostAnswer) spec.PostAnswer {
-			return spec.PostAnswer{QuestionID: it.QuestionID, Key: it.Key, N: it.N, Status: it.Status, Answer: mapPtr(it.Answer, ResponseToSpec), History: it.History}
+			return spec.PostAnswer{QuestionID: it.QuestionID, Key: it.Key, N: it.N, Status: it.Status, Answer: mapPtr(it.Answer, ResponseToSpec), History: it.History, PickedUp: it.PickedUp}
 		})}
 }
 

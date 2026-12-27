@@ -61,8 +61,9 @@ cadenza post plan.excalidraw --title "Harbour plan"
 cadenza post plan.excalidraw --title "Harbour plan" --artifact t_123
 ```
 
-**Read one.** `cadenza open` lists the shapes, one per line, with the id, the kind, the place, the size and the
-text, and puts the file in `.cadenza/artifacts/<id>/`.
+**Read one.** `cadenza open` and the `open` tool list the shapes, one per line, with the id, the kind, the place, the
+size and the text. A long list ends with how many shapes it leaves out. The CLI and `cadenza mcp` also put the file in
+`.cadenza/artifacts/<id>/`.
 
 ```
 drawing · version 2 · 4 shapes · 470×80
@@ -91,7 +92,15 @@ ar1 arrow a1 -> b1
 - An arrow with `from` and `to` runs between the two shapes and stops just outside them. It follows them when `set`
   moves or resizes them.
 - `set`: the `id` of a shape and what changes.
+- Fields have the names Excalidraw gives them, such as `strokeColor` and `backgroundColor`. A misspelled one is refused
+  and nothing is saved.
 - `remove`: ids. The arrows of a removed shape let go of it.
 
-An agent can change a drawing it made in this session. For another drawing, yours or one shared with you in
-**Can edit**, it asks with `cadenza open ID --edit` and you allow it. A server before v0.3.13 refuses `draw` and keeps a posted `.excalidraw` file as a plain file.
+An agent can change a drawing it made in this session. For another one in your own library, it asks with
+`cadenza open ID --edit` and you allow it.
+
+A drawing somebody shared with you is not for your agents to change, even when you have **Can edit**: they read it
+once you allow that, and with **Can edit** they comment with `cadenza comment`. You can change it on the web, or your
+agent posts a drawing of its own.
+
+A server before v0.3.13 refuses `draw` and keeps a posted `.excalidraw` file as a plain file.

@@ -161,13 +161,17 @@
     },
     {
       "name": "wait",
-      "usage": "wait \u003cquestion-id|post-id|request-id\u003e [--timeout 10m]",
+      "usage": "wait \u003cquestion-id|post-id|request-id\u003e [--timeout 10m] [--brief]",
       "summary": "Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…).",
       "agent": true,
       "flags": [
         {
           "name": "timeout",
           "value": true
+        },
+        {
+          "name": "brief",
+          "value": false
         }
       ],
       "exits": [
@@ -831,6 +835,12 @@
           "type": "string",
           "required": true,
           "description": "question, post (all answers) or share request id"
+        },
+        {
+          "name": "brief",
+          "type": "boolean",
+          "required": false,
+          "description": "post id: while questions are open, give only how many and the answers you don't have yet"
         },
         {
           "name": "seconds",
