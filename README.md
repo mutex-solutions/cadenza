@@ -170,7 +170,7 @@ as sending an artifact to a teammate.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/phone-dark.webp">
-    <img src="docs/images/readme/phone-light.webp" alt="The phone app: the library, a question on a UI change, a data report and the share window" width="100%">
+    <img src="docs/images/readme/phone-light.webp" alt="The phone app: the library, a question about a promo field, the checkout drawing and its Publish options" width="100%">
   </picture>
 </p>
 
@@ -208,7 +208,7 @@ unpublished at any time.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/share-dark.webp">
-    <img src="docs/images/readme/share-light.webp" alt="The share window with a private link, a public link and the choice to connect Cadenza Hosted or another source" width="100%">
+    <img src="docs/images/readme/share-light.webp" alt="The Share window for the checkout drawing, with Share, Send a copy and Publish tabs" width="100%">
   </picture>
 </p>
 
