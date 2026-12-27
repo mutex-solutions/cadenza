@@ -41,6 +41,41 @@ const here = () => location.pathname + location.search;
 afterEach(() => history.replaceState(null, "", "/"));
 
 describe("a question about a part on another page", () => {
+  const withAsks = () =>
+    openArtifact({
+      ...pagedView(),
+      questions: [
+        question("q_a", { post_id: "p_1", at: { attachment: 0, page: "start" }, text_html: "<p>Ready?</p>" }),
+        question("q_b", { post_id: "p_1", at: { attachment: 0, block: "intro" } }),
+        question("q_c", { post_id: "p_1", at: { attachment: 0, block: "rules" } }),
+      ],
+    });
+
+  it("puts a page question under its title, before the first part", async () => {
+    withAsks();
+    await waitFor(() => expect(shown()).toEqual(["start"]));
+    expect((await screen.findByText("Ready?")).closest(".cz-place")?.nextElementSibling?.className).toContain("cz-slot");
+  });
+
+  it("counts the page even when no question is in view", async () => {
+    withAsks();
+    await waitFor(() => expect(shown()).toEqual(["start"]));
+    const bar = document.querySelector(".cz-qbar")!;
+    expect(bar.textContent).toContain("2 questions here · 2 left");
+    expect(bar.textContent).toContain("3 left overall");
+    key("N");
+    expect(bar.textContent).toContain("None here · 3 left overall");
+    key("N");
+    expect(bar.textContent).toContain("1 question here · 1 left");
+  });
+
+  it("lists the open count beside each page with questions", async () => {
+    withAsks();
+    await waitFor(() => expect(shown()).toEqual(["start"]));
+    key("C");
+    expect([...document.querySelectorAll(".cz-contents-page")].map((a) => a.textContent)).toEqual(["Review2", "Plan", "Sharing1"]);
+  });
+
   it("opens that page when you go to the question", async () => {
     history.replaceState(null, "", "/a/t1");
     const view = pagedView();

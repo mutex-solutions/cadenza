@@ -41,6 +41,8 @@ describe("markers and Markdown", () => {
     root.innerHTML = safeHtml(
       '<ul><li><input checked="" disabled="" type="checkbox"> a</li><li><input disabled="" type="checkbox"> b</li></ul>',
     );
+    root.lang = "vi";
+    expect([...root.querySelectorAll("input")].map((box) => box.closest("[lang]")?.getAttribute("lang"))).toEqual(["en", "en"]);
     expect([...root.querySelectorAll("input")].map((i) => i.getAttribute("aria-label"))).toEqual(["Done", "To do"]);
   });
 
@@ -71,7 +73,7 @@ describe("markers and Markdown", () => {
     expect(out).toContain('<img src="https://x/i.png">');
     expect(out).not.toContain('src="cadenza-file:');
     expect(out).toContain('<img data-file="cadenza-file:abc">');
-    expect(out).toContain('<input type="checkbox" checked="" disabled="" aria-label="Done">');
+    expect(out).toContain('<input type="checkbox" checked="" disabled="" lang="en" aria-label="Done">');
     expect(out).toContain('<td align="right">1</td>');
     expect(out).toContain('<code class="language-go">x</code><code>y</code>');
   });

@@ -140,7 +140,7 @@ func (a *API) sharedComment(w http.ResponseWriter, r *http.Request, x library.Re
 		return err
 	}
 	id, err := a.d.Library.SharedComment(r.Context(), x, in.Text)
-	return created(w)(spec.SharedCommentOutput{ReplyID: id}, err)
+	return created(w)(spec.SharedCommentOutput{Mentions: &[]spec.MentionResult{}, ReplyID: id}, err)
 }
 
 func (a *API) sharedNoteSave(w http.ResponseWriter, r *http.Request, x library.Reach) error {

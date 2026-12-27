@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -130,9 +131,11 @@ type proofAccount struct {
 	conflicts atomic.Int32
 }
 
-func (p *proofAccount) Suspended(kernel.OwnerID) bool                        { return p.suspended.Load() }
-func (p *proofAccount) Public() bool                                         { return true }
-func (p *proofAccount) Role(context.Context, kernel.OwnerID) (string, error) { return "member", nil }
+func (p *proofAccount) Suspended(kernel.OwnerID) bool { return p.suspended.Load() }
+func (p *proofAccount) Public() bool                  { return true }
+func (p *proofAccount) Me(context.Context, kernel.OwnerID) (account.Me, error) {
+	return account.Me{Role: account.RoleMember}, nil
+}
 
 func (p *proofAccount) InTx(ctx context.Context, fn func(access.Repo) error) error {
 	return p.Store.InTx(ctx, func(r access.Repo) error {

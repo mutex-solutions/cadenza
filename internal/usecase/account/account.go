@@ -10,8 +10,8 @@ import (
 // Lifetimes and limits.
 const (
 	InviteTTL            = 14 * 24 * time.Hour
-	DefaultInvitesPerDay = 20        // per inviter
-	MaxSnapshot          = 512 << 10 // bytes of a report's snapshot: the longest canvas whole
+	DefaultInvitesPerDay = kernel.InvitationsPerDay // per inviter
+	MaxSnapshot          = 512 << 10                // bytes of a report's snapshot: the longest canvas whole
 	maxName              = 80
 	maxEmail             = 254
 	maxReason            = 1000

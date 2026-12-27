@@ -79,7 +79,7 @@ func (lp *linkPage) form(t *testing.T, session string) string {
 func TestALinksPageAsksBeforeItShowsTheCopy(t *testing.T) {
 	lp := newLinkPage(t, false)
 	w := lp.ask("GET", lp.path(), lp.chiToken, "")
-	for _, want := range []string{"Accept this copy?", "ana (@ana on cadenza.test) shares an artifact", `action="` + lp.path() + `/accept"`, "/report?url="} {
+	for _, want := range []string{"Accept this copy?", "Accept to add a copy of an artifact to Shared with you. ana (@ana on cadenza.test) will see", `action="` + lp.path() + `/accept"`, "/report?url="} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("the page lacks %q: %s", want, w.Body)
 		}
@@ -111,7 +111,7 @@ func TestALinksPageAsksBeforeItShowsTheCopy(t *testing.T) {
 func TestALinksPageSaysHowYouWillBeSeen(t *testing.T) {
 	lp := newLinkPage(t, false)
 	body := lp.ask("GET", lp.path(), lp.chiToken, "").Body.String()
-	for _, want := range []string{"they will see you as @chi.", `<input type="hidden" name="as" value="chi">`} {
+	for _, want := range []string{"ana (@ana on cadenza.test) will see you as @chi.", `<input type="hidden" name="as" value="chi">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q: %s", want, body)
 		}

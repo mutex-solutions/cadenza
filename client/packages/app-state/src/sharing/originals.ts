@@ -40,7 +40,8 @@ const KINDS: Record<string, string> = { canvas: "a note", upload: "an upload" };
 /** An invitation to an artifact itself: who and what kind, never the title, and what accepting gives, as a link to one says it. */
 export function invitationWords(it: SharedItem): { title: string; may: string } {
   const title = `${nameOf(it.from)} wants to share ${KINDS[it.kind] ?? "an artifact"} with you`;
-  return { title, may: `You ${may(it.role)} it. You will see everything in it, also older versions. Everybody who has it sees your name.` };
+  const access = it.role === "edit" ? "You can edit it and view older versions." : "You can view it, older versions too.";
+  return { title, may: `${access} Everyone with access will see your name.` };
 }
 
 /**
@@ -48,6 +49,8 @@ export function invitationWords(it: SharedItem): { title: string; may: string } 
  * answering: who can answer a question in it beside you (answerersLine), "" for nobody.
  */
 export interface WhoIsIn {
+  /** On your own shared artifact, keep the roster for names in the text. */
+  roster?: Pick<ArtifactSharing, "people" | "links">;
   member?: Membership & { people: ArtifactSharing["people"] };
   count: number;
   answering: string;
@@ -70,7 +73,11 @@ function whoAnswers({ role, owner }: ArtifactSharing, editors: ArtifactSharing["
  * @internal Exported for its tests.
  */
 export async function whoIsIn(client: Pick<Client, "call">, id: string): Promise<WhoIsIn> {
-  const sharing = await client.call("sharing", { params: { id } });
+  return membershipOf(client, await client.call("sharing", { params: { id } }));
+}
+
+/** The same people and reader count whether sharing was advertised or confirmed through mentions. */
+export function membershipOf(client: object, sharing: ArtifactSharing): WhoIsIn {
   const { role, owner, people, links } = sharing;
   const agents = heardHas(client, "member-agents") ? !sharing.agents_off : undefined;
   // Who is only invited, or whose account is suspended, can't open it.
@@ -81,7 +88,14 @@ export async function whoIsIn(client: Pick<Client, "call">, id: string): Promise
   );
   const count = 1 + inside.length;
   const open = (links ?? []).filter((l) => shareLinkState(l) === "active").length;
-  return { ...(role === "owner" ? {} : { member: { role, owner, people, agents } }), count, answering, ...(open ? { links: open } : {}) };
+  return {
+    ...(role === "owner"
+      ? { roster: people.length ? { people, links: sharing.links } : undefined }
+      : { member: { role, owner, people, agents } }),
+    ...(open ? { links: open } : {}),
+    count,
+    answering,
+  };
 }
 
 /** The people and working share links of an artifact you own, for what Delete warns about; none where the server can't share it. */
@@ -193,7 +207,7 @@ export const leaveWords = {
   /** Where a heading has no room for the title: it stands in the message. */
   ask: "Leave?",
   message: ({ owner, role }: Membership) =>
-    `You can't open it any more. ${nameOf(owner)} sees that you left.${role === "edit" ? " What you wrote in it stays." : ""}`,
+    `You'll lose access. ${nameOf(owner)} will see that you left.${role === "edit" ? " What you wrote stays." : ""}`,
   stay: "Stay",
   done: (title: string) => `You left “${title || "Untitled"}”`,
 } as const;
@@ -208,7 +222,7 @@ export async function leaveOriginal(client: Pick<Client, "call">, id: string, ti
 export function closedWords(owner: Owner): { title: string; message: string } {
   const who = nameOf(owner);
   return {
-    title: "This isn't here any more",
-    message: `It was deleted, or ${who} no longer shares it with you. Ask them if you still need it.`,
+    title: "No longer available",
+    message: `It was deleted, or ${who} stopped sharing it with you.`,
   };
 }

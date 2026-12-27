@@ -117,7 +117,7 @@ describe("the trace", () => {
     );
     const dialog = await openTrace();
     fireEvent.click(await within(dialog).findByRole("button", { name: "Try again" }));
-    expect(await within(dialog).findByText(/^Nothing yet/)).toBeTruthy();
+    expect(await within(dialog).findByText(/^No activity yet/)).toBeTruthy();
   });
 
   it("has words for every action the server records", () => {

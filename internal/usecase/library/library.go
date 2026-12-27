@@ -33,6 +33,8 @@ type Actor struct {
 
 // Post is something an agent showed. It never changes after it is made.
 type Post struct {
+	draftSeq    int64 // only while keeping a draft, for mentions
+	Lang        string
 	ID          string
 	Owner       kernel.OwnerID
 	ThreadID    string

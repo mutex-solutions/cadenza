@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // Upload bodies get a bounded read time scaled to the signed size: a
@@ -63,6 +64,8 @@ func (s *Store) Handler() http.Handler {
 }
 
 func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
+	_, end := tracework.Start(r.Context(), "storage.transfer")
+	defer end()
 	l, err := s.parse(r, sha)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)
@@ -147,6 +150,8 @@ func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (
 }
 
 func (s *Store) get(w http.ResponseWriter, r *http.Request, sha string) {
+	_, end := tracework.Start(r.Context(), "storage.transfer")
+	defer end()
 	l, err := s.parse(r, sha)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)

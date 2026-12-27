@@ -1,7 +1,7 @@
 // What someone is writing on an artifact while it changes under them: it stays with the version and question they started
 // it on, is never sent elsewhere, and is still there when it can't be sent.
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { keepComment } from "@cadenza/app-state";
 import type { ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import { makeServices, press, renderWith } from "../../../app/test/helpers.tsx";
@@ -205,7 +205,7 @@ describe("an answer half written", () => {
     const form = within(await card());
     type(form.getByRole("textbox"), "  **Monday**  ");
     fireEvent.click(form.getByRole("button", { name: /^Send/ }));
-    await form.findByText("Can't reach the Cadenza server. Check your connection.");
+    await form.findByText("The server didn't answer, so this may have gone through. Check before you try again.");
 
     const answered = asks({ choices: undefined, status: "answered" });
     await arrives({ ...answered, replies: [reply({ question: "q_1", text: "**Monday**", delivered: false })] });
@@ -576,6 +576,33 @@ describe("the server", () => {
     await waitFor(() => expect(f.of("POST", path).map((c) => c.body)).toEqual([{ unsent: true }]));
     fireEvent.click(within(card).getByRole("button", { name: /^Send/ }));
     await waitFor(() => expect(f.of("POST", path).map((c) => c.body)).toEqual([{ unsent: true }, { unsent: false }]));
+  });
+
+  it("stops following this browser's unsent words when the source is cleared", async () => {
+    const close = vi.fn();
+    vi.stubGlobal(
+      "BroadcastChannel",
+      class {
+        close = close;
+        postMessage = vi.fn();
+      },
+    );
+    try {
+      const { services, f } = open(threadView("t1", { questions: [question("q_stopped")] }), {
+        [`POST ${path}`]: () => ({ body: {} }),
+      });
+      await screen.findByRole("region", { name: "Claude Code asks" });
+      cleanup();
+      await services.sync.clear();
+      words.keep(HOME, "answer", "q_stopped", JSON.stringify({ choice: "Retry once" }));
+      await act(async () => {
+        window.dispatchEvent(new StorageEvent("storage", { key: words.nameOf(HOME, "answer", "q_stopped") }));
+      });
+      expect.soft(close).toHaveBeenCalledOnce();
+      expect(f.of("POST", path)).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   // The server knows the browser, not its tabs, so they tell each other.

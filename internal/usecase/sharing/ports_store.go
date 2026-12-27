@@ -22,6 +22,7 @@ type Repo interface {
 	CopyPurgeRepo
 	PeopleRepo
 	OriginalsRepo
+	MentionRepo
 	AttachedRepo
 	ShareLinkRepo
 	// SubjectLive takes the request lock of the machine (or the session's
@@ -210,6 +211,18 @@ type CopyPurgeRepo interface {
 type Shared struct {
 	Copy      Copy
 	Recipient sharingdomain.Recipient
+}
+
+// SharedRow contains only the fields used by the recipient list. A whole
+// copy includes the post, files, origin and link settings, even when empty.
+type SharedRow struct {
+	ID, Slug, Audience    string
+	Owner                 kernel.OwnerID
+	Title, Kind, State    string
+	Version               int
+	UpdatedAt, ReceivedAt time.Time
+	Page                  sharingdomain.Page
+	IsPage                bool
 }
 
 // SharedCursor is the last row of a page of ListShared.

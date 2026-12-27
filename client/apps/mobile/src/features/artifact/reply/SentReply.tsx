@@ -21,6 +21,7 @@ import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
 import type { Colors } from "../../../theme";
 import { SentFiles } from "../member/SentFiles";
+import { useLitText } from "../../sharing/useLitText";
 import { WritersContext } from "../writers";
 import { replyStyles as styles } from "./replyStyles";
 import { replyLabel } from "./replyText";
@@ -44,6 +45,7 @@ export function SentReply(props: {
   const { onShow } = props;
   const { who, owner } = useContext(WritersContext);
   const by = who(r);
+  const light = useLitText();
   // Your own words say so only where others write too.
   const named = !!owner || isAnothers(by);
   const title = useTitleFocus(props.opened ? r.id : "");
@@ -64,7 +66,7 @@ export function SentReply(props: {
       {!listed || named || r.kind === "verdict" ? (
         <Text ref={title} style={[styles.said, { color: colors.text, fontWeight: "600" }]}>
           {answer
-            ? answerSummary(said, props.post ? [props.post] : [], by)
+            ? light(answerSummary(said, props.post ? [props.post] : [], by), said)
             : [named ? by : "", listed && r.kind !== "verdict" ? "" : replyLabel(r)].filter(Boolean).join(" · ")}
         </Text>
       ) : null}
@@ -83,7 +85,9 @@ export function SentReply(props: {
       {r.key ? <Text style={[styles.said, { color: colors.muted }]}>{r.key}</Text> : null}
       {r.question_text ? <Text style={[styles.said, { color: colors.muted }]}>{htmlToText(r.question_text)}</Text> : null}
       {r.text && !answer ? (
-        <Text style={[styles.said, { color: colors.text, marginTop: listed ? 0 : 4 }]}>{listed ? wordsListed(r, listed) : r.text}</Text>
+        <Text style={[styles.said, { color: colors.text, marginTop: listed ? 0 : 4 }]}>
+          {light(listed ? wordsListed(r, listed) : r.text)}
+        </Text>
       ) : null}
       {r.artifacts?.length && !answer ? (
         <Text style={[styles.said, { color: colors.muted }]}>{attachArtifactWords.count(r.artifacts.length)}</Text>
@@ -92,7 +96,7 @@ export function SentReply(props: {
       {r.files?.length && !answer && !props.received ? (
         <Text style={[styles.said, { color: colors.muted }]}>{countFiles(r.files.length)}</Text>
       ) : null}
-      {r.agent_reply ? <Text style={[styles.said, { color: colors.good, marginTop: 6 }]}>Agent: {r.agent_reply}</Text> : null}
+      {r.agent_reply ? <Text style={[styles.said, { color: colors.good, marginTop: 6 }]}>Agent: {light(r.agent_reply)}</Text> : null}
       <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
         {[r.correction ? answerWords.correction : "", picked, props.corrected ? answerWords.correctedBy(who(props.corrected)) : ""]
           .filter(Boolean)

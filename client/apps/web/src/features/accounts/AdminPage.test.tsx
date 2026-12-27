@@ -14,7 +14,13 @@ const routes = (me: object, version: object) => ({
   "GET /api/v1/invites": () => ({ body: { invites: [] } }),
   "GET /api/v1/admin/reports": () => ({ body: { reports: [] } }),
   "GET /api/v1/admin/log": () => ({
-    body: { items: [{ at: Date.now(), actor: "Long", action: "role", target: "Mai Tran", detail: "admin" }] },
+    body: {
+      items: [
+        { at: Date.now(), actor: "Alex", action: "invite-link", target: "il_testabcdefgh", detail: "member" },
+        { at: Date.now(), actor: "Alex", action: "invite-link-end", target: "il_testabcdefgh" },
+        { at: Date.now(), actor: "Long", action: "role", target: "Mai Tran", detail: "admin" },
+      ],
+    },
   }),
   "GET /api/v1/reports": () => ({ body: { reports: [] } }),
   "GET /api/v1/auth/settings": () => ({ status: 404, body: { error: { kind: "not_found", message: "no" } } }),
@@ -144,6 +150,9 @@ describe("/admin", () => {
     screenWidth(true);
     open("log");
     expect(await screen.findByText("Changed a role")).toBeTruthy();
+    expect(screen.getByText("Made an invite link")).toBeTruthy();
+    expect(screen.getByText("Ended an invite link")).toBeTruthy();
+    expect(screen.queryAllByText("Alex → Link abcdefgh")).toHaveLength(2);
     expect(await screen.findByText("Signed in with a passkey")).toBeTruthy();
     expect(screen.getByText("Long → Mai Tran · admin")).toBeTruthy();
   });

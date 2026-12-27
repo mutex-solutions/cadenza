@@ -16,8 +16,7 @@ import (
 const findPath = "/api/v1/people/find"
 
 // Only a person who is signed in can look for people: no key of an agent, a
-// computer or another server can, whoever's it is, and no agent's command
-// or tool leads there.
+// computer or another server can, whoever's it is.
 func TestOnlyPeopleFindPeople(t *testing.T) {
 	w := newWorld(t)
 	owner, session := w.host.Owner(t)
@@ -42,13 +41,20 @@ func TestOnlyPeopleFindPeople(t *testing.T) {
 		}
 	}
 	w.host.mustCall(t, "GET", findPath+"?q=bao", session, nil, nil)
+}
+
+func TestAgentCommandsCannotSearchTheDirectory(t *testing.T) {
 	for i := range spec.Endpoints {
 		if e := &spec.Endpoints[i]; tellsOfPeople(e) && e.Agent {
 			t.Errorf("%s is an agent's", e.Name)
 		}
 	}
 	for i := range spec.Commands {
-		if c := &spec.Commands[i]; strings.Contains(c.Name, "people") || strings.Contains(c.Name, "handle") {
+		c := &spec.Commands[i]
+		if c.Name == "people" && c.Usage == "people ID" && len(c.Flags) == 0 {
+			continue
+		} // One readable artifact, never the directory.
+		if strings.Contains(c.Name, "people") || strings.Contains(c.Name, "handle") {
 			t.Errorf("the CLI and MCP have %s", c.Name)
 		}
 	}

@@ -342,11 +342,11 @@ type archiveHook struct {
 	onFail func() error
 }
 
-func (a archiveHook) ImportRows(ctx context.Context, owner kernel.OwnerID, tables []account.Table) error {
+func (a archiveHook) ImportRows(ctx context.Context, owner kernel.OwnerID, check func(account.Repo) error, tables []account.Table) error {
 	if err := a.onFail(); err != nil {
 		return err
 	}
-	return a.Archive.ImportRows(ctx, owner, tables)
+	return a.Archive.ImportRows(ctx, owner, check, tables)
 }
 
 // A failed import must not delete a blob another account already holds, even

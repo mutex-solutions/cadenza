@@ -4,11 +4,11 @@ import type { Client } from "../client.ts";
 
 const PAGE = 500;
 
-/** The number of the newest change, found by reading the whole log. */
+/** Ask for the cursor alone. Older servers ignore latest and send pages until the end of the log. */
 export async function newestChange(client: Client): Promise<number> {
   let after = 0;
   for (;;) {
-    const page = await client.call("events", { query: { after } });
+    const page = await client.call("events", { query: { after, latest: after === 0 || undefined } });
     after = page.last;
     if (page.events.length < PAGE) return after;
   }

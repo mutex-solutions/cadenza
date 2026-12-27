@@ -34,7 +34,6 @@ import {
 } from "./view.ts";
 
 const DEFAULT_PAGE = 50;
-
 /** The query of the library with no filter: the one view that is kept. */
 const PLAIN = JSON.stringify(toLibraryQuery(EMPTY_FILTER, ""));
 
@@ -47,6 +46,7 @@ export class SourcesLibraryStore {
   /** Each source's unfiltered rows, every page of them, while a filter shows others: what a search offline looks through. */
   private readonly whole = new Map<string, Loaded>();
   private readonly listeners = new Set<() => void>();
+  private readonly queued = new Map<string, Promise<void>>();
   private readonly reloadSeq = new Map<string, number>();
   private readonly moreVersion = new Map<string, number>();
   /** The view whose next page a source is asked for right now. */
@@ -329,7 +329,16 @@ export class SourcesLibraryStore {
     if (id === undefined) return void (await this.reloadAll());
     if (mine && !this.gone.has(`${id}/${mine}`)) this.back.add(`${id}/${mine}`);
     const conn = this.conns.find((c) => c.source.id === id);
-    if (conn) await this.loadFirst(conn, this.gen);
+    // A poll delivers its events together. Collect every local id above, then ask once per source.
+    const gen = this.gen;
+    const key = `${gen}/${id}`;
+    if (this.queued.has(key)) return this.queued.get(key);
+    const read = Promise.resolve().then(async () => {
+      this.queued.delete(key);
+      if (conn && gen === this.gen) await this.loadFirst(conn, gen);
+    });
+    this.queued.set(key, read);
+    return read;
   }
 
   /** Whether every source answered. */

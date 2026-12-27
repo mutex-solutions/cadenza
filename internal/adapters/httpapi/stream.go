@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -36,25 +37,26 @@ type timers struct{ deadline, again <-chan time.Time }
 // the client left (gone).
 // A server that is stopping answers unavailable, so the agent asks again.
 func (a *API) waitForChange(ctx context.Context, owner kernel.OwnerID, sub **eventlog.Subscription, t timers,
-	changed func(eventlogdomain.Event) bool) (last, gone bool, err error) {
+	changed func(eventlogdomain.Event) bool) (seq int64, last, gone bool, err error) {
+	defer tracework.Waiting(ctx)()
 	for {
 		select {
 		case <-ctx.Done():
 			if a.streamBase.Err() != nil {
-				return false, true, kernel.Unavailable("the server is stopping; a wait goes on once it is back")
+				return 0, false, true, kernel.Unavailable("the server is stopping; a wait goes on once it is back")
 			}
-			return false, true, nil
+			return 0, false, true, nil
 		case <-t.deadline:
-			return true, false, nil
+			return 0, true, false, nil
 		case <-t.again:
-			return false, false, nil
+			return 0, false, false, nil
 		case <-(*sub).Lagged:
 			(*sub).Close()
 			*sub = a.d.Bus.SubscribeTo(owner, 64)
-			return false, false, nil
+			return 0, false, false, nil
 		case e := <-(*sub).C:
 			if changed(e) {
-				return false, false, nil
+				return e.Seq, false, false, nil
 			}
 		}
 	}
@@ -140,10 +142,13 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 	defer stop()
 	last := timeout == 0
 	var deleted library.DeleteWatch
+	var work tracework.Wait
+	defer work.End()
+	read := r.Context()
 	for {
-		out, waiting, err := state(r.Context())
+		out, waiting, err := state(read)
 		if timeout > 0 && (err != nil || !waiting || last) {
-			if _, ended := a.authenticate(r, spec.AuthSession); ended != nil {
+			if _, ended := a.authenticate(r.WithContext(read), spec.AuthSession); ended != nil {
 				return ended // the reason comes before what else the state says
 			}
 		}
@@ -156,12 +161,15 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 			return ok(w, out)
 		}
 		var gone bool
+		var seq int64
+		work.Pause(r.Context(), r.Pattern)
 		again, stopAgain := next.again()
-		last, gone, err = a.waitForChange(ctx, owner, &sub, timers{deadline: deadline.C, again: again}, changed)
+		seq, last, gone, err = a.waitForChange(ctx, owner, &sub, timers{deadline: deadline.C, again: again}, changed)
 		stopAgain()
 		if gone || err != nil {
 			return err
 		}
+		read = work.Resume(r.Context(), seq)
 	}
 }
 
@@ -171,19 +179,25 @@ const pageSize = 500
 // the bus's released number, so a change that commits late with a lower
 // number than one already returned is never skipped.
 func (a *API) events(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	q := r.URL.Query()
+	after, _ := strconv.ParseInt(q.Get("after"), 10, 64)
+	latestOnly, _ := strconv.ParseBool(q.Get("latest"))
 	ctx := r.Context()
 	upTo := a.d.Bus.Released() // read first: everything at or below it is committed
-	oldest, err := a.d.Events.OldestSeq(ctx, p.Owner)
-	if err != nil {
-		return err
+	reset := false
+	if !latestOnly && after > 0 {
+		oldest, err := a.d.Events.OldestSeq(ctx, p.Owner)
+		if err != nil {
+			return err
+		}
+		reset = after < oldest-1
 	}
-	if after > 0 && oldest > 0 && after < oldest-1 {
+	if latestOnly || reset {
 		latest, err := a.d.Events.LatestSeq(ctx, p.Owner)
 		if err != nil {
 			return err
 		}
-		return ok(w, spec.EventList{Events: []spec.Event{}, Reset: true, Last: min(latest, upTo)})
+		return ok(w, spec.EventList{Events: []spec.Event{}, Reset: reset, Last: min(latest, upTo)})
 	}
 	evs, err := a.d.Events.ListEvents(ctx, p.Owner, after, pageSize)
 	if err != nil {
@@ -243,6 +257,7 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	defer stop()
 	last, open := a.catchUp(ctx, out, p, after, sub.From)
 	if open {
+		tracework.Listen(ctx, r.Pattern)
 		a.follow(ctx, out, p, token, sub, last)
 	}
 	return nil // write errors end the stream quietly; the client reconnects
@@ -274,7 +289,7 @@ func (a *API) catchUp(ctx context.Context, out sse, p *accessdomain.Principal, a
 			if e.Seq > upTo {
 				return last, true
 			}
-			if err := out.send("change", e.Seq, toSpecEvent(e)); err != nil {
+			if err := out.change(ctx, e); err != nil {
 				return last, false
 			}
 			last = e.Seq
@@ -313,7 +328,7 @@ func (a *API) follow(ctx context.Context, out sse, p *accessdomain.Principal, to
 			if e.Owner != p.Owner || e.Seq <= last {
 				continue
 			}
-			if out.send("change", e.Seq, toSpecEvent(e)) != nil {
+			if out.change(ctx, e) != nil {
 				return
 			}
 			last = e.Seq
@@ -335,6 +350,12 @@ func (a *API) stillSignedIn(ctx context.Context, token string) bool {
 type sse struct {
 	w  http.ResponseWriter
 	rc *http.ResponseController
+}
+
+func (s sse) change(ctx context.Context, e eventlogdomain.Event) error {
+	_, end := tracework.Delivery(ctx, "stream", e.Seq)
+	defer end()
+	return s.send("change", e.Seq, toSpecEvent(e))
 }
 
 func (s sse) send(event string, id int64, data any) error {

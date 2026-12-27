@@ -85,7 +85,7 @@ func newRequestPageOver(t *testing.T, secure bool) *requestPage {
 func TestPersonPageOfAShareRequest(t *testing.T) {
 	rp := newRequestPage(t)
 	code, body := rp.open(rp.baoToken)
-	for _, want := range []string{"Waiting for you to accept", "ana (@ana on cadenza.test) wants to share an artifact with you",
+	for _, want := range []string{"Share request", "ana (@ana on cadenza.test) wants to share an artifact with you",
 		`href="https://app.cadenza.test/shared"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the request page lacks %q", want)
@@ -128,6 +128,9 @@ func TestPersonPageSignedOutTellsNothing(t *testing.T) {
 	if code != http.StatusUnauthorized || otherCode != code || strings.ReplaceAll(otherBody, nowhere, rp.slug) != body {
 		t.Fatalf("a copy: %d %s\nnowhere: %d %s", code, body, otherCode, otherBody)
 	}
+	if !strings.Contains(body, `Sign in to continue`) || !strings.Contains(body, `Use your account on this server.`) || !strings.Contains(body, `class="go" href="/signin?return=%2Fs%2F`) {
+		t.Error("signed-out copy needs a clear sign-in button")
+	}
 	if code, _ := rp.openAt(nowhere, rp.chiToken); code != http.StatusNotFound {
 		t.Fatalf("nowhere, signed in: %d", code)
 	}
@@ -156,7 +159,7 @@ func TestSenderAndArticle(t *testing.T) {
 // it: the /s/ page reads that name, and never the unprefixed one.
 func TestPersonPageOverHTTPS(t *testing.T) {
 	rp := newRequestPageOver(t, true)
-	if code, body := rp.open(rp.baoToken); code != http.StatusOK || !strings.Contains(body, "Waiting for you to accept") {
+	if code, body := rp.open(rp.baoToken); code != http.StatusOK || !strings.Contains(body, "Share request") {
 		t.Fatalf("signed in over HTTPS: %d %s", code, body)
 	}
 	if code, _ := rp.open(""); code != http.StatusUnauthorized {

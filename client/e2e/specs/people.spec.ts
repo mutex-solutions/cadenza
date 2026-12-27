@@ -107,7 +107,7 @@ guideCase(
 
 peopleTest("share request actions fit their labels on a phone", async ({ app, page }) => {
   await app.gotoLibrary();
-  const accept = page.getByRole("button", { name: "Accept this time" });
+  const accept = page.getByRole("button", { name: "Accept once" });
   await expect(accept).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   for (const width of [360, 411]) {
@@ -119,6 +119,29 @@ peopleTest("share request actions fit their labels on a phone", async ({ app, pa
     });
     expect(lines, `at ${width}`).toBe(1);
   }
+});
+
+peopleTest.describe("request actions on a touch screen", () => {
+  peopleTest.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  peopleTest("gives every request action a full touch target", async ({ app, page }) => {
+    await app.gotoLibrary();
+    const actions = page.getByRole("region", { name: "Share requests" }).locator(".share-acts button");
+    await expect(actions).toHaveCount(4);
+    expect(Math.min(...(await actions.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))))).toBeGreaterThanOrEqual(44);
+  });
+});
+
+peopleTest("at double text the sender rule fits with all three choices", async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await app.settings("people");
+  await page.addStyleTag({ content: "html{font-size:32px!important}" });
+  const group = page.getByRole("radiogroup", { name: "Who can send to you" });
+  await expect(group.getByRole("radio")).toHaveCount(3);
+  const only = group.getByRole("radio", { name: "Only people you always accept" });
+  // The selected rule changes after the server confirms the save.
+  await only.click();
+  await expect(only).toBeChecked();
+  expect(await group.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
 guideCase(
@@ -136,10 +159,10 @@ guideCase(
     await card.getByRole("button", { name: "Show title" }).click();
     await expect(card).toContainText("Launch checklist");
     await card.getByRole("button", { name: "Decline" }).click();
-    await expect(app.toast(/isn't told/)).toBeVisible();
+    await expect(app.toast(/won't be told/)).toBeVisible();
     await app.undo();
     await card.getByRole("button", { name: "Always accept" }).click();
-    await expect(app.toast(/can now share with you directly/)).toBeVisible();
+    await expect(app.toast(/Accepted all requests from Alex Le\. New shares will be accepted automatically\./)).toBeVisible();
     await app.settings("people");
     await expect(page.getByRole("listitem").filter({ hasText: "Alex Le" })).toBeVisible();
   },

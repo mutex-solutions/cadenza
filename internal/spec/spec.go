@@ -43,7 +43,7 @@ const (
 	// (library.Resolve). Member files and the two shared agent writes admit sessions
 	// through that person. Anything else is "not found", as a missing one is.
 	GuardShared Guard = "shared"
-	// GuardOwnSession: only what is addressed to the calling session (its replies).
+	// GuardOwnSession: the calling session's own replies and account totals, never other sessions.
 	GuardOwnSession Guard = "own-session"
 	// GuardCatalog: the template catalog, which holds no artifact content.
 	GuardCatalog Guard = "catalog"
@@ -65,7 +65,7 @@ const (
 // PublicEndpoints are the only calls that need no credentials.
 var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "setup-email", "login",
 	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish", "email-code",
-	"recovery-signin", "sso-start", "app-token", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
+	"recovery-signin", "sso-start", "app-token", "invite-link-join", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
 	"trusted-device-request", "trusted-device-poll", "trusted-device-cancel", "connection-request", "connection-poll"}
 
 // Endpoint is one HTTP call.
@@ -232,6 +232,8 @@ const (
 	// FeatureOneSetting: signin-settings-change and
 	// notification-settings-change.
 	FeatureOneSetting = "one-setting"
+	// FeatureArtifactLang: posts keep the language used by screen readers.
+	FeatureArtifactLang = "artifact-lang"
 	// FeaturePages: a post can have pages ($pages, the @pages template).
 	FeaturePages = "pages"
 	// FeatureAgentArchive: agents archive their own work, and other agents'
@@ -273,7 +275,7 @@ const (
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
+		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
 		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
 		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare}
 }

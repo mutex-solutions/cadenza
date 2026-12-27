@@ -18,6 +18,7 @@ type Feature =
   | "queued-files"
   | "several-links"
   | "give"
+  | "mentions"
   | "member-agents"
   | "share";
 

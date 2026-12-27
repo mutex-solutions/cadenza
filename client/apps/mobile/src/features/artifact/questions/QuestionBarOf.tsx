@@ -8,6 +8,7 @@ export function QuestionBarOf({ questions: qs, onList }: { questions: Questions;
   return (
     <QuestionBar
       text={qs.bar.text}
+      overall={qs.bar.overall}
       quiet={qs.inView.quiet}
       onPrevious={qs.previous}
       onNext={qs.next}

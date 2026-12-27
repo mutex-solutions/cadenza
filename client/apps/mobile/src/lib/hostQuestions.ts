@@ -1,8 +1,8 @@
-// The questions an agent put at a part of its post, drawn inside the viewer page right after that part. The app decides
+// The questions an agent put at a part of its post, drawn at their anchors inside the viewer page. The app decides
 // everything they say (HostQuestion); the page only draws them and tells the app what was tapped. Nothing is typed here:
 // your own words open a sheet of the app, which knows where the keyboard is.
 
-import type { Goes } from "@cadenza/app-state";
+import type { Goes, Place } from "@cadenza/app-state";
 import { OPENING_TAP } from "./openingTap";
 
 /** What a tap on a question asks the app to do. "choose" comes with the number of the choice, "to" with the number of the agent that gets it instead; "list" shows all questions. */
@@ -10,6 +10,9 @@ export const QUESTION_ACTS = [
   "choose",
   "to",
   "write",
+  "files",
+  "picture",
+  "artifact",
   "send",
   "queue",
   "change",
@@ -24,8 +27,7 @@ export type QuestionAct = (typeof QUESTION_ACTS)[number];
 /** One question as the page draws it. */
 export interface HostQuestion {
   id: string;
-  /** The part of the post it comes after. */
-  at: { attachment: number; block?: string };
+  at: Place;
   /** "3 of 16 · Claude Code asks". */
   head: string;
   /** The question itself, as the server's HTML; the page keeps only what Markdown makes. */
@@ -37,6 +39,7 @@ export interface HostQuestion {
   choices: { text: string; on: boolean; tag?: string }[];
   /** Why the agent recommends what it does. */
   reason?: string;
+  attach?: { count: number; label: string; picture: string; artifact?: string; off?: boolean; full?: boolean };
   /** Your own words: what is written, or the text of an empty field. Without it there is no field. */
   words?: { text: string; empty: boolean; label: string };
   /** Who gets the answer, and who can get it instead when that agent can't. */
@@ -57,6 +60,7 @@ export interface HostQuestion {
  */
 export const QUESTIONS_SCRIPT = `
   var asked = {};
+  var questionCounts = {};
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -73,6 +77,24 @@ export const QUESTIONS_SCRIPT = `
       if (choice !== undefined) m.choice = choice;
       send(m);
     };
+  }
+  function attachmentTools(q) {
+    var row = el("div", "cz-q-tools"), a = q.attach;
+    function tool(act, label, path) {
+      var b = el("button");
+      b.type = "button";
+      b.disabled = !!a.off || (act === "artifact" && !!a.full);
+      b.setAttribute("aria-label", label);
+      b.setAttribute("data-k", act);
+      b.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="' + path + '"/></svg>';
+      if (act === "files" && a.count) b.appendChild(el("span", "", String(a.count)));
+      b.addEventListener("click", tapped(q.id, act));
+      row.appendChild(b);
+    }
+    tool("files", a.label, "M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.4a2 2 0 0 1-2.8-2.8l7.8-7.8");
+    tool("picture", a.picture, "M3 4h18v16H3zM3 17l5-5 4 4 4-5 5 6M9 9h.1");
+    if (a.artifact) tool("artifact", a.artifact, "M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h3");
+    return row;
   }
   function fillQuestion(card, q) {
     var had = card.contains(document.activeElement) && document.activeElement.getAttribute("data-k");
@@ -118,6 +140,7 @@ export const QUESTIONS_SCRIPT = `
       w.addEventListener("click", tapped(q.id, "write"));
       card.appendChild(w);
     }
+    if (q.attach) card.appendChild(attachmentTools(q));
     if (q.said) card.appendChild(el("p", "cz-q-said", q.said));
     if (q.goes && q.goes.who) {
       card.appendChild(el("p", "cz-q-note", q.goes.who.line));
@@ -168,11 +191,12 @@ export const QUESTIONS_SCRIPT = `
     var v = viewers[postId];
     var list = asked[postId];
     if (!list) return;
+    if (v && v.countQuestions) v.countQuestions(questionCounts);
     var placed = [];
     var missing = [];
     list.forEach(function (q) {
       // A viewer from before questions had places has no placeAfter: the app then shows them itself.
-      var box = v && v.placeAfter ? v.placeAfter(q.at.attachment, q.at.block) : null;
+      var box = v && v.placeAfter ? v.placeAfter(q.at.attachment, q.at.block, q.at.page) : null;
       if (!box) { missing.push(q.id); return; }
       var card = cardOf(q.id);
       if (!card || card.parentNode !== box) {
@@ -210,7 +234,8 @@ export const QUESTIONS_SCRIPT = `
     send({ type: "places", list: list });
   }
   root.addEventListener("scroll", tellPlaces, true);
-  function questions(postId, list) {
+  function questions(postId, list, counts) {
+    questionCounts = counts || {};
     asked = {};
     asked[postId] = list;
     placeQuestions(postId);
@@ -266,6 +291,10 @@ export const QUESTIONS_CSS = [
   "#posts .cz-q-note{white-space:pre-line;font-size:.82em;line-height:1.5;color:var(--cz-muted);overflow-wrap:anywhere}",
   "#posts .cz-q-error{font-size:.82em;line-height:1.5;color:var(--cz-bad)}",
   "#posts .cz-q-words{width:100%;min-height:48px;padding:11px 13px;border:1px solid var(--cz-edge);border-radius:12px;background:var(--cz-bg);white-space:pre-wrap;overflow-wrap:anywhere}",
+  "#posts .cz-q-tools{display:flex;gap:4px}",
+  "#posts .cz-q-tools button{position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:10px;color:inherit;background:none}",
+  "#posts .cz-q-tools button:first-child{color:var(--cz-accent);background:var(--cz-bg)}",
+  "#posts .cz-q-tools span{position:absolute;top:-2px;right:-2px;padding:0 3px;min-width:22px;box-sizing:border-box;border:2px solid var(--cz-bg);border-radius:20px;background:var(--cz-accent);color:var(--cz-bg);font:600 12px/18px var(--cz-mono)}",
   "#posts .cz-q-empty{color:var(--cz-muted)}",
   "#posts .cz-q-row{display:flex;flex-wrap:wrap;gap:10px}",
   "#posts .cz-q-btn{flex:1 1 auto;min-height:44px;padding:8px 16px;border:1px solid var(--cz-line);border-radius:12px;background:var(--cz-bg);text-align:center;font-weight:600;font-size:.88em}",

@@ -64,5 +64,8 @@ func (s *Service) PublishedBy(ctx context.Context, owner kernel.OwnerID, sentID 
 	if err != nil {
 		return PublishedLink{}, err
 	}
+	if c.Removed() || c.TakenDown || s.linkDown(c.Link) {
+		return PublishedLink{}, kernel.NotFound("the public link is no longer available")
+	}
 	return PublishedLink{Agent: c.SentBy, MachineID: c.MachineID, Sync: c.Sync == sharingdomain.SyncAuto}, nil
 }

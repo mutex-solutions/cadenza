@@ -5,7 +5,7 @@ export interface Shared {
   id: string;
   title: string;
   showPeople?: boolean;
-  /** The artifact's own address, which only its owner opens. */
+  /** The artifact's own link, for people who already have access. */
   link: string;
   /** The version on screen; omitted shares the latest. */
   version?: number;

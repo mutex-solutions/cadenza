@@ -61,6 +61,8 @@ export function spotPart({ attachment, block, quote }: Spot): string {
 export interface PostPart {
   key: string;
   label: string;
+  /** Short title when the page name would be cut off. */
+  heading?: string;
   spot: Spot;
 }
 
@@ -70,7 +72,12 @@ export function postParts(post?: SpotPost): PostPart[] {
     const slots = slotsOf(a.data);
     if (slots.length) {
       const name = partNamer(a.data);
-      return slots.map((s) => ({ key: `${a.index}:${s.name}`, label: name(s), spot: { attachment: a.index, block: s.name } }));
+      return slots.map((s) => ({
+        key: `${a.index}:${s.name}`,
+        label: name(s),
+        ...(s.heading ? { heading: s.heading } : {}),
+        spot: { attachment: a.index, block: s.name },
+      }));
     }
     return a.file ? [{ key: `${a.index}`, label: a.file.name, spot: { attachment: a.index } }] : [];
   });

@@ -112,7 +112,7 @@ function useSending(
   );
   const sending = useAction(useCallback(() => send(), [send]));
   const { setError } = sending;
-  const { connection } = useSync();
+  const connection = useSync((s) => s.connection);
   useEffect(() => {
     // "Can't reach the server" is over once it answers again.
     if (connection === "live" || connection === "polling") setError((e: unknown) => (e instanceof ApiError && e.offline ? null : e));
@@ -141,6 +141,7 @@ export function useQuestions({
   view,
   postId,
   viewer,
+  page,
   agent,
   notify,
 }: {
@@ -148,6 +149,7 @@ export function useQuestions({
   postId?: string;
   /** Draws the version; until it is there, or where it doesn't show a part, a question goes to the top. */
   viewer: PostViewer | null;
+  page?: string;
   agent: string;
   notify: Notify;
 }): Questions {
@@ -156,7 +158,7 @@ export function useQuestions({
   const [picked, setPicked] = useState(() => readHere().question);
   const queue = useQueued(view, postId);
   const asked = useMemo(
-    () => askedOn(view, postId, answers.read, (p: Place) => !viewer || !!viewer.placeAfter(p.attachment, p.block)),
+    () => askedOn(view, postId, answers.read, (p: Place) => !viewer || !!viewer.placeAfter(p.attachment, p.block, p.page)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- queue stands for the kept words askedOn reads
     [view, postId, viewer, queue, answers],
   );
@@ -191,7 +193,10 @@ export function useQuestions({
     [at, setJump],
   );
   const { pressed, send, sending } = useSending(view, postId, agent, notify);
-  const bar = barOf(asked, named, comments.length);
+  const bar = useMemo(() => barOf(asked, named, comments.length, page), [asked, named, comments.length, page]);
+  useEffect(() => {
+    if (bar.counts) viewer?.countQuestions(bar.counts);
+  }, [viewer, bar.counts]);
   return {
     asked,
     answers: artifactCards(view, postId, judge).answered,

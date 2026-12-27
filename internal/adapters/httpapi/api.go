@@ -10,7 +10,6 @@ import (
 	"maps"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -133,8 +133,10 @@ func New(d Deps) *API {
 	maps.Copy(hs, a.libraryHandlers())
 	a.addShared(hs)
 	hs["trace"] = a.trace
+	hs["artifact-people"] = a.artifactPeople
 	hs["first-share"] = a.firstShare
 	hs["share-give"] = a.give
+	a.mentionHandlers(hs)
 	hs["share-person-set"] = a.setSharePerson
 	maps.Copy(hs, a.signinHandlers())
 	maps.Copy(hs, a.signinAccountHandlers())
@@ -165,7 +167,7 @@ func New(d Deps) *API {
 		a.mux.Handle(e.Method+" "+e.Path, a.wrap(e, h))
 	}
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
-		writeErr(w, a.d.Log, kernel.NotFound("no such API call: %s %s", r.Method, r.URL.Path))
+		writeErr(w, tracework.Log(r.Context(), a.d.Log), kernel.NotFound("no such API call: %s %s", r.Method, r.URL.Path))
 	})
 	// Under /api/v1/admin/ a caller who isn't an admin gets the admin calls' one
 	// answer, 403, for any path, so the area answers alike whatever is asked.
@@ -178,7 +180,7 @@ func New(d Deps) *API {
 		if err == nil {
 			err = kernel.NotFound("no such API call: %s %s", r.Method, r.URL.Path)
 		}
-		writeErr(w, a.d.Log, err)
+		writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 	})
 	return a
 }
@@ -207,18 +209,19 @@ func (a *API) StreamContext(parent context.Context) (context.Context, func()) {
 }
 
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
+	name := "usecase." + e.Name
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := a.checkClient(r, e); err != nil {
-			writeErr(w, a.d.Log, err)
+			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 			return
 		}
 		if r.Method != http.MethodGet && e.Input != nil && !isJSON(r) {
-			writeErr(w, a.d.Log, kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
+			writeErr(w, tracework.Log(r.Context(), a.d.Log), kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
 		}
 		if err := a.publicLimit(e, r); err != nil {
-			writeErr(w, a.d.Log, err)
+			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 			return
 		}
 		// Redeeming or renewing an app's sign-in carries no cookie: PKCE and
@@ -226,7 +229,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		// several servers calls it from its own origin).
 		if e.Name != "app-token" {
 			if err := a.checkOrigin(r, e.Auth); err != nil {
-				writeErr(w, a.d.Log, err)
+				writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 				return
 			}
 		}
@@ -241,17 +244,22 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			err = a.accountLimit(e, p)
 		}
 		if err != nil {
-			writeErr(w, a.d.Log, err)
+			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 			return
 		}
 		a.refreshCSRF(w, r)
 		a.renewCookie(w, r, p)
 		if err := checkParams(e, r); err != nil {
-			writeErr(w, a.d.Log, err)
+			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 			return
 		}
+		if tracework.Enabled(r.Context()) {
+			ctx, finish := tracework.Start(r.Context(), name)
+			defer finish()
+			r = r.WithContext(ctx)
+		}
 		if err := h(w, r, p); err != nil {
-			writeErr(w, a.d.Log, err)
+			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 		}
 	})
 }
@@ -419,70 +427,33 @@ func errNUL() error {
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) error {
+	return sendJSON(w, status, v, false)
+}
+
+func sendJSON(w http.ResponseWriter, status int, v any, compress bool) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
 	if v == nil {
+		w.WriteHeader(status)
 		_, err := w.Write([]byte("{}\n"))
 		return err
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
 		return err
 	}
-	_, err = w.Write(append(kernel.PlainJSON(b), '\n'))
+	// Stored JSON can still carry escapes from an earlier encoding.
+	body := kernel.PlainJSON(buf.Bytes())
+	if compress && len(body) >= 2048 {
+		return writeCompressed(w, body)
+	}
+	w.WriteHeader(status)
+	_, err := w.Write(body)
 	return err
 }
 
 func ok(w http.ResponseWriter, v any) error { return writeJSON(w, http.StatusOK, v) }
-
-// StatusOf maps an error kind to an HTTP status.
-func StatusOf(k kernel.Kind) int {
-	switch k {
-	case kernel.KindInvalid:
-		return http.StatusBadRequest
-	case kernel.KindNotFound:
-		return http.StatusNotFound
-	case kernel.KindConflict:
-		return http.StatusConflict
-	case kernel.KindUnauthorized:
-		return http.StatusUnauthorized
-	case kernel.KindForbidden:
-		return http.StatusForbidden
-	case kernel.KindRateLimited:
-		return http.StatusTooManyRequests
-	case kernel.KindUnavailable:
-		return http.StatusServiceUnavailable
-	case kernel.KindOutdated:
-		return http.StatusUpgradeRequired
-	default:
-		return http.StatusInternalServerError
-	}
-}
-
-func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
-	var ke *kernel.Error
-	if !errors.As(err, &ke) {
-		ke = kernel.Internal(err, "unexpected error")
-	}
-	// observe set the request id on the response before the handler ran.
-	id := w.Header().Get(spec.HeaderRequestID)
-	if errors.Is(err, context.Canceled) {
-		log.Debug("request canceled", "error", err, "request_id", id)
-		return
-	}
-	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID, Reason: ke.Reason, Free: ke.Free}}
-	if ke.RetryAfter > 0 {
-		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
-		w.Header().Set("Retry-After", strconv.Itoa(body.Error.RetryAfter))
-	}
-	if ke.Kind == kernel.KindInternal {
-		log.Error("internal error", "error", err, "request_id", id)
-		body.Error.Message = "something went wrong on the server"
-	}
-	if err := writeJSON(w, StatusOf(ke.Kind), body); err != nil {
-		log.Debug("writing error response", "error", err)
-	}
-}
 
 func actor(p *accessdomain.Principal) library.Actor {
 	return library.Actor{Owner: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}

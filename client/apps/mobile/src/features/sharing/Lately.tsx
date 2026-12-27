@@ -27,7 +27,7 @@ export function Lately({ people }: { people: PeopleList }) {
   if (!offered.length) return null;
   return (
     <View style={styles.row} testID="lately">
-      <Text style={[styles.lead, { color: colors.muted }]}>Lately:</Text>
+      <Text style={[styles.lead, { color: colors.muted }]}>Recent:</Text>
       {offered.map((p) => (
         <Chip
           key={p.id}

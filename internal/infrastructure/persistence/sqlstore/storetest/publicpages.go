@@ -67,7 +67,7 @@ func testSetCopyPage(t *testing.T, s Store) {
 		t.Fatalf("set: %+v %v", got, err)
 	}
 	if _, err := st.GetCopyBySlug(ctx, old); !kernel.Is(err, kernel.KindNotFound) {
-		t.Fatalf("the old address: %v", err)
+		t.Fatalf("the old link: %v", err)
 	}
 	must(t, st.RemoveCopy(ctx, c.ID, at))
 	if err := st.SetCopyPage(ctx, c); !kernel.Is(err, kernel.KindNotFound) {
@@ -75,7 +75,7 @@ func testSetCopyPage(t *testing.T, s Store) {
 	}
 }
 
-// An update of what a page shows changes neither its switch nor its address:
+// An update of what a page shows changes neither its switch nor its link:
 // it may have been read before the owner set them.
 func testSyncKeepsPage(t *testing.T, s Store) {
 	st := s.Sharing()

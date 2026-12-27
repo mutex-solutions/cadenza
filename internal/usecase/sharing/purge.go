@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -35,7 +36,12 @@ type copySweep struct {
 // other writes get their turn in between and a stop half way loses nothing. A
 // copy that can't be purged is left to the next sweep and stops no other.
 func (s *Service) Sweep(ctx context.Context) (int, error) {
+	ctx, end := tracework.Start(ctx, "job.sweep.sharing")
+	defer end()
 	w := &copySweep{Service: s, start: s.d.Clock.Now()}
+	if err := s.d.Store.ExpireMentions(ctx, w.start.Add(-mentionLife)); err != nil {
+		w.errs = append(w.errs, err)
+	}
 	var after RemovedCopy
 	for !w.over() {
 		due, err := s.d.Store.RemovedCopies(ctx, w.start.Add(-library.DeleteGrace), after, purgeBatch)
@@ -111,7 +117,7 @@ func (w *copySweep) purge(ctx context.Context, c RemovedCopy, sha256s []string, 
 		return err
 	})
 	if kernel.Is(err, kernel.KindConflict) {
-		w.log.Debug("purging a removed copy put off", "copy", c.ID, "error", err)
+		w.log.DebugContext(ctx, "purging a removed copy put off", "copy", c.ID, "error", err)
 		return
 	}
 	if err != nil {

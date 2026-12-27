@@ -237,6 +237,7 @@ func SigninSettingsChangeFromSpec(v spec.SigninSettingsChange) access.SigninSett
 // SigninSettingsToSpec converts the use case's SigninSettings to the contract's.
 func SigninSettingsToSpec(v access.SigninSettings) spec.SigninSettings {
 	return spec.SigninSettings{
+		HomePassword: v.HomePassword, HomePasswordLocked: v.HomePasswordLocked, HomePasswordBlocked: v.HomePasswordBlocked,
 		Passkey:           v.Passkey,
 		EmailLink:         v.EmailLink,
 		Password:          v.Password,

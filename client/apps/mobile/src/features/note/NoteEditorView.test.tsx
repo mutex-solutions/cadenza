@@ -7,7 +7,9 @@ import { NoteEditorView } from "./NoteEditorView";
 interface WebProps {
   ref?: Ref<unknown>;
   source?: { html?: string; baseUrl?: string };
-  onMessage?: (e: { nativeEvent: { data: string } }) => void;
+  onMessage: (e: { nativeEvent: { data: string } }) => void;
+  originWhitelist: string[];
+  onShouldStartLoadWithRequest: (req: { url: string }) => boolean;
 }
 const mockPage: { give: (html: string) => void; props?: WebProps; scripts: string[]; focused: number } = {
   give: () => undefined,
@@ -36,6 +38,25 @@ describe("the note editor's page", () => {
     await act(async () => mockPage.give("<html>the page</html>"));
     expect(screen.getByTestId("webview")).toBeTruthy();
     expect(mockPage.props?.source).toEqual({ html: "<html>the page</html>", baseUrl: "about:blank" });
+  });
+
+  it("keeps Android listener inputs stable while forwarding to the latest handler", async () => {
+    const first = jest.fn();
+    const next = jest.fn();
+    const props = { text: "# A", readOnly: false, vim: false, pictures: {} };
+    const view = await render(<NoteEditorView {...props} onSelection={first} />);
+    await shows(props.text);
+    const before = mockPage.props!;
+    expect(before.originWhitelist).toEqual(["about:*"]);
+    expect(before.onShouldStartLoadWithRequest).toEqual(expect.any(Function));
+    await view.rerender(<NoteEditorView {...props} onSelection={next} />);
+    expect(mockPage.props?.originWhitelist).toBe(before.originWhitelist);
+    expect(mockPage.props?.onShouldStartLoadWithRequest).toBe(before.onShouldStartLoadWithRequest);
+    expect(mockPage.props?.onMessage).toBe(before.onMessage);
+    const selection = { from: 1, to: 1, task: null };
+    await act(async () => before.onMessage({ nativeEvent: { data: JSON.stringify({ type: "selection", selection }) } }));
+    expect(first).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(selection);
   });
 
   /** The page answers that it shows the text. */

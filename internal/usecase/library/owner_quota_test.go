@@ -23,7 +23,7 @@ func limitedOwner(t *testing.T, f *fixture, n int64) kernel.OwnerID {
 
 func wantArtifactLimit(t *testing.T, err error, what string) {
 	t.Helper()
-	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "its limit of 2 artifacts") {
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "artifact limit reached: 2 of 2 used") {
 		t.Fatalf("%s over the limit: %v", what, err)
 	}
 }
@@ -71,4 +71,34 @@ func TestTheArtifactLimitHoldsForThePersonToo(t *testing.T) {
 		t.Fatalf("an upload after a delete: %v", err)
 	}
 	wantArtifactLimit(t, f.Library.Restore(ctx, bob, first.ArtifactID), "undoing a delete")
+}
+
+func TestUsageCountsReservedDraftAndExplainsRefusals(t *testing.T) {
+	f := setup(t)
+	bob := limitedOwner(t, f, 1)
+	file := uploaded(t, f, bob, "a", "plan")
+	d, err := f.Library.SaveDraft(ctx, bob, library.DraftInput{Body: "keep", Title: "Plan", Files: []media.FileRef{file}})
+	mustOK(t, err)
+	u, err := f.Accounts.Usage(ctx, bob)
+	mustOK(t, err)
+	if u.Artifacts != 1 || u.Bytes != 4 {
+		t.Errorf("reserved draft: %+v", u)
+	}
+	_, err = f.Library.SaveDraft(ctx, bob, library.DraftInput{Title: "More", Body: "more"})
+	if err == nil || !strings.Contains(err.Error(), "1 of 1") || !strings.Contains(err.Error(), "delete artifacts") {
+		t.Errorf("artifact refusal: %v", err)
+	}
+	mustOK(t, f.Accounts.SetQuota(ctx, f.owner, bob, account.QuotaInput{MaxBytes: 4}))
+	_, err = f.Files.PrepareUpload(ctx, bob, []media.FileRef{{SHA256: strings.Repeat("b", 64), Name: "more.png", Type: media.TypePNG, Size: 1}})
+	if err == nil || !strings.Contains(err.Error(), "4 of 4 bytes") || !strings.Contains(err.Error(), "delete artifacts") {
+		t.Errorf("file refusal: %v", err)
+	}
+	if data, ok := f.Blobs.Get(file.SHA256); !ok || string(data) != "plan" {
+		t.Fatal("lost stored bytes")
+	}
+	kept, err := f.Library.Draft(ctx, bob, d.ID)
+	mustOK(t, err)
+	if kept.Body != "keep" || len(kept.Files) != 1 || kept.Files[0].SHA256 != file.SHA256 {
+		t.Fatal("lost draft or file")
+	}
 }

@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { dayLabel } from "@cadenza/app-state/web";
-import type { Invite, InviteOutput, SigninSettings } from "@cadenza/app-transport/api";
+import { MemberLinks } from "./MemberLinks.tsx";
+import type { InviteLink, Invite, InviteOutput, SigninSettings } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useLatest } from "../../app/useLatest.ts";
 import { Link } from "../../app/router.tsx";
 import { EmailSetup } from "./EmailSetup.tsx";
-import { InviteReceipt } from "./InviteReceipt.tsx";
+import { InviteReceipt, inviteExpiry } from "./InviteReceipt.tsx";
 import { InviteForm } from "./InviteForm.tsx";
 
 /** Admin → Invites (Public mode): invite someone, and the invites not yet accepted, with Resend and Revoke. */
 export function InvitesSection({ owner = false }: { owner?: boolean }) {
   const { client } = useServices();
+  // Undefined until the first reply; null if the server only supports email.
+  const [links, setLinks] = useState<InviteLink[] | null>();
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [sent, setSent] = useState<{ invite: InviteOutput; resent: boolean } | null>(null);
@@ -21,7 +24,12 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
     const latest = begin();
     setError(null);
     client.call("invites").then(
-      (r) => latest() && setInvites(r.invites),
+      (r) => {
+        if (latest()) {
+          setInvites(r.invites);
+          setLinks(r.links ?? null);
+        }
+      },
       (e: unknown) => {
         if (!latest()) return;
         setInvites(null);
@@ -58,11 +66,13 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
       load();
     }
   });
+  const linkError = links === undefined && !sent ? error : null;
   return (
     <>
+      {links !== null && <MemberLinks links={links} load={load} enabled={!ssoOnly} error={linkError} />}
       <section className="set-section" aria-labelledby="invite-new-title">
         <h2 id="invite-new-title" className="set-lbl">
-          Invite someone
+          Invite by email
         </h2>
         <div className="set-cells">
           <div className="set-form">
@@ -72,14 +82,13 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
               <EmailSetup />
             ) : ssoOnly ? (
               <p>
-                An invite is accepted by email, but everybody signs in with company SSO only. Under{" "}
-                <Link to="/admin/signin">Sign-up and sign-in</Link>, open Company SSO and turn SSO only off
+                Everybody signs in with company SSO only. Under <Link to="/admin/signin">Sign-up and sign-in</Link>, open Company SSO and
+                turn SSO only off
                 {signin?.email_link ? "" : ", then turn Email code on"}. Then invite people here.
               </p>
             ) : !canInvite ? (
               <p>
-                An invite is accepted by email, but the sign-in method Email code is off. Turn it on under{" "}
-                <Link to="/admin/signin">Sign-up and sign-in</Link>, then invite people here.
+                Email code is off. Turn it on under <Link to="/admin/signin">Sign-up and sign-in</Link>, then invite people here.
               </p>
             ) : (
               <InviteForm
@@ -94,7 +103,7 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
           </div>
         </div>
       </section>
-      <section className="set-section" aria-labelledby="invites-title">
+      <section hidden={!!linkError} aria-labelledby="invites-title">
         <h2 id="invites-title" className="set-lbl">
           Pending
         </h2>
@@ -104,7 +113,7 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
             {done}
           </p>
         )}
-        {error ? <ErrorText error={error} onRetry={load} /> : null}
+        {!linkError && <ErrorText error={error} onRetry={load} />}
         {!error && invites === null && <p className="set-hint">Loading…</p>}
         {invites && (
           <ul className="set-cells" aria-label="Pending invites">
@@ -114,7 +123,7 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
                   <span className="set-ink">{i.email}</span>
                   <small>
                     {i.role === "admin" ? "Admin" : "Member"} · invited by {i.invited_by} {dayLabel(i.created_at)} · expires{" "}
-                    {new Date(i.expires_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                    {inviteExpiry(i.expires_at)}
                   </small>
                 </span>
                 {/* An admin's invite is the owner's to resend or cancel (as an admin's account is). */}

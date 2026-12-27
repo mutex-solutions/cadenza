@@ -5,7 +5,7 @@ import { S } from "@cadenza/strings";
 import type { RouteProps } from "../../app/registry.ts";
 import { Link } from "../../app/router.tsx";
 import { BackBar } from "../../app/shell/BackBar.tsx";
-import { useNarrow } from "../../app/useNarrow.ts";
+import { useSettingsLayout } from "../../app/useSettingsLayout.ts";
 import { useMe } from "./AccountSettings.tsx";
 import { AdminNav } from "./AdminNav.tsx";
 import { InvitesSection } from "./InvitesSection.tsx";
@@ -51,7 +51,7 @@ function Body({ section, me, reload }: { section: AdminSection; me: Me; reload: 
  */
 export default function AdminPage({ params }: RouteProps) {
   const { me, reload, error } = useMe();
-  const narrow = useNarrow();
+  const { narrow, page } = useSettingsLayout();
   const key = params["*"] ?? "";
   if (error) return <ErrorText error={error} onRetry={reload} />;
   if (!me) return <BackBar />;
@@ -64,7 +64,7 @@ export default function AdminPage({ params }: RouteProps) {
   return (
     <>
       {narrow && picked ? <BackBar to="/admin" label="Admin" title={picked.label} /> : <BackBar title="Admin" />}
-      <div className={`set-page${narrow ? "" : " wide"}`}>
+      <div ref={page} className={`set-page${narrow ? "" : " wide"}`}>
         {(!narrow || !shown) && (
           <>
             <div className="set-head">

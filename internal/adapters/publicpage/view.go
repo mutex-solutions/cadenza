@@ -136,8 +136,8 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 // nameChecks gives a task list's boxes a name for screen readers. The renderer
 // writes them only this way, and escapes HTML that people type.
 var nameChecks = strings.NewReplacer(
-	`<input checked="" disabled="" type="checkbox">`, `<input checked="" disabled="" type="checkbox" aria-label="Done">`,
-	`<input disabled="" type="checkbox">`, `<input disabled="" type="checkbox" aria-label="To do">`,
+	`<input checked="" disabled="" type="checkbox">`, `<input checked="" disabled="" type="checkbox" lang="en" aria-label="Done">`,
+	`<input disabled="" type="checkbox">`, `<input disabled="" type="checkbox" lang="en" aria-label="To do">`,
 ).Replace
 
 // inlineFile is one of the copy's files as this server's renderer writes it.
@@ -179,8 +179,8 @@ func isImage(f media.FileRef) bool { return strings.HasPrefix(f.Type, "image/") 
 // requestView is a share request's page: who sent it and what kind of
 // thing, never the title, and a link to answer it in the app.
 func requestView(it sharing.SharedItem, appURL string) view {
-	v := view{Title: "Waiting for you to accept", Message: fmt.Sprintf("%s wants to share %s with you. "+
-		"Nothing shows until you accept it in Shared with you.", sender(it.From), article(it.Kind))}
+	v := view{Title: "Share request", Message: fmt.Sprintf("%s wants to share %s with you. "+
+		"Accept it in Shared with you.", sender(it.From), article(it.Kind))}
 	if appURL != "" {
 		v.Link = &link{Href: strings.TrimRight(appURL, "/") + "/shared", Text: "Open Shared with you"}
 	}

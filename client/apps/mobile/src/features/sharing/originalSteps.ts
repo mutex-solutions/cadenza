@@ -30,7 +30,7 @@ export function stepTitle(step: OriginalStep, s: Known): string {
   switch (step.at) {
     case "choices":
     case "link-change":
-      return words.changeTitle;
+      return words.access;
     case "who":
       return words.who;
     case "links":
@@ -45,7 +45,7 @@ export function stepTitle(step: OriginalStep, s: Known): string {
     case "link":
       return !link ? "" : link.name ? `Link “${link.name}”` : shareLinkTitle(link);
     case "link-address":
-      return "Make a new address?";
+      return words.resetAsk;
     case "link-delete":
       return "Delete this link?";
   }

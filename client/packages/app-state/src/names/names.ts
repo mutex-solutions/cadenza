@@ -69,12 +69,12 @@ export function nameFrom(text: string): string {
 /** Why a typed name was not taken, and names to press on instead. */
 export interface NameRefusal {
   error: string;
-  /** `Free:` for names the server says are free, `Try:` for one nobody has checked. */
-  offer: "Free:" | "Try:";
+  /** `Available:` for names the server says are free, `Try:` for one nobody has checked. */
+  offer: "Available:" | "Try:";
   names: readonly string[];
 }
 
-export const NO_REFUSAL: NameRefusal = { error: "", offer: "Free:", names: [] };
+export const NO_REFUSAL: NameRefusal = { error: "", offer: "Available:", names: [] };
 
 /** What is wrong with the letters of a typed name, or undefined. Whether it is free is only asked when you go on. */
 export function letterProblem(text: string): NameRefusal | undefined {
@@ -86,7 +86,7 @@ export function letterProblem(text: string): NameRefusal | undefined {
 /** What the server says against a name; undefined when the error is not about the name. */
 export function nameRefusal(e: unknown, name: string): NameRefusal | undefined {
   if (!(e instanceof ApiError)) return undefined;
-  if (e.reason === "handle_not_free") return { error: `@${name} is not free here.`, offer: "Free:", names: e.free };
+  if (e.reason === "handle_not_free") return { error: `@${name} isn't available.`, offer: "Available:", names: e.free };
   if (e.reason === "handle_too_soon" || e.kind === "invalid") return { ...NO_REFUSAL, error: errorLine(e) };
   if (e.rateLimited) return { ...NO_REFUSAL, error: `Too many tries. Try again in ${waitWords(e.retryAfter ?? 60)}.` };
   return undefined;

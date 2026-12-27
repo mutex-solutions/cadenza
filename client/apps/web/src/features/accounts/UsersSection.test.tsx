@@ -197,3 +197,15 @@ describe("Admin → Users", () => {
     expect(within(sheet).queryByRole("button", { name: /Delete|Disable|Make|quota/ })).toBeNull();
   });
 });
+
+it("offers a link from the Users invite dialog when the server supports links", async () => {
+  const { services } = makeServices({
+    "GET /api/v1/accounts": () => ({ body: { accounts: [] } }),
+    "GET /api/v1/invites": () => ({ body: { invites: [], links: [] } }),
+  });
+  renderWith(<UsersSection me={meOwner} />, services);
+  fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+  const link = await screen.findByRole("link", { name: "Invite by link" });
+  expect(link.getAttribute("href")).toBe("/admin/invites");
+  expect(link.closest("dialog, [role=dialog]")?.textContent).toMatch(/Email.*No email\? Invite by link/);
+});

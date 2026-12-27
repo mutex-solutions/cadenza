@@ -65,13 +65,13 @@ func TestAnsweringAPageThatDoesNotOpenShowsNoTitle(t *testing.T) {
 
 // A takedown of a file is of its address on the page, so the page keeps its
 // own until the report is answered.
-func TestAPageWithAFileThatWasTakenDownGetsNoNewAddress(t *testing.T) {
+func TestAPageWithAFileThatWasTakenDownCannotResetItsLink(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.make(t, sharing.PublishInput{})
 		down := "/p/" + slugOf(c.Link) + "/files/" + p.file.SHA256
 		p.Sharing.UseTakedowns(func(link string) bool { return strings.HasSuffix(link, down) })
 		_, err := p.svc.RenewPage(ctx, p.ana, c.ID, "")
-		wantKind(t, err, kernel.KindConflict, "a new address while a file is down")
+		wantKind(t, err, kernel.KindConflict, "a link reset while a file is down")
 		p.Sharing.UseTakedowns(func(string) bool { return false })
 		if n, err := p.svc.RenewPage(ctx, p.ana, c.ID, ""); err != nil || n.Link == c.Link {
 			t.Errorf("after the file is back: %+v %v", n, err)
@@ -79,8 +79,8 @@ func TestAPageWithAFileThatWasTakenDownGetsNoNewAddress(t *testing.T) {
 	})
 }
 
-// The same for a copy by link: its door gets no new address meanwhile.
-func TestACopyByLinkWithAFileThatWasTakenDownGetsNoNewAddress(t *testing.T) {
+// The same for a copy by link: the link cannot be reset meanwhile.
+func TestACopyByLinkWithAFileThatWasTakenDownCannotResetItsLink(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.link(t, sharing.CopyLinkInput{})
 		p.Sharing.UseTakedowns(func(link string) bool { return strings.HasSuffix(link, "/files/"+p.file.SHA256) })

@@ -10,6 +10,7 @@ import {
   type CommentPlace,
 } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
+import { replyWords } from "../mentions/replyWords.tsx";
 import { WritersContext } from "../writers.ts";
 import { SentFiles } from "./SentFiles.tsx";
 
@@ -78,14 +79,20 @@ export function ReplyItem({
           {timeAgo(r.created_at)} · {r.delivered ? "Agent has it" : notPickedUp(r)}
         </span>
       </div>
-      {r.text && <div style={{ whiteSpace: "pre-wrap" }}>{listed ? wordsListed(r, listed) : r.text}</div>}
+      {r.text && (
+        <div className="reply-words" style={{ whiteSpace: "pre-wrap" }}>
+          {replyWords(r, "text", listed ? wordsListed(r, listed) : r.text)}
+        </div>
+      )}
       {Array.isArray(labels) && labels.length > 0 && <div className="muted small">Labels: {labels.map(String).join(", ")}</div>}
       <SentFiles files={r.files} />
       {!!r.artifacts?.length && <div className="muted small">{attachArtifactWords.count(r.artifacts.length)}</div>}
       {r.agent_reply && (
         <div className="agent-reply">
           <span className="small">Agent replied{r.agent_reply_at ? ` · ${timeAgo(r.agent_reply_at)}` : ""}:</span>
-          <div style={{ whiteSpace: "pre-wrap" }}>{r.agent_reply}</div>
+          <div className="reply-words" style={{ whiteSpace: "pre-wrap" }}>
+            {replyWords(r, "agent_reply")}
+          </div>
         </div>
       )}
     </div>

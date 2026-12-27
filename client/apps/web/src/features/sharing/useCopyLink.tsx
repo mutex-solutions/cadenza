@@ -1,16 +1,15 @@
 /** A link to one frozen copy, separate from sending by name or sharing the original. */
 import { useRef, useState } from "react";
-import { endsAfter, PAGE_ENDS, type NameLine, type PageDays } from "@cadenza/app-state";
+import { endsAfter, type NameLine, type PageDays } from "@cadenza/app-state";
 import { newId } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
-import { Button, ErrorText, Select, SwitchRow, useAction } from "@cadenza/ui-web";
+import { Button, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { copyText } from "../../app/clipboard.ts";
 import { useServices } from "../../app/services.tsx";
 import { LinkRow } from "./LinkRow.tsx";
+import { UntilField } from "./original/ShareFields.tsx";
 import { useLinkCopy } from "./original/useLinkCopy.ts";
 import type { Shared } from "./shared.ts";
-
-const ends = PAGE_ENDS.map(({ days, label }) => ({ value: String(days), label }));
 
 export function useCopyLink(what: Shared, host: string, line: NameLine, sending: boolean) {
   const { client } = useServices();
@@ -59,17 +58,11 @@ export function useCopyLink(what: Shared, host: string, line: NameLine, sending:
     ),
     fields: (
       <>
-        <Select
-          label="Copy link expires after"
-          options={ends}
-          value={String(days)}
-          disabled={copy.busy}
-          onChange={(v) => setDays(Number(v) as PageDays)}
-        />
+        <UntilField days={days} disabled={copy.busy} showHint={false} onChange={setDays} />
         <div className="cell-g">
           <SwitchRow
             label={S.shareOriginal.onePerson}
-            hint="The link stops when the first person accepts. This doesn't affect Send."
+            hint={S.shareOriginal.onePersonHint}
             on={one}
             disabled={copy.busy}
             onToggle={() => setOne(!one)}

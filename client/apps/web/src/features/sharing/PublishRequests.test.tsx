@@ -38,7 +38,7 @@ describe("PublishRequests", () => {
     expect(screen.getByRole("button", { name: "Don't allow" })).toBeTruthy();
     await allow("Allow publishing");
     await waitFor(() => expect(f.of("POST", "/api/v1/publish-requests/r1/decide")[0]?.body).toEqual({ decision: "allow" }));
-    await waitFor(() => expect(services.toaster.getState()?.text ?? "").toBe("Allowed. Published to Mutex"));
+    await waitFor(() => expect(services.toaster.getState()?.text ?? "").toBe("Published on Mutex"));
     expect(services.toaster.getState()?.undo).toBeUndefined();
     expect(screen.queryByText(/own words/)).toBeNull();
   });
@@ -63,10 +63,10 @@ describe("PublishRequests", () => {
     });
     renderWith(<PublishRequests />, services);
     expect(await screen.findByText("<b>finance</b> asked")).toBeTruthy();
-    expect(screen.getByText(/own words, not checked/)).toBeTruthy();
+    expect(screen.getByText(/Written by the agent, not verified/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Don't allow" }));
     await waitFor(() => expect(screen.queryByText("<b>finance</b> asked")).toBeNull());
-    await waitFor(() => expect(services.toaster.getState()?.text).toBe("Not sent. Codex is told no"));
+    await waitFor(() => expect(services.toaster.getState()?.text).toBe("Not sent."));
     // Undo stays as long as the agent hears nothing.
     expect(services.toaster.getState()?.ms).toBe(10_000);
     services.toaster.undo();
@@ -130,7 +130,7 @@ describe("PublishRequests", () => {
     });
     renderWith(<PublishRequests />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Don't allow" }));
-    await waitFor(() => expect(services.toaster.getState()?.text).toBe("Not sent. Codex is told no"));
+    await waitFor(() => expect(services.toaster.getState()?.text).toBe("Not sent."));
     expect(services.toaster.getState()?.undo).toBeUndefined();
   });
 

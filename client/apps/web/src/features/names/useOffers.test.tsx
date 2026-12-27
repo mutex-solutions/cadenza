@@ -110,6 +110,16 @@ it("chooses with the arrows and Enter, or a press; Enter with nobody chosen take
   expect(added()).toEqual(["@thu", "@thu.le", "@th"]);
 });
 
+it("leaves a chosen name out of the list and the arrow keys", async () => {
+  const { field, type } = await show();
+  fireEvent.click(screen.getAllByRole("option")[0]!);
+  await type("th");
+  expect(names()).toHaveLength(1);
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(screen.getByRole("button", { name: "Remove @thu" })).toBeTruthy();
+});
+
 it("closes the list when what is typed or pasted becomes a box, also for an answer on its way", async () => {
   const { field, type, rest } = await show();
   await type("mai");

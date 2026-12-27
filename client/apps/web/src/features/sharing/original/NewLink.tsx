@@ -13,13 +13,13 @@ import { FirstShareNote, useFirstShare } from "./FirstShareNote.tsx";
 import { ShareFields } from "./ShareFields.tsx";
 
 export function NewLink({
-  what: { id, kind },
+  what: { id },
   data,
   onLook,
   onPut,
   onMade,
 }: {
-  what: Pick<Shared, "id" | "kind">;
+  what: Pick<Shared, "id">;
   data: ArtifactSharing;
   /** Closes Share, so the artifact can be looked through. */
   onLook: () => void;
@@ -46,7 +46,7 @@ export function NewLink({
   });
   return (
     <>
-      {isFirst && <FirstShareNote first={first} kind={kind} onLook={onLook} />}
+      {isFirst && <FirstShareNote first={first} onLook={onLook} />}
       <ShareFields value={choices} onChange={setChoices} />
       <SeenAs line={line} kind="send" />
       <ErrorText error={make.error} />

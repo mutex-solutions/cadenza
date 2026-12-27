@@ -8,6 +8,7 @@ import { colorsFor } from "../../lib/palette";
 import { ShareRequestCard } from "./ShareRequestCard";
 import type { ShareActions } from "./useShareRequests";
 import { screenReaderProblems } from "../../test/a11y";
+import { SafeArea } from "../../test/safeArea";
 import { fakeClient } from "../../test/source";
 
 const item: SharedItem = {
@@ -30,7 +31,7 @@ function actions(over: Partial<ShareActions> = {}): ShareActions {
 describe("ShareRequestCard", () => {
   it("says who sent it and what kind, and shows the title only when asked", async () => {
     const a = actions();
-    await render(<ShareRequestCard item={item} actions={a} />);
+    await render(<ShareRequestCard item={item} actions={a} />, { wrapper: SafeArea });
     expect(screen.getByText("Alex Le wants to share an artifact")).toBeTruthy();
     expect(screen.getByText(/^@alex on c\.test · /)).toBeTruthy();
     // The sheet's title says that it is a request.
@@ -44,13 +45,15 @@ describe("ShareRequestCard", () => {
 
   it("draws its quiet lines strong enough for the tint behind them", async () => {
     await render(<ShareRequestCard item={item} actions={actions()} />);
-    expect(screen.getByText(S.sharing.requestsHint)).toHaveStyle({ color: colorsFor("light", null).colors.mutedOnFill });
+    expect(screen.getByText("You can view it after you accept. You won't get notifications for requests.")).toHaveStyle({
+      color: colorsFor("light", null).colors.mutedOnFill,
+    });
   });
 
   it("answers with each choice", async () => {
     const a = actions();
-    await render(<ShareRequestCard item={item} actions={a} />);
-    const action = screen.getByRole("button", { name: "Accept this time" });
+    await render(<ShareRequestCard item={item} actions={a} />, { wrapper: SafeArea });
+    const action = screen.getByRole("button", { name: "Accept once" });
     expect(action).toHaveStyle({ flexGrow: 1 });
     expect(action.parent).toHaveStyle({ flexWrap: "wrap" });
     // The filled button is the one that promises nothing for later.
@@ -59,12 +62,16 @@ describe("ShareRequestCard", () => {
     expect(screen.getByRole("button", { name: "Always accept" })).not.toHaveStyle({ backgroundColor: ink });
     const choices: [name: string, decision: string][] = [
       ["Decline", "decline"],
-      ["Accept this time", "once"],
+      ["Accept once", "once"],
       ["Always accept", "always"],
       ["Block and report", "block"],
     ];
     for (const [name, decision] of choices) {
       await fireEvent.press(screen.getByRole("button", { name }));
+      if (decision === "block") {
+        expect(screen.getByText(/You can undo the block, but not the report/)).toBeTruthy();
+        await fireEvent.press(screen.getByTestId("confirm-action"));
+      }
       await waitFor(() => expect(a.decide).toHaveBeenLastCalledWith(item, decision, undefined));
     }
   });
@@ -106,17 +113,18 @@ describe("ShareRequestCard", () => {
       const onDone = jest.fn();
       await render(<ShareRequestCard item={item} actions={a} onDone={onDone} />);
       expect(await screen.findByText("The others there will see you as @thu.le")).toBeTruthy();
-      await press("Accept this time");
+      await press("Accept once");
       await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
       expect(a.decide).toHaveBeenCalledWith(item, "once", undefined, "thu.le");
     });
 
     it("makes no name live with Decline or Block", async () => {
       const a = actions({ client: fakeClient({ people }).client });
-      await render(<ShareRequestCard item={item} actions={a} />);
+      await render(<ShareRequestCard item={item} actions={a} />, { wrapper: SafeArea });
       await screen.findByTestId("seen-as");
       await press("Decline");
       await press("Block and report");
+      await fireEvent.press(screen.getByTestId("confirm-action"));
       await waitFor(() => expect(a.decide).toHaveBeenCalledTimes(2));
       expect(jest.mocked(a.decide).mock.calls.map((c) => c.slice(1))).toEqual([
         ["decline", undefined],
@@ -131,7 +139,7 @@ describe("ShareRequestCard", () => {
       await render(<ShareRequestCard item={item} actions={a} onDone={onDone} />);
       await screen.findByTestId("seen-as");
       await press("Always accept");
-      expect(await screen.findByText("@thu.le is not free here.")).toBeTruthy();
+      expect(await screen.findByText("@thu.le isn't available.")).toBeTruthy();
       expect(onDone).not.toHaveBeenCalled();
     });
 

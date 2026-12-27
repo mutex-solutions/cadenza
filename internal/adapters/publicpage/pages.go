@@ -13,6 +13,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/webapp"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -159,6 +160,9 @@ func New(d Deps) *Pages {
 }
 
 func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if l := tracework.Log(r.Context(), p.d.Log); l != p.d.Log {
+		w = pageWriter{w, l}
+	}
 	h := w.Header()
 	h.Set("Content-Security-Policy", p.csp)
 	h.Set("X-Robots-Tag", "noindex, nofollow")
@@ -181,4 +185,17 @@ func (p *Pages) tooMany(w http.ResponseWriter, wait time.Duration, message strin
 	secs := kernel.Seconds(wait)
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
 	p.render(w, http.StatusTooManyRequests, view{Title: "Too many attempts", Message: fmt.Sprintf(message, secs)})
+}
+
+// Rendering and redirect errors have only the response writer at hand.
+type pageWriter struct {
+	http.ResponseWriter
+	log *slog.Logger
+}
+
+func (p *Pages) logger(w http.ResponseWriter) *slog.Logger {
+	if pw, ok := w.(pageWriter); ok {
+		return pw.log
+	}
+	return p.d.Log
 }

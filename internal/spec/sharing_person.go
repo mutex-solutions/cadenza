@@ -10,7 +10,7 @@ type SharePersonInput struct {
 	// Removed puts them out, or takes the invitation back. No link lets them in
 	// again, only share-give.
 	Removed bool `json:"removed,omitempty"`
-	// RenewLink gives the link they came by a new address, with removed.
+	// RenewLink resets the link they used when removing them.
 	RenewLink bool `json:"renew_link,omitempty"`
 }
 
@@ -18,7 +18,7 @@ type SharePersonInput struct {
 type SharePersonChanged struct {
 	// With is their line in sharing; left out once they are removed.
 	With *SharedWith `json:"with,omitempty"`
-	// Link is the link that got a new address, with it. Left out when they came
+	// Link is the reset link, ready to copy. Left out when they came
 	// by no link, or it is deleted or taken down, or they were removed before.
 	Link *ShareLink `json:"link,omitempty"`
 }
@@ -26,7 +26,7 @@ type SharePersonChanged struct {
 // PersonEndpoints are part of Endpoints.
 var PersonEndpoints = []Endpoint{
 	{Name: "share-person-set", Method: "POST", Path: "/api/v1/artifacts/{id}/people/{person}", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Give somebody on one of your artifacts another role, or remove them. {person} is person.id in sharing, or link_id for an address that has not accepted. Removing somebody who is not there is no error.",
+		Summary: "Change a person's role or remove them. Use person.id from sharing for {person}, or link_id for an unaccepted email invitation. Removing someone already absent succeeds.",
 		Input:   SharePersonInput{}, Output: SharePersonChanged{}},
 	{Name: "shared-artifact-report", Method: "POST", Path: "/api/v1/shared-artifacts/{id}/report", Auth: AuthOwner, Guard: GuardShared, Role: RoleView,
 		Summary: "Report an artifact somebody shared with you to the admins, who then see the version you had open. You stay in, and nobody is blocked.", Input: ShareReportInput{}},

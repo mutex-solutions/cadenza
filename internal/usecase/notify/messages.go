@@ -130,6 +130,9 @@ func sharedTitle(info library.EventInfo, private bool) string {
 // openedTitle is sharedTitle for an artifact itself, or for its owner "Khoa can
 // open what you shared".
 func (n note) openedTitle(private bool) string {
+	if n.info.Mention != "" {
+		return mentionTitle(n.info, private)
+	}
 	if did, ok := personDid[n.info.Did]; ok {
 		if private || n.info.Title == "" {
 			return cut(n.info.Agent + " " + did[1])
@@ -143,6 +146,24 @@ func (n note) openedTitle(private bool) string {
 		return cut(n.info.Agent + " can now open something you shared")
 	}
 	return cut(n.info.Agent + " can now open “" + n.info.Title + "”")
+}
+
+func mentionTitle(info library.EventInfo, private bool) string {
+	what, who := "something", "someone"
+	if !private {
+		if info.Title != "" {
+			what = "“" + info.Title + "”"
+		}
+		who = "@" + info.Handle
+	}
+	switch info.Mention {
+	case library.MentionRef:
+		return cut("Somebody mentioned you in " + what)
+	case "asked":
+		return cut(info.Agent + " wants to share " + what + " with " + who)
+	default:
+		return cut(info.Agent + " shared " + what + " with " + who)
+	}
 }
 
 // ArtifactPath is an artifact's address in the apps: /a/<id>.

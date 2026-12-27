@@ -5,6 +5,8 @@ import "time"
 // Settings are the parts of the server's configuration the infrastructure
 // needs; the composition root fills them from the environment.
 type Settings struct {
+	SecretKey, NextKey []byte
+	AutoKey, Renew     string
 	// Version is this server's release, sent to share hosts it calls.
 	Version string
 	// InstallMethod is how the server was installed, sent with the daily

@@ -34,6 +34,16 @@ describe("CSV and TSV files", () => {
     expect(el.querySelector(".cz-file button")?.textContent).toBe("Download");
   });
 
+  it("reads the preview limit in English and the rows in the artifact language", async () => {
+    const o = options({ fetchText: async () => "name,amount\n" + "Mai,3\n".repeat(101) });
+    const el = renderAttachment({ index: 0, file: ref("./refunds.csv", "application/octet-stream") }, o);
+    el.lang = "vi";
+    await flush();
+    await flush();
+    expect(el.querySelector("td")?.closest("[lang]")?.getAttribute("lang")).toBe("vi");
+    expect(el.querySelector(".cz-note")?.closest("[lang]")?.getAttribute("lang")).toBe("en");
+  });
+
   it("leaves other files as a card", async () => {
     const o = options();
     const el = renderAttachment({ index: 0, file: ref("./blob.bin", "application/octet-stream") }, o);

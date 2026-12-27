@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 const (
@@ -43,7 +44,7 @@ type SearchFill struct {
 	inTx func(context.Context, func(*sql.Tx) error) error
 	wake chan struct{}
 	// soon says that artifacts wait for their row (searchwaiting.go).
-	soon chan struct{}
+	soon chan tracework.Cause
 	// wakes counts the calls of Wake, from 1; caughtUp is the count at which
 	// there was last nothing to read.
 	wakes, caughtUp atomic.Int64
@@ -66,7 +67,7 @@ type madeThread struct {
 // NewSearchFill reads through read and writes in the transactions inTx makes.
 // One takes artifacts for as long as hold: at least one.
 func NewSearchFill(d Dialect, hold time.Duration, read Querier, inTx func(context.Context, func(*sql.Tx) error) error) *SearchFill {
-	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), soon: make(chan struct{}, 1), failed: map[string]int{},
+	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), soon: make(chan tracework.Cause, 1), failed: map[string]int{},
 		words: threadText.parts}
 	f.wakes.Store(1)
 	return f
@@ -110,14 +111,14 @@ func (f *SearchFill) Run(ctx context.Context, log *slog.Logger) {
 		case <-ctx.Done():
 		case <-f.wake:
 		case <-retry:
-		case <-soon:
-			next = func() error { return f.gathered(ctx, log) }
+		case parent := <-soon:
+			next = func() error { return f.gathered(ctx, log, parent) }
 		}
 	}
 }
 
 // gathered writes the rows of the artifacts that wait, a moment after Soon.
-func (f *SearchFill) gathered(ctx context.Context, log *slog.Logger) error {
+func (f *SearchFill) gathered(ctx context.Context, log *slog.Logger, parent tracework.Cause) error {
 	if err := sleep(ctx, waitingPause); err != nil {
 		return err
 	}
@@ -125,7 +126,9 @@ func (f *SearchFill) gathered(ctx context.Context, log *slog.Logger) error {
 	case <-f.soon:
 	default:
 	}
-	return f.turns(ctx, log, false)
+	job, end := tracework.Linked(ctx, "job.search", parent)
+	defer end()
+	return f.turns(job, log, false)
 }
 
 // CatchUp writes the rows that wait and reads every artifact that is not read.

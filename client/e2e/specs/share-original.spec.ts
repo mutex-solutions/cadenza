@@ -21,9 +21,9 @@ test("a link for one person is copied, accepted at its door, and listed with who
   const id = await share(app, page, cadenza, "Offer for Lan");
   const sheet = app.dialog("Offer for Lan");
   await expect(sheet).toContainText("2 versions");
-  await expect(sheet).toContainText("No password or key was found.");
+  await expect(sheet).toContainText("No passwords or keys found.");
   await sheet.getByRole("button", { name: "Change what they may do and more" }).click();
-  const change = app.dialog("Change");
+  const change = app.dialog("Access");
   await change.getByRole("radio", { name: "Can edit" }).click();
   await app.setSwitch(change.getByRole("switch", { name: "Only for one person" }), true);
   await change.getByRole("textbox").fill("Binh");
@@ -36,11 +36,11 @@ test("a link for one person is copied, accepted at its door, and listed with who
   const khoa = await cadenza.people!.join("khoa", "Khoa");
   await app.become(khoa.token);
   await page.goto(address);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("You shares a note with you");
-  await expect(page.getByRole("main")).toContainText("You can edit it. You will see everything in it, also older versions.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("You shared a note with you");
+  await expect(page.getByRole("main")).toContainText("You can edit it and view older versions.");
   await expect(page.getByRole("main")).not.toContainText("Offer for Lan");
   await page.getByRole("button", { name: "Accept" }).click();
-  await expect(page.getByRole("link", { name: "Open it" })).toHaveAttribute("href", new RegExp(`/a/${id}$`));
+  await expect(page.getByRole("link", { name: "Open", exact: true })).toHaveAttribute("href", new RegExp(`/a/${id}$`));
 
   const binh = await cadenza.people!.join("binh", "Binh");
   await app.become(binh.token);
@@ -52,15 +52,15 @@ test("a link for one person is copied, accepted at its door, and listed with who
   await app.moreMenu("Share");
   await sheet.getByRole("button", { name: /^Who can see it/ }).click();
   const who = app.dialog("Who can see it");
-  await expect(who.getByRole("button", { name: /^Khoa/ })).toContainText("link “Binh”");
+  await expect(who.getByRole("button", { name: /^Khoa/ })).toContainText("joined via “Binh”");
   await who.getByRole("button", { name: /^Links/ }).click();
   await app.dialog("Links").getByRole("button", { name: /^Binh/ }).click();
   const one = app.dialog("Binh");
   await expect(one).toContainText("Used");
-  await one.getByRole("button", { name: /^New address/ }).click();
-  await app.dialog("Make a new address?").getByRole("button", { name: "Make a new address" }).click();
+  await one.getByRole("button", { name: /^Reset link/ }).click();
+  await app.dialog("Reset this link?").getByRole("button", { name: "Reset link" }).click();
   await expect(one).toContainText("Active");
-  await expect(one.getByRole("textbox", { name: "Address" })).not.toHaveValue(address);
+  await expect(one.getByRole("textbox", { name: "Link" })).not.toHaveValue(address);
   await one.getByRole("button", { name: /^Delete link/ }).click();
   await app.dialog("Delete this link?").getByRole("button", { name: "Delete link" }).click();
   await expect(app.dialog("Links")).toContainText("No links yet.");
@@ -165,7 +165,7 @@ for (const colorScheme of ["light", "dark"] as const)
     const id = await share(app, page, cadenza, title);
     const call = cadenza.owner.client.call;
     const check = () => fits(page, title);
-    await expect(page.getByText("No password or key was found.")).toBeVisible();
+    await expect(page.getByText("No passwords or keys found.")).toBeVisible();
     // The tabs stay where they were pressed.
     const at = await page.getByRole("radio", { name: "Share" }).boundingBox();
     await page.getByRole("radio", { name: "Publish" }).click();
@@ -174,7 +174,7 @@ for (const colorScheme of ["light", "dark"] as const)
     await check();
     await page.getByRole("button", { name: "Change what they may do and more" }).click();
     await check();
-    await app.dialog("Change").getByRole("button", { name: "Done" }).click();
+    await app.dialog("Access").getByRole("button", { name: "Done" }).click();
     const link = await call("share-link-create", {
       params: { id },
       body: { role: "view", name: "Customer", send_id: `press-${colorScheme}` },
@@ -209,7 +209,7 @@ for (const colorScheme of ["light", "dark"] as const)
     await page.getByRole("button", { name: /^Links/ }).click();
     await check();
     await page.getByRole("button", { name: /^Customer/ }).click();
-    await expect(page.getByRole("textbox", { name: "Address" })).toHaveValue(link.address!);
+    await expect(page.getByRole("textbox", { name: "Link" })).toHaveValue(link.address!);
     await check();
     await page.getByRole("button", { name: "Back" }).click();
     await page.getByRole("button", { name: "New link" }).click();
@@ -227,13 +227,13 @@ test("for one person only one is let in, and a link moved in another tab is copi
   const sheet = app.dialog("Offer for one");
   const change = async (one: boolean) => {
     await sheet.getByRole("button", { name: "Change what they may do and more" }).click();
-    await app.setSwitch(app.dialog("Change").getByRole("switch", { name: "Only for one person" }), one);
-    await app.dialog("Change").getByRole("button", { name: "Done" }).click();
+    await app.setSwitch(app.dialog("Access").getByRole("switch", { name: "Only for one person" }), one);
+    await app.dialog("Access").getByRole("button", { name: "Done" }).click();
   };
   await change(true);
   await sheet.getByRole("combobox").fill("@mai");
   await sheet.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(sheet).toContainText("This was for one person: @mai.");
+  await expect(sheet).toContainText("Invited @mai. Press Change to invite someone else.");
   await sheet.getByRole("combobox").fill("@alex");
   await expect(sheet.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await expect(sheet.getByRole("button", { name: "Copy link" })).toBeDisabled();
@@ -254,7 +254,7 @@ test("for one person only one is let in, and a link moved in another tab is copi
     .getByRole("button", { name: /^Links/ })
     .click();
   await app.dialog("Links").getByRole("button", { name: /^Link/ }).first().click();
-  const shown = page.getByRole("textbox", { name: "Address" });
+  const shown = page.getByRole("textbox", { name: "Link" });
   await expect(shown).toHaveValue(address!);
   const again = await client.call("share-link-renew", { params: { id: link!.id }, body: { address: address! } });
   await expect(shown).toHaveValue(again.address!);
@@ -273,7 +273,7 @@ test("on a phone the sheet stands where it will stay while it loads", async ({ a
   await expect(sheet).toContainText("Loading…");
   const close = await sheet.getByRole("button", { name: "Close" }).boundingBox();
   go();
-  await expect(sheet).toContainText("No password or key was found");
+  await expect(sheet).toContainText("No passwords or keys found");
   expect(await sheet.getByRole("button", { name: "Close" }).boundingBox()).toEqual(close);
 });
 
@@ -301,4 +301,30 @@ test("Send a copy makes a private link to the chosen version", async ({ app, pag
   await app.become(mai.token);
   await page.goto(link);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accept this copy?");
+});
+
+test("sharing headings keep short words whole at double text size", async ({ app, page, cadenza }) => {
+  const id = await share(app, page, cadenza, "Offer");
+  const call = cadenza.owner.client.call;
+  await cadenza.people!.join("lee", "Lee");
+  await call("share-give", { params: { id }, body: { to: "@lee", role: "view" } });
+  await call("share-link-create", { params: { id }, body: { role: "view", name: "Customer", send_id: "customer-offer" } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+  await page.evaluate(() => document.fonts.ready);
+  const lines = (name: string) =>
+    app
+      .dialog(name)
+      .getByRole("heading", { name, exact: true })
+      .evaluate((h) => Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)));
+  const press = (name: string | RegExp) => page.getByRole("button", { name }).click();
+  await press(/^Who can see it/);
+  await press(/^Lee/);
+  await press(/^Revoke/);
+  expect.soft(await lines("Revoke invitation?")).toBeLessThanOrEqual(2);
+  await press("Cancel");
+  await press("Back");
+  await press(/^Links/);
+  await press(/^Customer/);
+  expect(await lines("Customer")).toBe(1);
 });

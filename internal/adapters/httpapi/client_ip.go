@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/privatesource"
 )
 
 // ClientIP is clientIP for the server's other handlers (the public pages).
@@ -46,4 +48,40 @@ func inAny(addr netip.Addr, prefixes []netip.Prefix) bool {
 		}
 	}
 	return false
+}
+
+// homeSource accepts a direct private peer, or one trusted proxy with
+// exactly one private client. Never use clientIP's fallback to the proxy.
+func homeSource(r *http.Request, trusted []netip.Prefix) bool {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || !privatesource.Addr(peer.Addr()) {
+		return false
+	}
+	proxy := inAny(peer.Addr(), trusted)
+	if !homeHeaders(r.Header, proxy) {
+		return false
+	}
+	if !proxy {
+		return true
+	}
+	values := r.Header.Values("X-Forwarded-For")
+	if len(values) != 1 {
+		return false
+	}
+	ip, err := netip.ParseAddr(strings.TrimSpace(values[0]))
+	return err == nil && ip.Zone() == "" && privatesource.Addr(ip) && !inAny(ip, trusted)
+}
+
+func homeHeaders(headers http.Header, proxy bool) bool {
+	for name := range headers {
+		h := http.CanonicalHeaderKey(strings.ReplaceAll(name, "_", "-"))
+		if proxy && name == "X-Forwarded-For" {
+			continue
+		}
+		if strings.Contains(h, "Forwarded") || strings.HasSuffix(h, "-Ip") || strings.HasPrefix(h, "Cf-") ||
+			strings.HasPrefix(h, "X-Envoy-") || strings.HasPrefix(h, "Cloudfront-") || h == "Via" || h == "X-Original-For" {
+			return false
+		}
+	}
+	return true
 }

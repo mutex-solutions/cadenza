@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/pkg/requestgroup"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -51,30 +52,44 @@ func (h *health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(parts); err != nil {
-		h.s.log.Debug("writing the health answer", "error", err)
+		h.s.log.DebugContext(r.Context(), "writing the health answer", "error", err)
 	}
 }
 
 // result runs the checks, or returns the last result while it is fresh.
-// One check runs at a time; requests that arrive meanwhile wait for it.
+// Concurrent probes share one run of the checks.
 func (h *health) result(ctx context.Context, requestID string) (map[string]string, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.last != nil && time.Since(h.at) < healthCacheFor {
 		return h.last, h.healthy
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), healthTimeout)
-	defer cancel()
-	checks := map[string]func(context.Context) error{"database": h.database, "storage": h.storage.Check}
-	if h.mail != nil {
-		checks["mail"] = func(context.Context) error { return h.mail() }
+	// Start each check with its whole budget, without making a probe wait
+	// for the sum of all the timeouts.
+	type part struct {
+		name  string
+		check func(context.Context) error
+		err   error
 	}
+	checks := []part{{name: "database", check: h.database}, {name: "storage", check: h.storage.Check}}
+	if h.mail != nil {
+		checks = append(checks, part{name: "mail", check: func(context.Context) error { return h.mail() }})
+	}
+	var workers requestgroup.Group
+	for i := range checks {
+		workers.Go(func() {
+			probe, cancel := context.WithTimeout(context.WithoutCancel(ctx), healthTimeout)
+			defer cancel()
+			checks[i].err = checks[i].check(probe)
+		})
+	}
+	workers.Wait()
 	out, ok := map[string]string{}, true
-	for name, check := range checks {
-		out[name] = "ok"
-		if err := check(ctx); err != nil {
-			out[name], ok = "failing", false
-			h.s.log.Warn("health check failed", "part", name, "error", err, "request_id", requestID)
+	for _, c := range checks {
+		out[c.name] = "ok"
+		if c.err != nil {
+			out[c.name], ok = "failing", false
+			h.s.log.WarnContext(ctx, "health check failed", "part", c.name, "error", c.err, "request_id", requestID)
 		}
 	}
 	out["status"] = "ok"

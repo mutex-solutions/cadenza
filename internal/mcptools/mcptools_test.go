@@ -138,7 +138,7 @@ func (f *fakeBackend) Upload(context.Context, []media.FileRef) (any, error) {
 func connect(t *testing.T, remote bool) (*mcp.ClientSession, *fakeBackend) {
 	t.Helper()
 	b := &fakeBackend{}
-	s := mcp.NewServer(&mcp.Implementation{Name: "cadenza", Version: "test"}, &mcp.ServerOptions{Instructions: Instructions})
+	s := NewServer("test")
 	Register(s, b, remote)
 	ct, st := mcp.NewInMemoryTransports()
 	ctx := context.Background()
@@ -476,4 +476,14 @@ func TestPostTakesQuestionsOutOfTheData(t *testing.T) {
 	if !res.IsError || !strings.Contains(text(res), "not both") {
 		t.Fatalf("questions given twice: %s", text(res))
 	}
+}
+
+func (f *fakeBackend) People(_ context.Context, id string) (any, error) {
+	f.rec("people " + id)
+	return spec.ArtifactPeople{}, nil
+}
+
+func (f *fakeBackend) Trace(_ context.Context, id string, _ int64) (any, error) {
+	f.rec("trace " + id)
+	return spec.Trace{}, nil
 }

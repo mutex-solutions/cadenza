@@ -27,7 +27,9 @@ func newHourly(clock kernel.Clock, limit int) *hourly {
 
 // take counts one try and refuses the one past the limit. Taking first and
 // giving a good one back keeps a burst from passing all at once.
-func (h *hourly) take(owner kernel.OwnerID) *kernel.Error {
+func (h *hourly) take(owner kernel.OwnerID) *kernel.Error { return h.takeUpTo(owner, h.limit) }
+
+func (h *hourly) takeUpTo(owner kernel.OwnerID, limit int) *kernel.Error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.clock.Now()
@@ -36,7 +38,7 @@ func (h *hourly) take(owner kernel.OwnerID) *kernel.Error {
 		h.forget(now)
 		w = hour{start: now}
 	}
-	if w.n >= h.limit {
+	if w.n >= limit {
 		return kernel.RateLimited(w.start.Add(time.Hour).Sub(now))
 	}
 	w.n++

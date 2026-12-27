@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -27,7 +28,10 @@ func (b *backend) Withdraw(ctx context.Context, ids []string) (any, error) {
 // A delete counts once the owner can hardly undo it (library.DeleteWatch).
 // listening ends with the caller; nap sleeps until a question of that artifact
 // changes, and false ends the wait.
-func (b *backend) waitPost(ctx, listening context.Context, id string, deadline time.Time, ready mcptools.Ready, nap func(thread string) bool) (any, error) {
+func (b *backend) waitPost(opening, listening context.Context, id string, deadline time.Time, ready mcptools.Ready, nap func(thread string) (int64, bool)) (any, error) {
+	var work tracework.Wait
+	defer work.End()
+	ctx := opening
 	var deleted library.DeleteWatch
 	thread := "" // the last known: a read that fails names none
 	for gone := 0; ; {
@@ -41,13 +45,17 @@ func (b *backend) waitPost(ctx, listening context.Context, id string, deadline t
 			if out.Status != spec.AnswersOpen {
 				ready(ctx, wire)
 			}
-			_, err := b.handOver(listening, func(ctx context.Context) (bool, error) { return true, b.pickUp(ctx, wire) })
+			_, err := b.handOver(tracework.WithSpan(listening, ctx), func(ctx context.Context) (bool, error) { return true, b.pickUp(ctx, wire) })
 			if gone++; kernel.Is(err, kernel.KindNotFound) && gone < 5 {
 				continue // one was taken back just now: read the state again
 			}
 			return wire, err
 		}
-		if thread = cmp.Or(out.ThreadID, thread); !nap(thread) {
+		thread = cmp.Or(out.ThreadID, thread)
+		work.Pause(opening, "/api/mcp")
+		seq, ok := nap(thread)
+		ctx = work.Resume(opening, seq)
+		if !ok {
 			_, err := b.d.Access.Authenticate(ctx, b.key)
 			return nil, cmp.Or(err, stopped())
 		}
@@ -59,6 +67,9 @@ func (b *backend) pickUp(ctx context.Context, out spec.PostAnswers) error {
 	ids := mcptools.PickedUp(out)
 	if len(ids) == 0 {
 		return nil
+	}
+	if err := b.countWrite(); err != nil {
+		return err
 	}
 	return b.d.Library.PickUp(ctx, b.actor(), ids)
 }

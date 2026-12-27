@@ -165,7 +165,7 @@ func TestTwoAtOnceOnALinkForOnePerson(t *testing.T) {
 	}
 }
 
-func TestANewAddressKeepsWhoAccepted(t *testing.T) {
+func TestResetLinkKeepsPeopleWhoAccepted(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.link(t, sharing.CopyLinkInput{})
 		bao := p.accept(t, p.bao, c.Link)
@@ -430,8 +430,8 @@ func TestTheLinkIsNotInTheDatabaseOfItsHost(t *testing.T) {
 }
 
 // After an import into another server the key is another one: the link works,
-// and a new address can be shown again.
-func TestALinkSealedWithAnotherKeyGetsANewAddress(t *testing.T) {
+// and the new link can be shown again.
+func TestALinkSealedWithAnotherKeyCanBeReset(t *testing.T) {
 	f, home, w, h := twoServers(t)
 	p := published{fixture: f, svc: home, host: h.ID, w: w}
 	c := p.link(t, sharing.CopyLinkInput{})

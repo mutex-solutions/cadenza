@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 // The package's index would bring every colour table into the first load.
 import { modeOf, readLook, THEME_ATTRS, type Look } from "@cadenza/tokens/look";
+import { followSetting } from "../app/otherTabs.ts";
 import { loadStyleFonts } from "./styleFonts.ts";
 
 const KEY = "cadenza.look";
@@ -41,9 +42,18 @@ export function setLook(patch: Partial<Look>): void {
   } catch {
     // Not saved (storage blocked); it still applies until the page reloads.
   }
+  showLook();
+}
+
+function showLook() {
   applyLook(current);
   for (const f of listeners) f();
 }
+
+followSetting(KEY, () => {
+  current = readLook(saved());
+  showLook();
+});
 
 /** Starts following the device's light or dark setting while Appearance is Auto. */
 export function watchSystemLook(): () => void {

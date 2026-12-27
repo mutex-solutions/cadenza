@@ -28,7 +28,7 @@ func TestSlotsDrawEveryBlock(t *testing.T) {
 		{"gallery", `[{"file":` + file + `,"alt":"The home screen"}]`, []string{`alt="The home screen"`}},
 		{"compare", `{"before":{"file":` + file + `,"alt":"Two steps"},"after":{"file":` + file + `}}`, []string{`alt="Two steps"`, `alt="shot.webp"`}},
 		{"compare", `{"before":{"file":` + file + `},"after":{"file":{"sha256":"cd34","name":"after.webp"}},"caption":"Promo"}`,
-			[]string{"/p/s/files/ab12", "/p/s/files/cd34", "Promo"}},
+			[]string{"/p/s/files/ab12", "/p/s/files/cd34", "Promo", `lang="en">Before</span>`, `lang="en">After</span>`}},
 		{"video", `{"file":{"sha256":"vv","name":"demo.mp4","type":"video/mp4"}}`, []string{`href="/p/s/files/vv"`, "demo.mp4"}},
 		{"chart", `{"title":"Weekly signups","mark":"bar","data":{"values":[{"week":"W1","signups":120},{"week":"W2","signups":180}]}}`,
 			[]string{"Weekly signups", "<th>signups</th>", "<th>week</th>", "<td>180</td>", "<td>W2</td>"}},

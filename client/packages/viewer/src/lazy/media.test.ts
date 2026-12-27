@@ -30,19 +30,38 @@ afterEach(() => {
 });
 
 const heading = () => {
-  const [count, title] = shown().querySelector(".cz-over-head")!.children;
+  const [count, title] = shown().querySelector(".cz-over-details")!.children;
   return `${count!.textContent}${title!.textContent}`;
 };
 const spoken = () => shown().querySelector(".cz-visually-hidden")?.textContent;
 const said = () => shown().querySelector(".cz-over-say")?.textContent;
 
 describe("a tap on a picture", () => {
+  it("keeps only icons above the picture and puts its details under More", async () => {
+    await draw([gallery(2)]);
+    await open(1);
+    const head = shown().querySelector(".cz-over-head")!;
+    expect(head.contains(named("Download picture"))).toBe(true);
+    for (const b of [named("Fit"), named("Larger"), named("Smaller"), named("Close")]) {
+      expect(b.querySelector("svg")).not.toBeNull();
+      expect(b.textContent).toBe("");
+    }
+    const details = shown().querySelector(".cz-over-details")!;
+    expect(details.closest("[hidden]")).not.toBeNull();
+    await press(named("More"));
+    expect(details.closest("[hidden]")).toBeNull();
+    expect(details.textContent).toContain("2 of 2");
+    expect(details.textContent).toContain("Shot 2");
+    expect(details.textContent).toContain("Before and after");
+    expect(details.textContent).toContain("g2.png");
+  });
+
   it("opens it over the page and not in a new tab", async () => {
     const { opts } = await draw([{ index: 0, file: file("a.png") }]);
     await open();
     expect(shown().getAttribute("aria-label")).toBe("Picture: a.png");
     expect(shown().getAttribute("aria-modal")).toBe("true");
-    expect(heading()).toBe("Picturea.png");
+    expect(heading()).toBe("a.png");
     expect(plate().querySelector("img")?.src).toBe("https://files.test/a.png");
     expect(opts.openLink).not.toHaveBeenCalled();
   });
@@ -51,6 +70,8 @@ describe("a tap on a picture", () => {
     const value = [{ file: file("a.png"), alt: "The total above one form", caption: "After" }];
     await draw([{ index: 0, data: { template: "t", slots: [{ name: "shots", block: "gallery", label: "Shots", value }] } }]);
     await open();
+    expect(shown().querySelector(".cz-over-details b")?.textContent).toBe("Shots");
+    expect(shown().querySelector(".cz-over-details span")?.textContent).toBe("a.png");
     expect(plate().querySelector("img")?.alt).toBe("The total above one form");
   });
 
@@ -162,7 +183,7 @@ describe("a gallery", () => {
     await draw([gallery(3)]);
     await open(1);
     expect(shown().getAttribute("aria-label")).toBe("Picture 2 of 3: Shot 2");
-    expect(heading()).toBe("2 of 3Before and after");
+    expect(heading()).toBe("2 of 3Before and after · g2.png");
     expect(shown().querySelector(".cz-over-cap")?.textContent).toBe("Shot 2");
     await press(named("Next"));
     expect(spoken()).toBe("Picture 3 of 3: Shot 3");
@@ -231,7 +252,7 @@ describe("larger and smaller", () => {
     await key("0");
     expect(width()).toBe(400);
     await press(named("Larger"));
-    expect(named(/^Fit/).textContent).toBe("75%");
+    expect(named(/^Fit/).title).toBe("Fit, 75%");
     await press(named(/^Fit/));
     expect(width()).toBe(400);
     const wheel = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
@@ -326,16 +347,17 @@ describe("a tall screenshot", () => {
   });
 
   it("opens as wide as the screen and scrolls; Fit shows all", async () => {
-    expect(heading()).toBe("Picturelong.png · 1000 × 9000");
+    expect(heading()).toBe("long.png1000 × 9000");
     expect(plate().style.width).toBe("400px");
     expect(plate().style.transform).toBe("translate(0px,0px)");
     await key("PageDown");
     expect(plate().style.transform).toBe("translate(0px,-540px)");
     await key("End");
     expect(plate().style.transform).toBe("translate(0px,-3000px)");
-    await press(document.querySelector<HTMLElement>(".cz-over-chip")!);
+    expect(named(/^Fit/).closest(".cz-tall")).not.toBeNull();
+    await press(named(/^Fit/));
     expect(plate().style.height).toBe("600px");
-    expect(document.querySelector<HTMLElement>(".cz-over-chip")!.hidden).toBe(true);
+    expect(named(/^Fit/).closest(".cz-tall")).toBeNull();
   });
 
   it("scrolls with a finger, and closes by a swipe down only from its top", async () => {
@@ -427,7 +449,7 @@ describe("Background", () => {
     expect(named("Background").getAttribute("aria-checked")).toBe("true");
     await key("Escape");
     await key("ArrowRight");
-    expect([has("Copy picture"), has("Background"), has("More")]).toEqual([true, false, false]);
+    expect([has("Copy picture"), has("Background"), has("More")]).toEqual([true, false, true]);
     await key("ArrowLeft");
     expect(plate().classList.contains("cz-dark")).toBe(false);
   });
@@ -526,10 +548,11 @@ describe("a comment on a spot", () => {
     await press(named("Comment"));
     expect(shown().querySelector(".cz-over-bar")!.textContent).toBe("Point at the spotWhole pictureCancel");
     expect(named("Comment").getAttribute("aria-pressed")).toBe("true");
-    // The title and its buttons are under that line: the keyboard passes them by.
+    // The controls are under that line: the keyboard passes them by.
     const head = shown().querySelector(".cz-over-head")!;
     expect(head.hasAttribute("inert")).toBe(true);
-    named("More").focus();
+    expect(document.activeElement).toBe(named("Whole picture"));
+    named("Previous").focus();
     await key("Tab");
     expect(document.activeElement).toBe(named("Whole picture"));
     // The picture is 400 by 300 in the middle of a stage of 400 by 600.
@@ -703,7 +726,7 @@ describe("the keyboard and a screen reader", () => {
     vi.stubGlobal("ClipboardItem", undefined);
     await draw([gallery(2)]);
     await open(0);
-    const [first, last] = [named("Fit"), named("More")];
+    const [first, last] = [named("Download picture"), named("Next")];
     last.focus();
     expect((await key("Tab")).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(first);

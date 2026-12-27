@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -31,6 +32,9 @@ func (s *Service) PublishRequester(ctx context.Context, owner kernel.OwnerID, id
 	req, err := s.d.Store.GetPublishRequest(ctx, owner, id)
 	if err != nil {
 		return "", err
+	}
+	if req.Status != sharingdomain.RequestOpen {
+		return "", kernel.NotFound("the publish request is closed")
 	}
 	return req.SessionID, nil
 }

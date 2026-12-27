@@ -90,13 +90,16 @@ func (d *door) in(t *testing.T) bool {
 func TestShareLinkPage(t *testing.T) {
 	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleEdit})
 	code, body := d.open("")
-	for _, want := range []string{"ana shares an artifact", `<p class="meta">@ana on cadenza.test</p>`, "You can edit it. Sign in to see it.", `<a class="go" href="/signin?return=%2Fl%2F` + d.token} {
+	for _, want := range []string{"ana shared an artifact with you", `<p class="meta">@ana on cadenza.test</p>`, "You can edit it. Sign in to accept.", `<a class="go" href="/signin?return=%2Fl%2F` + d.token} {
 		if code != http.StatusOK || !strings.Contains(body, want) {
 			t.Errorf("signed out %d, without %q: %s", code, want, body)
 		}
 	}
 	w := d.call(d.baoToken, http.MethodGet, "/l/"+d.token, nil, nil)
 	signedIn := w.Body.String()
+	if !strings.Contains(signedIn, "You can edit it and view older versions.") {
+		t.Error("editors can view older versions, not edit them")
+	}
 	if !strings.Contains(signedIn, `action="/l/accept"`) || !strings.Contains(signedIn, `value="`+d.token+`"`) {
 		t.Errorf("no way to accept: %s", signedIn)
 	}
@@ -119,7 +122,7 @@ func TestShareLinkPageSaysHowYouWillBeSeen(t *testing.T) {
 	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleView})
 	w := d.call(d.baoToken, http.MethodGet, "/l/"+d.token, nil, nil)
 	body := w.Body.String()
-	for _, want := range []string{"You will see everything in it, also older versions.", "Everybody who has it sees your name.", "Your name: @bao.", `<a class="go no" href="https://app.cadenza.test/">Decline</a>`, `<input type="hidden" name="as" value="bao">`} {
+	for _, want := range []string{"You can view it, older versions too.", "Everyone with access will see you as @bao.", `<a class="go no" href="https://app.cadenza.test/">Decline</a>`, `<input type="hidden" name="as" value="bao">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page doesn't say %q: %s", want, body)
 		}

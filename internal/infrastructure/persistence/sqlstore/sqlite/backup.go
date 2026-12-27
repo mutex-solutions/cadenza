@@ -24,7 +24,7 @@ const BeforeRestoreSuffix = ".before-restore"
 // inside one transaction, so the copy is consistent even while a server
 // writes; it takes no writer claim and changes nothing, not even the schema
 // of an older database.
-func Snapshot(ctx context.Context, path, dst string) (int64, []string, error) {
+func Snapshot(ctx context.Context, path, dst string, fingerprint ...*string) (int64, []string, error) {
 	if _, err := os.Stat(path); err != nil {
 		return 0, nil, fmt.Errorf("open the database: %w", err)
 	}
@@ -36,7 +36,7 @@ func Snapshot(ctx context.Context, path, dst string) (int64, []string, error) {
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
 		return 0, nil, fmt.Errorf("copy the database: %w", err)
 	}
-	return checkedCopy(ctx, dst)
+	return checkedCopy(ctx, dst, fingerprint...)
 }
 
 // fileURI is an SQLite URI for path, which may hold ?, # or %.
@@ -55,7 +55,7 @@ func checkCopy(ctx context.Context, path string) (int64, error) {
 
 // checkedCopy is checkCopy plus the distinct file hashes the copy's files
 // table references.
-func checkedCopy(ctx context.Context, path string) (int64, []string, error) {
+func checkedCopy(ctx context.Context, path string, fingerprint ...*string) (int64, []string, error) {
 	db, err := sql.Open("sqlite", fileURI(path, "mode=ro"))
 	if err != nil {
 		return 0, nil, err
@@ -74,6 +74,11 @@ func checkedCopy(ctx context.Context, path string) (int64, []string, error) {
 	v, err := sqlstore.SchemaVersion(ctx, db)
 	if err != nil {
 		return 0, nil, err
+	}
+	if len(fingerprint) > 0 {
+		if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(value),'') FROM settings WHERE key='secret_key_fingerprint'`).Scan(fingerprint[0]); err != nil {
+			return 0, nil, err
+		}
 	}
 	refs, err := referencedFiles(ctx, db)
 	return v, refs, err

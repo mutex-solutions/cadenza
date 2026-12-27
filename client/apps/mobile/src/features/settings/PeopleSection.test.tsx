@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@jest/globals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
+import { ApiError } from "@cadenza/app-transport";
+import { fakeSync, renderInApp } from "../../test/artifact";
 import { PeopleSection } from "./PeopleSection";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -24,9 +26,10 @@ const copy = (id: string, title: string) => ({
 
 const PEOPLE = { handle: "me", name: "Me", who_can_send: "approve", contacts: [MAI], blocked: [ALEX], sent_to: [BAO] };
 
-async function show(people: object = PEOPLE) {
+async function show(people: object = PEOPLE, level?: string) {
   const { client, call } = fakeClient({
     people,
+    "settings-mentions": level ? { level } : new Error("Not found"),
     "people-set": {},
     "person-unblock": undefined,
     person: { person: MAI, sent: [copy("c1", "Plan"), copy("c2", "Notes")], received: [], always: true, blocked: false },
@@ -104,4 +107,44 @@ describe("PeopleSection", () => {
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("You are @long.dinh again"));
     expect(s.call).toHaveBeenCalledWith("people-set", { body: { handle: "long.dinh" } });
   });
+});
+
+it("sets the agent mention level without treating new people as known", async () => {
+  const { call } = await show(PEOPLE, "view");
+  expect(await screen.findByText("Mentions by agents")).toBeTruthy();
+  expect(screen.getByText(/accepted something from you/)).toBeTruthy();
+  for (const level of ["edit", "off", "view"]) {
+    const name = level === "off" ? /^Off/ : level === "edit" ? /^Can edit/ : /^Can view/;
+    await fireEvent.press(screen.getByRole("radio", { name }));
+    expect(call).toHaveBeenCalledWith("settings-mentions-set", { body: { level } });
+    if (level === "off") {
+      expect(screen.queryByText(/accepted something from you/)).toBeNull();
+      expect(screen.getByText("Ask me every time, even for people I know.")).toBeTruthy();
+    }
+    expect(screen.getByRole("radio", { name, checked: true })).toBeTruthy();
+  }
+});
+it("leaves mentions out on older servers", async () => {
+  await show();
+  expect(await screen.findByText("Mai Tran")).toBeTruthy();
+  expect(screen.queryByText("Mentions by agents")).toBeNull();
+});
+
+it("recovers the mention setting on resync without replaying a change", async () => {
+  let offline = true;
+  const sync = fakeSync();
+  const { client, call } = fakeClient({
+    people: PEOPLE,
+    "settings-mentions": () => {
+      if (offline) throw new ApiError("offline", "Offline", 0);
+      return { level: "edit" };
+    },
+  });
+  await renderInApp(<PeopleSection title="People" />, { client, sync });
+  expect(call).toHaveBeenCalledWith("settings-mentions");
+  expect(screen.queryByText("Mentions by agents")).toBeNull();
+  offline = false;
+  await act(async () => sync.onChange.mock.calls.forEach(([hear]) => hear()));
+  expect(screen.getByRole("radio", { name: /^Can edit/, checked: true })).toBeTruthy();
+  expect(call.mock.calls.some(([name]) => name === "settings-mentions-set")).toBe(false);
 });

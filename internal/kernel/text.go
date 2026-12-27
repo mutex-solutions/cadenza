@@ -62,6 +62,12 @@ func ClipChars(v string, limit int) string {
 	return v
 }
 
+// MaxRequestReason is the character limit for an agent's reason to open or share an artifact.
+const MaxRequestReason = 500
+
+// OneParagraph folds runs of whitespace in an agent's reason into a space.
+func OneParagraph(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 // CheckName refuses a name that others read next to other text when it holds
 // what is not seen as a character: line breaks and other control characters,
 // or marks that change the reading direction. field names it in the error.
@@ -71,6 +77,18 @@ func CheckName(field, v string) error {
 			WithFix("use plain text on one line for %s", field)
 	}
 	return nil
+}
+
+// CleanTitle keeps ordinary spacing in titles, including a draft being typed.
+// Only a title with controls or direction marks needs folding.
+func CleanTitle(title string) string {
+	if strings.IndexFunc(title, unseen) < 0 {
+		return title
+	}
+	if clean := CleanName(title); clean != "" || strings.TrimSpace(title) == "" {
+		return clean
+	}
+	return "Untitled"
 }
 
 // CleanName is a stored name as CheckName accepts it: on one line, with each

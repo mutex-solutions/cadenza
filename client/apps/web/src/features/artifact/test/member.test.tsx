@@ -53,7 +53,8 @@ describe("somebody else's artifact", () => {
     const people = within(await screen.findByRole("dialog", { name: "Who can see it" }));
     expect((await people.findByRole("status")).textContent).toBe("Loading…");
     await act(async () => held.resolve());
-    expect(people.getByRole("alert").textContent).toContain("Could not check sharing.");
+    expect(people.getByText("You can see all versions. Everyone with access sees your name.")).toBeTruthy();
+    expect(people.getByRole("alert").textContent).toContain("Couldn't load sharing.");
     down = false;
     fireEvent.click(people.getByRole("button", { name: "Try again" }));
     expect(await people.findByRole("switch")).toBeTruthy();
@@ -301,7 +302,7 @@ describe("somebody else's artifact", () => {
     await topLine();
     fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^Leave/ }));
     const dialog = await screen.findByRole("dialog", { name: "Leave?" });
-    expect(dialog.textContent).toContain("Long sees that you left. What you wrote in it stays.");
+    expect(dialog.textContent).toContain("Long will see that you left. What you wrote stays.");
     expect(f.of("DELETE", LEAVE)).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
     await waitFor(() => expect(location.pathname).toBe("/"));

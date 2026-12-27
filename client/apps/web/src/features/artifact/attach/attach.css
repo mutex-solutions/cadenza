@@ -14,13 +14,34 @@
 .cz-artifacts + .cz-hint {
   margin-top: 0.5rem;
 }
-.cz-attach-artifact {
-  color: var(--muted);
-  font-size: 0.875rem;
+.cz-attach-row .cz-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 10px;
 }
-.cz-attach-artifact .cz-link {
-  min-height: 2.75rem;
-  text-align: start;
+.cz-attach-row .cz-clip {
+  position: relative;
+  background: var(--sheet);
+  color: var(--pencilText);
+}
+.cz-dialog .cz-clip {
+  background: var(--sheet2);
+}
+.cz-clip span {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 22px;
+  padding: 0 3px;
+  border: 2px solid var(--sheet);
+  border-radius: 20px;
+  background: var(--pencil);
+  color: var(--onPencil);
+  font: 600 12px/18px var(--mono);
 }
 .cz-artifacts .cz-att-file-text b {
   overflow: hidden;
@@ -35,17 +56,26 @@
   stroke-linejoin: round;
 }
 .cz-attach-row {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 4px;
 }
 /* Beside the button; below it when the text is large. */
 .cz-attach-row .cz-hint {
-  flex: 1 1 8rem;
+  flex: 1 1 14rem;
   min-width: 0;
 }
-.cz-attach-touch {
+/* The short upload status fits beside the icons without moving Send when it disappears. */
+.cz-attach:has(.cz-att-file-bar) .cz-attach-row span.cz-hint {
+  flex-basis: 8rem;
+}
+.cz-attach-row .cz-goes {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+}
+.cz-attach-row .cz-hint:empty {
   display: none;
 }
 .cz-att-file-list {
@@ -145,21 +175,19 @@
   background: var(--pencilSoft);
   box-shadow: inset 0 0 0 2px var(--pencil);
 }
-/* A finger needs more room than a mouse. */
-@media (pointer: coarse) {
-  .cz-attach-mouse {
+/* The name and percentage already give progress. Don't add and remove a whole
+   line below the tools when the summary won't fit beside them. */
+@container (width < calc(144px + 10rem)) {
+  .cz-attach:has(.cz-att-file-bar) .cz-attach-row span.cz-hint {
     display: none;
   }
-  .cz-attach-touch {
-    display: inline;
-  }
-  .cz-att-file .cz-link,
-  .cz-att-file .cz-icon-btn {
-    min-width: 2.75rem;
-    height: 2.75rem;
-  }
-  /* The box doesn't grow with it: the room it takes above and below is taken back. */
-  .cz-att-file .cz-link {
-    margin-block: -0.8125rem;
-  }
+}
+.cz-att-file .cz-link,
+.cz-att-file .cz-icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+/* Give Try again the full row height without moving the name. */
+.cz-att-file .cz-link {
+  margin-block: min(0px, calc(0.5625rem - 22px));
 }

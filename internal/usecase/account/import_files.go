@@ -12,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/requestgroup"
 )
 
 func zipFileSize(f *zip.File) (int64, error) {
@@ -68,6 +69,18 @@ func errZipHash(sha string) error {
 		WithFix("export it again from the server it came from")
 }
 
+// Keep the bytes through commit, but release them before cleaning up a failed import.
+func (s *Service) storeImport(ctx context.Context, owner kernel.OwnerID, tables []Table, blobs map[string]*zip.File) ([]string, error) {
+	defer s.d.Sweeper.LockFiles(blobHashes(blobs))()
+	written, err := s.putFiles(ctx, blobs)
+	if err != nil {
+		return written, err
+	}
+	return written, s.d.Archive.ImportRows(ctx, owner, func(r Repo) error {
+		return s.checkImportQuota(ctx, r, owner, tables)
+	}, tables)
+}
+
 // importWrites is how many files an import stores at a time: each waits
 // mostly for storage, so one after the other takes minutes for many.
 const importWrites = 4
@@ -80,7 +93,7 @@ func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]s
 	defer stop(nil)
 	var mu sync.Mutex
 	var written []string
-	var writers sync.WaitGroup
+	writers := requestgroup.Group{Cancel: func() { stop(context.Canceled) }}
 	free := make(chan struct{}, importWrites)
 	for sha, f := range blobs {
 		free <- struct{}{}

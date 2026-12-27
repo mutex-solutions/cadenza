@@ -12,6 +12,7 @@ import (
 
 // AccountsConfig is how accounts run: the mode, email and limits.
 type AccountsConfig struct {
+	FairUseOff    bool   // CADENZA_FAIR_USE=off on a trusted internal server
 	Mode          string // CADENZA_MODE: "local" or "public" locks the mode; empty leaves it to Settings
 	SMTPURL       string // CADENZA_SMTP_URL, e.g. smtps://user:password@smtp.example.com:465
 	SMTPFrom      string // CADENZA_SMTP_FROM, e.g. "Cadenza <cadenza@example.com>"
@@ -54,6 +55,9 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 		return c, fmt.Errorf("set both CADENZA_TURNSTILE_SITE_KEY and CADENZA_TURNSTILE_SECRET, or neither")
 	}
 	var err error
+	if c.FairUseOff, err = fairUseOff(get("CADENZA_FAIR_USE")); err != nil {
+		return c, err
+	}
 	if c.OpenSignup, err = signupMode(get("CADENZA_SIGNUP"), c.SMTPURL); err != nil {
 		return c, err
 	}
@@ -76,6 +80,17 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 	n, err := nonNegative(get, "CADENZA_INVITES_PER_DAY")
 	c.InvitesPerDay = int(n)
 	return c, err
+}
+
+func fairUseOff(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "on":
+		return false, nil
+	case "off":
+		return true, nil
+	default:
+		return false, fmt.Errorf("CADENZA_FAIR_USE must be on or off")
+	}
 }
 
 // ownerEmail reads CADENZA_OWNER_EMAIL: setup by email needs email to send.

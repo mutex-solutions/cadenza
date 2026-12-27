@@ -15,6 +15,11 @@ import (
 func Run(ctx context.Context, o Options) (result.Run, error) {
 	r := result.Run{Schema: result.Schema, Tier: o.Tier, Started: time.Now().UTC().Format(time.RFC3339),
 		Machine: result.Machine{GoVersion: runtime.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU()}}
+	for _, name := range o.Only {
+		if _, ok := byName(name); !ok {
+			return r, fmt.Errorf("unknown benchmark action %q", name)
+		}
+	}
 	for _, eng := range o.Engines {
 		e, err := runEngine(ctx, o, eng)
 		if err != nil {
@@ -41,12 +46,18 @@ func open(ctx context.Context, o Options, eng Engine, name string) (*session, er
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	for _, a := range o.selected() {
+		if a.Name == "first-share" && o.Samples+warmCalls+o.ProfileCalls+1 > 20 {
+			eng.withPublishers = true
+		}
+	}
 	env, err := Start(ctx, eng, o.Shape, o.CacheDir, dir, o.Fault)
 	if err != nil {
 		return nil, err
 	}
 	w, err := NewWorld(ctx, NewClient(env.URL), env.Manifest)
 	if err == nil {
+		w.publishers = env.publishers
 		_, err = w.stream(ctx) // open before the baseline: it stays open all run
 	}
 	if err != nil {

@@ -82,15 +82,16 @@ type Subscription struct {
 	C      <-chan eventlogdomain.Event
 	Lagged <-chan struct{}
 	// From is the bus's released number when the subscription was opened.
-	// Every event at or below it is committed and in storage; every event
-	// above it arrives on C. A stream reads storage up to From, then follows C.
+	// Every event at or below it is committed and in storage; every matching
+	// event above it arrives on C. A stream reads storage up to From, then follows C.
 	From int64
 
-	c      chan eventlogdomain.Event
-	lagged chan struct{}
-	once   sync.Once
-	bus    *Bus
-	owner  kernel.OwnerID
+	c                 chan eventlogdomain.Event
+	lagged            chan struct{}
+	once              sync.Once
+	bus               *Bus
+	owner             kernel.OwnerID
+	kind, ref, thread string
 }
 
 // NewBus returns a bus with no subscribers. released is the highest number
@@ -111,7 +112,22 @@ func (b *Bus) Subscribe(n int) *Subscription { return b.SubscribeTo("", n) }
 // SubscribeTo is Subscribe for one account's events: what others do can't fill
 // its buffer. One change to an artifact with many people is an event for each.
 func (b *Bus) SubscribeTo(owner kernel.OwnerID, n int) *Subscription {
-	s := &Subscription{c: make(chan eventlogdomain.Event, n), lagged: make(chan struct{}), bus: b, owner: owner}
+	return b.subscribe(owner, n, "", "", "")
+}
+
+// SubscribeChange wakes one waiter only for changes of kind, optionally
+// narrowed to one reference or thread. A missed change prompts a fresh read, not replay.
+func (b *Bus) SubscribeChange(owner kernel.OwnerID, kind, ref, thread string) *Subscription {
+	n := 4
+	if ref == "" && thread == "" {
+		// A post wait follows all questions until its first read identifies the thread.
+		n = 64
+	}
+	return b.subscribe(owner, n, kind, ref, thread)
+}
+
+func (b *Bus) subscribe(owner kernel.OwnerID, n int, kind, ref, thread string) *Subscription {
+	s := &Subscription{c: make(chan eventlogdomain.Event, n), lagged: make(chan struct{}), bus: b, owner: owner, kind: kind, ref: ref, thread: thread}
 	s.C, s.Lagged = s.c, s.lagged
 	b.mu.Lock()
 	s.From = b.released
@@ -121,6 +137,14 @@ func (b *Bus) SubscribeTo(owner kernel.OwnerID, n int) *Subscription {
 	b.subs[owner][s] = struct{}{}
 	b.mu.Unlock()
 	return s
+}
+
+// LimitToThread narrows future delivery without discarding changes queued
+// during the first read. The caller still checks those changes itself.
+func (s *Subscription) LimitToThread(thread string) {
+	s.bus.mu.Lock()
+	s.thread = thread
+	s.bus.mu.Unlock()
 }
 
 // Close stops delivery. It is safe to call more than once.
@@ -240,6 +264,10 @@ func (b *Bus) deliver(e eventlogdomain.Event) {
 
 func (b *Bus) deliverTo(subs map[*Subscription]struct{}, e eventlogdomain.Event) {
 	for s := range subs {
+		if (s.kind != "" && s.kind != e.Kind) || (s.ref != "" && s.ref != e.RefID) ||
+			(s.thread != "" && s.thread != e.ThreadID) {
+			continue
+		}
 		select {
 		case s.c <- e:
 		default:

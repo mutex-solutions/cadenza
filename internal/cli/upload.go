@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/transfer"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
@@ -210,7 +211,7 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 	var last error
 	for attempt := range 3 {
 		if attempt > 0 {
-			if err := c.a.Sleep(ctx, time.Duration(attempt)*time.Second); err != nil {
+			if err := c.a.sleep(ctx, time.Duration(attempt)*time.Second); err != nil {
 				return err
 			}
 		}
@@ -227,7 +228,7 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 		for k, v := range up.Headers {
 			req.Header.Set(k, v)
 		}
-		res, err := c.a.HTTP.Do(req)
+		res, err := (transfer.Client{Base: c.a.HTTP, Idle: transfer.Idle}).Do(req)
 		body.Close()
 		if err != nil {
 			last = &kernel.Error{Kind: kernel.KindUnavailable, Msg: "file storage is unreachable", Fix: "check the network; retry the command (it is safe to retry)", Err: err}
@@ -300,7 +301,7 @@ func (a *App) downloadCapped(ctx context.Context, url, dir, name string, limit i
 	if err != nil {
 		return "", err
 	}
-	res, err := a.HTTP.Do(req)
+	res, err := (transfer.Client{Base: a.HTTP, Idle: transfer.Idle}).Do(req)
 	if err != nil {
 		return "", &kernel.Error{Kind: kernel.KindUnavailable, Msg: "file storage is unreachable", Err: err}
 	}

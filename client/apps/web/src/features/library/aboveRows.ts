@@ -72,9 +72,7 @@ export function useAboveRows(on: boolean): AboveRows {
   const Devices = useLoaded(devicesFile, on && loads(devices));
 
   // After a search they are asked for again.
-  useEffect(() => {
-    if (!on) setFresh(false);
-  }, [on]);
+  if (!on && fresh) setFresh(false);
 
   // Until its own file is there and asks: also when something changed meanwhile, and then only the newest answer counts.
   const asks = on && !back && !Requests;

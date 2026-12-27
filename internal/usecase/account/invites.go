@@ -84,7 +84,7 @@ func (s *Service) requireInviteSignIn(ctx context.Context) error {
 			return err
 		}
 	}
-	return kernel.Conflict("invites require email sign-in").
+	return kernel.Conflict("email invites require email sign-in").
 		WithFix("set up email and turn on Email code, then invite again")
 }
 
@@ -95,7 +95,7 @@ func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID,
 	if err != nil {
 		return nil, err
 	}
-	if n >= int64(s.d.Config.InvitesPerDay) {
+	if limit := s.Limits(actor).InvitesPerDay; limit > 0 && n >= int64(limit) {
 		return nil, kernel.Forbidden("you sent %d invites today, the most for one day", n).WithFix("try again tomorrow")
 	}
 	if stopped, err := r.InviteStopped(ctx, email); err != nil || stopped {
@@ -129,7 +129,7 @@ func (s *Service) mail(ctx context.Context, m Mail) bool {
 		return false
 	}
 	if err := s.d.Mailer.Send(ctx, m); err != nil {
-		s.d.Log.Warn("sending an email failed", "error", err)
+		s.d.Log.WarnContext(ctx, "sending an email failed", "error", err)
 		return false
 	}
 	return true
@@ -147,7 +147,7 @@ func inviteOut(i *Invite, by string) InviteView {
 		ExpiresAt: kernel.Millis(i.ExpiresAt)}
 }
 
-// Invites lists the invites not yet used, newest first. An invite to an
+// Invites lists member links and pending email invites. An invite to an
 // address that has joined another way (open sign-up, SSO) is not waiting
 // for anyone, so it is left out.
 func (s *Service) Invites(ctx context.Context) (InviteList, error) {
@@ -167,7 +167,11 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 			joined[NormalizeEmail(all[i].Email)] = true
 		}
 	}
-	out := InviteList{Invites: make([]InviteView, 0, len(list))}
+	links, err := s.inviteLinks(ctx, names)
+	if err != nil {
+		return InviteList{}, err
+	}
+	out := InviteList{Links: links, Invites: make([]InviteView, 0, len(list))}
 	for i := range list {
 		if joined[NormalizeEmail(list[i].Email)] {
 			continue
@@ -285,6 +289,11 @@ func (s *Service) StopInvitesTo(ctx context.Context, email string) error {
 // an account (an invite, or a racing sign-up), SignUp returns it: the address
 // is proven either way.
 func (s *Service) SignUp(ctx context.Context, email string) (*Account, error) {
+	release, err := s.HoldMode()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if !s.Public() {
 		return nil, kernel.Conflict("this server is in Local mode, which has no other accounts")
 	}
@@ -293,7 +302,7 @@ func (s *Service) SignUp(ctx context.Context, email string) (*Account, error) {
 		return nil, kernel.Invalid("%q is not an email address", email)
 	}
 	var out *Account
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
 		var err error
 		out, err = s.create(ctx, r, NewAccount{Email: addr, Role: RoleMember}, false)
 		return err
@@ -314,11 +323,16 @@ func (s *Service) SignUp(ctx context.Context, email string) (*Account, error) {
 // has checked the person controls email, which must be the invited address,
 // so the new account's email is verified at once.
 func (s *Service) AcceptInvite(ctx context.Context, token, email, name string) (*Account, error) {
+	release, err := s.HoldMode()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if !s.Public() {
 		return nil, kernel.Conflict("this server is in Local mode, which has no other accounts")
 	}
 	var out *Account
-	err := s.d.Store.InTx(ctx, func(r Repo) error {
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
 		inv, err := s.usableInvite(ctx, r, token)
 		if err != nil {
 			return err

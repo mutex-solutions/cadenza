@@ -1,4 +1,4 @@
-/** One link: its state with the switch, its address, its choices, who came by it, a new address, and Delete. */
+/** One link: its state with the switch, its link, its choices, who joined via it, Reset link, and Delete. */
 import { useEffect, useState } from "react";
 import {
   cameBy,
@@ -6,7 +6,6 @@ import {
   linkAddress,
   readLinkAddress,
   linkHolds,
-  newAddressAsk,
   personKey,
   renewShareLink,
   roleLabel,
@@ -105,13 +104,13 @@ export function LinkView({
         <LinkRow
           key={address}
           link={address}
-          label={W.address}
+          label={W.link}
           quiet={state !== "active"}
           waits={known.of !== link || state !== "active" || !!data.taken_down || check.busy}
           check={check.run}
         />
       )}
-      {/* One that can't be read any more needs a new address. */}
+      {/* One that can't be read any more needs a reset. */}
       <ActionError error={unread} onRetry={isConflict(unread) ? undefined : () => setTries((n) => n + 1)} />
       <div className="cell-g">
         <Cell line={holds.line} more={holds.more}>
@@ -125,7 +124,7 @@ export function LinkView({
       {came.length > 0 && (
         <section aria-labelledby="link-came">
           <h3 id="link-came" className="share-lbl">
-            {W.cameByIt}
+            {W.joinedVia}
           </h3>
           <ul className="cell-g">
             {came.map((p) => (
@@ -139,25 +138,25 @@ export function LinkView({
         </section>
       )}
       <div className="cell-g">
-        {!down && <Cell line={W.newAddress} more={`${W.newAddressHint} ${stays}`.trim()} onOpen={() => setAsking("address")} />}
-        <Cell danger line={W.deleteLink} more={`${W.forGood} ${stays}`.trim()} onOpen={() => setAsking("delete")} />
+        {!down && <Cell line={W.resetLink} onOpen={() => setAsking("address")} />}
+        <Cell danger line={W.deleteLink} onOpen={() => setAsking("delete")} />
       </div>
       {asking === "change" && <ChangeLink link={link} onPut={onPut} onClose={() => setAsking(null)} />}
       {asking === "address" && (
         <Confirm
-          title="Make a new address?"
-          confirmLabel={W.makeAddress}
+          title={W.resetAsk}
+          confirmLabel={W.resetLink}
           onConfirm={async () => {
             const renewed = await renewShareLink(client, id);
             setUnread(null);
             setKnown({ address: renewed.address ?? "" });
             onPut(renewed);
-            if (await copyText(renewed.address ?? "")) toaster.show(W.addressMade);
+            if (await copyText(renewed.address ?? "")) toaster.show(W.resetCopied);
           }}
           onClose={() => setAsking(null)}
         >
           {link.name && <strong className="share-named">{link.name}</strong>}
-          {newAddressAsk} {stays}
+          {W.resetLine} {stays}
         </Confirm>
       )}
       {asking === "delete" && (

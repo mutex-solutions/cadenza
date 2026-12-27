@@ -172,6 +172,12 @@ are shown for reference and are not enforced as account quotas.
 | Live streams and waits open at once per account | 200 | 200 (built in) |
 | Share copies to people per account | 60 an hour, 20 invites a day | same (built in) |
 
+Leave `CADENZA_FAIR_USE=on` (the default) on public servers. Only on a trusted internal server,
+`off` removes daily invitations to join and invitations by email to share, hourly copies and repeat sends,
+and the minute limit on versions by invited people. It never disables protections for sign-in, passwords,
+codes, links or calls without sign-in. Stream and wait limits, daily shared bytes and the two quotas above
+are separate. Admin → Server shows whether fair use limits are on.
+
 ## Abuse handling
 
 - **Reports:** anyone reports a page or file at `https://cadenza.mutex.solutions/report`. Each report logs a

@@ -323,7 +323,7 @@ jobs:
           govulncheck -tags nodynamic ./...
 
   postgres:
-    name: Go store tests and the restore drill on Postgres
+    name: Go store tests, route budgets and the restore drill on Postgres
     needs: [changes, lint-repo, lint-go]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
@@ -348,7 +348,9 @@ jobs:
           CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
           FLAKY: ${{ needs.changes.outputs.flaky }}
         # Not sqlstore/sqlite: it never opens Postgres, and "Go test -race" runs it on the same change.
-        run: go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
+        run: |
+          go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
+          go test -tags nodynamic,nopgxregisterdefaulttypes -race -count=1 -run '^TestSharedReadsBatchTheirQueriesPostgres$' ./internal/bench/harness
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
@@ -669,7 +671,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -704,8 +706,8 @@ jobs:
           CADENZA_E2E_PREBUILT: "1"
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           # Playwright splits by the number of tests, and the slow ones (offline, two tabs, WebKit) come last: the first
-          # shard takes more of them. One number per shard; without it the halves are equal and every test still runs.
-          PWTEST_SHARD_WEIGHTS: "59:41"
+          # shards take more of them. One number per shard; without it the parts are equal and every test still runs.
+          PWTEST_SHARD_WEIGHTS: "38:34:28"
         run: pnpm exec playwright test --shard="$SHARD"
       - name: Traces and report of failed tests
         if: failure()

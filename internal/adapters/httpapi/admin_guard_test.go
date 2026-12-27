@@ -18,7 +18,7 @@ var serverWide = []string{
 	"trusted-device-requests", // the server's device queue, with codes
 	"discover-pending",        // the server's pairing queue, with codes
 	"server-mode-set", "accounts", "account-role", "account-suspend", "account-remove", "account-quota", "account-handle-remove",
-	"invites", "invite-create", "invite-revoke",
+	"invite-link-create", "invite-link-end", "invites", "invite-create", "invite-revoke",
 	"account-reports", "account-report", "account-report-resolve", "admin-log", "admin-status",
 	"update-check", "update-check-set",
 }

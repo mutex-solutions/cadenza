@@ -61,7 +61,7 @@ export function LinkFields<T extends LinkForm>({
           testID="share-ends"
         />
         <Hint
-          now={value.days === undefined ? `${endNow}. ${words.staysIn}` : value.days ? words.untilHint : words.neverHint}
+          now={value.days === undefined ? `${endNow}.` : value.days ? words.untilHint : words.neverHint}
           all={[words.untilHint, words.neverHint]}
         />
       </FormPart>

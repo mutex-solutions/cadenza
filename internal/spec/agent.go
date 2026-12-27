@@ -14,11 +14,14 @@ const (
 	LatestThread = "latest"
 	// MaxSummary is the longest post summary, in characters.
 	MaxSummary = 4000
+	// MaxAttachments counts templates and files together on one post.
+	MaxAttachments = 20
 )
 
 // ShowInput posts work. With neither ThreadID nor NewThread, the post goes to
 // the session's most recent open thread, or a new thread named Title.
 type ShowInput struct {
+	Lang        string       `json:"lang,omitempty" jsonschema:"artifact language (BCP 47 e.g. vi or en-GB); omit to keep it"`
 	ThreadID    string       `json:"thread_id,omitempty" jsonschema:"post to this thread"`
 	NewThread   bool         `json:"new_thread,omitempty" jsonschema:"always start a new thread"`
 	Title       string       `json:"title" jsonschema:"thread title when starting one; also the post title"`
@@ -49,9 +52,10 @@ type Attachment struct {
 
 // ShowOutput is where a post landed: its thread and post.
 type ShowOutput struct {
-	ThreadID string `json:"thread"`
-	PostID   string `json:"post"`
-	URL      string `json:"url"`
+	Mentions []MentionResult `json:"mentions,omitempty"`
+	ThreadID string          `json:"thread"`
+	PostID   string          `json:"post"`
+	URL      string          `json:"url"`
 	// QuestionID is set when the post also asked a question (the options template).
 	QuestionID string `json:"question,omitempty"`
 	// QuestionStatus is set when this is an earlier post returned again and
@@ -284,9 +288,17 @@ type ThreadSummary struct {
 	Summary string `json:"summary,omitempty"`
 }
 
+// ThreadListQuery controls the owner inbox. Agents always receive their usual list.
+type ThreadListQuery struct {
+	Archived int  `json:"archived,omitempty"` // "1" includes archived artifacts
+	IDs      bool `json:"ids,omitempty"`      // only the ids, for app sync
+}
+
 // ThreadList is a page of threads.
 type ThreadList struct {
 	Threads []ThreadSummary `json:"threads"`
+	// IDs replaces the summaries when the owner's app asks for ids only.
+	IDs []string `json:"ids,omitempty"`
 }
 
 // Thread statuses.
@@ -331,4 +343,22 @@ type MakeTemplateOutput struct {
 	Name    string `json:"name"`
 	Version int    `json:"version"`
 	Created bool   `json:"created"` // false when this added a version to an existing name
+}
+
+// MentionResult reports only names the agent wrote. needs_owner does not
+// confirm an account or promise that a question reached the owner.
+type MentionResult struct {
+	Handle string `json:"handle"`
+	State  string `json:"state"` // invited, already_in, needs_owner or pending
+}
+
+// ArtifactPeople never includes pending invitations or contact details.
+type ArtifactPeople struct {
+	People []ArtifactPerson `json:"people"`
+}
+
+// ArtifactPerson identifies a participant by handle and role only.
+type ArtifactPerson struct {
+	Handle string `json:"handle"`
+	Role   string `json:"role"`
 }

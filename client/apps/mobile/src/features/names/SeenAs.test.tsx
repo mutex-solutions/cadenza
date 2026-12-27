@@ -102,7 +102,7 @@ describe("SeenAs", () => {
     await fireEvent.changeText(screen.getByLabelText("They will see you as"), "long");
     await press("Send");
     await says("not sent");
-    expect(screen.getByText("@long is not free here.")).toBeTruthy();
+    expect(screen.getByText("@long isn't available.")).toBeTruthy();
     await press("@long.82");
     await press("Send");
     await says("sent");

@@ -30,7 +30,7 @@ export function ToastView({ toaster }: { toaster: Toaster }) {
                 t.open?.();
               }}
             >
-              Open
+              {t.openLabel ?? "Open"}
             </button>
           )}
         </>

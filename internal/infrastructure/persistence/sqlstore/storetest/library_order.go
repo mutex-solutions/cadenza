@@ -23,6 +23,10 @@ func testLibraryTieOrder(t *testing.T, s Store) {
 		th.ID = id
 		must(t, r.CreateThread(ctx, th))
 	}
+	_, err := r.AddStar(ctx, owner, "t_B", t0)
+	must(t, err)
+	_, err = r.AddStar(ctx, "o_other", "t_a", t0)
+	must(t, err)
 	want := []string{"t_a", "t_B", "t_0"}
 	var got []string
 	var after *library.Cursor
@@ -31,6 +35,9 @@ func testLibraryTieOrder(t *testing.T, s Store) {
 		must(t, err)
 		if len(rows) != 1 {
 			t.Fatalf("page after %+v gave %+v", after, rows)
+		}
+		if rows[0].Starred != (rows[0].ID == "t_B") {
+			t.Fatalf("wrong star on %s: %t", rows[0].ID, rows[0].Starred)
 		}
 		got = append(got, rows[0].ID)
 		last := rows[0]

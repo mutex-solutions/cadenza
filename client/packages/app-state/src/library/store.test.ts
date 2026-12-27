@@ -35,6 +35,21 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("LibraryStore", () => {
+  it("keeps unchanged rows across refreshes without announcing an empty supplement", async () => {
+    let grants = 1;
+    const { store } = setup(() => ({ items: [item("a"), item("b", { access: { mode: "all", grants } })], as_of: 1 }));
+    await store.reload();
+    const before = store.getState().items;
+    const updates = vi.fn();
+    store.subscribe(updates);
+    grants++;
+    await store.reload();
+    const after = store.getState().items;
+    expect.soft(after[0]).toBe(before[0]);
+    expect(after[1]?.access?.grants).toBe(2);
+    expect(updates).toHaveBeenCalledTimes(2);
+  });
+
   it("loads the first page with counts, then the next page by cursor", async () => {
     const { store, queries } = setup((q) =>
       q.get("cursor") === "c2" ? { items: [item("c")], as_of: 1 } : { items: [item("a"), item("b")], next: "c2", counts, as_of: 1 },

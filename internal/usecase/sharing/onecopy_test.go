@@ -163,7 +163,7 @@ func TestADeclineHoldsForEveryCopy(t *testing.T) {
 	h.only(t, first.ID, sharingdomain.ShareRequest, "two requests")
 	_, err := h.Sharing.SharedCopy(ctx, h.bao, first.ID)
 	wantKind(t, err, kernel.KindForbidden, "opening a request")
-	if msg := kernelFix(err); msg != "choose Accept this time or Always accept" {
+	if msg := kernelFix(err); msg != "choose Accept once or Always accept" {
 		t.Fatalf("fix %q", msg)
 	}
 

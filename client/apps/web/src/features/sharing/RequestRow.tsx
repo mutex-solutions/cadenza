@@ -95,11 +95,7 @@ export function RequestRow({
           onClose={() => setBlocking(false)}
           onConfirm={() => decide("block", reason.trim())}
         >
-          <p>
-            {invited
-              ? S.member.blocking
-              : "Everything they sent you is hidden and they can't send you more. The server's admins get a report with what they sent. Undo lifts the block."}
-          </p>
+          <p>{invited ? S.member.blocking : S.sharing.blockCopy}</p>
           <ReasonField value={reason} onChange={setReason} />
         </Confirm>
       )}

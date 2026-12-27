@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery/mdns"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -28,11 +30,34 @@ func tailnetIP(ip netip.Addr) bool { return tailnet4.Contains(ip) || tailnet6.Co
 // private one is listed too, since a server behind a container's published
 // port learns its real address no other way.
 func (c Config) Addresses(used string) ([]spec.ServerAddress, *spec.Discovery) {
+	return c.addresses(used, listenIPs)
+}
+
+func (c Config) addresses(used string, scan func(string) []netip.Addr) ([]spec.ServerAddress, *spec.Discovery) {
 	host, port, err := net.SplitHostPort(c.Addr)
 	if err != nil || port == "" {
 		return nil, nil
 	}
-	return c.addressesFor(listenIPs(host), port, discoveryName(), used)
+	return c.addressesFor(scan(host), port, discoveryName(), used)
+}
+
+// Version checks share a scan of this listener, never the address a client used.
+func (c Config) versionAddresses(scan func(string) []netip.Addr, now func() time.Time) func(string) ([]spec.ServerAddress, *spec.Discovery) {
+	var mu sync.Mutex
+	var ips []netip.Addr
+	var until time.Time
+	cached := func(host string) []netip.Addr {
+		mu.Lock()
+		defer mu.Unlock()
+		if t := now(); !t.Before(until) {
+			ips = scan(host)
+			until = t.Add(5 * time.Second)
+		}
+		return ips
+	}
+	return func(used string) ([]spec.ServerAddress, *spec.Discovery) {
+		return c.addresses(used, cached)
+	}
 }
 
 func (c Config) addressesFor(ips []netip.Addr, port, computer, used string) ([]spec.ServerAddress, *spec.Discovery) {

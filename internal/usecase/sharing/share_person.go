@@ -19,7 +19,7 @@ import (
 type PersonSet struct {
 	Role    string // librarydomain.RoleEdit or RoleView
 	Removed bool
-	// RenewLink gives the link they came by a new address, with Removed.
+	// RenewLink resets the link they used when removing them.
 	RenewLink bool
 }
 
@@ -27,7 +27,7 @@ type PersonSet struct {
 type PersonChanged struct {
 	// With is the person's line, nil once they are removed.
 	With *SharedWith
-	// Link is the link that got a new address, with that address.
+	// Link is the reset link, ready to copy.
 	Link *ShareLinkView
 }
 
@@ -36,7 +36,7 @@ func (in *PersonSet) check() error {
 		return kernel.Invalid("say one thing: a role, or removed")
 	}
 	if in.RenewLink && !in.Removed {
-		return kernel.Invalid("renew_link goes with removed").WithFix("use share-link-renew for a new address alone")
+		return kernel.Invalid("renew_link goes with removed").WithFix("use share-link-renew to reset just the link")
 	}
 	if in.Removed {
 		return nil
@@ -113,7 +113,7 @@ func (s *Service) personChanged(ctx context.Context, at *onArtifact, renewed *sh
 	case removed:
 		return PersonChanged{}, nil
 	case at.link != nil && !at.in():
-		with := s.mailedWith(at.link)
+		with := s.mailedWith(ctx, at.link)
 		return PersonChanged{With: &with}, nil
 	}
 	with, _, err := s.sharedWith(ctx, s.d.Store, &at.row, v, true)
@@ -288,7 +288,7 @@ func takeBackMailed(ctx context.Context, r Repo, rec *recorder, at *onArtifact, 
 	return changed(ctx, r, rec, at, tell, at.changeLine(librarydomain.TracePersonOut, at.link.Role, "", now))
 }
 
-// renewBehind gives the link a removed person came by a new address, nil when
+// renewBehind resets the link a removed person used. It returns nil when
 // it is gone or an admin took it down: that never keeps anybody in.
 func (s *Service) renewBehind(ctx context.Context, r Repo, rec *recorder, owner kernel.OwnerID, id string) (*sharingdomain.ShareLink, error) {
 	if s.d.Sealer == nil || s.isDown(shareLinkPath+id) {

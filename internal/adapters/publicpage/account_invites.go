@@ -70,7 +70,7 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 			p.fail(w, err)
 			return
 		}
-		p.d.Log.Warn("account invite sign-up", "error", err)
+		p.logger(w).Warn("account invite sign-up", "error", err)
 		message := "We couldn't send a sign-in link. Ask the server's admin to check email delivery."
 		if kernel.Is(err, kernel.KindForbidden) {
 			message = "Email sign-in is off. Ask the server's admin to turn on Email code."

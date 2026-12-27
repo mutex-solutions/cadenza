@@ -21,7 +21,7 @@ export class SpotPicker {
     const cancel = h(doc, "button", { text: "Cancel", attrs: { type: "button" } });
     cancel.addEventListener("click", () => this.finish(null));
     const say = h(doc, "span", { text: "Choose the spot you mean" });
-    this.bar = h(doc, "div", { class: "cz-pickbar", attrs: { role: "status" } }, say, cancel);
+    this.bar = h(doc, "div", { class: "cz-pickbar", attrs: { lang: "en", role: "status" } }, say, cancel);
     const listen = <K extends keyof DocumentEventMap>(on: Document | HTMLElement, type: K, act: (e: DocumentEventMap[K]) => void) =>
       on.addEventListener(type, act as EventListener, { capture: true, signal: this.off.signal });
     listen(doc, "pointerdown", () => (this.swallowClick = false));

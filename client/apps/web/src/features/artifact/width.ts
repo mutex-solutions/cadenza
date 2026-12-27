@@ -16,7 +16,7 @@ const ORDER = Object.keys(WIDTHS) as Width[];
  *
  * @internal Exported for its tests.
  */
-export const widthPref = makePref<Width>("cadenza.width", "normal", (raw) => ORDER.includes(raw as Width));
+export const widthPref = makePref<Width>("cadenza.width", "normal", (raw) => ORDER.includes(raw as Width), "manual");
 
 function next(w: Width): Width {
   return ORDER[(ORDER.indexOf(w) + 1) % ORDER.length] as Width;
@@ -49,7 +49,7 @@ function useOtherTabs(column: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     widthPref.reload();
     const listen = (e: StorageEvent) => {
-      if (e.key === widthPref.key) keepPlace(column.current, () => flushSync(() => widthPref.reload()));
+      if (e.key === null || e.key === widthPref.key) keepPlace(column.current, () => flushSync(() => widthPref.reload()));
     };
     window.addEventListener("storage", listen);
     return () => window.removeEventListener("storage", listen);

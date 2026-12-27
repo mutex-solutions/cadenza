@@ -5,9 +5,7 @@ import { countFiles, MAX_FILES, type AttachedFile } from "./keptFiles.ts";
 export const attachWords = {
   attach: "Attach",
   list: "Attached files",
-  /** Beside the button, where files can be pasted and dropped. */
-  pasteOrDrop: "or paste, or drop files here",
-  upTo: `up to ${MAX_FILES} files`,
+  clip: (count: number) => (count ? `Attach files, ${count} attached` : "Attach files"),
   drop: "Drop to attach",
   camera: "Take a photo or video",
   library: "Photos and videos",
@@ -57,7 +55,8 @@ export function attachNote(files: readonly AttachedFile[], needsWords: boolean):
   if (up) return `${countFiles(up)} still going up`;
   if (files.length && needsWords) return attachWords.needsWords;
   const away = files.filter((f) => f.state === "waits" && f.why).length;
-  return away ? `${countFiles(away)} ${away === 1 ? "waits" : "wait"} for a connection` : undefined;
+  if (away) return `${countFiles(away)} ${away === 1 ? "waits" : "wait"} for a connection`;
+  return files.length >= MAX_FILES ? `${MAX_FILES} files is the most.` : undefined;
 }
 
 /** Why files failed, each reason once; with several reasons each names its files. said: what the form says already. */

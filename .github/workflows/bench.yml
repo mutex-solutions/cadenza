@@ -260,6 +260,16 @@ jobs:
             -server-binary bin/cadenza-server -image-bytes "${{ steps.size.outputs.image }}" -commit "$SHA" \
             -o "results/full-$(date -u +%Y%m%dT%H%M%SZ)-${SHA::8}.json"
 
+      - name: MCP calls and held waits
+        if: ${{ !cancelled() && steps.size.outcome == 'success' }}
+        env:
+          CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
+          CADENZA_BENCH_ALLOW_DESTRUCTIVE: "1"
+        run: |
+          go test -tags nodynamic ./internal/bench/harness -count=1 -run '^TestMCPExchange$' -v | tee results/mcp-exchange.txt
+          go run -tags nodynamic ./cmd/cadenza-bench mcp -engine both -rate 50 -waiters 200 -step 10s 2>&1 | tee results/mcp-load.txt
+        shell: bash
+
       - name: Summary
         if: always()
         run: |

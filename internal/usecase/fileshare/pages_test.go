@@ -26,6 +26,9 @@ func TestPagesRoundTripThroughAFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if tv.Posts[0].Lang != "vi" {
+		t.Fatal("opened file lost language")
+	}
 	att := tv.Posts[0].Attachments
 	if len(att) != 1 || att[0].Template != template.LayoutName {
 		t.Fatalf("opened: %+v", att)
@@ -66,7 +69,7 @@ func exportedPages(t *testing.T, alex *side) ([]byte, media.FileRef) {
 		map[string]any{"id": "shots", "title": "Screens", "blocks": []any{
 			map[string]any{"name": "after", "block": "image", "label": "After", "value": map[string]any{"file": shot}},
 			map[string]any{"name": "risks", "block": "text", "label": "Risks", "folded": true, "value": "Hidden until opened."}}}}})
-	show, err := alex.Library.Show(ctx, a, library.ShowInput{Title: "Checkout", RetryID: "r1",
+	show, err := alex.Library.Show(ctx, a, library.ShowInput{Title: "Checkout", Lang: "vi", RetryID: "r1",
 		Attachments: []library.AttachmentInput{{Template: template.LayoutName, Data: data}}})
 	if err != nil {
 		t.Fatal(err)

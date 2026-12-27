@@ -3,6 +3,7 @@ package mcphttp_test
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,6 +55,61 @@ func TestWritesOverMCPAreCounted(t *testing.T) {
 	}
 	if out, failed := call(t, cs, "list", map[string]any{}); failed {
 		t.Fatalf("reading was limited: %s", out)
+	}
+}
+
+func TestAcknowledgementsCountAsWrites(t *testing.T) {
+	for _, name := range []string{"inbox", "question", "post", "open"} {
+		t.Run(name, func(t *testing.T) {
+			var limited atomic.Bool
+			w := newHeldWait(t, func(_ *testkit.Env, d *mcphttp.Deps) {
+				d.AllowWrite = func(string) error {
+					if limited.Load() {
+						return kernel.RateLimited(40 * time.Second)
+					}
+					return nil
+				}
+			})
+			cs := connect(t, w.url, w.key)
+			limited.Store(true)
+			if out, failed := call(t, cs, "inbox", map[string]any{}); failed {
+				t.Fatalf("empty inbox was limited: %s", out)
+			}
+			tool, args := acknowledgementCall(t, w, name)
+			w.answer(t)
+			if out, failed := call(t, cs, tool, args); !failed || !strings.Contains(out, "try again in 40 s") {
+				t.Errorf("%s did not report the write limit", name)
+			}
+			limited.Store(false)
+			if name == "open" {
+				if out, failed := call(t, cs, tool, args); failed || !strings.Contains(out, `"status":"readable"`) {
+					t.Fatalf("open after the limit: %s", out)
+				}
+			}
+			if out, failed := call(t, cs, "inbox", map[string]any{}); failed || !strings.Contains(out, w.replyID) {
+				t.Error("answer not available after the limit")
+			}
+		})
+	}
+}
+
+func acknowledgementCall(t *testing.T, w *heldWait, name string) (string, map[string]any) {
+	t.Helper()
+	switch name {
+	case "post", "question":
+		if name == "post" {
+			w.onPost(t)
+		}
+		return "wait", map[string]any{"question_id": w.id}
+	case "open":
+		owner, _ := w.e.Owner(t)
+		list, err := w.e.Library.Inbox(t.Context(), owner, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "open", map[string]any{"artifact": list.Threads[0].ID}
+	default:
+		return "inbox", map[string]any{}
 	}
 }
 

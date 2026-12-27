@@ -40,7 +40,12 @@ describe("the text's own pictures and videos", () => {
       clip,
       file("a.png"),
     ]);
+    document.querySelector("main")!.lang = "vi";
     bootPage(document, renderPost);
+    expect([...document.querySelectorAll("[data-opens]")].map((item) => item.closest("[lang]")?.getAttribute("lang"))).toEqual([
+      "en",
+      "en",
+    ]);
     const video = document.querySelector("video")!;
     expect(video.controls).toBe(false);
     expect(document.querySelectorAll("main img, main video")).toHaveLength(2);

@@ -46,16 +46,37 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe("files attached to an answer", () => {
+  it("counts picked files on the clip and resets the photo filter", async () => {
+    openArtifact(asked(), stored);
+    const el = await form();
+    const input = el.querySelector<HTMLInputElement>("input[type=file]")!;
+    const click = vi.spyOn(input, "click");
+    const clip = button("Attach files");
+    expect(clip.textContent).toBe("");
+    fireEvent.click(button("Photos and videos"));
+    expect(input.accept).toBe("image/*,video/*");
+    fireEvent.click(clip);
+    expect(input.accept).toBe("");
+    expect(click).toHaveBeenCalledTimes(2);
+    await attachIn(el, pdf("a.pdf"), pdf("b.pdf"));
+    await list();
+    expect(button("Attach files, 2 attached").textContent).toBe("2");
+    fireEvent.click(button("Remove a.pdf"));
+    expect(button("Attach files, 1 attached").textContent).toBe("1");
+    fireEvent.click(button("Remove b.pdf"));
+    expect(button("Attach files").textContent).toBe("");
+  });
+
   it("keep one Attach button from the start: what loads later doesn't take its place", async () => {
     openArtifact(asked(), stored);
     const row = (await form()).querySelector(".cz-attach-row")!;
     const first = row.querySelector("button");
     await attachIn(await form(), pdf("plan.pdf"));
     await list();
-    expect(button("Attach")).toBe(first);
+    expect(button("Attach files, 1 attached")).toBe(first);
   });
 
-  it("keep the hint beside the artifact picker when the upload finishes", async () => {
+  it("clear the progress hint without advertising the limit when the upload finishes", async () => {
     const up = held();
     openArtifact(asked(), {
       ...up.routes,
@@ -69,7 +90,7 @@ describe("files attached to an answer", () => {
     await up.end();
     await screen.findByText("4 B · ready");
     expect(hint.isConnected).toBe(true);
-    expect(hint.textContent).toBe("up to 20 files");
+    expect(hint.textContent).toBe("");
   });
 
   it("go up at once and are sent with it", async () => {
@@ -145,7 +166,7 @@ describe("files attached to an answer", () => {
     expect(await screen.findByText("4 B · waits")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     fireEvent.click(send());
-    expect((await within(await card()).findByRole("alert")).textContent).toMatch(/reach/);
+    expect((await within(await card()).findByRole("alert")).textContent).toMatch(/may have gone through/);
     expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
     // Back online nothing goes by itself.
     gone = false;
@@ -221,7 +242,7 @@ describe("files attached to an answer", () => {
     fireEvent.click(button("Remove a.pdf"));
     expect(document.activeElement).toBe(button("Remove b.pdf"));
     fireEvent.click(button("Remove b.pdf"));
-    expect(document.activeElement).toBe(button("Attach"));
+    expect(document.activeElement).toBe(button("Attach files"));
     expect(screen.queryByRole("list", { name: "Attached files" })).toBeNull();
   });
 
@@ -239,7 +260,7 @@ describe("files attached to an answer", () => {
   it("can be pasted or dropped on the card; pasted words stay words", async () => {
     openArtifact(asked(), stored);
     const at = await form();
-    await waitFor(() => expect(button("Attach").disabled).toBe(false));
+    await waitFor(() => expect(button("Attach files").disabled).toBe(false));
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     const box = within(at).getByRole("textbox");
     const words = createEvent.paste(box, { clipboardData: { files: [] } });

@@ -186,7 +186,7 @@ func (s *Service) askTwins(ctx context.Context, hosts []sharingdomain.Host) {
 		// before it answers the empty list.
 		conn := Conn{URL: h.URL, Key: h.Key}
 		if _, err := s.remote(conn).Upload(ctx, conn, nil); err != nil {
-			s.log.Debug("asking a source whether it is still connected", "host", h.ID, "error", err)
+			s.log.DebugContext(ctx, "asking a source whether it is still connected", "host", h.ID, "error", err)
 		}
 	}
 }

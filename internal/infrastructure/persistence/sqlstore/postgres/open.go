@@ -41,7 +41,7 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
 	sdb.SetMaxOpenConns(16)
-	sdb.SetMaxIdleConns(4)
+	configureBurst(sdb)
 	if err := sdb.PingContext(ctx); err != nil {
 		sdb.Close()
 		return nil, fmt.Errorf("open postgres: %w", err)
@@ -58,6 +58,16 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
+}
+
+func configureBurst(sdb interface {
+	SetMaxIdleConns(int)
+	SetConnMaxIdleTime(time.Duration)
+}) {
+	// Reuse connections across bursts rather than repeating the handshake
+	// and session setup. Release them when traffic subsides.
+	sdb.SetMaxIdleConns(10)
+	sdb.SetConnMaxIdleTime(5 * time.Second)
 }
 
 // WriterWait is how long opening waits for a writer lock another session

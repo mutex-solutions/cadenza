@@ -1,0 +1,98 @@
+-- name: RecordMentionName :exec
+INSERT INTO mention_names (owner_id, handle_text) VALUES (sqlc.arg(owner_id), sqlc.arg(handle_text))
+ON CONFLICT (owner_id) DO UPDATE SET handle_text = excluded.handle_text
+WHERE mention_names.handle_text <> excluded.handle_text;
+
+-- name: MentionPreviousPost :one
+SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
+  AND seq < sqlc.arg(seq) AND NOT question ORDER BY seq DESC LIMIT 1;
+
+-- name: QueueMention :exec
+INSERT INTO mention_asks (owner_id, artifact_id, first_place, by_kind, by_id, handle_text, excerpt, created_at, name_seq, level_at_save)
+SELECT sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(first_place), sqlc.arg(by_kind), sqlc.arg(by_id),
+  sqlc.arg(handle_text), sqlc.arg(excerpt), sqlc.arg(created_at),
+  COALESCE(NULLIF(CAST(sqlc.arg(draft_seq) AS BIGINT), 0), (SELECT seq FROM mention_clock WHERE id = 1)),
+  COALESCE((SELECT level FROM mention_settings s WHERE s.owner_id = sqlc.arg(owner_id)), 'view')
+WHERE EXISTS (SELECT 1 FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id) AND p.handle <> '');
+
+-- name: PendingMentions :many
+SELECT * FROM mention_asks WHERE pending ORDER BY seq LIMIT 64;
+
+-- name: ClaimMention :execrows
+-- A fast reply or a second worker must not overtake an earlier tag.
+UPDATE mention_asks SET pending = FALSE, excerpt = ''
+WHERE mention_asks.seq = sqlc.arg(seq) AND pending AND NOT EXISTS (
+  SELECT 1 FROM mention_asks earlier
+  WHERE earlier.owner_id = mention_asks.owner_id AND earlier.artifact_id = mention_asks.artifact_id
+    AND earlier.handle_text = mention_asks.handle_text AND earlier.pending AND earlier.seq < mention_asks.seq
+);
+
+-- name: MarkMentionMember :exec
+UPDATE mention_asks SET already_in = TRUE WHERE seq = sqlc.arg(seq) AND NOT pending AND by_kind = 'agent';
+
+-- name: ForgetMention :exec
+DELETE FROM mention_asks WHERE seq = sqlc.arg(seq);
+
+-- name: ExpireMentions :exec
+DELETE FROM mention_asks WHERE created_at <= sqlc.arg(before_at);
+
+-- name: MentionNameChanged :one
+SELECT COUNT(*) FROM mention_names WHERE owner_id = sqlc.arg(owner_id) AND seq > sqlc.arg(seq);
+
+-- name: ListMentions :many
+SELECT * FROM mentions WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) ORDER BY created_at, person_id;
+
+-- name: StoreMention :exec
+INSERT INTO mentions (owner_id, artifact_id, person_id, first_place, by_kind, by_id, handle_text, excerpt, state, created_at, invited_at)
+VALUES (sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(person_id), sqlc.arg(first_place), sqlc.arg(by_kind), sqlc.arg(by_id),
+  sqlc.arg(handle_text), sqlc.arg(excerpt), sqlc.arg(state), sqlc.arg(created_at), sqlc.arg(invited_at))
+ON CONFLICT (artifact_id, person_id) DO UPDATE SET state = excluded.state, invited_at = excluded.invited_at, excerpt = excluded.excerpt;
+
+-- name: MentionLevel :one
+SELECT level FROM mention_settings WHERE owner_id = sqlc.arg(owner_id);
+
+-- name: SetMentionLevel :exec
+INSERT INTO mention_settings (owner_id, level, updated_at) VALUES (sqlc.arg(owner_id), sqlc.arg(level), sqlc.arg(updated_at))
+ON CONFLICT (owner_id) DO UPDATE SET level = excluded.level, updated_at = excluded.updated_at;
+
+-- name: AcceptedFromOwner :one
+SELECT CAST(CASE WHEN EXISTS (
+  SELECT 1 FROM share_people p WHERE p.owner_id = sqlc.arg(owner_id) AND p.person_id = sqlc.arg(person_id) AND p.state = 'in'
+    AND p.mention_seq <= sqlc.arg(seq_at_save)
+) OR EXISTS (
+  SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
+  WHERE c.owner_id = sqlc.arg(owner_id) AND r.person_id = sqlc.arg(person_id) AND r.state = 'accepted'
+    AND r.mention_seq <= sqlc.arg(seq_at_save)
+) THEN 1 ELSE 0 END AS BIGINT) AS known;
+
+-- name: CloseMentionQuestions :exec
+UPDATE mentions SET state = 'refused', excerpt = ''
+WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id) AND state = 'asked';
+
+-- name: PurgeMentions :exec
+DELETE FROM mentions WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
+
+-- name: PurgeMentionAsks :exec
+DELETE FROM mention_asks WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id);
+
+-- name: AgentPostMentions :many
+-- Only match against people who accepted from this owner before the post.
+-- No lookup of a stranger's account on the post path.
+WITH accepted AS (
+  SELECT person_id, mention_seq FROM share_people WHERE owner_id = sqlc.arg(owner_id) AND state = 'in'
+  UNION ALL
+  SELECT r.person_id, r.mention_seq FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
+    WHERE c.owner_id = sqlc.arg(owner_id) AND r.state = 'accepted'
+), known AS (
+  SELECT p.handle, p.owner_id, MIN(a.mention_seq) AS first_seq
+  FROM accepted a JOIN share_profiles p ON p.owner_id = a.person_id
+  GROUP BY p.handle, p.owner_id
+)
+SELECT sqlc.embed(m), CAST(COALESCE(k.owner_id, '') AS TEXT) AS recipient,
+  CAST(COALESCE(d.state, '') AS TEXT) AS decision
+FROM mention_asks m LEFT JOIN known k ON k.handle = m.handle_text AND k.first_seq <= m.name_seq
+LEFT JOIN mentions d ON d.owner_id = m.owner_id AND d.artifact_id = m.artifact_id
+  AND d.first_place = m.first_place AND d.by_kind = m.by_kind AND d.by_id = m.by_id AND d.handle_text = m.handle_text
+WHERE m.owner_id = sqlc.arg(owner_id) AND m.artifact_id = sqlc.arg(artifact_id)
+  AND m.first_place = sqlc.arg(first_place) AND m.by_kind = 'agent' AND m.by_id = sqlc.arg(by_id)
+ORDER BY m.seq;

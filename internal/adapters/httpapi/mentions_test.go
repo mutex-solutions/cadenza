@@ -1,0 +1,123 @@
+package httpapi_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+func TestMentionSettings(t *testing.T) {
+	h := newHarness(t)
+	_, token := h.Public(t)
+	const path = "/api/v1/settings/mentions"
+	var got spec.MentionSettings
+	h.mustCall(t, "GET", path, token, nil, &got)
+	if got.Level != "view" {
+		t.Fatalf("default: %q", got.Level)
+	}
+	for _, level := range []string{"edit", "off", "view"} {
+		h.mustCall(t, "POST", path, token, map[string]string{"level": level}, nil)
+		h.mustCall(t, "GET", path, token, nil, &got)
+		if got.Level != level {
+			t.Fatalf("got %q, want %q", got.Level, level)
+		}
+	}
+}
+
+func TestOnlyOwnerCanAnswerAMention(t *testing.T) {
+	h := newHarness(t)
+	owner, token := h.Person(t, "ana")
+	guest, other := h.Person(t, "mai")
+	bao, _ := h.Person(t, "bao")
+	id, _ := h.sharedNote(t, token, "Trip")
+	h.place(t, owner, id, guest, librarydomain.RoleEdit, librarydomain.ShareIn)
+	ctx := t.Context()
+	reach, err := h.Library.Resolve(ctx, library.Caller{Account: guest}, id, librarydomain.RoleEdit)
+	must(t, err)
+	posts, err := h.Store.Library().ListPosts(ctx, owner, id)
+	must(t, err)
+	_, err = h.Library.AddReplyAs(ctx, reach, library.ReplyInput{PostID: posts[0].ID, Kind: "note", Text: "Please check @bao"})
+	must(t, err)
+	must(t, h.Sharing.ProcessMentions(ctx))
+	path := "/api/v1/artifacts/" + id + "/mentions"
+	decide := path + "/" + string(bao) + "/decide"
+	var got spec.MentionQuestions
+	h.mustCall(t, "GET", path, token, nil, &got)
+	if len(got.Items) != 1 || got.Items[0].Person.Handle != "bao" || got.Items[0].ByID != string(guest) || got.Items[0].Excerpt != "Please check @bao" {
+		t.Fatalf("got %+v", got)
+	}
+	if status, _ := h.call(t, "GET", path, other, nil, nil); status != 404 {
+		t.Fatalf("member read: %d", status)
+	}
+	yes := spec.MentionDecision{Allow: true}
+	if status, _ := h.call(t, "POST", decide, other, yes, nil); status != 404 {
+		t.Fatalf("member allowed: %d", status)
+	}
+	if status, _ := h.call(t, "POST", path+"/"+madeUp(string(bao))+"/decide", token, yes, nil); status != 404 {
+		t.Fatalf("unasked person: %d", status)
+	}
+	h.mustCall(t, "POST", decide, token, yes, nil)
+	h.mustCall(t, "GET", path, token, nil, &got)
+	if len(got.Items) != 0 {
+		t.Fatal("still asking")
+	}
+	row, err := h.Store.Sharing().GetSharePerson(ctx, id, bao)
+	if err != nil || row.Role != "view" || row.State != "invited" {
+		t.Fatalf("invitation: %+v %v", row, err)
+	}
+}
+
+func TestAgentArtifactPeopleAndTrace(t *testing.T) {
+	w := newOwnersArtifact(t)
+	must(t, library.WriteTrace(t.Context(), w.Store.Sharing(), library.TraceLine{Owner: w.owner, ArtifactID: w.page, By: library.ByPerson(w.owner), Action: librarydomain.TraceMentionDropped, At: w.Clock.Now()}))
+	var page spec.Trace
+	w.mustCall(t, "GET", "/api/v1/artifacts/"+w.page+"/trace?limit=1", w.agentKey, nil, &page)
+	if len(page.Lines) != 1 || page.Lines[0].Action != "copy_sent" || page.Next != page.Lines[0].Seq {
+		t.Errorf("hidden action took a place: %+v", page)
+	}
+	for _, who := range []string{w.ownerToken, w.eveToken} {
+		key, _ := w.Session(t, w.machineOf(t, w.accountOf(t, who), "reader"), "session")
+		for _, suffix := range []string{"people", "trace"} {
+			path := "/api/v1/artifacts/" + w.page + "/" + suffix
+			if got := w.answer(t, "GET", path, key); !strings.HasPrefix(got, "404") {
+				t.Errorf("before permission %s: %s", suffix, got)
+			}
+		}
+		w.mustCall(t, "POST", "/api/v1/access/level", who, spec.AccessLevelInput{Level: 4}, nil)
+		for _, suffix := range []string{"people", "trace"} {
+			got := w.answer(t, "GET", "/api/v1/artifacts/"+w.page+"/"+suffix, key)
+			if !strings.HasPrefix(got, "200") || !strings.Contains(got, `"handle":"ana"`) {
+				t.Errorf("after permission %s: %s", suffix, got)
+			}
+			for _, word := range []string{"@example", `"link_id"`, `"subject_id"`, "vm-03", "mention_dropped", "bao"} {
+				if strings.Contains(got, word) {
+					t.Errorf("%s exposed %s: %s", suffix, word, got)
+				}
+			}
+			if suffix == "people" && !strings.Contains(got, `"handle":"eve","role":"edit"`) {
+				t.Errorf("missing editor: %s", got)
+			}
+		}
+	}
+}
+
+func TestAgentPostReportsMentions(t *testing.T) {
+	h := newHarness(t)
+	owner, token := h.Person(t, "ana")
+	known, _ := h.Person(t, "bao")
+	h.Person(t, "mai")
+	id, _ := h.sharedNote(t, token, "Earlier")
+	h.place(t, owner, id, known, "view", "in")
+	key, _ := h.Session(t, h.machineOf(t, owner, "home"), "writer")
+	const in = `{"title":"Plan","retry_id":"once","summary":"@bao @mai @missing @bao","attachments":[{"template":"note","data":{"body":"ok"}}]}`
+	for range 2 {
+		got := h.answerTo(t, "POST", "/api/v1/posts", key, in)
+		if !strings.Contains(got, `"mentions":[{"handle":"bao","state":"invited"},{"handle":"mai","state":"needs_owner"},{"handle":"missing","state":"needs_owner"}]`) {
+			t.Errorf("post: %s", got)
+		}
+		must(t, h.Sharing.ProcessMentions(t.Context()))
+	}
+}

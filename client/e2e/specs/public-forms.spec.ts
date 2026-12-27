@@ -76,7 +76,7 @@ test("a share invite's collect and stop forms post", async ({ page, browserName 
 
   // Not signed in: the post gets past the origin and form checks to "sign in first".
   await page.goto(collect);
-  await page.getByRole("button", { name: "Collect it" }).click();
+  await page.getByRole("button", { name: "Get it" }).click();
   await expect(page.getByRole("heading", { name: "Sign in first" })).toBeVisible();
 
   await page.goto(stop);

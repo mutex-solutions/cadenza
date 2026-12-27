@@ -99,12 +99,16 @@ func (r *repo) UseRecoveryCode(ctx context.Context, hash string, at time.Time) (
 
 func (r *repo) CreateStep(ctx context.Context, s *access.Step) error {
 	return wrap(r.q.CreateSigninStep(ctx, db.CreateSigninStepParams{IDHash: s.IDHash, Kind: s.Kind, OwnerID: string(s.Account),
-		BindingHash: s.BindingHash, Data: string(s.Data), CreatedAt: ms(s.CreatedAt), ExpiresAt: ms(s.ExpiresAt)}), "create sign-in step")
+		BindingHash: s.BindingHash, Data: r.vault.Seal("signin_steps:"+s.IDHash, string(s.Data)), CreatedAt: ms(s.CreatedAt), ExpiresAt: ms(s.ExpiresAt)}), "create sign-in step")
 }
 
 func (r *repo) TakeStep(ctx context.Context, kind, idHash string) (*access.Step, error) {
 	s, err := r.q.TakeSigninStep(ctx, db.TakeSigninStepParams{IDHash: idHash, Kind: kind})
 	if err := notFound(err, "sign-in step"); err != nil {
+		return nil, err
+	}
+	s.Data, err = r.vault.Open("signin_steps:"+s.IDHash, s.Data)
+	if err != nil {
 		return nil, err
 	}
 	return &access.Step{IDHash: s.IDHash, Kind: s.Kind, Account: kernel.OwnerID(s.OwnerID), BindingHash: s.BindingHash,
@@ -152,14 +156,36 @@ func (r *repo) SigninSettings(ctx context.Context) ([]byte, error) {
 	if err := notFound(err, "sign-in settings"); err != nil {
 		return nil, err
 	}
-	return []byte(raw), nil
+	raw, err = r.vault.Open("signin_settings:1", raw)
+	return []byte(raw), err
 }
 
 func (r *repo) SaveSigninSettings(ctx context.Context, data []byte, at time.Time) error {
-	return wrap(r.q.SaveSigninSettings(ctx, db.SaveSigninSettingsParams{Data: string(data), UpdatedAt: ms(at)}), "save sign-in settings")
+	return wrap(r.q.SaveSigninSettings(ctx, db.SaveSigninSettingsParams{Data: r.vault.Seal("signin_settings:1", string(data)), UpdatedAt: ms(at)}), "save sign-in settings")
 }
 
-func (r *repo) HasOldRecoveryCodes(ctx context.Context, account kernel.OwnerID) (bool, error) {
-	n, err := r.q.CountOldRecoveryCodes(ctx, string(account))
-	return n > 0, wrap(err, "check recovery codes")
+func (r *repo) PasskeySettings(ctx context.Context, account kernel.OwnerID) ([]access.Passkey, bool, error) {
+	rows, err := r.q.PasskeySettings(ctx, string(account))
+	if err != nil {
+		return nil, false, wrap(err, "read passkey settings")
+	}
+	keys := make([]access.Passkey, 0, len(rows))
+	var old bool
+	for _, row := range rows {
+		old = row.Remaining > 0
+		if !row.ID.Valid { // The reminder alone, with no passkeys.
+			continue
+		}
+		pk, err := toPasskey(db.Passkey{
+			ID: row.ID.String, OwnerID: row.OwnerID.String, Name: row.Name.String,
+			PublicKey: row.PublicKey.String, SignCount: row.SignCount.Int64, Aaguid: row.Aaguid.String,
+			Transports: row.Transports.String, BackupEligible: row.BackupEligible.Bool, BackupState: row.BackupState.Bool,
+			CreatedAt: row.CreatedAt.Int64, LastUsedAt: row.LastUsedAt.Int64,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+		keys = append(keys, *pk)
+	}
+	return keys, old, nil
 }

@@ -37,7 +37,18 @@ func New() *Renderer {
 }
 
 func newMarkdown(d drawn) goldmark.Markdown {
+	blocks := parser.DefaultBlockParsers()
+	for i, p := range blocks {
+		if p.Value == parser.NewBlockquoteParser() {
+			blocks[i].Value = boundedQuotes{parser.NewBlockquoteParser()}
+		}
+	}
 	inline := parser.DefaultInlineParsers()
+	for i, p := range inline {
+		if p.Value == parser.NewLinkParser() {
+			inline[i].Value = boundedLinks{parser.NewLinkParser()}
+		}
+	}
 	ext := []goldmark.Extender{extension.Linkify, extension.TaskList}
 	if d.tables {
 		ext = append(ext, extension.Table)
@@ -49,7 +60,7 @@ func newMarkdown(d drawn) goldmark.Markdown {
 	}
 	return goldmark.New(
 		goldmark.WithParser(parser.NewParser(
-			parser.WithBlockParsers(parser.DefaultBlockParsers()...),
+			parser.WithBlockParsers(blocks...),
 			parser.WithInlineParsers(inline...),
 			parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
 		)),

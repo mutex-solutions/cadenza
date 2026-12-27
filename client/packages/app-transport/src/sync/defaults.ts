@@ -1,0 +1,28 @@
+/** Startup state and timing defaults shared by the live stream and polling. */
+import type { SyncOptions, SyncState } from "./types.ts";
+
+export const MAX_SSE_ERRORS = 3;
+export const MAX_BACKOFF_MS = 60_000;
+/** How often an engine at rest asks for changes. */
+export const REST_POLL_MS = 60_000;
+
+export const EMPTY: SyncState = {
+  ready: false,
+  fromCache: false,
+  inbox: [],
+  threads: {},
+  unavailable: {},
+  cursor: 0,
+  connection: "connecting",
+};
+
+export function syncOptions(opts: SyncOptions) {
+  // An option passed as undefined keeps its default: setTimeout(poll, undefined) would poll without pause.
+  return {
+    ...opts,
+    libraryOnly: opts.libraryOnly ?? false,
+    pollMs: opts.pollMs ?? 5000,
+    debounceMs: opts.debounceMs ?? 150,
+    maxCachedThreads: opts.maxCachedThreads ?? 30,
+  };
+}

@@ -216,16 +216,17 @@ export function CommentSheet(props: {
           testID="comment-point"
         />
       ) : null}
-      <AttachRow attached={attached} off={busy} needsWords={empty} said={error} />
-      <ArtifactsRow
-        words={{ artifacts }}
-        reminderInFooter
-        off={busy}
-        onChange={(next) => {
-          setError("");
-          if (at) spots.keep(at, { ...spots.read(at), artifacts: next, failed: undefined });
-        }}
-      />
+      <AttachRow attached={attached} off={busy} needsWords={empty} said={error}>
+        <ArtifactsRow
+          words={{ artifacts }}
+          reminderInFooter
+          off={busy}
+          onChange={(next) => {
+            setError("");
+            if (at) spots.keep(at, { ...spots.read(at), artifacts: next, failed: undefined });
+          }}
+        />
+      </AttachRow>
       {artifacts && props.onQueue ? <Text style={[styles.hint, { color: colors.text2 }]}>{attachArtifactWords.notQueued}</Text> : null}
       <RecipientLine {...to.line} />
       {error ? <Note tone="error">{error}</Note> : null}

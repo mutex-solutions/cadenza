@@ -33,6 +33,9 @@ func (f *fixture) pages(t *testing.T, who kernel.OwnerID) []sharing.SharedItem {
 func (f *fixture) oneMail(t *testing.T, to, link string) {
 	t.Helper()
 	mail := f.Mail.Last()
+	if !strings.Contains(mail.Text, "Stop them and all invitations to this email:") {
+		t.Error("the notice must explain how to stop email invitations")
+	}
 	if f.mails() != 1 || mail.To != to || !strings.Contains(mail.Text, link) ||
 		strings.Contains(mail.Subject+mail.Text, "Plan") || strings.Contains(mail.Text, "Customer") {
 		t.Fatalf("%d emails, the last %+v", f.mails(), mail)
@@ -172,7 +175,7 @@ func TestAPageAndACopyOfOneArtifactAreAnsweredApart(t *testing.T) {
 	})
 }
 
-// A page that is off opens for nobody in the app either; a new address shows
+// A page that is off opens for nobody in the app either; a reset link shows
 // at once, and people are told only about a page that opens.
 func TestToldPeopleFollowThePage(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
@@ -183,7 +186,7 @@ func TestToldPeopleFollowThePage(t *testing.T) {
 		n, err := p.svc.RenewPage(ctx, p.ana, c.ID, c.Link)
 		must(t, err)
 		if got := p.pages(t, p.bao); got[0].Link != n.Link || n.Link == c.Link {
-			t.Errorf("after a new address: %+v, want %s", got, n.Link)
+			t.Errorf("after a link reset: %+v, want %s", got, n.Link)
 		}
 		p.set(t, c.ID, sharing.CopySetInput{On: new(false)})
 		if _, err := p.Sharing.SharedCopy(ctx, p.bao, id); !kernel.HasReason(err, kernel.ReasonOff) {
@@ -202,7 +205,7 @@ func TestToldPeopleFollowThePage(t *testing.T) {
 }
 
 // Their apps hear of it, so an open list doesn't keep an address that stopped.
-func TestReadersHearOfANewAddressAndOfTheSwitch(t *testing.T) {
+func TestReadersHearOfALinkResetAndOfTheSwitch(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		must(t, p.Sharing.Always(ctx, p.bao, string(p.ana), true))
 		c := p.make(t, sharing.PublishInput{})
@@ -223,7 +226,7 @@ func TestReadersHearOfANewAddressAndOfTheSwitch(t *testing.T) {
 		_, err := p.svc.RenewPage(ctx, p.ana, c.ID, c.Link)
 		must(t, err)
 		if got := heard(); got != before+1 {
-			t.Errorf("after a new address they were told %d times, want once", got-before)
+			t.Errorf("after a link reset they were told %d times, want once", got-before)
 		}
 		for i, step := range []struct {
 			on   bool
@@ -247,6 +250,9 @@ func TestAnEmailWithoutAnAccountGetsThePageAndAnInvite(t *testing.T) {
 			}
 		}
 		mail := p.Mail.Last()
+		if !strings.Contains(mail.Text, "Sign up with this email to keep it in your Cadenza:") {
+			t.Error("the page opens without signing up; signing up keeps it")
+		}
 		if mail.To != "new@acme.dev" || !strings.Contains(mail.Text, "Open it: "+c.Link) || strings.Contains(mail.Text, "Plan") {
 			t.Fatalf("invite mail %+v", mail)
 		}

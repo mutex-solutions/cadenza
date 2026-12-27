@@ -9,7 +9,7 @@ import { SourcesSection } from "./SourcesSection.tsx";
 
 const place = { id: "h1", name: "Mutex", url: "https://mutex.test", agents_may_publish: true };
 const LINE = /can also publish/;
-const ONE_REQUEST = "It can also publish pages anybody can open.";
+const ONE_REQUEST = "It can also publish pages anyone can open.";
 
 function server(state: { on?: boolean; notice?: boolean } = {}, more: Routes = {}): Routes {
   return {

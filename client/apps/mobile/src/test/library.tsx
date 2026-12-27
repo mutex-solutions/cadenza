@@ -91,7 +91,8 @@ export function shellWith(
     return () => void listeners.delete(f);
   };
   const all = Object.fromEntries(Object.entries(conns).map(([id, c]) => [id, { drafts: keptDrafts(c as object, id), ...(c as object) }]));
-  const shell = { sources: { library, list: sources, conns: all, onChange }, toast, recent } as unknown as Shell;
+  const nav = jest.fn();
+  const shell = { nav, sources: { library, list: sources, conns: all, onChange }, toast, recent } as unknown as Shell;
   /** Delivers a change event on a source, as its change feed would; no kind when changes may have been missed. */
   const change = (id: string, kind?: string) => listeners.forEach((f) => f(id, kind));
   /** Signs a source out, or in with another client; the screen sees it with the next emit of the library. */
@@ -106,5 +107,5 @@ export function shellWith(
       </SafeArea>
     );
   }
-  return { Wrapper, toast, change, reconnect };
+  return { Wrapper, nav, toast, change, reconnect };
 }

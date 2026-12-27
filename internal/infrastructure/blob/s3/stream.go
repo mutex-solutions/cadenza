@@ -13,14 +13,13 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/transfer"
 )
 
 // Match the two simultaneous account imports without letting file opens add unbounded staging.
 const maxConcurrentBlobSpools = 2
 
 var blobSpoolSlots = make(chan struct{}, maxConcurrentBlobSpools)
-
-var errStagedUploadTimeout = errors.New("staged S3 upload timed out")
 
 // Match disk uploads' size-based budget so a stalled store can't monopolize a staging slot.
 func stagedUploadTimeout(size int64) time.Duration {
@@ -40,10 +39,12 @@ func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeoutCause(ctx, s.spoolTimeout(size), errStagedUploadTimeout)
-	defer cancel()
+	idle := s.spoolTimeout(size)
+	staging, watch := transfer.Watch(ctx, idle)
+	defer watch.Stop()
 	defer func() {
-		if errors.Is(context.Cause(ctx), errStagedUploadTimeout) && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
+		stalled := errors.Is(err, context.Canceled) && errors.Is(context.Cause(staging), context.DeadlineExceeded)
+		if ctx.Err() == nil && (stalled || errors.Is(err, context.DeadlineExceeded)) {
 			e := kernel.Unavailable("s3: storing object timed out").WithFix("check that the object store is responding, then try again")
 			e.Err = context.DeadlineExceeded
 			err = e
@@ -63,14 +64,15 @@ func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size
 			return temporaryBlobError(err)
 		}
 	}
-	if err := spoolBlob(ctx, tmp, in.Body, size); err != nil {
+	if err := spoolBlob(staging, tmp, watch.Reader(in.Body), size); err != nil {
 		return err
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return temporaryBlobError(err)
 	}
+	watch.Stop()
 	in.Body = tmp
-	return s.putBlob(ctx, in)
+	return s.putBlob(ctx, in, idle)
 }
 
 func spoolBlob(ctx context.Context, dst io.Writer, src io.Reader, size int64) error {

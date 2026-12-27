@@ -37,7 +37,7 @@ export interface CopyWords {
 
 /** The artifact's own address, on both tabs of the new Share. */
 export const ownLink = (here: ShareSource): { title: string; line: string } => ({
-  title: "Link for yourself",
+  title: "Link for people with access",
   line: `For people who already have access on ${serverName(here.name, here.url)}.`,
 });
 
@@ -104,7 +104,7 @@ export function isHere(hostId: string, here: ShareSource, hosts: readonly ShareH
   return !hostId || hosts.some((h) => h.id === hostId && sameServer(h, here.url));
 }
 
-const ANYONE = "Anybody with the address can read it, without an account.";
+const ANYONE = "Anyone with the link can view it without signing in.";
 
 function place(name: string, address: string): string {
   return address && address !== name ? `${name} (${address})` : name;
@@ -131,8 +131,8 @@ function takenDown(c: SentCopy): boolean {
 function copyStatus(c: SentCopy, disconnected: boolean): string {
   if (takenDown(c)) return `version ${c.version} · taken down`;
   if (unconfirmed(c) && !disconnected) return `version ${c.version} · ${UNCONFIRMED_ASK}`;
-  if (unconfirmed(c)) return `version ${c.version} · ${UNCONFIRMED} · source not connected any more`;
-  if (disconnected) return `version ${c.version} · source not connected any more`;
+  if (unconfirmed(c)) return `version ${c.version} · ${UNCONFIRMED} · source disconnected`;
+  if (disconnected) return `version ${c.version} · source disconnected`;
   const parts = [`version ${c.version}`, behindLabel(c) || "up to date"];
   if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
   return parts.join(" · ");
@@ -147,7 +147,7 @@ function linkRow(copy: SentCopy, name: string, address: string, disconnected = f
     address,
     dest: address,
     line: takenDown(copy)
-      ? `An admin took this page down after a report, so nobody can open it. Open the address to see why and to send a counter-notice.`
+      ? `An admin took this page down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.`
       : unconfirmed(copy)
         ? `${name} did not answer when this was published, so a page may be there or not.${disconnected ? "" : " Try again to finish it, or unpublish it."}`
         : `A public page is on ${place(name, address)}. ${ANYONE}`,
@@ -155,7 +155,7 @@ function linkRow(copy: SentCopy, name: string, address: string, disconnected = f
     ...(unconfirmed(copy) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
     where: `on ${name}`,
-    removeAsk: `Unpublish this from ${name}? The address stops working. People who already opened it may have kept what they saw.`,
+    removeAsk: `Unpublish this from ${name}? The link stops working. People who opened it may have saved it.`,
   };
 }
 
@@ -226,9 +226,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
       lead: none ? lead : undefined,
       title: `Connect ${HOSTED_NAME}`,
       address: HOSTED_LINK_HOST,
-      line: none
-        ? `${hereName} is private. A page anybody can open lives on ${HOSTED_NAME}.`
-        : `Public pages can live on ${HOSTED_NAME} too.`,
+      line: none ? `${hereName} is private. Publish on ${HOSTED_NAME}.` : `You can also publish on ${HOSTED_NAME}.`,
     });
   }
   rows.push({
@@ -239,7 +237,7 @@ export function shareRows(here: ShareSource, hosts: readonly ShareHost[], copies
     address: "",
     line:
       none && !offerHosted
-        ? `${hereName} is private. A page anybody can open lives on a Public source, like your company's.`
+        ? `${hereName} is private. Publish on a Public source, like your company's.`
         : "A Public source, like your company's. You confirm a code on it.",
   });
   return markStart(rows, lastUsed);
@@ -274,23 +272,33 @@ export function personCopy(c: SentCopy, here: ShareSource, hosts: readonly Share
   const state = takenDown(c) ? "Taken down by an admin after a report, so they can't open it" : copyStateLabel(c);
   const disconnected = !!c.host_id && (!h || !!h.disconnected);
   const waiting = disconnected ? UNCONFIRMED : UNCONFIRMED_ASK;
-  const parts = [unconfirmed(c) ? waiting : state, `version ${c.version}`];
-  if (disconnected) parts.push("source not connected any more");
+  const link = c.audience === "link";
+  const parts = [unconfirmed(c) ? waiting : link && !takenDown(c) ? "" : state, `version ${c.version}`];
+  if (disconnected) parts.push("source disconnected");
   else if (c.behind > 0) parts.push(behindLabel(c));
   if (via) parts.push(`via ${via}`);
   if (c.sent_by) parts.push(`sent by ${c.sent_by}`);
-  const title = c.to || "A person";
+  const title = link ? "Copy link" : c.to || "A person";
   return {
     title,
-    status: parts.join(" · "),
-    where: `sent to ${title}`,
-    removeAsk: `Take the copy back from ${title}? They may have seen it already.`,
+    status: parts.filter(Boolean).join(" · "),
+    where: link ? "shared by link" : `sent to ${title}`,
+    removeAsk: link
+      ? "Take back this copy? The link stops working and everyone loses access."
+      : `Take the copy back from ${title}? They may have seen it already.`,
     ...(unconfirmed(c) ? { unconfirmed: true } : {}),
     ...(disconnected ? { disconnected } : {}),
   };
 }
 
-/** The copies sent to people that still stand. */
+/** A link can exist before anyone received the copy. */
+export function copiesTitle(copies: readonly SentCopy[]): string {
+  const live = personCopies(copies);
+  if (!live.some((c) => c.audience === "link")) return "Copies sent";
+  return live.every((c) => c.audience === "link") ? "Copy links" : "Copies and links";
+}
+
+/** The copies sent to people or shared by link that still stand. */
 export function personCopies(copies: readonly SentCopy[]): SentCopy[] {
   return copies.filter((c) => c.audience !== "public" && c.state !== "removed");
 }

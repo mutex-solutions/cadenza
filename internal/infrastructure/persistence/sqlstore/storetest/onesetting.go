@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"context"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -15,6 +16,7 @@ import (
 // get their way, for signing in and for notifications.
 func signinTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
+		"WrappedSecrets":       testWrappedSecrets,
 		"OneSetting":           testOneSetting,
 		"OwnerPasskeysRemoved": testOwnerPasskeysRemoved,
 	}
@@ -51,5 +53,49 @@ func testOneSetting(t *testing.T, s Store) {
 	want.Question, want.Publish, want.Quiet.On, want.Quiet.End = false, false, true, end
 	if got, err := n.Settings(ctx, owner); err != nil || got != want {
 		t.Fatalf("notification settings = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func testWrappedSecrets(t *testing.T, s Store) {
+	keys, ok := s.(interface {
+		ConfigureSecrets(context.Context, []byte, []byte, map[string]string) error
+	})
+	if !ok {
+		t.Fatal("store cannot wrap secrets")
+	}
+	key := make([]byte, 32)
+	must(t, keys.ConfigureSecrets(ctx, nil, key, nil))
+	testPairings(t, s.Access())
+	testDeviceRequests(t, s.Access())
+	testDeviceCodes(t, s.Access())
+	testShareHosts(t, s)
+	testNotify(t, s)
+	testSteps(t, s.Access())
+	testSSOAndLog(t, s.Access())
+	testHeldAfterDeletion(t, s)
+	next := make([]byte, 32)
+	next[0] = 1
+	must(t, keys.ConfigureSecrets(ctx, key, next, nil))
+	if err := keys.ConfigureSecrets(ctx, key, key, nil); err == nil {
+		t.Fatal("previous key still accepted")
+	}
+	must(t, keys.ConfigureSecrets(ctx, next, next, nil))
+	const name = "handle_hash_key"
+	before, err := s.Settings().GetSetting(ctx, name)
+	must(t, err)
+	if err := keys.ConfigureSecrets(ctx, next, next, map[string]string{name: kernel.NewSecret("")}); !kernel.Is(err, kernel.KindConflict) {
+		t.Errorf("expected renewal to refuse while names are held, got %v", err)
+	}
+	after, err := s.Settings().GetSetting(ctx, name)
+	must(t, err)
+	if after != before {
+		t.Error("renewal changed the key protecting former names")
+	}
+	for _, handle := range []string{"ana.new", "ana.old", "ana.bad"} {
+		held, err := s.Sharing().OldHandlesLike(ctx, handle)
+		must(t, err)
+		if len(held) != 1 || !held[0].Held(at) {
+			t.Errorf("renewal lost hold on %s", handle)
+		}
 	}
 }

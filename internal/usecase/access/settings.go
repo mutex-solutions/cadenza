@@ -12,10 +12,11 @@ import (
 // Settings are a server's sign-in choices. The zero value is
 // not valid; DefaultSettings is what a server starts with.
 type Settings struct {
-	Passkey   bool        `json:"passkey"`
-	EmailLink bool        `json:"email_link"`
-	Password  bool        `json:"password"`
-	SSO       SSOSettings `json:"sso"`
+	HomePassword bool        `json:"home_password,omitempty"`
+	Passkey      bool        `json:"passkey"`
+	EmailLink    bool        `json:"email_link"`
+	Password     bool        `json:"password"`
+	SSO          SSOSettings `json:"sso"`
 }
 
 // SSOSettings are company SSO's settings.
@@ -95,7 +96,7 @@ func (s SSOSettings) RoleFor(current AccountRole, fromSSO bool, groups []string)
 // client secret keeps the stored one. allowHTTP accepts an http issuer, for
 // a provider on the same machine while trying things out.
 func (s Settings) Apply(in SigninSettings, allowHTTP bool) (Settings, error) {
-	next := Settings{Passkey: in.Passkey, EmailLink: in.EmailLink, Password: in.Password, SSO: s.SSO}
+	next := Settings{HomePassword: s.HomePassword, Passkey: in.Passkey, EmailLink: in.EmailLink, Password: in.Password, SSO: s.SSO}
 	if in.SSO != nil {
 		sso, err := s.SSO.apply(*in.SSO, allowHTTP)
 		if err != nil {

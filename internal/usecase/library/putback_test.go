@@ -67,13 +67,13 @@ func TestPutBackIsNotTraceableInACopy(t *testing.T) {
 // again, and does not answer the changes the owner asked for.
 func TestPutBackAnAgentsVersion(t *testing.T) {
 	f := setup(t)
-	first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", RetryID: "r1", Review: true,
+	first, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", Lang: "vi", RetryID: "r1", Review: true,
 		Attachments: []library.AttachmentInput{f.uiChange(t)}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := first.ThreadID
-	second, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Worse", ThreadID: id, RetryID: "r2", Review: true,
+	second, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Worse", Lang: "en-GB", ThreadID: id, RetryID: "r2", Review: true,
 		Attachments: []library.AttachmentInput{f.progress(t)}})
 	if err != nil {
 		t.Fatal(err)
@@ -87,6 +87,9 @@ func TestPutBackAnAgentsVersion(t *testing.T) {
 	}
 	v := f.thread(t, id)
 	got, was := v.Posts[2], v.Posts[0]
+	if got.Lang != "vi" {
+		t.Errorf("restored language = %q, want vi", got.Lang)
+	}
 	a, _ := json.Marshal(got.Attachments)
 	b, _ := json.Marshal(was.Attachments)
 	if string(a) != string(b) || got.Title != was.Title || got.RestoredFrom != 1 {
@@ -150,5 +153,30 @@ func TestPutBackRefuses(t *testing.T) {
 	}
 	if n := len(f.thread(t, id).Posts); n != 2 {
 		t.Errorf("%d versions after the refusals, want 2", n)
+	}
+}
+
+func TestPutBackAnUntaggedVersion(t *testing.T) {
+	f := setup(t)
+	id := f.post(t, "First")
+	for _, in := range []library.ShowInput{
+		{Title: "Second", Lang: "vi", RetryID: "r2", Attachments: []library.AttachmentInput{f.progress(t)}},
+		{Title: "Which one?", Lang: "fr", RetryID: "r3", Attachments: []library.AttachmentInput{{
+			Template: "decision", Data: json.RawMessage(`{"what":"Which one?","why":"Both work."}`)}}},
+	} {
+		in.ThreadID = id
+		if _, err := f.Library.Show(ctx, f.a, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.postTo(t, id, "After the question")
+	if got := f.thread(t, id).Posts[3].Lang; got != "vi" {
+		t.Errorf("after a question: language = %q, want vi", got)
+	}
+	if _, err := f.Library.PutBack(ctx, f.owner, id, library.PutBackInput{Version: 1, BaseVersion: 4}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.thread(t, id).Posts[4].Lang; got != "" {
+		t.Errorf("restored untagged version got %q", got)
 	}
 }

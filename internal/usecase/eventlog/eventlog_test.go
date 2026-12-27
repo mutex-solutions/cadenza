@@ -249,3 +249,37 @@ func TestBusStats(t *testing.T) {
 		t.Fatalf("after both: %+v", got)
 	}
 }
+
+func TestBusWaitOnlyReceivesMatchingChanges(t *testing.T) {
+	b := NewBus(0)
+	one := b.SubscribeChange("alice", "answer", "q1", "")
+	defer one.Close()
+	anyQuestion := b.SubscribeChange("alice", "answer", "", "")
+	defer anyQuestion.Close()
+	thread := b.SubscribeChange("alice", "answer", "", "")
+	defer thread.Close()
+	thread.LimitToThread("plan")
+	all := b.SubscribeTo("alice", 4)
+	defer all.Close()
+	events := []eventlogdomain.Event{
+		{Owner: "bob", Kind: "answer", RefID: "q1"},
+		{Owner: "alice", Kind: "post", RefID: "q1"},
+		{Owner: "alice", Kind: "answer", RefID: "q2", ThreadID: "plan"},
+		{Owner: "alice", Kind: "answer", RefID: "q1", ThreadID: "notes"},
+	}
+	batch := b.Batch()
+	defer batch.Abort()
+	for i, event := range events {
+		if _, err := batch.Append(t.Context(), number(i+1), event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	batch.Commit()
+	wantSeqs(t, thread, 3)
+	if len(one.C) != 1 || len(anyQuestion.C) != 2 || len(all.C) != 3 {
+		t.Fatalf("one=%d any=%d all=%d", len(one.C), len(anyQuestion.C), len(all.C))
+	}
+	if event := <-one.C; event.Seq != 4 {
+		t.Fatalf("wrong update: %+v", event)
+	}
+}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // SigninRepo is the storage signing in needs. Get* methods return a kernel
@@ -13,6 +14,8 @@ import (
 // column at a time and only while not ended, so nothing undoes a sign-out.
 type SigninRepo interface {
 	Accounts
+	account.JoinRepo
+	AcceptTerms(ctx context.Context, subject, version string, at time.Time) error
 	// SetPendingAccountEmail stores the address waiting for verification;
 	// the verified email stays active until it is verified. An empty address
 	// clears any pending one.
@@ -51,7 +54,8 @@ type SigninRepo interface {
 	// DeletePasskey removes one; false if the account has no such passkey.
 	DeletePasskey(ctx context.Context, account kernel.OwnerID, id []byte) (bool, error)
 
-	HasOldRecoveryCodes(ctx context.Context, account kernel.OwnerID) (bool, error)
+	// PasskeySettings lists passkeys and reports any unused legacy recovery codes.
+	PasskeySettings(ctx context.Context, account kernel.OwnerID) ([]Passkey, bool, error)
 	// ReplaceRecoveryCodes drops the account's codes and stores these hashes.
 	ReplaceRecoveryCodes(ctx context.Context, account kernel.OwnerID, hashes []string, at time.Time) error
 	// UseRecoveryCode marks an unused code used and returns its account;

@@ -47,9 +47,9 @@ export function PageForm(props: {
       {props.canEnd === false ? (
         <Note>{OLD_HOST}</Note>
       ) : (
-        <FormPart label="When it ends">
+        <FormPart label="Expires">
           <Segmented
-            label="When it ends"
+            label="Expires"
             options={PAGE_ENDS.map((e) => ({ value: String(e.days), label: e.label }))}
             value={value.days === undefined ? "" : String(value.days)}
             onChange={(days) => onChange({ ...value, days: Number(days) as PageDays })}
@@ -60,8 +60,8 @@ export function PageForm(props: {
             {value.days === undefined
               ? `${props.endNow}. After its end nobody can open it.`
               : value.days
-                ? "Counted from now, then nobody can open it."
-                : "It stays open until you switch it off."}
+                ? "Counted from now."
+                : "Open until you turn it off."}
           </Text>
         </FormPart>
       )}

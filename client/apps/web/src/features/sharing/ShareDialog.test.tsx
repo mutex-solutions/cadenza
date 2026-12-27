@@ -66,13 +66,15 @@ describe("ShareDialog", () => {
     expect(await screen.findByText("Publish on Cadenza Hosted")).toBeTruthy();
     expect(
       screen.getByText(
-        "A public page goes on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
+        "A public page goes on Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can view it without signing in.",
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Publish on Cadenza Hosted" }));
     expect(
-      await screen.findByText(/^A public page is on Cadenza Hosted \(cadenza\.mutex\.solutions\)\. Anybody with the address can read it/),
+      await screen.findByText(
+        /^A public page is on Cadenza Hosted \(cadenza\.mutex\.solutions\)\. Anyone with the link can view it without signing in/,
+      ),
     ).toBeTruthy();
     expect(f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toEqual({ host_id: "h1", sync: false, version: 2 });
     expect((screen.getByRole("textbox", { name: "Published on Cadenza Hosted" }) as HTMLInputElement).value).toBe(
@@ -187,7 +189,8 @@ describe("ShareDialog", () => {
     open({ "GET /api/v1/share-hosts": () => ({ status: 500, body: { error: { kind: "internal", message: "It broke" } } }) });
     const alert = await screen.findByRole("alert");
     // The error stands where Loading… was, over the same private link: nothing turns into the older sheet.
-    expect(alert.nextElementSibling?.textContent).toContain("Link for yourself");
+    expect(alert.nextElementSibling?.textContent).toContain("Link for people with access");
+    expect(screen.getByRole("button", { name: "Copy: Link for people with access" })).toBeTruthy();
     expect(screen.queryByText("Loading…")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Links" })).toBeNull();
   });

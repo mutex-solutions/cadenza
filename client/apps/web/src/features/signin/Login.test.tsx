@@ -52,20 +52,22 @@ describe("where the password will work", () => {
   it("is said with the form, not after it, with Docker or from another computer", () => {
     const { services, f } = makeServices({});
     renderWith(<Login setup local tokenNeeded onDone={() => {}} />, services);
-    const note = screen.getByText(/only on the server's own computer, and with Docker usually nowhere/);
-    expect(note.textContent).toContain("Settings → Clients");
+    const note = screen.getByText(/only on the server's computer.*usually nowhere with Docker.*stay signed in/i);
+    expect(note.textContent).toMatch(/Approve by code: Settings → Clients.*Home network: Settings → Server → Security$/);
     expect(screen.getByText(/Needed here/).textContent).toContain("docker compose logs cadenza");
     expect(f.calls).toHaveLength(0);
   });
 
   it("is said on the server's own computer", () => {
     renderWith(<Login setup local onDone={() => {}} />, makeServices({}).services);
-    expect(screen.getByText(/signs you in only on this computer/)).toBeTruthy();
+    expect(screen.getByText(/only on this computer/)).toBeTruthy();
+    expect(screen.getByText("Settings → Clients")).toBeTruthy();
+    expect(screen.getByText("Settings → Server → Security")).toBeTruthy();
   });
 
   it("is everywhere on a Public server, so nothing is said", () => {
     renderWith(<Login setup tokenNeeded onDone={() => {}} />, makeServices({}).services);
-    expect(screen.queryByText(/signs you in only/)).toBeNull();
+    expect(screen.queryByText(/only on the server|only on this computer|Settings → Clients/)).toBeNull();
   });
 });
 

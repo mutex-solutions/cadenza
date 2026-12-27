@@ -194,9 +194,9 @@ func compareHTML(b *strings.Builder, raw json.RawMessage, base string) {
 		After   pictureValue `json:"after"`
 		Caption string       `json:"caption"`
 	}](raw)
-	b.WriteString(`<figure class="compare"><div>Before`)
+	b.WriteString(`<figure class="compare"><div><span lang="en">Before</span>`)
 	writeFile(b, c.Before.File, c.Before.Alt, true, base)
-	b.WriteString(`</div><div>After`)
+	b.WriteString(`</div><div><span lang="en">After</span>`)
 	writeFile(b, c.After.File, c.After.Alt, true, base)
 	b.WriteString("</div>")
 	writeCaption(b, c.Caption)

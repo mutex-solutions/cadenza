@@ -77,6 +77,12 @@ func tracePost(ctx context.Context, rec *recorder, t *Thread, by TraceActor, p *
 	}
 	l := t.did(by, p.action(), p.CreatedAt).About(librarydomain.SubjectPost, p.ID)
 	l.Version = p.version()
+	// An upload may be somebody else's words from a .cadenza file.
+	if t.Kind != librarydomain.KindUpload {
+		if err := postMentions(ctx, rec.repo, p, by); err != nil {
+			return err
+		}
+	}
 	return rec.trace(ctx, l)
 }
 

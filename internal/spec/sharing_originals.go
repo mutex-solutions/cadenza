@@ -21,7 +21,7 @@ type ArtifactSharing struct {
 	People []SharedWith `json:"people"`
 	// Copies are the public pages and copies made of it; only its owner gets them.
 	Copies []SentCopy `json:"copies"`
-	// Links let people in; only its owner gets them, without their addresses.
+	// Links let people in; only its owner gets them, without the URLs.
 	Links []ShareLink `json:"links"`
 	// TakenDown says that an admin closed it to everybody but its owner after a
 	// report; only the owner gets it. Nobody new can be let in then.
@@ -93,7 +93,7 @@ type TraceQuery struct {
 }
 
 // Trace is what was done on an artifact, newest first. It never holds a text,
-// an address or an email.
+// a link or an email.
 type Trace struct {
 	Lines []TraceLine `json:"lines"`
 	Next  int64       `json:"next,omitempty"`
@@ -169,7 +169,9 @@ type SharedCommentInput struct {
 
 // SharedCommentOutput identifies the comment, not the receiving session.
 type SharedCommentOutput struct {
-	ReplyID string `json:"reply"`
+	// Comments by a guest's agent share nothing. Older servers omit mentions.
+	Mentions *[]MentionResult `json:"mentions,omitempty"`
+	ReplyID  string           `json:"reply"`
 }
 
 // SharedNoteInput replaces only the text. An absent body must not clear it.
@@ -202,8 +204,10 @@ var OriginalEndpoints = []Endpoint{
 	{Name: "note-save", Method: "POST", Path: "/api/v1/artifacts/{id}/note", Auth: AuthOwner, Guard: GuardShared, Role: RoleEdit,
 		Summary: "Save a note you can edit as its next version, which carries your name. Send Cadenza-App-Shows: authors. The owner's app saves with draft-save.",
 		Input:   NoteSaveInput{}, Output: NoteSaved{}},
-	{Name: "trace", Method: "GET", Path: "/api/v1/artifacts/{id}/trace", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Who did what on one of your artifacts, newest first.",
+	{Name: "artifact-people", Method: "GET", Path: "/api/v1/artifacts/{id}/people", Auth: AuthSession, Guard: GuardArtifact, Agent: true,
+		Summary: "Handles and roles on one artifact you can open. Not a directory.", Output: ArtifactPeople{}},
+	{Name: "trace", Method: "GET", Path: "/api/v1/artifacts/{id}/trace", Auth: AuthAny, Guard: GuardArtifact, Agent: true,
+		Summary: "Who did what on an artifact you can open, newest first. Pass next as before for older lines.",
 		Query:   TraceQuery{}, Output: Trace{}},
 	{Name: "first-share", Method: "GET", Path: "/api/v1/artifacts/{id}/first-share", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Before you first share one of your artifacts: how many versions, files, comments and pages people will see, and the first version that seems to hold a password or key.",

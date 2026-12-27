@@ -12,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // Deps are what the notification service needs.
@@ -46,9 +47,10 @@ type Service struct {
 	signIns  SignIns
 	// summaries keeps one quiet-hours summary running per owner in this
 	// process, so a concurrent tick cannot finish another's in-flight claim.
-	summariesMu sync.Mutex
-	summaries   map[kernel.OwnerID]bool
-	pace        pace
+	summarySlots chan struct{}
+	summariesMu  sync.Mutex
+	summaries    map[kernel.OwnerID]bool
+	pace         pace
 	// settingsMu keeps a settings change from being read and saved around
 	// another one. One server writes to a database, so this process is enough.
 	settingsMu sync.Mutex
@@ -57,7 +59,7 @@ type Service struct {
 // NewService returns the notification service.
 func NewService(d Deps) *Service {
 	s := &Service{repo: d.Repo, senders: map[string]Sender{}, describe: d.Describe, counter: d.Counter, events: d.Events,
-		clock: d.Clock, log: d.Log, signIns: d.SignIns, summaries: map[kernel.OwnerID]bool{}}
+		clock: d.Clock, log: d.Log, signIns: d.SignIns, summarySlots: make(chan struct{}, 4), summaries: map[kernel.OwnerID]bool{}}
 	s.config = PushConfig{Providers: []string{}}
 	for _, snd := range d.Senders {
 		s.senders[snd.Provider()] = snd
@@ -234,7 +236,7 @@ func (s *Service) Test(ctx context.Context, owner kernel.OwnerID) (sent int, err
 // or updating the device failed afterward.
 type sendOutcome struct {
 	sent      int // provider accepted and the send was recorded
-	delivered int // provider accepted, even if recording failed
+	delivered int // provider accepted, even if confirmation or recording failed
 	attempted int // provider sends attempted
 }
 
@@ -269,7 +271,7 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		if one.attempted {
 			out.attempted++
 		}
-		if one.delivered {
+		if one.delivered || one.unknown {
 			out.delivered++
 		}
 		if err != nil {
@@ -292,6 +294,7 @@ func withBadge(msg Message, others int) Message {
 // oneSend is what one device's send did: whether a provider send was tried
 // and whether the provider accepted it, apart from bookkeeping errors.
 type oneSend struct {
+	unknown   bool
 	attempted bool
 	delivered bool
 }
@@ -312,9 +315,11 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 		return oneSend{attempted: true}, s.notePaced(ctx, entry, first)
 	}
 	sctx, cancel := context.WithTimeout(ctx, SendTimeout)
+	sctx, finish := tracework.Start(sctx, "push.send")
 	res, err := sender.Send(sctx, d.Token, msg)
+	finish()
 	cancel()
-	out := oneSend{attempted: true}
+	out := oneSend{attempted: true, unknown: errors.Is(err, ErrDeliveryUnknown)}
 	var saveErr error
 	switch {
 	case err != nil:
@@ -342,7 +347,7 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 		return out, err
 	}
 	if entry.Status == notifydomain.StatusFailed {
-		s.log.Warn("notification failed", "device", d.ID, "provider", d.Provider, "error", entry.Error)
+		s.log.WarnContext(ctx, "notification failed", "device", d.ID, "provider", d.Provider, "error", entry.Error)
 	}
 	return out, nil
 }
@@ -354,7 +359,7 @@ func (s *Service) notePaced(ctx context.Context, entry *notifydomain.Entry, firs
 	if !first {
 		return nil
 	}
-	s.log.Warn("an account's notifications are past the limit for this minute; the rest are not sent",
+	s.log.WarnContext(ctx, "an account's notifications are past the limit for this minute; the rest are not sent",
 		"owner", entry.Owner, "per_minute", SendsPerMinute)
 	entry.Status, entry.Error = notifydomain.StatusFailed, "too many notifications in one minute; the rest of this minute's were not sent"
 	return s.repo.CreateNotification(ctx, entry)

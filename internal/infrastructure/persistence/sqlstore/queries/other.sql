@@ -29,13 +29,20 @@ SELECT * FROM events WHERE owner_id = sqlc.arg(owner_id) AND seq > sqlc.arg(afte
 SELECT * FROM events WHERE seq > sqlc.arg(after_seq) ORDER BY seq LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: OldestEventSeq :one
-SELECT CAST(COALESCE(MIN(seq), 0) AS BIGINT) AS oldest FROM events WHERE owner_id = sqlc.arg(owner_id);
+-- After expiry, the first number we can replay is just past the last
+-- expired change, even when the account has no events left.
+SELECT CAST(COALESCE((SELECT CAST(value AS BIGINT) + 1 FROM settings WHERE key = 'pruned:' || CAST(sqlc.arg(owner_id) AS TEXT)),
+  MIN(seq), 0) AS BIGINT) AS oldest FROM events WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: LatestEventSeq :one
-SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events WHERE owner_id = sqlc.arg(owner_id);
+SELECT CAST(COALESCE(MAX(seq), (SELECT CAST(value AS BIGINT) FROM settings WHERE key = 'pruned:' || CAST(sqlc.arg(owner_id) AS TEXT)),
+  0) AS BIGINT) AS latest FROM events WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: MaxEventSeq :one
-SELECT CAST(COALESCE(MAX(seq), 0) AS BIGINT) AS latest FROM events;
+SELECT CAST(COALESCE(MAX(n), 0) AS BIGINT) AS latest FROM (
+  SELECT MAX(seq) AS n FROM events
+  UNION ALL SELECT MAX(CAST(value AS BIGINT)) AS n FROM settings WHERE key LIKE 'pruned:%'
+) AS cursors;
 
 -- name: StatusChangesBetween :one
 -- Counts the thread's status changes between two of its replies, the later
@@ -46,6 +53,11 @@ WHERE events.owner_id = sqlc.arg(owner_id) AND events.thread_id = sqlc.arg(threa
     AND a.kind = 'reply.added' AND a.ref_id = sqlc.arg(earlier_id))
   AND events.seq < (SELECT b.seq FROM events b WHERE b.owner_id = sqlc.arg(owner_id) AND b.thread_id = sqlc.arg(thread_id)
     AND b.kind = 'reply.added' AND b.ref_id = sqlc.arg(later_id));
+
+-- name: RememberExpiredEvents :exec
+INSERT INTO settings (key, value)
+SELECT 'pruned:' || owner_id, CAST(MAX(seq) AS TEXT) FROM events WHERE at < sqlc.arg(before) GROUP BY owner_id
+ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(settings.value AS BIGINT) < CAST(excluded.value AS BIGINT);
 
 -- name: DeleteEventsBefore :execrows
 DELETE FROM events WHERE at < sqlc.arg(before);

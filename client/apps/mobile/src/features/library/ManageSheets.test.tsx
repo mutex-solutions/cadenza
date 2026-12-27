@@ -67,7 +67,7 @@ describe("ManageSheets", () => {
     await fireEvent.press(screen.getByTestId("report-send"));
     await waitFor(() => expect(s.onClose).toHaveBeenCalled());
     expect(s.call).toHaveBeenCalledWith("shared-report", { params: { id: "u1" }, body: { reason: "rude" } });
-    expect(s.shell.toast).toHaveBeenCalledWith("Reported to the server's admins");
+    expect(s.shell.toast).toHaveBeenCalledWith("Report sent to admins");
     expect(screenReaderProblems()).toEqual([]);
   });
 

@@ -76,15 +76,15 @@ func (c *removal) call(path, session string, form url.Values, cookies []*http.Co
 func TestPublicPageOffersRemoveOnlyToItsAccount(t *testing.T) {
 	c := newRemoval(t)
 	for _, session := range []string{"", c.baoToken} {
-		if w := c.call(c.page, session, nil, nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Remove this page") {
-			t.Fatalf("a page not theirs offers Remove: %d", w.Code)
+		if w := c.call(c.page, session, nil, nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Unpublish") {
+			t.Fatalf("a page not theirs offers Unpublish: %d", w.Code)
 		}
 		if w := c.call(c.ask, session, nil, nil); w.Code != http.StatusNotFound {
 			t.Fatalf("the question for a page not theirs: %d", w.Code)
 		}
 	}
-	if w := c.call(c.page, c.anaToken, nil, nil); !strings.Contains(w.Body.String(), `<a href="`+c.ask+`" rel="nofollow">Remove this page</a>`) {
-		t.Fatalf("the account's own page lacks Remove: %s", w.Body.String())
+	if w := c.call(c.page, c.anaToken, nil, nil); !strings.Contains(w.Body.String(), `<a href="`+c.ask+`" rel="nofollow">Unpublish</a>`) {
+		t.Fatalf("the account's own page lacks Unpublish: %s", w.Body.String())
 	}
 }
 
@@ -94,11 +94,12 @@ func TestPublicPageRemovedByItsAccount(t *testing.T) {
 	c := newRemoval(t)
 	w := c.call(c.ask, c.anaToken, nil, nil)
 	m := csrfField.FindStringSubmatch(w.Body.String())
-	if w.Code != http.StatusOK || m == nil || !strings.Contains(w.Body.String(), "stops working for everyone") {
+	if w.Code != http.StatusOK || m == nil || !strings.Contains(w.Body.String(), "stops working for everyone") ||
+		!strings.Contains(w.Body.String(), ">Unpublish</button>") {
 		t.Fatalf("question %d: %s", w.Code, w.Body.String())
 	}
 	form, cookies := url.Values{"csrf": {m[1]}}, w.Result().Cookies()
-	if w := c.call(c.ask, c.anaToken, url.Values{"csrf": {"wrong"}}, cookies); w.Code != http.StatusForbidden {
+	if w := c.call(c.ask, c.anaToken, url.Values{"csrf": {"wrong"}}, cookies); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "press Unpublish.") {
 		t.Fatalf("a post without the page's token: %d", w.Code)
 	}
 	if w := c.call(c.ask, c.baoToken, form, cookies); w.Code != http.StatusNotFound {
@@ -107,7 +108,7 @@ func TestPublicPageRemovedByItsAccount(t *testing.T) {
 	if w := c.call(c.page, "", nil, nil); w.Code != http.StatusOK {
 		t.Fatalf("the page went down early: %d", w.Code)
 	}
-	if w := c.call(c.ask, c.anaToken, form, cookies); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Page removed") {
+	if w := c.call(c.ask, c.anaToken, form, cookies); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Page unpublished") {
 		t.Fatalf("remove %d: %s", w.Code, w.Body.String())
 	}
 	if w := c.call(c.page, "", nil, nil); w.Code != http.StatusNotFound {

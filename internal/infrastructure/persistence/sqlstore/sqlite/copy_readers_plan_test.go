@@ -14,3 +14,5 @@ func TestCopyReadersPageUsesIndexOrder(t *testing.T) {
 		t.Errorf("reader page sorts the recipients again:\n%s", plan)
 	}
 }
+
+func TestCopySearch(t *testing.T) { storetest.CopySearch(t, openMemory(t).p.Write, dialect) }

@@ -1,7 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
   agoText,
-  answerSummary,
   type AnsweredCard as Answered,
   answerWords,
   askedText,
@@ -17,6 +16,7 @@ import { ErrorText, useAction, useOpeningClick } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { S } from "@cadenza/strings";
 import type { Notify } from "../notify.ts";
+import { answerWithNames } from "../mentions/replyWords.tsx";
 import { SentFiles } from "../post/SentFiles.tsx";
 import { WritersContext } from "../writers.ts";
 import { useAnswers } from "./answers.ts";
@@ -115,7 +115,7 @@ export function AnsweredCard({
       </span>
       <span className="cz-answered-text">
         {/* With a part named, the words show at its pin in the document. */}
-        {answerSummary({ ...reply, files: undefined, ...(reply.spot ? { text: undefined } : {}) }, posts, by)}
+        {answerWithNames({ ...reply, files: undefined, ...(reply.spot ? { text: undefined } : {}) }, posts, by)}
         <SentFiles files={reply.files} />
         <small className={reply.delivered ? "cz-deliv got" : "cz-deliv"}>
           {[others && agoText(reply.created_at), reply.correction && answerWords.correction, picked].filter(Boolean).join(" · ")}

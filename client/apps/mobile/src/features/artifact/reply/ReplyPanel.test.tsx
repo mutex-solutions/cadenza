@@ -55,7 +55,7 @@ function setup(view: ThreadView, server = "0.3.1") {
 const photoFile = (name = "p.webp") => ({ uri: `file:///${name}`, name, type: "image/webp", size: 3, photo: true });
 /** Attaches what the picker gives. */
 async function attach(from = "Photos and videos", at = 0) {
-  await fireEvent.press(screen.getAllByRole("button", { name: "Attach" })[at]!);
+  await fireEvent.press(screen.getAllByRole("button", { name: "Photos and videos" })[at]!);
   await fireEvent.press(screen.getByRole("menuitem", { name: from }));
 }
 

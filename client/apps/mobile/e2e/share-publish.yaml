@@ -1,5 +1,5 @@
 # Publish a page and take it down again (test guide sh-page): Share has Send a
-# copy and Publish. One press publishes and copies the address; the page is in
+# copy and Publish. One press publishes and copies the link; the page is in
 # the list with its switch; switched off it is no longer active; Unpublish asks
 # first and removes it.
 # Inputs: SERVER_URL, PASSWORD, THREAD_TITLE. The server has a place for public
@@ -19,15 +19,15 @@ appId: solutions.mutex.cadenza
     visible:
       id: "give-tabs"
     timeout: 15000
-- assertVisible: "A private copy of version .*"
-- assertNotVisible: "Link for yourself"
+- assertVisible: "They get a read-only copy of version .*"
+- assertNotVisible: "Link for people with access"
 - tapOn: "Publish"
 - tapOn:
     id: "page-change"
 - tapOn: "7 days"
 - tapOn:
     id: "choices-done"
-- assertVisible: "Ends in 7 days"
+- assertVisible: "Expires in 7 days"
 - tapOn:
     id: "page-copy"
 - extendedWaitUntil:
@@ -44,7 +44,7 @@ appId: solutions.mutex.cadenza
 - tapOn:
     id: "page-switch"
 - extendedWaitUntil:
-    visible: "Nobody can open it.*"
+    visible: "The same link works again when you turn it on.*"
     timeout: 10000
 - scrollUntilVisible:
     element:
@@ -52,7 +52,7 @@ appId: solutions.mutex.cadenza
     direction: DOWN
 - tapOn:
     id: "page-unpublish"
-- assertVisible: "The address stops working for good.*"
+- assertVisible: "The link stops working for good.*"
 - tapOn:
     id: "page-yes"
 - extendedWaitUntil:

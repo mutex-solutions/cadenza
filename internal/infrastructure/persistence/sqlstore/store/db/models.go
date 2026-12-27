@@ -186,6 +186,7 @@ type CopyRecipient struct {
 	UpdatedAt  int64
 	Delivered  int64
 	AcceptedAt int64
+	MentionSeq int64
 }
 
 type DeletedArtifact struct {
@@ -241,6 +242,7 @@ type Draft struct {
 	Live         bool
 	KeptRevision int64
 	OnlyOwner    bool
+	MentionSeq   int64
 }
 
 type EmailCode struct {
@@ -329,6 +331,23 @@ type Invite struct {
 	ClosedAt   sql.NullInt64
 }
 
+type InviteJoin struct {
+	LinkID   string
+	Place    int64
+	MemberID string
+}
+
+type InviteLink struct {
+	ID        string
+	TokenHash string
+	InvitedBy string
+	CreatedAt int64
+	ExpiresAt int64
+	People    int64
+	Used      int64
+	Ended     int64
+}
+
 type InviteStop struct {
 	Email     string
 	CreatedAt int64
@@ -358,6 +377,53 @@ type MemberUsage struct {
 	Day      string
 	Bytes    int64
 	Versions int64
+}
+
+type Mention struct {
+	OwnerID    string
+	ArtifactID string
+	PersonID   string
+	FirstPlace string
+	ByKind     string
+	ByID       string
+	HandleText string
+	Excerpt    string
+	State      string
+	CreatedAt  int64
+	InvitedAt  int64
+}
+
+type MentionAsk struct {
+	Seq         int64
+	OwnerID     string
+	ArtifactID  string
+	FirstPlace  string
+	ByKind      string
+	ByID        string
+	HandleText  string
+	Excerpt     string
+	NameSeq     int64
+	LevelAtSave string
+	CreatedAt   int64
+	Pending     bool
+	AlreadyIn   bool
+}
+
+type MentionClock struct {
+	ID  int64
+	Seq int64
+}
+
+type MentionName struct {
+	OwnerID    string
+	HandleText string
+	Seq        int64
+}
+
+type MentionSetting struct {
+	OwnerID   string
+	Level     string
+	UpdatedAt int64
 }
 
 type Mute struct {
@@ -459,6 +525,7 @@ type Post struct {
 	ByMachine    string
 	AuthorID     string
 	AuthorAgent  string
+	Lang         string
 }
 
 type PublishRequest struct {
@@ -745,6 +812,7 @@ type SharePerson struct {
 	AgentsOff    int64
 	CreatedAt    int64
 	AcceptedAt   int64
+	MentionSeq   int64
 }
 
 type ShareProfile struct {
@@ -770,6 +838,11 @@ type SharedPage struct {
 	CreatedAt int64
 	UpdatedAt int64
 	ToldAt    int64
+}
+
+type SharedRevision struct {
+	ID       string
+	Revision int64
 }
 
 type SigninDevice struct {

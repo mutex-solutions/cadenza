@@ -11,7 +11,7 @@ async function show(typed: string) {
     <NameField
       label="@name"
       typed={typed}
-      refusal={{ error: "", offer: "Free:", names: [] }}
+      refusal={{ error: "", offer: "Available:", names: [] }}
       onType={did.type}
       onSubmit={did.submit}
       onPick={did.pick}
@@ -23,12 +23,12 @@ async function show(typed: string) {
 describe("NameField", () => {
   it("has the free names in a block of their own, so the second row doesn't start under the words before them", async () => {
     textAt(1);
-    const refusal = { error: "@mai is not free here.", offer: "Free:", names: ["tran.thi.mai.47", "tran.thi.mai.82"] } as const;
+    const refusal = { error: "@mai isn't available.", offer: "Available:", names: ["tran.thi.mai.47", "tran.thi.mai.82"] } as const;
     await render(<NameField label="@name" typed="mai" refusal={refusal} onType={jest.fn()} onPick={jest.fn()} />);
     const names = screen.getByTestId("name-free-tran.thi.mai.47").parent;
     expect(screen.getByTestId("name-free-tran.thi.mai.82").parent).toBe(names);
     expect(names).toHaveStyle({ flexWrap: "wrap", flex: 1 });
-    expect(screen.getByText("Free:").parent).not.toBe(names);
+    expect(screen.getByText("Available:").parent).not.toBe(names);
   });
 
   it("wraps a long name instead of scrolling it, so no part of it is out of sight behind the @", async () => {

@@ -30,7 +30,12 @@ UPDATE accounts SET suspended_at = sqlc.narg(suspended_at) WHERE id = sqlc.arg(i
 SELECT o.id, o.created_at FROM owners o LEFT JOIN accounts a ON a.id = o.id WHERE a.id IS NULL ORDER BY o.created_at;
 
 -- name: CountArtifactsByAccount :many
-SELECT owner_id, COUNT(*) AS n FROM threads GROUP BY owner_id;
+-- Match CountArtifactsAndDrafts: only an unpublished draft reserves a place.
+SELECT owner_id, COUNT(*) AS n FROM (
+  SELECT owner_id FROM threads
+  UNION ALL
+  SELECT owner_id FROM drafts WHERE artifact_id = ''
+) AS places GROUP BY owner_id;
 
 -- name: SumFileBytesByAccount :many
 SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM files GROUP BY owner_id;

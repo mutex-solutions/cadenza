@@ -234,8 +234,11 @@ export function ReviewCard(props: {
           style={[styles.note, { borderColor: colors.edge, backgroundColor: colors.sheet }]}
         />
       ) : null}
-      {changes ? <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} /> : null}
-      {changes && (!along || alone) ? <ArtifactsRow words={words} off={busy} onChange={(artifacts) => write({ artifacts })} /> : null}
+      {changes ? (
+        <AttachRow attached={attached} off={busy} needsWords={!enough} said={error}>
+          {!along || alone ? <ArtifactsRow words={words} off={busy} onChange={(artifacts) => write({ artifacts })} /> : null}
+        </AttachRow>
+      ) : null}
       {changes && alone ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{attachArtifactWords.notQueued}</Text> : null}
       <RecipientLine {...to.line} />
       {answering && !props.again ? <Text style={[cardStyles.small, { color: colors.mutedOnFill }]}>{answering}</Text> : null}

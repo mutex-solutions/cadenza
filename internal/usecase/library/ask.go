@@ -190,7 +190,7 @@ func nextRetryID(base, prevID string) string {
 func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, ask placedAsk) (AskOutput, error) {
 	now := s.clock.Now()
 	in, at, replaced := ask.in, ask.at, ask.replaced
-	t, created := at.t, at.created
+	t := at.t
 	if err := onlyVersions(at.hand, t, "a question"); err != nil {
 		return AskOutput{}, err
 	}
@@ -202,9 +202,11 @@ func (s *Service) askIn(ctx context.Context, r Repo, rec *recorder, a Actor, ask
 	if err := keyIsFree(ctx, r, a, in); err != nil {
 		return AskOutput{}, err
 	}
-	t.Touch(now)
-	if err := s.saveThread(ctx, r, rec, a, t, created); err != nil {
-		return AskOutput{}, err
+	if !ask.posted {
+		t.Touch(now)
+		if err := s.saveThread(ctx, r, rec, a, t, at.created); err != nil {
+			return AskOutput{}, err
+		}
 	}
 	spec := questionSpec{postID: in.PostID, text: in.Text, choices: in.Choices,
 		waiting: in.Waiting, review: in.Review, byGrant: at.hand == handEdit, notify: in.Notify, retryID: in.RetryID, at: now}

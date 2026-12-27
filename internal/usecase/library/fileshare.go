@@ -8,17 +8,18 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // Exported is one version of an artifact, as a .cadenza file holds it: its
 // text, its files and its filled templates.
 type Exported struct {
-	ID, Title, Kind string
-	Version         int
-	Body            string
-	Files           []media.FileRef
-	Blocks          []ExportedBlock
+	ID, Title, Kind, Lang string
+	Version               int
+	Body                  string
+	Files                 []media.FileRef
+	Blocks                []ExportedBlock
 }
 
 // ExportedBlock is one filled template: its place among the version's
@@ -39,7 +40,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 	if err != nil {
 		return Exported{}, err
 	}
-	posts, err := s.store.ListPosts(ctx, owner, id)
+	posts, err := s.postsForRead(ctx, t)
 	if err != nil {
 		return Exported{}, err
 	}
@@ -62,7 +63,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 			title = versionTitle(title, p, work)
 		}
 	}
-	out := Exported{ID: t.ID, Title: title, Kind: t.Kind, Version: p.Seq, Body: p.Summary}
+	out := Exported{ID: t.ID, Title: title, Kind: t.Kind, Version: p.Seq, Lang: p.Lang, Body: p.Summary}
 	for i, a := range p.Attachments {
 		if a.File != nil {
 			out.Files = append(out.Files, *a.File)
@@ -82,6 +83,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 // Imported is an artifact opened from a .cadenza file, its files already
 // stored.
 type Imported struct {
+	Lang   string
 	Title  string
 	Body   string // Markdown
 	Files  []media.FileRef
@@ -171,6 +173,9 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err := checkFiles(in.Files); err != nil {
 		return PublishOutput{}, err
 	}
+	if err := artifactlang.Check(in.Lang); err != nil {
+		return PublishOutput{}, err
+	}
 	if err := checkText("text", in.Body, false, MaxCanvasBody); err != nil {
 		return PublishOutput{}, err
 	}
@@ -189,7 +194,7 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err != nil {
 		return PublishOutput{}, err
 	}
-	v := version{title: in.Title, body: in.Body, html: RenderWithFiles(s.render, in.Body, in.Files), files: in.Files, blocks: blocks,
+	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: RenderWithFiles(s.render, in.Body, in.Files), files: in.Files, blocks: blocks,
 		blockFiles: blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {

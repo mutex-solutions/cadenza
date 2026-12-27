@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -123,6 +125,7 @@ func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, de
 			return err
 		}
 		r.delay = min(r.delay*2, waitRetryMax)
+		pause = a.restartPause(pause)
 	case kernel.HasReason(err, kernel.ReasonDeleted) && !r.deleted:
 		r.deleted = true
 		pause = undoOffered
@@ -140,19 +143,10 @@ func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, de
 		r.told = true
 		a.notice(fmt.Sprintf("%s failed: %v; retrying", what, err))
 	}
-	if serr := a.sleep(ctx, pause); serr != nil {
+	if serr := a.sleep(ctx, pause); serr != nil || (limited && !r.deleted && !time.Now().Before(deadline)) {
 		return err
 	}
 	return nil
-}
-
-// hold is how long the server may hold the next call, at most d: not at all
-// when it only has to say whether the artifact is still deleted.
-func (r *pollRetry) hold(d time.Duration) time.Duration {
-	if r.deleted {
-		return 0
-	}
-	return d
 }
 
 func (r *pollRetry) ok() {
@@ -175,11 +169,50 @@ func (a *App) untilBack(ctx context.Context, what string, deadline time.Time, li
 	}
 }
 
+// The server holds for whole seconds. A local wait can end first, before the
+// server returns its still-waiting response. Never acknowledge on this path.
+func stillWaiting(id string, out any) {
+	switch v := out.(type) {
+	case *spec.WaitOutput:
+		*v = spec.WaitOutput{QuestionID: id, Status: spec.QuestionOpen}
+	case *spec.PostAnswers:
+		*v = spec.PostAnswers{PostID: id, Status: spec.AnswersOpen}
+	case *spec.AgentShareOutput:
+		*v = spec.AgentShareOutput{RequestID: id, Status: spec.ShareWaiting}
+	case *spec.OpenRequestOutput:
+		*v = spec.OpenRequestOutput{RequestID: id, Status: spec.OpenWaiting}
+	}
+}
+
+type pollWindow struct {
+	deadline  time.Time
+	limited   bool
+	immediate bool // check once after a deletion, without holding
+}
+
 // poll makes one held call; status points at out's status. Servers up to
 // v0.3.1 end a held call with an empty answer when they stop: that is no
 // answer, so it is retried like an unreachable server.
-func (c *client) poll(ctx context.Context, name, id string, q url.Values, out any, status *string) error {
-	if err := c.call(ctx, name, map[string]string{"id": id}, q, nil, out); err != nil {
+func (c *client) poll(ctx context.Context, name, id string, window pollWindow, out any, status *string) error {
+	hold := serverWait
+	request := ctx
+	if window.limited {
+		hold = min(hold, max(time.Until(window.deadline), 0))
+		if hold > 0 {
+			var cancel context.CancelFunc
+			request, cancel = context.WithDeadline(ctx, window.deadline)
+			defer cancel()
+		}
+	}
+	if window.immediate {
+		hold = 0
+	}
+	q := url.Values{"timeout": {strconv.Itoa(int(math.Ceil(hold.Seconds())))}}
+	if err := c.call(request, name, map[string]string{"id": id}, q, nil, out); err != nil {
+		if errors.Is(request.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+			stillWaiting(id, out)
+			return nil
+		}
 		return err
 	}
 	if *status == "" {
@@ -282,13 +315,8 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 	var got pickedUp
 	refused, reread := "", false
 	for {
-		hold := serverWait
-		if !forever {
-			hold = min(hold, max(time.Until(deadline), 0))
-		}
-		q := url.Values{"timeout": {strconv.Itoa(int(retry.hold(hold).Round(time.Second) / time.Second))}}
 		var out spec.WaitOutput
-		if err := c.poll(ctx, "wait", id, q, &out, &out.Status); err != nil {
+		if err := c.poll(ctx, "wait", id, pollWindow{deadline, !forever, retry.deleted}, &out, &out.Status); err != nil {
 			if rerr := retry.fail(ctx, c.a, "wait poll", err, deadline, !forever); rerr != nil {
 				return out, rerr
 			}
@@ -344,7 +372,9 @@ type pickedUp struct {
 
 // restore puts what is saved into ans, the same answer read again.
 func (p *pickedUp) restore(ans *spec.Response) {
-	if p.id != ans.ID || len(p.files) != len(ans.Files) {
+	if p.id != ans.ID || !slices.EqualFunc(p.files, ans.Files, func(a, b spec.ResponseFile) bool {
+		return a.FileRef == b.FileRef
+	}) {
 		*p = pickedUp{id: ans.ID}
 		return
 	}
@@ -355,25 +385,30 @@ func (p *pickedUp) restore(ans *spec.Response) {
 	}
 }
 
-// deliverAnswer saves the answer's files, then acknowledges it, so
-// `responses` does not repeat it and the apps show it as delivered. A local
-// write failure is warned about and still acknowledged; a transient download
-// failure leaves the answer unacknowledged so it can be retried. got keeps
-// what is saved for that retry.
+// save reuses only files this wait saved. A transient error leaves the
+// reply unacknowledged; a local write error is reported to the agent.
+func (p *pickedUp) save(ctx context.Context, a *App, ans *spec.Response) error {
+	forgetPaths(ans)
+	p.restore(ans)
+	if p.done {
+		return nil
+	}
+	err := a.saveMissingFiles(ctx, ans)
+	p.files = ans.Files
+	if kernel.Is(err, kernel.KindUnavailable) {
+		return err
+	}
+	if err != nil {
+		a.warnResponseSave(ans.ID, err)
+	}
+	p.done = true
+	return nil
+}
+
 func (c *client) deliverAnswer(ctx context.Context, out *spec.WaitOutput, got *pickedUp) error {
 	ans := out.Answer
-	forgetPaths(ans)
-	got.restore(ans)
-	if !got.done {
-		err := c.a.saveMissingFiles(ctx, ans)
-		got.files = ans.Files
-		if kernel.Is(err, kernel.KindUnavailable) {
-			return err
-		}
-		if err != nil {
-			c.a.warnResponseSave(ans.ID, err)
-		}
-		got.done = true
+	if err := got.save(ctx, c.a, ans); err != nil {
+		return err
 	}
 	c.isReady(ctx, *out)
 	return c.call(ctx, "responses-ack", nil, nil, spec.AckInput{ReplyIDs: []string{ans.ID}}, nil)

@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import {
+  copiesTitle,
   LinkMaker,
   newCopySync,
   pagePlace,
@@ -69,8 +70,6 @@ interface GiveSheetProps extends GiveProps {
   clearSaid: () => void;
   startAtPeople?: boolean;
   title: string;
-  /** What kind of artifact it is, for the words about it. */
-  kind?: string;
   note?: string;
   linkQuery?: string;
   error: string;
@@ -179,7 +178,7 @@ export function GiveSheet(props: GiveSheetProps) {
   const titles = {
     choices: "Change",
     give: props.title,
-    copies: "Copies sent",
+    copies: copiesTitle(data.copies),
     pages: "Public pages",
     new: "New page",
     page: "",
@@ -206,7 +205,6 @@ export function GiveSheet(props: GiveSheetProps) {
         <OriginalSteps
           closed={closed}
           before={before}
-          kind={props.kind}
           onLook={look}
           id={id}
           step={original}
@@ -236,7 +234,7 @@ export function GiveSheet(props: GiveSheetProps) {
       {on === "give" && !original ? (
         <>
           <Segmented
-            label="How to give it"
+            label="Sharing options"
             options={data.share ? TABS : TABS.slice(1)}
             value={tab}
             onChange={(next) => {
@@ -250,7 +248,6 @@ export function GiveSheet(props: GiveSheetProps) {
             <ShareTab
               closed={closed}
               {...give}
-              kind={props.kind}
               of={of}
               people={toShare}
               maker={maker}

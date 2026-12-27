@@ -72,8 +72,8 @@ export function OneShared(props: {
       </CellGroup>
       <CellGroup>
         <Cell
-          title={last.action}
-          sub={last.line}
+          title={last.row}
+          sub={person.state === "in" ? last.line : undefined}
           tone="danger"
           chevron
           disabled={act.busy}

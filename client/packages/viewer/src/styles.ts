@@ -12,6 +12,7 @@ const CSS = `
 .cz-nav{display:none;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
 .cz-counter{font-size:calc(13*var(--_u));color:var(--_muted)}
 .cz-nav button,.cz-button{font:inherit;font-size:calc(14*var(--_u));border:1px solid var(--_line);background:var(--_surface);color:var(--_text);border-radius:8px;padding:6px 12px;min-height:36px;cursor:pointer}
+.cz-nav button{min-width:44px;min-height:44px}
 .cz-nav button:disabled{opacity:.4;cursor:default}
 .cz-root :focus-visible{outline:2px solid var(--_accent);outline-offset:2px}
 @container (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;align-items:flex-start;height:var(--cz-strip-h,auto);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;gap:16px;scrollbar-width:none;overscroll-behavior-x:contain}.cz-track::-webkit-scrollbar{display:none}.cz-attachment{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always}}

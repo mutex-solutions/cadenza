@@ -17,6 +17,8 @@ import { useOpeningTap } from "./useOpeningTap";
  */
 export function Sheet(props: {
   visible: boolean;
+  /** A native picker can only open after the sheet is on screen. */
+  onShow?: () => void;
   title: string;
   /** The title's nativeID, for a field the title names. */
   titleId?: string;
@@ -48,7 +50,14 @@ export function Sheet(props: {
   useSheetOpen(props.visible);
   const opening = useOpeningTap(props.visible && (props.step ?? true));
   return (
-    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onBack ?? props.onClose} statusBarTranslucent>
+    <Modal
+      onShow={props.onShow}
+      visible={props.visible}
+      transparent
+      animationType="slide"
+      onRequestClose={props.onBack ?? props.onClose}
+      statusBarTranslucent
+    >
       <View
         testID={props.testID ? `${props.testID}-root` : undefined}
         style={[styles.root, { paddingTop: top + 12, paddingBottom: keyboard }]}

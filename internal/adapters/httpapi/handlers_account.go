@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
@@ -49,18 +50,27 @@ func (a *API) removeHandle(w http.ResponseWriter, r *http.Request, p *accessdoma
 	return done(w, a.d.Accounts.RemoveHandle(r.Context(), p.Owner, kernel.OwnerID(r.PathValue("id")), in.Handle))
 }
 
+// sessionUsage leaves out the machine count and reports no account details.
+func (a *API) sessionUsage(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	u, err := a.d.Accounts.Usage(r.Context(), p.Owner)
+	return reply(w, spec.SessionUsage{Artifacts: u.Artifacts, Bytes: u.Bytes, MaxArtifacts: u.MaxArtifacts, MaxBytes: u.MaxBytes}, err)
+}
+
+func (a *API) usage(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+	out, err := a.d.Accounts.Usage(r.Context(), p.Owner)
+	u := specmap.UsageToSpec(out)
+	u.Limits = specmap.LimitsToSpec(a.d.Accounts.Limits(p.Owner))
+	return reply(w, u, err)
+}
+
 // accountHandlers serve modes and accounts. GuardAdmin calls are
 // checked in wrap before they get here.
 func (a *API) accountHandlers() map[string]handler {
 	acc := func(r *http.Request) kernel.OwnerID { return kernel.OwnerID(r.PathValue("id")) }
 	return map[string]handler{
 		"me": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := a.d.Accounts.Me(r.Context(), p.Owner)
-			if err != nil {
-				return err
-			}
-			signin, err := a.d.Signin.Me(r.Context(), p)
-			out.NeedsPasskey = signin.NeedsPasskey
+			out, err := a.d.Signin.RequestMe(r.Context(), p)
+			out.Mode = a.d.Accounts.Mode()
 			me := specmap.MeToSpec(out)
 			if session := a.cookieValue(r, CookieName); session != "" && bearer(r) == "" {
 				me.CSRF = csrfToken(session)
@@ -78,10 +88,8 @@ func (a *API) accountHandlers() map[string]handler {
 			out, err := a.d.Accounts.SetMode(r.Context(), p.Owner, in.Mode)
 			return reply(w, specmap.ServerModeToSpec(out), err)
 		},
-		"usage": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := a.d.Accounts.Usage(r.Context(), p.Owner)
-			return reply(w, specmap.UsageToSpec(out), err)
-		},
+		"session-usage":  a.sessionUsage,
+		"usage":          a.usage,
 		"account-export": a.export,
 		"account-export-status": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return ok(w, specmap.ExportStatusToSpec(a.d.Accounts.ExportStatus(p.Owner, r.URL.Query().Get("id"))))
@@ -146,6 +154,16 @@ func (a *API) adminHandlers() map[string]handler {
 // inviteHandlers serve invites and reports.
 func (a *API) inviteHandlers() map[string]handler {
 	return map[string]handler{
+		"invite-link-create": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.InviteLinkInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return respond(w)(specmap.Result(specmap.InviteLinkOutputToSpec)(a.d.Signin.NewInviteLink(r.Context(), p.Owner, specmap.InviteLinkInputFromSpec(in))))
+		},
+		"invite-link-end": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			return done(w, a.d.Accounts.EndInviteLink(r.Context(), p.Owner, r.PathValue("id")))
+		},
 		"invites": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Invites(r.Context())
 			return reply(w, specmap.InviteListToSpec(out), err)
@@ -217,7 +235,7 @@ func (a *API) export(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	if err := a.d.Accounts.ExportAs(r.Context(), p.Owner, id, newPacedWriter(w)); err != nil {
-		a.d.Log.Error("export failed", "error", err, "request_id", w.Header().Get(spec.HeaderRequestID))
+		tracework.Log(r.Context(), a.d.Log).Error("export failed", "error", err, "request_id", w.Header().Get(spec.HeaderRequestID))
 		// Part of the file may be out already: break the connection, so the
 		// browser doesn't take what it has for the whole export.
 		panic(http.ErrAbortHandler)

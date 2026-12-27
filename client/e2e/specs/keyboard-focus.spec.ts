@@ -147,7 +147,7 @@ peopleTest("accepting a share leaves focus in the page", async ({ app, cadenza, 
   const accept = page
     .getByRole("listitem")
     .filter({ hasText: "Lan Pham" })
-    .getByRole("button", { name: /Accept this time/ });
+    .getByRole("button", { name: /Accept once/ });
   await accept.focus();
   await page.keyboard.press("Enter");
   await expect(accept).toHaveCount(0);

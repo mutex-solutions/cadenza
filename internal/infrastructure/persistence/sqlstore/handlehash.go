@@ -35,13 +35,13 @@ var handleTables = []string{"share_old_handles", "share_profiles"}
 // holds them. The lock comes first, so a change on its way is seen, or finds
 // the account gone. It comes after the account's other rows, as in every
 // transaction (sharing.Repo.LockHandles).
-func deleteHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) error {
+func deleteHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion, vault *Vault) error {
 	if d == Postgres { // SQLite has one writer at a time
 		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1::bigint)", HandlesLock); err != nil {
 			return kernel.Internal(err, "lock the handles")
 		}
 	}
-	if err := holdHandles(ctx, tx, d, del); err != nil {
+	if err := holdHandles(ctx, tx, d, del, vault); err != nil {
 		return err
 	}
 	// The admin log keeps that a handle was taken from this account, not which.
@@ -60,7 +60,7 @@ func deleteHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Delet
 
 // holdHandles keeps the handles of an account about to be deleted from
 // others for a while, as hashes that name nobody.
-func holdHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion) error {
+func holdHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletion, vault *Vault) error {
 	id, at := string(del.Owner), del.Log.At
 	var handle string
 	err := tx.QueryRowContext(ctx, "SELECT handle FROM share_profiles WHERE owner_id = "+placeholder(d, 1), id).Scan(&handle)
@@ -76,7 +76,7 @@ func holdHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletio
 	if handle == "" {
 		return nil
 	}
-	secret, err := handleSecret(ctx, tx, d)
+	secret, err := handleSecret(ctx, tx, d, vault)
 	if err != nil {
 		return err
 	}
@@ -90,9 +90,9 @@ func holdHandles(ctx context.Context, tx *sql.Tx, d Dialect, del account.Deletio
 }
 
 // handleSecret is the key of HashHandle, made the first time.
-func handleSecret(ctx context.Context, tx *sql.Tx, d Dialect) (string, error) {
+func handleSecret(ctx context.Context, tx *sql.Tx, d Dialect, vault *Vault) (string, error) {
 	q := "INSERT INTO settings (key, value) VALUES (" + placeholder(d, 1) + ", " + placeholder(d, 2) + ") ON CONFLICT (key) DO NOTHING" //nolint:gosec // only placeholders are joined
-	if _, err := tx.ExecContext(ctx, q, HandleSecret, kernel.NewSecret("")); err != nil {
+	if _, err := tx.ExecContext(ctx, q, HandleSecret, vault.Seal("settings:"+HandleSecret, kernel.NewSecret(""))); err != nil {
 		return "", kernel.Internal(err, "keep the handles' key")
 	}
 	var v string
@@ -100,5 +100,5 @@ func handleSecret(ctx context.Context, tx *sql.Tx, d Dialect) (string, error) {
 	if err != nil {
 		return "", kernel.Internal(err, "read the handles' key")
 	}
-	return v, nil
+	return vault.Open("settings:"+HandleSecret, v)
 }

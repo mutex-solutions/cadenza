@@ -57,7 +57,7 @@ func TestOneAccountsEndpointCannotStallAnother(t *testing.T) {
 	register(owner, "https://push.test/tarpit")
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	go func() { svc.Run(runCtx, e.Bus); close(done) }()
+	go func() { svc.Run(runCtx, e.Bus, e.Store.Settings()); close(done) }()
 	defer func() { cancel(); <-done }()
 	for e.Bus.Len() == 0 {
 		time.Sleep(time.Millisecond)

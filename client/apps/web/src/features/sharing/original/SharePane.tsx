@@ -53,6 +53,7 @@ export function useShareDraft({ id, reload }: Shared, here: ShareSource, sharing
       reload();
     },
     { at: "", name: here.name, host: "" },
+    choices.onePerson,
   );
   return { sending, choices, setChoices, links, copied, setCopied, went, setWent, copying };
 }
@@ -81,7 +82,7 @@ export function SharePane({
 }) {
   const beginCopy = useLinkCopy();
   const { client } = useServices();
-  const { id, kind } = what;
+  const { id } = what;
   const [changing, setChanging] = useState(false);
   const { first, isFirst } = useFirstShare(id, data);
   const { sending, choices, setChoices, links, copied, setCopied, went, setWent, copying: copy } = draft;
@@ -129,16 +130,10 @@ export function SharePane({
         {who}
       </>
     );
-  const { lead, all } = firstShareWords(undefined, kind);
+  const { all } = firstShareWords(undefined);
   return (
     <>
-      {isFirst ? (
-        <FirstShareNote first={first} kind={kind} onLook={onLook} />
-      ) : (
-        <p className="dlg-hint">
-          {lead} {all}
-        </p>
-      )}
+      {isFirst ? <FirstShareNote first={first} onLook={onLook} /> : <p className="dlg-hint">{all}</p>}
       <PeopleForm
         sending={sending}
         here=""
@@ -176,7 +171,7 @@ export function SharePane({
       {again && copied?.address && !copied.ok && <ByHand link={copied.address} />}
       <ActionError error={copy.error} />
       {notice}
-      <p className="note">{W.accept}</p>
+      {!(one && went?.to && !went.lost) && <p className="note">{W.accept}</p>}
       {who}
       {changing && (
         <ChangeChoices

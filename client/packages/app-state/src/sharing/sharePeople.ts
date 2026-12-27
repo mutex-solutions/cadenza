@@ -53,7 +53,7 @@ export const oneGiven = ({ sent, lost }: SendResult): OneGiven | undefined => {
   return to ? { to } : maybe ? { to: maybe, lost: true } : undefined;
 };
 
-const ELSE = "Press Change to let in somebody else.";
+const ELSE = "Press Change to invite someone else.";
 
 /** What is still possible when it is for one person: sending and the link let in one together, not one each. */
 export function onePersonRoom(people: PeopleList, given?: OneGiven): { line: string; send: boolean; copy: boolean } {
@@ -63,16 +63,16 @@ export function onePersonRoom(people: PeopleList, given?: OneGiven): { line: str
     return { line, send: !line, copy: true };
   }
   const { to, lost } = given;
-  if (!to) return { line: `The link is for this one person. ${ELSE}`, send: false, copy: true };
-  if (!lost) return { line: `This was for one person: ${to}. ${ELSE}`, send: false, copy: false };
+  if (!to) return { line: `This link is for one person. ${ELSE}`, send: false, copy: true };
+  if (!lost) return { line: `Invited ${to}. ${ELSE}`, send: false, copy: false };
   const same = names.every((n) => n.toLowerCase() === to.toLowerCase());
-  return { line: same ? "" : `${to} may have it already, and this is for one person. ${ELSE}`, send: same, copy: false };
+  return { line: same ? "" : `${to} may already have it, and it's for one person. ${ELSE}`, send: same, copy: false };
 }
 
 /** What share-person-set names a person by: their account, or the link an address was sent. */
 export const personKey = (p: SharedWith): string => p.person?.id || p.link_id || "";
 
-export const sharedName = (p: SharedWith): string => (p.person ? personLabel(p.person) : p.to || "Somebody");
+export const sharedName = (p: SharedWith): string => (p.person ? personLabel(p.person) : p.to || "Someone");
 
 const two = (n: number): string => String(n).padStart(2, "0");
 
@@ -88,20 +88,23 @@ function whenText(at: number, now: number = Date.now()): string {
 
 /** The way they came: the link by its name, the address it was sent to, or that you chose them. */
 function wayOf(p: SharedWith, links: readonly ShareLink[]): string {
-  if (p.came_by !== "link") return p.to ?? (p.came_by ? "you sent it" : "");
+  if (p.came_by !== "link") return p.to ?? (p.came_by ? "invited by you" : "");
   const link = links.find((l) => l.id === p.link_id);
-  return link?.name ? `link “${link.name}”` : link ? "a link" : "a link you deleted";
+  return link?.name ? `joined via “${link.name}”` : link ? "joined via a link" : "joined via a deleted link";
 }
 
 /**
- * The line under a person: "@hoa · link “Customer” · today 18:05". An invited person sees only the @name. Without the
+ * The line under a person: "@hoa · joined via “Customer” · today 18:05". The owner also sees who is invited. Without the
  * links it leaves out how they came, where the page says that already.
  */
 export function sharedPersonLine(p: SharedWith, links?: readonly ShareLink[], now: number = Date.now()): string {
   const handle = p.person?.handle && p.person.name ? `@${p.person.handle}` : "";
   const when = p.at ? unbroken(whenText(p.at, now)) : "";
-  if (p.state !== "in") return [handle, links && "invited, not accepted yet", when].filter(Boolean).join(" · ");
-  return [handle, links && wayOf(p, links), when, p.closed && "their account is suspended"].filter(Boolean).join(" · ");
+  if (p.state !== "in") {
+    const invited = links ? `Invited ${when}`.trim() : when;
+    return [handle, invited].filter(Boolean).join(" · ");
+  }
+  return [handle, links && wayOf(p, links), when, p.closed && "account suspended"].filter(Boolean).join(" · ");
 }
 
 /** "Shared with 3 · 1 invited · 2 links", "" when nobody has it and no link was made. */
@@ -113,7 +116,7 @@ function sharedCount({ people, links }: Pick<ArtifactSharing, "people" | "links"
     come && `Shared with ${come}`,
     invited && `${invited} invited`,
     open && unbroken(`${open} ${open === 1 ? "link" : "links"}`),
-    !open && links.length && "no active link",
+    !open && links.length && "no active links",
   ];
   return parts.filter(Boolean).join(" · ");
 }
@@ -122,12 +125,18 @@ function sharedCount({ people, links }: Pick<ArtifactSharing, "people" | "links"
 export function outCount(s: Pick<ArtifactSharing, "people" | "links">, copies: readonly SentCopy[], now: number = Date.now()): string {
   const { active, shut } = publicPages(copies);
   const pages = active.length + shut.length;
-  const sent = personCopies(copies).length;
-  const others = [pages && `${pages} public ${pages === 1 ? "page" : "pages"}`, sent && `${sent} ${sent === 1 ? "copy" : "copies"} sent`];
+  const privateCopies = personCopies(copies);
+  const links = privateCopies.filter((c) => c.audience === "link").length;
+  const sent = privateCopies.length - links;
+  const others = [
+    pages && `${pages} public ${pages === 1 ? "page" : "pages"}`,
+    sent && `${sent} ${sent === 1 ? "copy" : "copies"} sent`,
+    links && `${links} copy ${links === 1 ? "link" : "links"}`,
+  ];
   return sharedCount(s, now) || others.filter(Boolean).join(" · ");
 }
 
-/** The link that gets a new address when this person goes: the one they came by, while it is there. */
+/** The link that is reset when this person goes: the one they came by, while it is there. */
 export const linkToRenew = (p: SharedWith, links: readonly ShareLink[]): ShareLink | undefined =>
   p.came_by === "link" ? links.find((l) => l.id === p.link_id && l.state !== "taken_down") : undefined;
 
@@ -135,32 +144,34 @@ export const linkToRenew = (p: SharedWith, links: readonly ShareLink[]): ShareLi
 export function removePersonWords(p: SharedWith, link?: ShareLink) {
   const who = sharedName(p);
   const renew = link && {
-    title: `New address for ${link.name ? `“${link.name}”` : "the link"}`,
-    line: link.one_person ? "The link works again, for one person." : "The old one stops. Others who came by it stay.",
+    title: `Also reset ${link.name ? `“${link.name}”` : "the link"}`,
+    line: link.one_person ? "The old link stops working. The new one is for one person." : "The old link stops working.",
   };
   if (p.state !== "in") {
     return {
-      title: "Take it back?",
-      line: "They can't accept it any more.",
+      title: "Revoke invitation?",
+      line: `${who} won't be able to accept it.`,
+      row: "Revoke invitation",
       note: "",
-      action: "Take back",
-      done: "Taken back",
+      action: "Revoke",
+      done: "Invitation revoked",
       renew,
     };
   }
   return {
     title: `Remove ${who}?`,
-    line: "They are out at once and stay out, also through other links.",
-    note: "What they already saw can't be taken back.",
+    line: "They'll lose access and can't rejoin by link.",
+    note: "They may have kept what they saw.",
+    row: "Remove",
     action: "Remove",
-    done: `${who} is removed`,
+    done: `Removed ${who}`,
     renew,
   };
 }
 
 type PersonChange = { role: ShareRole } | { removed: true; renew_link?: boolean };
 
-/** Changes what somebody may do, or lets them out. After renew_link the answer has the link with its new address. */
+/** Changes what somebody may do, or lets them out. After renew_link the answer includes the new link. */
 export function setSharePerson(client: Caller, id: string, person: string, change: PersonChange): Promise<SharePersonChanged> {
   return client.call("share-person-set", { params: { id, person }, body: change });
 }

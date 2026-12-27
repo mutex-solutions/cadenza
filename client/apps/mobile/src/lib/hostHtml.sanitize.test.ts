@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
+import { mentionCases } from "@cadenza/app-state/test/mentions";
 import { buildHostHtml } from "./hostHtml";
 
 /** Runs the host page's bridge in this DOM and returns window.__cz with what the page sent. */
@@ -12,7 +13,7 @@ function boot() {
   w.ReactNativeWebView = { postMessage: (m: string) => sent.push(JSON.parse(m)) };
   w.CadenzaViewer = { renderPost: () => ({ destroy: () => undefined }) };
   new Function(script)();
-  return { cz: w.__cz as { render: (posts: unknown[]) => void }, sent };
+  return { cz: w.__cz as { mentions?: (names: Record<string, string>) => void; render: (posts: unknown[]) => void }, sent };
 }
 
 describe("the host page's HTML", () => {
@@ -50,8 +51,75 @@ describe("the host page's HTML", () => {
   it("names a task list's boxes for a screen reader", () => {
     const { cz } = boot();
     const summary_html = '<ul><li><input checked="" disabled="" type="checkbox"> a</li><li><input disabled="" type="checkbox"> b</li></ul>';
-    cz.render([{ id: "p1", title: "t", attachments: [], summary_html }]);
+    cz.render([{ id: "p1", title: "t", lang: "vi", attachments: [], summary_html }]);
+    expect(document.querySelector(".cz-host-summary li")?.closest("[lang]")?.getAttribute("lang")).toBe("vi");
     const boxes = [...document.querySelectorAll(".cz-host-summary input")];
+    expect(boxes.map((b) => b.closest("[lang]")?.getAttribute("lang"))).toEqual(["en", "en"]);
     expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual(["Done", "To do"]);
   });
+});
+
+it("lights only shared names in prose and sends the tapped mention", () => {
+  const { cz, sent } = boot();
+  cz.render([
+    {
+      id: "p1",
+      attachments: [],
+      summary_html: '<p>@mai, @hoa. @unknown a@mai <code>@mai</code> <a href="https://example.org">@mai</a></p>',
+    },
+  ]);
+  cz.mentions?.({ mai: "in", hoa: "invited" });
+  const lit = [...document.querySelectorAll("button.cz-mention")];
+  expect(lit.map((n) => n.textContent)).toEqual(["@mai", "@hoa"]);
+  expect(lit[1]?.classList.contains("waiting")).toBe(true);
+  (lit[0] as HTMLElement).click();
+  expect(sent).toContainEqual({ type: "mention", handle: "mai", k: "k" });
+  cz.mentions?.({});
+  expect(document.querySelector(".cz-mention")).toBeNull();
+});
+
+it("lights new page text after the first render but not file previews", async () => {
+  const { cz } = boot();
+  cz.render([{ id: "p1", attachments: [], summary_html: "<p>Intro</p>" }]);
+  cz.mentions?.({ mai: "in" });
+  const page = document.createElement("div");
+  page.innerHTML = '<div data-block="text"><p class="cz-md">@mai</p></div><div class="cz-table-file"><p class="cz-md">@mai</p></div>';
+  document.querySelector("#posts")!.append(page);
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
+  expect(page.querySelectorAll("button.cz-mention")).toHaveLength(1);
+});
+
+it.each(mentionCases)("matches the server for $why", ({ text, handles, expected }) => {
+  const { cz } = boot();
+  const summary = document.createElement("p");
+  summary.className = "cz-host-summary";
+  summary.textContent = text;
+  document.querySelector("#posts")!.append(summary);
+  cz.mentions?.(Object.fromEntries(handles.map((handle) => [handle, "in"])));
+  expect([...summary.querySelectorAll("button")].map((b) => b.textContent)).toEqual(expected);
+});
+
+it("includes column names in a table slot but not file previews", () => {
+  const { cz } = boot();
+  cz.render([{ id: "p1", attachments: [], summary_html: "<p>Intro</p>" }]);
+  const slot = document.createElement("div");
+  slot.dataset.block = "table";
+  slot.innerHTML = '<table class="cz-table"><thead><tr><th scope="col">@mai</th></tr></thead><tbody><tr><td>@lan</td></tr></tbody></table>';
+  const preview = slot.cloneNode(true) as HTMLElement;
+  preview.className = "cz-table-file";
+  document.querySelector("#posts")!.append(slot, preview);
+  cz.mentions?.({ mai: "in", lan: "in" });
+  expect(preview.querySelector("button.cz-mention")).toBeNull();
+  expect([...slot.querySelectorAll("button.cz-mention")].map((b) => b.textContent)).toEqual(["@mai", "@lan"]);
+});
+
+it("reads the artifact language without changing other posts", () => {
+  const { cz } = boot();
+  const post = { id: "p1", title: "t", attachments: [], summary_html: "<p>Xin chào</p>" };
+  cz.render([
+    { ...post, lang: "vi" },
+    { ...post, id: "p2" },
+  ]);
+  expect(document.querySelector("#post-p1 p")?.closest("[lang]")?.getAttribute("lang")).toBe("vi");
+  expect(document.querySelector("#post-p2")?.hasAttribute("lang")).toBe(false);
 });

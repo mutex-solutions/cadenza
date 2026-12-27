@@ -137,9 +137,13 @@ func (s *Service) NoteText(ctx context.Context, x Reach) (NoteText, error) {
 	if x.Agent() {
 		return NoteText{}, kernel.NotFound("artifact not found")
 	}
-	t, err := s.store.GetThread(ctx, x.owner, x.id)
-	if err != nil {
-		return NoteText{}, err
+	t := x.readThread
+	if t == nil {
+		var err error
+		t, err = s.store.GetThread(ctx, x.owner, x.id)
+		if err != nil {
+			return NoteText{}, err
+		}
 	}
 	if !t.isNote() {
 		return NoteText{}, kernel.NotFound("this artifact is not a note")

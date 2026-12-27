@@ -22,7 +22,7 @@ describe("DoorScreen", () => {
     await renderInApp(door(), { shell, client });
     expect(await screen.findByRole("header", { name: "Long wants to share a note with you" })).toBeTruthy();
     expect(screen.getByText("@long on cadenza.test")).toBeTruthy();
-    expect(screen.getByText(/^You can view it\. You will see everything in it, also older versions\./)).toBeTruthy();
+    expect(screen.getByText(/^You can view it, older versions too\. Everyone with access will see your name\./)).toBeTruthy();
     expect(client.call).not.toHaveBeenCalledWith("share-link-accept", expect.anything());
     // The token goes in the body: an address is kept in logs.
     expect(client.call).toHaveBeenCalledWith("share-link-look", { body: { token: "tok_1" } });
@@ -56,7 +56,7 @@ describe("DoorScreen", () => {
     const client = fakeClient({ people, "share-link-look": () => ({ ...offer, role: "edit", kind: "document" }) });
     await renderInApp(door(back), { client });
     expect(await screen.findByRole("header", { name: "Long wants to share an artifact with you" })).toBeTruthy();
-    expect(screen.getByText(/^You can edit it\./)).toBeTruthy();
+    expect(screen.getByText(/^You can edit it and view older versions\./)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
     expect(back).toHaveBeenCalledTimes(1);
     expect(client.call.mock.calls.map(([name]) => name).filter((n) => n.startsWith("share"))).toEqual(["share-link-look"]);
@@ -71,11 +71,11 @@ describe("DoorScreen", () => {
 
   it.each([
     ["conflict", 409, "used", "This link was already used"],
-    ["not_found", 404, "off", "This link was switched off"],
-    ["forbidden", 403, "other_address", "This was sent to another address"],
+    ["not_found", 404, "off", "This link is no longer active"],
+    ["forbidden", 403, "other_address", "This invitation is for another email"],
     ["invalid", 400, "too_many", "No more people can join"],
     ["invalid", 400, undefined, "This is your own link"],
-    ["not_found", 404, undefined, "Nothing here"],
+    ["not_found", 404, undefined, "Link not found"],
   ])("a link that lets nobody in says why (%s %s %s)", async (kind, status, reason, title) => {
     const refuse = () => {
       throw new ApiError(kind, "no", status, undefined, undefined, { reason });
@@ -114,7 +114,7 @@ describe("DoorScreen", () => {
 
   it("reports it on the page of the link, which knows how", async () => {
     await renderInApp(door(), { client: fakeClient({ people, "share-link-look": () => offer }) });
-    await fireEvent.press(await screen.findByRole("button", { name: "Report on its web page" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Report in browser" }));
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith("https://cadenza.test/l/tok_1");
   });
 });

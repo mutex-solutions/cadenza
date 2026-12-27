@@ -9,7 +9,6 @@ interface Place {
 }
 interface Given {
   readOnly: () => boolean;
-  hint?: () => boolean;
   taken?: string[];
   open: (place: Place) => void;
 }
@@ -20,7 +19,7 @@ interface Bridge {
 }
 
 const TEXT = { id: "p1", summary_html: "<h2>Checks</h2>", attachments: [] };
-const some = (over: Partial<HostComments> = {}): HostComments => ({ postId: "p1", write: true, hint: false, counts: {}, ...over });
+const some = (over: Partial<HostComments> = {}): HostComments => ({ postId: "p1", write: true, counts: {}, ...over });
 
 let sent: { type: string }[] = [];
 const show = vi.fn();
@@ -82,13 +81,13 @@ describe("the comment buttons in the phone's page", () => {
     expect(commentHeadings).toHaveBeenCalledTimes(1);
   });
 
-  it("say Comment once, on the first of the post: a heading, else a part", () => {
+  it("use icons for headings and parts", () => {
     const cz = boot();
-    cz.comments(some({ hint: true }));
+    cz.comments(some());
     cz.render([{ ...TEXT, summary_html: undefined }]);
-    expect(parts?.hint?.()).toBe(true);
+    expect(parts).not.toHaveProperty("hint");
     cz.render([TEXT]);
-    expect(parts?.hint).toBeUndefined();
+    expect(parts).not.toHaveProperty("hint");
   });
 
   it("go on after a comment on an opened picture was written or left", () => {

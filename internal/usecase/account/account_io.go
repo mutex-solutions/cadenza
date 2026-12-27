@@ -104,8 +104,32 @@ type InviteOutput struct {
 	Emailed bool   `json:"emailed"`
 }
 
-// InviteList is the pending invites.
+// InviteLinkInput reserves one place per person against the daily invite limit.
+type InviteLinkInput struct {
+	People int `json:"people,omitempty"`
+	Days   int `json:"days,omitempty"` // 1, 7 or 30
+}
+
+// InviteLinkOutput is the only response that contains the secret.
+type InviteLinkOutput struct {
+	ID   string `json:"id"`
+	Link string `json:"link"`
+}
+
+// InviteLink is the history of one link, including after it ends.
+type InviteLink struct {
+	ID        string   `json:"id"`
+	InvitedBy string   `json:"invited_by"`
+	People    int64    `json:"people"`
+	Used      int64    `json:"used"`
+	ExpiresAt int64    `json:"expires_at"`
+	Ended     bool     `json:"ended"`
+	Joined    []string `json:"joined"`
+}
+
+// InviteList includes pending email invites and member links.
 type InviteList struct {
+	Links   []InviteLink `json:"links"`
 	Invites []InviteView `json:"invites"`
 }
 

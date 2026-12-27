@@ -1,5 +1,5 @@
 /** Who can see the artifact itself: its owner first, then everybody who is in or invited. Its owner also gets the links, pages, copies and agents; the others get the list alone. */
-import { copiesSentCount, pagesCount, personCopies, publicPages, shareLinks } from "@cadenza/app-state";
+import { copiesSentCount, copiesTitle, pagesCount, personCopies, publicPages, shareLinks } from "@cadenza/app-state";
 import type { ArtifactSharing, SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { PeopleRows } from "./PeopleRows";
@@ -46,7 +46,7 @@ export function WhoCanSee(props: {
             <Cell title="Public pages" sub={pagesCount(pages)} chevron onPress={props.onPages} testID="who-pages" />
           ) : null}
           {sent.length ? (
-            <Cell title="Copies sent" sub={copiesSentCount(sent)} chevron onPress={props.onCopies} testID="who-copies" />
+            <Cell title={copiesTitle(sent)} sub={copiesSentCount(sent)} chevron onPress={props.onCopies} testID="who-copies" />
           ) : null}
           {props.onAgents ? (
             <Cell title={S.menu.whoCanRead} sub={props.agents || undefined} chevron onPress={props.onAgents} testID="who-agents" />

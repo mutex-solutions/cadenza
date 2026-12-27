@@ -87,6 +87,9 @@ type OriginalsRepo interface {
 	ArtifactDown(ctx context.Context, owner kernel.OwnerID, artifactID string) (bool, error)
 	// ListTrace lists up to limit lines numbered below before, newest first.
 	ListTrace(ctx context.Context, owner kernel.OwnerID, artifactID string, before int64, limit int) ([]library.TraceLine, error)
+	// ListAgentTrace omits dropped requests before paging: a dropped request
+	// could confirm an otherwise unknown name.
+	ListAgentTrace(ctx context.Context, owner kernel.OwnerID, id string, before int64, limit int) ([]library.TraceLine, error)
 }
 
 // ArtifactSharing is who can see an artifact.
@@ -183,7 +186,7 @@ func (s *Service) ownerSharing(ctx context.Context, x library.Reach, v *viewer, 
 	}
 	for i := range mailed {
 		if mailed[i].waits(s.d.Clock.Now()) {
-			out.People = append(out.People, s.mailedWith(&mailed[i]))
+			out.People = append(out.People, s.mailedWith(ctx, &mailed[i]))
 		}
 	}
 	copies, err := s.Copies(ctx, x.Owner(), x.ArtifactID())
@@ -220,7 +223,7 @@ func (s *Service) sharedWith(ctx context.Context, r Repo, p *SharePerson, v *vie
 		out.CameBy = p.CameBy
 		// Not before they accept: the address would then tell whose it is.
 		if p.State == librarydomain.ShareIn && p.LinkID != "" {
-			out.LinkID, out.To = p.LinkID, s.addressOf(p.SentToSealed, p.LinkID)
+			out.LinkID, out.To = p.LinkID, s.addressOf(ctx, p.SentToSealed, p.LinkID)
 		}
 	} else {
 		out.At = 0
@@ -281,22 +284,11 @@ func (s *Service) Trace(ctx context.Context, c library.Caller, id string, before
 	if err != nil {
 		return TracePage{}, err
 	}
-	if before <= 0 {
-		before = math.MaxInt64
-	}
-	if limit <= 0 {
-		limit = traceLimit
-	}
-	limit = min(limit, maxTraceLimit)
-	rows, err := s.d.Store.ListTrace(ctx, x.Owner(), id, before, limit+1)
+	rows, next, err := traceRows(ctx, s.d.Store.ListTrace, x.Owner(), id, before, limit)
 	if err != nil {
 		return TracePage{}, err
 	}
-	out := TracePage{Lines: make([]TraceEntry, 0, len(rows))}
-	if len(rows) > limit {
-		rows = rows[:limit]
-		out.Next = rows[limit-1].Seq
-	}
+	out := TracePage{Lines: make([]TraceEntry, 0, len(rows)), Next: next}
 	v, err := s.viewer(ctx, x.Caller())
 	if err != nil {
 		return TracePage{}, err
@@ -396,4 +388,26 @@ func endSharedBetween(ctx context.Context, r Repo, rec *recorder, by, other kern
 	}
 	return out(other, by, map[string]string{librarydomain.ShareIn: librarydomain.ShareLeft,
 		librarydomain.ShareInvited: librarydomain.ShareDeclined}, librarydomain.TracePersonLeft)
+}
+
+type traceReader func(context.Context, kernel.OwnerID, string, int64, int) ([]library.TraceLine, error)
+
+func traceRows(ctx context.Context, read traceReader, owner kernel.OwnerID, id string, before int64, limit int) ([]library.TraceLine, int64, error) {
+	if before <= 0 {
+		before = math.MaxInt64
+	}
+	if limit <= 0 {
+		limit = traceLimit
+	}
+	limit = min(limit, maxTraceLimit)
+	rows, err := read(ctx, owner, id, before, limit+1)
+	if err != nil {
+		return nil, 0, err
+	}
+	var next int64
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = rows[limit-1].Seq
+	}
+	return rows, next, nil
 }

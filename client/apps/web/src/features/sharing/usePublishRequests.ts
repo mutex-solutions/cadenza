@@ -32,9 +32,10 @@ export function usePublishRequests(artifactId?: string, above = 0) {
   useEffect(() => {
     void load();
     return sync.onChange((e) => {
+      if (artifactId && e?.thread && e.thread !== artifactId) return;
       if (!e || e.kind.startsWith("publish.") || e.kind === "post.added") void load();
     });
-  }, [load, sync]);
+  }, [load, sync, artifactId]);
   /**
    * Answers a request. A no comes back with its undo when the server has one; an allowed copy is out already. An undo
    * so late that the agent may have heard the no says so.

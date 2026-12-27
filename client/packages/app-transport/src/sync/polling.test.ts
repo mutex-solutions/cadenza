@@ -25,7 +25,7 @@ describe("SyncEngine polling", () => {
     await sync.start();
     await flush(10);
     const eventCalls = () => f.calls.filter((c) => c.url.startsWith("/api/v1/events")).map((c) => c.url);
-    expect(eventCalls()).toEqual(["/api/v1/events?after=0", "/api/v1/events?after=500"]);
+    expect(eventCalls()).toEqual(["/api/v1/events?after=0&latest=true", "/api/v1/events?after=500"]);
     expect(sync.getState().cursor).toBe(501);
     expect(sync.getState().connection).toBe("polling");
     await flush(1000);
@@ -133,4 +133,19 @@ describe("SyncEngine polling", () => {
     expect(f.calls.length).toBe(n);
     sync.stop();
   });
+});
+
+it("starts from the cursor and owned ids without receiving changes or summaries", async () => {
+  const f = fakeFetch({
+    "GET /api/v1/events": () => ({ body: { events: [], last: 700 } }),
+    "GET /api/v1/threads": () => ({ body: { threads: [], ids: ["a", "b"] } }),
+  });
+  const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null });
+  await sync.start();
+  await flush(10);
+  const state = sync.getState();
+  sync.stop();
+  expect(state.cursor).toBe(700);
+  expect(f.calls.map((c) => c.url)).toContain("/api/v1/threads?ids=true");
+  expect(state.inbox.map((t) => t.id)).toEqual(["a", "b"]);
 });

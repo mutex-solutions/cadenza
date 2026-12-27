@@ -20,6 +20,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 )
 
 // slowQuery is the threshold of the slow-query log.
@@ -34,8 +35,9 @@ type Env struct {
 	Startup  time.Duration
 	Dataset  DatasetInfo
 
-	srv *app.Server
-	ts  *httptest.Server
+	publishers []dataset.FirstShare
+	srv        *app.Server
+	ts         *httptest.Server
 	// stopSearch ends what keepSearch began and waits for it.
 	stopSearch func()
 }
@@ -69,8 +71,9 @@ const DestructiveEnv = "CADENZA_BENCH_ALLOW_DESTRUCTIVE"
 
 // Engine is a database to run on.
 type Engine struct {
-	Name        string // "sqlite" or "postgres"
-	PostgresURL string // for postgres: a disposable database the run may wipe
+	withPublishers bool
+	Name           string // "sqlite" or "postgres"
+	PostgresURL    string // for postgres: a disposable database the run may wipe
 	// AllowDestructive opts this run into dropping the database's public
 	// schema. Without it (and without DestructiveEnv=1) Postgres refuses.
 	AllowDestructive bool
@@ -81,9 +84,20 @@ type Engine struct {
 // Start prepares the data set for shape on engine and starts a server on it
 // in workDir. Close stops it.
 func Start(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workDir string, fault Fault) (*Env, error) {
-	dbURL, info, m, err := prepare(ctx, eng, shape, cacheDir, workDir)
+	return startServer(ctx, eng, Options{Shape: shape, CacheDir: cacheDir, WorkDir: workDir, Fault: fault}, false)
+}
+
+func startServer(ctx context.Context, eng Engine, o Options, mcpLoad bool) (*Env, error) {
+	dbURL, info, m, err := prepare(ctx, eng, o.Shape, o.CacheDir, o.WorkDir)
 	if err != nil {
 		return nil, err
+	}
+	var publishers []dataset.FirstShare
+	if eng.withPublishers {
+		publishers, err = preparePublishers(ctx, eng, o.WorkDir)
+		if err != nil {
+			return nil, fmt.Errorf("first-share fixtures: %w", err)
+		}
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -91,16 +105,19 @@ func Start(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workD
 	}
 	url := "http://" + ln.Addr().String()
 	cfg, err := app.LoadConfig(func(k string) string {
-		return map[string]string{"CADENZA_DATA_DIR": filepath.Join(workDir, "data"), "CADENZA_PUBLIC_URL": url,
+		return map[string]string{"CADENZA_DATA_DIR": filepath.Join(o.WorkDir, "data"), "CADENZA_PUBLIC_URL": url,
 			"CADENZA_DATABASE": dbURL}[k]
 	})
 	if err != nil {
 		ln.Close()
 		return nil, err
 	}
-	// The benchmark makes far more writes a minute than an agent may: the
-	// per-session limit would answer 429 and nothing would be measured.
-	cfg.AgentWritesPerMinute = -1
+	if mcpLoad {
+		cfg.MetricsToken = benchMetrics
+	} else {
+		// Only the ordinary API mix makes more writes than a session may.
+		cfg.AgentWritesPerMinute = -1
+	}
 	counter := sqlcount.New(slowQuery)
 	began := time.Now()
 	srv, err := app.New(ctx, cfg, "bench", slog.New(slog.NewTextHandler(io.Discard, nil)), app.WithDriverWrapper(counter.Wrap))
@@ -112,10 +129,10 @@ func Start(ctx context.Context, eng Engine, shape dataset.Shape, cacheDir, workD
 	if err := srv.CatchUpSearch(ctx); err != nil {
 		return nil, errors.Join(err, srv.Close(), ln.Close())
 	}
-	h := fault.wrap(srv.Handler())
+	h := o.Fault.wrap(srv.Handler())
 	ts := &httptest.Server{Listener: ln, Config: &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}}
 	ts.Start()
-	env := &Env{URL: url, Handler: h, Counter: counter, Manifest: m, Startup: startup, Dataset: info, srv: srv, ts: ts}
+	env := &Env{publishers: publishers, URL: url, Handler: h, Counter: counter, Manifest: m, Startup: startup, Dataset: info, srv: srv, ts: ts}
 	env.keepSearch(ctx)
 	return env, nil
 }
@@ -256,4 +273,24 @@ func disposableDatabase(raw string) (string, error) {
 		return "", fmt.Errorf("refusing to wipe postgres system database %q: use a disposable database", name)
 	}
 	return name, nil
+}
+
+// Seven accounts have room for the profile (13 calls) and timing (105)
+// even when each starts at the first account. None exceeds 20 checks.
+func preparePublishers(ctx context.Context, eng Engine, workDir string) ([]dataset.FirstShare, error) {
+	var st interface {
+		dataset.Store
+		Close() error
+	}
+	var err error
+	if eng.Name == "postgres" {
+		st, err = postgres.Open(ctx, eng.PostgresURL)
+	} else {
+		st, err = sqlite.Open(ctx, filepath.Join(workDir, "cadenza.db"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	publishers, err := dataset.FirstShares(ctx, st, 7)
+	return publishers, errors.Join(err, st.Close())
 }

@@ -64,6 +64,8 @@ func TestToolsAreGuarded(t *testing.T) {
 		"wait":     map[string]any{"question_id": ask.QuestionID, "seconds": 0},
 		"reply":    map[string]any{"reply_id": note.ReplyID, "text": "mine"},
 		"done":     map[string]any{"thread_id": show.ThreadID},
+		"people":   map[string]any{"artifact": show.ThreadID},
+		"trace":    map[string]any{"artifact": show.ThreadID},
 		"archive":  map[string]any{"artifact": show.ThreadID},
 	} {
 		if out, isErr := call(t, cs, name, args); !isErr {

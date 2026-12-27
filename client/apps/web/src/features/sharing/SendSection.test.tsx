@@ -93,7 +93,7 @@ describe("SendSection", () => {
     type("@mai");
     expect(screen.queryByText(/can go out this hour/)).toBeNull();
     type("@mai, @bao,");
-    expect(screen.getByText("Only 1 can go out this hour. The rest stay here.")).toBeTruthy();
+    expect(screen.getByText("You can send 1 more this hour. The rest stay here.")).toBeTruthy();
   });
 
   it("goes on when Share is closed, and then says who didn't get it", async () => {

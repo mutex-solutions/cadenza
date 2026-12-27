@@ -6,6 +6,7 @@ export interface Toast {
   /** Something that happened by itself, not an answer to what you did. */
   news?: boolean;
   open?: () => void;
+  openLabel?: string;
   /** How long it stays, when that is not the usual time. */
   ms?: number;
 }
@@ -24,7 +25,7 @@ const UNDO_ANSWER_MS = 4000;
 export class Toaster {
   private current: Toast | null = null;
   private next = 1;
-  private waiting: Omit<Toast, "id"> | undefined;
+  private waiting: Omit<Toast, "id">[] = [];
   /** Undo was pressed and its answer hasn't shown yet. */
   private undoing = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -42,15 +43,18 @@ export class Toaster {
   }
 
   show(text: string, undo?: Toast["undo"], ms?: number): void {
-    if (this.current?.news) this.waiting ??= this.current;
+    if (this.current?.news) this.waiting.unshift(this.current);
     this.put({ text, undo, ms });
   }
 
   /** Says what happened by itself, with Open when there is something to open. */
-  news(text: string, open?: Toast["open"]): void {
-    const t = { text, open, news: true };
-    if (this.undoing || this.current?.undo) this.waiting = t;
-    else this.put(t);
+  news(text: string, open?: Toast["open"], openLabel?: string): void {
+    const t = { text, open, openLabel, news: true };
+    if (this.undoing || this.current?.undo || this.current?.openLabel) {
+      // Keep each invitation action, but only the latest ordinary news.
+      if (!openLabel) this.waiting = this.waiting.filter((item) => item.openLabel);
+      this.waiting.push(t);
+    } else this.put(t);
   }
 
   private put(t: Omit<Toast, "id">): void {
@@ -69,13 +73,18 @@ export class Toaster {
     this.timer = setTimeout(() => this.dismiss(), this.current.ms ?? usual);
   }
 
+  /** The session ended: neither the current message nor waiting news belongs on the next screen. */
+  clear(): void {
+    this.waiting = [];
+    this.dismiss();
+  }
+
   dismiss(): void {
     clearTimeout(this.timer);
     this.undoing = false;
     this.current = null;
     this.emit();
-    const news = this.waiting;
-    this.waiting = undefined;
+    const news = this.waiting.shift();
     if (news) this.put(news);
   }
 

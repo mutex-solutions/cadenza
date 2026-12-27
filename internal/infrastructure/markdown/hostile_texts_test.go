@@ -1,0 +1,76 @@
+package markdown
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// Texts made to cost a renderer much, each as long as the longest canvas, are
+// rendered to a size that stays in proportion: an honest text of links grows
+// about elevenfold.
+func TestCostlyTextsRenderInProportion(t *testing.T) {
+	n := MaxInput
+	grow := func(piece func(i int) string) string {
+		var b strings.Builder
+		for i := 1; b.Len() < n; i++ {
+			b.WriteString(piece(i))
+		}
+		return b.String()[:n]
+	}
+	cases := map[string]string{
+		"quotes":        strings.Repeat(">", n),
+		"quote lines":   strings.Repeat("> > > > > > > > > >\n", n/20),
+		"brackets":      strings.Repeat("[", n),
+		"bracket pairs": strings.Repeat("[a](", n/4),
+		"closing":       strings.Repeat("]", n/2) + strings.Repeat("[", n/2),
+		"pictures":      strings.Repeat("![", n/2),
+		"backticks":     strings.Repeat("`a", n/2),
+		"growing ticks": grow(func(i int) string { return strings.Repeat("`", i) + " " }),
+		"lists":         strings.Repeat("- ", n/2),
+		"nested list":   grow(func(i int) string { return strings.Repeat(" ", i*2) + "- a\n" }),
+		"links":         strings.Repeat("http://a.b/ ", n/12),
+		"angles":        strings.Repeat("<", n),
+		"tags":          strings.Repeat("<a ", n/3),
+		"entities":      strings.Repeat("&a", n/2),
+		"references":    strings.Repeat("[a]: b\n", n/7),
+		"reference use": "[a]: b\n" + strings.Repeat("[a]", n/3-3),
+		"tasks":         strings.Repeat("- [ ] a\n", n/8),
+		"headings":      strings.Repeat("#", n),
+		"underlines":    strings.Repeat("a\n=\n", n/4),
+		"emails":        strings.Repeat("a@b.c ", n/6),
+		"www":           strings.Repeat("www.a.b(", n/8),
+		"backslashes":   strings.Repeat("\\", n),
+		"fences":        strings.Repeat("```\n", n/4),
+		"tabs":          strings.Repeat("\t", n),
+		"marks":         strings.Repeat("ก็", n/2),
+		"one long row":  "|a|\n|-|\n" + strings.Repeat("|", n-10),
+	}
+	r := New()
+	for name, text := range cases {
+		out := r.Render(text)
+		if len(out) > 12*len(text) {
+			t.Errorf("%s: %d bytes became %d, with %d quotes inside each other", name, len(text), len(out), strings.Count(out, "<blockquote>"))
+		}
+	}
+}
+
+// Four times the text takes about four times as long to render, not sixteen.
+func TestRenderTimeGrowsWithTheText(t *testing.T) {
+	r := New()
+	took := func(text string) time.Duration {
+		best := time.Hour
+		for range 3 {
+			start := time.Now()
+			r.Render(text)
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	for name, piece := range map[string]string{"quotes": ">", "quotes with spaces": "> ", "opened links": "[a]("} {
+		short, long := took(strings.Repeat(piece, MaxInput/4/len(piece))), took(strings.Repeat(piece, MaxInput/len(piece)))
+		if long > 8*short {
+			t.Errorf("%s: %v for a quarter of the longest text, %v for all of it", name, short.Round(time.Millisecond), long.Round(time.Millisecond))
+		}
+	}
+}

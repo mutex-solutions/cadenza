@@ -13,6 +13,7 @@
     "./test/library": "./src/test/library.ts",
     "./test/png": "./src/test/png.ts",
     "./test/notes": "./src/test/noteServer.ts",
+    "./test/mentions": "./src/test/mentions.ts",
     "./test/names": "./src/test/nameServer.ts"
   },
   "scripts": {

@@ -147,6 +147,7 @@ FROM trace x
 LEFT JOIN agent_sessions s ON x.actor_kind = 'agent' AND s.id = x.actor_id AND s.owner_id = x.for_person
 LEFT JOIN sent_copies c ON x.actor_kind = 'agent' AND x.subject_kind = 'copy' AND c.id = x.subject_id AND c.owner_id = x.owner_id
 WHERE x.owner_id = sqlc.arg(owner_id) AND x.artifact_id = sqlc.arg(artifact_id) AND x.seq < sqlc.arg(before)
+  AND x.action <> sqlc.arg(omit_action)
 ORDER BY x.seq DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: PurgeSharePeople :exec

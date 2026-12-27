@@ -29,13 +29,11 @@ export function useFirstShare(id: string, data: ArtifactSharing) {
   return { first, isFirst };
 }
 
-export function FirstShareNote({ first, kind, onLook }: { first: First; kind?: string; onLook: () => void }) {
-  const { lead, all, check, warn } = firstShareWords(first, kind);
+export function FirstShareNote({ first, onLook }: { first: First; onLook: () => void }) {
+  const { all, check, warn } = firstShareWords(first);
   return (
     <div className="share-note">
-      <p>
-        <b>{lead}</b> {all}
-      </p>
+      <p>{all}</p>
       <p role="status" data-warn={warn ? "" : undefined}>
         {check}
       </p>

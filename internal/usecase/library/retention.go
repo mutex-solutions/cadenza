@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // Deletion and retention. Deleting an artifact removes its
@@ -105,6 +106,8 @@ type SweepResult struct {
 // purges artifacts deleted more than DeleteGrace ago, at most sweepBatch of
 // each. The server runs it every hour.
 func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
+	ctx, end := tracework.Start(ctx, "job.sweep.library")
+	defer end()
 	var res SweepResult
 	var expireErr, purgeErr error
 	res.Expired, expireErr = s.expireArchived(ctx)
@@ -134,7 +137,7 @@ func (s *Service) expireArchived(ctx context.Context) (int, error) {
 				return n, errors.Join(append(errs, err)...)
 			}
 			if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-				s.log.Warn("deleting an archived artifact failed", "artifact", id, "error", err)
+				s.log.WarnContext(ctx, "deleting an archived artifact failed", "artifact", id, "error", err)
 				errs = append(errs, fmt.Errorf("delete %s: %w", id, err))
 				continue
 			}
@@ -171,7 +174,7 @@ func (s *Service) purgeDue(ctx context.Context) (int, error) {
 			return purged, errors.Join(append(errs, err)...)
 		}
 		if err != nil {
-			s.log.Warn("purging a deleted artifact failed", "artifact", d.ArtifactID, "error", err)
+			s.log.WarnContext(ctx, "purging a deleted artifact failed", "artifact", d.ArtifactID, "error", err)
 			errs = append(errs, fmt.Errorf("purge %s: %w", d.ArtifactID, err))
 		}
 	}
@@ -195,7 +198,7 @@ func (s *Service) purge(ctx context.Context, d DeletedRef, before time.Time, con
 		return err
 	})
 	if kernel.Is(err, kernel.KindConflict) {
-		s.log.Debug("purge put off", "artifact", d.ArtifactID, "error", err)
+		s.log.DebugContext(ctx, "purge put off", "artifact", d.ArtifactID, "error", err)
 		return false, nil, nil
 	}
 	if err != nil {
@@ -216,7 +219,7 @@ func (s *Service) filesInContent(ctx context.Context, due []DeletedRef) (map[ker
 	for owner, list := range ids {
 		found, err := s.store.FilesInContent(ctx, owner, list)
 		if err != nil {
-			s.log.Warn("searching an account's content before a purge failed", "account", owner, "error", err)
+			s.log.WarnContext(ctx, "searching an account's content before a purge failed", "account", owner, "error", err)
 			errs = append(errs, err)
 			continue
 		}
@@ -263,7 +266,7 @@ func (s *Service) dropPending(ctx context.Context, shas []string) (last string, 
 		last = sha
 		tried++
 		if err != nil {
-			s.log.Warn("pending file deletion failed", "sha256", sha, "error", err)
+			s.log.WarnContext(ctx, "pending file deletion failed", "sha256", sha, "error", err)
 			errs = append(errs, fmt.Errorf("delete %s: %w", sha, err))
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -273,7 +276,7 @@ func (s *Service) dropPending(ctx context.Context, shas []string) (last string, 
 	})
 	if searchErr != nil {
 		last = shas[len(shas)-1]
-		s.log.Warn("the search before deleting files failed, so they wait", "files", len(shas)-tried, "error", searchErr)
+		s.log.WarnContext(ctx, "the search before deleting files failed, so they wait", "files", len(shas)-tried, "error", searchErr)
 		errs = append(errs, fmt.Errorf("look for uses of %d files: %w", len(shas)-tried, searchErr))
 	}
 	return last, errors.Join(errs...)

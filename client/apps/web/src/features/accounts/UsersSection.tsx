@@ -14,6 +14,7 @@ import { Button, Dialog, ErrorText, Icon, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useLatest } from "../../app/useLatest.ts";
 import { initials } from "./initials.ts";
+import { Link } from "../../app/router.tsx";
 import { InviteForm } from "./InviteForm.tsx";
 import { InviteReceipt } from "./InviteReceipt.tsx";
 import { UserSheet } from "./UserSheet.tsx";
@@ -27,6 +28,7 @@ export function UsersSection({ me }: { me: Me }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [sent, setSent] = useState<InviteOutput | null>(null);
+  const [links, setLinks] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [done, setDone] = useState("");
   const begin = useLatest();
@@ -44,7 +46,12 @@ export function UsersSection({ me }: { me: Me }) {
     );
     if (me.mode === "public")
       client.call("invites").then(
-        (r) => latest() && setInvites(r.invites),
+        (r) => {
+          if (latest()) {
+            setInvites(r.invites);
+            setLinks(Array.isArray(r.links));
+          }
+        },
         () => latest() && setInvites([]),
       );
   }, [client, me.mode, begin]);
@@ -164,6 +171,11 @@ export function UsersSection({ me }: { me: Me }) {
             }}
           />
           {sent && <InviteReceipt key={sent.id} invite={sent} />}
+          {links && (
+            <p className="dlg-hint">
+              No email? <Link to="/admin/invites">Invite by link</Link>
+            </p>
+          )}
         </Dialog>
       )}
     </section>

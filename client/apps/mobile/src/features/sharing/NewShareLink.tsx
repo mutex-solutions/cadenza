@@ -16,7 +16,6 @@ import { useBeginCopy } from "./useCopyLink";
 
 export function NewShareLink(props: {
   before: BeforeFirst;
-  kind?: string;
   onLook: () => void;
   id: string;
   maker: LinkMaker;
@@ -40,7 +39,7 @@ export function NewShareLink(props: {
     });
   return (
     <>
-      {isFirst && <FirstShareCard first={first} kind={props.kind} onLook={props.onLook} />}
+      {isFirst && <FirstShareCard first={first} onLook={props.onLook} />}
       <ShareChoicesForm value={choices} onChange={setChoices} />
       <SeenAs line={line} where="send" busy={act.busy} />
       {act.error ? (

@@ -149,7 +149,7 @@ func TestOlderArtifactsAreReadWhileOthersWrite(t *testing.T) {
 		began, took := time.Now(), time.Duration(-1)
 		w.committed = func() {
 			if left := unread(); left > 0 {
-				w.fill.Soon()
+				w.fill.Soon(t.Context())
 			} else if took < 0 {
 				took = time.Since(began)
 			}
@@ -240,7 +240,7 @@ func TestARowThatFailsLeavesOthersATurn(t *testing.T) {
 func TestPostgresDoesNotWaitForSQLiteMarks(t *testing.T) {
 	for d, want := range map[Dialect]int{Postgres: 0, SQLite: 1} {
 		f := NewSearchFill(d, 0, nil, nil)
-		f.Soon()
+		f.Soon(t.Context())
 		if n := len(f.soon); n != want {
 			t.Errorf("dialect %v: a write leaves %d calls for the fill, want %d", d, n, want)
 		}
@@ -260,7 +260,7 @@ func TestRowsOfAMomentAreGathered(t *testing.T) {
 		w.committed = func() { steps++ }
 		for range 3 {
 			w.rename("t_old")
-			w.fill.Soon()
+			w.fill.Soon(t.Context())
 			advance(waitingPause / 4)
 		}
 		if steps != 0 || w.waits() != 1 {

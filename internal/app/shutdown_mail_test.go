@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -27,6 +28,12 @@ func (m slowMail) Send(context.Context, account.Mail) error {
 // An email about something shared leaves behind the answer; a server that
 // stops waits until it is out.
 func TestRunWaitsForTheEmailsStillGoingOut(t *testing.T) {
+	for _, how := range []string{"shutdown", "serve error", "writer lost"} {
+		t.Run(how, func(t *testing.T) { waitForMail(t, how) })
+	}
+}
+
+func waitForMail(t *testing.T, how string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	e := testkit.New(t)
@@ -44,6 +51,9 @@ func TestRunWaitsForTheEmailsStillGoingOut(t *testing.T) {
 	s := newServer(t)
 	s.sharing = sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Files: e.Files, Renderer: testkit.Markdown{},
 		Mailer: mail, Accounts: e.Accounts, Clock: e.Clock, Publisher: e.Bus, BaseURL: "https://cadenza.test"})
+	failed := errors.New(how)
+	lost := make(chan error, 1)
+	s.writerLost = lost
 	l, serving := newQueueListener(), make(chan struct{})
 	s.serve = func(srv *http.Server, _ func()) error {
 		close(serving)
@@ -56,12 +66,23 @@ func TestRunWaitsForTheEmailsStillGoingOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	await(t, mail.started, "no email went out")
-	cancel()
+	switch how {
+	case "serve error":
+		l.Close()
+	case "writer lost":
+		lost <- failed
+	default:
+		cancel()
+	}
 	select {
 	case err := <-done:
+		close(mail.release)
 		t.Fatalf("Run returned while an email was going out: %v", err)
 	case <-time.After(200 * time.Millisecond): // only a server that doesn't wait is quicker
 	}
 	close(mail.release)
-	awaitRun(t, done)
+	err = <-done
+	if how == "shutdown" && err != nil || how == "writer lost" && !errors.Is(err, failed) || how == "serve error" && err == nil {
+		t.Fatalf("Run: %v", err)
+	}
 }

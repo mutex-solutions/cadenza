@@ -39,7 +39,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
   };
   return (
     <>
-      {changes && (
+      {changes && copy.audience !== "link" && (
         <div className="share-sync">
           <span>
             Keep up to date

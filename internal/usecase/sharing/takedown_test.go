@@ -158,14 +158,21 @@ func TestOpenReportWithAnOldSnapshot(t *testing.T) {
 	}
 }
 
-// A title may have more than one line.
+// New copies have one-line titles. Reports must still match an older copy as stored.
 func TestOpenReportWithATitleOfTwoLines(t *testing.T) {
 	f := setup(t)
 	out, err := f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Plan\nfor Q1", Summary: "**bold**",
 		RetryID: kernel.NewID("r"), Attachments: []library.AttachmentInput{{File: &f.file}}})
 	must(t, err)
 	f.sendOf(t, out.ThreadID, "@chi")
-	must(t, f.Sharing.ReportShared(ctx, f.chi, f.shared(t, f.chi)[0].ID, "", 0))
+	c, err := f.Store.Sharing().GetCopy(ctx, f.shared(t, f.chi)[0].ID)
+	must(t, err)
+	if c.Content.Title != "Plan for Q1" {
+		t.Errorf("new copy title %q, want one line", c.Content.Title)
+	}
+	c.Content.Title = "Plan\nfor Q1"
+	must(t, f.Store.Sharing().UpdateCopy(ctx, c))
+	must(t, f.Sharing.ReportShared(ctx, f.chi, c.ID, "", 0))
 	reports, err := f.Accounts.Reports(ctx, f.ana)
 	must(t, err)
 	v, err := f.Accounts.OpenReport(ctx, f.ana, reports.Reports[0].ID)

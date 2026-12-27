@@ -150,7 +150,7 @@ func (r *repo) TakeHandle(ctx context.Context, owner kernel.OwnerID, handle stri
 func (r *repo) hashHandle(ctx context.Context, handle string) (string, error) {
 	secret, err := r.GetSetting(ctx, sqlstore.HandleSecret)
 	if kernel.Is(err, kernel.KindNotFound) {
-		if err := r.q.SetSettingOnce(ctx, db.SetSettingOnceParams{Key: sqlstore.HandleSecret, Value: kernel.NewSecret("")}); err != nil {
+		if err := r.q.SetSettingOnce(ctx, db.SetSettingOnceParams{Key: sqlstore.HandleSecret, Value: r.setting(sqlstore.HandleSecret, kernel.NewSecret(""))}); err != nil {
 			return "", wrap(err, "keep the handles' key")
 		}
 		secret, err = r.GetSetting(ctx, sqlstore.HandleSecret)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -110,7 +111,9 @@ func dropStaleTemp(tmp string, now time.Time) {
 }
 
 // Stat reports whether the file is on disk and its size.
-func (s *Store) Stat(_ context.Context, sha256 string) (int64, bool, error) {
+func (s *Store) Stat(ctx context.Context, sha256 string) (int64, bool, error) {
+	_, endSpan := tracework.Start(ctx, "storage.stat")
+	defer endSpan()
 	if !media.ValidSHA256(sha256) {
 		return 0, false, kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
@@ -133,7 +136,9 @@ func (s *Store) path(sha256 string) string {
 }
 
 // Delete removes the file; a file that is not there is already deleted.
-func (s *Store) Delete(_ context.Context, sha256 string) error {
+func (s *Store) Delete(ctx context.Context, sha256 string) error {
+	_, endSpan := tracework.Start(ctx, "storage.delete")
+	defer endSpan()
 	if !media.ValidSHA256(sha256) {
 		return kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}

@@ -36,6 +36,30 @@ describe("reading an artifact", () => {
     expect(screen.queryByRole("tablist", { name: "Versions" })).toBeNull();
   });
 
+  it("restores the library's unread mark without sending a refused read again", async () => {
+    const view = threadView("t1");
+    view.thread.unread = true;
+    let refuse!: () => void;
+    const wait = new Promise<void>((resolve) => (refuse = resolve));
+    const path = "/api/v1/threads/t1/read";
+    let calls = 0;
+    const { services, f } = openArtifact(view, {
+      [`POST ${path}`]: async () => {
+        await wait;
+        return ++calls === 1 ? { status: 503 } : ok();
+      },
+      "GET /api/v1/library": () => ({
+        body: { items: [{ ...view.thread, author: "agent", groups: { client: "m:m1", author: "agents" } }], as_of: 1 },
+      }),
+    });
+    await services.library.reload();
+    await waitFor(() => expect(f.of("POST", path)).toHaveLength(1));
+    await act(async () => refuse());
+    await waitFor(() => expect(services.library.getState().items[0]?.unread).toBe(true));
+    expect(services.sync.getState().threads.t1?.thread.unread).toBe(true);
+    expect(f.of("POST", path)).toHaveLength(1);
+  });
+
   it("remembers it in Recently viewed, and its row in the library loses the new mark", async () => {
     const { services } = openArtifact(threadView("t1"), {
       "GET /api/v1/library": () => ({
@@ -231,7 +255,7 @@ describe("reading an artifact", () => {
     openArtifact(undefined, {
       "GET /api/v1/threads/t1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no such artifact" } } }),
     });
-    expect(await screen.findByText("This isn't here any more")).toBeTruthy();
+    expect(await screen.findByText("No longer available")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to the library" })).toBeTruthy();
   });
 
@@ -256,7 +280,7 @@ describe("reading an artifact", () => {
     gone = true;
     await act(() => services.sync.refreshThread("t1").catch(() => undefined));
     expect(screen.queryByText(/Promo field/)).toBeNull();
-    expect(await screen.findByText("This isn't here any more")).toBeTruthy();
+    expect(await screen.findByText("No longer available")).toBeTruthy();
     gone = false;
     await act(() => services.sync.refreshThread("t1").then(() => undefined));
     expect(await screen.findByText(/Promo field/)).toBeTruthy();
@@ -852,4 +876,17 @@ describe("back online", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Thread t1" })).toBeTruthy();
     services.sync.stop();
   });
+});
+
+it("reads the artifact language on text and templates", async () => {
+  const view = threadView("t1");
+  view.posts[0]!.lang = "vi";
+  openArtifact(view);
+  expect((await screen.findByText(/Promo field/)).closest("[lang]")?.getAttribute("lang")).toBe("vi");
+  expect(
+    screen
+      .getByText(/^viewer with/)
+      .closest("[lang]")
+      ?.getAttribute("lang"),
+  ).toBe("vi");
 });

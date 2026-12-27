@@ -6,7 +6,8 @@ import type { RouteProps } from "../../app/registry.ts";
 import { Link, navigate } from "../../app/router.tsx";
 import { useSession } from "../../app/session.tsx";
 import { BackBar } from "../../app/shell/BackBar.tsx";
-import { useNarrow } from "../../app/useNarrow.ts";
+import { useSettingsLayout } from "../../app/useSettingsLayout.ts";
+import AccountUsage from "../../app/AccountUsage.tsx";
 import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
@@ -17,6 +18,7 @@ import { AboutSection } from "./AboutSection.tsx";
 import { AccessSection } from "./AccessSection.tsx";
 import { DataSection } from "./DataSection.tsx";
 import { DevicesSection } from "./DevicesSection.tsx";
+import { HomePassword } from "./HomePassword.tsx";
 import { KeyboardSection } from "./KeyboardSection.tsx";
 import { NotesSection } from "./NotesSection.tsx";
 import { MachinesSection } from "./MachinesSection.tsx";
@@ -43,9 +45,9 @@ export default function SettingsPage({ params }: RouteProps) {
   const { logout, accountDeleted } = useSession();
   const { store, state } = useSettings();
   const { me } = useMe();
-  const { version, show } = useServerCaps();
+  const { version, show } = useServerCaps(me?.role);
   const st = useSources();
-  const narrow = useNarrow();
+  const { narrow, page } = useSettingsLayout();
   const notice = useNotice();
   const [pairing, setPairing] = useState(() => new URLSearchParams(window.location.search).has("pair"));
   // An import replaces the access level and retention: reload them, and
@@ -120,16 +122,23 @@ export default function SettingsPage({ params }: RouteProps) {
       case "notifications":
         return <NotificationsSection say={notice.say} />;
       case "server":
-      case "account":
-        return (
+      case "account": {
+        const details = (
           <>
-            {show?.signin && <SigninSettings passkeys={show.passkeys} />}
-            {me && <AccountData me={me} onImported={imported} onDeleted={accountDeleted} />}
-            <DataSection key={imports} say={notice.say} />
             {isAdmin(me) && <AdminLink />}
             <AboutSection version={version} onLogout={logout} />
           </>
         );
+        return (
+          <>
+            {show?.signin && <SigninSettings passkeys={show.passkeys} />}
+            <AccountUsage refresh={imports} publicMode={mode === "public"} admin={!!show?.admin} />
+            {me && <AccountData me={me} onImported={imported} onDeleted={accountDeleted} />}
+            <DataSection key={imports} say={notice.say} />
+            {mode === "local" && me?.role === "owner" ? <HomePassword>{details}</HomePassword> : details}
+          </>
+        );
+      }
     }
   };
 
@@ -141,7 +150,7 @@ export default function SettingsPage({ params }: RouteProps) {
   return (
     <>
       {narrow && shown ? <BackBar to="/settings" label={S.menu.settings} title={shown.label} /> : <BackBar title={S.menu.settings} />}
-      <div className={`set-page${narrow ? "" : " wide"}`}>
+      <div ref={page} className={`set-page${narrow ? "" : " wide"}`}>
         {(!narrow || !shown) && (
           <>
             <div className="set-head">

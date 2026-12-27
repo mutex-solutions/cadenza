@@ -1,5 +1,5 @@
 /** Who can see it: the people first, those only invited among them, then one row each for the other ways it is out. */
-import { personCopies, publicPages, pagesCount, copiesSentCount, shareLinks } from "@cadenza/app-state";
+import { personCopies, publicPages, pagesCount, copiesSentCount, copiesTitle, shareLinks } from "@cadenza/app-state";
 import type { ArtifactSharing, SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { PeopleRows } from "./PeopleRows.tsx";
@@ -37,9 +37,9 @@ export function WhoView({
         <div className="cell-g">
           <Cell line={W.links} more={data.links.length ? pagesCount(shareLinks(data.links)) : W.noLinks} onOpen={opens.links} />
           {pages.active.length + pages.shut.length > 0 && <Cell line="Public pages" more={pagesCount(pages)} onOpen={opens.pages} />}
-          {sent.length > 0 && <Cell line="Copies sent" more={copiesSentCount(sent)} onOpen={opens.copies} />}
+          {sent.length > 0 && <Cell line={copiesTitle(sent)} more={copiesSentCount(sent)} onOpen={opens.copies} />}
           {onDialog && what.agents && (
-            <Cell line="Agents" more={what.agents === S.library.onlyYou ? W.noAgent : what.agents} onOpen={() => onDialog("who")} />
+            <Cell line={W.agents} more={what.agents === S.library.onlyYou ? W.noAgent : what.agents} onOpen={() => onDialog("who")} />
           )}
           {onDialog && <Cell line="Trace" more="Who did what, and when" onOpen={() => onDialog("trace")} />}
         </div>

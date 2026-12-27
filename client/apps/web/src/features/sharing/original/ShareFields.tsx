@@ -28,17 +28,30 @@ export function RoleField({
 }
 
 /** endNow: the end a link has already; it stays while no other is chosen (days undefined). */
-export function UntilField({ days, endNow, onChange }: { days?: PageDays; endNow?: string; onChange: (days: PageDays) => void }) {
+export function UntilField({
+  days,
+  endNow,
+  onChange,
+  disabled,
+  showHint = true,
+}: {
+  days?: PageDays;
+  endNow?: string;
+  onChange: (days: PageDays) => void;
+  disabled?: boolean;
+  showHint?: boolean;
+}) {
   return (
     <div className="fld">
       <span className="fld-l">{W.until}</span>
       <Segmented
         label={W.until}
         options={ENDS}
+        disabled={disabled}
         value={days === undefined ? "" : String(days)}
         onChange={(v) => onChange(Number(v) as PageDays)}
       />
-      <p className="fld-h">{days === undefined ? `${endNow}. Who came in stays.` : days ? W.untilHint : W.neverHint}</p>
+      {showHint && <p className="fld-h">{days === undefined ? `${endNow}.` : days ? W.untilHint : W.neverHint}</p>}
     </div>
   );
 }

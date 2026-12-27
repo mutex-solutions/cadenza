@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -72,6 +74,7 @@ func TestMCPPostKeepsReviewAndFileRefs(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
+	f.answer("GET /api/v1/version", spec.Version{Features: spec.ServerFeatures()})
 	f.answer("POST /api/v1/posts", spec.ShowOutput{ThreadID: "t_1", PostID: "p_1"})
 	b := &localBackend{a: h.app(io.Discard, io.Discard), f: &flags{values: map[string][]string{}, bools: map[string]bool{}}}
 	ref := func(c string) media.FileRef {
@@ -94,6 +97,9 @@ func TestMCPPostKeepsReviewAndFileRefs(t *testing.T) {
 	calls := []mcptools.ShowArgs{note(mcptools.ShowArgs{}), note(mcptools.ShowArgs{Review: true}), note(mcptools.ShowArgs{FileRefs: []media.FileRef{ref("a")}}),
 		note(mcptools.ShowArgs{FileRefs: []media.FileRef{ref("b")}}), {Title: "File", FileRefs: []media.FileRef{ref("a")}}}
 	wantOwnIDs(t, names, func(i int) string { return post(calls[i]).RetryID })
+	if post(note(mcptools.ShowArgs{Lang: "vi"})).Lang != "vi" {
+		t.Error("language was not sent")
+	}
 	if !post(calls[1]).Review {
 		t.Error("review was not sent")
 	}
@@ -114,5 +120,33 @@ func TestAskRefusesARetryIDThatLooksAutomatic(t *testing.T) {
 		if r.code != spec.ExitError || !strings.Contains(r.errOut.String(), "--retry-id my-"+id) || len(f.calls) != 0 {
 			t.Errorf("%s: exit %d after %v: %s", id, r.code, f.calls, r.errOut.String())
 		}
+	}
+}
+
+func TestPostChecksLanguageBeforeUpload(t *testing.T) {
+	page := filepath.Join(t.TempDir(), "plan.html")
+	if err := os.WriteFile(page, []byte("<p>plan</p>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string]string{"vi": "too old", "vi_VN": "BCP 47"} {
+		t.Run(lang, func(t *testing.T) {
+			f := newFakeAPI(t)
+			f.answer("GET /api/v1/version", spec.Version{Server: "0.3.5", API: 1, Features: []string{spec.FeatureQuestions}})
+			f.answer("POST /api/v1/posts", spec.ShowOutput{ThreadID: "t_1", PostID: "p_1"})
+			f.answer("POST /api/v1/uploads", spec.UploadResponse{})
+			h := newCLIHarness(t)
+			h.pair(f.srv.URL)
+			b := &localBackend{a: h.app(io.Discard, io.Discard), f: &flags{values: map[string][]string{}, bools: map[string]bool{}}}
+			r := f.run("", "post", "--title", "Plan", "--lang", lang, page)
+			if r.code != spec.ExitError || !strings.Contains(r.errOut.String(), want) {
+				t.Errorf("CLI: exit %d, stderr %s", r.code, r.errOut.String())
+			}
+			if _, err := b.Show(t.Context(), mcptools.ShowArgs{Title: "Plan", Lang: lang, Files: []string{page}}); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("MCP: %v", err)
+			}
+			if f.called("POST /api/v1/uploads") != 0 || f.called("POST /api/v1/posts") != 0 {
+				t.Errorf("unexpected uploads or posts: %v", f.calls)
+			}
+		})
 	}
 }

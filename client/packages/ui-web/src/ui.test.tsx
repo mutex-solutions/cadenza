@@ -460,6 +460,35 @@ describe("Toaster", () => {
     expect(t.getState()).toBeNull();
   });
 
+  it("labels the action that opens the removal controls", () => {
+    const t = new Toaster();
+    const review = vi.fn();
+    render(<ToastView toaster={t} />);
+    act(() => t.news("Your agent shared “Plan” with Mai", review, "Take back"));
+    fireEvent.click(screen.getByRole("button", { name: "Take back" }));
+    expect(review).toHaveBeenCalledOnce();
+  });
+
+  it("drops queued invitation actions when the session ends", () => {
+    const t = new Toaster();
+    t.news("First", vi.fn(), "Remove");
+    t.news("Second", vi.fn(), "Take back");
+    t.clear();
+    expect(t.getState()).toBeNull();
+    t.show("New session");
+    t.dismiss();
+    expect(t.getState()).toBeNull();
+  });
+
+  it("keeps each removal action when an agent invites two people at once", () => {
+    const t = new Toaster();
+    t.news("Shared with Mai", vi.fn(), "Remove");
+    t.news("Shared with Khoa", vi.fn(), "Take back");
+    expect(t.getState()?.text).toBe("Shared with Mai");
+    t.dismiss();
+    expect(t.getState()?.text).toBe("Shared with Khoa");
+  });
+
   it("keeps an Undo on screen when news arrives, and shows the news after it", () => {
     const t = new Toaster();
     t.show("Deleted", () => {});

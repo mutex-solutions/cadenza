@@ -50,9 +50,11 @@ type OpenAccount struct {
 // OpenThings are a database's open links and accounts. The links of a
 // disabled account are among them: they open again with the account.
 type OpenThings struct {
-	Links    []OpenLink
-	Accounts []OpenAccount
-	Shares   []OpenShare // nil before 0070
+	PasswordClosedFor string // checksum of the list that cleared the owner password
+	Access            []OpenAccess
+	Links             []OpenLink
+	Accounts          []OpenAccount
+	Shares            []OpenShare // nil before 0070
 }
 
 // ReadOpen reads what is open in db at one moment, changing nothing.
@@ -120,6 +122,9 @@ func openThings(ctx context.Context, q Querier, d Dialect, limits []OpenShare) (
 	if err != nil {
 		return out, kernel.Internal(err, "read the accounts")
 	}
+	if err = readAccess(ctx, q, &out); err != nil {
+		return out, kernel.Internal(err, "read sign-ins and machines")
+	}
 	err = openShares(ctx, q, d, down, &out)
 	if err == nil && out.Shares != nil {
 		err = missingPeople(ctx, q, d, limits, &out)
@@ -163,6 +168,27 @@ func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, limits 
 		return nil
 	}
 	now := at.UnixMilli()
+	if err := closePicked(picked, now, d, p, run); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return kernel.Internal(err, "close what was closed before")
+	}
+	return nil
+}
+
+func closePicked(picked OpenThings, now int64, d Dialect, p func(int) string, run func(string, ...any) error) error {
+	for _, a := range picked.Access {
+		if err := closeAccess(a, now, run); err != nil {
+			return err
+		}
+	}
+	if picked.PasswordClosedFor != "" {
+		if err := run(`INSERT INTO settings(key,value) VALUES ('password_closed_for',$1)
+			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, picked.PasswordClosedFor); err != nil {
+			return err
+		}
+	}
 	for _, l := range picked.Links {
 		if err := run("UPDATE copies SET removed_at = "+p(1)+" WHERE removed_at IS NULL AND id = "+p(2), now, l.ID); err != nil {
 			return err
@@ -183,9 +209,6 @@ func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, limits 
 		if err := run("UPDATE accounts SET suspended_at = "+p(1)+" WHERE suspended_at IS NULL AND role <> '"+account.RoleOwner+"' AND id = "+p(2), now, a.ID); err != nil {
 			return err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return kernel.Internal(err, "close what was closed before")
 	}
 	return nil
 }

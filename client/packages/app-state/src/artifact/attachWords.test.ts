@@ -57,3 +57,9 @@ it("names what has to be added again", () => {
   expect(attachWords.lost(["a.png"])).toBe("Add a.png again, or remove it: not all of it was up.");
   expect(attachWords.lost(["a.png", "b.pdf"])).toBe("Add a.png, b.pdf again, or remove them: not all of it was up.");
 });
+
+it("mentions the file limit only when full", () => {
+  const files = Array.from({ length: 20 }, () => file("ready"));
+  expect(attachNote(files.slice(1), false)).toBeUndefined();
+  expect(attachNote(files, false)).toBe("20 files is the most.");
+});

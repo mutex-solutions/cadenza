@@ -8,6 +8,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -46,10 +48,10 @@ func (s *Service) UseNotices(n CodeNotices) { s.notices = n }
 
 // Gate says whether an account may use the server at all, and in what role
 // (package account). Suspended is asked on every request, so it answers from
-// memory; Role is asked on every person's request.
+// memory; Me is asked on every person's request.
 type Gate interface {
 	Suspended(owner kernel.OwnerID) bool
-	Role(ctx context.Context, owner kernel.OwnerID) (string, error)
+	Me(ctx context.Context, owner kernel.OwnerID) (account.Me, error)
 	// Public reports whether the server is in Public mode.
 	Public() bool
 }
@@ -72,14 +74,15 @@ func (s *Service) person(ctx context.Context, owner kernel.OwnerID) (*accessdoma
 	if s.gate == nil {
 		return &accessdomain.Principal{Role: accessdomain.RoleMember, Owner: owner}, nil
 	}
-	role, err := s.gate.Role(ctx, owner)
+	me, err := s.gate.Me(ctx, owner)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, kernel.Unauthorized("this account no longer exists").WithFix("sign in again")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &accessdomain.Principal{Role: accessdomain.PersonRole(role), Owner: owner}, nil
+	return &accessdomain.Principal{Role: accessdomain.PersonRole(me.Role), Owner: owner,
+		Details: &accessdomain.PersonDetails{Name: me.Name, Email: me.Email, PendingEmail: me.PendingEmail}}, nil
 }
 
 // NewService returns the access service over its ports.
@@ -121,6 +124,8 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 
 // Authenticate resolves any Cadenza credential to a Principal.
 func (s *Service) Authenticate(ctx context.Context, token string) (*accessdomain.Principal, error) {
+	ctx, endSpan := tracework.Start(ctx, "permission.authenticate")
+	defer endSpan()
 	switch {
 	case strings.HasPrefix(token, accessdomain.PrefixWebSession), strings.HasPrefix(token, accessdomain.PrefixAppAccess):
 		return s.authDevice(ctx, token)

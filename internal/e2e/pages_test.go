@@ -125,3 +125,25 @@ func TestTemplateWithPages(t *testing.T) {
 		t.Fatalf("a link to an empty slot must be refused: exit %d, %s", code, s.stderr.String())
 	}
 }
+
+func TestArtifactLanguage(t *testing.T) {
+	s := start(t)
+	s.mustCadenza("login", s.url)
+	s.file("post.md", []byte("Xin chào"))
+	first := s.mustCadenza("post", "post.md", "--title", "Greeting", "--lang", "vi")
+	id := first["thread"].(string)
+	s.mustCadenza("post", "post.md", "--title", "Again", "--artifact", id)
+	s.mustCadenza("post", "post.md", "--title", "Again", "--artifact", id, "--lang", "en-GB")
+	for _, bad := range []string{"en_GB", "vi-", "123", "vi en"} {
+		before := len(s.stderr.String())
+		_, code := s.cadenza("post", "post.md", "--title", "Bad", "--artifact", id, "--lang", bad)
+		if out := s.stderr.String()[before:]; code == 0 || !strings.Contains(out, "BCP 47") {
+			t.Errorf("lang %q: %d %s", bad, code, out)
+		}
+	}
+	var thread spec.ThreadView
+	s.api("GET", "/api/v1/threads/"+id, nil, &thread)
+	if len(thread.Posts) != 3 || thread.Posts[0].Lang != "vi" || thread.Posts[1].Lang != "vi" || thread.Posts[2].Lang != "en-GB" {
+		t.Fatalf("languages: %+v", thread.Posts)
+	}
+}
