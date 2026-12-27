@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -42,7 +43,9 @@ func (nobodyHere) InvitesStopped(context.Context, string) (bool, error) { return
 
 type noFiles struct{ sharing.Files }
 
-func (noFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
+func (noFiles) ConfirmCopy(context.Context, kernel.OwnerID, []media.FileRef) (files.CopyReader, error) {
+	return nil, nil
+}
 
 type lastMail struct{ subject string }
 

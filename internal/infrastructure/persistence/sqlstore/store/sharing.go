@@ -281,9 +281,9 @@ func (r *repo) ListAutoSync(ctx context.Context, afterUpdatedAt time.Time, after
 	return toSents(rows), wrap(err, "list copies kept in sync")
 }
 
-func (r *repo) CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error) {
-	n, err := r.q.CountPersonCopiesSince(ctx, db.CountPersonCopiesSinceParams{OwnerID: string(owner), Since: ms(since)})
-	return int(n), wrap(err, "count copies sent to people")
+func (r *repo) CountSendsSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (sharing.SendCounts, error) {
+	n, err := r.q.CountSendsSince(ctx, db.CountSendsSinceParams{OwnerID: string(owner), Since: ms(since)})
+	return sharing.SendCounts{Copies: int(n.CopiesSent), Told: int(n.Told), Given: int(n.Given)}, wrap(err, "count sends to people")
 }
 
 func fromCopy(x db.Copy) (sharing.Copy, error) {
@@ -408,7 +408,7 @@ func (r *repo) UpdateRecipient(ctx context.Context, rc *sharingdomain.Recipient)
 		Delivered: flag(rc.Delivered), UpdatedAt: ms(rc.UpdatedAt), CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update recipient")
 }
 
-func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]sharing.Received, error) {
+func (r *repo) ReceivedCopies(ctx context.Context, person, sender kernel.OwnerID) ([]sharing.Received, error) {
 	rows, err := r.q.ListReceived(ctx, db.ListReceivedParams{PersonID: string(person), OwnerID: string(sender)})
 	if err != nil {
 		return nil, wrap(err, "list copies received from a person")
@@ -421,6 +421,14 @@ func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) 
 		}
 		out = append(out, sharing.Received{KeyID: x.KeyID, Origin: o, Recipient: fromRecipient(db.CopyRecipient{CopyID: x.CopyID, PersonID: x.PersonID,
 			State: x.State, PrevState: x.PrevState, OpenedAt: x.OpenedAt, Delivered: x.Delivered, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt})})
+	}
+	return out, nil
+}
+
+func (r *repo) ListReceived(ctx context.Context, person, sender kernel.OwnerID) ([]sharing.Received, error) {
+	out, err := r.ReceivedCopies(ctx, person, sender)
+	if err != nil {
+		return nil, err
 	}
 	pages, err := r.pagesFrom(ctx, person, sender)
 	return append(out, pages...), err

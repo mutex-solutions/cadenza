@@ -508,11 +508,6 @@ UPDATE email_code_guards SET
 WHERE email = $3 AND purpose = $4
 RETURNING sent, sent_since
 `
-	case "CountGivenByHandleSince":
-		return `-- name: CountGivenByHandleSince :one
-SELECT COUNT(*) FROM share_people
-WHERE owner_id = $1 AND came_by = 'handle' AND created_at >= $2
-`
 	case "CountHandlesLike":
 		return `-- name: CountHandlesLike :one
 SELECT COUNT(*) FROM share_profiles
@@ -554,11 +549,6 @@ SELECT COUNT(*) FROM machines WHERE owner_id = $1 AND removed_at IS NULL
 		return `-- name: CountMachinesByAccount :many
 SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id
 `
-	case "CountMailedLinksSince":
-		return `-- name: CountMailedLinksSince :one
-SELECT COUNT(*) FROM share_links
-WHERE owner_id = $1 AND sent_to_sealed <> '' AND created_at >= $2
-`
 	case "CountMutes":
 		return `-- name: CountMutes :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
@@ -581,15 +571,6 @@ SELECT COUNT(*) FROM account_reports WHERE status = 'open'
 		return `-- name: CountOpenQuestionsOfSession :one
 SELECT COUNT(*) FROM questions WHERE owner_id = $1 AND session_id = $2 AND status = 'open'
 `
-	case "CountPageInvitesSince":
-		return `-- name: CountPageInvitesSince :one
-SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
-WHERE i.sender_id = $1 AND i.created_at >= $2 AND i.email_only = 1 AND c.audience = 'public'
-`
-	case "CountPersonCopiesSince":
-		return `-- name: CountPersonCopiesSince :one
-SELECT COUNT(*) FROM copies WHERE owner_id = $1 AND audience = 'person' AND created_at >= $2
-`
 	case "CountReports":
 		return `-- name: CountReports :one
 SELECT
@@ -602,14 +583,24 @@ FROM reports WHERE status IN ('received', 'countered')
 SELECT COUNT(*) FROM agent_sessions
 WHERE machine_id = $1 AND agent = $2 AND external_id = $3 AND revoked_at IS NOT NULL
 `
+	case "CountSendsSince":
+		return `-- name: CountSendsSince :one
+SELECT
+  CAST((SELECT COUNT(*) FROM copies pc
+    WHERE pc.owner_id = $1 AND pc.audience = 'person' AND pc.created_at >= $2) AS BIGINT) AS copies_sent,
+  CAST((SELECT COUNT(*) FROM shared_pages p
+    WHERE p.from_id = $1 AND p.told_at >= $2 AND p.told_at > 0) +
+    (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
+    WHERE i.sender_id = $1 AND i.created_at >= $2 AND i.email_only = 1 AND c.audience = 'public') AS BIGINT) AS told,
+  CAST((SELECT COUNT(*) FROM share_people g
+    WHERE g.owner_id = $1 AND g.came_by = 'handle' AND g.created_at >= $2) +
+    (SELECT COUNT(*) FROM share_links l
+    WHERE l.owner_id = $1 AND l.sent_to_sealed <> '' AND l.created_at >= $2) AS BIGINT) AS given
+`
 	case "CountShareInvitesSince":
 		return `-- name: CountShareInvitesSince :one
 SELECT COUNT(*) FROM share_invites WHERE sender_id = $1 AND created_at >= $2
   AND (email_only = 1 OR expires_at > created_at)
-`
-	case "CountToldSince":
-		return `-- name: CountToldSince :one
-SELECT COUNT(*) FROM shared_pages WHERE from_id = $1 AND told_at >= $2 AND told_at > 0
 `
 	case "CountVersions":
 		return `-- name: CountVersions :one
@@ -1511,10 +1502,6 @@ SELECT COUNT(*) FROM invite_stops WHERE email = $1
 	case "IsBlocked":
 		return `-- name: IsBlocked :one
 SELECT COUNT(*) FROM share_blocks WHERE owner_id = $1 AND person_id = $2
-`
-	case "IsContact":
-		return `-- name: IsContact :one
-SELECT COUNT(*) FROM share_contacts WHERE owner_id = $1 AND person_id = $2
 `
 	case "KeepOwnerPrompt":
 		return `-- name: KeepOwnerPrompt :exec
@@ -2931,6 +2918,13 @@ WHERE id = $5 AND ended_at IS NULL
 		return `-- name: SigninTouchDevice :exec
 UPDATE signin_devices SET last_used_at = $1
 WHERE id = $2 AND ended_at IS NULL
+`
+	case "Standing":
+		return `-- name: Standing :one
+SELECT CAST((SELECT COUNT(*) FROM share_contacts c
+    WHERE c.owner_id = $1 AND c.person_id = $2) AS BIGINT) AS contact,
+  CAST((SELECT COUNT(*) FROM share_blocks b
+    WHERE b.owner_id = $1 AND b.person_id = $2) AS BIGINT) AS blocked
 `
 	case "StarForMember":
 		return `-- name: StarForMember :exec

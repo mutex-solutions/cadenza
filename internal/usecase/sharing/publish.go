@@ -146,21 +146,28 @@ func (s *Service) incoming(audience, to, artifactID string, snap library.Snapsho
 // ids of the copies it is sent. It asks with no files too, to learn that:
 // a host that keeps no ids refuses an empty list.
 func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, snap *library.Snapshot) (keepsIDs bool, err error) {
-	refs, err := s.forHost(ctx, owner, c, snap)
+	refs, needSize, err := s.forHost(ctx, c, snap)
 	if err != nil {
 		return false, err
 	}
-	own := linkbase.WithFiles(ctx, "") // this server follows these links itself
-	srcs := make([]FileSource, 0, len(refs))
-	for _, ref := range refs {
-		u, err := s.d.Files.DownloadURL(own, owner, ref.SHA256, ref.Name)
-		if err != nil {
-			return false, err
-		}
-		srcs = append(srcs, FileSource{Ref: ref, URL: u.URL})
+	if len(refs) == 0 {
+		return s.uploadFiles(ctx, c, []FileSource{})
 	}
-	keepsIDs, err = s.remote(c).Upload(ctx, c, srcs)
-	if len(refs) == 0 && kernel.Is(err, kernel.KindInvalid) {
+	own := linkbase.WithFiles(ctx, "") // this server follows these links itself
+	urls, err := s.d.Files.CopyDownloads(own, owner, refs, needSize)
+	if err != nil {
+		return false, err
+	}
+	srcs := make([]FileSource, len(refs))
+	for i, ref := range refs {
+		srcs[i] = FileSource{Ref: ref, URL: urls[i].URL}
+	}
+	return s.uploadFiles(ctx, c, srcs)
+}
+
+func (s *Service) uploadFiles(ctx context.Context, c Conn, srcs []FileSource) (bool, error) {
+	keepsIDs, err := s.remote(c).Upload(ctx, c, srcs)
+	if len(srcs) == 0 && kernel.Is(err, kernel.KindInvalid) {
 		return false, nil
 	}
 	return keepsIDs, err

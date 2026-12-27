@@ -46,7 +46,7 @@ func (s *Service) bring(ctx context.Context, r Repo, rec *recorder, inv *sharing
 	if err != nil {
 		return err
 	}
-	contact, blocked, err := standing(ctx, r, owner, inv.Sender)
+	contact, blocked, err := r.Standing(ctx, owner, inv.Sender)
 	if err != nil || sharingdomain.Deliver(p, contact, blocked) == sharingdomain.Drop {
 		return err
 	}

@@ -234,7 +234,7 @@ func (s *Service) showPage(ctx context.Context, r Repo, rec *recorder, c *Copy, 
 	if had != nil && !had.TellAgain() {
 		return false, nil
 	}
-	contact, blocked, err := standing(ctx, r, p.Owner, c.Owner)
+	contact, blocked, err := r.Standing(ctx, p.Owner, c.Owner)
 	if err != nil {
 		return false, err
 	}

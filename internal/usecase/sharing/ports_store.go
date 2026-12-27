@@ -141,8 +141,8 @@ type CopyRepo interface {
 	// ListAutoSync lists copies kept in sync, not removed and behind their
 	// original, after the (updated_at, id) cursor, oldest first.
 	ListAutoSync(ctx context.Context, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
-	// CountPersonCopiesSince counts the copies an owner sent to people here since a time.
-	CountPersonCopiesSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error)
+	// CountSendsSince counts each address reached since a time.
+	CountSendsSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (SendCounts, error)
 
 	CreateCopy(ctx context.Context, c *Copy) error
 	// KeepFiles holds the owner's records of the files until the transaction
@@ -172,14 +172,14 @@ type CopyRepo interface {
 	// TellByHandle records when a reader of a page (SavePageReader) was first
 	// told about it by handle; a later call changes nothing.
 	TellByHandle(ctx context.Context, copyID string, person kernel.OwnerID, at time.Time) error
-	// CountToldSince counts the addresses an owner first told about public
-	// pages here since a time: handles, and emails whoever has them.
-	CountToldSince(ctx context.Context, from kernel.OwnerID, since time.Time) (int, error)
 	// ListRecipients lists everyone here a copy reached, or who was told about a page.
 	ListRecipients(ctx context.Context, copyID string) ([]sharingdomain.Recipient, error)
 	// ListReached lists everyone here who has a copy owner sent or was told
 	// about a page of theirs, removed ones left out.
 	ListReached(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Recipient, error)
+	// ReceivedCopies is ListReceived without public pages. A page is never
+	// another copy of an original, even when the origins match.
+	ReceivedCopies(ctx context.Context, person, sender kernel.OwnerID) ([]Received, error)
 	// ListReceived lists every copy sender sent person that is not removed,
 	// declined and blocked ones too, oldest first, then the pages sender told
 	// them about, without their origin.
@@ -285,7 +285,8 @@ type PeopleRepo interface {
 
 	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
 	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error
-	IsContact(ctx context.Context, owner, person kernel.OwnerID) (bool, error)
+	// Standing says whether owner always accepts from person and whether they blocked them.
+	Standing(ctx context.Context, owner, person kernel.OwnerID) (contact, blocked bool, err error)
 	ListContacts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)
 
 	AddBlock(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already blocked: nothing changes

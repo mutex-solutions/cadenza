@@ -70,15 +70,6 @@ func (s *Service) WriteGenerated(ctx context.Context, owner kernel.OwnerID, ref 
 	return store(func(ctx context.Context, r Recorder) error { return r.SaveFile(ctx, s.newRecord(owner, ref, ref.Size)) })
 }
 
-// StoredSize supplies the size for a file known only by hash in a drawing.
-func (s *Service) StoredSize(ctx context.Context, owner kernel.OwnerID, hash string) (int64, error) {
-	r, err := s.repo.GetFile(ctx, owner, hash)
-	if err != nil {
-		return 0, err
-	}
-	return r.Size, nil
-}
-
 // ReadAgentUpload checks the grant on bytes not yet recorded. For known files
 // the caller must already have checked the agent's right to use the file.
 func (s *Service) ReadAgentUpload(ctx context.Context, owner kernel.OwnerID, session string, ref media.FileRef, limit int64) ([]byte, error) {

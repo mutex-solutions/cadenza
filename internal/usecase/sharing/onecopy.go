@@ -19,48 +19,47 @@ import (
 // host key as c did. That key may change the content of either copy, so an
 // answer to one is an answer to the other. A public page stands for itself:
 // each has an address of its own. The sender is the caller's to
-// check: ListReceived reads one sender's copies.
+// check: ReceivedCopies reads one sender's copies.
 func (c *Copy) sameOriginal(o *Received) bool {
 	return c.Audience != sharingdomain.AudiencePublic && !o.Recipient.Page && c.KeyID == o.KeyID && c.Origin.ArtifactID != "" && c.Origin.Source == o.Origin.Source && c.Origin.ArtifactID == o.Origin.ArtifactID
 }
 
 // others are the person's other copies of c's original that are not removed.
 func others(ctx context.Context, r Repo, person kernel.OwnerID, c *Copy) ([]sharingdomain.Recipient, error) {
-	rows, err := r.ListReceived(ctx, person, c.Owner)
+	rows, err := r.ReceivedCopies(ctx, person, c.Owner)
 	if err != nil {
 		return nil, err
 	}
+	return otherRecipients(rows, c), nil
+}
+
+func otherRecipients(rows []Received, c *Copy) []sharingdomain.Recipient {
 	var out []sharingdomain.Recipient
 	for i := range rows {
 		if rows[i].Recipient.CopyID != c.ID && c.sameOriginal(&rows[i]) {
 			out = append(out, rows[i].Recipient)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // hasVersion reports whether the person already accepted another copy of c's
 // original at this version or a newer one: c changes nothing they see.
-func hasVersion(ctx context.Context, r Repo, person kernel.OwnerID, c *Copy) (bool, error) {
-	rows, err := r.ListReceived(ctx, person, c.Owner)
+func hasVersion(rows []Received, c *Copy) bool {
 	return slices.ContainsFunc(rows, func(o Received) bool {
 		return o.Recipient.CopyID != c.ID && o.Recipient.State == sharingdomain.ShareAccepted &&
 			o.Origin.Version >= c.Origin.Version && c.sameOriginal(&o)
-	}), err
+	})
 }
 
 // answerAsBefore gives a request that has just arrived the answer the person
 // last gave to another copy of the same original, so a second address can't
 // ask again about what they declined.
-func answerAsBefore(ctx context.Context, r Repo, c *Copy, rc *sharingdomain.Recipient, now time.Time) error {
+func answerAsBefore(rows []Received, c *Copy, rc *sharingdomain.Recipient, now time.Time) error {
 	if rc.State != sharingdomain.ShareRequest {
 		return nil
 	}
-	rows, err := others(ctx, r, rc.Person, c)
-	if err != nil {
-		return err
-	}
-	if d := sharingdomain.LastDecision(rows); d != "" {
+	if d := sharingdomain.LastDecision(otherRecipients(rows, c)); d != "" {
 		return rc.Decide(d, now)
 	}
 	return nil

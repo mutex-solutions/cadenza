@@ -153,7 +153,7 @@ func (s *Service) arrives(ctx context.Context, r Repo, rec *recorder, copyID str
 	if _, err := r.GetRecipient(ctx, c.ID, owner); !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}
-	_, err = s.reach(ctx, r, rec, c, p, now)
+	_, err = c.reach(ctx, r, rec, p, now, nil)
 	return err
 }
 

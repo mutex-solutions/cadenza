@@ -4,11 +4,16 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
+
+func (r *repo) CopyRecords(ctx context.Context, owner kernel.OwnerID, hashes []string) (map[string]files.CopyRecord, error) {
+	return sqlstore.CopyRecords(ctx, r.read, r.dialect, owner, hashes)
+}
 
 func (r *repo) GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*files.Record, error) {
 	f, err := r.q.GetFile(ctx, db.GetFileParams{OwnerID: string(owner), Sha256: sha256})
