@@ -12,6 +12,8 @@ export const drawing = {
   slow: "Still saving. Kept on this device",
   saved: "Saved · version",
   dirty: "Not saved yet",
+  /** A new drawing: before it is saved it says who will see it. */
+  dirtyNew: "Not saved yet · only you",
   /** A new drawing in the library that only this browser has. */
   kept: "Drawing · not saved",
   /** The same for one that was drawn in a note. */

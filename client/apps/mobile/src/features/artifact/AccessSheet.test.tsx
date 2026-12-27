@@ -31,6 +31,14 @@ function setup(access: Partial<ArtifactAccess> = {}, opts: { failSet?: boolean; 
 const radio = (name: RegExp) => screen.getByRole("radio", { name });
 
 describe("AccessSheet", () => {
+  it("shows the signs beside the choices: a person, a person with an agent, and none for the level, which changes", async () => {
+    await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, setup());
+    await screen.findByRole("radio", { name: /^Only you/ });
+    const drawn = JSON.stringify(screen.toJSON()).match(/M4 21a8|M1\.25 20|Follow my access level"/g);
+    // Only you, all agents, and the agents on each of the two CLIs.
+    expect(drawn).toEqual(['Follow my access level"', "M4 21a8", "M1.25 20", "M1.25 20", "M1.25 20"]);
+  });
+
   it("clears an earlier failure when a second save of the same rule succeeds", async () => {
     let fail!: () => void;
     let save!: () => void;

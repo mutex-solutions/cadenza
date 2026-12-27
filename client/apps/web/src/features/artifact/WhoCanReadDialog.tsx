@@ -8,15 +8,16 @@ import { GrantList } from "./GrantList.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
 import { Radio } from "./ui/Radio.tsx";
 
-const RULES: { rule: Rule; label: (level: number) => string; sub: string }[] = [
+const RULES: { rule: Rule; icon?: "me" | "agents"; label: (level: number) => string; sub: string }[] = [
+  // No sign: what it means changes with the level.
   {
     rule: "follow",
     label: (l) => `Follow my access level: ${LEVEL_NAMES[l] ?? "Same computer"}`,
     sub: "Default. Follows Settings → Agent access",
   },
-  { rule: "owner", label: () => "Only you", sub: "No agent reads it unless you allow it below" },
-  { rule: "machine", label: () => "Agents on one CLI", sub: "Every session on the CLI you pick" },
-  { rule: "agents", label: () => "All my agents", sub: "Any session on any CLI" },
+  { rule: "owner", icon: "me", label: () => "Only you", sub: "No agent reads it unless you allow it below" },
+  { rule: "machine", icon: "agents", label: () => "Agents on one CLI", sub: "Every session on the CLI you pick" },
+  { rule: "agents", icon: "agents", label: () => "All my agents", sub: "Any session on any CLI" },
 ];
 
 /** Agent access: the rule, the permissions given beyond it, and Hidden. Every change saves at once. */
@@ -66,6 +67,7 @@ export function WhoCanReadDialog({
           <Radio
             key={r.rule}
             checked={access.rule === r.rule}
+            icon={r.icon}
             label={r.label(level)}
             sub={access.rule === r.rule && line && line !== r.label(level) ? line : r.sub}
             disabled={set.busy || (r.rule === "machine" && !firstMachine)}

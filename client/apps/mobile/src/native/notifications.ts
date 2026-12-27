@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import * as Device from "expo-device";
 import {
   AndroidImportance,
+  PermissionStatus,
   type NotificationResponse,
   addNotificationReceivedListener,
   addNotificationResponseReceivedListener,
@@ -58,6 +59,10 @@ const CHANNEL = "default";
 export interface SystemLimit {
   blocked: boolean;
   why: string;
+  /** Android or iOS would ask the person now. Without it only the phone's settings help. */
+  canAsk?: boolean;
+  /** Nobody was ever asked: nothing was refused either. */
+  untouched?: boolean;
 }
 
 const BLOCKED: SystemLimit = { blocked: true, why: `${S.notifications.blocked(PHONE_SYSTEM)}. ${S.notifications.allowThere}` };
@@ -67,7 +72,11 @@ const BLOCKED: SystemLimit = { blocked: true, why: `${S.notifications.blocked(PH
  * they are blocked, by the app's permission or by Android's channel. Never asks the person.
  */
 export async function systemLimit(): Promise<SystemLimit | null> {
-  if (!(await hasPermission())) return BLOCKED;
+  const { granted, status, canAskAgain } = await getPermissionsAsync();
+  if (!granted) {
+    if (status === PermissionStatus.UNDETERMINED) return { blocked: true, why: S.notifications.off, canAsk: true, untouched: true };
+    return canAskAgain ? { ...BLOCKED, canAsk: true } : BLOCKED;
+  }
   const channel = Platform.OS === "android" ? await getNotificationChannelAsync(CHANNEL) : null;
   if (channel?.importance === AndroidImportance.NONE) return BLOCKED;
   const silent = channel?.importance === AndroidImportance.MIN || channel?.importance === AndroidImportance.LOW;

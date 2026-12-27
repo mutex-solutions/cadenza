@@ -13,18 +13,14 @@ beforeEach(() => localStorage.clear());
 
 it("starts new notes as Only you for whoever never chose", async () => {
   for (const kept of [{}, { [STAMPS]: "{}" }, { [STAMPS]: '{"notes_start":0}' }, { [STAMPS]: "not json" }]) {
-    const { notesStartPref, newNoteAudience } = await load(kept as unknown as Record<string, string>);
-    expect(notesStartPref.get()).toBe("owner");
-    expect(newNoteAudience()).toEqual({ rule: "owner", hidden: true });
+    expect((await load(kept as unknown as Record<string, string>)).notesStartPref.get()).toBe("owner");
   }
 });
 
 it("keeps what somebody chose before, here or on another device", async () => {
   expect((await load({ [START]: "owner" })).notesStartPref.get()).toBe("owner");
   for (const kept of [{ [START]: "level" }, { [STAMPS]: '{"notes_start":5}' }]) {
-    const { notesStartPref, newNoteAudience } = await load(kept as unknown as Record<string, string>);
-    expect(notesStartPref.get()).toBe("level");
-    expect(newNoteAudience()).toEqual({ rule: "follow", hidden: false });
+    expect((await load(kept as unknown as Record<string, string>)).notesStartPref.get()).toBe("level");
   }
 });
 

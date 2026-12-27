@@ -49,6 +49,18 @@ describe("NotificationsRow", () => {
     expect(await screen.findByRole("button", { name: "Notifications, Off: iOS doesn't allow them" })).toBeTruthy();
   });
 
+  it("says why also before they were ever on, once only the phone's settings help", async () => {
+    jest.mocked(systemLimit).mockResolvedValue({ blocked: true, why: "" });
+    await show([HOME], []);
+    expect(await screen.findByRole("button", { name: "Notifications, Off: iOS doesn't allow them" })).toBeTruthy();
+  });
+
+  it.each([[[]], [[HOME]]])("calls a permission nobody was asked for Off, not refused", async (on) => {
+    jest.mocked(systemLimit).mockResolvedValue({ blocked: true, why: "", canAsk: true, untouched: true });
+    await show([HOME], on);
+    expect(await screen.findByRole("button", { name: "Notifications, Off" })).toBeTruthy();
+  });
+
   it("isn't there before a sign-in", async () => {
     await show([], []);
     expect(screen.queryByTestId("notifications-row")).toBeNull();

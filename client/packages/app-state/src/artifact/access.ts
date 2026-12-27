@@ -51,6 +51,9 @@ export function ruleLabel(
   return `${rule} + ${rest.length + 1} more`;
 }
 
+/** What "Only you" stores: agents can't read it and don't know it exists. */
+export const onlyYouAudience = { rule: "owner", hidden: true } as const;
+
 export const TITLE_ONLY = "Agents see the title";
 /** Unpublished: no agent reads it or sees its title, whatever is allowed once it is published again. */
 export const NO_AGENT = "Hidden from agents";

@@ -5,6 +5,7 @@ export const templates = {
   create: "Create",
   cancel: "Cancel",
   start: "Starts empty.",
+  onlyYou: "Only you can see it.",
   kept: "What you filled in before is still here.",
   startEmpty: "Start empty",
   startSaved: "Start from the saved one",

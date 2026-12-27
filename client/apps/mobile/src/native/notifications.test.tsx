@@ -11,6 +11,7 @@ import { canNotify, enableNotifications, onNotificationTap, onRelayPush, systemL
 type Received = { request: { content: { title?: string | null; data?: Record<string, string> } } };
 
 jest.mock("expo-notifications", () => ({
+  PermissionStatus: { UNDETERMINED: "undetermined" },
   AndroidImportance: { NONE: 2, MIN: 3, LOW: 4, DEFAULT: 5, HIGH: 6 },
   getPermissionsAsync: jest.fn(async () => ({ granted: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
@@ -55,6 +56,19 @@ describe("what the phone's own settings let through", () => {
     jest
       .mocked(Notifications.getPermissionsAsync)
       .mockResolvedValueOnce({ granted: false } as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>);
+    expect(await systemLimit()).toEqual(BLOCKED);
+  });
+
+  it("tells a permission nobody was asked for from a refused one, and one that can be asked for again from one that can't", async () => {
+    const says = (status: string, canAskAgain: boolean) =>
+      jest
+        .mocked(Notifications.getPermissionsAsync)
+        .mockResolvedValueOnce({ granted: false, status, canAskAgain } as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>);
+    says("undetermined", true);
+    expect(await systemLimit()).toEqual({ blocked: true, why: "Notifications are off on this phone.", canAsk: true, untouched: true });
+    says("denied", true);
+    expect(await systemLimit()).toEqual({ ...BLOCKED, canAsk: true });
+    says("denied", false);
     expect(await systemLimit()).toEqual(BLOCKED);
   });
 

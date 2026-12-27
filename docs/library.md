@@ -45,6 +45,7 @@ hears that there is no such artifact.
   agents**: then agents see the title and can ask to read it.
 - To let agents see the title of every new note, choose **Settings** → **Notes** → **New notes** → **Agents see the
   title**. At the access level **Everything** they can read it too. Settings sync carries the choice to your other
-  devices. Notes you already have don't change.
+  devices. Notes you already have don't change. The choice is for notes: a drawing, a page from a template and an
+  upload you leave on **Only you** stay hidden from agents.
 
 A person beside the words means only you. A person with an agent means that agents are allowed.

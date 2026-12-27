@@ -10,6 +10,7 @@ export const notifications = {
   turnOn: "Turn on",
   notNow: "Not now",
   on: "Notifications are on.",
+  off: "Notifications are off on this phone.",
   onFor: (source: string) => `Notifications are on for ${source}.`,
   blocked: (system: string) => `${system} doesn't let Cadenza notify you`,
   allowThere: "Allow notifications in this phone's settings, then come back.",

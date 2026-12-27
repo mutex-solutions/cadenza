@@ -18,6 +18,9 @@ export interface PhoneNoteRow {
   line: string;
 }
 
+/** The app has the words until it closes; the phone does not. */
+const NOT_KEPT = "Not saved · open it and try again";
+
 const titleOf = (r: NoteRecord) =>
   r.text.title.trim() ||
   r.text.body
@@ -33,10 +36,13 @@ const titleOf = (r: NoteRecord) =>
 export function phoneNoteRows(
   byPlace: Record<string, readonly NoteRecord[]>,
   nameOf: (place: string) => string | undefined,
+  /** Whether the phone refused the note's newest words. */
+  unwritten: (place: string, key: string) => boolean = () => false,
 ): PhoneNoteRow[] {
   const rows: PhoneNoteRow[] = [];
   for (const [place, records] of Object.entries(byPlace)) {
     for (const r of records) {
+      const lost = unwritten(place, r.key) && NOT_KEPT;
       if (place === PHONE)
         rows.push({
           place,
@@ -45,7 +51,7 @@ export function phoneNoteRows(
           text: r.text.body,
           name: r.text.title.trim(),
           updatedAt: r.updatedAt,
-          line: "This phone only",
+          line: lost || "This phone only",
         });
       else if (r.unsent && (r.closed || !r.artifactId))
         rows.push({
@@ -57,11 +63,12 @@ export function phoneNoteRows(
           ...(r.closed && { closed: true }),
           updatedAt: r.updatedAt,
           line:
-            r.closed === "view"
+            lost ||
+            (r.closed === "view"
               ? "Saved on this phone · you can only view the note now"
               : r.closed
                 ? "Saved on this phone · no longer shared with you"
-                : `Saved on this phone · goes to ${nameOf(place) ?? "its source"}`,
+                : `Saved on this phone · goes to ${nameOf(place) ?? "its source"}`),
         });
     }
   }

@@ -4,8 +4,8 @@ import { Segmented } from "@cadenza/ui-web";
 import { notesStartPref } from "../../app/notePrefs.ts";
 
 const OPTIONS = [
-  { value: "owner", label: noteWords.onlyYou },
-  { value: "level", label: noteWords.seeTitle },
+  { value: "owner", label: noteWords.onlyYou, icon: "me" },
+  { value: "level", label: noteWords.seeTitle, icon: "agents" },
 ] as const;
 
 export function NotesSection() {

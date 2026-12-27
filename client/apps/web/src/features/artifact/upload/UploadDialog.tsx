@@ -1,11 +1,10 @@
 import { useId, useEffect, useMemo, useState } from "react";
-import { fileSize, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import { fileSize, onlyYouAudience, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFeature } from "../../../app/useFeature.ts";
 import { ApiError } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
-import { newNoteAudience } from "../../../app/notePrefs.ts";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
@@ -58,10 +57,9 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
   }, [client]);
 
   const done = useAction(async () => {
-    // "Only you" is just that, unless new things may show agents their title.
     const audience =
       who === "owner"
-        ? { rule: who, hidden: newNoteAudience().hidden }
+        ? onlyYouAudience
         : typeof who === "string"
           ? { rule: who, hidden: false }
           : { rule: "machine", machine_id: who.machine, hidden: false };

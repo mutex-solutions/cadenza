@@ -495,6 +495,18 @@ describe("New from a template", () => {
       }),
     });
   });
+  it.each(["owner", "level"] as const)("a page only you can see is just that with New notes on %s", async (start) => {
+    jest.mocked(notePrefs.start).mockResolvedValue(start);
+    const { call } = await add(["templates"], [entry]);
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Weekly"));
+    expect(screen.getByText(/Only you can see it in/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Title"), "My week");
+    await fireEvent.changeText(screen.getByLabelText("Week"), "Monday");
+    await fireEvent.press(screen.getByText("Create"));
+    expect(call).toHaveBeenCalledWith("page-new", { body: expect.objectContaining({ rule: "owner", hidden: true }) });
+    jest.mocked(notePrefs.start).mockResolvedValue("owner");
+  });
   it("asks for a required choice before sending a preview or creating", async () => {
     const { call } = await add(["templates"], [entry], {
       fields: [{ name: "status", label: "Status", type: "choice", choices: ["Open", "Closed"], required: true }],

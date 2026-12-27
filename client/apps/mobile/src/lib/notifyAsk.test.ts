@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { notifyState, pickNotifyCard, type NotifySource, type NotifyState } from "./notifyAsk";
+import { notifyState, pickNotifyCard, type NotifySource, type NotifyState, type Stopped } from "./notifyAsk";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore, devicesOf, type SourceStore } from "./sourceStore";
 
@@ -14,7 +14,7 @@ const source = (id: string, o: Partial<NotifySource> = {}): NotifySource => ({
 describe("the library's card about notifications", () => {
   it("asks for the first source that can send, one at a time", async () => {
     const list = [source("mute", { canSend: async () => false }), source("home"), source("work")];
-    expect(await pickNotifyCard(list, true)).toEqual({ kind: "ask", source: "home" });
+    expect(await pickNotifyCard(list, "refused")).toEqual({ kind: "ask", source: "home" });
   });
 
   it("never asks where the person said Not now or turned them off, and doesn't bother the server", async () => {
@@ -30,9 +30,9 @@ describe("the library's card about notifications", () => {
 
   it("says once that the system stops them, for every source they are on for", async () => {
     const list = [source("home", { record: "registered" }), source("work", { record: "registered" }), source("new")];
-    expect(await pickNotifyCard(list, true)).toEqual({ kind: "blocked", sources: ["home", "work"] });
+    expect(await pickNotifyCard(list, "refused")).toEqual({ kind: "blocked", sources: ["home", "work"] });
     const told = list.map((s) => (s.record ? { ...s, answer: "told" as const } : s));
-    expect(await pickNotifyCard(told, true)).toBeNull();
+    expect(await pickNotifyCard(told, "refused")).toBeNull();
   });
 });
 
@@ -60,23 +60,24 @@ describe("each state of a server on this phone", () => {
   const later: Step = (s) => s.setNotifyAnswer("a", "later");
   const told: Step = (s) => s.setNotifyAnswer("a", "told");
   const lost: Step = (s) => devicesOf(s, "a").forget();
-  const no = { blocked: false, sends: true };
+  const no = { blocked: false as Stopped, sends: true };
 
-  it.each<[string, Step[], { blocked: boolean; sends: boolean }, NotifyState, "ask" | "blocked" | undefined]>([
+  it.each<[string, Step[], { blocked: Stopped; sends: boolean }, NotifyState, "ask" | "blocked" | undefined]>([
     ["never asked", [], no, "never", "ask"],
     ["never asked, and the server can't send", [], { ...no, sends: false }, "never", undefined],
-    ["never asked, and the phone blocks them", [], { ...no, blocked: true }, "never", "ask"],
+    ["never asked, and the phone blocks them", [], { ...no, blocked: "refused" }, "never", "ask"],
     ["on", [on], no, "on", undefined],
     ["on, and the server can't send now", [on], { ...no, sends: false }, "on", undefined],
-    ["on, but the phone blocks them", [on], { ...no, blocked: true }, "blocked", "blocked"],
-    ["on, blocked, and they know", [on, told], { ...no, blocked: true }, "blocked", undefined],
+    ["on, but the phone blocks them", [on], { ...no, blocked: "refused" }, "blocked", "blocked"],
+    ["on, but nobody was asked on this phone, as after installing again", [on], { ...no, blocked: "untouched" }, "never", "ask"],
+    ["on, blocked, and they know", [on, told], { ...no, blocked: "refused" }, "blocked", undefined],
     ["Not now", [later], no, "later", undefined],
     ["Not now, signed out and in", [later, signOut, signIn("ana")], no, "later", undefined],
     ["turned off here, or removed on another device", [on, off], no, "off", undefined],
-    ["turned off, and the phone blocks them", [on, off], { ...no, blocked: true }, "off", undefined],
+    ["turned off, and the phone blocks them", [on, off], { ...no, blocked: "refused" }, "off", undefined],
     ["signed out while on, and back", [on, signOut, signIn("ana")], no, "back", undefined],
     ["sign-in ended while on, and back", [on, ended, signIn("ana")], no, "back", undefined],
-    ["back, but the phone blocks them", [on, ended, signIn("ana")], { ...no, blocked: true }, "blocked", "blocked"],
+    ["back, but the phone blocks them", [on, ended, signIn("ana")], { ...no, blocked: "refused" }, "blocked", "blocked"],
     ["signed in once more without signing out", [on, signIn("ana")], no, "on", undefined],
     ["signed out while off, and back", [on, off, signOut, signIn("ana")], no, "off", undefined],
     ["on again after off", [on, off, on], no, "on", undefined],

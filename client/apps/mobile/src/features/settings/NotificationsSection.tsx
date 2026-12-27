@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
-import { StyleSheet, View, AppState } from "react-native";
+import { AccessibilityInfo, StyleSheet, View, AppState } from "react-native";
 import { Text } from "../../ui/Text";
 import { timeAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
+import { NotAllowed } from "../../lib/notifyAsk";
 import { missingPushSetup } from "../../lib/push";
 import { deviceRows } from "../../lib/inbox";
 import {
@@ -44,6 +45,8 @@ export function NotificationsSection(props: { title: string; titleRef?: Componen
   const [problem, setProblem] = useState<string | null>(null);
   // What the phone's own settings do to them; they may change while the app is away.
   const [limit, setLimit] = useState<SystemLimit | null>(null);
+  // The person pressed the switch and Android or iOS, or they themselves, said no.
+  const [refused, setRefused] = useState(false);
   // On here as far as the person is concerned, also while the server can't have this phone in its list.
   const [meant, setMeant] = useState(false);
 
@@ -95,8 +98,14 @@ export function NotificationsSection(props: { title: string; titleRef?: Componen
       setInfo(done);
       await load();
     } catch (err) {
+      const now = err instanceof NotAllowed ? await systemLimit().catch(() => null) : null;
       if (missingPushSetup(err)) setUnsupported(true);
-      else setError(errorText(err, S.notifications.failed));
+      else if (now?.blocked) {
+        // The switch says why, with the way to the phone's settings under it.
+        setLimit(now);
+        setRefused(true);
+        AccessibilityInfo.announceForAccessibility(now.why);
+      } else setError(errorText(err, S.notifications.failed));
     } finally {
       setBusy(false);
     }
@@ -105,11 +114,11 @@ export function NotificationsSection(props: { title: string; titleRef?: Componen
   const on = deviceId !== null && !limit?.blocked;
   // This phone failing to reach the relay stops no push to one already registered: the server sends them.
   const serverCantSend = problem !== null && problem !== S.notifications.relayUnreachable;
-  // Only the phone's settings help, and only somebody who has them on.
-  const held = meant ? limit : null;
+  // What the phone does concerns who has them on or just asked for them, and everybody once only its settings help.
+  const held = limit && !limit.untouched && (meant || (limit.blocked && (refused || !limit.canAsk))) ? limit : null;
   const phoneSub =
     (serverCantSend && meant ? problem : held?.why) ??
-    (deviceId === null ? "Notifications are off on this phone." : "Gets a notification when an agent needs you.");
+    (deviceId === null || limit?.blocked ? S.notifications.off : "Gets a notification when an agent needs you.");
   return (
     <View>
       <SectionLabel ref={props.titleRef}>{props.title}</SectionLabel>
