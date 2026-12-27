@@ -4,6 +4,12 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
 #
+# Options:
+#   --uninstall     take Cadenza out of your agents (cadenza setup --remove) and delete the program; keeps the pairings
+#   --purge         with --uninstall, also delete the pairings and their keys (~/.config/cadenza)
+#
+#   curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh -s -- --uninstall
+#
 # Env overrides:
 #   CADENZA_VERSION=v0.1.0          install this tag, also over a newer one (default: latest)
 #   CADENZA_INSTALL_DIR=~/.local/bin   where to put the binary
@@ -21,6 +27,18 @@ BINARY="cadenza"
 
 info()  { printf '  %s\n' "$1"; }
 err()   { printf 'error: %s\n' "$1" >&2; exit 1; }
+
+uninstall=0 purge=0
+for option in "$@"; do
+  case "$option" in
+    --uninstall) uninstall=1 ;;
+    --purge) purge=1 ;;
+    -h|--help) echo "usage: install.sh [--uninstall [--purge]]; the comments at the top of this script explain them"; return 0 ;;
+    *) err "unknown option: $option (there are --uninstall and --purge)" ;;
+  esac
+done
+[ "$purge" = 0 ] || [ "$uninstall" = 1 ] || err "--purge goes with --uninstall"
+if [ "$uninstall" = 1 ]; then do_uninstall; return 0; fi
 
 # --- Detect OS ---
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
@@ -56,23 +74,7 @@ base="${CADENZA_RELEASE_URL:-https://github.com/$REPO/releases/download/$version
 url="$base/$archive"
 
 # --- Install dir: where cadenza already is, so a rerun updates it in place ---
-found=$(command -v "$BINARY" 2>/dev/null || true)
-if [ -n "$found" ]; then
-  case "$found $(readlink "$found" 2>/dev/null || true)" in
-    */Cellar/*|*/homebrew/*|*/linuxbrew/*) err "cadenza was installed with Homebrew; update it with: brew upgrade cadenza" ;;
-  esac
-fi
-install_dir="${CADENZA_INSTALL_DIR:-}"
-if [ -z "$install_dir" ]; then
-  if [ -n "$found" ] && [ -w "$(dirname "$found")" ]; then
-    install_dir=$(dirname "$found")
-  elif [ -w "/usr/local/bin" ] 2>/dev/null; then
-    install_dir="/usr/local/bin"
-  else
-    install_dir="$HOME/.local/bin"
-  fi
-fi
-case "$install_dir" in /*) ;; *) install_dir="$(pwd)/${install_dir#./}" ;; esac # for the PATH line below
+pick_install_dir "update it with: brew upgrade cadenza"
 mkdir -p "$install_dir"
 old=$(installed_version "$install_dir/$BINARY")
 if [ -z "${CADENZA_VERSION:-}" ] && [ -n "$old" ] && older "$version" "$old"; then
@@ -126,6 +128,80 @@ case ":$PATH:" in
   *":$install_dir:"*) ;;
   *) printf '\n  To use cadenza in this terminal, run this first:\n    export PATH="%s:$PATH"\n' "$install_dir" ;;
 esac
+}
+
+# pick_install_dir sets install_dir to the folder cadenza is in or goes to. It
+# stops for a cadenza Homebrew installed, and says $1.
+pick_install_dir() {
+  found=$(command -v "$BINARY" 2>/dev/null || true)
+  if [ -n "$found" ]; then
+    case "$found $(readlink "$found" 2>/dev/null || true)" in
+      */Cellar/*|*/homebrew/*|*/linuxbrew/*) err "cadenza was installed with Homebrew; $1" ;;
+    esac
+  fi
+  install_dir="${CADENZA_INSTALL_DIR:-}"
+  if [ -z "$install_dir" ]; then
+    if [ -n "$found" ] && [ -w "$(dirname "$found")" ]; then
+      install_dir=$(dirname "$found")
+    elif [ -w "/usr/local/bin" ] 2>/dev/null; then
+      install_dir="/usr/local/bin"
+    else
+      install_dir="$HOME/.local/bin"
+    fi
+  fi
+  case "$install_dir" in /*) ;; *) install_dir="$(pwd)/${install_dir#./}" ;; esac # for the PATH line
+}
+
+# cli_files is the one list of what the CLI keeps in its config folder, as
+# extended regular expressions for whole names. --purge deletes these and
+# nothing else. internal/cli/uninstall_test.go compares it with what the CLI
+# writes.
+cli_files() {
+  cat <<'LIST'
+config\.json
+machine\.key
+installed\.json
+cadenza\.md
+keys
+sessions
+locks
+\.?config\.lock
+\.tmp-[0-9]+
+LIST
+}
+
+# do_uninstall removes the CLI from this computer.
+do_uninstall() {
+  pick_install_dir "remove it with: cadenza setup --remove && brew uninstall cadenza"
+  config_dir="${CADENZA_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/cadenza}"
+  bin="$install_dir/$BINARY"
+  if [ -x "$bin" ]; then
+    # Only the program knows where it put its guide, so it takes it out first.
+    if [ ! -f "$config_dir/installed.json" ] && [ ! -f "$config_dir/cadenza.md" ]; then
+      :
+    elif CADENZA_NO_GUIDE_REFRESH=1 "$bin" setup --remove >/dev/null; then
+      info "Took the Cadenza guide out of your agents."
+    else
+      err "cadenza setup --remove failed, so nothing was removed. Fix what it says above, then run this again"
+    fi
+    projects=$(sed -n 's/.*"dir": *"\(.*\)".*/\1/p' "$config_dir/installed.json" 2>/dev/null | sort -u)
+    [ -z "$projects" ] || info "The guide stays in the projects you added it to: $(printf '%s\n' "$projects" | paste -sd ' ' -)"
+    rm -f "$bin" "$bin.old"
+    info "Removed $bin"
+  else
+    info "No cadenza in $install_dir."
+  fi
+  if [ ! -d "$config_dir" ]; then return 0; fi
+  if [ "$purge" = 0 ]; then
+    info "Kept your pairings in $config_dir; --uninstall --purge deletes them."
+    return 0
+  fi
+  # shellcheck disable=SC2010 # whole names against a fixed list
+  ls -A "$config_dir" | grep -Ex "$(cli_files)" | while IFS= read -r name; do rm -rf "${config_dir:?}/$name"; done
+  info "Deleted the pairings in $config_dir"
+  # shellcheck disable=SC2012 # the names are only shown
+  rmdir "$config_dir" 2>/dev/null || info "Kept the folder $config_dir. In it is what is not the CLI's: $(ls -A "$config_dir" | paste -sd ' ' -)"
+  info "A server still lists this computer until you remove it there: Settings → Clients."
 }
 
 # installed_version prints the version the cadenza at $1 reports, from the

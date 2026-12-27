@@ -119,7 +119,7 @@ func installedServer(t *testing.T, rel *fakeRelease, version string) upgradeRun 
 	var out bytes.Buffer
 	var ran []string
 	u := upgrader{version: version, releases: selfupdate.Source{HTTP: rel.srv.Client(), BaseURL: rel.srv.URL, Signer: rel.signer},
-		exe: exe, goos: "linux", goarch: "amd64", probe: fakeServerProbe, home: home, out: &out,
+		exe: exe, goos: "linux", goarch: "amd64", probe: fakeServerProbe, schemas: func(context.Context, string) string { return "" }, home: home, out: &out,
 		run: func(_ context.Context, name string, args ...string) error {
 			ran = append(ran, name+" "+strings.Join(args, " "))
 			return nil

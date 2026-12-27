@@ -85,7 +85,11 @@ func (u upgrader) notRunning(old, want string, why error) error {
 		stop = "launchctl bootout " + domain + "/" + launchdLabel
 		start = fmt.Sprintf("launchctl bootstrap %s %q", domain, serviceFile(u.goos, u.home))
 	}
-	msg := fmt.Sprintf("cadenza-server v%s is installed and its service restarted, but it did not answer within %d seconds (%v)\n"+
+	if name, _ := u.serviceRestart(); name == "" && u.background() != "" {
+		script := u.background()
+		log, stop, start = filepath.Join(filepath.Dir(script), "log"), "sh "+shellWord(script)+" stop", restartLine(script)
+	}
+	msg := fmt.Sprintf("cadenza-server v%s is installed and was restarted, but it did not answer within %d seconds (%v)\n"+
 		"It may still be updating the database. Its log says more: %s", want, int(startWait.Seconds()), why, log)
 	if !spec.ValidVersion(old) {
 		return errors.New(msg)
@@ -120,7 +124,7 @@ func (u upgrader) restoreCommand() string {
 // service's own, or without a service for this binary the data this shell's
 // settings name, as for the server started from it.
 func (u upgrader) backupCommand() string {
-	if name, _ := u.serviceRestart(); name != "" {
+	if u.installed() {
 		if c := u.withServiceSettings(`backup "$3"`, "<full path for the backup>"); c != "" {
 			return c
 		}

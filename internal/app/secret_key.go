@@ -78,8 +78,18 @@ func (c *Config) loadKey(get func(string) string) error {
 		return fmt.Errorf("cannot read CADENZA_SECRET_KEY_FILE %s; check its path and permissions", path)
 	}
 	c.secretKey = key
+	if len(key) > 0 {
+		c.keyPlace = "CADENZA_SECRET_KEY"
+		if path != "" {
+			c.keyPlace, err = filepath.Abs(path)
+		}
+	}
 	return err
 }
+
+// KeyPlace says where the server key is, for the person who has to keep a
+// copy of it: its file, or the setting that holds it. It is "" without a key.
+func (c Config) KeyPlace() string { return c.keyPlace }
 
 // KeyFingerprint identifies the key, not the server, in backup reports.
 func (c Config) KeyFingerprint() string { return sqlstore.Fingerprint(c.secretKey) }

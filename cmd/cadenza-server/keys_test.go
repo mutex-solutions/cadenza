@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -230,4 +231,39 @@ func TestKeyInterruptedExchange(t *testing.T) {
 	if err := keyStart(t); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A backup names the file of the key it needs, or the setting that holds it.
+func TestBackupSaysWhereTheKeyIs(t *testing.T) {
+	dir := t.TempDir()
+	backupSays := func(want string) {
+		t.Helper()
+		if err := keyStart(t); err != nil {
+			t.Fatal(err)
+		}
+		said, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		stderr := os.Stderr
+		os.Stderr = said
+		printed(t, "backup", filepath.Join(t.TempDir(), "backup.tar.gz"))
+		os.Stderr = stderr
+		text, err := os.ReadFile(said.Name())
+		if err = errors.Join(err, said.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(text), "can't be restored without the server key, which is not in it: "+want+"\n") {
+			t.Errorf("the backup says %q, want the place %s", text, want)
+		}
+	}
+	t.Setenv("CADENZA_DATA_DIR", dir)
+	t.Setenv("CADENZA_AUTO_SECRET_KEY", "1")
+	backupSays(filepath.Join(dir, "secret.key"))
+	key, err := os.ReadFile(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CADENZA_SECRET_KEY", strings.TrimSpace(string(key)))
+	backupSays("CADENZA_SECRET_KEY")
 }

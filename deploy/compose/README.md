@@ -217,7 +217,7 @@ restore does not work without that key.
 
 ## Upgrade, stop, remove
 
-Back up before you upgrade: a new version updates the database when it starts, and an older one will not start on it
+Back up before you upgrade: a new version may update the database when it starts, and an older one will not start on it
 afterwards ([backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
 
 `.env` pins the release in `CADENZA_VERSION`, so `docker compose pull` on its own keeps the version you have.
