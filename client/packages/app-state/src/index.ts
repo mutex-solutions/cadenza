@@ -267,7 +267,7 @@ export { buildSections, rowOrder } from "./library/sections.ts";
 export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
 export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
 export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
-export { accessLabel, foundVersion, isOwn, onlyInvited, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
+export { accessLabel, foundVersion, isOwn, onlyInvited, publicSign, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
 export type { RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { endsRecent, stillReading } from "./library/view.ts";
@@ -405,7 +405,7 @@ export {
   unanswered,
   unpublishWords,
 } from "./sharing/publicPages.ts";
-export { publishedHint, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
+export { publishedHint, publishedOrNot, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
 export { choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";

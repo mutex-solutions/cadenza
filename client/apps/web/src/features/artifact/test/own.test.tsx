@@ -92,6 +92,7 @@ describe("your own artifacts", () => {
       "POST /api/v1/artifacts/t1/publish": () => ({ body: { pages_off: 1, links_off: 2 } }),
     });
     expect(await screen.findByText(/^Hidden from agents\. Check public pages and links/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Hidden from agents" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publish again" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
     expect(await screen.findByText(/1 public page and 2 share links are still off/)).toBeTruthy();

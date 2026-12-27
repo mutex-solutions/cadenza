@@ -48,13 +48,19 @@ func anyOf(ids func() string) string {
 	return "(EXISTS (" + ids() + ") AND t.id IN (" + ids() + "))"
 }
 
+// public is whether anybody can open a public page of the artifact.
+func (b *sqlBuilder) public(now int64) string {
+	return `EXISTS (SELECT 1 FROM sent_copies sc WHERE sc.owner_id = t.owner_id AND sc.artifact_id = t.id
+  AND ` + OpenPageSQL(b.same(now)) + `)`
+}
+
 // readable is whether agents can read the artifact beyond the level because
 // the owner said so: a grant, or a Who can read this rule that opens it to
 // agents (one machine or all agents). Like the Review all permissions list,
 // it shows every explicit choice that lets agents in, even one the level
-// already allows.
+// already allows. An unpublished artifact no agent reads, whatever was chosen.
 func (b *sqlBuilder) readable(owner string) string {
-	return "(t.id IN (SELECT g.artifact_id FROM grants g WHERE g.owner_id = " + b.same(owner) + ")" +
+	return "(NOT t.unpublished AND (t.id IN (SELECT g.artifact_id FROM grants g WHERE g.owner_id = " + b.same(owner) + ")" +
 		" OR t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE aa.owner_id = " + b.same(owner) +
-		" AND aa.rule IN ('" + permissiondomain.RuleMachine + "', '" + permissiondomain.RuleAllAgents + "')))"
+		" AND aa.rule IN ('" + permissiondomain.RuleMachine + "', '" + permissiondomain.RuleAllAgents + "'))))"
 }

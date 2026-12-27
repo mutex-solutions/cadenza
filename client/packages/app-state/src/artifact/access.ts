@@ -36,11 +36,12 @@ export function sessionName(names: Names, id: string): string {
  * without asking only at Everything. Permissions you gave count too: "Agents on vm0 + 1 more".
  */
 export function ruleLabel(
-  access: Pick<ArtifactAccess, "rule" | "machine_id"> & { grants?: ArtifactAccess["grants"]; hidden?: boolean },
+  access: Pick<ArtifactAccess, "rule" | "machine_id"> & { grants?: ArtifactAccess["grants"]; hidden?: boolean; unpublished?: boolean },
   level: number,
   names: Names,
   own = false,
 ): string {
+  if (access.unpublished) return NO_AGENT;
   const rule = access.hidden && access.rule === "follow" ? ONLY_YOU : ruleOnly(access, level, names, own);
   const [first, ...rest] = access.grants ?? [];
   if (!first && own && rule === ONLY_YOU && access.hidden === false) return TITLE_ONLY;
@@ -51,6 +52,8 @@ export function ruleLabel(
 }
 
 export const TITLE_ONLY = "Agents see the title";
+/** Unpublished: no agent reads it or sees its title, whatever is allowed once it is published again. */
+export const NO_AGENT = "Hidden from agents";
 const ONLY_YOU = "Only you";
 const ALL_AGENTS = "All my agents";
 

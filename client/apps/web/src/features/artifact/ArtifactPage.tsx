@@ -130,7 +130,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const drawing = useDrawingActions(view, round, !pending && (!member || edits), filesOf);
   const writable = !!t && !pending && (!member || edits) && isOwnArtifact(t) && t.kind === "canvas";
   const own = !!t && !member && !pending && isOwnArtifact(t);
-  const accessText = access.access && ruleLabel(access.access, access.level, access.names, own);
+  const accessText = access.access && ruleLabel({ ...access.access, unpublished: t?.unpublished }, access.level, access.names, own);
   const nothingToShare = !member && holdsOnlyQuestions(view?.posts ?? []);
   const menu = useArtifactCommands(
     {

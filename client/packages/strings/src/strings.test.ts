@@ -43,6 +43,12 @@ describe("strings", () => {
     expect(t.cancelled("old@acme.dev")).toBe("Change cancelled. Your email stays old@acme.dev.");
   });
 
+  it("puts nothing before a line about agents that is a sentence", () => {
+    for (const line of ["Agents see the title", "Hidden from agents"])
+      expect(S.member.readBy(line, true) + S.member.readBy(line, false)).toBe("");
+    expect(S.member.readBy("Only you", true)).toBe("Agents: ");
+  });
+
   it("says Only you of the agents alone once people are in", () => {
     expect(S.member.withPeople("Only you", 1)).toBe("Only you");
     expect(S.member.withPeople("Only you")).toBe("Only you");

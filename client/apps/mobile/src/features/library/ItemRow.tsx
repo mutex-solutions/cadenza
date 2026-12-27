@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import {
   accessLabel,
+  publicSign,
   agentLabel,
   archivedLine,
   fromLabel,
@@ -72,14 +73,14 @@ export const ItemRow = memo(function ItemRow(props: {
   const when = shortAgo(item.updated_at, props.now);
   // Who can read it, on your own work and on an agent's; a copy shared with you has no access line.
   const access = status.text ? "" : accessLabel(row);
-  const pubBy = row.published_by;
+  const { open, by: pubBy } = publicSign(row, props.now);
   // The row reads as one element, so it says everything the icons and small lines show.
   const label = [
     rowAccessibleLabel({ ...item, title: item.title || "Untitled" }, status, props.now),
     given,
     props.sourceName,
     access,
-    row.public && !pubBy ? "public" : "",
+    open && !pubBy ? "public" : "",
     pubBy ? `published by ${agentLabel(pubBy.agent)}` : "",
     props.newLabel,
   ]
@@ -144,7 +145,7 @@ export const ItemRow = memo(function ItemRow(props: {
               </View>
             ) : null}
             {given ? null : <Text style={[styles.when, { color: colors.muted }]}>{when}</Text>}
-            {row.public && !pubBy ? (
+            {open && !pubBy ? (
               <View testID="row-public">
                 <Icon name="globe" size={14} color={colors.muted} />
               </View>

@@ -278,3 +278,29 @@ func TestOpenSharedOverMCP(t *testing.T) {
 		}
 	}
 }
+
+// Unpublished, an artifact is not in an agent's list over MCP and can't be
+// opened there, though every agent may read it once it is published again.
+func TestUnpublishedIsGoneOverMCP(t *testing.T) {
+	e, srv, key := setup(t)
+	owner, _ := e.Owner(t)
+	ref := e.Upload("plan.png", media.TypePNG, []byte("pixels"))
+	up, err := e.Library.Upload(t.Context(), owner, library.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "u1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Permission.SetArtifactAccess(t.Context(), owner, up.ArtifactID, permission.ArtifactAccessInput{Rule: spec.RuleAllAgents}); err != nil {
+		t.Fatal(err)
+	}
+	cs := connect(t, srv.URL, key)
+	for _, on := range []bool{true, false, true} {
+		if err := e.Library.SetPublished(t.Context(), owner, up.ArtifactID, on); err != nil {
+			t.Fatal(err)
+		}
+		listed, _ := call(t, cs, "list", map[string]any{})
+		opened, failed := call(t, cs, "open", map[string]any{"artifact": up.ArtifactID})
+		if strings.Contains(listed, up.ArtifactID) != on || failed == on {
+			t.Errorf("published %v: listed %s, opened %s", on, listed, opened)
+		}
+	}
+}

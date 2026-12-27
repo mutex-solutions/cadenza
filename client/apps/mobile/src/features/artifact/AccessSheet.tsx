@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
-import { accessLine, settingsEvent } from "@cadenza/app-state";
+import { accessLine, publishedOrNot, settingsEvent } from "@cadenza/app-state";
 import type { ArtifactAccess, Machine, Session } from "@cadenza/app-transport/api";
 import { useLibrary, useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -72,7 +72,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
     load(id).catch((err: unknown) => setLoadError(errorText(err)));
     // Another device or the setting changed who can read or edit; without an event the app was away and caught up.
     const stop = sync.onChange((e) => {
-      if (!e || e.kind.startsWith("access.") || e.kind === "machine.changed") void load(id).catch(() => undefined);
+      if (!e || e.kind.startsWith("access.") || e.kind === "machine.changed" || publishedOrNot(e, id)) void load(id).catch(() => undefined);
     });
     return () => {
       forget();
