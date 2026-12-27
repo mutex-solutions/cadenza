@@ -8,7 +8,7 @@ import (
 )
 
 func registerShared(s tools, desc func(string, string) string) {
-	add(s, "draw", desc("draw", ""), func(ctx context.Context, b Backend, in struct {
+	add(s, "draw", "Change a drawing; ids and version from open. Example: "+spec.DrawExampleShort, func(ctx context.Context, b Backend, in struct {
 		Artifact string `json:"artifact"`
 		spec.DrawInput
 	}) (any, error) {

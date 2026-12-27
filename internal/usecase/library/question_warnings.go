@@ -8,10 +8,30 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // What an agent is told about its questions when it posts or asks. It is
 // read from what is stored, so a retry after a lost answer says the same.
+
+// undrawn says in one warning which diagrams and charts of p can't be drawn,
+// and what to do.
+func undrawn(p *Post) []string {
+	var said strings.Builder
+	for _, a := range p.Attachments {
+		for _, w := range template.Undrawn(a.View) {
+			said.WriteString(w)
+			if !strings.HasSuffix(w, "?") {
+				said.WriteString(".")
+			}
+			said.WriteString(" ")
+		}
+	}
+	if said.Len() == 0 {
+		return nil
+	}
+	return []string{said.String() + "Your human may not see it drawn: correct it and post a new version to artifact " + p.ThreadID}
+}
 
 // maxNamedQuestions is how many ids a warning lists.
 const maxNamedQuestions = 10

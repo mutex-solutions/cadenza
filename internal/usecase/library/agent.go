@@ -214,7 +214,7 @@ func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to
 	if err := s.recordPost(ctx, r, rec, a, t, post); err != nil {
 		return ShowOutput{}, err
 	}
-	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: keptName(post, pl.in.Title)}
+	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: append(keptName(post, pl.in.Title), undrawn(post)...)}
 	asked, sent, err := s.postQuestions(ctx, r, rec, a, t, pl)
 	if err != nil {
 		return ShowOutput{}, err
@@ -339,7 +339,7 @@ func (c *checked) withReview(asked bool) error {
 
 // showOutput is what the call that made p with the title sent returned, for a retry.
 func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string) (ShowOutput, error) {
-	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version(), Warnings: keptName(p, sent)}
+	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version(), Warnings: append(keptName(p, sent), undrawn(p)...)}
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
 		out.QuestionID, out.QuestionStatus = q.ID, q.closedStatus()

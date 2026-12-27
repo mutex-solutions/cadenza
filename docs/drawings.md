@@ -86,6 +86,7 @@ ar1 arrow a1 -> b1
 
 **Change one.** `cadenza draw ID VERSION changes.json` adds, sets or removes shapes and saves the next version.
 `VERSION` is the version from `open`. When the drawing changed since then, nothing is saved: open it again.
+When no answer comes, the agent sends the same change on the same version again and gets the version it made.
 
 ```json
 {
