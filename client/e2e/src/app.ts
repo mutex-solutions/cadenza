@@ -5,6 +5,11 @@ import { sessionCookie } from "./owner.ts";
 import { sessions, type MachineName, type OwnKey, type SessionKey } from "./scenario.ts";
 import { fileFromSomeoneElse, whileAgentsAsk } from "./seed-share.ts";
 
+/** A menu item's accessible name can include a hint that mentions another action. */
+function menuName(item: string | RegExp): RegExp {
+  return typeof item === "string" ? new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i") : item;
+}
+
 /** Addresses of the web app's screens. Thread URLs are /t/<id> (the server and notifications use them). */
 const paths = {
   library: () => "/",
@@ -198,8 +203,8 @@ export class App {
   get more(): Locator {
     return this.page.getByRole("banner").or(this.page.getByRole("main")).getByRole("button", { name: "More", exact: true });
   }
-  async menuItem(name: string | RegExp): Promise<void> {
-    await this.menu.getByRole("menuitem", { name }).click();
+  async menuItem(item: string | RegExp): Promise<void> {
+    await this.menu.getByRole("menuitem", { name: menuName(item) }).click();
   }
   async moreMenu(item: string | RegExp): Promise<void> {
     await this.more.click();
@@ -213,11 +218,8 @@ export class App {
   }
   async add(item: string | RegExp): Promise<void> {
     await this.page.getByRole("button", { name: "Add a canvas or files" }).click();
-    await this.page
-      .getByRole("button", { name: item })
-      .or(this.page.getByRole("menuitem", { name: item }))
-      .first()
-      .click();
+    const name = menuName(item);
+    await this.page.getByRole("button", { name }).or(this.page.getByRole("menuitem", { name })).first().click();
   }
   dialog(name?: string | RegExp): Locator {
     return name ? this.page.getByRole("dialog", { name }) : this.page.getByRole("dialog");
