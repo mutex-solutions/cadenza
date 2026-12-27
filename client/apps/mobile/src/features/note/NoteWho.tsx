@@ -7,8 +7,10 @@ import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { ArtifactAccess, SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
+import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
+import { signOf } from "../../ui/signOf";
 import { Text } from "../../ui/Text";
 import { useAct } from "../sharing/useAct";
 
@@ -64,22 +66,39 @@ interface Readers {
   people: { count?: number; roster?: Parameters<typeof invitedTo>[0] };
   failed?: boolean;
   onOpen: () => void;
+  /** Pressed on a new note, which has no access of its own yet. */
+  onFirst?: () => void;
 }
 
 /** A source can fail before an existing note opens. Only a new or local note is private by construction. */
 export function NoteWho(props: Readers & { place?: Place; artifactId?: string; opening: boolean }) {
   const { colors } = useTheme();
   if (props.place && props.artifactId) return <Kept {...props} place={props.place} artifactId={props.artifactId} />;
+  if (props.opening) {
+    return (
+      <Text testID="note-who" style={[styles.text, { color: colors.muted }]}>
+        {unknownReaders(props.failed)}
+      </Text>
+    );
+  }
   return (
-    <Text testID="note-who" style={[styles.text, { color: colors.muted }]}>
-      {props.opening ? unknownReaders(props.failed) : noteWords.onlyYou}
-    </Text>
+    <View style={styles.signed}>
+      <Icon name="me" size={14} color={colors.muted} />
+      {props.place && props.onFirst ? (
+        <LinkButton label={noteWords.onlyYou} onPress={props.onFirst} testID="note-who" />
+      ) : (
+        <Text testID="note-who" style={[styles.text, { color: colors.muted }]}>
+          {noteWords.onlyYou}
+        </Text>
+      )}
+    </View>
   );
 }
 
 const unknownReaders = (failed?: boolean) => (failed ? S.member.checkFailed : "…");
 
 function Kept({ people, failed, onAgents, place, artifactId, onOpen }: Readers & { place: Place; artifactId: string }) {
+  const { colors } = useTheme();
   const { access, link, loadLink } = useWho(place, artifactId);
   useEffect(() => onAgents(access && accessLine(access)), [access, onAgents]);
   const update = useAct(loadLink);
@@ -89,7 +108,10 @@ function Kept({ people, failed, onAgents, place, artifactId, onOpen }: Readers &
   if (accessText === noteWords.onlyYou && people.count === undefined) label = unknownReaders(failed);
   return (
     <View style={styles.kept}>
-      <LinkButton label={label} onPress={onOpen} testID="note-who" />
+      <View style={styles.signed}>
+        {accessText && !link && label !== unknownReaders(failed) ? <Icon name={signOf(accessText)} size={14} color={colors.muted} /> : null}
+        <LinkButton label={label} onPress={onOpen} testID="note-who" />
+      </View>
       {wait && link ? (
         <View style={styles.wait}>
           <Note testID="note-link">{wait.text}</Note>
@@ -111,5 +133,6 @@ function Kept({ people, failed, onAgents, place, artifactId, onOpen }: Readers &
 const styles = StyleSheet.create({
   text: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   kept: { flexShrink: 1 },
+  signed: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
   wait: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16 },
 });

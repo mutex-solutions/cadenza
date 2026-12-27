@@ -506,6 +506,7 @@ describe("NoteScreen", () => {
   });
 
   it("tells once that agents read notes as they are written, at access level Everything", async () => {
+    noteMocks.flags.set("cadenza.notes.start", "level");
     const s = source(4);
     const view = await show({ place: HOME.id }, s.place);
     expect(await screen.findByTestId("note-notice")).toBeTruthy();

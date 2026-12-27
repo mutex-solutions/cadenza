@@ -10,11 +10,17 @@ import { ShellContext } from "../../app/shell";
 import { UploadSheet, type PendingUpload } from "./UploadSheet";
 import { ASK_AGAIN, placeOfSource } from "../../lib/newPlace";
 import { placeAnswered, useSavedPlace } from "../../native/newPlace";
+import { noteMocks } from "../../test/noteMocks";
+import { notePrefs } from "../../native/notePrefs";
 import { publishUpload } from "./uploads";
 
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 jest.mock("../../native/files", () => ({ readFiles: jest.fn() }));
 jest.mock("../../native/newPlace", () => ({ useSavedPlace: jest.fn(), placeAnswered: jest.fn(async () => undefined) }));
+jest.mock(
+  "../../native/secureStore",
+  () => jest.requireActual<typeof import("../../test/noteMocks")>("../../test/noteMocks").secureStoreModule,
+);
 jest.mock("./uploads", () => ({ ...jest.requireActual<object>("./uploads"), publishUpload: jest.fn() }));
 
 const upload = jest.mocked(uploadFiles);
@@ -52,6 +58,7 @@ beforeEach(() => {
   upload.mockReset();
   read.mockReset();
   publish.mockReset();
+  noteMocks.reset();
   jest.mocked(placeAnswered).mockClear();
   jest.mocked(useSavedPlace).mockReturnValue("");
 });
@@ -87,7 +94,7 @@ describe("UploadSheet", () => {
     read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
     let finish: (v: typeof REFS) => void = () => undefined;
     upload.mockImplementationOnce(() => new Promise((r) => (finish = r))).mockResolvedValue(REFS);
-    publish.mockResolvedValue({ artifact_id: "new0", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "new0", rule: "owner", hidden: true });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     expect(screen.getByText("Upload 2 files")).toBeTruthy();
@@ -161,7 +168,7 @@ describe("UploadSheet", () => {
     await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
     expect(screen.getByText("Looks like a secret (id_ed25519). Not uploaded.")).toBeTruthy();
     expect(screen.getByText("Over 25 MB, the limit for this kind of file. Not uploaded.")).toBeTruthy();
-    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: true });
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
     expect(read).toHaveBeenCalledWith([pending.files[2]!], expect.any(Function));
@@ -173,7 +180,7 @@ describe("UploadSheet", () => {
     const { shell, client } = shellWith(ONE);
     read.mockResolvedValue([]);
     upload.mockResolvedValue(REFS);
-    publish.mockResolvedValue({ artifact_id: "n1", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "n1", rule: "owner", hidden: true });
     const p = props();
     const pending = { files: [{ uri: "file:///a.pdf", name: "scan0001.pdf", type: "application/pdf", size: 10 }] };
     await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
@@ -253,7 +260,7 @@ describe("UploadSheet", () => {
       }
       return REFS;
     });
-    publish.mockResolvedValue({ artifact_id: "n2", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "n2", rule: "owner", hidden: true });
     const p = props();
     const pending: PendingUpload = {
       files: [
@@ -289,7 +296,7 @@ describe("UploadSheet", () => {
   it("titles a camera photo by its time, not its file name (QA F9)", async () => {
     const { shell, client } = shellWith(ONE);
     upload.mockResolvedValue(REFS);
-    publish.mockResolvedValue({ artifact_id: "new1", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "new1", rule: "owner", hidden: true });
     const photo = { data: new Blob(["x"]), name: "photo-1797739725131-1.webp", type: "image/webp" };
     const p = props();
     await renderInApp(<UploadSheet pending={{ files: [], photos: [photo], title: "Photo, 20 Dec 14:05" }} {...p} />, { shell });
@@ -304,7 +311,7 @@ describe("UploadSheet", () => {
     read.mockResolvedValue([]);
     upload.mockResolvedValue(REFS);
     const pending = { files: [{ uri: "file:///p", name: "pano.png", type: "image/png", size: 60 * 1024 * 1024, photo: true }] };
-    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: true });
     await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(read).toHaveBeenCalledWith([pending.files[0]!], expect.any(Function)));
@@ -318,7 +325,7 @@ describe("UploadSheet", () => {
     ]);
     read.mockImplementation(async (_files, sharp) => (await sharp(), []));
     upload.mockResolvedValue(REFS);
-    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: true });
     const p = props();
     await renderInApp(<UploadSheet pending={{ files: [{ uri: "file:///p", name: "a.png", type: "image/png", photo: true }] }} {...p} />, {
       shell,
@@ -350,7 +357,7 @@ describe("UploadSheet", () => {
     ]);
     read.mockResolvedValue([]);
     upload.mockResolvedValue([]);
-    publish.mockResolvedValue({ artifact_id: "new2", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "new2", rule: "owner", hidden: true });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     expect(screen.queryByRole("radio", { name: "Old" })).toBeNull();
@@ -363,7 +370,7 @@ describe("UploadSheet", () => {
     expect(upload).toHaveBeenCalledTimes(2);
     for (const call of upload.mock.calls) expect(call[0]).toBe(client("b"));
     expect(upload).not.toHaveBeenCalledWith(client("a"), expect.anything());
-    expect(publish).toHaveBeenCalledWith(client("b"), [], "spec.pdf and 1 more", { rule: "owner", hidden: false }, expect.anything());
+    expect(publish).toHaveBeenCalledWith(client("b"), [], "spec.pdf and 1 more", { rule: "owner", hidden: true }, expect.anything());
   });
 
   it("tries a file one source refused again when the files are to go to another source", async () => {
@@ -376,7 +383,7 @@ describe("UploadSheet", () => {
       if (c === client("a")) throw new ApiError("invalid", "Home takes no drawings", 400);
       return REFS;
     });
-    publish.mockResolvedValue({ artifact_id: "n7", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "n7", rule: "owner", hidden: true });
     const p = props();
     const pending = { files: [{ uri: "file:///d", name: "plan.dwg", type: "application/octet-stream", size: 9 }] };
     await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
@@ -410,7 +417,7 @@ describe("UploadSheet", () => {
     upload.mockImplementation(async (_c, items) => [
       { sha256: items[0]?.name ?? "", size: 1, type: "text/plain", name: items[0]?.name ?? "" },
     ]);
-    publish.mockRejectedValueOnce(new PlainError("Too many files")).mockResolvedValue({ artifact_id: "n8", rule: "owner", hidden: false });
+    publish.mockRejectedValueOnce(new PlainError("Too many files")).mockResolvedValue({ artifact_id: "n8", rule: "owner", hidden: true });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByTestId("upload-done"));
@@ -482,7 +489,7 @@ describe("UploadSheet", () => {
       }
       read.mockResolvedValue([]);
       upload.mockResolvedValue(REFS);
-      publish.mockResolvedValue({ artifact_id: "new9", rule: "owner", hidden: false });
+      publish.mockResolvedValue({ artifact_id: "new9", rule: "owner", hidden: true });
       if (how === "the default") jest.mocked(useSavedPlace).mockReturnValue(placeOfSource("a"));
       await renderInApp(<Harness />, { shell: before.shell });
       if (how !== "the default") await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
@@ -540,7 +547,7 @@ describe("UploadSheet", () => {
     const { shell } = shellWith(ONE);
     read.mockRejectedValueOnce(new PlainError("File gone")).mockResolvedValue([]);
     upload.mockResolvedValue([]);
-    publish.mockResolvedValue({ artifact_id: "new4", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "new4", rule: "owner", hidden: true });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByTestId("upload-done"));
@@ -555,7 +562,7 @@ describe("UploadSheet", () => {
     const { shell } = shellWith(ONE);
     const photo = { data: new Blob(["img"]), name: "photo-1.webp", type: "image/webp" };
     upload.mockResolvedValue([]);
-    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: true });
     const p = props();
     await renderInApp(<UploadSheet pending={{ files: [], photos: [photo] }} {...p} />, { shell });
     expect(screen.getByText("photo-1.webp")).toBeTruthy();
@@ -573,7 +580,7 @@ describe("UploadSheet", () => {
     publish.mockImplementation(async (_c, _f, _t, _a, retryId) => {
       seen.push(retryId);
       if (seen.length === 1) throw new PlainError("connection lost");
-      return { artifact_id: "new3", rule: "owner", hidden: false };
+      return { artifact_id: "new3", rule: "owner", hidden: true };
     });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
@@ -584,6 +591,20 @@ describe("UploadSheet", () => {
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new3"));
     expect(seen[1]).toBe(seen[0]);
     expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets agents see the title of an upload that is Only you once new notes do", async () => {
+    await notePrefs.setStart("level");
+    const { shell } = shellWith(ONE);
+    read.mockResolvedValue([]);
+    upload.mockResolvedValue([]);
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "n"));
+    expect(publish.mock.calls[0]?.[3]).toEqual({ rule: "owner", hidden: false });
   });
 
   it("applies the audience separately when an older server ignores it", async () => {
@@ -598,7 +619,7 @@ describe("UploadSheet", () => {
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "old1"));
     expect(client("a").call).toHaveBeenCalledWith("artifact-access-set", {
       params: { id: "old1" },
-      body: { rule: "owner", hidden: false },
+      body: { rule: "owner", hidden: true },
     });
   });
 
@@ -659,7 +680,7 @@ describe("where an upload goes", () => {
     jest.mocked(useSavedPlace).mockReturnValue(saved);
     read.mockResolvedValue([]);
     upload.mockResolvedValue([]);
-    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
+    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: true });
     const { shell } = shellWith(sources);
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });

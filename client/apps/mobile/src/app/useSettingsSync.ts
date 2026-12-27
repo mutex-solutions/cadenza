@@ -214,7 +214,11 @@ function useFirstTime(p: {
         // Sources are always combined: nothing listed here is removed by joining.
         next[category] = joinStamps(category === "sources" ? "mine" : mode, local, remote, next[category] ?? {}, now);
         if (category === "notifications") next.seen = local;
-        if (category === "notes") next.notesSeen = local;
+        if (category === "notes") {
+          next.notesSeen = local;
+          // Written down before its stamp, which alone would be read as a choice of the old default.
+          if (next.notes?.notes_start) await notePrefs.setStart(await notePrefs.start());
+        }
       }
       kept.current = next;
       await save(next);
@@ -254,11 +258,14 @@ const noteValues = async (): Promise<Values> => ({
 /** The choices about notes change in several places, so what differs from the last sync is stamped as changed now. */
 async function syncNotes(c: SourceConn, k: Kept): Promise<Pick<Kept, "notes" | "notesSeen">> {
   const here = await noteValues();
-  const own = k.notesSeen ? stampChanges(k.notesSeen, here, k.notes ?? {}, Date.now()) : (k.notes ?? {});
+  // Nobody chose how notes start: the default may be another than the last sync saw, and that is no change to send.
+  const seen = k.notesSeen && ((await notePrefs.chosenStart()) ? k.notesSeen : { ...k.notesSeen, notes_start: here.notes_start });
+  const own = seen ? stampChanges(seen, here, k.notes ?? {}, Date.now()) : (k.notes ?? {});
   const r = await syncCategory(c.client, "notes", here, own, "phone");
-  const { notes_start: start, everything_seen: seen } = r.apply;
+  const { notes_start: start, everything_seen: noticeSeen } = r.apply;
   if (start === "owner" || start === "level") await notePrefs.setStart(start);
-  if (typeof seen === "boolean") await notePrefs.setFlag("notesNoticeSeen", seen);
+  else if (r.stamps.notes_start) await notePrefs.setStart(await notePrefs.start());
+  if (typeof noticeSeen === "boolean") await notePrefs.setFlag("notesNoticeSeen", noticeSeen);
   return { notes: r.stamps, notesSeen: await noteValues() };
 }
 

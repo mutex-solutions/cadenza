@@ -81,7 +81,7 @@ func TestAnArchivedNoteWithNewTextStaysReadable(t *testing.T) {
 func TestOnlyYouHoldsWhenAnOlderAppPublishes(t *testing.T) {
 	n := setupNotes(t)
 	in := n.first("", "today", 0)
-	in.OnlyYou = true
+	in.OnlyYou = new(true)
 	out, err := n.Library.SaveDraft(ctx, n.owner, in)
 	mustOK(t, err)
 	pub, err := n.Library.PublishDraft(ctx, n.owner, library.PublishDraftInput{ID: out.ID, Revision: out.Revision})

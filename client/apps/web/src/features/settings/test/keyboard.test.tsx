@@ -32,11 +32,14 @@ it("Settings → Keyboard turns Vim keys in the editor on, off by default", () =
   expect(localStorage.getItem("cadenza.notes.vim")).toBe("1");
 });
 
-it("Settings → Notes chooses how new notes start: Follow my access level, or Only you", () => {
+it("Settings → Notes: a new note is Only you until you choose that agents see the title", () => {
   render(<NotesSection />);
-  expect(screen.getByText("New notes start as")).toBeTruthy();
-  expect(screen.getByRole("radio", { name: "Follow my access level" }).getAttribute("aria-checked")).toBe("true");
-  fireEvent.click(screen.getByRole("radio", { name: "Only you" }));
+  expect(screen.getByText("New notes")).toBeTruthy();
+  const [only, title] = [screen.getByRole("radio", { name: /^Only you/ }), screen.getByRole("radio", { name: /^Agents see the title/ })];
+  expect(only.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(title);
+  expect(notesStartPref.get()).toBe("level");
+  expect(title.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(only);
   expect(notesStartPref.get()).toBe("owner");
-  expect(screen.getByRole("radio", { name: "Only you" }).getAttribute("aria-checked")).toBe("true");
 });

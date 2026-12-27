@@ -70,7 +70,7 @@ func (s *Service) upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 		v.blocks = []Attachment{*page}
 		v.blockFiles = in.Files
 	}
-	attempt := uploadAttempt{owner: owner, retryID: in.RetryID, t: t, v: v, aud: uploadAudience{rule: rule, hidden: in.Hidden, at: now}}
+	attempt := uploadAttempt{owner: owner, retryID: in.RetryID, t: t, v: v, aud: uploadAudience{rule: rule, hidden: in.Hidden, unsaid: in.unsaid, at: now}}
 	var out PublishOutput
 	save := func(record files.RecordFiles) error {
 		attempt.record = record
@@ -159,6 +159,9 @@ func (s *Service) uploadOnce(ctx context.Context, a uploadAttempt) (PublishOutpu
 // than the upload was made with. An owner change made after the upload
 // stays in effect, and the retry still returns the first result.
 func checkReplayAudience(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID, retryID string, aud uploadAudience) error {
+	if aud.unsaid {
+		return nil
+	}
 	t, err := r.GetThread(ctx, owner, artifactID)
 	if err != nil {
 		return err
@@ -183,6 +186,8 @@ func checkReplayAudience(ctx context.Context, r Repo, owner kernel.OwnerID, arti
 type uploadAudience struct {
 	rule   permissiondomain.Rule
 	hidden bool
+	// unsaid: the app named none, and how new notes start decided.
+	unsaid bool
 	at     time.Time
 }
 
@@ -205,6 +210,10 @@ func (s *Service) applyUploadAudience(ctx context.Context, r Repo, rec *recorder
 	}
 	if err := r.SaveArtifactSetting(ctx, t.Owner, set); err != nil {
 		return err
+	}
+	if aud.unsaid {
+		// Nobody changed who can read it: it began this way, as its creation already tells.
+		return nil
 	}
 	return rec.addAccess(ctx, ownerEvent(t.Owner, eventlogdomain.EventAccessChanged, t, t.ID, aud.at), ByPerson(t.Owner))
 }

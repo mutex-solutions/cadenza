@@ -216,6 +216,12 @@ export class NoteSession {
     this.later(() => this.keepOnSource());
   }
 
+  /** The text is kept as a version now, and this resolves once the source answered or could not be asked. */
+  async keepNow(): Promise<void> {
+    await this.flush().catch(() => undefined);
+    if (!this.local) await this.request(() => this.keepOnSource()).catch(() => undefined);
+  }
+
   /**
    * The person leaves the note. Resolves once the text is on the phone; sending goes on after that. Rejects when the
    * file could not be written: the text is then only in the editor.

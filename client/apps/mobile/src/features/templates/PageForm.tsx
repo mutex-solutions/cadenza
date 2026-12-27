@@ -5,6 +5,7 @@ import { entryName, sharpChoice } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { CatalogEntry, PagePreview } from "@cadenza/app-transport/api";
+import { notePrefs } from "../../native/notePrefs";
 import { useShell } from "../../app/shell";
 import { useApp, errorText } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
@@ -113,7 +114,14 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
   async function create() {
     if (!input.data) return;
     const { artifact_id: id } = await client.call("page-new", {
-      body: { template, data: input.data, title: title.trim(), retry_id: retry, rule: "owner" },
+      body: {
+        template,
+        data: input.data,
+        title: title.trim(),
+        retry_id: retry,
+        rule: "owner",
+        hidden: (await notePrefs.start()) === "owner",
+      },
     });
     kept.keep(key, {});
     props.onClose();

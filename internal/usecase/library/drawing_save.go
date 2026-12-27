@@ -95,14 +95,15 @@ func (s *Service) checkDrawing(ctx context.Context, in DrawingInput) ([]media.Fi
 	return []media.FileRef{in.PNG, in.File}, scene.Words(), nil
 }
 
-// NewDrawing publishes the first version with the chosen audience.
+// NewDrawing publishes the first version with the chosen audience; one
+// without a choice starts as a new note does.
 func (s *Service) NewDrawing(ctx context.Context, owner kernel.OwnerID, up UploadArtifactInput, in DrawingInput) (PublishOutput, error) {
 	refs, err := in.refs(false)
 	if err != nil {
 		return PublishOutput{}, err
 	}
 	up.Files = refs
-	return s.upload(ctx, owner, up, &in, nil)
+	return s.upload(ctx, owner, s.asNewNote(ctx, owner, up), &in, nil)
 }
 
 func drawingStale(id string) error {

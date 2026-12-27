@@ -6,7 +6,7 @@ import { errorLine, ApiError } from "@cadenza/app-transport";
 import { agentLabel, versionOnScreen } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { Services } from "../../../app/services.tsx";
-import { notesStartPref } from "../../../app/notePrefs.ts";
+import { newNoteAudience } from "../../../app/notePrefs.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
 import { mayTry } from "@cadenza/app-state/web";
@@ -211,7 +211,7 @@ export class Session {
             ...data,
             title: d.title.trim() || S.drawing.untitled,
             retry_id: d.retry,
-            ...(this.start.audience ?? (notesStartPref.get() === "owner" ? { rule: "owner", hidden: true } : {})),
+            ...(this.start.audience ?? newNoteAudience()),
           },
         });
     return out;

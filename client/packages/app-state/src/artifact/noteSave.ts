@@ -14,7 +14,7 @@ export async function saveLiveDraft(client: Client, state: NoteHoldState, text: 
       base_version: baseVersion,
       live: true,
       ...(!draftId && artifactId && base.title && { base_title: base.title }),
-      ...(!draftId && !artifactId && onlyYou && { only_you: true }),
+      ...(!draftId && !artifactId && onlyYou !== undefined && { only_you: onlyYou }),
     },
     keepalive: true,
   });

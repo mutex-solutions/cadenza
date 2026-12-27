@@ -1,5 +1,6 @@
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
+import { AccessSign } from "../../../app/AccessSign.tsx";
 import "./accessLines.css";
 
 interface Props {
@@ -20,7 +21,7 @@ export function AccessLines({ readers, count, invited, onReaders, onPeople }: Pr
     <div className="cz-access-lines">
       {readers && (
         <button type="button" className="cz-access-line" onClick={onReaders}>
-          <Icon name="lock" size={16} />
+          <AccessSign words={readers} size={16} />
           <span>
             {S.member.readBy(readers, people)}
             <b>{readers}</b>

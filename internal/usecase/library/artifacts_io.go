@@ -30,6 +30,8 @@ type UploadArtifactInput struct {
 	// the server sets them from who is signed in.
 	ClientID   string `json:"-"`
 	ClientName string `json:"-"`
+	// unsaid: the app named no audience, and how new notes start decided.
+	unsaid bool
 }
 
 // PublishOutput is the artifact and the version just published.
@@ -69,9 +71,10 @@ type DraftInput struct {
 	// Live: the server may keep this text as a version by itself. A save
 	// without it makes the draft private again.
 	Live bool `json:"live,omitempty"`
-	// OnlyYou, on the first save of a new canvas: it starts hidden and for
-	// the owner only.
-	OnlyYou bool `json:"only_you,omitempty"`
+	// OnlyYou, on the first save of a new canvas: true starts it hidden and
+	// for the owner only, false lets it follow the access level. nil: the app
+	// didn't say, so NewNotes decides.
+	OnlyYou *bool `json:"only_you,omitempty"`
 	// ClientID and ClientName are the phone or browser the save came from;
 	// the server sets them from who is signed in. A new draft keeps them.
 	ClientID   string `json:"-"`

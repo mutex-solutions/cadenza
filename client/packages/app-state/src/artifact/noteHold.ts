@@ -35,7 +35,7 @@ export class NoteHold {
   private revision = 0;
   private baseVersion = 0;
   private base: DraftText = EMPTY;
-  private onlyYou: boolean;
+  private onlyYou: boolean | undefined; // Not known for text an older app kept: the server then goes by the setting.
   private readonly member: NoteOwner | undefined;
   private waiting: WaitingDraft | undefined;
   private unanswered: DraftText | undefined;
@@ -52,7 +52,7 @@ export class NoteHold {
   ) {
     this.canvas = at.artifactId;
     this.id = at.draftId;
-    this.onlyYou = !!at.onlyYou;
+    this.onlyYou = at.onlyYou;
     this.member = at.member;
     this.newId = madeUpId(random);
   }
@@ -87,7 +87,7 @@ export class NoteHold {
       ...(unanswered && { unanswered }),
       ...(unansweredFirst && { unansweredFirst }),
       ...(this.ahead && { ahead: this.ahead }),
-      ...(this.onlyYou && { onlyYou: true }),
+      ...(this.onlyYou !== undefined && { onlyYou: this.onlyYou }),
       ...(this.member && { member: this.member }),
     };
   }

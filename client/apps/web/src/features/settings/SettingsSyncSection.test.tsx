@@ -333,14 +333,31 @@ describe("SettingsSyncSection: how notes start", () => {
       await waitFor(() => expect(everythingSeenPref.get()).toBe(true));
       await vi.advanceTimersByTimeAsync(3_000);
       expect(f.of("POST", NOTES)).toHaveLength(1);
-      act(() => notesStartPref.set("owner"));
+      act(() => notesStartPref.set("level"));
       await vi.advanceTimersByTimeAsync(1_500);
       await waitFor(() => expect(f.of("POST", NOTES)).toHaveLength(2));
       const sent = (f.of("POST", NOTES)[1]?.body as Sent).settings.notes_start;
-      expect(sent?.v).toBe("owner");
+      expect(sent?.v).toBe("level");
       expect(sent?.t).toBeGreaterThan(0);
     } finally {
       stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("writes down that agents see the title when another device chose it, so a later default does not undo it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    localStorage.removeItem("cadenza.notes.start");
+    setSyncChoice({ ...SYNC_OFF, on: true, joined: true });
+    const chosen = { notes_start: { v: "level", t: 5 } };
+    const { services } = server({ notes: chosen }, { notes: chosen });
+    const stop = startSettingsSync(services.client, services.sources);
+    try {
+      await waitFor(() => expect(localStorage.getItem("cadenza.notes.start")).toBe("level"));
+      expect(notesStartPref.get()).toBe("level");
+    } finally {
+      stop();
+      notesStartPref.set("owner");
       vi.useRealTimers();
     }
   });

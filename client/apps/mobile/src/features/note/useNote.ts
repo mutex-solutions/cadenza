@@ -60,7 +60,7 @@ async function makeSession(
           {
             artifactId: at.artifactId,
             draftId: at.draftId,
-            onlyYou: isNew && (await notePrefs.start()) === "owner",
+            onlyYou: isNew ? (await notePrefs.start()) === "owner" : undefined,
           },
           still,
         );

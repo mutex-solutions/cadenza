@@ -5,6 +5,7 @@ import { accessLabel, isOriginal, isOwn, leaveWords, rowHoldsOnlyAQuestion } fro
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, MenuItem } from "@cadenza/ui-web";
+import { AccessSign } from "../../app/AccessSign.tsx";
 import { artifactAction, type ArtifactAction } from "../../app/actions.ts";
 import { copyText } from "../../app/clipboard.ts";
 import { navigate, PathBase } from "../../app/router.tsx";
@@ -32,6 +33,7 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
   };
   const copyLink = () => void copyRowLink(item.id, services);
   const archived = item.status === "archived";
+  const access = accessLabel(item, "agents");
   const run = (f: () => void) => () => {
     close();
     f();
@@ -57,9 +59,9 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
             </MenuItem>
           )}
           <MenuItem
-            hint={accessLabel(item, "agents") || undefined}
+            hint={access || undefined}
             hotkey="w"
-            icon={<Icon name="lock" size={15} />}
+            icon={access ? <AccessSign words={access} size={15} /> : <Icon name="lock" size={15} />}
             onSelect={run(() => go("access"))}
           >
             {S.menu.whoCanRead}

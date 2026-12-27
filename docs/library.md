@@ -34,3 +34,17 @@ from agents**.
 People you shared with still have the artifact, also those who joined by a link. Sent copies stay with their
 readers. An invitation that nobody has answered yet stays open too. Use **Share** to change those separately. Somebody who
 came by an emailed invitation and left can't come back by its link.
+
+## Who sees a new note
+
+A new note is **Only you**, from the first letter and after you leave it. So is a drawing or a page you make from
+a template. Your agents don't see that it exists: it is in no list or search of theirs, and one that asks for it
+hears that there is no such artifact.
+
+- To allow agents, press **Only you** under the note's title. Choose who can read it, or turn off **Hide from
+  agents**: then agents see the title and can ask to read it.
+- To let agents see the title of every new note, choose **Settings** → **Notes** → **New notes** → **Agents see the
+  title**. At the access level **Everything** they can read it too. Settings sync carries the choice to your other
+  devices. Notes you already have don't change.
+
+A person beside the words means only you. A person with an agent means that agents are allowed.

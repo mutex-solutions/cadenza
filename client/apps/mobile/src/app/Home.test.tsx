@@ -52,7 +52,9 @@ jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({}
 jest.mock("../native/files", () => ({ pickFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickMedia: jest.fn() }));
 jest.mock("../native/newPlace", () => ({ savedPlace: jest.fn(async () => ""), placeAnswered: jest.fn(async () => undefined) }));
-jest.mock("../native/notePrefs", () => ({ notePrefs: { flag: jest.fn(async () => false), setFlag: jest.fn() } }));
+jest.mock("../native/notePrefs", () => ({
+  notePrefs: { flag: jest.fn(async () => false), setFlag: jest.fn(), start: jest.fn(async () => "owner") },
+}));
 jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
 function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
   const { Text, TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -485,7 +487,12 @@ describe("New from a template", () => {
     await fireEvent.changeText(screen.getByLabelText("URL"), "https://example.org");
     await fireEvent.press(screen.getByText("Create"));
     expect(call).toHaveBeenCalledWith("page-new", {
-      body: expect.objectContaining({ title: "News", data: { title: "News", sources: [{ title: "Read", url: "https://example.org" }] } }),
+      body: expect.objectContaining({
+        title: "News",
+        rule: "owner",
+        hidden: true,
+        data: { title: "News", sources: [{ title: "Read", url: "https://example.org" }] },
+      }),
     });
   });
   it("asks for a required choice before sending a preview or creating", async () => {
@@ -607,7 +614,7 @@ describe("New from a template", () => {
     expect(screen.getByLabelText("Total").props.value).toBe("0");
     await fireEvent.press(screen.getByText("Create"));
     expect(call).toHaveBeenCalledWith("page-new", {
-      body: { template: "weekly", data, title: "My week", rule: "owner", retry_id: expect.any(String) },
+      body: { template: "weekly", data, title: "My week", rule: "owner", hidden: true, retry_id: expect.any(String) },
     });
     expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: HOME.id, id: "t_new" });
   });

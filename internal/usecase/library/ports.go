@@ -373,6 +373,13 @@ type TemplateQuestion struct {
 	NameVersion bool
 }
 
+// NewNotes is the owner's setting for how new notes start.
+type NewNotes interface {
+	// NewNotesFollowLevel reports whether the owner chose that new notes follow
+	// their access level. Without a choice they are for the owner only.
+	NewNotesFollowLevel(ctx context.Context, owner kernel.OwnerID) (bool, error)
+}
+
 // Quota gives the account's limits for artifacts and shared contributions.
 // It answers from memory, inside the library's transaction.
 type Quota interface {

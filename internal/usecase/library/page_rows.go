@@ -123,7 +123,7 @@ func rowAccess(r PageRow, f RowFacts) *RowAccess {
 	default:
 		a.Mode = AccessAll
 	}
-	if r.Kind == librarydomain.KindCanvas && a.Mode == AccessOnlyYou && a.Grants == 0 {
+	if r.Author != permissiondomain.AuthorAgent && a.Mode == AccessOnlyYou && a.Grants == 0 {
 		listed := !f.Hidden && r.Posts > r.QuestionPosts
 		a.TitleOnly = &listed
 	}

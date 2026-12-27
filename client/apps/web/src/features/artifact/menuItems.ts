@@ -14,8 +14,8 @@ export interface MenuState {
   heard?: boolean;
   unpublished?: boolean;
   starred?: boolean;
-  /** The "Agent access" line, e.g. "Only you". */
-  access?: string;
+  /** Which agents can read it, e.g. "Only you", and whether people can too, which its line then tells apart. */
+  access?: { readers: string; shared?: boolean };
   id: string;
   /** The server lets you read who did what on it. */
   trace?: boolean;
@@ -44,6 +44,8 @@ export interface MenuActions {
   toggleArchived: () => void;
 }
 
+const accessSub = ({ readers, shared }: NonNullable<MenuState["access"]>) => (shared ? S.member.readBy(readers, true) + readers : readers);
+
 /** The artifact ⋯ menu, about the artifact only; Comment here is about the whole version, beside the button of each part. */
 export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
   const items: (MenuItem | false)[] = [
@@ -54,7 +56,13 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
         ? { label: S.menu.nothingToShare, disabled: true, onSelect: () => {} }
         : { label: "Share", hint: "S", onSelect: () => a.open("share") }),
     { label: S.menu.copyLink, hint: "y", onSelect: a.copyLink },
-    !s.received && { label: S.menu.whoCanRead, sub: s.access, hint: "w", onSelect: () => a.open("who") },
+    !s.received && {
+      label: S.menu.whoCanRead,
+      sub: s.access && accessSub(s.access),
+      readers: s.access?.readers,
+      hint: "w",
+      onSelect: () => a.open("who"),
+    },
     !!s.trace && { label: "Trace", sub: "Who did what, and when", onSelect: () => a.open("trace") },
     {
       label: s.starred ? "Unstar" : "Star",

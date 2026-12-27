@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import type { CatalogItem, PagePreview } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
+import { newNoteAudience } from "../../app/notePrefs.ts";
 import { useAskLeaving } from "../../app/useAskLeaving.tsx";
 import { Link, artifactPath, navigate } from "../../app/router.tsx";
 import { entryName, plainName } from "@cadenza/app-state";
@@ -151,7 +152,9 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
     save(true);
     fail("");
     try {
-      const result = await client.call("page-new", { body: { template: name, data, title: heading, retry_id: form.retry } });
+      const result = await client.call("page-new", {
+        body: { template: name, data, title: heading, retry_id: form.retry, ...newNoteAudience() },
+      });
       kept?.end();
       const open = () => navigate(artifactPath(result.artifact_id));
       // Whoever went on to something else in the meantime stays there.
