@@ -2790,7 +2790,7 @@ export interface Endpoint {
 export const endpoints = {
   /** Post work, or add a version to an artifact named with thread_id. Safe to retry with the same retry_id. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed. */
   "post": { method: "POST", path: "/api/v1/posts", auth: "session" },
-  /** Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. */
+  /** Ask the owner a question. Returns the question id at once; use wait to get the answer. */
   "ask": { method: "POST", path: "/api/v1/questions", auth: "session" },
   /** Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. */
   "wait": { method: "GET", path: "/api/v1/questions/{id}/wait", auth: "session" },
@@ -2802,15 +2802,15 @@ export const endpoints = {
   "inbox": { method: "GET", path: "/api/v1/responses", auth: "session" },
   /** Acknowledge responses up to a cursor, or specific replies, after their files are saved. */
   "responses-ack": { method: "POST", path: "/api/v1/responses/ack", auth: "session" },
-  /** Answer one of the owner's comments, e.g. "fixed in round 2". */
+  /** Answer one of the owner's comments. */
   "reply": { method: "POST", path: "/api/v1/replies/{id}/agent-reply", auth: "session" },
-  /** Get the files of a reply sent to this session again: links stop working after a few minutes. */
+  /** Get the files of a reply sent to this session again: links last a few minutes. */
   "files": { method: "GET", path: "/api/v1/replies/{id}/files", auth: "session" },
   /** Mark an artifact ready for review: the work is finished. */
   "done": { method: "POST", path: "/api/v1/threads/{id}/done", auth: "session" },
   /** Put away work you made. */
   "archive": { method: "POST", path: "/api/v1/threads/{id}/archive", auth: "session" },
-  /** List artifacts. For an agent: the open ones it may continue. */
+  /** List artifacts; for an agent, the open ones it may continue. */
   "threads": { method: "GET", path: "/api/v1/threads", auth: "any" },
   /** Browse templates and blocks. */
   "catalog": { method: "GET", path: "/api/v1/catalog", auth: "owner" },
@@ -2850,7 +2850,7 @@ export const endpoints = {
   "artifacts": { method: "GET", path: "/api/v1/artifacts", auth: "session" },
   /** Read published content if allowed. For shared artifacts, read the notice first. */
   "artifact": { method: "GET", path: "/api/v1/artifacts/{id}", auth: "session" },
-  /** Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. */
+  /** Ask your human to read or edit an artifact. For shared artifacts, ask only to read. */
   "artifact-request": { method: "POST", path: "/api/v1/artifacts/{id}/request", auth: "session" },
   /** Wait for the owner to answer your access request. The server holds the call up to 30 s. */
   "access-request-wait": { method: "GET", path: "/api/v1/access-requests/{id}/wait", auth: "session" },

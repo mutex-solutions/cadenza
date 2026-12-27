@@ -20,19 +20,19 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
 | `post` | `POST /api/v1/posts` | artifact | Post work, or add a version to an artifact named with thread_id. Safe to retry with the same retry_id. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed. | `ShowInput` | `ShowOutput` |
-| `ask` | `POST /api/v1/questions` | artifact | Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. | `AskInput` | `AskOutput` |
+| `ask` | `POST /api/v1/questions` | artifact | Ask the owner a question. Returns the question id at once; use wait to get the answer. | `AskInput` | `AskOutput` |
 | `wait` | `GET /api/v1/questions/{id}/wait` | artifact | Wait for an answer to a question. The server holds the request up to 30 s; call again to keep waiting. |  | `WaitOutput` |
 | `post-answers` | `GET /api/v1/posts/{id}/answers` | own-session | The answers to the questions you sent with a post. The server holds the request up to 30 s while one is open; call again to keep waiting. |  | `PostAnswers` |
 | `withdraw` | `POST /api/v1/questions/withdraw` | own-session | Take back your own open questions: question ids, or a post id for all you asked with that post. Answers already sent stand. | `WithdrawInput` | `WithdrawOutput` |
 | `inbox` | `GET /api/v1/responses` | own-session | Everything the owner sent since the last acknowledged check: what to do next, then each reply. |  | `ResponsesOutput` |
 | `responses-ack` | `POST /api/v1/responses/ack` | own-session | Acknowledge responses up to a cursor, or specific replies, after their files are saved. | `AckInput` |  |
-| `reply` | `POST /api/v1/replies/{id}/agent-reply` | artifact | Answer one of the owner's comments, e.g. "fixed in round 2". | `AgentReplyInput` |  |
-| `files` | `GET /api/v1/replies/{id}/files` | own-session | Get the files of a reply sent to this session again: links stop working after a few minutes. |  | `ReplyFiles` |
+| `reply` | `POST /api/v1/replies/{id}/agent-reply` | artifact | Answer one of the owner's comments. | `AgentReplyInput` |  |
+| `files` | `GET /api/v1/replies/{id}/files` | own-session | Get the files of a reply sent to this session again: links last a few minutes. |  | `ReplyFiles` |
 | `done` | `POST /api/v1/threads/{id}/done` | artifact | Mark an artifact ready for review: the work is finished. | `DoneInput` | `DoneOutput` |
 | `archive` | `POST /api/v1/threads/{id}/archive` | artifact | Put away work you made. |  |  |
 | `artifacts` | `GET /api/v1/artifacts` | listed | List artifacts marked read or ask, never content. Shared artifacts are marked shared_by. | `OriginalsQuery` (query) | `ArtifactList` |
 | `artifact` | `GET /api/v1/artifacts/{id}` | artifact | Read published content if allowed. For shared artifacts, read the notice first. | `ArtifactQuery` (query) | `ArtifactContent` |
-| `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. | `OpenRequestInput`, `OriginalsQuery` (query) | `OpenRequestOutput` |
+| `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask your human to read or edit an artifact. For shared artifacts, ask only to read. | `OpenRequestInput`, `OriginalsQuery` (query) | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
 | `session-end` | `DELETE /api/v1/session` | own-session | End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent. |  |  |
 | `session-usage` | `GET /api/v1/session/usage` | own-session | The session account's artifact and file totals and limits. |  | `SessionUsage` |
@@ -50,7 +50,7 @@ An agent session key or a signed-in person.
 
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
-| `threads` | `GET /api/v1/threads` | listed | List artifacts. For an agent: the open ones it may continue. | `ThreadListQuery` (query) | `ThreadList` |
+| `threads` | `GET /api/v1/threads` | listed | List artifacts; for an agent, the open ones it may continue. | `ThreadListQuery` (query) | `ThreadList` |
 | `templates` | `GET /api/v1/templates` | catalog | List templates. |  | `TemplateList` |
 | `template` | `GET /api/v1/templates/{name}` | catalog | Show one template: its slots, guide and example. |  | `TemplateInfo` |
 | `add-template` | `POST /api/v1/templates` | catalog | Add a template or block. | `MakeTemplateInput` | `MakeTemplateOutput` |

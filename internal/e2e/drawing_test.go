@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -27,8 +28,11 @@ func drawingCLI(t *testing.T, s *system) {
 	if v, code = s.cadenza("open", id); code != 0 || !strings.Contains(v, "two text 10,0 44×50") {
 		t.Errorf("open after draw: %.180s", v)
 	}
-	if _, code = s.cadenza("draw", id, "1", "edit.json"); code == 0 {
-		t.Fatal("accepted stale edit")
+	drawnAgain(t, s, id, 2)
+	s.file("other.json", []byte(`{"set":[{"id":"r1","text":"Fig"}]}`))
+	before := len(s.stderr.String())
+	if _, code = s.cadenza("draw", id, "1", "other.json"); code == 0 || !strings.Contains(s.stderr.String()[before:], "cadenza open "+id) {
+		t.Fatalf("a stale edit: exit %d, %s", code, s.stderr.String()[before:])
 	}
 	page := s.must(s.owner, "GET", "/api/v1/library?q=Tamarind", nil)
 	if len(list(page, "items")) != 1 {
@@ -50,6 +54,39 @@ func drawingCLI(t *testing.T, s *system) {
 	if s.versions(id) != 3 {
 		t.Error("missing whole-file version")
 	}
+	s.file("edit.json", []byte(`{"set":[{"id":"r1","text":"Tamarind"}],"add":[{"id":"two","type":"text","text":"Tree\nFern","x":10.1}]}`))
+	drawnAgain(t, s, id, 3)
+}
+
+// drawnAgain sends the first change again, as an agent does whose answer was
+// lost: it is version 2, whatever came after, and makes no other one.
+func drawnAgain(t *testing.T, s *system, id string, versions int) {
+	t.Helper()
+	if again := s.mustCadenza("draw", id, "1", "edit.json"); fmt.Sprint(again["version"]) != "2" || s.versions(id) != versions {
+		t.Fatalf("the same change again: %v, %d versions", again, s.versions(id))
+	}
+}
+
+// The agent hears that its human sees no diagram, also when the answer was
+// lost and it posts again.
+func TestPostSaysWhatIsNotDrawn(t *testing.T) {
+	onEachDB(t, nil, func(t *testing.T, s *system) {
+		s.env["CLAUDE_CODE_SESSION_ID"] = "e2e-session"
+		s.mustCadenza("login", s.url)
+		post := func(diagram string) string {
+			out := s.mustCadenza("post", "--title", "Flow", "--template", "plan", "--data",
+				`{"goal":"g","steps":["s"],"diagram":{"mermaid":"flowchart TD\n `+diagram+` --> B"}}`)
+			return fmt.Sprint(out["warnings"])
+		}
+		for range 2 {
+			if got := post("A[Save (draft)]"); !strings.Contains(got, `diagram "diagram", line 2`) || !strings.Contains(got, `write A["Save (draft)"]`) || !strings.Contains(got, "artifact t_") {
+				t.Errorf("a diagram with a mistake: %s", got)
+			}
+		}
+		if got := post(`A[\"Save (draft)\"]`); got != "<nil>" {
+			t.Errorf("a diagram that is drawn: %s", got)
+		}
+	})
 }
 
 func TestDrawingVersions(t *testing.T) {

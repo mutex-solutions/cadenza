@@ -1,9 +1,9 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -30,11 +30,9 @@ func cmdDraw(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	var in spec.DrawInput
-	d := json.NewDecoder(bytes.NewReader(redactJSON(b)))
-	d.DisallowUnknownFields()
-	if err = d.Decode(&in); err != nil {
-		return kernel.Invalid("check add, set and remove: %v", err)
+	in, err := drawChanges(redactJSON(b))
+	if err != nil {
+		return err
 	}
 	in.BaseVersion = v
 	c, err := a.agentClient(ctx, f)
@@ -62,6 +60,35 @@ func (a *App) readChanges(path string) (json.RawMessage, error) {
 			WithFix(`put add, set and remove together in one object, {"add": […], "set": […], "remove": […]}, then run %s`, drawFix)
 	}
 	return b, nil
+}
+
+// drawChanges reads add, set and remove. An agent that got the form wrong
+// hears which part, with one that works.
+func drawChanges(b json.RawMessage) (spec.DrawInput, error) {
+	const fix = "write it like this: %s"
+	var in spec.DrawInput
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(b, &parts); err != nil || parts == nil {
+		return in, kernel.Invalid("the changes must be one JSON object with add, set or remove").WithFix(fix, spec.DrawExample)
+	}
+	for _, name := range slices.Sorted(maps.Keys(parts)) {
+		var to any
+		want := "a list of shapes"
+		switch name {
+		case "add":
+			to = &in.Add
+		case "set":
+			to = &in.Set
+		case "remove":
+			to, want = &in.Remove, "a list of ids"
+		default:
+			return in, kernel.Invalid("the changes have no %q; they take add, set and remove", name).WithFix(fix, spec.DrawExample)
+		}
+		if json.Unmarshal(parts[name], to) != nil {
+			return in, kernel.Invalid("%q must be %s", name, want).WithFix(fix, spec.DrawExample)
+		}
+	}
+	return in, nil
 }
 
 func (c *client) draw(ctx context.Context, id string, in spec.DrawInput) (spec.NoteSaved, error) {

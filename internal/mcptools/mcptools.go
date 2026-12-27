@@ -79,7 +79,7 @@ func (a AskArgs) retryID() string {
 
 // WithdrawArgs is the withdraw tool's input.
 type WithdrawArgs struct {
-	IDs []string `json:"ids" jsonschema:"question ids or post id"`
+	IDs []string `json:"ids"`
 }
 
 // NotAnArtifact refuses an artifact's id where a wait needs what the agent
@@ -330,8 +330,8 @@ func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remot
 	registerShared(s, desc)
 	add(s, "artifacts", desc("threads", ""), func(ctx context.Context, b Backend, _ Empty) (any, error) { return b.Threads(ctx) })
 	add(s, "list", desc("artifacts", ""), func(ctx context.Context, b Backend, _ Empty) (any, error) { return b.List(ctx) })
-	read := desc("artifact", " Opening your work marks the version as read. Set edit to ask your human for permission to add versions.")
-	add(s, "open", read+" If you can't read it yet: "+desc("artifact-request", " Status waiting: call open again later."),
+	read := desc("artifact", " Opening your work marks the version as read. Set edit to ask your human to let you add versions.")
+	add(s, "open", read+" If you can't read it yet, this asks them; for shared artifacts, only to read. Status waiting: call open again later.",
 		func(ctx context.Context, b Backend, in OpenArgs) (any, error) {
 			if strings.TrimSpace(in.Artifact) == "" {
 				return nil, kernel.Invalid("artifact is required").WithFix(`pass "artifact": the id from list, or its title`)
@@ -343,10 +343,10 @@ func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remot
 	add(s, "share", desc("share", " If waiting, call wait with the request id."), func(ctx context.Context, b Backend, in ShareArgs) (any, error) {
 		return b.Share(ctx, in)
 	})
-	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, b Backend, in TemplatesArgs) (any, error) {
+	add(s, "templates", desc("templates", " With a name: its slots, guide and example."), func(ctx context.Context, b Backend, in TemplatesArgs) (any, error) {
 		return shownOnce(b.Templates(ctx, in.Name))
 	})
-	add(s, "add-template", desc("add-template", " A change to a template waits until your human chooses it in Templates."), func(ctx context.Context, b Backend, in MakeTemplateArgs) (any, error) {
+	add(s, "add-template", desc("add-template", " A changed template waits until your human chooses it."), func(ctx context.Context, b Backend, in MakeTemplateArgs) (any, error) {
 		def, err := json.Marshal(in.Definition)
 		if err != nil {
 			return nil, err

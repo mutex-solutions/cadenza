@@ -699,7 +699,7 @@
     },
     {
       "name": "ask",
-      "description": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
+      "description": "Ask the owner a question. Returns the question id at once; use wait to get the answer.",
       "remote_only": false,
       "arguments": [
         {
@@ -821,13 +821,13 @@
           "name": "ids",
           "type": "array of string",
           "required": true,
-          "description": "question ids or post id"
+          "description": ""
         }
       ]
     },
     {
       "name": "wait",
-      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Marks answers as picked up. Includes up to four pictures; other files by link or path.",
+      "description": "Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Marks answers as picked up. Up to four pictures; other files by link or path.",
       "remote_only": false,
       "arguments": [
         {
@@ -852,13 +852,13 @@
     },
     {
       "name": "inbox",
-      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply. Marks replies as picked up and versions as read. No preview. Includes up to four pictures; other files by link or path.",
+      "description": "Everything the owner sent since the last acknowledged check: what to do next, then each reply. Marks replies as picked up and versions as read. No preview. Up to four pictures; other files by link or path.",
       "remote_only": false,
       "arguments": []
     },
     {
       "name": "reply",
-      "description": "Answer one of the owner's comments, e.g. \"fixed in round 2\".",
+      "description": "Answer one of the owner's comments.",
       "remote_only": false,
       "arguments": [
         {
@@ -877,7 +877,7 @@
     },
     {
       "name": "files",
-      "description": "Get the files of a reply sent to this session again: links stop working after a few minutes. Includes up to four pictures; other files by link or path.",
+      "description": "Get the files of a reply sent to this session again: links last a few minutes. Up to four pictures; other files by link or path.",
       "remote_only": false,
       "arguments": [
         {
@@ -973,7 +973,7 @@
     },
     {
       "name": "draw",
-      "description": "Add, set or remove shapes using the ids and version from open.",
+      "description": "Change a drawing; ids and version from open. Example: {\"add\":[{\"id\":\"c\",\"type\":\"arrow\",\"from\":\"a\",\"to\":\"b\"}],\"set\":[{\"id\":\"a\",\"x\":9}]}",
       "remote_only": false,
       "arguments": [
         {
@@ -1035,7 +1035,7 @@
     },
     {
       "name": "artifacts",
-      "description": "List artifacts. For an agent: the open ones it may continue.",
+      "description": "List artifacts; for an agent, the open ones it may continue.",
       "remote_only": false,
       "arguments": []
     },
@@ -1047,7 +1047,7 @@
     },
     {
       "name": "open",
-      "description": "Read published content if allowed. For shared artifacts, read the notice first. Opening your work marks the version as read. Set edit to ask your human for permission to add versions. If you can't read it yet: Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. Status waiting: call open again later.",
+      "description": "Read published content if allowed. For shared artifacts, read the notice first. Opening your work marks the version as read. Set edit to ask your human to let you add versions. If you can't read it yet, this asks them; for shared artifacts, only to read. Status waiting: call open again later.",
       "remote_only": false,
       "arguments": [
         {
@@ -1139,7 +1139,7 @@
     },
     {
       "name": "templates",
-      "description": "List templates. With a name: Show one template: its slots, guide and example.",
+      "description": "List templates. With a name: its slots, guide and example.",
       "remote_only": false,
       "arguments": [
         {
@@ -1152,7 +1152,7 @@
     },
     {
       "name": "add-template",
-      "description": "Add a template or block. A change to a template waits until your human chooses it in Templates.",
+      "description": "Add a template or block. A changed template waits until your human chooses it.",
       "remote_only": false,
       "arguments": [
         {
@@ -1196,7 +1196,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.",
+      "summary": "Ask the owner a question. Returns the question id at once; use wait to get the answer.",
       "input": "AskInput",
       "output": "AskOutput"
     },
@@ -1258,7 +1258,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Answer one of the owner's comments, e.g. \"fixed in round 2\".",
+      "summary": "Answer one of the owner's comments.",
       "input": "AgentReplyInput"
     },
     {
@@ -1268,7 +1268,7 @@
       "auth": "session",
       "guard": "own-session",
       "agent": true,
-      "summary": "Get the files of a reply sent to this session again: links stop working after a few minutes.",
+      "summary": "Get the files of a reply sent to this session again: links last a few minutes.",
       "output": "ReplyFiles"
     },
     {
@@ -1298,7 +1298,7 @@
       "auth": "any",
       "guard": "listed",
       "agent": true,
-      "summary": "List artifacts. For an agent: the open ones it may continue.",
+      "summary": "List artifacts; for an agent, the open ones it may continue.",
       "query": "ThreadListQuery",
       "output": "ThreadList"
     },
@@ -1509,7 +1509,7 @@
       "auth": "session",
       "guard": "artifact",
       "agent": true,
-      "summary": "Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one.",
+      "summary": "Ask your human to read or edit an artifact. For shared artifacts, ask only to read.",
       "input": "OpenRequestInput",
       "query": "OriginalsQuery",
       "output": "OpenRequestOutput"

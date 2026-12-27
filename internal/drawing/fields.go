@@ -38,6 +38,9 @@ func checkFields(id string, change, shape object) error {
 		return nil
 	}
 	err := kernel.Invalid("a shape has no field %q (in %s)", firstOf(unknown, maxFieldName), firstOf(printableID(id), maxShortText))
+	if end := arrowWords[unknown]; end != "" {
+		return err.WithFix(`an arrow runs between two shapes with "from" and "to", their ids; use %q`, end)
+	}
 	if len(unknown) <= maxFieldName {
 		if near := kernel.Nearest(unknown, shapeFields); near != "" {
 			return err.WithFix("did you mean %s?", near)

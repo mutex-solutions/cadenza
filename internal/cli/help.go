@@ -107,6 +107,14 @@ var moreHelp = map[string]string{
 		"Markdown links go to a page or to a named block on it: [plan](#plan), [risks](#plan/risks).\n" +
 		"A link to nothing is refused. Files work as in templates: {\"file\": \"<path>\"}.\n" +
 		"At most 64 pages, 96 blocks and 20 files in all; 256 KB of data.",
+	"draw": "ID and VERSION are what `cadenza open` shows, with the id of each shape. changes.json holds one or more of\n" +
+		"add, set and remove:\n\n" + spec.DrawExample + "\n\n" +
+		"add: each shape has its own id and a type: " + spec.DrawTypes + ".\n" +
+		"An arrow has from and to, the ids of two shapes; it follows them when they move.\n" +
+		"text on a rectangle, ellipse or diamond is its label. Without them, the place is 0,0 and the size 160×80.\n" +
+		"set: the id of a shape and the fields that change. remove: ids.\n" +
+		"Other fields have Excalidraw's names, such as strokeColor and backgroundColor.\n" +
+		"No answer? Run the same command again: it makes one version.",
 }
 
 // commandHelp prints one command's usage, flags, examples and exit codes.
