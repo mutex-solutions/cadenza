@@ -50,11 +50,8 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	return out, err
 }
 
-// planPost checks a post's content and files, before any transaction opens.
+// planPost checks attachments and questions after the caller checks the post fields.
 func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPlan, error) {
-	if err := checkShow(in); err != nil {
-		return nil, err
-	}
 	c, err := s.checkAttachments(ctx, a, in.Attachments)
 	if err != nil {
 		return nil, err

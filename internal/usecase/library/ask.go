@@ -64,6 +64,9 @@ func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, 
 		case !kernel.Is(err, kernel.KindNotFound):
 			return AskOutput{}, err
 		default:
+			if err := checkShow(show); err != nil {
+				return AskOutput{}, err
+			}
 			if decision, err = s.planPost(ctx, a, show); err != nil {
 				return AskOutput{}, err
 			}

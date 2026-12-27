@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
@@ -41,7 +42,7 @@ func (a *API) artifactHandlers() map[string]handler {
 			return respond(w)(specmap.Result(specmap.DraftOutputToSpec)(a.d.Library.SaveDraft(r.Context(), p.Owner, draft)))
 		},
 		"draft-discard": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			revision, err := queryNumber(r, "revision")
+			revision, err := queryNumber(r.URL.Query(), "revision")
 			if err != nil {
 				return err
 			}
@@ -103,13 +104,14 @@ func (a *API) setPictures(w http.ResponseWriter, r *http.Request, p *accessdomai
 
 // publishDraftInput reads the draft and spec.PublishDraftQuery of a publish.
 func publishDraftInput(r *http.Request) (library.PublishDraftInput, error) {
-	revision, err := queryNumber(r, "revision")
+	q := r.URL.Query()
+	revision, err := queryNumber(q, "revision")
 	if err != nil {
 		return library.PublishDraftInput{}, err
 	}
-	base, err := queryNumber(r, "base_version")
+	base, err := queryNumber(q, "base_version")
 	// Sent without a value it is a mistake: taken as false, the draft would go.
-	keep, sent := r.URL.Query().Get("keep"), r.URL.Query().Has("keep")
+	keep, sent := q.Get("keep"), q.Has("keep")
 	if err == nil && sent && keep != "true" && keep != "false" {
 		err = kernel.Invalid("keep is true or false, got %q", keep)
 	}
@@ -117,8 +119,8 @@ func publishDraftInput(r *http.Request) (library.PublishDraftInput, error) {
 }
 
 // queryNumber is a whole number in the query, 0 for none.
-func queryNumber(r *http.Request, name string) (int64, error) {
-	v := r.URL.Query().Get(name)
+func queryNumber(q url.Values, name string) (int64, error) {
+	v := q.Get(name)
 	if v == "" {
 		return 0, nil
 	}

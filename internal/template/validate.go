@@ -23,8 +23,6 @@ const (
 	// {"file": {"sha256": "...", "size": 1234, "type": "image/webp", "name": "after.webp"}},
 	// and its type must suit the block.
 	Remote
-	// modeAny accepts both forms. Question uses it because it only reads text.
-	modeAny
 )
 
 // maxProblems caps how many problems one error lists.

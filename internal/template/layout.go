@@ -227,6 +227,9 @@ func (l Layout) Validate(mode Mode) (Result, error) { return l.def.Validate(l.da
 // page or part the layout does not have is refused.
 func (l Layout) Render(r Renderer) (json.RawMessage, error) { return l.def.Render(l.data, r) }
 
+// RenderPost renders the pages and collects their stored files in one pass.
+func (l Layout) RenderPost(r Renderer) (RenderedPost, error) { return l.def.RenderPost(l.data, r) }
+
 // ReplaceLayoutPaths swaps local paths for stored references in a layout's
 // data, as Definition.ReplacePaths does for a template's.
 func ReplaceLayoutPaths(data json.RawMessage, refs map[string]media.FileRef) (json.RawMessage, error) {
