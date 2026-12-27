@@ -116,7 +116,7 @@ for (const width of [1280, 412]) {
         await capture(page, "share-publish");
         await page.getByRole("button", { name: /^Public pages/ }).click();
         await page.locator(".share-page .cell").first().click();
-        await page.getByRole("textbox", { name: "Address" }).waitFor();
+        await page.getByRole("textbox", { name: "Link", exact: true }).waitFor();
         await capture(page, "share-page");
 
         await settings(page, url, false);
