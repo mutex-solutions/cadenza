@@ -3,6 +3,73 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.14
+
+### What you notice
+
+- **Templates.** Web, Phone: choose **From a template** to make a page. Pick a recent template or **Browse all**. The form starts empty. Switch to **Page** to see how it looks as you fill it in.
+- **Custom blocks.** Ask an agent to make a whole template or just one part, like a scorecard. On the web, add a block to a note or to a page an agent made. You get a new version under your name.
+- Web: **Templates** shows the last six you used. Search yours and the built-in ones, or paste a template or block and see a sample before you save it.
+- When an agent changes a template or block, compare the two versions and choose when to switch. Pages you already made keep their design, even if you delete the block.
+- **Drawings in notes.** Web: choose **New drawing** while you write, pick a drawing with **Picture** or drop it into the text. The picture stays in sight as you write, on the phone too.
+- **Archive on the phone.** Hold an artifact you own and tap **Archive**. In **Archived**, hold it and tap **Restore**. You can undo either one.
+- Phone: hold a note or draft to rename, move or delete it. Shared pages, requests for access and recently viewed items have menus when you hold them too.
+- **Mentions.** Look under **Needs you** for **Review mentions**. If you typed someone's @name but that didn't invite them, you can choose **Invite** beside your words.
+- When **Allow** says it will remember someone, it counts for all your agents. Later mentions invite them at the level you chose. To change your mind, choose **Ask again** in **Settings → People**.
+
+### What got better
+
+- The web and phone apps open a little sooner. A long library goes on loading when new work arrives, and you keep your place when you star or delete a row.
+- Your phone saves a local copy of your note about once a second, even if you never stop typing. The browser keeps notes and drawings during long edits too.
+- Web: a new drawing you couldn't save has a row in the library. Open it to carry on. Before you sign out, the app warns you about unsaved drawings.
+- Web: press **R**, **D** or **O**, then **Enter** to place a rectangle, diamond or ellipse. Move it with the arrow keys or press **Enter** again to write in it.
+- Drawings follow your dark theme, including on public pages. Drawings with photos stay light.
+- In a phone browser, **Undo**, **Redo** and the other note tools stay in reach while you type.
+- Search finds both **hòa** and **hoà** when you type either one. The tone still matters.
+- Invitations tell you who invited you and when the link expires. Sign in and you come back to the invitation, even if you need to switch accounts.
+- **Trace** tells you when a public page or link was turned off, turned on, renamed or reset.
+- An agent's question rings in your browser even if an earlier alert is still there. Answer elsewhere and the alert goes away in browsers with Cadenza open.
+- Quiet hours leave answered and withdrawn questions out of the summary. **Settings → Notifications** says why a device missed its last alert.
+- Screen readers announce the question number and what a search found. At large text sizes, drawing tools wrap to another row instead of going off the screen.
+
+### Repairs
+
+- **Restore** brings back the approval, closing words, place and read or unread mark of work archived after this update.
+- Web: **Edit** starts in the note, not its title. Words you type after **Checklist** or **Table** go in the new item or cell. Pasting from a web page keeps the line breaks.
+- Shared notes show when your words are still being sent. If you lose permission to write, you can copy your unfinished note or comment.
+- A lost connection while you save a drawing no longer leaves you with two copies or a conflict with yourself.
+- Web: **Edit** opens the newest drawing. You can save up to 5,000 shapes. If a drawing is too large, you see which limit it passed and by how much.
+- Android: if the phone closes an open artifact in the background, you come back to your place and your unfinished answer.
+- Safari keeps room for pictures as they load. Firefox takes back one word at a time when you undo a change to a note.
+- **Share** no longer starts on **Publish** just because you published something last time. Work you accept appears in the web library right away.
+- After you accept or decline a share request with the keyboard, pressing **Enter** again no longer answers the next one.
+- Invitations to addresses and names are kept apart.
+- Frames of web pages are closed tighter.
+- Pictures, videos and drawings load when you open your server by its home network address.
+- Older files with unusual names open again in exports, sync between devices and come back with earlier versions.
+
+### Good to know
+
+- **Unpublish** in an artifact's menu now closes its public pages and hides it from agents. **Undo** reopens the pages. **Publish again** leaves them off. People you shared with keep access, share links still work and sent copies stay.
+- **A line break in a note stays a line break**, in the apps, on public pages and in copies. This applies to old notes too. A line at the left edge below a checklist is no longer part of its last item.
+- **The server checks drawings before saving them.** It names a shape the board can't open and refuses a drawing too large to save after editing. If an older drawing won't copy or export, open it on the web and save it again.
+
+### For agents
+
+- Agents can make custom blocks as well as templates. Sending the same change twice asks for just one review.
+- Remote agents see a drawing's shapes and their IDs too. On a drawing shared with you, your agents can comment if you can edit, but can't change the drawing.
+- Arrows and labels follow a box when an agent moves and recolours it. A misspelled field gets a suggestion. A change that does nothing saves no version.
+- Agents can tell whether they may save a shared note.
+- When time runs out, agents still get the answers that came in while they waited.
+- MCP: retrying a post in the same session makes just one artifact, even when switching between local and remote. Older clients get their last replies before the connection closes.
+
+### If you run your own server
+
+- **Back up before updating.** Three database changes (0074 to 0076). To go back to v0.3.13, restore that backup.
+- Large libraries open faster on SQLite when several devices ask at once. Other people can keep saving while the server prepares a long note.
+- The code for showing diagrams takes 1.1 MB less space in the server. Some browsers download a little more the first time they show a diagram.
+- An unknown setting for how often to trace requests now gives a warning instead of stopping the server.
+
 ## v0.3.13
 
 ### What you notice
