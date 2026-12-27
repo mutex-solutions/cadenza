@@ -214,7 +214,7 @@ func (s *Service) Log(ctx context.Context, owner kernel.OwnerID) (NotificationLo
 	}
 	out := NotificationLog{Items: []NotificationEntry{}}
 	for _, e := range es {
-		if e.Kind == writingKind {
+		if e.Kind == writingKind || e.Kind == commentKind {
 			e.Kind = notifydomain.KindShared
 		}
 		out.Items = append(out.Items, NotificationEntry{ID: e.ID, Device: e.DeviceID, Provider: e.Provider, Kind: e.Kind,
@@ -250,39 +250,45 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 	if msg.Badge, err = s.counter.NeedsYou(ctx, owner); err != nil {
 		return sendOutcome{}, err
 	}
-	var out sendOutcome
-	var errs []error
+	// Eight sends in flight give even the last of twenty devices a turn
+	// within HandleTimeout. Each device checks access when its turn starts.
+	slots := make(chan struct{}, 8)
+	results := make([]oneSend, len(devices))
+	errs := make([]error, len(devices))
+	var wg sync.WaitGroup
 	for i := range devices {
-		live, err := s.stillSignedIn(ctx, &devices[i])
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if !live {
-			continue
-		}
-		if msg.shared {
-			// The devices before this one may have taken long.
-			if opens, err := s.describe.Opens(ctx, owner, msg.ThreadID); err != nil || !opens {
-				return out, errors.Join(append(errs, err)...)
-			}
-		}
-		one, err := s.sendOne(ctx, &devices[i], withBadge(msg, devices[i].BadgeOthers))
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			results[i], errs[i] = s.sendDevice(ctx, &devices[i], msg)
+		})
+	}
+	wg.Wait()
+	var out sendOutcome
+	for i, one := range results {
 		if one.attempted {
 			out.attempted++
 		}
 		if one.delivered || one.unknown {
 			out.delivered++
 		}
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if one.delivered {
+		if one.delivered && errs[i] == nil {
 			out.sent++
 		}
 	}
 	return out, errors.Join(errs...)
+}
+
+func (s *Service) sendDevice(ctx context.Context, d *notifydomain.Device, msg Message) (oneSend, error) {
+	if live, err := s.stillSignedIn(ctx, d); err != nil || !live {
+		return oneSend{}, err
+	}
+	if msg.shared {
+		if opens, err := s.describe.Opens(ctx, d.Owner, msg.ThreadID); err != nil || !opens {
+			return oneSend{}, err
+		}
+	}
+	return s.sendOne(ctx, d, withBadge(msg, d.BadgeOthers))
 }
 
 // withBadge adds what needs the owner on the device's other sources.
@@ -307,8 +313,8 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	now := s.clock.Now()
 	entry := &notifydomain.Entry{ID: kernel.NewID("n"), Owner: d.Owner, DeviceID: d.ID, Provider: d.Provider, Kind: msg.Kind,
 		Title: msg.Title, Body: msg.Body, ThreadID: msg.ThreadID, Status: notifydomain.StatusSent, CreatedAt: now}
-	if msg.writing {
-		entry.Kind = writingKind
+	if msg.activity != "" {
+		entry.Kind = msg.activity
 	}
 	if ok, first := s.pace.allow(d.Owner, now); !ok {
 		// Not sent, but tried: a quiet-hours summary is kept for the next tick.
@@ -324,6 +330,9 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	switch {
 	case err != nil:
 		entry.Status, entry.Error = notifydomain.StatusFailed, err.Error()
+		if msg.retryable(out) {
+			entry.QuestionID, entry.Attempt = msg.question, msg.attempt+1
+		}
 	case res.Gone:
 		entry.Status, entry.Error = notifydomain.StatusFailed, "device no longer registered; disabled"
 		saveErr = s.repo.DisableDevice(ctx, d.Owner, d.ID, now)

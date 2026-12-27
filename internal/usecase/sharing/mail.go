@@ -3,10 +3,9 @@ package sharing
 import (
 	"context"
 	"fmt"
-	"regexp"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -26,7 +25,7 @@ func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest strin
 		subject = who + " shared a public page with you"
 	}
 	text := subject + " on Cadenza.\n"
-	if name := mailName(from); name != "" {
+	if name := from.MailName(); name != "" {
 		text += "Name on their profile: " + name + "\n"
 	}
 	return &account.Mail{To: to, Subject: subject, Text: text + "\n" + rest}
@@ -37,7 +36,7 @@ const accountFirst = "New here? You need an account on this server first. Ask it
 
 // inviteMail is the email to an address without an account. A public page
 // opens at once; the invite only keeps it in their Cadenza.
-func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c *Copy, to target, token string) *account.Mail {
+func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c *Copy, to target, token string, expires time.Time) *account.Mail {
 	sign, first := "Sign up", ""
 	if !to.canJoin {
 		sign, first = "Sign in", accountFirst
@@ -47,8 +46,8 @@ func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c 
 		rest = "Open it: " + s.link(ctx, c) + "\n\n" + sign + " with this email to keep it in your Cadenza: "
 	}
 	return s.sharedMail(from, c, to.email, rest+fmt.Sprintf("%s/invites/%s\n\n"+first+
-		"The invitation expires in %d days.\n\nStop all invites to this address: %s/invites/stop?token=%s\n",
-		s.d.BaseURL, token, sharingdomain.InviteDays, s.d.BaseURL, token))
+		"The invitation expires on %s.\n\nStop all invites to this address: %s/invites/stop?token=%s\n",
+		s.d.BaseURL, token, expires.UTC().Format("2 January 2006"), s.d.BaseURL, token))
 }
 
 // notice is the email to somebody with an account who was just sent c, nil
@@ -65,22 +64,6 @@ func (s *Service) notice(ctx context.Context, r Repo, from sharingdomain.Profile
 	return s.sharedMail(from, c, to.email, "Open it: "+s.link(ctx, c)+"\n\nIt is also in your Cadenza, under Shared with you.\n\n"+
 		"You choose who can send to you in Settings → People.\n\nDon't want these emails? Stop them and all invitations to this email: "+
 		s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
-}
-
-// linkLike is text a mail program may turn into a link: an address with a
-// scheme or "www.", a domain, or an email address. A domain can have accents
-// or unseen characters around its dot, and the full stops of Chinese and
-// Japanese count as one.
-var linkLike = regexp.MustCompile(`(?i)://|www\.|@|[\pL\pN][\pM\p{Cf}]*[.\x{3002}\x{FF0E}\x{FF61}]\p{Cf}*[\pL\pN]`)
-
-// mailName is the sender's name as an email to a stranger may show it: none
-// when it could become a link there.
-func mailName(from sharingdomain.Profile) string {
-	name := kernel.CleanName(from.Name)
-	if linkLike.MatchString(name) {
-		return ""
-	}
-	return name
 }
 
 // noMail reports whether this server sends no email.

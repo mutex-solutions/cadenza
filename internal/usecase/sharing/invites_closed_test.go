@@ -25,8 +25,8 @@ func TestInviteEmailsPromiseNoSignUpWhereItIsClosed(t *testing.T) {
 	f.send(t, "new1@acme.dev")
 	check("a copy")
 	out := f.Mail.Last().Text
-	if !strings.Contains(out, "/invites/cz_in_") || !strings.Contains(out, "The invitation expires in 14 days.") {
-		t.Errorf("the invitation itself changed: %s", out)
+	if !strings.Contains(out, "/invites/cz_in_") || !strings.Contains(out, "The invitation expires on "+f.Clock.Now().UTC().AddDate(0, 0, 14).Format("2 January 2006")+".") {
+		t.Errorf("want the invitation link and exact expiry: %s", out)
 	}
 	give := func(to string) string {
 		_, err := f.Sharing.Give(ctx, library.Caller{Account: f.ana}, f.artifact, sharing.GiveInput{To: to, Role: librarydomain.RoleView})

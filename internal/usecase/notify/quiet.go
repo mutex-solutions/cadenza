@@ -13,14 +13,23 @@ import (
 
 func (s *Service) hold(ctx context.Context, owner kernel.OwnerID, msg Message) error {
 	return s.repo.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, Kind: msg.Kind, Title: msg.Title,
-		Body: msg.Body, ThreadID: msg.ThreadID, Status: notifydomain.StatusHeld, CreatedAt: s.clock.Now()})
+		Body: msg.Body, QuestionID: msg.question, ThreadID: msg.ThreadID, Status: notifydomain.StatusHeld, CreatedAt: s.clock.Now()})
 }
 
-// Tick sends one summary to each owner whose quiet hours ended with
+// Tick retries failed questions and sends one summary to each owner whose quiet hours ended with
 // notifications held back, and forgets handled events older than the event
 // log keeps (they can't be delivered again). One owner's failure does not
 // stop the others; their errors are joined.
 func (s *Service) Tick(ctx context.Context) error {
+	var retries error
+	var pending sync.WaitGroup
+	pending.Go(func() { retries = s.retryQuestions(ctx) })
+	summaries := s.tickSummaries(ctx)
+	pending.Wait()
+	return errors.Join(summaries, retries)
+}
+
+func (s *Service) tickSummaries(ctx context.Context) error {
 	if err := s.repo.PruneClaims(ctx, s.clock.Now().Add(-eventlogdomain.Retention)); err != nil {
 		return err
 	}

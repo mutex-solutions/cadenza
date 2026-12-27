@@ -160,6 +160,17 @@ ORDER BY seq DESC LIMIT 1
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id, author_id, author_agent FROM replies WHERE owner_id = $1 AND question_id = $2 AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1
 `
+	case "AnsweredSincePost":
+		return `-- name: AnsweredSincePost :one
+SELECT CAST(CASE WHEN EXISTS (
+  SELECT 1 FROM replies r
+  WHERE r.thread_id = $1 AND r.seq < $2
+    AND COALESCE(NULLIF(r.author_id, ''), r.owner_id) = $3
+    AND r.kind IN ('answer', 'verdict') AND NOT r.skipped
+    AND r.seq > COALESCE((SELECT MAX(e.seq) FROM events e WHERE e.owner_id = $3
+      AND e.thread_id = $1 AND e.kind = 'post.added' AND e.seq < $2), 0)
+) THEN 1 ELSE 0 END AS BIGINT) AS answered
+`
 	case "AppendEvent":
 		return `-- name: AppendEvent :one
 INSERT INTO events (owner_id, kind, thread_id, ref_id, session_id, at)
@@ -993,7 +1004,15 @@ SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', '
 		return `-- name: DropClosedClaimed :execrows
 DELETE FROM notifications
 WHERE notifications.owner_id = $1 AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
-  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
+  AND (
+  -- A held row has no device. For questions its device slot holds the
+  -- question reference, including the first question of a set.
+  (notifications.device_id <> '' AND NOT EXISTS (
+    SELECT 1 FROM questions q WHERE q.id = notifications.device_id AND q.thread_id = notifications.thread_id
+      AND (q.status = 'open' OR (q.ordinal > 0 AND EXISTS (
+        SELECT 1 FROM questions sibling WHERE sibling.post_id = q.post_id AND sibling.session_id = q.session_id
+          AND sibling.ordinal > 0 AND sibling.status = 'open')))))
+  OR (NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
   AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
   AND NOT EXISTS (
     SELECT 1 FROM share_people p
@@ -1002,9 +1021,10 @@ WHERE notifications.owner_id = $1 AND notifications.status = 'summarizing' AND n
     JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
     WHERE p.artifact_id = notifications.thread_id AND p.person_id = notifications.owner_id
       AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+      AND (notifications.device_id = '' OR p.role = 'edit')
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
-      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))
+      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))))
 `
 	case "DropOldHandle":
 		return `-- name: DropOldHandle :exec
@@ -2223,6 +2243,12 @@ WHERE owner_id = $1 AND artifact_id = $2 AND removed_at IS NULL
 		return `-- name: PendingMentions :many
 SELECT seq, owner_id, artifact_id, first_place, by_kind, by_id, handle_text, excerpt, name_seq, level_at_save, created_at, pending, already_in FROM mention_asks WHERE pending ORDER BY seq LIMIT 64
 `
+	case "PendingQuestionRetries":
+		return `-- name: PendingQuestionRetries :many
+SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
+WHERE status = 'retry' AND created_at <= $1
+ORDER BY created_at, id LIMIT 256
+`
 	case "PickedUpReplies":
 		return `-- name: PickedUpReplies :many
 SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.kind, r.choice, r.text, r.verdict, r.spot, r.files, r.extra, r.seq, r.created_at, r.delivered_at, r.agent_reply, r.agent_reply_at, r.artifacts, r.decision, r.note, r.skipped, r.send_id, r.author_id, r.author_agent, CAST(COALESCE(q.text, '') AS TEXT) AS question_text, CAST(COALESCE(q.details, '') AS TEXT) AS question_details,
@@ -2909,6 +2935,10 @@ RETURNING attempt_hash, link_hash, purpose, email, owner_id, code_hash, binding_
 		return `-- name: TakeInvitePlace :execrows
 UPDATE invite_links SET used = used + 1
 WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
+`
+	case "TakeQuestionRetry":
+		return `-- name: TakeQuestionRetry :execrows
+UPDATE notifications SET status = 'failed' WHERE id = $1 AND status = 'retry'
 `
 	case "TakeSigninStep":
 		return `-- name: TakeSigninStep :one

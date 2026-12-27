@@ -44,7 +44,10 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 		return err
 	}
 	msg := n.message(set.PrivateTitles)
-	msg.writing = n.info.Did == librarydomain.TraceVersion
+	msg.activity = activityKind(n.info.Did)
+	if e.Kind == eventlogdomain.EventQuestionAsked {
+		msg.question = e.RefID
+	}
 	if n.kind == notifydomain.KindRequest && e.RefID != "" {
 		msg.Data = map[string]string{"request": e.RefID}
 	}
@@ -145,7 +148,13 @@ func (s *Service) posted(ctx context.Context, e eventlogdomain.Event, info libra
 		posted.unless = asked
 	}
 	quiet, err := s.cooling(ctx, e, info, PostCooldown)
-	return posted, !quiet, err
+	if err != nil || !quiet {
+		return posted, !quiet, err
+	}
+	// A person's answer starts a new round for them alone. Use event
+	// order, not timestamps: the answer and revision can share a millisecond.
+	answered, err := s.repo.AnsweredSincePost(ctx, e.Owner, e.ThreadID, e.Seq)
+	return posted, answered, err
 }
 
 // cooling reports whether an event comes less than pause after the thread's last
@@ -154,10 +163,7 @@ func (s *Service) cooling(ctx context.Context, e eventlogdomain.Event, info libr
 	if info.FirstPost {
 		return false, nil
 	}
-	kind := ""
-	if info.Did == librarydomain.TraceVersion {
-		kind = writingKind
-	}
+	kind := activityKind(info.Did)
 	last, err := s.repo.LastSentForThread(ctx, e.Owner, e.ThreadID, kind)
 	if err != nil {
 		return false, err

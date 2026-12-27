@@ -129,7 +129,7 @@ func (s *Service) tell(ctx context.Context, r Repo, rec *recorder, c *Copy, to t
 	if err != nil {
 		return "", d, err
 	}
-	var n news
+	n := news{invitedAt: now}
 	if before {
 		err = s.checkAgain(c.Owner)
 	} else {
@@ -167,7 +167,7 @@ func (s *Service) tellFirst(ctx context.Context, r Repo, c *Copy, to target, now
 	if err := s.checkHour(ctx, r, c.Owner, now); err != nil || !to.byEmail {
 		return "", err
 	}
-	return s.invite(ctx, r, c, to)
+	return s.invite(ctx, r, c, to, now)
 }
 
 // toldBefore reports whether to was used for c before: an email for as long as

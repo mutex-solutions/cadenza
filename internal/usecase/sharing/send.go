@@ -297,8 +297,9 @@ type delivered struct {
 // news is what a delivery gives an email to say: the token of an invite, or
 // that an account sees something new.
 type news struct {
-	token string
-	shown bool
+	invitedAt time.Time
+	token     string
+	shown     bool
 }
 
 // deliveredTo is where c went, with the email about it from from.
@@ -306,7 +307,7 @@ func (s *Service) deliveredTo(ctx context.Context, r Repo, from sharingdomain.Pr
 	d.person = to.person.Owner
 	switch {
 	case n.token != "":
-		d.mail = s.inviteMail(ctx, from, c, to, n.token)
+		d.mail = s.inviteMail(ctx, from, c, to, n.token, n.invitedAt.Add(sharingdomain.InviteTTL))
 	case n.shown:
 		d.mail, err = s.notice(ctx, r, from, c, to)
 	}
@@ -341,7 +342,7 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	}
 	token, shown := "", false
 	if to.byEmail {
-		if token, err = s.invite(ctx, r, c, to); err != nil {
+		if token, err = s.invite(ctx, r, c, to, now); err != nil {
 			return delivered{}, err
 		}
 	}
@@ -354,7 +355,7 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	if err != nil {
 		return delivered{}, err
 	}
-	return s.deliveredTo(ctx, r, from, c, to, news{token: token, shown: shown})
+	return s.deliveredTo(ctx, r, from, c, to, news{token: token, shown: shown, invitedAt: now})
 }
 
 // reach delivers c to p as p's consent says. The caller holds the sender's

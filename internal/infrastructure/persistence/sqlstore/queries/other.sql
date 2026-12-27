@@ -195,7 +195,15 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = sqlc.arg(own
 -- For other people's work require current access, exactly as in ReachShared.
 DELETE FROM notifications
 WHERE notifications.owner_id = sqlc.arg(owner_id) AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
-  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
+  AND (
+  -- A held row has no device. For questions its device slot holds the
+  -- question reference, including the first question of a set.
+  (notifications.device_id <> '' AND NOT EXISTS (
+    SELECT 1 FROM questions q WHERE q.id = notifications.device_id AND q.thread_id = notifications.thread_id
+      AND (q.status = 'open' OR (q.ordinal > 0 AND EXISTS (
+        SELECT 1 FROM questions sibling WHERE sibling.post_id = q.post_id AND sibling.session_id = q.session_id
+          AND sibling.ordinal > 0 AND sibling.status = 'open')))))
+  OR (NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
   AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
   AND NOT EXISTS (
     SELECT 1 FROM share_people p
@@ -204,9 +212,10 @@ WHERE notifications.owner_id = sqlc.arg(owner_id) AND notifications.status = 'su
     JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
     WHERE p.artifact_id = notifications.thread_id AND p.person_id = notifications.owner_id
       AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+      AND (notifications.device_id = '' OR p.role = 'edit')
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
-      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id));
+      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))));
 
 -- name: ClaimHeldNotifications :execrows
 UPDATE notifications SET status = 'summarizing' WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
@@ -243,3 +252,23 @@ INSERT INTO settings (key, value) VALUES (sqlc.arg(key), sqlc.arg(value)) ON CON
 -- name: SetSetting :exec
 INSERT INTO settings (key, value) VALUES (sqlc.arg(key), sqlc.arg(value))
 ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+
+-- name: AnsweredSincePost :one
+-- A reply's sequence is its owner's event. Use event order even for posts
+-- and replies made in the same millisecond, including an editor's answer.
+SELECT CAST(CASE WHEN EXISTS (
+  SELECT 1 FROM replies r
+  WHERE r.thread_id = sqlc.arg(thread_id) AND r.seq < sqlc.arg(post_seq)
+    AND COALESCE(NULLIF(r.author_id, ''), r.owner_id) = sqlc.arg(recipient)
+    AND r.kind IN ('answer', 'verdict') AND NOT r.skipped
+    AND r.seq > COALESCE((SELECT MAX(e.seq) FROM events e WHERE e.owner_id = sqlc.arg(recipient)
+      AND e.thread_id = sqlc.arg(thread_id) AND e.kind = 'post.added' AND e.seq < sqlc.arg(post_seq)), 0)
+) THEN 1 ELSE 0 END AS BIGINT) AS answered;
+
+-- name: PendingQuestionRetries :many
+SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
+WHERE status = 'retry' AND created_at <= sqlc.arg(before)
+ORDER BY created_at, id LIMIT 256;
+
+-- name: TakeQuestionRetry :execrows
+UPDATE notifications SET status = 'failed' WHERE id = sqlc.arg(id) AND status = 'retry';

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -196,9 +197,11 @@ func (w *team) tryPost(t *testing.T) {
 func TestSheIsRemovedBetweenTwoDevices(t *testing.T) {
 	w := setupTeam(t, librarydomain.RoleEdit)
 	w.phone(t, w.mai, "2")
+	removed := make(chan struct{})
 	svc := notify.NewService(notify.Deps{Repo: w.Store.Notify(), Senders: []notify.Sender{&slowPush{Push: w.Push, then: func() {
 		w.place(t, librarydomain.RoleEdit, librarydomain.ShareRemoved, w.Clock.Now())
-	}}}, Describe: usecase.Describer(w.Library, w.Sharing), Counter: w.Library, Clock: w.Clock, Log: slog.New(slog.DiscardHandler)})
+		close(removed)
+	}}}, Describe: &lateCheck{Describer: usecase.Describer(w.Library, w.Sharing), removed: removed}, Counter: w.Library, Clock: w.Clock, Log: slog.New(slog.DiscardHandler)})
 	w.ask(t)
 	for len(w.sub.C) > 0 {
 		noErr(t, svc.Handle(ctx, <-w.sub.C))
@@ -206,6 +209,20 @@ func TestSheIsRemovedBetweenTwoDevices(t *testing.T) {
 	if sent := w.Push.Messages(); len(sent) != 1 {
 		t.Fatalf("%d devices got it, want only the first: %+v", len(sent), sent)
 	}
+}
+
+// Hold the second access check until removal, even when both sends start together.
+type lateCheck struct {
+	notify.Describer
+	started atomic.Bool
+	removed <-chan struct{}
+}
+
+func (d *lateCheck) Opens(ctx context.Context, owner kernel.OwnerID, thread string) (bool, error) {
+	if d.started.Swap(true) {
+		<-d.removed
+	}
+	return d.Describer.Opens(ctx, owner, thread)
 }
 
 type slowPush struct {

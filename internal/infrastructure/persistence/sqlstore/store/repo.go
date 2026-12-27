@@ -421,25 +421,6 @@ func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]n
 	return openRows(ds, r.openDevice)
 }
 
-func (r *repo) CreateNotification(ctx context.Context, e *notifydomain.Entry) error {
-	return wrap(r.q.CreateNotification(ctx, db.CreateNotificationParams{ID: e.ID, OwnerID: string(e.Owner), DeviceID: e.DeviceID,
-		Provider: e.Provider, Title: e.Title, Body: e.Body, ThreadID: e.ThreadID, Status: e.Status, Error: e.Error,
-		CreatedAt: ms(e.CreatedAt), Kind: e.Kind}), "log notification")
-}
-
-func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]notifydomain.Entry, error) {
-	ns, err := r.q.ListNotifications(ctx, db.ListNotificationsParams{OwnerID: string(owner), RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "list notifications")
-	}
-	out := make([]notifydomain.Entry, 0, len(ns))
-	for _, n := range ns {
-		out = append(out, notifydomain.Entry{ID: n.ID, Owner: kernel.OwnerID(n.OwnerID), DeviceID: n.DeviceID, Provider: n.Provider,
-			Title: n.Title, Body: n.Body, ThreadID: n.ThreadID, Status: n.Status, Error: n.Error, CreatedAt: tm(n.CreatedAt), Kind: n.Kind})
-	}
-	return out, nil
-}
-
 func (r *repo) LastSentForThread(ctx context.Context, owner kernel.OwnerID, threadID, kind string) (time.Time, error) {
 	v, err := r.q.LastNotificationForThread(ctx, db.LastNotificationForThreadParams{OwnerID: string(owner), ThreadID: threadID, Kind: kind})
 	if err != nil {
