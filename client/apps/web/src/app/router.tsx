@@ -54,7 +54,7 @@ function depth(): number {
 }
 
 /** The path of the screen `navigate` left to come here, when Back leads to it. */
-function cameFromPath(): string | undefined {
+export function cameFromPath(): string | undefined {
   const state: unknown = history.state;
   const from = state && typeof state === "object" && "from" in state ? state.from : undefined;
   return typeof from === "string" ? from : undefined;

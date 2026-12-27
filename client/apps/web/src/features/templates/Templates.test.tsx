@@ -1,6 +1,6 @@
 // Drive the real lazy route, including its old-server gate.
 import { Suspense } from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { heardFeatures } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
@@ -607,4 +607,40 @@ it("says how to get a block when a note has none to add", async () => {
   expect(await screen.findByText(/No custom blocks yet\. Ask an agent/)).toBeTruthy();
   expect(screen.queryByRole("searchbox")).toBeNull();
   expect(screen.queryByText("No matches")).toBeNull();
+});
+
+it.each([
+  ["a block", "", "/item/block/weekly-numbers"],
+  ["a form", "/pick", "/new/block/weekly-numbers"],
+])("goes back from %s to the search it was found in", async (_what, pick, opened) => {
+  history.replaceState(null, "", `/templates${pick}/browse`);
+  show(`${pick}/browse`);
+  fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "last" } });
+  fireEvent.click(screen.getByRole("button", { name: "Blocks" }));
+  fireEvent.click(screen.getByRole("link", { name: /Weekly numbers/ }));
+  expect(location.pathname).toBe("/templates" + opened);
+  cleanup();
+  show(opened, [week], true, details);
+  fireEvent.click(await screen.findByRole("link", { name: "Back" }));
+  await waitFor(() => expect(location.pathname + location.search).toBe(`/templates${pick}/browse?q=last`));
+  cleanup();
+  show(`${pick}/browse`);
+  expect((await screen.findByRole<HTMLInputElement>("searchbox")).value).toBe("last");
+  expect(screen.getByRole("button", { name: "Blocks" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByText("Plan")).toBeNull();
+});
+it("goes back to Templates from a block that was just pasted", async () => {
+  history.replaceState({ depth: 1, from: "/templates/paste" }, "", "/templates/item/block/weekly-numbers");
+  show("/item/block/weekly-numbers", [week], true, details);
+  fireEvent.click(await screen.findByRole("link", { name: "Back" }));
+  expect(location.pathname).toBe("/templates");
+});
+it("keeps a search in a note's block picker out of the address", async () => {
+  history.replaceState(null, "", "/new");
+  const { services } = makeServices({ "GET /api/v1/catalog": () => ({ body: { recent: [], items: [week] } }) });
+  heardFeatures(services.client, ["templates"]);
+  renderWith(<BlockButton insert={() => {}} />, services);
+  fireEvent.click(await screen.findByText("Add a block"));
+  fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "last" } });
+  expect(location.search).toBe("");
 });

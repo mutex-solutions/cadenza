@@ -193,10 +193,10 @@ func (s *Service) addSaved(ctx context.Context, r Repo, rec *recorder, w held, p
 
 // noteFiles are the files of a save as it stores them, and which of them, with
 // their previews, the note does not have yet. A file one of its versions has
-// stays what it is there, under the name the save gives it: an invited person
-// adds pictures and nothing else, also not by calling a picture a page later.
-// What is new must be the caller's own upload, so nobody gets at a file of the
-// owner's by naming it.
+// stays what it is there, with the pictures inside it, under the name the save
+// gives it: an invited person adds pictures and nothing else, also not by
+// calling a picture a page later. What is new must be the caller's own upload,
+// so nobody gets at a file of the owner's by naming it.
 func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.FileRef, err error) {
 	var known []media.FileRef // newest version first
 	stored := map[string]bool{}
@@ -207,6 +207,7 @@ func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.F
 		}
 	}
 	refs = slices.Clone(in)
+	var fresh []media.FileRef
 	for i, f := range refs {
 		if was, ok := sameFile(known, f); ok {
 			was.Name = f.Name
@@ -217,8 +218,9 @@ func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.F
 			return nil, nil, kernel.Invalid("only pictures can be added to somebody else's note, and %q is none", f.Name).
 				WithFix("attach it to a comment instead")
 		}
+		fresh = append(fresh, f)
 	}
-	added = slices.DeleteFunc(withPreviews(refs), func(f media.FileRef) bool { return stored[f.SHA256] })
+	added = slices.DeleteFunc(withPreviews(fresh), func(f media.FileRef) bool { return stored[f.SHA256] })
 	return refs, added, nil
 }
 

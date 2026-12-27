@@ -11,7 +11,7 @@ import type { Definition } from "./fields.ts";
 import { entryName, plainName, typeName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { errorLine } from "@cadenza/app-transport";
-import { builtIn, itemPath } from "./catalog.ts";
+import { backTo, builtIn, itemPath } from "./catalog.ts";
 const words = S.templates;
 export function Item({ kind, name }: { kind: string; name: string }) {
   const { client, toaster } = useServices();
@@ -82,7 +82,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
   return (
     <>
       <div className="head">
-        <Link className="back" aria-label={words.back} to="/templates" back>
+        <Link className="back" aria-label={words.back} to={backTo("/templates")} back>
           ←
         </Link>
         <h1>{title}</h1>

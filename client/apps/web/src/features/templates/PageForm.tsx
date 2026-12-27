@@ -8,7 +8,7 @@ import { entryName, plainName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { ApiError, errorLine } from "@cadenza/app-transport";
 import { useRetryWhenBack } from "../artifact/useRetryWhenBack.ts";
-import { builtIn } from "./catalog.ts";
+import { backTo, builtIn } from "./catalog.ts";
 import { type Field, type Values, fieldsFor, complete, dataFor } from "./fields.ts";
 import { FieldInput } from "./FieldInput.tsx";
 import { Preview } from "./Preview.tsx";
@@ -123,7 +123,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       }}
     >
       <div className="head">
-        <Link className="back" aria-label={words.back} to="/templates/pick">
+        <Link className="back" aria-label={words.back} to={backTo("/templates/pick")} back>
           ←
         </Link>
         <h1>New from {entryName({ kind, name })}</h1>
