@@ -1,5 +1,5 @@
 // What the apps use of templates and blocks: their words, small pictures and the cells of tables and charts.
-export { MARKS, cellsData, cellsOf, cellsProblem, cellText, emptyCells, noCells, pasteCells, readCells } from "./cells.ts";
+export { MARKS, cellsData, cellsOf, cellsProblem, cellText, emptyCells, noCells, pasteCells, readCells, unnamedColumn } from "./cells.ts";
 export type { Cells } from "./cells.ts";
 export { keepsPaper } from "./blockLook.ts";
 export {

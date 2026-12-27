@@ -262,6 +262,48 @@ it("says which block version a template keeps, and saves it again for the newer 
   fireEvent.click(screen.getByText("Use the newer blocks"));
   await waitFor(() => expect(f.of("POST", "/api/v1/catalog")).toHaveLength(1));
 });
+it("draws a template's sample with the block version it keeps", async () => {
+  const look = (words: string) => ({ ...definition, html: `<p>${words} {{title}}</p>` });
+  const template = keeps["GET /api/v1/catalog/template/day-report"]().body;
+  show("/item/template/day-report", [], true, {
+    "GET /api/v1/catalog/template/day-report": () => ({
+      body: { ...template, definition: { ...template.definition, example: { card: { title: "Friday" } } } },
+    }),
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({
+      body: { ...item, definition: look("Newer"), versions: [{ version: 1, definition: look("Older") }] },
+    }),
+  });
+  await waitFor(() => expect(document.querySelector("iframe")?.getAttribute("srcdoc")).toContain("<p>Older Friday</p>"), { timeout: 2000 });
+});
+it("keeps drawing the first version after two newer ones", async () => {
+  const at = (time: string) => ({ ...definition, html: `<p>{{title}} ${time}</p>` });
+  const template = keeps["GET /api/v1/catalog/template/day-report"]().body;
+  const [first, second, third] = [at("19:30"), at("18:30"), at("20:00")];
+  show("/item/template/day-report", [], true, {
+    "GET /api/v1/catalog/template/day-report": () => ({
+      body: {
+        ...template,
+        definition: { ...template.definition, example: { card: { title: "Da Nang" } } },
+        blocks: [{ name: "weekly-numbers", version: 1, in_use: 3 }],
+      },
+    }),
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({
+      body: {
+        ...item,
+        definition: third,
+        versions: [
+          { version: 3, definition: third },
+          { version: 2, definition: second },
+          { version: 1, definition: first },
+        ],
+      },
+    }),
+  });
+  expect(await screen.findByText("Uses Weekly numbers version 1. Version 3 is in use now.", {}, { timeout: 2000 })).toBeTruthy();
+  await waitFor(() => expect(document.querySelector("iframe")?.getAttribute("srcdoc")).toContain("<p>Da Nang 19:30</p>"), {
+    timeout: 2000,
+  });
+});
 it("asks for the fields of the block version the template keeps", async () => {
   const f = show("/new/template/day-report", [], true, {
     ...keeps,

@@ -12,11 +12,16 @@ export const templates = {
   addToSee: (names: string[]) => `Add ${names.join(", ").replace(/, ([^,]*)$/, " and $1")} to see the page.`,
   checkToSee: (names: string[]) => `Check ${names.join(", ").replace(/, ([^,]*)$/, " and $1")} to see the page.`,
   choose: "Choose…",
+  chooseFile: { picture: "Choose a picture", video: "Choose a video", webpage: "Choose a web page", file: "Choose a file" } as Record<
+    string,
+    string
+  >,
   add: "Add a block",
   here: "Add a block here",
   newVersion: "Saves a new version under your name.",
   insert: "Insert block",
   saveVersion: "Save version",
+  saved: (title: string) => `Saved “${title}”`,
   otherTemplate:
     "The newer version is made from another template, so this part has no place in it. Copy your words, then use that version.",
   addRow: "+ Add row",

@@ -7,6 +7,14 @@ export function deviceChange(kind: string): boolean {
   return kind === "device.changed" || kind === "device.signed_in";
 }
 
+/**
+ * The thread to read again after a change, "" for none. Where you stand with somebody else's artifact changed, or you
+ * left it on another device: closed to you, it and its saved copy go.
+ */
+export function changedThread(e: ChangeEvent): string {
+  return e.thread || (e.kind === "shared.changed" || e.kind === "share.decided" ? (e.ref ?? "") : "");
+}
+
 export class ChangeFeed {
   private readonly listeners = new Set<(e?: ChangeEvent) => void>();
   constructor(private readonly o: Pick<SyncOptions, "onEvent" | "onResync">) {}

@@ -1,8 +1,9 @@
 // A table or a chart as cells to type in. Copied cells of a spreadsheet can be pasted into any of them.
-import { useState, type ClipboardEvent } from "react";
-import { MARKS, cellsProblem, cellText, emptyCells, pasteCells, plainName, readCells, type Cells } from "@cadenza/app-state";
+import { useId, useState, type ClipboardEvent } from "react";
+import { MARKS, cellsProblem, cellText, emptyCells, pasteCells, plainName, readCells, unnamedColumn, type Cells } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { Field } from "./fields.ts";
+import { RemoveButton } from "./RemoveButton.tsx";
 const words = S.templates;
 /** So many rows are drawn at once: a pasted table of hundreds would stop the page. */
 const STEP = 50;
@@ -15,11 +16,17 @@ export function CellsInput({ field: f, value, change }: { field: Field; value: C
   const names = Array.from({ length: width }, (_, j) => cellText(grid[0]?.[j]).trim() || `Column ${j + 1}`);
   const put = (next: Cells["grid"]) => change({ ...cells, grid: next });
   const without = (column: number) => put(grid.map((r) => r.filter((_, j) => j !== column)));
+  const problem = value && cellsProblem(cells, f.max);
+  // Said at the column itself: under a long table nobody finds it.
+  const unnamed = problem ? unnamedColumn(cells) : -1;
+  const reason = useId();
   const cell = (i: number, j: number) => (
     <input
       className="in"
       aria-label={i ? `Row ${i}, ${names[j]}` : `Column ${j + 1}`}
       placeholder={i ? undefined : `Column ${j + 1}`}
+      aria-invalid={(!i && j === unnamed) || undefined}
+      aria-describedby={!i && j === unnamed ? reason : undefined}
       value={cellText(grid[i]?.[j])}
       onChange={(e) => put(pasteCells(grid, i, j, [[e.target.value]]))}
       onPaste={(e: ClipboardEvent) => {
@@ -30,7 +37,6 @@ export function CellsInput({ field: f, value, change }: { field: Field; value: C
       }}
     />
   );
-  const problem = value && cellsProblem(cells, f.max);
   const rows = grid.length - 1;
   return (
     <div className="cells">
@@ -52,7 +58,14 @@ export function CellsInput({ field: f, value, change }: { field: Field; value: C
           <thead>
             <tr>
               {names.map((_, j) => (
-                <th key={j}>{cell(0, j)}</th>
+                <th key={j}>
+                  {cell(0, j)}
+                  {j === unnamed && (
+                    <p role="status" id={reason}>
+                      {problem}
+                    </p>
+                  )}
+                </th>
               ))}
               <td />
             </tr>
@@ -64,14 +77,7 @@ export function CellsInput({ field: f, value, change }: { field: Field; value: C
                   <td key={j}>{cell(i + 1, j)}</td>
                 ))}
                 <td>
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={`${words.remove} row ${i + 1}`}
-                    onClick={() => put(grid.filter((_, k) => k !== i + 1))}
-                  >
-                    ×
-                  </button>
+                  <RemoveButton what={`row ${i + 1}`} press={() => put(grid.filter((_, k) => k !== i + 1))} />
                 </td>
               </tr>
             ))}
@@ -81,9 +87,7 @@ export function CellsInput({ field: f, value, change }: { field: Field; value: C
               <tr>
                 {names.map((name, j) => (
                   <td key={j}>
-                    <button type="button" className="link" aria-label={`${words.remove} ${name}`} onClick={() => without(j)}>
-                      {words.remove}
-                    </button>
+                    <RemoveButton what={name} press={() => without(j)} />
                   </td>
                 ))}
                 <td />
@@ -97,7 +101,7 @@ export function CellsInput({ field: f, value, change }: { field: Field; value: C
           {words.moreRows(rows - shown)}
         </button>
       )}
-      {problem && <p role="status">{problem}</p>}
+      {problem && unnamed < 0 && <p role="status">{problem}</p>}
       <div className="more">
         <button
           type="button"

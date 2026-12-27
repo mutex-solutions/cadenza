@@ -20,7 +20,7 @@ it("names the picture that is left when a row before it goes", async () => {
   // Both are seen at once: the server gives out a file only when it is saved in something.
   const thumbs = () => [...document.querySelectorAll<HTMLImageElement>(".file img")].map((i) => i.src.split(":")[0]);
   await waitFor(() => expect(thumbs()).toEqual(["blob", "blob"]));
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove Rows 1" })[0]!);
   expect(screen.queryByText("one.png")).toBeNull();
   expect(screen.getByText("two.png")).toBeTruthy();
   fireEvent.click(screen.getByText("Create"));
@@ -49,4 +49,18 @@ it("shows the picture a page already has, and takes it out", async () => {
   expect(screen.getByLabelText<HTMLInputElement>("Photo").type).toBe("file");
   fireEvent.click(screen.getByText("Save version"));
   await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({ base_version: 1, data: { day: "Monday" } }));
+});
+it("asks for a picture in plain words, with one button", async () => {
+  const slots = [
+    { name: "photo", label: "Photo", block: "image" },
+    { name: "clip", label: "Clip", block: "video" },
+  ];
+  newPage("template", "trip", { slots });
+  const field = await screen.findByLabelText<HTMLInputElement>("Picture", {}, { timeout: 3000 });
+  expect(field.type).toBe("file");
+  expect(field.labels![1]!.textContent).toBe("Choose a picture");
+  expect(field.labels![1]!.className).toBe("btn");
+  expect(screen.getByText("Choose a video")).toBeTruthy();
+  expect(screen.getByLabelText("Description")).toBeTruthy();
+  expect(screen.queryByText("Alt")).toBeNull();
 });

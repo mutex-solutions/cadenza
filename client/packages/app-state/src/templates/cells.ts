@@ -45,24 +45,32 @@ export function pasteCells(grid: Cell[][], row: number, column: number, pasted: 
 }
 
 /** Without the empty rows and columns at the end, where somebody would have typed on. */
-function trimmed({ grid }: Cells): Cell[][] {
+export function trimmed({ grid }: Cells): Cell[][] {
   const width = Math.max(0, ...grid.map((r) => r.findLastIndex(filled) + 1));
   return grid.slice(0, grid.findLastIndex((r) => r.some(filled)) + 1).map((r) => Array.from({ length: width }, (_, i) => r[i] ?? null));
 }
 export const noCells = (cells: Cells): boolean => !trimmed(cells).length;
 
-/** A cell of a chart as a number: "1,200" is one, an empty cell is none (null), and words are NaN. */
-function amount(c: Cell | undefined): number | null {
+/** Thousands in one country and a fraction in the next: "1.200" and "1,200". */
+const TWO_WAYS = /^[-+]?[1-9]\d{0,2}[.,]\d{3}$/;
+
+/** A cell of a chart as a number: "1,200.5" is one, an empty cell is none (null), and words are NaN, like what can be read two ways. */
+export function amount(c: Cell | undefined): number | null {
+  if (typeof c === "number") return c;
   const text = cellText(c).trim();
   if (!text) return null;
-  return Number(/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) ? text.replaceAll(",", "") : text);
+  if (TWO_WAYS.test(text)) return NaN;
+  return Number(/^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(text) ? text.replaceAll(",", "") : text);
 }
+
+/** The first column that holds something and has no name, or -1. A chart's first column needs none. */
+export const unnamedColumn = (cells: Cells): number => trimmed(cells)[0]?.findIndex((n, i) => !filled(n) && !(cells.mark && i === 0)) ?? -1;
 
 /** What is still wrong, in one sentence; undefined when the cells can be shown. */
 export function cellsProblem(cells: Cells, max?: number): string | undefined {
   const [names = [], ...rows] = trimmed(cells);
   const most = max || MAX_ROWS;
-  const unnamed = names.findIndex((n, i) => !filled(n) && !(cells.mark && i === 0));
+  const unnamed = unnamedColumn(cells);
   if (unnamed >= 0) return `Name column ${unnamed + 1}.`;
   if (names.length > MAX_COLUMNS) return `Use up to ${MAX_COLUMNS} columns. There are ${names.length}.`;
   if (rows.length > most) return `Use up to ${most} rows. There are ${rows.length}.`;

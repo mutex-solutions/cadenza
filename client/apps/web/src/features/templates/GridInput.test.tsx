@@ -30,8 +30,17 @@ it("takes cells pasted from a spreadsheet, and says what is still wrong", async 
   paste("Column 1", 'Name\tNote\tSum\nAn\t"two\nlines"\t5\nBob\t\t7\n');
   expect(screen.getByDisplayValue("Bob")).toBeTruthy();
   type("Column 2", "");
-  expect(screen.getByText("Name column 2.")).toBeTruthy();
-  expect(screen.getByText("Check Results to see the page.")).toBeTruthy();
+  // At the column itself, and the page beside the form still shows the table.
+  const said = screen.getByText("Name column 2.");
+  expect(said.closest("th")).toBe(screen.getByLabelText("Column 2").closest("th"));
+  expect(screen.getByLabelText("Column 2").getAttribute("aria-describedby")).toBe(said.id);
+  expect(screen.queryByText("Check Results to see the page.")).toBeNull();
+  await waitFor(() =>
+    expect(f.of("POST", "/api/v1/pages/preview").at(-1)?.body).toMatchObject({
+      data: { results: { columns: ["Name", "Column 2", "Sum"] } },
+    }),
+  );
+  expect(screen.getByRole("button", { name: "Create" })).toHaveProperty("disabled", true);
   type("Column 2", "Notes");
   fireEvent.click(screen.getByText("Create"));
   const rows = [
@@ -40,11 +49,31 @@ it("takes cells pasted from a spreadsheet, and says what is still wrong", async 
   ];
   await waitFor(() => expect(created(f)).toMatchObject({ data: { results: { columns: ["Name", "Notes", "Sum"], rows } } }));
 });
+it("keeps the rest of the page while one part can't be drawn", async () => {
+  const slots = [
+    { name: "text", label: "Text", block: "text", required: true },
+    { name: "sums", label: "Sums", block: "chart" },
+  ];
+  const { f } = newPage("template", "sums", { slots });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Text" }, { timeout: 3000 }), { target: { value: "Good" } });
+  type("Column 1", "Month");
+  expect(screen.getByText("Put names in the first column and numbers in the next ones.")).toBeTruthy();
+  const asked = () => expect(f.of("POST", "/api/v1/pages/preview").at(-1)?.body).toEqual({ template: "sums", data: { text: "Good" } });
+  await waitFor(asked, { timeout: 1000 });
+  expect(screen.getByRole("button", { name: "Create" })).toHaveProperty("disabled", true);
+});
+it("has one sign for removing a row and a column", async () => {
+  newPage("template", "sums", results);
+  await screen.findByLabelText("Column 1", {}, { timeout: 3000 });
+  const [row, column] = ["Remove row 1", "Remove Column 1"].map((name) => screen.getByRole("button", { name }));
+  expect(column!.innerHTML).toBe(row!.innerHTML);
+  expect(column!.textContent).toBe("");
+});
 it("draws a chart from cells", async () => {
   const { f } = newPage("block", "chart", {});
   await screen.findByLabelText("Column 1", {}, { timeout: 3000 });
   type("Title needed", "Sales");
-  paste("Column 1", "Month\tSales\nMay\tmany\nJune\t1,200");
+  paste("Column 1", "Month\tSales\nMay\tmany\nJune\t1,200.5");
   expect(screen.getByText("“many” in Sales is not a number.")).toBeTruthy();
   type("Row 1, Sales", "900");
   fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "line" } });
@@ -56,7 +85,7 @@ it("draws a chart from cells", async () => {
         data: {
           values: [
             { label: "May", value: 900 },
-            { label: "June", value: 1200 },
+            { label: "June", value: 1200.5 },
           ],
         },
         encoding: { x: { title: "Month" }, y: { title: "Sales" } },

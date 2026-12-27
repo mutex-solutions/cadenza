@@ -211,6 +211,8 @@ function sendPictures(ctx: Ctx, f: FileRef, post: ReturnType<typeof connectPage>
     ctx.cleanups.push(() => stop.abort());
     void Promise.all(
       pictures.slice(0, 10).map(async ({ sha256, name }) => {
+        const own = ctx.opts.localFile?.(sha256);
+        if (own) return { sha256, name, blob: own };
         try {
           const res = await fetch(await ctx.opts.resolveFile(sha256, name), { signal: stop.signal });
           if (res.ok) return { sha256, name, blob: await res.blob() };

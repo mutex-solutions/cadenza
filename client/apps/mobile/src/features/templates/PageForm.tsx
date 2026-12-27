@@ -52,10 +52,12 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
     void pageFields(client, props.entry).then(
       (f) => {
         if (!live) return;
-        const { body: old, text: named } = kept.read(key);
+        const { body: old, text: named, send_id: tried } = kept.read(key);
         if (old) {
           setAnswers(fitting(f, JSON.parse(old) as Answers));
           setTitle(named ?? "");
+          // The same words under the same id find the page an earlier try made.
+          if (tried) setRetry(tried);
           setBefore(true);
         }
         setFields(f);
@@ -70,8 +72,12 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
   }, [client, props.entry, kept, key]);
   // Android's Back, a press beside the sheet and closing the app leave the words here.
   useEffect(() => {
-    if (fields) kept.keep(key, heading || Object.values(answers).some(Boolean) ? { body: JSON.stringify(answers), text: heading } : {});
-  }, [kept, key, fields, answers, heading]);
+    if (fields)
+      kept.keep(
+        key,
+        heading || Object.values(answers).some(Boolean) ? { body: JSON.stringify(answers), text: heading, send_id: retry } : {},
+      );
+  }, [kept, key, fields, answers, heading, retry]);
   useEffect(() => {
     setPreview(undefined);
     setProblem("");

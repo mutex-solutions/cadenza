@@ -1,9 +1,9 @@
 // How a template or block looks when it is filled: on a card, on its own page and before a pasted one is saved.
 import { useEffect, useMemo, useState } from "react";
-import type { CatalogEntry } from "@cadenza/app-transport/api";
+import type { CatalogEntry, CatalogItem } from "@cadenza/app-transport/api";
 import { isBuiltinBlock, partsOfEntry } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
-import type { Definition } from "./fields.ts";
+import { blockOfTemplate, type Definition } from "./fields.ts";
 import { CardFrame, Frame } from "./Frame.tsx";
 import { partsOf } from "./sketch.ts";
 import { Sketch } from "./Sketch.tsx";
@@ -33,24 +33,33 @@ function Picture({ entry, title }: { entry: CatalogEntry; title: string }) {
   );
 }
 
-/** The sample in full. html is a custom block's own page as the server filled it. */
-export function Sample({ html, title, name, definition }: { html?: string; title: string; name?: string; definition: Definition }) {
-  const blocks = useBlocks(definition);
+interface Props {
+  /** A custom block's own page as the server filled it. */
+  html?: string;
+  title: string;
+  name?: string;
+  definition: Definition;
+  /** The blocks of which a template keeps an earlier version, as the pages made from it do. */
+  kept?: CatalogItem["blocks"];
+}
+
+/** The sample in full. */
+export function Sample({ html, title, name, definition, kept }: Props) {
+  const blocks = useBlocks(definition, kept);
   if (definition.fields && html) return <Frame html={html} title={title} />;
   return <Sketch parts={partsOf(definition, name)} blocks={blocks} />;
 }
 
 /** The custom blocks a template is made of. One that can't be read is drawn from its values. */
-function useBlocks(definition: Definition): Record<string, Definition> {
+function useBlocks(definition: Definition, kept: CatalogItem["blocks"]): Record<string, Definition> {
   const { client } = useServices();
   const [blocks, add] = useState<Record<string, Definition>>({});
   useEffect(() => {
     let live = true;
     const names = new Set((definition.slots ?? []).map((s) => s.block).filter((b) => !isBuiltinBlock(b)));
     for (const name of names) {
-      void client.call("catalog-item", { params: { kind: "block", name } }).then(
-        (item) => {
-          const block = item.definition as Definition;
+      void blockOfTemplate(client, name, kept).then(
+        (block) => {
           if (live && block.html) add((all) => ({ ...all, [name]: block }));
         },
         () => undefined,
@@ -59,6 +68,6 @@ function useBlocks(definition: Definition): Record<string, Definition> {
     return () => {
       live = false;
     };
-  }, [client, definition]);
+  }, [client, definition, kept]);
   return blocks;
 }
