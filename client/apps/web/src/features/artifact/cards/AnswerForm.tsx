@@ -122,10 +122,15 @@ export function AnswerForm({
   const said = (out: ReplyOutput, done: string) => {
     setAnsweredHere(true);
     answeredBeforePref.set(true);
-    notify.done(done, async () => {
-      await client.call("reply-take-back", { params: { id: out.reply } });
-      notify.changed();
-    });
+    notify.done(
+      done,
+      async () => {
+        await client.call("reply-take-back", { params: { id: out.reply } });
+        notify.changed();
+      },
+      undefined,
+      "answer",
+    );
   };
   const attached = useAttached(key, () => [send, queue].forEach((a) => a.setError(null)));
   const send = useAction(async () => {

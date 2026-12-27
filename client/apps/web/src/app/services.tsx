@@ -84,12 +84,12 @@ function liveStream(given: ServiceOptions["eventSource"]): ServiceOptions["event
   return typeof EventSource === "function" ? (url: string) => new EventSource(url, { withCredentials: true }) : null;
 }
 
-function homeClient(o: ServiceOptions, onUnauthorized: () => void): Client {
+function homeClient(o: ServiceOptions, unauthorized: Services["unauthorized"], onMe: (after: number) => void): Client {
   const baseUrl = o.baseUrl ?? apiUrl();
   return createClient({
     baseUrl,
-    fetch: withEarly(o.fetch ?? ((input, init) => globalThis.fetch(input, init))),
-    onUnauthorized,
+    fetch: withEarly(o.fetch ?? ((input, init) => globalThis.fetch(input, init)), onMe),
+    onUnauthorized: () => unauthorized.handler(),
     csrf: () => csrfFromCookies(document.cookie),
     signIn: () => read(SIGNED_IN),
     showsDrawings: true,
@@ -99,7 +99,7 @@ function homeClient(o: ServiceOptions, onUnauthorized: () => void): Client {
 
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
-  const direct = homeClient(o, () => unauthorized.handler());
+  const direct = homeClient(o, unauthorized, (after) => sync.firstReads.followFrom(after));
   const { client, own } = ownWork(direct, (id) => library.changed(id));
   const changeListeners = new Set<(e?: ChangeEvent) => void>();
   const storage = o.storage ?? indexedDBStorage("cadenza");

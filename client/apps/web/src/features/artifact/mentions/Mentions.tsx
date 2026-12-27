@@ -18,6 +18,7 @@ export default function Mentions({
   member,
   roster: known,
   names,
+  onAgent,
   refresh: ask,
 }: {
   id: string;
@@ -26,6 +27,7 @@ export default function Mentions({
   member?: Member;
   roster?: Pick<ArtifactSharing, "people" | "links">;
   names: Names;
+  onAgent?: (asked: boolean) => void;
   refresh: () => void;
 }) {
   const { client, onChange } = useServices();
@@ -46,7 +48,10 @@ export default function Mentions({
         // Only owners may see the excerpts. A member can check support through their own setting instead.
         if (!owner && hasRoster && !(await client.call("settings-mentions")).level) return;
         const items = owner ? (await client.call("mention-questions", { params: { id } })).items : [];
-        if (mine === latest) setQuestions(items);
+        if (mine === latest) {
+          onAgent?.(items.some((item) => item.by_kind === "agent"));
+          setQuestions(items);
+        }
       } catch {
         if (mine === latest) setQuestions(undefined);
       }
@@ -59,7 +64,7 @@ export default function Mentions({
       latest++;
       stop();
     };
-  }, [client, id, onChange, owner, ready, hasRoster]);
+  }, [client, id, onChange, owner, ready, hasRoster, onAgent]);
   const people = useMemo(() => {
     const from = member?.owner ?? (!hasRoster ? extra.data?.owner : undefined);
     return mentionPeople(member?.people ?? roster?.people, owner ? undefined : from);

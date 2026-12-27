@@ -49,9 +49,10 @@ export function useArtifactFeedback({ heading, column, loaded, failed, refresh, 
     };
     return {
       changed,
-      done: (text, undo, ms) => {
+      done: (text, undo, ms, change) => {
         show(text, undo && undoThen(undo), ms);
-        changed();
+        if (change === "answer") refresh();
+        else changed();
       },
     };
   }, [refresh, reloadAccess, show, heading]);

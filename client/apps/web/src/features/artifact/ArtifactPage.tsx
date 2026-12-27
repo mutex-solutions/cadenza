@@ -85,9 +85,10 @@ export default function ArtifactPage({ id }: { id: string }) {
   const shared = !!member || count > 1;
   const edits = member?.role === "edit";
   const viewsOnly = unsure || (!!member && member.role !== "edit");
-  const access = useArtifactAccess(id, member?.agents ? "requests" : member || pending ? "off" : "owner");
   useRememberOpened(id, view?.thread.title);
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  const [agentAsked, setAgentAsked] = useState(false);
+  const access = useArtifactAccess(id, member?.agents ? "requests" : member || pending ? "off" : "owner", agentAsked || dialog === "who");
   // A comment nobody would take: what was typed is kept, as when it is closed.
   if (dialog === "comment" && viewsOnly) setDialog(null);
   // The part whose comments are open.
@@ -255,6 +256,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             member={member}
             roster={whose.roster}
             names={access.names}
+            onAgent={setAgentAsked}
             refresh={askWhose}
           />
         )}

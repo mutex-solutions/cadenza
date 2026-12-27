@@ -18,7 +18,7 @@
       return url;
     };
     const version = ask("version");
-    ask("me");
+    const me = answers[ask("me")];
     if (list) {
       const sessions = by === "author" || by === "none" ? "" : "sessions=true&";
       // Register the exact list before the app takes the version (see askLibrary).
@@ -26,6 +26,8 @@
         if (response.ok) {
           try {
             const { features, mode } = await response.clone().json();
+            // The change number on me must precede the library snapshot.
+            await me;
             ask(`library?${sessions}limit=50${features?.includes("share") ? "&originals=true" : ""}`, features?.includes("drawings"));
             // Waiting devices stand above the rows. Don't wait for the library to ask for them.
             if (mode === "local") ask("trusted-devices/requests");
@@ -37,7 +39,7 @@
       });
       answers[version].catch(() => {});
     }
-    window.cadenzaEarly = { signedIn, cookies: document.cookie, at: performance.now(), answers };
+    window.cadenzaEarly = { ordered: true, signedIn, cookies: document.cookie, at: performance.now(), answers };
   } catch {
     // The app asks by itself.
   }

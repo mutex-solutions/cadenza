@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { Me } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { makePref, passkeyUsedPref } from "../../app/prefs.ts";
 import { usePath } from "../../app/router.tsx";
@@ -19,7 +20,7 @@ function canAddPasskey(): boolean {
  * Asks someone who signed in without a passkey to add one, until they add it or answer Not now. Only on the library:
  * elsewhere it could cover what is being read, written or answered.
  */
-export function PasskeyBanner() {
+export function PasskeyBanner({ initial }: { initial?: Me }) {
   const { client } = useServices();
   // The account to ask, or "".
   const [asking, setAsking] = useState("");
@@ -29,19 +30,16 @@ export function PasskeyBanner() {
   const inLibrary = usePath() === "/";
   const [codes, setCodes] = useState<string[] | null>(null);
   useEffect(() => {
-    const ask = () => {
-      client.call("me").then(
-        (me) => {
-          setAsking(me.needs_passkey ? me.owner_id : "");
-          setCheckCodes(me.mode && me.mode !== "local" ? me.owner_id : "");
-        },
-        () => setAsking(""),
-      );
+    const show = (me: Me) => {
+      setAsking(me.needs_passkey ? me.owner_id : "");
+      setCheckCodes(me.mode && me.mode !== "local" ? me.owner_id : "");
     };
-    ask();
+    const ask = () => void client.call("me").then(show, () => setAsking(""));
+    if (initial) show(initial);
+    else ask();
     // Settings can add one too: the server is asked again then.
     return passkeyUsedPref.subscribe(ask);
-  }, [client]);
+  }, [client, initial]);
   useEffect(() => {
     if (!inLibrary || !checkCodes) return;
     const seen = makePref<boolean>(`cadenza.recovery-seen.${checkCodes}`, false, () => true);

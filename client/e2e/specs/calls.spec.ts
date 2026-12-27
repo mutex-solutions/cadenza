@@ -32,7 +32,8 @@ function record(page: Page, app: App) {
       .replace(app.id("a3"), "A")
       .replace(app.id("a5"), "B")
       .replace(/^share-hosts\/[^/]+\//, "share-hosts/H/");
-    calls.push(`${r.method()} ${path}${url.search}`);
+    const query = path === "events/stream" ? url.search.replace(/^\?after=[1-9]\d*$/, "?after=N") : url.search;
+    calls.push(`${r.method()} ${path.replace(/^questions\/[^/]+\/answer$/, "questions/Q/answer")}${query}`);
   });
   // Include trailing debounced reads. Never drain while an earlier response can still start another read.
   const settle = async () => {
@@ -57,16 +58,21 @@ async function searched(app: App) {
   return recorded;
 }
 
-test("calls: signed-in library, scroll and search", async ({ app, page }) => {
-  // Let the lazy request panel subscribe before the stream's startup resync.
+/** Keep the stream closed until even the lazy panels have read. */
+async function holdStream(page: Page) {
   let release!: () => void;
   const ready = new Promise<void>((done) => {
     release = done;
   });
-  await page.route("**/api/v1/events/stream", async (route) => {
+  await page.route("**/api/v1/events/stream*", async (route) => {
     await ready;
     await route.continue();
   });
+  return release;
+}
+
+test("calls: signed-in library, scroll and search", async ({ app, page }) => {
+  const release = await holdStream(page);
   const { check } = record(page, app);
   const usage = page.waitForResponse("**/api/v1/account/usage");
   const subscribed = page.waitForResponse("**/api/v1/shared?pages=true&what=copy%2Cpage%2Coriginal");
@@ -74,11 +80,9 @@ test("calls: signed-in library, scroll and search", async ({ app, page }) => {
   await row(app).waitFor();
   await (await subscribed).finished();
   await (await usage).finished();
-  const caughtUp = page.waitForResponse("**/api/v1/library?**");
   const opened = page.waitForResponse((r) => r.url().includes("/events/stream"));
   release();
   await opened;
-  await (await caughtUp).finished();
   await check(
     "GET version",
     "GET me",
@@ -88,20 +92,46 @@ test("calls: signed-in library, scroll and search", async ({ app, page }) => {
     list,
     "GET trusted-devices/requests",
     "GET shared?pages=true&what=copy%2Cpage%2Coriginal",
-    "GET events/stream",
+    "GET events/stream?after=N",
     "GET agent-publishing",
     "GET account/usage",
-    "GET account/usage",
-    "GET shared?pages=true&what=copy%2Cpage%2Coriginal",
-    "GET drafts",
-    list,
-    "GET me",
   );
   await page.mouse.wheel(0, 1500);
   await app.search.fill("queue");
   await expect(app.resultLine).toContainText("queue");
   await check(result);
 });
+test("calls: work arriving after the library answer but before the stream opens appears once", async ({ app, page }) => {
+  const release = await holdStream(page);
+  const { settle } = record(page, app);
+  const usage = page.waitForResponse("**/api/v1/account/usage");
+  await app.gotoLibrary();
+  await row(app).waitFor();
+  await (await usage).finished();
+  await app.arrive("in-gap", { ...artifacts.a3, title: "Arrived between reads" });
+  release();
+  await app.newArtifacts.click();
+  await expect(app.row(/Arrived between reads/)).toHaveCount(1);
+  const calls = await settle();
+  expect(calls.filter((call) => call === "GET account/usage")).toHaveLength(2);
+  expect(calls.filter((call) => call.startsWith("GET events/stream"))).toEqual(["GET events/stream?after=N"]);
+});
+
+test("calls: answering does not reload permissions", async ({ app, page }) => {
+  const { check, settle } = await searched(app);
+  await row(app).click();
+  await app.card(/asks/).first().waitFor();
+  await settle();
+  await page.keyboard.press("r");
+  await page.keyboard.press("2");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await app
+    .card(/You answered/)
+    .first()
+    .waitFor();
+  await check("POST artifacts/A/unsent", "POST artifacts/A/unsent", "POST questions/Q/answer", "GET threads/A", result);
+});
+
 test("calls: open, back and reopen a search result", async ({ app, page }) => {
   const { check, idle } = await searched(app);
   const detail = [
@@ -112,8 +142,6 @@ test("calls: open, back and reopen a search result", async ({ app, page }) => {
     "GET artifacts/A/access",
     "GET access",
     "GET access-requests",
-    "GET machines",
-    "GET sessions",
     "GET publish-requests",
     "POST threads/A/read",
   ];
@@ -141,6 +169,9 @@ test("calls: open, back and reopen a search result", async ({ app, page }) => {
   await row(app).click();
   await app.card(/asks/).first().waitFor();
   await check(...detail);
+  await app.moreMenu("Agent access");
+  await expect(app.dialog("Agent access").getByRole("radio", { name: /Agents on one CLI/ })).toBeEnabled();
+  await check("GET machines", "GET sessions", "GET agent-publishing");
 });
 test("calls: unrelated agent post while reading", async ({ app, page }) => {
   const { check, settle } = await searched(app);
@@ -160,14 +191,7 @@ test("calls: open and close Share", async ({ app, page }) => {
   await app.share.getByRole("radio", { name: "Publish" }).waitFor();
   await page.keyboard.press("Escape");
   await app.share.waitFor({ state: "hidden" });
-  await check(
-    "GET share-hosts",
-    "GET artifacts/B/copies",
-    "GET artifacts/B/sharing",
-    "GET version",
-    "GET share-hosts/H/handle",
-    "GET share-hosts/H/can",
-  );
+  await check("GET share-hosts", "GET artifacts/B/sharing", "GET version", "GET share-hosts/H/handle", "GET share-hosts/H/can");
 });
 test("calls: Settings", async ({ app, page }) => {
   const { check, settle } = record(page, app);
@@ -186,7 +210,6 @@ test("calls: Settings", async ({ app, page }) => {
     "GET access-requests",
     "GET me",
     "GET version",
-    "GET library?also=readable&limit=200",
     "GET library?need=true&limit=200",
   );
 });

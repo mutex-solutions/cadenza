@@ -69,6 +69,30 @@ describe("what the page asks for before the app has loaded", () => {
     expect(location.pathname).toBe("/admin");
   });
 
+  it("starts the early list only after the sign-in response fixes the replay point", async () => {
+    const signIn = Promise.withResolvers<Response>();
+    const parsed = Promise.withResolvers<void>();
+    const version = new Response("{}");
+    const copy = version.clone();
+    vi.spyOn(version, "clone").mockReturnValue(copy);
+    vi.spyOn(copy, "json").mockImplementation(async () => {
+      parsed.resolve();
+      return {};
+    });
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(url);
+      return url.endsWith("/me") ? signIn.promise : version;
+    });
+    new Function(start)();
+    await parsed.promise;
+    await Promise.resolve();
+    expect(calls).not.toContain(library);
+    signIn.resolve(new Response("{}", { headers: { "Cadenza-After": "12" } }));
+    await window.cadenzaEarly?.answers["/api/v1/version"];
+    expect(calls).toContain(library);
+  });
+
   it("asks for the first library page only once when the server offers shared originals", async () => {
     // Separate consuming the early page from catching up once changes are being followed.
     let connected!: () => void;

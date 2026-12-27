@@ -69,6 +69,8 @@ func (a *API) accountHandlers() map[string]handler {
 	acc := func(r *http.Request) kernel.OwnerID { return kernel.OwnerID(r.PathValue("id")) }
 	return map[string]handler{
 		"me": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			// The first screen can follow changes from before its reads, just like a resumed stream.
+			w.Header().Set(spec.HeaderAfter, fmt.Sprint(a.d.Bus.Released()))
 			out, err := a.d.Signin.RequestMe(r.Context(), p)
 			out.Mode = a.d.Accounts.Mode()
 			me := specmap.MeToSpec(out)
