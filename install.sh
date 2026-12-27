@@ -170,11 +170,39 @@ locks
 LIST
 }
 
+# real_path prints the folder $1 from the root without links, "." and "..".
+# It uses cd because the realpath of macOS differs from the one of Linux.
+real_path() { [ -n "$1" ] && (CDPATH="" cd -P -- "$1" 2>/dev/null && pwd -P); }
+
+# is_absent reports whether there is surely nothing at $1: no link that leads
+# nowhere, such as to a disk that is not there now, and no folder on the way
+# that can't be looked into.
+is_absent() {
+  near=$1
+  until [ -e "$near" ] || [ -L "$near" ]; do near=$(dirname "$near"); done
+  [ "$near" != "$1" ] && [ -d "$near" ] && [ -x "$near" ]
+}
+
+# never_ours reports whether the folder $1 is / or the home folder, however it
+# is written. When it can't tell, it stops the script.
+never_ours() {
+  if is_absent "$1"; then return 1; fi
+  real=$(real_path "$1") || err "can't tell which folder $1 is, so nothing was deleted. Check that it is there and that you may open it, then run this again"
+  real_home=$(real_path "$HOME") || err "can't tell which folder your home folder $HOME is, so nothing was deleted"
+  case "$real" in /|//|"$real_home") return 0 ;; esac
+  # One folder can have two paths, as on a disk that ignores case.
+  # shellcheck disable=SC3013 # a shell without -ef goes by the paths
+  [ "$real" -ef / ] 2>/dev/null || [ "$real" -ef "$real_home" ] 2>/dev/null
+}
+
 # do_uninstall removes the CLI from this computer.
 do_uninstall() {
   pick_install_dir "remove it with: cadenza setup --remove && brew uninstall cadenza"
   config_dir="${CADENZA_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/cadenza}"
   bin="$install_dir/$BINARY"
+  # Known before anything goes: these are never the CLI's own folder.
+  shared=0
+  if [ "$purge" = 1 ] && never_ours "$config_dir"; then shared=1; fi
   if [ -x "$bin" ]; then
     # Only the program knows where it put its guide, so it takes it out first.
     if [ ! -f "$config_dir/installed.json" ] && [ ! -f "$config_dir/cadenza.md" ]; then
@@ -194,6 +222,10 @@ do_uninstall() {
   if [ ! -d "$config_dir" ]; then return 0; fi
   if [ "$purge" = 0 ]; then
     info "Kept your pairings in $config_dir; --uninstall --purge deletes them."
+    return 0
+  fi
+  if [ "$shared" = 1 ]; then
+    info "Your pairings in $config_dir stay: that folder is not the CLI's own, so delete them yourself."
     return 0
   fi
   # shellcheck disable=SC2010 # whole names against a fixed list

@@ -276,7 +276,7 @@ paired() {
   printf '{\n  "installs": [\n    {\n      "agent": "codex",\n      "dir": "/work/my app",\n      "version": "0.3.0"\n    }\n  ]\n}\n' >"$conf/installed.json"
 }
 remove() {
-  env -i PATH="${as:+$as:}/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/gone" CADENZA_VERSION=v9.9.9 \
+  env -i PATH="${as:+$as:}/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/gone" CADENZA_VERSION=v9.9.9 ${CONF:+CADENZA_CONFIG_DIR="$CONF"} \
     CADENZA_RELEASE_URL="file://$t/release-9.9.9" sh "$t/install.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 paired
@@ -298,6 +298,23 @@ has "$t/out" "Settings → Clients"
 paired
 remove --uninstall --purge || fail "--purge of only the CLI's files"
 [ ! -e "$conf" ] || fail "--purge left $conf"
+# The home folder is never the CLI's own, however it is written, and a folder that can't be found stops it.
+rm -f "$t/home-link"
+ln -s "$home" "$t/home-link"
+ln -s "$t/no-disk" "$t/lost"
+for spelled in "$home" "$home/." "$home//" "$home/../$(basename "$home")" "$t/home-link"; do
+  paired
+  mkdir -p "$home/keys"
+  echo mine >"$home/keys/mine"
+  CONF="$spelled" remove --uninstall --purge || { cat "$t/out"; fail "--purge with the settings in the home folder, written $spelled"; }
+  [ -e "$home/keys/mine" ] || fail "--purge deleted from the home folder, written $spelled"
+  has "$t/out" "Your pairings in $spelled stay"
+done
+rm -rf "$home/keys"
+paired
+if CONF="$t/lost" remove --uninstall --purge; then fail "--purge went on without knowing the folder"; fi
+has "$t/out" "can't tell which folder $t/lost is, so nothing was deleted"
+[ -x "$t/gone/cadenza" ] || fail "--purge without knowing the folder removed the program"
 # Without the guide out it stops, so nothing is left without its program.
 paired
 touch "$t/setup-fails"

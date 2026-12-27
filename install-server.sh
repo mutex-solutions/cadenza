@@ -1020,23 +1020,51 @@ blobs/(sha256|tmp|damaged-before-restore)
 LIST
 }
 
-# data_here prints which of server_files are in the data folder now.
+# data_here prints which of server_files are in the data folder now: with
+# "files" what --purge deletes, with "links" the links to folders elsewhere.
+# Those stay with all that is behind them, for the person who made them.
 data_here() {
   [ -d "$dir" ] || return 0
   {
-    ls -A "$dir"
+    ls -A "$dir/"
     # shellcheck disable=SC2012 # whole names against a fixed list
-    [ ! -d "$dir/blobs" ] || ls -A "$dir/blobs/" | sed 's|^|blobs/|'
-  } | grep -Ex "$(server_files)" || true
+    [ -L "$dir/blobs" ] || [ ! -d "$dir/blobs" ] || ls -A "$dir/blobs/" | sed 's|^|blobs/|'
+  } | grep -Ex "$(server_files; [ ! -L "$dir/blobs" ] || echo blobs)" | while IFS= read -r name; do
+    kind=files
+    if [ -L "$dir/$name" ] && { [ -d "$dir/$name" ] || [ "$name" = blobs ]; }; then kind=links; fi
+    [ "$kind" != "$1" ] || printf '%s\n' "$name"
+  done
 }
 
-# delete_data deletes them. A link to a folder elsewhere stays, for the
-# person who made it.
+# delete_data deletes them.
 delete_data() {
-  data_here | while IFS= read -r name; do
-    if [ ! -L "$dir/$name" ] || [ ! -d "$dir/$name" ]; then rm -rf "${dir:?}/$name"; fi
-  done
-  rmdir "$dir/blobs" 2>/dev/null || true
+  data_here files | while IFS= read -r name; do rm -rf "${dir:?}/$name"; done
+  [ -L "$dir/blobs" ] || rmdir "$dir/blobs" 2>/dev/null || true
+}
+
+# real_path prints the folder $1 from the root without links, "." and "..".
+# It uses cd because the realpath of macOS differs from the one of Linux.
+real_path() { [ -n "$1" ] && (CDPATH="" cd -P -- "$1" 2>/dev/null && pwd -P); }
+
+# is_absent reports whether there is surely nothing at $1: no link that leads
+# nowhere, such as to a disk that is not there now, and no folder on the way
+# that can't be looked into.
+is_absent() {
+  near=$1
+  until [ -e "$near" ] || [ -L "$near" ]; do near=$(dirname "$near"); done
+  [ "$near" != "$1" ] && [ -d "$near" ] && [ -x "$near" ]
+}
+
+# never_ours reports whether the folder $1 is / or the home folder, however it
+# is written. When it can't tell, it stops the script.
+never_ours() {
+  if is_absent "$1"; then return 1; fi
+  real=$(real_path "$1") || err "can't tell which folder $1 is, so nothing was deleted. Check that it is there and that you may open it, then run this again"
+  real_home=$(real_path "$HOME") || err "can't tell which folder your home folder $HOME is, so nothing was deleted"
+  case "$real" in /|//|"$real_home") return 0 ;; esac
+  # One folder can have two paths, as on a disk that ignores case.
+  # shellcheck disable=SC3013 # a shell without -ef goes by the paths
+  [ "$real" -ef / ] 2>/dev/null || [ "$real" -ef "$real_home" ] 2>/dev/null
 }
 
 # listed prints the lines it reads as one, with commas, and only the first ten.
@@ -1045,15 +1073,22 @@ listed() { awk 'NR <= 10 { out = out (NR > 1 ? ", " : "") $0 } END { if (NR > 10
 # remove_empty removes the folder $1, or names what keeps it.
 remove_empty() {
   [ -d "$1" ] || return 0
+  # Some systems remove the folder behind a link that ends in a slash.
+  if [ ! -L "${1%/}" ] && rmdir "$1" 2>/dev/null; then return 0; fi
   # shellcheck disable=SC2012 # the names are only shown
-  rmdir "$1" 2>/dev/null || info "Kept the folder ${1%/}. In it is what is not the server's: $(ls -A "$1" | listed)"
+  left=$(ls -A "$1/" | listed)
+  if [ -n "$left" ]; then
+    info "Kept the folder ${1%/}. In it is what is not the server's: $left"
+  elif [ -L "${1%/}" ]; then
+    info "Kept the link ${1%/}. The folder it leads to is empty now."
+  fi
 }
 
 # say_purge says what --purge is about to delete and what stays.
 say_purge() {
   info "This deletes for good:"
   info "- the settings in $config_dir"
-  here=$(data_here)
+  here=$(data_here files)
   if [ -z "$dir" ]; then
     info "The server's files in $(saved CADENZA_DATA_DIR) stay: that folder is not the server's own, so delete them yourself."
   elif [ -n "$here" ]; then
@@ -1064,6 +1099,8 @@ say_purge() {
     "CADENZA_SECRET_KEY in "*|"${dir:-//}/secret.key")
       info "The server key goes too ($place). Without it no backup of this server can be restored: copy it first if you keep one." ;;
   esac
+  data_here links | while IFS= read -r name; do info "The link $dir/$name stays, with all that is in the folder it leads to."; done
+  [ ! -L "$background" ] || info "The link $background stays, with all that is in the folder it leads to."
   info "Backups and other files you keep elsewhere stay."
   database=$(saved CADENZA_DATABASE)
   case "$database" in
@@ -1085,8 +1122,8 @@ do_uninstall() {
   fi
   if [ "$purge" = 1 ] && [ -f "$env_file" ]; then
     # These are never the server's own folder, whatever the settings say.
-    dir=${dir%/}
-    case "$dir" in "${HOME%/}") dir="" ;; esac
+    while [ "$dir" != "${dir%/}" ]; do dir=${dir%/}; done
+    if [ -n "$dir" ] && never_ours "$dir"; then dir=""; fi
     say_purge
     confirm "Uninstall and delete this?" || { info "Nothing was changed."; return 0; }
   fi
@@ -1124,7 +1161,7 @@ do_uninstall() {
     if [ -n "$dir" ]; then delete_data; info "Deleted the server's data in $dir"; fi
     [ "$os" != darwin ] || rm -f "$HOME/Library/Logs/cadenza-server.log"
     rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told"
-    if has_background; then
+    if [ ! -L "$background" ] && has_background; then
       rm -f "$background/log" "$background/process" "$background/server.sh.new" "$background/server.sh"
       remove_empty "$background"
     fi
