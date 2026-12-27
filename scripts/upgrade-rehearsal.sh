@@ -12,7 +12,7 @@
 # shellcheck disable=SC2329 # functions run by the trap and in the background
 set -euo pipefail
 
-from=${REHEARSAL_FROM:-v0.3.6}
+from=${REHEARSAL_FROM:-v0.3.15}
 root=$(cd "$(dirname "$0")/.." && pwd)
 commit=$(git -C "$root" rev-parse --verify "${1:-HEAD}^{commit}")
 short=${commit:0:12}
@@ -37,6 +37,14 @@ case "$(uname -s)-$(uname -m)" in
 esac
 # From checksums.txt of each release.
 sums="
+v0.3.15 cadenza_linux_amd64.tar.gz 05fc6a165878962ffe6e36743c83473e2bd9a94a71b3b87c4a4b50f3e289d059
+v0.3.15 cadenza_linux_arm64.tar.gz c342e97923f2d4451c926f16d4f8c71ca59e06ad98506058a0716d784d2fb5ce
+v0.3.15 cadenza-server_linux_amd64.tar.gz 95d60154f2a6cb3a02ecc655df4825e43800a7d90ad3c3c7ca7fb15b0ed36fe9
+v0.3.15 cadenza-server_linux_arm64.tar.gz f4636de21e00f107838ad426f973fbb719ee83aadd81897fb6d1ab21ae475f66
+v0.3.7 cadenza_linux_amd64.tar.gz 5e0c698fa1fb8bbd5472d991f8323ab9ad6e2f935a4f67dfa309fe1134695946
+v0.3.7 cadenza_linux_arm64.tar.gz 33dac39ac4d74350fa61761dc29f0324c919f3476cebac12fb8fb503bbd49582
+v0.3.7 cadenza-server_linux_amd64.tar.gz 911b722af98450b5278bb4e9a8c16482e9b361e89aeae8f29e6e64d423b7fab2
+v0.3.7 cadenza-server_linux_arm64.tar.gz d6bd86d6749d6cb784a692d3edbe9059ac2eb5cc56eac357dd918a1983411b79
 v0.3.6 cadenza_linux_amd64.tar.gz ab92b42f2ce7d0895304e1b39b75e176d44234a5ef5d07644c3d3a1bcdff44bd
 v0.3.6 cadenza_linux_arm64.tar.gz 522783e6813cd247ee6a61884bfc5c29f7a1a0c27f606e6fc4f762d857a3b75d
 v0.3.6 cadenza-server_linux_amd64.tar.gz e759aa109bf2b1b909a79b3be95e51e46ea21b5e97290956e8627c3df25dccc5

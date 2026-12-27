@@ -35,10 +35,6 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - After you go back to an earlier version of a block, the button on a template's page says **Use the blocks in use now**, no longer "Use the newer blocks".
 - **Unpublish** also closes the link in an emailed invitation for somebody who came by it and left. **Undo** opens it again.
 
-### Good to know
-
-- **This version changes the database.** If you run your own server, back up before updating. Going back to v0.3.15 needs that backup.
-
 ### For agents
 
 - When a diagram or chart can't be drawn, the agent hears what is wrong and what to write instead. This covers the common mistakes, not every one.
@@ -51,10 +47,13 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### If you run your own server
 
-- **Back up before updating.** One database change (0078). To go back to v0.3.15, restore that backup.
+- **Back up before updating.** This version changes the database (0077 and 0078), and v0.3.15 doesn't start on it afterwards.
+- **Files in S3 aren't in the backup.** Back up the bucket too.
+- **To go back to v0.3.15**, restore that backup. What was done since is undone, and phone apps used since then must sign in again. Follow [Go back to an earlier version](docs/reference/server-commands.md#go-back-to-an-earlier-version): the steps also close links that were closed since the backup.
+- **Without a service manager**, as in a container or WSL, a server that `install-server.sh` started needs one restart by hand after `cadenza-server upgrade` to this version: `sh ~/.config/cadenza-server/background/server.sh restart`. From the next update on, `upgrade` does it. If you started the server yourself, it will print the line that starts the new version.
 - A server on v0.3.15 or older can't import an account export from this version if it holds templates of your own. Update that server first.
-- `cadenza-server upgrade` also restarts a server that the installer started without a service manager, as in a container or WSL. If you started it by hand, it prints the line that starts the new version.
-- An update says when it makes no database changes. This and the line above work from the next update on, not yet for this one.
+- From the next update on, `upgrade` also says when a version makes no database changes.
+- `cadenza-server backup` refuses a database that a later version already updated, and says what to do. Before, it made a backup that this version couldn't restore.
 - `install-server.sh --uninstall --purge` now deletes everything the server wrote, including the server key. It lists what goes, asks first in a terminal and names what stays.
 - `install.sh --uninstall` removes the CLI and takes the guide out of your agents. Add `--purge` to delete the pairings too.
 - The installer and `cadenza-server backup` say where the server key is and why to keep a copy.

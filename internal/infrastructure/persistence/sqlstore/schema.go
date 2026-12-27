@@ -40,10 +40,8 @@ func MigrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error
 	if err != nil {
 		return err
 	}
-	latest := ms[len(ms)-1].version
-	if current > latest {
-		return kernel.Conflict("the %s database is at schema version %d, newer than this cadenza-server supports (%d)", engine, current, latest).
-			WithFix("upgrade cadenza-server to the release that migrated it, or restore a backup taken by this release")
+	if err := RefuseLater(engine, current); err != nil {
+		return err
 	}
 	for _, m := range ms {
 		if m.version > last {
@@ -54,6 +52,18 @@ func MigrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error
 		}
 	}
 	return nil
+}
+
+// RefuseLater fails when current, a database's schema version, is newer than
+// this build knows: a later version updated the database, so this one neither
+// runs on it nor backs it up.
+func RefuseLater(engine string, current int64) error {
+	latest, err := LatestVersion(engine)
+	if err != nil || current <= latest {
+		return err
+	}
+	return kernel.Conflict("the %s database is at schema version %d, newer than this cadenza-server supports (%d)", engine, current, latest).
+		WithFix("upgrade cadenza-server to the release that migrated it, or restore a backup taken by this release")
 }
 
 type migration struct {
