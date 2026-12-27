@@ -152,9 +152,9 @@ also runs on x86_64 emulators with arm64 translation):
 The same code builds for iOS (`app.json` → `expo.ios`): bundle id `solutions.mutex.cadenza`, Universal Links and
 passkeys for the link domain (`applinks:` and `webcredentials:` from `app.config.js`), the login token in the
 Keychain (`expo-secure-store`), and a share extension ("Cadenza Share", from `expo-share-intent`) so Share →
-Cadenza works from other apps. CI builds it for the simulator on every change to the app
-(`.github/workflows/ios.yml`). To build it yourself on a Mac: `CADENZA_UPDATES=off npx expo prebuild --platform ios`,
-then open `ios/Cadenza.xcworkspace` in Xcode, pick your team for the app and the share extension, and run.
+Cadenza works from other apps. Every night and before a release, CI builds it for the
+simulator, starts it, signs in and opens a question and a note (`.github/workflows/ios.yml`, `scripts/ios-e2e.sh`,
+`e2e/ios/`). To build it yourself on a Mac: `CADENZA_UPDATES=off npx expo prebuild --platform ios`, then open `ios/Cadenza.xcworkspace` in Xcode, pick your team for the app and the share extension, and run.
 
 TestFlight and the App Store need the Apple developer account. `.github/workflows/ios-testflight.yml` builds the
 signed release IPA and uploads it to TestFlight after a `v*` Release tag (or by hand); see

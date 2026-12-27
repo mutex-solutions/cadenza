@@ -1,0 +1,76 @@
+# The app on an iPhone: it starts, signs in with a password, and opens an artifact with a question and a note, both from
+# the mock world "default". scripts/ios-e2e.sh runs it in the simulator. It is in a folder of its own because
+# scripts/modes/android.sh runs every flow beside this folder. Inputs: SERVER_URL, PASSWORD.
+appId: solutions.mutex.cadenza
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "welcome-connect"
+    timeout: 60000
+- takeScreenshot: 1-welcome
+- tapOn:
+    id: "welcome-connect"
+- tapOn:
+    id: "server-url"
+- inputText: ${SERVER_URL}
+# No hideKeyboard as on Android: the buttons are in reach above an iPhone's keyboard.
+- tapOn:
+    id: "connect-continue"
+# iOS may ask first whether the app may look for devices on the network.
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- extendedWaitUntil:
+    visible:
+      id: "use-password"
+    timeout: 30000
+- tapOn:
+    id: "use-password"
+- tapOn:
+    id: "password"
+- inputText: ${PASSWORD}
+- tapOn:
+    id: "login"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: 2-library
+
+- runFlow:
+    file: open-row.yaml
+    env:
+      TITLE: "Pick a job queue"
+- extendedWaitUntil:
+    visible: ".*Which job queue should payments use.*"
+    timeout: 20000
+- takeScreenshot: 3-artifact
+# The question's card, with its place for your own words.
+- scrollUntilVisible:
+    element:
+      id: "ask-note"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: 4-question
+- tapOn:
+    id: "back"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 20000
+- waitForAnimationToEnd
+
+- runFlow:
+    file: open-row.yaml
+    env:
+      TITLE: "Q1 priorities"
+# The words of the note are drawn by the viewer, a web page inside the app.
+- extendedWaitUntil:
+    visible: ".*Ship Public mode.*"
+    timeout: 20000
+- takeScreenshot: 5-note

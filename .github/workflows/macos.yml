@@ -1,6 +1,7 @@
 name: macOS and iOS
 
-# The Go tests on macOS, the installers there and the iOS simulator build. macOS runners are scarce
+# The Go tests on macOS, the installers there, and the iPhone app
+# built and used in the simulator (ios.yml). macOS runners are scarce
 # (jobs have waited 15+ minutes for one and been cancelled), so these don't run
 # on pull requests or pushes to main (CONTRIBUTING.md "CI"). That also keeps the
 # code of a stranger's pull request off our own Macs:

@@ -3,8 +3,8 @@ run-name: iOS to TestFlight ${{ github.event.workflow_run.head_branch || github.
 
 # Builds the signed iOS release IPA and sends it to internal TestFlight
 # testers. Runs after the Release workflow succeeds for a version tag of the
-# newest line, and by hand. Pull requests build the simulator app (ios.yml); they do not run this
-# macOS pipeline. A rejected tag never distributes.
+# newest line, and by hand. The nightly run uses the app in the simulator
+# (ios.yml). Pull requests do not run this macOS pipeline. A rejected tag never distributes.
 # Needs the secrets listed in docs/maintainers/ios-testflight-setup.md; without them it
 # stops with a notice instead of failing.
 # Packages from npm and CocoaPods run only in the build job, which can read no
