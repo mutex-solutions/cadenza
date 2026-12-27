@@ -135,6 +135,10 @@ export function PostWebView(props: Props) {
   );
 
   const window = useWindowDimensions();
+  // Android gives a page the phone's text size only when it is made. An open one is told each change seen since; before
+  // one nothing is said, as React Native may have an older size: it looks only as the app comes back to the front.
+  const [textSize, setTextSize] = useState<{ scale: number; zoom?: number }>({ scale: window.fontScale });
+  if (textSize.scale !== window.fontScale) setTextSize({ scale: window.fontScale, zoom: Math.round(window.fontScale * 100) });
   const insets = useSafeAreaInsets();
   const screen = Math.round(window.height - insets.top - insets.bottom);
   useEffect(() => {
@@ -314,6 +318,7 @@ export function PostWebView(props: Props) {
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}
           scrollEnabled={false}
+          textZoom={textSize.zoom}
           // Otherwise Android's scroll view takes every drag from the web page.
           nestedScrollEnabled={full || (height <= screen - WEB_PAGE_ROOM && props.posts.some(hasWebPage))}
           source={{ html, baseUrl: props.serverUrl }}

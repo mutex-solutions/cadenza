@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ContextType, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { accessLabel, type AddressPlace, agentLabel, artifactCards, heardHas, invitedTo, keepComment, postPages } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
@@ -17,6 +17,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { useWriters, WritersContext } from "./writers";
 import { ArtifactBar } from "./ArtifactBar";
 import { CommentSheet, type CommentTarget } from "./CommentSheet";
+import { CommentsNotSent } from "./CommentsNotSent";
 import { ArtifactHead } from "./ArtifactHead";
 import { markersOf, roundTabs } from "./artifactView";
 import { MemberCards } from "./member/MemberCards";
@@ -251,6 +252,14 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
       </View>
       <View style={around}>
         <QuestionBarOf questions={qs} onList={() => setSheet({ name: "list" })} />
+        <CommentsNotSent
+          view={viewsOnly ? undefined : view}
+          held={!!comment || !!panel || !!picking}
+          onOpen={({ postId, place: at }) => {
+            if (postId !== shown?.id) setRound(postId);
+            return at ? setComment({ postId, ...at }) : setPanel({});
+          }}
+        />
       </View>
       {picking ? <PickingBar onCancel={() => setPicking(null)} /> : null}
       {!t ? (
@@ -381,12 +390,28 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
     </View>
   );
   return (
-    <FilesOf.Provider value={filesOf}>
-      <EditorsContext.Provider value={editors}>
-        <WritersContext.Provider value={writers}>
-          <LitContext.Provider value={mentions.lit}>
-            {screen}
-            {mentions.person ? <MentionCard key={mentions.person.person?.id} mentions={mentions} /> : null}
+    <ArtifactAround files={filesOf} editors={editors} writers={writers} mentions={mentions}>
+      {screen}
+    </ArtifactAround>
+  );
+}
+
+/** What every part of the artifact can ask for: its files, who edits and writes, and the names in its text. */
+function ArtifactAround(props: {
+  files: ContextType<typeof FilesOf>;
+  editors: ContextType<typeof EditorsContext>;
+  writers: ContextType<typeof WritersContext>;
+  mentions: ReturnType<typeof useMentions>;
+  children: ReactNode;
+}) {
+  const { person, lit } = props.mentions;
+  return (
+    <FilesOf.Provider value={props.files}>
+      <EditorsContext.Provider value={props.editors}>
+        <WritersContext.Provider value={props.writers}>
+          <LitContext.Provider value={lit}>
+            {props.children}
+            {person ? <MentionCard key={person.person?.id} mentions={props.mentions} /> : null}
           </LitContext.Provider>
         </WritersContext.Provider>
       </EditorsContext.Provider>

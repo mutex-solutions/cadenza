@@ -1,8 +1,9 @@
 // The comment button at each part of an artifact on the phone: what the page is told, and the sheet a tap opens.
-import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import type { HostComments } from "../../lib/hostComments";
+import { unsent } from "../../lib/unsent";
 import { aReply, aThread, aView, renderInApp } from "../../test/artifact";
 import { openArtifact, pageSays } from "../../test/openArtifact";
 import { CommentSheet } from "./CommentSheet";
@@ -187,4 +188,60 @@ it("offers no pointing at a spot while the picture is open under it: the page is
   await over.unmount();
   await renderInApp(<CommentSheet {...props} />);
   expect(screen.getByTestId("comment-point")).toBeTruthy();
+});
+
+describe("a comment that was not sent", () => {
+  const spot = { attachment: 0, block: "after", x: 0.25, y: 0.75 };
+  afterEach(() => unsent.forget("src1"));
+
+  it("is said on the artifact once its sheet is closed, and opens with its words and its spot", async () => {
+    const { client } = await openArtifact(work(), { "add-reply": () => Promise.reject(new Error("no connection")) });
+    await pageSays({ type: "ready" });
+    expect(screen.queryByTestId("comments-not-sent")).toBeNull();
+    await pageSays({ type: "spot", postId: "p1", spot });
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "This label");
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    await waitFor(() => expect(screen.getByText("No connection.")).toBeTruthy());
+    // The page doesn't move under the open sheet.
+    expect(screen.queryByTestId("comments-not-sent")).toBeNull();
+    await fireEvent.press(screen.getByTestId("sheet-close"));
+    expect(screen.getByText("1 comment not sent · Show")).toBeTruthy();
+    client.call.mockClear();
+    client.call.mockImplementation(async () => ({ reply: "r9" }));
+    await fireEvent.press(screen.getByRole("button", { name: "1 comment not sent. Show it" }));
+    expect(screen.getByTestId("comment-text").props.value).toBe("This label");
+    expect(screen.getByText(/^On a spot in After\. /)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    await waitFor(() => expect(screen.queryByTestId("comments-not-sent")).toBeNull());
+    expect(client.call).toHaveBeenCalledWith("add-reply", { body: expect.objectContaining({ text: "This label", spot }) });
+  });
+
+  it("goes to its spot also when the part's own button is tapped", async () => {
+    await openArtifact(work());
+    await pageSays({ type: "ready" });
+    await pageSays({ type: "spot", postId: "p1", spot });
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "This label");
+    await fireEvent.press(screen.getByTestId("sheet-close"));
+    await tapped("After", { attachment: 0, block: "after" });
+    expect(screen.getByTestId("comment-text").props.value).toBe("This label");
+    expect(screen.getByText(/^On a spot in After\. /)).toBeTruthy();
+  });
+
+  it("is listed with the others, each with what it is about", async () => {
+    await openArtifact(work());
+    await pageSays({ type: "ready" });
+    await pageSays({ type: "spot", postId: "p1", spot });
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "This label");
+    await fireEvent.press(screen.getByTestId("sheet-close"));
+    await tapped("Checks");
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Add one");
+    await fireEvent.press(screen.getByTestId("sheet-close"));
+    await fireEvent.press(screen.getByText("2 comments not sent · Show"));
+    const list = within(screen.getByTestId("comments-not-sent-sheet"));
+    expect(list.getByText("On a spot in After")).toBeTruthy();
+    await fireEvent.press(list.getByText("Add one"));
+    expect(screen.queryByTestId("comments-not-sent-sheet")).toBeNull();
+    expect(screen.getByRole("header", { name: "Checks" })).toBeTruthy();
+    expect(screen.getByTestId("comment-text").props.value).toBe("Add one");
+  });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { commenting, headingCounts, moveSpotDraft, type CommentPlace } from "@cadenza/app-state";
+import { begunSpot, commenting, headingCounts, moveSpotDraft, type CommentPlace } from "@cadenza/app-state";
 import type { PostView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { jsCall } from "../../lib/bridge";
 import type { HostComments } from "../../lib/hostComments";
@@ -36,7 +36,7 @@ export function useBlockComments(
     [postId, replies, may],
   );
   const onComment = (on: string, place: CommentPlace) => {
-    open({ postId: on, ...place });
+    open({ postId: on, ...place, ...(place.spot ? { spot: begunSpot(store.read, on, place.spot) } : {}) });
   };
   const onSpot = (postId: string, spot: Spot | null) => {
     setPicking(null);

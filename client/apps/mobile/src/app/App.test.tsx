@@ -1,6 +1,7 @@
 // The whole app around its screens: the library is a stand-in, the screen under test is the real one.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import * as ReactNative from "react-native";
 import { AppState, BackHandler, StyleSheet, type ViewStyle } from "react-native";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { renderTrace } from "../test/renderTrace";
@@ -60,6 +61,8 @@ jest.mock("./useSources", () => ({
     return mockSources;
   },
 }));
+const mockButtonBar = jest.fn();
+jest.mock("../../modules/cadenza-buttonbar", () => ({ setButtonBar: (look: string) => void mockButtonBar(look) }));
 jest.mock("./useInstallCheck", () => ({ useInstallCheck: () => true }));
 jest.mock("./useIncoming", () => ({
   useIncoming: (_ready: unknown, handlers: Pick<IncomingHandlers, "onNotification">) => {
@@ -105,6 +108,17 @@ it("opens the shell once and stays quiet when it returns to the foreground", asy
     await act(async () => changes.forEach(([, f]) => (f as (s: string) => void)(state)));
     trace.step(state, 0);
   }
+});
+
+it("gives the phone's button bar the look of the app, again when the phone turns dark", async () => {
+  mockButtonBar.mockClear();
+  const phone = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue("light");
+  const app = await render(<App />);
+  expect(mockButtonBar.mock.calls).toEqual([["light"]]);
+  phone.mockReturnValue("dark");
+  await app.rerender(<App key="same" />);
+  expect(mockButtonBar).toHaveBeenLastCalledWith("dark");
+  phone.mockRestore();
 });
 
 it("has nothing lying over the canvas's Heading button, and can be swiped back", async () => {
