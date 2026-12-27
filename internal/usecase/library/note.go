@@ -91,7 +91,7 @@ func (s *Service) renderNote(d *Draft, now time.Time) noteRender {
 	view := noteRender{read: d, at: now}
 	if d.Dirty() {
 		view.title = d.versionTitle()
-		view.html = RenderWithFiles(s.render, d.Body, d.Files)
+		view.html = NoteHTML(s.render, d.Body, d.Files)
 	}
 	return view
 }

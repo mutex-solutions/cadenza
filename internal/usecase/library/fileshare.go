@@ -234,7 +234,11 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err != nil {
 		return PublishOutput{}, err
 	}
-	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: RenderWithFiles(s.render, in.Body, in.Files), files: in.Files, blocks: blocks,
+	render := RenderWithFiles
+	if in.Kind == librarydomain.KindCanvas {
+		render = NoteHTML
+	}
+	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: render(s.render, in.Body, in.Files), files: in.Files, blocks: blocks,
 		blockFiles: blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {

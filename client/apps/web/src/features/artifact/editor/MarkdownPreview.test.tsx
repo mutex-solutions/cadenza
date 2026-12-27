@@ -3,6 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import { MarkdownPreview } from "./MarkdownPreview.tsx";
 
 describe("the canvas Preview tab", () => {
+  it("shows each typed line as a line, also inside bold and quotes", () => {
+    const { container } = render(<MarkdownPreview body={"Mutex Solutions\n**12 Harbour\nRoad**\n> a\n> b"} />);
+    expect([...container.querySelectorAll("p, blockquote")].map((el) => el.innerHTML.replace(/<\/?span>/g, ""))).toEqual([
+      "Mutex Solutions<br><strong>12 Harbour<br>Road</strong>",
+      "a<br>b",
+    ]);
+  });
   it("renders only attached files through signed URLs", async () => {
     const files = [
       { name: "x.png", type: "image/png", size: 1, sha256: "x" },

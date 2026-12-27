@@ -95,6 +95,9 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(seq), sq
   sqlc.arg(summary_html), sqlc.arg(session_id), sqlc.arg(retry_id), sqlc.arg(created_at), sqlc.arg(question),
   sqlc.arg(base_seq), sqlc.arg(by_grant), sqlc.arg(by_agent), sqlc.arg(by_machine), sqlc.arg(restored_from), sqlc.arg(author_id), sqlc.arg(author_agent));
 
+-- name: SetPostHTML :exec
+UPDATE posts SET summary_html = sqlc.arg(summary_html) WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
+
 -- name: LatestLanguage :one
 SELECT lang FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
   AND NOT question ORDER BY seq DESC LIMIT 1;

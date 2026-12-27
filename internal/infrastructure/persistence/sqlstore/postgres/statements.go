@@ -2741,6 +2741,10 @@ ON CONFLICT (owner_id) DO UPDATE SET level = excluded.level, updated_at = exclud
 
 UPDATE accounts SET pending_email = $1 WHERE id = $2
 `
+	case "SetPostHTML":
+		return `-- name: SetPostHTML :exec
+UPDATE posts SET summary_html = $1 WHERE owner_id = $2 AND id = $3
+`
 	case "SetPublishRequestReason":
 		return `-- name: SetPublishRequestReason :execrows
 UPDATE publish_requests SET reason = $1

@@ -25,16 +25,18 @@ type draftWorld struct {
 	s     Store
 	clock *kernel.FakeClock
 	lib   *library.Service
+	// render is plainText unless a test sets it before restart.
+	render library.Renderer
 }
 
 func newDraftWorld(t *testing.T, s Store) *draftWorld {
-	w := &draftWorld{t: t, s: s, clock: kernel.NewFakeClock(t0)}
+	w := &draftWorld{t: t, s: s, clock: kernel.NewFakeClock(t0), render: plainText{}}
 	w.restart()
 	return w
 }
 
 func (w *draftWorld) restart() {
-	w.lib = library.NewService(library.Deps{Store: w.s.Library(), Files: storedFiles{}, Renderer: plainText{}, Clock: w.clock,
+	w.lib = library.NewService(library.Deps{Store: w.s.Library(), Files: storedFiles{}, Renderer: w.render, Clock: w.clock,
 		Publisher: eventlog.NewBus(0)})
 }
 

@@ -100,8 +100,10 @@ func (c *Copy) Replace(content CopyContent, origin CopyOrigin, now time.Time) er
 }
 
 // sameContent compares everything a copy holds, as it is stored: a version
-// number alone is only what the source says.
+// number alone is only what the source says. The HTML is left out: it is made
+// here from the rest, and another way of making it is no change of theirs.
 func sameContent(a, b CopyContent) (bool, error) {
+	a.Post.SummaryHTML, b.Post.SummaryHTML = "", ""
 	x, err := json.Marshal(a)
 	if err != nil {
 		return false, err

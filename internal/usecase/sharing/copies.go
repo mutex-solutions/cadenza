@@ -137,7 +137,7 @@ func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.S
 	if err != nil {
 		return err
 	}
-	if err := c.Replace(s.safe(contentOf(snap)), s.incoming("", "", sent.ArtifactID, snap).Origin, now); err != nil {
+	if err := c.Replace(s.safe(contentOf(snap), snap.Lines), s.incoming("", "", sent.ArtifactID, snap).Origin, now); err != nil {
 		return err
 	}
 	if err := keepFiles(ctx, r, c); err != nil {

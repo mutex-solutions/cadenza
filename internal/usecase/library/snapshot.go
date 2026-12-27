@@ -35,6 +35,7 @@ func (s *Service) postsForRead(ctx context.Context, t *Thread) ([]Post, error) {
 	if err != nil || !t.OwnerMade() || len(posts) == 0 {
 		return posts, err
 	}
+	s.renewNotes(ctx, t, posts)
 	last := &posts[len(posts)-1]
 	if last.Seq == t.Version() {
 		return posts, nil
@@ -136,7 +137,7 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	}
 	title := versionTitle(row.Title, chosen, posts)
 	snap := Snapshot{Title: title, Kind: row.Kind, Version: chosen.Seq, Number: number,
-		Summary: chosen.Summary, Post: postView(chosen), Files: postFiles(chosen)}
+		Summary: chosen.Summary, Lines: chosen.lines, Post: postView(chosen), Files: postFiles(chosen)}
 	return snap, nil
 }
 

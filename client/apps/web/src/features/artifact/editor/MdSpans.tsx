@@ -1,4 +1,13 @@
+import { Fragment } from "react";
 import type { Span } from "@cadenza/app-state";
+
+const lines = (text: string) =>
+  text.split("\n").map((line, i) => (
+    <Fragment key={i}>
+      {i > 0 && <br />}
+      {line}
+    </Fragment>
+  ));
 
 /** Inline runs of a previewed Markdown block: plain, bold, italic, code, links (opened in a new tab). */
 export function MdSpans({ spans }: { spans: Span[] }) {
@@ -8,13 +17,13 @@ export function MdSpans({ spans }: { spans: Span[] }) {
         if (s.href)
           return (
             <a key={i} href={s.href} target="_blank" rel="noopener noreferrer">
-              {s.text}
+              {lines(s.text)}
             </a>
           );
-        if (s.code) return <code key={i}>{s.text}</code>;
-        if (s.bold) return <strong key={i}>{s.text}</strong>;
-        if (s.italic) return <em key={i}>{s.text}</em>;
-        return <span key={i}>{s.text}</span>;
+        if (s.code) return <code key={i}>{lines(s.text)}</code>;
+        if (s.bold) return <strong key={i}>{lines(s.text)}</strong>;
+        if (s.italic) return <em key={i}>{lines(s.text)}</em>;
+        return <span key={i}>{lines(s.text)}</span>;
       })}
     </>
   );

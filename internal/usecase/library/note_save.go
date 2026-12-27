@@ -129,7 +129,7 @@ func (s *Service) readySave(ctx context.Context, x Reach, in *NoteSave) (html st
 	if err := s.files.Confirm(ctx, x.owner, old); err != nil {
 		return "", nil, err
 	}
-	return RenderWithFiles(s.render, in.Body, in.Files), added, nil
+	return NoteHTML(s.render, in.Body, in.Files), added, nil
 }
 
 // versionsWith are the versions needed to tell what the note has of refs: every

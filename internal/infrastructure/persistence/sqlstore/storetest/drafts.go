@@ -23,6 +23,7 @@ func draftTests() map[string]func(*testing.T, Store) {
 		"DraftBaseVersion":    testDraftBaseVersion,
 		"PutBackOldFileNames": testPutBackOldFileNames,
 		"PutBack":             testPutBack,
+		"OldNotesGetLines":    testOldNotesGetLines,
 		"OldAppPublish":       testOldAppPublish,
 		"OldAppKnownBase":     testOldAppPublishKnownBase,
 		"DraftIDOfTwoOwners":  testDraftIDOfTwoOwners,
