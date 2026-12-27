@@ -1,4 +1,4 @@
-import { timeAgo } from "@cadenza/app-state";
+import { agoText, deviceKind } from "@cadenza/app-state";
 import { goneIsDone } from "@cadenza/app-transport";
 import type { Device } from "@cadenza/app-transport/api";
 import { useState } from "react";
@@ -7,10 +7,17 @@ import { useServices } from "../../app/services.tsx";
 import { disablePush } from "./push.ts";
 import type { Say } from "./Notice.tsx";
 
-const PROVIDERS: Record<string, string> = { webpush: "Browser", expo: "Android app" };
+interface Props {
+  device: Device;
+  mine: boolean;
+  /** Why the last notification to it failed, when nothing got through since. */
+  failure?: string;
+  onRemoved: () => void;
+  say: Say;
+}
 
 /** One phone or browser that gets notifications, with Remove. */
-export function DeviceRow({ device: d, mine, onRemoved, say }: { device: Device; mine: boolean; onRemoved: () => void; say: Say }) {
+export function DeviceRow({ device: d, mine, failure, onRemoved, say }: Props) {
   const { client } = useServices();
   const name = d.name || d.provider;
   const [confirm, setConfirm] = useState(false);
@@ -20,7 +27,7 @@ export function DeviceRow({ device: d, mine, onRemoved, say }: { device: Device;
     say(`${name} no longer gets notifications`);
     onRemoved();
   };
-  const delivered = d.last_ok_at ? `last delivered ${timeAgo(d.last_ok_at)}` : "nothing delivered yet";
+  const delivered = d.last_ok_at ? `last delivered ${agoText(d.last_ok_at)}` : "nothing delivered yet";
   return (
     <li className="set-cell">
       <span className="set-tx">
@@ -29,8 +36,9 @@ export function DeviceRow({ device: d, mine, onRemoved, say }: { device: Device;
           {mine ? " (this browser)" : ""}
         </span>
         <small>
-          {PROVIDERS[d.provider] ?? d.provider} · {delivered}
+          {deviceKind(d.provider)} · {delivered}
         </small>
+        {failure && <small className="set-warning">{failure}</small>}
       </span>
       <button type="button" className="set-link bad" onClick={() => setConfirm(true)} aria-label={`Remove ${name}`}>
         Remove

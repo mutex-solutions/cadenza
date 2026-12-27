@@ -227,6 +227,7 @@ export {
   withQuietHours,
 } from "./notifications/preferences.ts";
 export type { TypedTimes } from "./notifications/preferences.ts";
+export { deviceKind } from "./notifications/deviceKind.ts";
 export { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "./notifications/relay.ts";
 export { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl, sharedOriginal } from "./notifications/relay.ts";
 export type { PhoneOS } from "./notifications/relay.ts";

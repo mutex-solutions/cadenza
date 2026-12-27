@@ -42,6 +42,7 @@ export function settingsRoutes(over: Routes = {}): Routes {
     "GET /api/v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
     "GET /api/v1/auth/methods": () => ({ body: { passkey: true } }),
     "GET /api/v1/devices": () => ({ body: { devices: [] } }),
+    "GET /api/v1/notifications": () => ({ body: { items: [] } }),
     "GET /api/v1/notifications/settings": () => ({
       body: {
         question: true,

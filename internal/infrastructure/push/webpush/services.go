@@ -13,9 +13,23 @@ var DefaultServices = []string{
 	"notify.windows.com",
 }
 
-// knownService reports whether host is one of services or a subdomain of one.
+// chromiumStaging is the service of every Chromium build that is not stable
+// Chrome: Chromium itself, Chrome Beta, Dev and Canary. It is
+// kPushMessagingStagingGcmEndpoint in Chromium's
+// components/push_messaging/push_messaging_constants.cc, which names this one
+// host, so its subdomains are not allowed.
+const chromiumStaging = "jmt17.google.com"
+
+// knownService reports whether host is one of services or a subdomain of one;
+// nil services are the browsers' own.
 func knownService(host string, services []string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if services == nil {
+		if host == chromiumStaging {
+			return true
+		}
+		services = DefaultServices
+	}
 	for _, s := range services {
 		s = strings.ToLower(strings.TrimSpace(s))
 		if s != "" && (host == s || strings.HasSuffix(host, "."+s)) {

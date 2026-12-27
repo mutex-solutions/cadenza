@@ -385,6 +385,9 @@ button.set-cell {
 .set-discover > .set-lbl:first-child {
   margin-top: 0.5rem;
 }
+.set-tx small.set-warning {
+  color: var(--bad);
+}
 .set-warning {
   color: var(--bad);
   font-weight: 600;
