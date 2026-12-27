@@ -256,7 +256,7 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		return sendOutcome{}, err
 	}
 	// Eight sends in flight give even the last of twenty devices a turn
-	// within HandleTimeout. Each device checks access when its turn starts.
+	// within HandleTimeout. Each device is read and checked when its turn starts.
 	slots := make(chan struct{}, 8)
 	results := make([]oneSend, len(devices))
 	errs := make([]error, len(devices))
@@ -265,7 +265,7 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			results[i], errs[i] = s.sendDevice(ctx, &devices[i], msg)
+			results[i], errs[i] = s.sendDevice(ctx, owner, devices[i].ID, msg)
 		})
 	}
 	wg.Wait()
@@ -284,8 +284,10 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 	return out, errors.Join(errs...)
 }
 
-func (s *Service) sendDevice(ctx context.Context, d *notifydomain.Device, msg Message) (oneSend, error) {
-	if live, err := s.stillSignedIn(ctx, d); err != nil || !live {
+// sendDevice sends msg to a device as it is registered now.
+func (s *Service) sendDevice(ctx context.Context, owner kernel.OwnerID, id string, msg Message) (oneSend, error) {
+	d, err := s.currentDevice(ctx, owner, id)
+	if err != nil || d == nil {
 		return oneSend{}, err
 	}
 	if msg.shared {
