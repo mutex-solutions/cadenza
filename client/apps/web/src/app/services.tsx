@@ -79,6 +79,15 @@ export interface ServiceOptions {
 /** Loaded once someone is signed in, so a picked file is sent at once. */
 export const sendingFiles = () => import("./uploads.ts");
 
+/** Sends picked files to a server; the code for it loads with the first ones. */
+function uploader(o: ServiceOptions): Services["uploadTo"] {
+  return async (to, files, how) => {
+    if (!files.length) return [];
+    const { sendFiles } = await untilLoaded(sendingFiles);
+    return sendFiles(to, files, { ...how, converter: o.converter, fetch: o.fetch });
+  };
+}
+
 function homeClient(o: ServiceOptions, unauthorized: Services["unauthorized"], onMe: (after: number) => void): Client {
   const baseUrl = o.baseUrl ?? apiUrl();
   return createClient({
@@ -153,11 +162,7 @@ export function createServices(o: ServiceOptions = {}): Services {
   });
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
   sources.subscribe(() => followSources(sources));
-  const uploadTo: Services["uploadTo"] = async (to, files, how) => {
-    if (!files.length) return [];
-    const { sendFiles } = await untilLoaded(sendingFiles);
-    return sendFiles(to, files, { ...how, converter: o.converter, fetch: o.fetch });
-  };
+  const uploadTo = uploader(o);
   return {
     client,
     sync,

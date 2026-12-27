@@ -68,8 +68,7 @@ export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPla
 export { NoteHold } from "./artifact/noteHold.ts";
 export { ownWork } from "./library/ownWork.ts";
 export { whileSignedIn } from "./artifact/whileSignedIn.ts";
-export { NoteWaits } from "./artifact/noteHoldState.ts";
-export type { NoteHoldState, NoteSaved, OldDraft } from "./artifact/noteHoldState.ts";
+export { NoteWaits, type NoteHoldState, type NoteSaved, type OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
 export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
 export type { NoteStrip } from "./artifact/noteWords.ts";
@@ -183,8 +182,7 @@ export {
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export { artifactCrumbs, artifactMeta, isOwnArtifact, olderPlace } from "./artifact/heading.ts";
-export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
-export type { Original } from "./artifact/origin.ts";
+export { copyLine, haveLine, isSavedCopy, watchOriginal, type Original } from "./artifact/origin.ts";
 export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";
 export { olderVersion, putBackWords, putVersionBack, type OlderVersion } from "./artifact/putBack.ts";
 export type { Crumb } from "./artifact/heading.ts";

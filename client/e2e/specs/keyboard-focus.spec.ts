@@ -113,6 +113,10 @@ test("the canvas editor, who can read, and deleting keep the keyboard's place", 
   await page.keyboard.press("e");
   await expect(canvasText(page)).toContainText("Some text");
   await expect(canvasText(page)).toBeFocused();
+  // What is typed at once goes into the text, under the title.
+  await page.keyboard.type("More. ");
+  await expect(canvasText(page)).toContainText("More. Some text");
+  await expect(page.locator("#main h1").first()).toHaveText("Keyboard canvas");
   // Tab leaves the text for the page's controls: it is not kept in the editor.
   await page.keyboard.press("Shift+Tab");
   await expect(canvasText(page)).not.toBeFocused();

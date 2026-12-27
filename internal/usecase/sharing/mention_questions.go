@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -16,9 +17,11 @@ type MentionSettings struct {
 	Allowed []MentionPermission
 }
 
-// MentionPermission is one of them. Name is empty while they block the owner.
+// MentionPermission is one person the owner's agents may invite by a mention.
+// Name is empty while they block the owner.
 type MentionPermission struct{ ID, Handle, Name string }
 
+// MentionSettings reads what the owner's mentions may do and for whom.
 func (s *Service) MentionSettings(ctx context.Context, owner kernel.OwnerID) (MentionSettings, error) {
 	return s.d.Store.MentionSettings(ctx, owner)
 }
@@ -83,15 +86,16 @@ func (s *Service) MentionQuestions(ctx context.Context, c library.Caller, id str
 	if err != nil {
 		return nil, err
 	}
+	rows = slices.DeleteFunc(rows, func(m Mention) bool { return m.State != mentionAsked })
+	out := []MentionQuestion{}
+	if len(rows) == 0 { // as usual: nobody's names to read
+		return out, nil
+	}
 	v, err := s.viewer(ctx, c.Account)
 	if err != nil {
 		return nil, err
 	}
-	out := []MentionQuestion{}
 	for _, m := range rows {
-		if m.State != mentionAsked {
-			continue
-		}
 		w := mentionWork{m: m}
 		allowed, err := s.currentMention(ctx, s.d.Store, &w)
 		if err != nil {

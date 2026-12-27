@@ -172,6 +172,8 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     onVimMode: p.onVimMode,
     onVimCommand: (c) => (c === "save" ? void late.session?.leave() : p.leave()),
   });
+  // Under the title when there is text: the first words typed would else change the title.
+  if (!theirs && start.text.body.trim()) editor.select(start.text.title.length + 1);
   const paper = paperOf(editor, mod, theirs ? start.text.title : undefined);
   // Saving hears every edit, but a body edit alone changes nothing outside the editor.
   let shown: { title: string; view: NoteView } | undefined;
@@ -279,6 +281,26 @@ function useAskAgain(phase: Note["phase"], error: unknown, setAttempt: (f: (n: n
   }, [phase, error, setAttempt]);
 }
 
+/** What the editor says for the page's buttons, and how it says it. */
+function useEditorSays(): [
+  Pick<Note, "vimMode" | "canUndo" | "canRedo" | "task">,
+  Pick<PageParts, "onHistory" | "onSelection" | "onVimMode">,
+] {
+  const [vimMode, onVimMode] = useState<VimMode>("off");
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [task, setTask] = useState<NoteSelection["task"]>(null);
+  const [tell] = useState(() => ({
+    onHistory: (undo: boolean, redo: boolean) => {
+      setCanUndo(undo);
+      setCanRedo(redo);
+    },
+    onSelection: (s: NoteSelection) => setTask(s.task),
+    onVimMode,
+  }));
+  return [{ vimMode, canUndo, canRedo, task }, tell];
+}
+
 export function useNote(artifactId: string | undefined, draftId: string | undefined, onLeave: () => void): Note {
   const { client, source, onChange, upload } = useServices();
   const scope = source?.id ?? "home";
@@ -288,10 +310,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
   const [{ view, title }, setShown] = useState<Pick<Note, "title"> & { view?: NoteView }>({ title: "" });
   const [attempt, setAttempt] = useState(0);
   const [live, setLive] = useState<Live>();
-  const [vimMode, setVimMode] = useState<VimMode>("off");
-  const [canUndo, setCanUndo] = useState(false);
-  const [canRedo, setCanRedo] = useState(false);
-  const [task, setTask] = useState<NoteSelection["task"]>(null);
+  const [says, tell] = useEditorSays();
   const [urls] = useState(() => new Map<string, string>());
   const leaveRef = useRef(onLeave);
   leaveRef.current = onLeave;
@@ -311,17 +330,12 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
         mod,
         urls,
         show: (v, t) => on && setShown({ view: v, title: t }),
-        onHistory: (undo, redo) => {
-          setCanUndo(undo);
-          setCanRedo(redo);
-        },
-        onSelection: (s) => setTask(s.task),
-        onVimMode: setVimMode,
+        ...tell,
         leave: () => leaveRef.current(),
       });
       stop = page.stop;
       news.to(page.session);
-      setVimMode(page.editor.vimMode());
+      tell.onVimMode(page.editor.vimMode());
       setLive(page);
       setShown((s) => ({ ...s, title: start.text.title }));
       setPhase("ready");
@@ -335,11 +349,10 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
       on = false;
       news.stop();
       setLive(undefined);
-      setCanUndo(false);
-      setCanRedo(false);
+      tell.onHistory(false, false);
       stop();
     };
-  }, [client, scope, artifactId, draftId, attempt, urls, onChange]);
+  }, [client, scope, artifactId, draftId, attempt, urls, onChange, tell]);
 
   useAskAgain(phase, error, setAttempt);
 
@@ -362,20 +375,5 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     setAttempt((n) => n + 1);
   }, []);
 
-  return {
-    phase,
-    error,
-    view,
-    title,
-    owner,
-    host,
-    editor: live?.editor,
-    session: live?.session,
-    vimMode,
-    canUndo,
-    canRedo,
-    task,
-    reload,
-    addPictures,
-  };
+  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, ...says, reload, addPictures };
 }

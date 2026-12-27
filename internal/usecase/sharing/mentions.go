@@ -86,19 +86,33 @@ func (s *Service) applyMention(ctx context.Context, r Repo, rec *recorder, w *me
 	if had.State == librarydomain.ShareIn {
 		return w.notifyMember(ctx, r, rec, counts.previous, now)
 	}
+	return s.mentionOutsider(ctx, r, rec, w, mentionPast{rows: rows, counts: counts, share: had.State}, now)
+}
+
+// mentionPast is what a mention finds: the artifact's earlier mentions and
+// where the person's share stands.
+type mentionPast struct {
+	rows   []Mention
+	counts mentionCounts
+	share  string
+}
+
+// mentionOutsider handles a mention of somebody who may be named but isn't in.
+func (s *Service) mentionOutsider(ctx context.Context, r Repo, rec *recorder, w *mentionWork, past mentionPast, now time.Time) error {
+	previous := past.counts.previous
 	// A new word by the owner can ask again, but never silently reverse
 	// a decision or turn an editor's request into a grant.
-	if m.byOwner() && (had.State == librarydomain.ShareRemoved || counts.previous && had.State == "") {
-		return w.askOwner(ctx, r, rec, rows, now)
+	if w.m.byOwner() && (past.share == librarydomain.ShareRemoved || previous && past.share == "") {
+		return w.askOwner(ctx, r, rec, past.rows, now)
 	}
-	if counts.previous {
+	if previous {
 		return nil
 	}
 	// No mention revives an invitation, changes a role or undoes a removal.
-	if had.State != "" {
+	if past.share != "" {
 		return w.record(ctx, r, rec, mentionRefused, now)
 	}
-	return s.newMention(ctx, r, rec, w, counts, now)
+	return s.newMention(ctx, r, rec, w, past.counts, now)
 }
 
 // stands is where the person stands as the owner knows it by @name. w.previous

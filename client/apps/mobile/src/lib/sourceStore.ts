@@ -150,6 +150,40 @@ async function migrate(store: SecureStoreLike, now: () => number): Promise<Saved
   return saved;
 }
 
+/** What the store holds now. */
+async function readSources(
+  store: SecureStoreLike,
+  now: () => number,
+  setToken: (id: string, t: SourceToken) => Promise<void>,
+): Promise<SavedSources> {
+  // Nothing shows before this: each answer the next question must wait for is time on an empty screen.
+  const [text, protectedHere] = await Promise.all([
+    store.getItemAsync(SOURCES_KEY),
+    // Unknown: keep the sign-ins as they are and ask on the next load.
+    store.getItemAsync(STORE_KEYS.tokensLocal).catch(() => "unknown"),
+  ]);
+  if (text === null) return (await migrate(store, now)) ?? { sources: [], tokens: {} };
+  const sources = parseSources(text);
+  const tokens: Record<string, SourceToken> = {};
+  const kept = await Promise.all(sources.map((s) => store.getItemAsync(tokenKey(s.id))));
+  sources.forEach((s, i) => {
+    const t = parseToken(kept[i] ?? null);
+    if (t) tokens[s.id] = t;
+  });
+  // Expo applies the new Keychain access class on update. Never delete a live sign-in first.
+  try {
+    if (!protectedHere) {
+      for (const [id, token] of Object.entries(tokens)) await setToken(id, token);
+      const owed = await store.getItemAsync(OWED_KEY);
+      if (owed) await store.setItemAsync(OWED_KEY, owed);
+      await store.setItemAsync(STORE_KEYS.tokensLocal, "1");
+    }
+  } catch {
+    // Keep this sign-in and retry the upgrade on the next load.
+  }
+  return { sources, tokens };
+}
+
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
 export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
   const leftListeners = new Set<OnLeft>();
@@ -157,35 +191,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
 
   const { setToken, dropToken } = tokenWrites(store);
 
-  async function read(): Promise<SavedSources> {
-    // Nothing shows before this: each answer the next question must wait for is time on an empty screen.
-    const [text, protectedHere] = await Promise.all([
-      store.getItemAsync(SOURCES_KEY),
-      // Unknown: keep the sign-ins as they are and ask on the next load.
-      store.getItemAsync(STORE_KEYS.tokensLocal).catch(() => "unknown"),
-    ]);
-    if (text === null) return (await migrate(store, now)) ?? { sources: [], tokens: {} };
-    const sources = parseSources(text);
-    const tokens: Record<string, SourceToken> = {};
-    const kept = await Promise.all(sources.map((s) => store.getItemAsync(tokenKey(s.id))));
-    sources.forEach((s, i) => {
-      const t = parseToken(kept[i] ?? null);
-      if (t) tokens[s.id] = t;
-    });
-    // Expo applies the new Keychain access class on update. Never delete a live sign-in first.
-    try {
-      if (!protectedHere) {
-        for (const [id, token] of Object.entries(tokens)) await setToken(id, token);
-        const owed = await store.getItemAsync(OWED_KEY);
-        if (owed) await store.setItemAsync(OWED_KEY, owed);
-        await store.setItemAsync(STORE_KEYS.tokensLocal, "1");
-      }
-    } catch {
-      // Keep this sign-in and retry the upgrade on the next load.
-    }
-    return { sources, tokens };
-  }
-
+  const read = () => readSources(store, now, setToken);
   let ahead: Promise<SavedSources> | undefined;
 
   return {

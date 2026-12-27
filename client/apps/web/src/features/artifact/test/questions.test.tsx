@@ -291,3 +291,13 @@ it("names the version questions still wait on, and goes there", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Show" }));
   expect(await screen.findByText("Question 1?")).toBeTruthy();
 });
+
+it("does not send an answer on Ctrl Enter during composition", async () => {
+  const { f } = openArtifact(threadView("t1", { questions: [question("q_1", { choices: [] })] }), {
+    "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_9" } }),
+  });
+  const box = await screen.findByRole("textbox", { name: "Your answer" });
+  fireEvent.change(box, { target: { value: "yes" } });
+  await act(async () => void fireEvent.keyDown(box, { key: "Enter", ctrlKey: true, isComposing: true }));
+  expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
+});

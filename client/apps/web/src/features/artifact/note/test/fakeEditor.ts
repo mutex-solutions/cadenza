@@ -16,7 +16,7 @@ export const made: FakeEditor[] = [];
 
 const nothing = () => undefined;
 /** What the page only passes on. */
-const NOT_HERE = { bold: nothing, italic: nothing, undo: nothing, redo: nothing, select: nothing };
+const NOT_HERE = { bold: nothing, italic: nothing, undo: nothing, redo: nothing };
 
 /** While busy is true a version waits; it goes on, or gives up, when that ends. */
 function busyWith(box: HTMLElement, ended: () => void): PropertyDescriptor {
@@ -42,12 +42,19 @@ function ticked(text: string, on: boolean): string {
   return text.slice(0, at) + text.slice(at).replace(on ? "- [ ] " : "- [x] ", on ? "- [x] " : "- [ ] ");
 }
 
-export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
+function textBox(options: NoteEditorOptions): HTMLTextAreaElement {
   const box = document.createElement("textarea");
   box.setAttribute("aria-label", "Canvas text");
   box.value = options.text;
   box.readOnly = !!options.readOnly;
   options.parent.append(box);
+  // As the editor: the caret starts at the very beginning.
+  box.setSelectionRange(0, 0);
+  return box;
+}
+
+export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
+  const box = textBox(options);
   let vim: VimMode = options.vim ? "normal" : "off";
   let waiting: (() => void) | undefined;
   const changed = (fromVersion = false) => options.onChange?.({ fromVersion, composing: false });
@@ -83,6 +90,7 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
         else go();
       }),
     selection: () => ({ from: box.value.length, to: box.value.length, task: task() }),
+    select: (from, to = from) => box.setSelectionRange(from, to),
     insert: add,
     insertPicture: (name, description = "Picture") => add(`\n![${description}](${name})\n`),
     insertChecklist: () => {

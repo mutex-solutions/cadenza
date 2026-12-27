@@ -221,6 +221,14 @@ func TestMentionAskAgainInPeople(t *testing.T) {
 	}
 }
 
+// wantOwnersQuestion checks that the only question open is the owner's own, about one person.
+func wantOwnersQuestion(t *testing.T, items []spec.MentionQuestion, person, place, excerpt string) {
+	t.Helper()
+	if len(items) != 1 || items[0].ByKind != "owner" || items[0].Place != place || items[0].Excerpt != excerpt || items[0].Person.ID != person || items[0].Remember {
+		t.Fatalf("expected just the owner's invitation question, got %+v", items)
+	}
+}
+
 func TestOwnMentionOffersInvite(t *testing.T) {
 	for _, first := range []string{"removed", "editor"} {
 		t.Run(first, func(t *testing.T) {
@@ -236,7 +244,14 @@ func TestOwnMentionOffersInvite(t *testing.T) {
 			in := spec.ReplyInput{PostID: posts[0].ID, Kind: spec.ReplyNote, Text: "Ask @bao"}
 			if first == "editor" {
 				h.place(t, owner, id, guest, librarydomain.RoleEdit, librarydomain.ShareIn)
-				h.mustCall(t, "POST", "/api/v1/replies", other, in, nil)
+				in.SendID = "editor-mention-1"
+				for range 2 { // the second is the same send again
+					var sent map[string]any
+					h.mustCall(t, "POST", "/api/v1/replies", other, in, &sent)
+					if got, has := sent["mentions"]; has {
+						t.Fatalf("an editor was told %v about names in the owner's artifact", got)
+					}
+				}
 				must(t, h.Sharing.ProcessMentions(ctx))
 			} else {
 				c := library.Caller{Account: owner}
@@ -265,9 +280,7 @@ func TestOwnMentionOffersInvite(t *testing.T) {
 			path := "/api/v1/artifacts/" + id + "/mentions"
 			var got spec.MentionQuestions
 			h.mustCall(t, "GET", path, token, nil, &got)
-			if len(got.Items) != 1 || got.Items[0].ByKind != "owner" || got.Items[0].Place != receipt.Reply || got.Items[0].Excerpt != "Check @bao @chi @nobody @bao @mai" || got.Items[0].Person.ID != string(bao) || got.Items[0].Remember {
-				t.Fatalf("expected just the owner's invitation question, got %+v", got.Items)
-			}
+			wantOwnersQuestion(t, got.Items, string(bao), receipt.Reply, "Check @bao @chi @nobody @bao @mai")
 			if row, err := h.Store.Sharing().GetSharePerson(ctx, id, bao); err == nil && row.State != librarydomain.ShareRemoved {
 				t.Fatal("invited before confirmation")
 			}

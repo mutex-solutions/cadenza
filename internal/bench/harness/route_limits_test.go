@@ -144,7 +144,7 @@ var routeLimits = map[string]routeLimit{
 	"member-agents-set":            {404, 4, 4},
 	"member-file":                  {404, 5, 5},
 	"mention-decide":               {404, 4, 4},
-	"mention-questions":            {200, 7, 7},
+	"mention-questions":            {200, 5, 5},
 	"mute-add":                     {400, 2, 2},
 	"mute-remove":                  {404, 3, 3},
 	"mutes":                        {200, 3, 3},

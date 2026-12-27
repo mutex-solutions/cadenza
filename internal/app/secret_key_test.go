@@ -71,7 +71,7 @@ func TestAutomaticKeyStaysWithTheDatabase(t *testing.T) {
 func TestAutomaticKeyNamesItsPathWhenUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	key := filepath.Join(dir, "secret.key")
-	if err := os.Mkdir(key, 0o755); err != nil { // exists, but is not a readable key file
+	if err := os.Mkdir(key, 0o700); err != nil { // exists, but is not a readable key file
 		t.Fatal(err)
 	}
 	_, err := LoadConfig(env(map[string]string{"CADENZA_DATA_DIR": dir, "CADENZA_AUTO_SECRET_KEY": "1"}))

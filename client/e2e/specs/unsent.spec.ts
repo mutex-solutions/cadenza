@@ -32,7 +32,7 @@ async function browser(look = DESKTOP, token = a.owner.token, url = a.server.url
   open.push(p);
   return p;
 }
-const card = (page: Page) => page.getByRole("region", { name: /asks$/ });
+const card = (page: Page) => page.getByRole("region", { name: / asks: / });
 const answerBox = (page: Page) => card(page).getByRole("textbox");
 /** The comment's own Send: the question under the dialog has one too. */
 const sendComment = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "Send", exact: true });

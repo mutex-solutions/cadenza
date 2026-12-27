@@ -29,10 +29,11 @@ func TestSearchLettersMigration(t *testing.T) {
 			query, args := LibraryPageSQL(dialectOf(engine), "o", library.PageQuery{Filter: library.Filter{Words: library.SearchWords(q)}, Limit: 10})
 			return ids(t, d, query, args)
 		}
-		// Postgres can't be asked yet: the query needs what the migration makes.
+		// The index is asked itself: the library's query needs tables of later migrations.
 		if engine != "postgres" {
-			if got := find("stale"); !slices.Equal(got, []string{"t_2"}) {
-				t.Fatalf("before the upgrade the old index finds %v", got)
+			var got string
+			if err := d.QueryRowContext(ctx, `SELECT group_concat(thread_id) FROM search_docs WHERE doc IN (SELECT rowid FROM threads_search WHERE threads_search MATCH 'stale')`).Scan(&got); err != nil || got != "t_2" {
+				t.Fatalf("before the upgrade the old index finds %q, %v", got, err)
 			}
 		}
 		if err := Migrate(ctx, d, engine); err != nil {

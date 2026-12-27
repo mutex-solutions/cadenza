@@ -368,16 +368,6 @@ describe("questions", () => {
     expect(screen.getByRole("radio", { name: /Give up/ }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("does not send an answer on Ctrl Enter during composition", async () => {
-    const { f } = openArtifact(threadView("t1", { questions: [question("q_1", { choices: [] })] }), {
-      "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_9" } }),
-    });
-    const box = await screen.findByRole("textbox", { name: "Your answer" });
-    fireEvent.change(box, { target: { value: "yes" } });
-    await act(async () => void fireEvent.keyDown(box, { key: "Enter", ctrlKey: true, isComposing: true }));
-    expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
-  });
-
   it("ctrl Z undoes the last action while its message shows", async () => {
     const { f } = openArtifact(threadView("t1", { questions: [question("q_1", { choices: [] })] }), {
       "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_9" } }),

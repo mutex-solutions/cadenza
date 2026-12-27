@@ -140,8 +140,8 @@ func TestBrowserJobsInstallWithALimitAndASecondTry(t *testing.T) {
 	}
 	for workflow, steps := range map[string][]string{
 		"ci.yml": {
-			"        run: ../../../scripts/ci-browsers.sh chromium\n",
-			"        working-directory: client/e2e\n        run: ../../scripts/ci-browsers.sh chromium webkit\n",
+			"        run: ../../../scripts/ci-browsers.sh chromium firefox\n",
+			"        working-directory: client/e2e\n        run: ../../scripts/ci-browsers.sh chromium webkit firefox\n",
 		},
 		"e2e-together.yml": {"        working-directory: client/e2e\n        run: ../../scripts/ci-browsers.sh chromium\n"},
 	} {

@@ -356,7 +356,18 @@ func checkMemberReceipt(t *testing.T, s Store, word library.Mention, earlier int
 		}
 	}
 	// The earlier word belongs to the owner, not the writer of this post.
-	must(t, r.KeepOwnerPrompt(ctx, earlier, word.Excerpt))
+	checkOwnerPrompt(t, s, word, earlier)
+	must(t, r.MarkMentionMember(ctx, jobs[0].Seq))
+	jobs, err = r.AgentPostMentions(ctx, writer, post)
+	must(t, err)
+	if len(jobs) != 1 || !jobs[0].AlreadyIn || jobs[0].Pending || jobs[0].Excerpt != "" {
+		t.Fatalf("member receipt: %+v", jobs)
+	}
+}
+
+func checkOwnerPrompt(t *testing.T, s Store, word library.Mention, seq int64) {
+	r := s.Sharing()
+	must(t, r.KeepOwnerPrompt(ctx, seq, word.Excerpt))
 	prompts, err := r.OwnerPrompts(ctx, owner, word.ArtifactID)
 	must(t, err)
 	if len(prompts) != 1 || prompts[0].Person != guest || prompts[0].Place != word.Place || prompts[0].Excerpt != word.Excerpt {
@@ -365,12 +376,6 @@ func checkMemberReceipt(t *testing.T, s Store, word library.Mention, earlier int
 	must(t, r.ClearOwnerPrompt(ctx, owner, word.ArtifactID, word.Handle))
 	if prompts, err := r.OwnerPrompts(ctx, owner, word.ArtifactID); err != nil || len(prompts) != 0 {
 		t.Fatalf("closed prompt: %+v %v", prompts, err)
-	}
-	must(t, r.MarkMentionMember(ctx, jobs[0].Seq))
-	jobs, err = r.AgentPostMentions(ctx, writer, post)
-	must(t, err)
-	if len(jobs) != 1 || !jobs[0].AlreadyIn || jobs[0].Pending || jobs[0].Excerpt != "" {
-		t.Fatalf("member receipt: %+v", jobs)
 	}
 }
 

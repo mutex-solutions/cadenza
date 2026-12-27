@@ -36,6 +36,7 @@ interface World {
 export async function show({ role = "edit", view = aView({ questions: ASKED, replies: [ANSWER] }), listed = true, ...w }: World = {}) {
   const client = fakeClient({
     "access-requests": () => ({ requests: [] }),
+    "mention-questions": () => ({ items: [] }),
     sessions: () => ({ sessions: [] }),
     version: () => ({ server: "0.3.10", features: w.features ?? ["questions", "share", "put-back"] }),
     sharing: () => sharing(role),
