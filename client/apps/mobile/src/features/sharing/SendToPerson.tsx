@@ -2,13 +2,13 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
-  limitLine,
   PeopleList,
   personCopies,
   personCopy,
   readRecipient,
   sendCopies,
   sendLabel,
+  sendLine,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -40,12 +40,12 @@ export function SendToPerson(props: {
 }) {
   const { colors } = useTheme();
   const { client } = useApp();
-  const { hosts, copies, left } = props.data;
+  const { hosts, copies } = props.data;
   const [people] = useState(() => new PeopleList(readRecipient));
   const [chosen, setHostId] = useState("");
   const via = sendVia(props.here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
-  const limit = limitLine(people, hostId, left);
+  const limit = sendLine(people, hostId, props.data);
   const line = useNameLine(client, hostId);
   const name = useNameLineState(line);
   // A server with @names, or one this goes through that keeps one for you: the others say handle, as they always did.

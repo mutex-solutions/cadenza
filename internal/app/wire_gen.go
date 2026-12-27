@@ -137,6 +137,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Library:  libraryService,
 		Files:    filesService,
 		Accounts: service,
+		Signin:   signin,
 		Remote:   remote,
 		Renderer: renderer,
 		Mailer:   sharingMailer,

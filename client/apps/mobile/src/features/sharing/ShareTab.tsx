@@ -5,12 +5,12 @@ import {
   endLine,
   giveOriginal,
   firstShareWords,
-  limitLine,
   linkAddress,
   oneGiven,
   onePersonRoom,
   outCount,
   sendLabel,
+  sendLine,
   shareChoicesLine,
   shareLinkState,
   type LinkMaker,
@@ -126,7 +126,7 @@ export function ShareTab(
   const looking = before.isFirst && !before.first;
   const noSend = looking || act.busy || one?.send === false;
   const noCopy = looking || send.busy || one?.copy === false || (!!one && !!went.link && !again);
-  const limit = limitLine(people, "", data.left);
+  const limit = sendLine(people, "", data);
   return (
     <>
       {before.isFirst ? (

@@ -107,6 +107,57 @@ describe("handing the sign-in to an app", () => {
   });
 });
 
+describe("the sign-in page of somebody signed in", () => {
+  it("offers another account, signs out only when asked, and comes back to the invitation after signing in", async () => {
+    history.replaceState(null, "", "/signin?other=1&return=%2Finvites%2Fcz_in_x");
+    let session = true;
+    const { services, f } = makeServices({
+      ...signedIn,
+      "GET /api/v1/me": () => (session ? { body: { owner_id: "o" } } : unauthorized),
+      "POST /api/v1/auth/logout": () => {
+        session = false;
+        return { status: 204 };
+      },
+      "POST /api/v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    const go = vi.spyOn(location, "assign").mockImplementation(() => undefined);
+    renderWith(<App />, services);
+    const out = await screen.findByRole("button", { name: "Sign out and continue" });
+    expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(0);
+    fireEvent.click(out);
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "right" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/invites/cz_in_x"));
+  });
+
+  it("goes to the page they came for, and only to one of this server", async () => {
+    const go = vi.spyOn(location, "replace").mockImplementation(() => undefined);
+    const open = (address: string) => {
+      history.replaceState(null, "", address);
+      return renderWith(<App />, makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) }).services);
+    };
+    const { unmount } = open("/signin?return=%2Fl%2Fabc%3Fx%3D1");
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/l/abc?x=1"));
+    unmount();
+    go.mockClear();
+    for (const elsewhere of ["https://evil.test/", "//evil.test/", "/\\evil.test", "javascript:alert(1)"]) {
+      const page = open("/signin?return=" + encodeURIComponent(elsewhere));
+      await waitFor(() => expect(location.pathname + location.search).toBe("/"));
+      page.unmount();
+    }
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("stays in the app when they keep their account", async () => {
+    history.replaceState(null, "", "/signin?other=1&return=%2Finvites%2Fcz_in_x");
+    const { services, f } = makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Stay signed in" }));
+    await waitFor(() => expect(location.pathname + location.search).toBe("/"));
+    expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(0);
+  });
+});
+
 describe("email verification link", () => {
   it("opens the verification page without signing in", async () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");

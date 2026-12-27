@@ -128,7 +128,7 @@ func TestPersonPageSignedOutTellsNothing(t *testing.T) {
 	if code != http.StatusUnauthorized || otherCode != code || strings.ReplaceAll(otherBody, nowhere, rp.slug) != body {
 		t.Fatalf("a copy: %d %s\nnowhere: %d %s", code, body, otherCode, otherBody)
 	}
-	if !strings.Contains(body, `Sign in to continue`) || !strings.Contains(body, `Use your account on this server.`) || !strings.Contains(body, `class="go" href="/signin?return=%2Fs%2F`) {
+	if !strings.Contains(body, `Sign in to continue`) || !strings.Contains(body, `Use your account on this server.`) || !strings.Contains(body, `class="go" rel="noreferrer" href="/signin?return=%2Fs%2F`) {
 		t.Error("signed-out copy needs a clear sign-in button")
 	}
 	if code, _ := rp.openAt(nowhere, rp.chiToken); code != http.StatusNotFound {
@@ -185,6 +185,13 @@ func TestAcceptedCopyPageLinksToReportAndRemove(t *testing.T) {
 	}
 	if code, body := rp.open(rp.baoToken); code != 200 || !strings.Contains(body, `<a href="`+link+id+`&amp;version=1" rel="nofollow">Report this page</a>`) {
 		t.Fatalf("the accepted copy's page %d lacks Report: %s", code, body)
+	}
+	in := `<p class="meta"><a href="https://app.cadenza.test/">In your library</a></p>`
+	if _, body := rp.open(rp.baoToken); !strings.Contains(body, in) {
+		t.Errorf("the accepted copy's page doesn't lead to the library: %s", body)
+	}
+	if _, body := rp.open(rp.anaToken); strings.Contains(body, "In your library") {
+		t.Errorf("the sender's own view says it is in their library: %s", body)
 	}
 	if _, body := rp.open(rp.baoToken); !strings.Contains(body, `<a href="https://app.cadenza.test/shared?remove=`+id+`" rel="nofollow">Remove from my library</a>`) {
 		t.Fatalf("the accepted copy's page lacks Remove from my library: %s", body)

@@ -5,10 +5,10 @@ import {
   copiesSentCount,
   copiesTitle,
   hasEmails,
-  limitLine,
   openInviteLine,
   personCopies,
   sendCopies,
+  sendLine,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -27,7 +27,7 @@ import { useSending } from "./useSending.ts";
 export function SendPane({
   what,
   here,
-  data: { hosts, copies, left },
+  data,
   onCopies,
   allowLinks,
 }: {
@@ -38,6 +38,7 @@ export function SendPane({
   allowLinks: boolean;
 }) {
   const { client, sources } = useServices();
+  const { hosts, copies } = data;
   const { id, version, note, reload } = what;
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
@@ -51,7 +52,7 @@ export function SendPane({
   // An email address can become an invite, so it waits for what the other server does with those.
   const { can, error, retry } = useHostCan(hostId || undefined);
   const invites = !!hostId && hasEmails(sending.people);
-  const limits = [limitLine(sending.people, hostId, left), invites && can && !can.matchEmail && openInviteLine(server)];
+  const limits = [sendLine(sending.people, hostId, data), invites && can && !can.matchEmail && openInviteLine(server)];
   const sent = personCopies(copies);
   const link = useCopyLink(what, hostId, sending.line, sending.busy);
   const offer = allowLinks && (hostId ? can?.copyLinks : here.mode === "public");

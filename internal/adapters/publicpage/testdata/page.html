@@ -21,6 +21,9 @@
 {{- end}}
 <h1{{with .Copy.Content.Post.Lang}} lang="{{.}}"{{end}}>{{.Copy.Content.Title}}</h1>
 <p class="meta">Version {{.Copy.Content.Version}} · {{.Note}}</p>
+{{- if .Library}}
+<p class="meta"><a href="{{.Library}}">In your library</a></p>
+{{- end}}
 </header>
 {{- with .Copy.Content.Post.Lang}}<div lang="{{.}}">{{end}}{{if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
 {{- if or (ne .Copy.Content.Kind "drawing") .Live}}
@@ -51,7 +54,10 @@
 {{- end}}
 <p>{{.Message}}</p>
 {{- if .Link}}
-<p><a{{if .Link.Button}} class="go"{{end}} href="{{.Link.Href}}">{{.Link.Text}}</a></p>
+<p><a{{if .Link.Button}} class="go" rel="noreferrer"{{end}} href="{{.Link.Href}}">{{.Link.Text}}</a></p>
+{{- end}}
+{{- if .Or}}
+<p><a class="go no" rel="noreferrer" href="{{.Or.Href}}">{{.Or.Text}}</a></p>
 {{- end}}
 {{- if .Form}}
 <form method="post" action="{{.Form.Action}}">

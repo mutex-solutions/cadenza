@@ -50,6 +50,17 @@ describe("the tab Share", () => {
     expect(shareTabPref.get()).toBe("copy");
   });
 
+  it.each(["share", "copy"] as const)("says before sending that a new person needs an account first: %s", async (tab) => {
+    shareTabPref.set(tab);
+    const version = { version: "1", api: "1", mode: "public", signup: "invite", features: ["several-links", "give", "share"] };
+    open({}, { routes: { "GET /api/v1/version": () => ({ body: version }) } });
+    const field = await screen.findByRole("combobox");
+    fireEvent.change(field, { target: { value: "@mai" } });
+    expect(screen.queryByText(/New people can't sign up here/)).toBeNull();
+    fireEvent.change(field, { target: { value: "lan@acme.dev" } });
+    expect(await screen.findByText(/New people can't sign up here/)).toBeTruthy();
+  });
+
   it("is not there on a server that doesn't name it, which is never asked who can see it", async () => {
     shareTabPref.set("share");
     const { f } = open(

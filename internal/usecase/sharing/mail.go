@@ -32,14 +32,21 @@ func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest strin
 	return &account.Mail{To: to, Subject: subject, Text: text + "\n" + rest}
 }
 
+// accountFirst is said where signing in makes nobody an account.
+const accountFirst = "New here? You need an account on this server first. Ask its admin to invite you.\n\n"
+
 // inviteMail is the email to an address without an account. A public page
 // opens at once; the invite only keeps it in their Cadenza.
-func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c *Copy, to, token string) *account.Mail {
-	rest := "Sign up with this email to see it: "
-	if c.Audience == sharingdomain.AudiencePublic {
-		rest = "Open it: " + s.link(ctx, c) + "\n\nSign up with this email to keep it in your Cadenza: "
+func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c *Copy, to target, token string) *account.Mail {
+	sign, first := "Sign up", ""
+	if !to.canJoin {
+		sign, first = "Sign in", accountFirst
 	}
-	return s.sharedMail(from, c, to, rest+fmt.Sprintf("%s/invites/%s\n\n"+
+	rest := sign + " with this email to see it: "
+	if c.Audience == sharingdomain.AudiencePublic {
+		rest = "Open it: " + s.link(ctx, c) + "\n\n" + sign + " with this email to keep it in your Cadenza: "
+	}
+	return s.sharedMail(from, c, to.email, rest+fmt.Sprintf("%s/invites/%s\n\n"+first+
 		"The invitation expires in %d days.\n\nStop all invites to this address: %s/invites/stop?token=%s\n",
 		s.d.BaseURL, token, sharingdomain.InviteDays, s.d.BaseURL, token))
 }

@@ -38,26 +38,29 @@ import (
 
 // Env is a fully wired set of services.
 type Env struct {
-	Store      *sqlite.Store
-	Clock      *kernel.FakeClock
-	Bus        *eventlog.Bus
-	Blobs      *Blobs
-	Push       *Push
-	Access     *access.Service
-	Signin     *access.Signin
-	Accounts   *account.Service
-	Mail       *Mails // accounts' mail: invites
-	SigninMail *Mail  // sign-in's mail: email links
-	Library    *library.Service
-	Permission *permission.Service
-	Files      *files.Service
-	Catalog    *catalog.Service
-	Notify     *notify.Service
-	FileShare  *fileshare.Service
-	Legal      *legal.Service
-	Links      *links.Service
-	Sharing    *sharing.Service
-	BaseURL    string
+	// SignupClosed makes the emails about sharing those of a server where nobody
+	// new gets an account by signing in.
+	SignupClosed bool
+	Store        *sqlite.Store
+	Clock        *kernel.FakeClock
+	Bus          *eventlog.Bus
+	Blobs        *Blobs
+	Push         *Push
+	Access       *access.Service
+	Signin       *access.Signin
+	Accounts     *account.Service
+	Mail         *Mails // accounts' mail: invites
+	SigninMail   *Mail  // sign-in's mail: email links
+	Library      *library.Service
+	Permission   *permission.Service
+	Files        *files.Service
+	Catalog      *catalog.Service
+	Notify       *notify.Service
+	FileShare    *fileshare.Service
+	Legal        *legal.Service
+	Links        *links.Service
+	Sharing      *sharing.Service
+	BaseURL      string
 }
 
 // Start is the fake clock's start time.

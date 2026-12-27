@@ -10,6 +10,8 @@ export interface ShareCopies {
   /** What may still be sent to people here; an older server doesn't say. */
   left?: SendsLeft;
   mode?: string;
+  /** Nobody new gets an account here by signing in: they need one before they can open what is shared. */
+  accountFirst?: boolean;
   hostedOff?: boolean;
   /** Public pages have a name, an end and a switch, and there can be several. Without: today's Share. */
   pages?: boolean;
@@ -42,6 +44,10 @@ async function readCopies(
   }
   return client.call("artifact-copies", { params: { id } });
 }
+
+/** Company SSO makes an account at the first sign-in, whatever sign-up says. An older server doesn't say: false. */
+const needsAccountFirst = (v: Version | undefined): boolean =>
+  v?.mode === "public" && v.signup === "invite" && !v.signin_methods?.includes("sso");
 
 interface Source {
   client: Pick<Client, "call">;
@@ -86,6 +92,7 @@ export function watchShareCopies(
           copies: copies.copies,
           left: copies.left,
           mode: version?.mode,
+          accountFirst: needsAccountFirst(version),
           hostedOff: version?.hosted_off,
           pages: !!version?.features?.includes("several-links"),
           give: !!version?.features?.includes("give"),

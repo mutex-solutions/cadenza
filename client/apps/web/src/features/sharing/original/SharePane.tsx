@@ -3,12 +3,12 @@ import { useState, type ReactNode } from "react";
 import {
   firstShareWords,
   giveOriginal,
-  limitLine,
   linkAddress,
   LinkMaker,
   oneGiven,
   onePersonRoom,
   outCount,
+  sendLine,
   SHARE_START,
   shareChoicesLine,
   shareLinkState,
@@ -71,7 +71,7 @@ export function SharePane({
   draft: ReturnType<typeof useShareDraft>;
   what: Shared;
   /** The copies and pages that are out, and what may still be sent. */
-  given: Pick<ShareCopies, "copies" | "left">;
+  given: Pick<ShareCopies, "copies" | "left" | "accountFirst">;
   data: ArtifactSharing;
   sharing: Sharing;
   /** What went wrong with reading who can see it. */
@@ -138,7 +138,7 @@ export function SharePane({
         sending={sending}
         here=""
         lately
-        limit={one?.line || limitLine(sending.people, "", given.left)}
+        limit={one?.line || sendLine(sending.people, "", given)}
         wrong={one?.send === false && !sending.nobody}
         disabled={looking || copy.busy || one?.send === false}
         beside={

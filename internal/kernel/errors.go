@@ -58,6 +58,10 @@ const ReasonHandleTooSoon = "handle_too_soon"
 // passed: it may work again.
 const ReasonOff = "off"
 
+// ReasonExpired is a not_found because the end of an invitation passed. Only
+// whoever has its link hears it.
+const ReasonExpired = "expired"
+
 // ReasonOldHost is a conflict because the server that holds a page is too old
 // to end it, switch it off or give it a new address.
 const ReasonOldHost = "old_host"

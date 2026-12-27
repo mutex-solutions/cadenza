@@ -30,6 +30,18 @@ describe("the tab Share", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("says before sending that a new person needs an account first", async () => {
+    await open({ ...world, over: { version: () => ({ mode: "public", signup: "invite", features: ["several-links", "give", "share"] }) } });
+    await screen.findByTestId("share-give");
+    await type("@mai");
+    expect(screen.queryByText(/New people can't sign up here/)).toBeNull();
+    await type("lan@acme.dev");
+    expect(await screen.findByText(/New people can't sign up here/)).toBeTruthy();
+    await tab("Send a copy");
+    await type("lan@acme.dev");
+    expect(await screen.findByText(/New people can't sign up here/)).toBeTruthy();
+  });
+
   it("says before the first share how much people will see, and which version seems to contain a key", async () => {
     const check = { state: "found", number: 2, version: 4, kind: "api-key", where: "text" };
     await open({ ...world, first: { versions: 3, files: 0, comments: 2, pages: 0, check } });

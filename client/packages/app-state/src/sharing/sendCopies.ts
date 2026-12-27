@@ -5,6 +5,7 @@ import type { NameLine } from "../names/nameLine.ts";
 import type { PeopleList, PersonBox } from "../people/peopleList.ts";
 import { askServer } from "../serverFeatures.ts";
 import { validEmail } from "./recipient.ts";
+import type { ShareCopies } from "./watchCopies.ts";
 
 /** Names, in the order sent. */
 export interface SendResult {
@@ -405,4 +406,16 @@ export function limitLine(people: PeopleList, hostId: string, left: SendsLeft | 
   if (next.filter(validEmail).length > invites)
     lines.push(`${invites || "No"} email ${invites === 1 ? "invitation" : "invitations"} left today. Use @names for the rest.`);
   return lines.join(" ");
+}
+
+const ACCOUNT_FIRST =
+  "New people can't sign up here themselves. Anyone without an account needs an admin's invite before they can open it.";
+
+/**
+ * Said before sending something that opens with an account only: what limitLine says, and that new people need an account
+ * here first. It says so for every email address, so it never tells who has one.
+ */
+export function sendLine(people: PeopleList, hostId: string, { left, accountFirst }: Pick<ShareCopies, "left" | "accountFirst">): string {
+  const account = !hostId && accountFirst && hasEmails(people) && ACCOUNT_FIRST;
+  return [limitLine(people, hostId, left), account].filter(Boolean).join(" ");
 }

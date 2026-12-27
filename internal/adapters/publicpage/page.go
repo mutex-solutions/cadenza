@@ -62,7 +62,11 @@ func writeCopy(b *strings.Builder, v view) {
 		lang = ` lang="` + escText(tag) + `"`
 	}
 	b.WriteString("\n<h1" + lang + ">" + escText(v.Copy.Content.Title) +
-		"</h1>\n<p class=\"meta\">Version " + strconv.Itoa(v.Copy.Content.Version) + " · " + escText(v.Note) + "</p>\n</header>")
+		"</h1>\n<p class=\"meta\">Version " + strconv.Itoa(v.Copy.Content.Version) + " · " + escText(v.Note) + "</p>")
+	if v.Library != "" {
+		b.WriteString("\n<p class=\"meta\"><a href=\"" + escLink(v.Library) + `">In your library</a></p>`)
+	}
+	b.WriteString("\n</header>")
 	if lang != "" {
 		b.WriteString("<div" + lang + ">")
 	}
@@ -120,9 +124,12 @@ func writeMessage(b *strings.Builder, v view) {
 	if v.Link != nil {
 		b.WriteString("\n<p><a")
 		if v.Link.Button {
-			b.WriteString(` class="go"`)
+			b.WriteString(` class="go" rel="noreferrer"`)
 		}
 		b.WriteString(" href=\"" + escLink(v.Link.Href) + `">` + escText(v.Link.Text) + "</a></p>")
+	}
+	if v.Or != nil {
+		b.WriteString("\n<p><a class=\"go no\" rel=\"noreferrer\" href=\"" + escLink(v.Or.Href) + `">` + escText(v.Or.Text) + "</a></p>")
 	}
 	if f := v.Form; f != nil {
 		b.WriteString("\n<form method=\"post\" action=\"" + escLink(f.Action) + "\">\n" +
