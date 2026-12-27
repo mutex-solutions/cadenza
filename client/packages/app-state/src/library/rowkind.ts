@@ -2,6 +2,7 @@
 // from the artifact's kind and template rather than its thread state.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
+import { drawingNotice } from "./drawingNotice.ts";
 import { isOriginal } from "../sharing/theirRow.ts";
 
 /** Your own upload or canvas (the server says author "owner"; groups.author "yours"). */
@@ -87,11 +88,6 @@ export function rowFound(it: RowItem): string {
 /** The version a search found its words in, which the row opens; undefined when they are somewhere else. */
 export function foundVersion(it: Pick<LibraryItem, "found">): string | undefined {
   return it.found?.in === "text" ? it.found.post : undefined;
-}
-
-/** A drawing changed without a picture. Copies never name the maker. */
-export function drawingNotice(agent?: string): string {
-  return `${agent ? `Changed by ${agentLabel(agent)}` : "Drawing changed"}. Open it on the web to see it.`;
 }
 
 /** The line under a row's title: where a search found its words, then what the artifact is. */
