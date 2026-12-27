@@ -258,6 +258,11 @@ export function sendVia(here: ShareSource, hosts: readonly ShareHost[]): { value
   return [{ value: "", label: serverName(here.name, here.url) }, ...others];
 }
 
+/** A Local server with no other server connected: whoever is typed into Send a copy can't be reached. */
+export function nobodyToSend(here: ShareSource, hosts: readonly ShareHost[]): boolean {
+  return here.mode === "local" && sendVia(here, hosts).every((v) => !v.value);
+}
+
 /** The Via choice in effect, starting on the first one, and whether to show the picker: not for this source alone. */
 export function viaChoice(via: readonly { value: string }[], chosen: string): { hostId: string; pick: boolean } {
   const hostId = via.some((v) => v.value === chosen) ? chosen : (via[0]?.value ?? "");

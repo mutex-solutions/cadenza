@@ -192,6 +192,11 @@
   color: var(--text2);
   font-size: 0.9375rem;
 }
+.ob-pitch b {
+  display: block;
+  margin-top: 0.625rem;
+  color: var(--ink);
+}
 .bigopts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -52,6 +52,16 @@ export function publishPlaces(
   };
 }
 
+/** The servers a home server could be connected to so that copies reach people, for the line that says nobody else is here. */
+export const aloneRows = (here: ShareSource, hosts: readonly ShareHost[]): (ShareRow & { kind: "connect" })[] =>
+  publishPlaces(here, hosts).connect.map((r) => ({
+    ...r,
+    lead: undefined,
+    line: r.hosted
+      ? "People there can get your copies. Your library stays here."
+      : "A Public source, like your company's. You confirm a code on it.",
+  }));
+
 /** What holds for a page in smaller words: its name, where it is if there are several places, and Keep up to date. */
 export const holdsLine = (p: { name?: string; place?: string; sync: boolean }): string =>
   [p.name && `“${p.name}”`, p.place && `on ${p.place}`, p.sync ? "Updates with new versions" : "Doesn't update"]

@@ -16,6 +16,8 @@ export function NameField(props: {
   onPick: (name: string) => void;
   onSubmit?: () => void;
   disabled?: boolean;
+  /** What to type, while nothing is wrong. */
+  hint?: string;
   /** On a tinted card its quiet words need the stronger grey. */
   inCard?: boolean;
 }) {
@@ -37,7 +39,7 @@ export function NameField(props: {
           testID="name-field"
           accessibilityLabel={props.label}
           accessibilityLabelledBy={label}
-          accessibilityHint={error || undefined}
+          accessibilityHint={error || props.hint}
           value={props.typed}
           editable={!props.disabled}
           // Somebody types the @ too: it is not part of the name. Nor is a line break in something pasted.
@@ -55,7 +57,7 @@ export function NameField(props: {
           style={[styles.text, styles.input, { color: colors.text }]}
         />
       </View>
-      {error ? <Message kind="error">{error}</Message> : null}
+      {error ? <Message kind="error">{error}</Message> : props.hint ? <Text style={[styles.hint, quiet]}>{props.hint}</Text> : null}
       {names.length ? (
         <View style={large ? null : styles.offers}>
           <Text style={[styles.offer, quiet]}>{offer}</Text>
@@ -71,6 +73,7 @@ export function NameField(props: {
 }
 
 const styles = StyleSheet.create({
+  hint: { fontFamily: MONO, fontSize: 13, lineHeight: 19, marginTop: 6 },
   label: { fontFamily: MONO, fontSize: 13, marginBottom: 6 },
   box: { flexDirection: "row", alignItems: "flex-start", minHeight: 48, borderWidth: 1, borderRadius: 8, paddingLeft: 12 },
   // The @ and the name's first line stand at one height, however many lines follow.

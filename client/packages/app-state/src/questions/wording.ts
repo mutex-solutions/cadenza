@@ -18,7 +18,7 @@ export const questionWords = {
   addToQueue: "Add to queue",
   skip: "Skip",
   /** What the two do, for somebody who sees them for the first time. */
-  queueHint: "Queue for later. Skip tells the agent.",
+  queueHint: "Add to queue saves your answer to send later. Skip tells the agent you won't answer.",
   approve: decisionNames.approve,
   change: decisionNames.change,
   reject: decisionNames.reject,

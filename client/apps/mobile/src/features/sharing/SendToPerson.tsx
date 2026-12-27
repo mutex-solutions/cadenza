@@ -10,6 +10,7 @@ import {
   sendLabel,
   accountFirstLine,
   limitLine,
+  nobodyToSend,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -60,37 +61,41 @@ export function SendToPerson(props: {
   return (
     <>
       <SectionLabel inSheet>Send a copy</SectionLabel>
-      <View style={[styles.card, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
-        <PeopleToReach
-          people={people}
-          label={names ? S.names.recipient : "Email or @name"}
-          empty={names ? undefined : "@name or email"}
-          hosts={hosts}
-          hostId={hostId}
-          server={pick ? via.find((v) => v.value === hostId)?.label : undefined}
-          line={line}
-          onSubmit={() => void send()}
-        />
-        <SeenAs line={line} where="send" busy={busy} />
-        <Button
-          title={sendLabel(people.count())}
-          kind="primary"
-          size="small"
-          busy={busy}
-          disabled={empty}
-          onPress={() => void send()}
-          testID="share-send"
-        />
-        {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
-        {hint ? <LiveText style={[styles.small, { color: colors.muted }]}>{hint}</LiveText> : null}
-        <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
-        {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} disabled={busy} testID="share-via" /> : null}
-        {failed ? (
-          <Note tone="error" testID="share-error">
-            {failed}
-          </Note>
-        ) : null}
-      </View>
+      {nobodyToSend(props.here, hosts) ? (
+        <Note testID="share-alone">{S.shareOriginal.alone(props.here.name)}</Note>
+      ) : (
+        <View style={[styles.card, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
+          <PeopleToReach
+            people={people}
+            label={names ? S.names.recipient : "Email or @name"}
+            empty={names ? undefined : "@name or email"}
+            hosts={hosts}
+            hostId={hostId}
+            server={pick ? via.find((v) => v.value === hostId)?.label : undefined}
+            line={line}
+            onSubmit={() => void send()}
+          />
+          <SeenAs line={line} where="send" busy={busy} />
+          <Button
+            title={sendLabel(people.count())}
+            kind="primary"
+            size="small"
+            busy={busy}
+            disabled={empty}
+            onPress={() => void send()}
+            testID="share-send"
+          />
+          {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
+          {hint ? <LiveText style={[styles.small, { color: colors.muted }]}>{hint}</LiveText> : null}
+          <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
+          {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} disabled={busy} testID="share-via" /> : null}
+          {failed ? (
+            <Note tone="error" testID="share-error">
+              {failed}
+            </Note>
+          ) : null}
+        </View>
+      )}
       {personCopies(copies).map((c) => {
         const words = personCopy(c, props.here, hosts);
         return (

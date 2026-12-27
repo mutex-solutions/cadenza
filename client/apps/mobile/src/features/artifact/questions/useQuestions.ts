@@ -172,6 +172,7 @@ export function useQuestions(o: QuestionOptions) {
       goes: goesOf(a),
       position: many.length > 1 && many.includes(a) ? `${many.indexOf(a) + 1} of ${many.length}` : "",
       posts: view?.posts ?? [],
+      ...(asked.length === 1 ? { title: view?.thread.title } : {}),
       together: !!answering.together,
       canQueue: answering.canQueue,
       goingUp: answering.goesUp(a.q.id),

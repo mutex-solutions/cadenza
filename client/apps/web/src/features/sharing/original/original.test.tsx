@@ -91,7 +91,7 @@ describe("the tab Share", () => {
       },
     );
     fireEvent.click(await screen.findByRole("radio", { name: "Share", checked: false }));
-    expect(await screen.findByText(/is private/)).toBeTruthy();
+    expect(await screen.findByText(/^Home is for one person: you\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
   });
 

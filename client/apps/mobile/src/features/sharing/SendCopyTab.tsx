@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native";
 import {
   copiesSentCount,
   copiesTitle,
+  nobodyToSend,
   hasEmails,
   openInviteLine,
   personCopies,
@@ -24,6 +25,7 @@ import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { SeenAs } from "../names/SeenAs";
 import { useNameLine } from "../names/useNameLine";
+import { Alone, type AloneProps } from "./Alone";
 import { versionWords, type GiveProps } from "./give";
 import { HostCanError } from "./HostCanError";
 import { Lately } from "./Lately";
@@ -32,7 +34,9 @@ import { useHostCan } from "./useHostCan";
 import { usePeopleSend } from "./usePeopleSend";
 import type { Via } from "./useVia";
 
-export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; onCopies: () => void }) {
+export function SendCopyTab(
+  props: GiveProps & { people: PeopleList; via: Via; onCopies: () => void } & Pick<AloneProps, "onConnected" | "pollMs">,
+) {
   const { colors } = useTheme();
   const { client } = useApp();
   const { id, here, data, version, latest, people, via } = props;
@@ -51,6 +55,20 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
   const hint = accountFirstLine(people, hostId, data);
   const limit = limits.filter(Boolean).join(" ");
   const sent = personCopies(data.copies);
+  const out = sent.length ? (
+    <CellGroup>
+      <Cell title={copiesTitle(sent)} sub={copiesSentCount(sent)} chevron onPress={props.onCopies} testID="copies-sent" />
+    </CellGroup>
+  ) : null;
+  // A server that was chosen and is gone says so in the form.
+  if (nobodyToSend(here, data.hosts) && !via.gone) {
+    return (
+      <>
+        <Alone here={here} hosts={data.hosts} onConnected={props.onConnected} pollMs={props.pollMs} />
+        {out}
+      </>
+    );
+  }
   return (
     <>
       <Text testID="share-version" style={[styles.line, { color: colors.text2 }]}>
@@ -93,11 +111,7 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
           {failed}
         </Note>
       ) : null}
-      {sent.length ? (
-        <CellGroup>
-          <Cell title={copiesTitle(sent)} sub={copiesSentCount(sent)} chevron onPress={props.onCopies} testID="copies-sent" />
-        </CellGroup>
-      ) : null}
+      {out}
     </>
   );
 }

@@ -13,6 +13,7 @@ export function AskCard({
   canQueue,
   explain,
   place = "",
+  titled = false,
 }: {
   q: QuestionView;
   agent: string;
@@ -22,6 +23,8 @@ export function AskCard({
   explain?: boolean;
   /** "2 of 3", when there are more. */
   place?: string;
+  /** The title right above is this question: only a screen reader still needs it here. */
+  titled?: boolean;
 }) {
   return (
     <section
@@ -35,7 +38,7 @@ export function AskCard({
         </span>
         <span className="cz-mono">{agoText(q.created_at)}</span>
       </div>
-      <Html className="cz-ask-q" id={`asked-${q.id}`} html={askedText(q)} />
+      <Html className={titled ? "sr-only" : "cz-ask-q"} id={`asked-${q.id}`} html={askedText(q)} />
       {q.proposal_html && <Html className="cz-proposal" html={q.proposal_html} />}
       {q.proposal_html && q.reason && <p className="cz-hint">{q.reason}</p>}
       <AnswerForm q={q} agent={agent} to={goes} notify={notify} labelledBy={`asked-${q.id}`} canQueue={canQueue} explain={explain} />
