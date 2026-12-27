@@ -22,6 +22,7 @@ type job struct {
 	places    keyhelper.Places
 	system    string
 	root      uint32
+	rootGroup uint32 // of the folders root makes
 	program   string // this one
 	sudos     []string
 	doasFiles []string
