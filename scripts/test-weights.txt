@@ -3,22 +3,22 @@
 # Packages not listed count as one second. Refresh from a CI log
 # (the `ok <package> <seconds>s` lines) when a package gets much slower or
 # faster; the split only needs to be roughly right.
+github.com/mutex-solutions/cadenza/internal/bench/harness 536
 github.com/mutex-solutions/cadenza/internal/adapters/httpapi 439
-github.com/mutex-solutions/cadenza/internal/bench/harness 402
-github.com/mutex-solutions/cadenza/internal/app 274
-github.com/mutex-solutions/cadenza/internal/infrastructure/backup 237
-github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite 224
+github.com/mutex-solutions/cadenza/internal/app 414
+github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite 349
+github.com/mutex-solutions/cadenza/internal/e2e 331
+github.com/mutex-solutions/cadenza/internal/infrastructure/backup 297
 github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore 212
-github.com/mutex-solutions/cadenza/internal/usecase/sharing 159
-github.com/mutex-solutions/cadenza/internal/e2e 151
+github.com/mutex-solutions/cadenza/cmd/cadenza-server 201
+github.com/mutex-solutions/cadenza/internal/usecase/sharing 177
+github.com/mutex-solutions/cadenza/internal/bench/dataset 159
+github.com/mutex-solutions/cadenza/internal/cli/prepare 144
 github.com/mutex-solutions/cadenza/internal/usecase/library 143
-github.com/mutex-solutions/cadenza/internal/bench/dataset 115
-github.com/mutex-solutions/cadenza/cmd/cadenza-server 97
-github.com/mutex-solutions/cadenza/internal/cli/prepare 87
+github.com/mutex-solutions/cadenza/internal/cli 100
+github.com/mutex-solutions/cadenza/internal/usecase/access 63
 github.com/mutex-solutions/cadenza/internal/usecase/account 61
-github.com/mutex-solutions/cadenza/internal/adapters/mcphttp 51
-github.com/mutex-solutions/cadenza/internal/cli 50
-github.com/mutex-solutions/cadenza/internal/usecase/access 41
+github.com/mutex-solutions/cadenza/internal/adapters/mcphttp 60
 github.com/mutex-solutions/cadenza/internal/drawing 39
 github.com/mutex-solutions/cadenza/internal/usecase/notify 37
 github.com/mutex-solutions/cadenza/internal/cadenzafile 31
