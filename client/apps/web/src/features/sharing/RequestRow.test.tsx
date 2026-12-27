@@ -65,7 +65,7 @@ describe("RequestRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
     const dialog = screen.getByRole("dialog", { name: /^Block and report @/ });
     expect(f.of("POST", "/api/v1/shared/c1/decide")).toHaveLength(0);
-    expect(dialog.textContent).toContain("Undo lifts the block but doesn't retract the report.");
+    expect(dialog.textContent).toContain("You can undo the block, but not the report.");
     fireEvent.change(within(dialog).getByLabelText(/Reason for admins/), { target: { value: "  spam  " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Block and report" }));
     await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ id: "c1" }), "block"));

@@ -11,7 +11,13 @@ export function CopiesSent({ data, here, onChanged }: Pick<GiveProps, "data" | "
   return copies.map((c) => {
     const words = personCopy(c, here, data.hosts);
     return (
-      <ShareDest key={c.id} icon="users" title={words.title} line={words.status} testID={`share-person-${c.id}`}>
+      <ShareDest
+        key={c.id}
+        icon={c.audience === "link" ? "link" : "users"}
+        title={words.title}
+        line={words.status}
+        testID={`share-person-${c.id}`}
+      >
         <CopyActions copy={c} words={words} onChanged={onChanged} />
       </ShareDest>
     );

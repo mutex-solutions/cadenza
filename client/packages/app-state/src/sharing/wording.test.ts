@@ -57,6 +57,9 @@ describe("sent copies", () => {
     expect(behindLabel(sent({ behind: 3, state: "removed" }))).toBe("");
   });
   it("say where they went", () => {
+    const link = sent({ audience: "link", host: "Mutex" });
+    expect.soft(copyWhere(link)).toBe("Copy link via Mutex");
+    expect(removeCopyAsk(link, "Mutex")).toContain("The link stops working and everyone loses access.");
     expect(copyWhere(sent({ audience: "public", host: "Mutex" }))).toBe("Published on Mutex");
     expect(copyWhere(sent({ to: "@bao" }))).toBe("@bao");
     expect(copyWhere(sent({ to: "@bao", host: "Mutex" }))).toBe("@bao via Mutex");

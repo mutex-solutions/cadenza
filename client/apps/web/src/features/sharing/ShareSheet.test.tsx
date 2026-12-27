@@ -81,6 +81,15 @@ describe("the Share sheet", () => {
     expect(await screen.findByText("Sent to @mai")).toBeTruthy();
   });
 
+  it("lists a copy link without claiming it was sent or offering automatic updates", async () => {
+    open({}, { copies: [sent({ audience: "link", behind: 1 })] });
+    fireEvent.click(await screen.findByRole("button", { name: /^Cop(ies|y links)/ }));
+    expect(screen.getByRole("dialog", { name: "Copy links" })).toBeTruthy();
+    expect(screen.getByText("Copy link")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getByRole("button", { name: "Update to version 2" })).toBeTruthy();
+  });
+
   it("shows the copies people have in a view of its own, and goes back", async () => {
     open({}, { copies: [sent({ id: "p1", audience: "person", to: "@thu", version: 3, state: "opened" })] });
     fireEvent.click(await screen.findByRole("button", { name: /^Copies sent/ }));
@@ -253,6 +262,7 @@ describe("the public pages", () => {
     const { f, list: l } = await list({ "POST /api/v1/copies/customer": () => ({ body: sent() }) });
     click(/^Customer/);
     expect(screen.getByRole("dialog", { name: "Customer" })).toBeTruthy();
+    expect(screen.getByText("version 1 · Doesn't update")).toBeTruthy();
     const on = await screen.findByRole("switch", { name: "Anyone with the link" });
     l.copies = pages().map((c) => (c.id === "customer" ? { ...c, off: true } : c));
     fireEvent.click(on);
@@ -337,8 +347,11 @@ it("copies a frozen version with a one-person link and an end on a capable host"
     { features: ["several-links", "give", "share"] },
   );
   await screen.findByText(/^They get a read-only copy/);
-  expect(await screen.findByRole("combobox", { name: "Link expires after" })).toBeTruthy();
-  expect(screen.getByText("Stops working once the first person accepts.")).toBeTruthy();
+  expect(await screen.findByText("Stops working once the first person accepts.")).toBeTruthy();
+  const expiry = within(screen.getByRole("radiogroup", { name: "Expires" }));
+  expect(expiry.getByRole("radio", { name: "7 days", checked: true })).toBeTruthy();
+  fireEvent.click(expiry.getByRole("radio", { name: "30 days" }));
+  expect(expiry.getByRole("radio", { name: "30 days", checked: true })).toBeTruthy();
   fireEvent.click(await screen.findByRole("switch", { name: "Only for one person" }));
   click("Copy link");
   await waitFor(() => expect(clipboard).toHaveBeenCalledWith("https://mutex.test/s/one"));

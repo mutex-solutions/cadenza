@@ -95,11 +95,7 @@ export function RequestRow({
           onClose={() => setBlocking(false)}
           onConfirm={() => decide("block", reason.trim())}
         >
-          <p>
-            {invited
-              ? S.member.blocking
-              : "You won't see their shares or receive new ones. Admins get a report with the content. Undo lifts the block but doesn't retract the report."}
-          </p>
+          <p>{invited ? S.member.blocking : S.sharing.blockCopy}</p>
           <ReasonField value={reason} onChange={setReason} />
         </Confirm>
       )}

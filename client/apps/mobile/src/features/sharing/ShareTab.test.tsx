@@ -111,6 +111,7 @@ describe("the tab Share", () => {
     await fireEvent.press(await screen.findByTestId("share-change"));
     await tab("Can edit");
     expect(screen.getByText(/Your public pages and sent copies stop updating/)).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Access" })).toBeTruthy();
     await tab("30 days");
     expect(screenReaderProblems()).toEqual([]);
     await press("share-choices-done");
@@ -184,7 +185,9 @@ describe("the tab Share", () => {
       const s = await one();
       await type("mai@example.com,");
       await press("share-give");
-      await screen.findByText(/^Already sent to mai@example.com, and it's for one person/);
+      await screen.findByText(/invite someone else/);
+      expect(screen.queryByText("Sent to mai@example.com")).toBeNull();
+      expect(screen.getByText("Invited mai@example.com. Press Change to invite someone else.")).toBeTruthy();
       await type("@bao,");
       await press("share-give");
       await fireEvent(screen.getByTestId("share-to"), "submitEditing");

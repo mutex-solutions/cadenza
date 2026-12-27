@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { offerLine, PeopleOffers } from "@cadenza/app-state";
+import { offerLine, PeopleOffers, unchosenPeople } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
@@ -42,7 +42,7 @@ export function OfferedPeople(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a person removed is no reason to ask
   }, [offers, typed]);
   useEffect(() => () => offers.close(), [offers]);
-  const others = people.filter((p) => !props.chosen?.includes(`@${p.handle}`));
+  const others = unchosenPeople(people, props.chosen);
   if (!others.length) return props.otherwise ?? null;
   return (
     <View testID="offered-people" style={styles.all}>

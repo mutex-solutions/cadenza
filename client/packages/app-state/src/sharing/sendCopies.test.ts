@@ -438,6 +438,12 @@ it("tells each person about a page with one call, keeps who failed, and says whe
   expect(copiesSentLine({ sent: ["@bao"], failed: [], noMail: true })).toBe("Sent to @bao. No email sent: this server doesn't send email");
 });
 
+it("counts links separately from people, even before anyone accepts", () => {
+  const link = { audience: "link", version: 1 };
+  expect(copiesSentCount([link])).toBe("1 link");
+  expect(copiesSentCount([link, link, { to: "@mai", version: 2 }])).toBe("To @mai · version 2 · 2 links");
+});
+
 it("says who has a copy, or how many people", () => {
   expect(copiesSentCount([{ to: "@thu", version: 3 }])).toBe("To @thu · version 3");
   expect(

@@ -1,12 +1,15 @@
 export const sharing = {
   requests: "Share requests",
-  requestsHint: "Accept to see the content. You won't get notifications for requests.",
+  requestsHint: "You can view it after you accept. You won't get notifications for requests.",
   request: "Share request",
   showTitle: "Show title",
   acceptOnce: "Accept once",
   acceptAlways: "Always accept",
   decline: "Decline",
   block: "Block and report",
+  blockCopy:
+    "You won't see their shares or receive new ones. Admins get the report and the copy. You can undo the block, but not the report.",
+  mentionOff: "Ask me every time, even for people I know.",
   report: "Report",
   reportTitle: (title: string) => `Report “${title || "Untitled"}”?`,
   reportHint: "Tell this server's admins",

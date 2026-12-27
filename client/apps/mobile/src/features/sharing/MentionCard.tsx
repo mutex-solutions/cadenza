@@ -1,6 +1,6 @@
 /** A name opens the person here, not their account on another source. */
 import { useState } from "react";
-import { roleLabel, sharedName, sharedPersonLine } from "@cadenza/app-state";
+import { removePersonWords, roleLabel, sharedName, sharedPersonLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { CellGroup } from "../../ui/CellGroup";
 import { Cell } from "../../ui/Cell";
@@ -28,9 +28,7 @@ export function MentionCard({ mentions }: { mentions: Mentions }) {
                 : sharedPersonLine(person, owner ? links : undefined)
             }
           />
-          {owner ? (
-            <Cell title={person.state === "invited" ? "Revoke" : "Remove"} testID="person-remove" tone="danger" onPress={() => ask(true)} />
-          ) : null}
+          {owner ? <Cell title={removePersonWords(person).row} testID="person-remove" tone="danger" onPress={() => ask(true)} /> : null}
         </CellGroup>
       )}
     </Sheet>

@@ -48,7 +48,7 @@ export function linkHolds(l: ShareLink, now: number = Date.now()): { line: strin
 /** endsAt: null leaves the end out, undefined is never. */
 function heldBy(role: string, endsAt: number | null | undefined, one: boolean, name: string, now: number) {
   const end = endsAt === null ? "" : expiry(endsAt, now);
-  const more = [name && `“${name}”`, end, one ? unbroken("one person") : "anyone with the\u00a0link"].filter(Boolean).join(" · ");
+  const more = [name && `“${name}”`, end, unbroken(one ? "one person" : "anyone with the link")].filter(Boolean).join(" · ");
   return { line: roleLabel(role), more };
 }
 
@@ -95,8 +95,15 @@ const names = (people: readonly SharedWith[]): string => {
 /** The line under a link in the list: "can view · Hoa joined · expires in 6 days". One without a name also says its day. */
 export function shareLinkLine(l: ShareLink, people: readonly SharedWith[], now: number = Date.now()): string {
   const came = cameBy(l, people);
-  const end = l.ends_at && shareLinkState(l, now) === "active" ? expiry(l.ends_at, now) : "";
-  return [mayWord(l.role), came.length > 0 && `${names(came)} joined`, end, !l.name && `created ${unbroken(dayText(l.created_at, now))}`]
+  const active = shareLinkState(l, now) === "active";
+  const end = l.ends_at && active ? expiry(l.ends_at, now) : "";
+  return [
+    mayWord(l.role),
+    active && l.one_person && unbroken("one person"),
+    came.length > 0 && `${names(came)} joined`,
+    end,
+    !l.name && `created ${unbroken(dayText(l.created_at, now))}`,
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -107,7 +114,7 @@ export function shareLinkStateLine(l: ShareLink, now: number = Date.now()): stri
   switch (shareLinkState(l, now)) {
     case "active": {
       const who = l.one_person ? "Only the first person to accept can join" : "Anyone with the link can join";
-      return l.ends_at ? `${who} until ${unbroken(dayText(l.ends_at, now))}.` : `${who}.`;
+      return l.ends_at ? `${who}. Expires ${unbroken(dayText(l.ends_at, now))}.` : `${who}.`;
     }
     case "off":
       if (!l.used_by) return offLine(expired);

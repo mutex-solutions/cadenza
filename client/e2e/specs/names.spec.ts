@@ -71,7 +71,7 @@ peopleTest("a @name that is not free is said, with two that are; a press on one 
   await signUp(page, sink(cadenza), "dung@acme.dev");
   await field(page).fill("mai");
   await go(page).click();
-  await expect(page.getByRole("alert")).toHaveText("@mai is not free here.");
+  await expect(page.getByRole("alert")).toHaveText("@mai isn't available.");
   const free = page.getByRole("button", { name: /^@mai\./ });
   await expect(free).toHaveCount(2);
   const name = (await free.first().textContent())!.slice(1);
@@ -265,7 +265,7 @@ peopleTest("an account without a live @name reads it once before the first send"
   const to = dialog.getByRole("combobox", { name: "Email or @name" });
   await to.fill("@alex");
   await send.click();
-  await expect(dialog.getByRole("alert").filter({ hasText: "@mai is not free here." })).toBeVisible();
+  await expect(dialog.getByRole("alert").filter({ hasText: "@mai isn't available." })).toBeVisible();
   await expect(dialog.getByRole("list", { name: "People added" })).toContainText("@alex");
   await expect(to).toHaveValue("");
   expect(await me(page)).toMatchObject({ live: "" });

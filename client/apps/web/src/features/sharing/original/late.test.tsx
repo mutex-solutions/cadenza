@@ -54,7 +54,7 @@ const add = (name: string) => {
 const forOne = async () => {
   await press(CHANGE);
   fireEvent.click(screen.getByRole("switch", { name: "Only for one person" }));
-  fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+  fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
 };
 const customer = () => link("sl_1", { name: "Customer" });
 const address = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Link" }).value;
@@ -71,14 +71,15 @@ describe("only for one person", () => {
     await forOne();
     add("@mai");
     await press("Send");
-    await screen.findByText("Sent to @mai");
-    expect(await screen.findByText(/^Already sent to @mai, and it's for one person\./)).toBeTruthy();
+    await screen.findByText(/invite someone else/);
+    expect(screen.queryByText("Sent to @mai")).toBeNull();
+    expect(screen.getByText("Invited @mai. Press Change to invite someone else.")).toBeTruthy();
     add("@hoa");
     expect((await button("Send")).disabled).toBe(true);
     expect((await button("Copy link")).disabled).toBe(true);
     expect(f.of("POST", PEOPLE)).toHaveLength(1);
     await press(CHANGE);
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     await press("Send");
     await waitFor(() => expect(f.of("POST", PEOPLE)).toHaveLength(2));
   });
@@ -193,8 +194,8 @@ describe("the links, while they change", () => {
     const made = link("sl_1", { role: "edit" });
     open({}, { [`POST ${LINKS}`]: async () => (await answer.until, { body: { ...made, address: "https://c.test/l/edit" } }) });
     await press(CHANGE);
-    fireEvent.click(inDialog("Change").getByRole("radio", { name: "Can edit" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("radio", { name: "Can edit" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     await press("Copy link");
     expect((await button(CHANGE)).disabled).toBe(true);
     await answer.go();
@@ -507,7 +508,7 @@ it("keeps the one person limit across tabs after a lost reply", async () => {
   await press(CHANGE);
   const one = screen.getByRole("switch", { name: "Only for one person" });
   if (one.getAttribute("aria-checked") !== "true") fireEvent.click(one);
-  fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+  fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
   await press("Copy link");
   await button("Copied");
   expect(now.links).toHaveLength(1);

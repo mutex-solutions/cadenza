@@ -279,7 +279,7 @@ describe("SendToPerson", () => {
       await screen.findByTestId("seen-as");
       await fireEvent.changeText(screen.getByTestId("share-to"), "@thu.le");
       await press("Send");
-      expect(await screen.findByText("@long.dinh is not free here.")).toBeTruthy();
+      expect(await screen.findByText("@long.dinh isn't available.")).toBeTruthy();
       expect(screen.getByRole("button", { name: "@long.47" })).toBeTruthy();
       // Said once, at the name.
       expect(screen.queryByTestId("share-error")).toBeNull();

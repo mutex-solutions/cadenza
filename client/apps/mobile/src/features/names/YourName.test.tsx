@@ -63,7 +63,7 @@ describe("YourName", () => {
     await change();
     await fireEvent.changeText(screen.getByLabelText("New @name"), "mai");
     await fireEvent.press(screen.getByTestId("change-name-save"));
-    expect(await screen.findByText("@mai is not free here.")).toBeTruthy();
+    expect(await screen.findByText("@mai isn't available.")).toBeTruthy();
     error = new ApiError("offline", "Can't reach the Cadenza server", 0);
     await fireEvent.press(screen.getByRole("button", { name: "@mai.47" }));
     await fireEvent.press(screen.getByTestId("change-name-save"));

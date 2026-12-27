@@ -212,7 +212,7 @@ describe("Share, the public pages", () => {
 
   it("says which place a copy goes through, and asks only when there are several", async () => {
     await open();
-    expect(await screen.findByText("Via Work. People new to you have to accept first.")).toBeTruthy();
+    expect(await screen.findByText("Via Work. New recipients need to accept first.")).toBeTruthy();
     expect(screen.queryByTestId("share-via")).toBeNull();
     await screen.unmount();
     await open({ hosts: [HOST, { ...HOST, id: "h2", name: "Club", url: "https://club.test" }] });
@@ -235,7 +235,7 @@ describe("Share, the public pages", () => {
     await screen.unmount();
     await open({ hosts: [HOST, { ...HOST, id: "h2", name: "Club", url: "https://club.test" }], copies: [PAGE] });
     await tab("Publish");
-    expect(screen.getByText(/^on Work · Keep up to date is/)).toBeTruthy();
+    expect(screen.getByText("on Work · Doesn't update")).toBeTruthy();
   });
 
   it("puts the version before the name of the page, and lists each page on one line", async () => {

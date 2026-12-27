@@ -50,7 +50,7 @@ export function RemoveShared(props: {
   return (
     <>
       <CellGroup>
-        <Cell title={sharedName(person)} sub={sharedPersonLine(person, props.links)} />
+        <Cell title={person.state === "in" ? sharedName(person) : it.line} sub={sharedPersonLine(person, props.links)} />
         {it.renew ? (
           <SwitchCell
             title={it.renew.title}
@@ -62,7 +62,7 @@ export function RemoveShared(props: {
           />
         ) : null}
       </CellGroup>
-      {it.line ? <Text style={[styles.line, { color: colors.text2 }]}>{`${it.line} ${it.note}`.trim()}</Text> : null}
+      {person.state === "in" ? <Text style={[styles.line, { color: colors.text2 }]}>{`${it.line} ${it.note}`.trim()}</Text> : null}
       {act.error ? (
         <Note tone="error" testID="person-error">
           {act.error}

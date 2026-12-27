@@ -143,6 +143,34 @@ button.set-cell {
 .set-request .set-tx {
   flex: 1 1 16rem;
 }
+/* A closed select cannot wrap the sender rule at large text sizes. */
+.share-senders {
+  container-type: inline-size;
+}
+.share-senders [role="radiogroup"] {
+  display: none;
+}
+@container (max-width: 18rem) {
+  .share-senders select {
+    display: none;
+  }
+  .share-senders [role="radiogroup"] {
+    display: grid;
+    width: 100%;
+    gap: 0.75rem;
+  }
+  .share-senders [role="radiogroup"] label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
+  .share-senders input {
+    flex: none;
+    accent-color: var(--accent);
+  }
+}
 .set-actions {
   display: flex;
   gap: 0.5rem;

@@ -117,6 +117,10 @@ it("sets the agent mention level without treating new people as known", async ()
     const name = level === "off" ? /^Off/ : level === "edit" ? /^Can edit/ : /^Can view/;
     await fireEvent.press(screen.getByRole("radio", { name }));
     expect(call).toHaveBeenCalledWith("settings-mentions-set", { body: { level } });
+    if (level === "off") {
+      expect(screen.queryByText(/accepted something from you/)).toBeNull();
+      expect(screen.getByText("Ask me every time, even for people I know.")).toBeTruthy();
+    }
     expect(screen.getByRole("radio", { name, checked: true })).toBeTruthy();
   }
 });

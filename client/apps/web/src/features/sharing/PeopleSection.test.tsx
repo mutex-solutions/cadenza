@@ -49,7 +49,7 @@ describe("PeopleSection", () => {
       "DELETE /api/v1/people/o_mai/block": () => ({ body: {} }),
     });
     renderWith(<PeopleSection />, services);
-    fireEvent.change(await screen.findByLabelText(/Who can send to you/), { target: { value: "nobody" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Who can send to you" }), { target: { value: "nobody" } });
     await waitFor(() => expect(f.of("POST", "/api/v1/people")[0]?.body).toEqual({ who_can_send: "nobody" }));
     expect(screen.getByText(/No one yet/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unblock" }));
@@ -87,8 +87,20 @@ it("saves the agent mention level and explains who counts as known", async () =>
   const level = await screen.findByRole("combobox", { name: "Mentions by agents" });
   expect((level as HTMLSelectElement).value).toBe("view");
   expect(screen.getByText(/accepted something from you/)).toBeTruthy();
+  expect(screen.getByText("When an agent mentions someone")).toBeTruthy();
   fireEvent.change(level, { target: { value: "edit" } });
   await waitFor(() => expect(f.of("POST", "/api/v1/settings/mentions")[0]?.body).toEqual({ level: "edit" }));
+});
+
+it("asks every time when mentions are off", async () => {
+  const { services } = makeServices({
+    "GET /api/v1/people": () => ({ body: { handle: "long", who_can_send: "approve", contacts: [], blocked: [] } }),
+    "GET /api/v1/settings/mentions": () => ({ body: { level: "off" } }),
+  });
+  renderWith(<PeopleSection />, services);
+  await screen.findByRole("combobox", { name: "Mentions by agents" });
+  expect(screen.queryByText(/You’re asked once/)).toBeNull();
+  expect(screen.getByText("Ask me every time, even for people I know.")).toBeTruthy();
 });
 
 it("recovers the agent mention level on resync after a temporary failure", async () => {

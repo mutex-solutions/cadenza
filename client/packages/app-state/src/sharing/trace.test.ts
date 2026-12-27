@@ -30,6 +30,7 @@ describe("the words of the trace", () => {
       line("mention_shared", { by_kind: "agent", agent: "codex", person: long, about: mai, role_to: "view" }),
     ],
     ["Your agent mentioned someone without sharing", line("mention_dropped", { by_kind: "agent", person: long })],
+    ["You created a link", line("link_made", { person: long })],
     ["You invited Mai · can edit", line("person_invited", { person: long, subject_kind: "person", about: mai, role_to: "edit" })],
     ["You invited someone by email · can view", line("person_invited", { person: long, link_id: "l1", role_to: "view" })],
     ["Mai joined · can edit", line("person_joined", { about: mai, role_to: "edit" })],
@@ -117,6 +118,6 @@ it("puts the lines under their days, this device's days", () => {
 it("names a link when made and accepted", () => {
   const sharing = { owner: long, copies: [], links: [{ id: "l1", name: "Team" } as ShareLink] };
   const say = traceWords({ sharing, posts: [], lines: [] });
-  expect(say(line("link_made", { subject_kind: "link", subject_id: "l1" })).what).toBe("made link “Team”");
+  expect(say(line("link_made", { subject_kind: "link", subject_id: "l1" })).what).toBe("created link “Team”");
   expect(say(line("person_joined", { link_id: "l1" })).what).toBe("joined via link “Team”");
 });

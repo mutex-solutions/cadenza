@@ -30,7 +30,7 @@ export function stepTitle(step: OriginalStep, s: Known): string {
   switch (step.at) {
     case "choices":
     case "link-change":
-      return words.changeTitle;
+      return words.access;
     case "who":
       return words.who;
     case "links":

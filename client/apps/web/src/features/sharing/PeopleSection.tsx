@@ -91,8 +91,8 @@ export function PeopleSection() {
             />
           </li>
         )}
-        <li className="set-cell set-request">
-          <label className="set-tx" htmlFor="people-senders">
+        <li className="set-cell set-request share-senders">
+          <label className="set-tx" id="senders-label" htmlFor="people-senders">
             Who can send to you
           </label>
           <select
@@ -107,6 +107,21 @@ export function PeopleSection() {
               </option>
             ))}
           </select>
+          <div role="radiogroup" aria-labelledby="senders-label">
+            {SENDERS.map(([value, label]) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="senders"
+                  value={value}
+                  checked={people.who_can_send === value}
+                  disabled={save.busy}
+                  onChange={() => void save.run({ who_can_send: value })}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
         </li>
       </ul>
       <MentionSetting />

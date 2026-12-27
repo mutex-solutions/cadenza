@@ -2,6 +2,7 @@
 import { StyleSheet } from "react-native";
 import {
   copiesSentCount,
+  copiesTitle,
   hasEmails,
   limitLine,
   openInviteLine,
@@ -91,7 +92,7 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
       ) : null}
       {sent.length ? (
         <CellGroup>
-          <Cell title="Copies sent" sub={copiesSentCount(sent)} chevron onPress={props.onCopies} testID="copies-sent" />
+          <Cell title={copiesTitle(sent)} sub={copiesSentCount(sent)} chevron onPress={props.onCopies} testID="copies-sent" />
         </CellGroup>
       ) : null}
     </>

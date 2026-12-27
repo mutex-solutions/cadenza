@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import {
+  copiesTitle,
   LinkMaker,
   newCopySync,
   pagePlace,
@@ -177,7 +178,7 @@ export function GiveSheet(props: GiveSheetProps) {
   const titles = {
     choices: "Change",
     give: props.title,
-    copies: "Copies sent",
+    copies: copiesTitle(data.copies),
     pages: "Public pages",
     new: "New page",
     page: "",

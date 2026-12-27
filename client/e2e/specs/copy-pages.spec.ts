@@ -374,7 +374,7 @@ test("a link sent to you opens after signing in from it", async ({ browser }) =>
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await page.goto(new URL(sent.link!, server.url).href);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in to see this");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in to continue");
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await page.getByRole("textbox", { name: "Email" }).fill("bao@acme.dev");
   const before = sink.mail.length;

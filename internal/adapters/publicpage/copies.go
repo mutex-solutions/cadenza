@@ -152,8 +152,10 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 // also one that leads nowhere: a stranger must not learn which exist.
 func (p *Pages) signInFirst(w http.ResponseWriter, r *http.Request, slug string) {
 	back := url.QueryEscape("/s/" + slug)
-	p.render(w, http.StatusUnauthorized, view{Title: "Sign in to see this", Message: "Pages like this one are shared with certain people. " +
-		"If you are one of them, sign in to Cadenza here.", Link: &link{Href: "/signin?return=" + back, Text: "Sign in"}, App: p.appBar(r)})
+	p.render(w, http.StatusUnauthorized, view{
+		Title: "Sign in to continue", Message: "Use your account on this server.",
+		Link: &link{Href: "/signin?return=" + back, Text: "Sign in", Button: true}, App: p.appBar(r),
+	})
 }
 
 // request explains a copy that waits for the viewer to accept it: who sent
