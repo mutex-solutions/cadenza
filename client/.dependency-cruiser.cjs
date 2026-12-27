@@ -27,6 +27,14 @@ module.exports = {
       to: { path: "^packages/app-state/src/web\\.ts$" },
     },
     {
+      name: "phone-page-imports-whole-package",
+      comment:
+        "The browser tests load the phone's page (lib/host*.ts, lib/bridge.ts) by itself, and Node 24.23 stops at a package's index. Import types, or an entry of its own such as @cadenza/app-state/mentionPattern.",
+      severity: "error",
+      from: { path: "^apps/mobile/src/lib/(host[^/]*|bridge)\\.ts$", pathNot: "\\.test\\.ts$" },
+      to: { path: "^packages/[^/]+/src/index\\.ts$", dependencyTypesNot: ["type-only"] },
+    },
+    {
       name: "deep-import-into-package",
       comment:
         "Import a package by its name (@cadenza/app-state), never a file inside its src/. Export what you need from its index.ts, or add an entry to its exports map (a stylesheet, the generated API types, test fakes).",
@@ -44,6 +52,7 @@ module.exports = {
           "^packages/strings/src/screens/noteEditor\\.ts$",
           "^packages/app-state/src/web\\.ts$",
           "^packages/app-state/src/sharing/mentionPattern\\.ts$",
+          "^packages/app-state/src/library/drawingNotice\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
           "^packages/app-state/src/test/noteServer\\.ts$",

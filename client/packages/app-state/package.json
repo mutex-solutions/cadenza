@@ -11,6 +11,7 @@
     ".": "./src/index.ts",
     "./web": "./src/web.ts",
     "./mentionPattern": "./src/sharing/mentionPattern.ts",
+    "./drawingNotice": "./src/library/drawingNotice.ts",
     "./test/library": "./src/test/library.ts",
     "./test/png": "./src/test/png.ts",
     "./test/notes": "./src/test/noteServer.ts",
