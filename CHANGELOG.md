@@ -3,6 +3,63 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.16
+
+### What you notice
+
+- **A drawing in a note no longer holds you up.** Web: if the note is being written on another device or by somebody else, **Done** closes the board and the drawing waits on this device. Press **Put it in** once the note is free. Words written meanwhile stay.
+- **A note keeps its title.** Web, Phone: if the title is also the first line and you delete that line on one device, the title no longer disappears on your other devices.
+- **Each tab keeps its own form.** Web: open the same template in two tabs and each keeps what you typed there. A picture still uploading when you go back is in the form when you open it again. If it didn't upload, a message says so.
+- **A template keeps its look.** It stays with the blocks that were in use when you added it, also when you later choose another version of a block. Templates you already have stay as they look today.
+- **Errors in plain words.** Web, Phone: when the browser or phone itself fails, the app says what didn't work and what to do, without technical text.
+- **Choose your own @name.** Web, Phone: if Cadenza made up your name, like @reader.8339, you choose a real one before you first share.
+- **Pairing shows by itself.** Web: the welcome box and the empty library change as soon as your computer is paired. You don't need to reload.
+
+### What got better
+
+- Web, Phone: a question an agent asks on its own stands on the page once. The line under it says what **Add to queue** and **Skip** do.
+- Web, Phone: on a home server for one person, **Share** says so before you type an address, and what to do to share with others.
+- Web, Phone: a template form says what is wrong with a chart in one place, and the fields stay where they are.
+- Phone: the page beside a form shows the picture you just chose.
+- Phone: all text is in the app's own font.
+
+### Repairs
+
+- Web: if the answer to **Save version** gets lost, press it again. The page has your change once, and nobody asks you about your own version.
+- Web: when somebody else saved a newer version, you are asked only once which one to go on with.
+- Web: if a drawing you changed was taken out of its note meanwhile, the note says so. **Put it in** adds yours at the cursor.
+- Web: after a lost connection, a word you took back in one tab no longer stays visible in another.
+- Web: the setup link in the email always opens **Finish setting up**.
+- Web: share requests show at the top of the library even when the server is slow to answer.
+- Web: a shortcut works the moment a screen appears.
+- After you go back to an earlier version of a block, the button on a template's page says **Use the blocks in use now**, no longer "Use the newer blocks".
+- **Unpublish** also closes the link in an emailed invitation for somebody who came by it and left. **Undo** opens it again.
+
+### Good to know
+
+- **This version changes the database.** If you run your own server, back up before updating. Going back to v0.3.15 needs that backup.
+
+### For agents
+
+- When a diagram or chart can't be drawn, the agent hears what is wrong and what to write instead. This covers the common mistakes, not every one.
+- `cadenza draw --help` and the MCP tool show how to change a drawing, and errors name the shape. If no answer comes, the agent can send the same change again without making a second version.
+- When an answer is lost on the way, the error says whether the work may have been stored and whether to run the command again.
+- Agents hear when a new template version waits for your choice, and when a decision was posted without asking anybody.
+- Asking the same open question again with `--waiting` marks it as waiting instead of asking twice.
+- Errors say what to do about a wrong JSON file, data sent as text, a missing session name or a comment on the agent's own artifact.
+- Text with a hidden secret in it is no longer garbled when it is posted again.
+
+### If you run your own server
+
+- **Back up before updating.** One database change (0078). To go back to v0.3.15, restore that backup.
+- A server on v0.3.15 or older can't import an account export from this version if it holds templates of your own. Update that server first.
+- `cadenza-server upgrade` also restarts a server that the installer started without a service manager, as in a container or WSL. If you started it by hand, it prints the line that starts the new version.
+- An update says when it makes no database changes. This and the line above work from the next update on, not yet for this one.
+- `install-server.sh --uninstall --purge` now deletes everything the server wrote, including the server key. It lists what goes, asks first in a terminal and names what stays.
+- `install.sh --uninstall` removes the CLI and takes the guide out of your agents. Add `--purge` to delete the pairings too.
+- The installer and `cadenza-server backup` say where the server key is and why to keep a copy.
+- Files in S3: a file you upload again right after deleting it is no longer lost. If the storage didn't answer the delete, Cadenza asks you to try again later, after about 30 minutes at most.
+
 ## v0.3.15
 
 ### What you notice
