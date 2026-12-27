@@ -78,6 +78,31 @@ describe("SyncEngine polling", () => {
     sync.stop();
   });
 
+  it("asks for changes at once when another call was answered, and says so when that fails", async () => {
+    let down = true;
+    const f = fakeFetch({ "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }) });
+    const fetchFn = (async (i: RequestInfo | URL, init?: RequestInit) => {
+      if (down) throw new TypeError("offline");
+      return f.fetch(i, init);
+    }) as typeof fetch;
+    const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 1 } });
+    const sync = new SyncEngine({ client: createClient({ fetch: fetchFn }), storage, eventSource: null, pollMs: 1000 });
+    await sync.start();
+    await flush(10);
+    sync.answered();
+    expect(sync.getState().connection).toBe("connecting");
+    await flush(10);
+    expect(sync.getState().connection).toBe("offline");
+    down = false;
+    sync.answered();
+    await flush(10);
+    expect(sync.getState().connection).toBe("polling");
+    sync.answered();
+    await flush(10);
+    expect(f.calls).toHaveLength(1);
+    sync.stop();
+  });
+
   it("waits the default 5 s between polls when pollMs is passed as undefined", async () => {
     const f = fakeFetch({
       "GET /api/v1/threads": () => ({ body: { threads: [] } }),

@@ -52,16 +52,20 @@ export interface ConnectDeps {
 /**
  * A client that sends no change to a source known to be away before the source answers a question: without an answer
  * nothing was sent, and the error says so, not that the change may have gone through. Signing out is always tried.
+ * confirmed: the source took a change, so it can be reached.
  */
-function askingFirst(client: Client, offline: () => boolean): Client {
+function askingFirst(client: Client, offline: () => boolean, confirmed: () => void): Client {
   const call: Client["call"] = async (name, ...args) => {
     const { method, auth } = endpoints[name];
-    if (method !== "GET" && auth !== "none" && name !== "logout" && offline()) {
+    if (method === "GET" || auth === "none" || name === "logout") return client.call(name, ...args);
+    if (offline()) {
       await client.call("version").catch((e: unknown) => {
         if (e instanceof ApiError && e.offline) throw neverLeft(name);
       });
     }
-    return client.call(name, ...args);
+    const out = await client.call(name, ...args);
+    confirmed();
+    return out;
   };
   return { ...client, call };
 }
@@ -87,7 +91,10 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     onUnauthorized: () => d.onSignedOut(source.id),
   });
   const offline = () => sync.getState().connection === "offline";
-  const { client, own } = ownWork(askingFirst(direct, offline), (id) => d.onOwn(source.id, id));
+  const { client, own } = ownWork(
+    askingFirst(direct, offline, () => sync.answered()),
+    (id) => d.onOwn(source.id, id),
+  );
   const disk = d.disk(source.id);
   const sync = new SyncEngine({
     client,

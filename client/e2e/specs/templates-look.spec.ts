@@ -135,3 +135,23 @@ test("no reader sees a key of the server's: on the page, a public page, a copy a
   await expect(page.locator("#cz-view .cz-slot > h3")).toHaveText(names);
   expect(await page.locator("body").innerText()).not.toMatch(/added_\d|^(block|value)$/m);
 });
+
+test("the chart beside its form changes with the system between light and dark", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/templates/new/block/chart");
+  const fill = async (cells: Record<string, string>) => {
+    for (const [name, value] of Object.entries(cells)) await page.getByLabel(name, { exact: true }).fill(value);
+  };
+  await fill({ "Column 1": "Month", "Column 2": "Sold" });
+  await fill({ "Row 1, Month": "May", "Row 1, Sold": "7" });
+  const bar = page.locator(".pane-page svg .mark-rect path").first();
+  const colour = () => bar.evaluate((el) => getComputedStyle(el).fill);
+  await expect(bar).toBeVisible();
+  const light = await colour();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(colour).not.toBe(light);
+  const dark = await colour();
+  await page.reload();
+  await expect(bar).toBeVisible();
+  expect(dark, "the same as after a reload").toBe(await colour());
+});

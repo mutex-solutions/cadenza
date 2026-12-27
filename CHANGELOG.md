@@ -12,7 +12,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Correct a page you made from a template.** Web: choose **Edit**, then **Edit** beside the part you filled in. If a newer version was saved meanwhile, keep yours as the next one, use the other or look at it first. Keeping yours changes only that part.
 - **Tables and charts are cells.** Web, Phone: type in them or paste cells from a spreadsheet.
 - **Blocks and templates have a way back.** Web: under **Other versions**, choose an earlier one. If you deleted one, it can be added again and waits for your yes.
-- **Lines stay lines.** Each line you type in a template form shows in the preview, on the page and in copies. On the web, so does each line of an answer you sent.
+- **Lines stay lines.** Each line you type in a form of a built-in template shows in the preview, on the page and in copies. On the web, so does each line of an answer you sent.
 - **Plain words.** Web, Phone: what you write is called a **note**, no longer a canvas. Buttons say what they do, like **Request changes** and **Restore this version**.
 - **Unpublish** turns off share links as well as public pages. Afterwards the library, the artifact and the phone say **Hidden from agents**, and nothing says public any more.
 - **Without a connection**, Send, Approve and other changes say that nothing was sent and that your words are kept. "May have gone through" shows only when that is possible.
@@ -36,11 +36,19 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - A drawing saves to a server on your computer or home network, even when the browser says it is offline.
 - The **Public** filter lists only artifacts with a public page people can open. If an admin takes a page down, its owner sees it at once.
 - Without a connection, your note stays on the screen when you choose **Add a block**. Templates and **Settings → Sources** say when the server can't be reached, and a note says when a picture wasn't added.
-- Forms show the picture they hold, with a button to remove it. Removing a row no longer leaves the wrong file name.
+- Forms show the picture they hold, with a button to remove it, and the page beside the form shows a picture as soon as you choose it. Removing a row no longer leaves the wrong file name.
+- If the answer to **Create** is lost, pressing it again with the same words opens the page that was already made instead of making a second one. If you leave the form while its page is being made, you stay where you are.
+- Web: with the same template open in two tabs, **Create** in one no longer deletes what you wrote last in the other.
+- A chart no longer guesses what "1.200" or "1,200" means. It asks you to write 1200 or 1.2.
+- A table column without a name no longer empties the page beside the form.
 - Web: you can go on typing right after **Insert block**, and the drawing keys still work after you click **Save**. In Templates, **←** brings back your search and filter.
 - Phone: closing the app while it saves a note someone shared with you no longer says that the note isn't shared any more.
 - Android: an open artifact follows a new text size when you come back to the app.
 - The summary after quiet hours leaves out questions of archived work.
+- Unpublish switches off every share link, also one that was used and one that an admin took down.
+- Web: the number beside **Library** stays the same while you search. Charts beside a form follow your system between light and dark.
+- Android: "Can't reach the source" goes away as soon as a send is confirmed.
+- An invitation's page names the sender only while the invitation can be collected.
 - Small repairs to how blocks line up with the text and how Templates looks.
 
 ### Good to know

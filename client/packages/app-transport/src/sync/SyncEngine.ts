@@ -1,13 +1,13 @@
 import type { Event as ChangeEvent, ThreadView } from "../api.gen.ts";
 import { ApiError } from "../client.ts";
-import { ChangeFeed, deviceChange } from "./changeFeed.ts";
+import { ChangeFeed, changedThread, deviceChange } from "./changeFeed.ts";
 import { EMPTY, MAX_BACKOFF_MS, MAX_SSE_ERRORS, REST_POLL_MS, syncOptions } from "./defaults.ts";
 import { newestChange, readChanges } from "./eventLog.ts";
 import { listenToStream } from "./eventStream.ts";
 import { FirstReads } from "./firstReads.ts";
 import { readMark } from "./readMark.ts";
 import { RefreshQueue, type RefreshResult } from "./refreshQueue.ts";
-import { CopyKeeper, underWhatShows } from "./savedCopy.ts";
+import { CopyKeeper, savedCopy, underWhatShows } from "./savedCopy.ts";
 import { ThreadRefresh, isStopError, withoutUnavailable } from "./threadRefresh.ts";
 import type { EventSourceFactory, EventSourceLike, SyncOptions, SyncState } from "./types.ts";
 
@@ -53,10 +53,7 @@ export class SyncEngine {
   constructor(opts: SyncOptions) {
     this.changes = new ChangeFeed(opts);
     this.o = syncOptions(opts);
-    this.copy = new CopyKeeper(this.o.storage, () => {
-      const { inbox, threads } = this.state;
-      return { v: 1, inbox, threads, order: this.order, cursor: this.checkpoint };
-    });
+    this.copy = new CopyKeeper(this.o.storage, () => savedCopy(this.state, this.order, this.checkpoint));
     this.queue = new RefreshQueue(
       this.o.debounceMs,
       () => this.running,
@@ -164,6 +161,13 @@ export class SyncEngine {
     this.stopPolling();
     this.backoff = 0;
     this.connect();
+  }
+
+  /** The server answered another call: it is not out of reach any more, and the changes are asked for now. */
+  answered(): void {
+    if (!this.running || this.state.connection !== "offline") return;
+    this.set({ connection: "connecting", error: undefined });
+    this.reconnect();
   }
 
   /**
@@ -414,9 +418,7 @@ export class SyncEngine {
       this.changes.change(e);
       // One found gone may be back (its delete was undone), with a screen still open on it.
       // One whose first read has not answered yet may get an answer older than this change.
-      // Where you stand with somebody else's artifact changed, or you left it on another device: closed to you, it and
-      // its saved copy go.
-      const id = e.thread || (e.kind === "shared.changed" || e.kind === "share.decided" ? e.ref : "");
+      const id = changedThread(e);
       if (id && (this.state.threads[id] || this.state.unavailable[id] || this.threads.reading(id))) this.scheduleThread(id);
     }
     if (cursor !== this.state.cursor) this.set({ cursor });
