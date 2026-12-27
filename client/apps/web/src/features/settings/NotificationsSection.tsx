@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Device } from "@cadenza/app-transport/api";
+import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { disablePush, enablePush, forgetDeviceId, pushSupport, savedDeviceId } from "./push.ts";
+import { lastFailure } from "./deviceFailure.ts";
 import { DeviceRow } from "./DeviceRow.tsx";
 import type { Say } from "./Notice.tsx";
 import { NotificationPrefs } from "./NotificationPrefs.tsx";
@@ -20,6 +21,7 @@ export function NotificationsSection({ say }: { say: Say }) {
   const support = pushSupport();
   const [deviceId, setDeviceId] = useState<string | null>(savedDeviceId());
   const [devices, setDevices] = useState<Device[]>([]);
+  const [log, setLog] = useState<NotificationEntry[]>([]);
   const [loadError, setLoadError] = useState<unknown>(null);
 
   // The server's device list is the truth; the saved id only says which one is this browser.
@@ -36,6 +38,11 @@ export function NotificationsSection({ say }: { say: Say }) {
         }
       })
       .catch((e: unknown) => setLoadError(e));
+    // It only adds why something failed: without it the list still shows.
+    client.call("notifications").then(
+      (r) => setLog(r.items),
+      () => undefined,
+    );
   }, [client]);
   useEffect(load, [load]);
 
@@ -55,7 +62,8 @@ export function NotificationsSection({ say }: { say: Say }) {
     if (!loadError && devices.length === 0) {
       throw new Error("No device has notifications on yet. Turn them on first, in this browser or in the phone app.");
     }
-    await client.call("notification-test");
+    // What the test did shows beside each device, also when none got it.
+    await client.call("notification-test").finally(load);
     say(
       deviceId
         ? "Sent to at least one device. Check this browser for the alert."
@@ -83,7 +91,7 @@ export function NotificationsSection({ say }: { say: Say }) {
           />
         </li>
         {devices.map((d) => (
-          <DeviceRow key={d.id} device={d} mine={d.id === deviceId} onRemoved={load} say={say} />
+          <DeviceRow key={d.id} device={d} mine={d.id === deviceId} failure={lastFailure(d, log)} onRemoved={load} say={say} />
         ))}
         <li>
           <button type="button" className="set-cell set-add" disabled={test.busy} onClick={() => void test.run()}>

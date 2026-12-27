@@ -4090,7 +4090,7 @@
         "shown_default": "the browsers' own services",
         "mode": "Both",
         "group": "Notifications",
-        "description": "Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. Unset allows Chrome's, Firefox's, Safari's and Edge's services."
+        "description": "Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. Unset allows the services of Chrome, Chromium, Firefox, Safari and Edge."
       },
       {
         "name": "CADENZA_PUSH_RELAY",
