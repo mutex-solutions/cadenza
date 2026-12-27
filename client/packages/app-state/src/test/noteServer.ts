@@ -68,7 +68,7 @@ const refuse = (status: number, kind: string, artifact_id?: string, more?: { rea
   body: { error: { kind, message: kind, ...(artifact_id && { artifact_id }), ...more } },
 });
 
-export const HUMAN: MadeBy = { kind: "human" };
+export const HUMAN: MadeBy = { kind: "owner" };
 export const CODEX: MadeBy = { kind: "agent", agent: "codex", machine: "vm-03", session_id: "s_1" };
 
 const YOU: Author = { id: "", handle: "mai", name: "Mai", server: "", you: true };
