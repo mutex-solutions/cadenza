@@ -172,7 +172,12 @@ func (a *App) Run(args []string) int {
 	if cmd.Agent {
 		a.warnUnnamed(cmd.Name, args[1:])
 	}
-	err := cmd.run(ctx, a, args[1:])
+	return a.exitCode(cmd.run(ctx, a, args[1:]))
+}
+
+// exitCode is the process exit code after a command; it prints an error that
+// has not been printed yet.
+func (a *App) exitCode(err error) int {
 	if err == nil {
 		return 0
 	}
