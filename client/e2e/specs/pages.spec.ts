@@ -182,30 +182,35 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("page questions and comment buttons stay inside the column beside long titles", async ({ page, app }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openPagedWithQuestions(page, app, true);
-  const send = page.locator(".cz-page:visible .cz-send button[type=submit]");
-  await expect(send).toBeVisible();
-  const track = page.locator(".cz-track");
-  const comment = page.locator(".cz-page:visible .cz-comment").first();
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    if (width === 320)
-      await page.evaluate(() => {
-        document.documentElement.style.fontSize = "32px";
-      });
-    expect.soft(await track.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-    for (const control of [send, comment]) {
-      expect.soft(await control.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+test.describe("beside long titles", () => {
+  // The page is served from this test, and a service worker would ask the server itself.
+  test.use({ serviceWorkers: "block" });
+
+  test("page questions and comment buttons stay inside the column beside long titles", async ({ page, app }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPagedWithQuestions(page, app, true);
+    const send = page.locator(".cz-page:visible .cz-send button[type=submit]");
+    await expect(send).toBeVisible();
+    const track = page.locator(".cz-track");
+    const comment = page.locator(".cz-page:visible .cz-comment").first();
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      if (width === 320)
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "32px";
+        });
+      expect.soft(await track.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      for (const control of [send, comment]) {
+        expect.soft(await control.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+      }
     }
-  }
-  await page.setViewportSize({ width: 390, height: 844 });
-  await comment.click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toHaveAccessibleName(/Equipment, page Đường/);
-  expect.soft(await dialog.locator("h2").innerText()).toBe("Equipment");
-  const background = (el: Element) => getComputedStyle(el).backgroundColor;
-  expect.soft(await dialog.locator(".cz-clip").evaluate(background)).not.toBe(await dialog.evaluate(background));
-  await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await comment.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAccessibleName(/Equipment, page Đường/);
+    expect.soft(await dialog.locator("h2").innerText()).toBe("Equipment");
+    const background = (el: Element) => getComputedStyle(el).backgroundColor;
+    expect.soft(await dialog.locator(".cz-clip").evaluate(background)).not.toBe(await dialog.evaluate(background));
+    await page.keyboard.press("Escape");
+  });
 });
