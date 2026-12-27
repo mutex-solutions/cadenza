@@ -42,7 +42,12 @@ async function busyNote(browser: Browser, cadenza: Cadenza) {
     const { revision } = await client.call("draft", { params: { id: draft!.id } });
     await client.call("draft-publish", { params: { id: draft!.id }, query: { revision, keep: true } });
   };
-  return { id, note, rest, first: files[0]!.sha256 };
+  /** Another device takes the drawing out of the text. */
+  const takeOut = async () => {
+    const { version } = await client.call("note-text", { params: { id } });
+    await client.call("note-save", { params: { id }, body: { base_version: version, body: "The station.\n\nMeet here.", files: [] } });
+  };
+  return { id, note, rest, takeOut, first: files[0]!.sha256 };
 }
 
 async function draw(page: Page) {
@@ -122,4 +127,28 @@ test("two tabs that put the same drawing in at once make one version", async ({ 
   const after = await note();
   expect(after).toMatchObject({ version: 4, drawings: [expect.any(String)] });
   expect(after.drawings).not.toEqual([first]);
+});
+
+test("a waiting drawing whose place was taken out of the note goes in at the cursor", async ({ browser, cadenza }, info) => {
+  const { id, note, rest, takeOut } = await busyNote(browser, cadenza);
+  const { page } = await Device.open(browser, cadenza, "laptop");
+  await page.goto(`/a/${id}`);
+  await draw(page);
+  await press(page, "Done");
+  await expect(waits(page)).toBeVisible();
+  await rest();
+  await takeOut();
+  const line = page.getByText(/^A drawing you changed was taken out of this note/);
+  await expect(line).toBeVisible();
+  await page.screenshot({ path: info.outputPath("page.png") });
+  await line.getByRole("link", { name: "Open" }).click();
+  await expect(putIn(page)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("note.png") });
+  await putIn(page).click();
+  await expect(putIn(page)).toBeHidden();
+  // Leaving the text makes its version.
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect.poll(async () => (await note()).body).toContain(".excalidraw)");
+  await expect(page.getByRole("button", { name: /^Edit drawing/ })).toBeVisible();
+  await expect(line).toBeHidden();
 });

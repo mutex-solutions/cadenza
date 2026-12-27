@@ -184,7 +184,8 @@ export class Session {
   }
   private async sendAll() {
     const { sent, scene } = this.draft;
-    if (!sent) return this.send(snapshot(this.draft));
+    // What goes into an open note is only here yet: the newest is all of it.
+    if (!sent || this.start.insert) return this.send(snapshot(this.draft));
     // It may have arrived and been undone since: over a newer version it asks.
     if (!(await this.send({ ...sent, from: undefined, scene: sent.scene ?? scene }))) return false;
     return !this.dirty || this.send(snapshot(this.draft));

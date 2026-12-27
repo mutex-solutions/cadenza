@@ -226,7 +226,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         {view.origin && <OriginLine origin={view.origin} />}
         {member && <MemberLine member={member} onOpen={() => setDialog("members")} />}
         <ClosedNoteLine id={id} />
-        <KeptInNoteLine ids={[id, view.draft?.id]} />
+        <KeptInNoteLine ids={[id, view.draft?.id]} newest={view.posts.at(-1)} />
         {!member && (
           <AccessLines
             readers={access.access && (own || access.access.rule !== "follow") ? accessText : undefined}

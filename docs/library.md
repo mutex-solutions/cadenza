@@ -32,4 +32,5 @@ from agents**.
   also turns off public pages, but not share links.
 
 People you shared with still have the artifact, also those who joined by a link. Sent copies stay with their
-readers. Use **Share** to change those separately.
+readers. An invitation that nobody has answered yet stays open too. Use **Share** to change those separately. Somebody who
+came by an emailed invitation and left can't come back by its link.
