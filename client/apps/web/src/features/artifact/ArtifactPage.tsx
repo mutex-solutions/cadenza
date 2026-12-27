@@ -165,7 +165,8 @@ export default function ArtifactPage({ id }: { id: string }) {
       : artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined, sourceHere);
   // Questions between are not versions, here as in the tabs.
   const { newest, shownVersion } = drawing;
-  const shownAt = (shownVersion < newest && view.posts[round]?.created_at) || t.updated_at;
+  // Yours says when its text changed: unpublishing or renaming it moves updated_at too.
+  const shownAt = ((shownVersion < newest || isOwnArtifact(t)) && view.posts[round]?.created_at) || t.updated_at;
   const page = (
     <div className="cz-art">
       <ArtifactHeader

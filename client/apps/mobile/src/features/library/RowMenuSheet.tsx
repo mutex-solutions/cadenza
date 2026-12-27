@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
-import { accessLabel, isOriginal, isOwnArtifact, leaveWords, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
+import { accessLabel, isOriginal, isOwnArtifact, leaveWords, publishedHint, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -127,7 +127,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
               icon="lock"
               testID="row-unpublish"
               label={x.unpublished ? "Publish again" : "Unpublish"}
-              hint={x.unpublished ? "Agents you allowed can read it again" : "Agents see nothing until you publish again"}
+              hint={publishedHint(x.unpublished)}
               onPress={run(() => props.actions.publish?.(x, !!x.unpublished))}
             />
           ) : null}

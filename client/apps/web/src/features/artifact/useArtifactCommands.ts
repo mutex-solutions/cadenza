@@ -1,6 +1,6 @@
 // A single set of commands for the artifact menu, links and keys.
 import { useContext, useEffect, type RefObject } from "react";
-import { noAnswerText } from "@cadenza/app-state";
+import { noAnswerText, setPublished } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { KeyId } from "@cadenza/keys";
 import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
@@ -108,11 +108,12 @@ function useMenuActions(state: MenuState, { setDialog, show, notify, download }:
       void copyText(link).then((ok) => show(ok ? S.toast.linkCopied : S.toast.copyBlocked));
     },
     togglePublished: () => {
-      const op = state.unpublished ? "artifact-publish" : "artifact-unpublish";
-      const back = state.unpublished ? "artifact-unpublish" : "artifact-publish";
-      void client.call(op, { params: { id } }).then(
-        () => notify.done(state.unpublished ? "Published again" : "Unpublished", () => client.call(back, { params: { id } })),
-        (e: unknown) => show(e instanceof Error ? e.message : String(e)),
+      void setPublished(client, id, !!state.unpublished).then(
+        (said) => notify.done(said.text, said.undo, said.ms),
+        (e: unknown) => {
+          show(e instanceof Error ? e.message : String(e));
+          notify.changed(); // agents are out also when a page could not be closed
+        },
       );
     },
     toggleArchived: () => {

@@ -240,7 +240,7 @@ describe("LibraryScreen", () => {
   });
   it("Unpublish in the row's menu takes your artifact back, reloads its source and offers Undo", async () => {
     const library = fakeLibrary({ libs: [sourceLib("home", [...items, yourItem("u1", { kind: "upload", title: "Notes" })], { counts })] });
-    const client = fakeClient({ "artifact-unpublish": () => ({}), "artifact-publish": () => ({}) });
+    const client = fakeClient({ "artifact-unpublish": () => ({ closed: [{ id: "p1" }] }), "artifact-publish": () => ({}) });
     const { Wrapper, toast } = shellWith(library, undefined, { home: { client } });
     const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
     await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
@@ -249,11 +249,13 @@ describe("LibraryScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     await fireEvent(screen.getByTestId("row-u1"), "longPress");
     await fireEvent.press(screen.getByTestId("row-unpublish"));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Unpublished", expect.any(Function)));
-    expect(client.call).toHaveBeenCalledWith("artifact-unpublish", { params: { id: "u1" } });
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("Unpublished. Its public page is off.", expect.any(Function), expect.any(Number)),
+    );
+    expect(client.call).toHaveBeenCalledWith("artifact-unpublish", { params: { id: "u1" }, body: {} });
     expect(library.reload).toHaveBeenCalledWith("home");
     (toast.mock.calls[0]![1] as () => void)();
-    await waitFor(() => expect(client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "u1" } }));
+    await waitFor(() => expect(client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "u1" }, body: { open: ["p1"] } }));
   });
   it("opens a shared row on its copy link and hides Star and sharing actions", async () => {
     const shared = libItem("c_s1", {
