@@ -159,9 +159,9 @@ export {
   undoApprovals,
   waitingAnswer,
 } from "./questions/queue.ts";
+export { begunComments, begunSpot, type BegunComment } from "./questions/queue.ts";
 export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
-export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow } from "./questions/send.ts";
-export type { Pressed, ReviewDecision } from "./questions/send.ts";
+export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow, type Pressed, type ReviewDecision } from "./questions/send.ts";
 export {
   approvedLine,
   askedLine,

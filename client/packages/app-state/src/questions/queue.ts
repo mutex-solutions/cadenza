@@ -1,7 +1,7 @@
 // The answers and comments that wait until you press Send all. They are the words an app keeps for a question anyway,
 // marked as queued, so they live, survive and go exactly like a half-written answer.
 import type { FileRef, PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
-import { saidOn } from "../artifact/commenting.ts";
+import { placeName, saidOn, type CommentPlace } from "../artifact/commenting.ts";
 import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
 import { artifactsText, attachArtifactWords, keptArtifacts } from "../artifact/attachArtifacts.ts";
 import { countFiles, fileSaid, filesText, keptFiles, refsOf, type KeptFile, type QueuedFile } from "../artifact/keptFiles.ts";
@@ -249,7 +249,7 @@ export function dropComment(store: WordsStore, postId: string, id: string): void
   );
 }
 
-/** A comment begun on a part, with the id and content of its last try, its files and artifacts (kept as with any words). */
+/** A comment begun on a part, with its exact spot (none from before v0.3.15), the id and content of its last try, its files and artifacts (kept as with any words). */
 type SpotDraft = Omit<QueuedComment, "files"> & Pick<Words, "send_id" | "body" | "failed" | "artifacts"> & { files?: KeptFile[] };
 
 const spotDrafts = (read: (key: string) => Words, postId: string): SpotDraft[] =>
@@ -290,7 +290,7 @@ export function keepSpotDraft(store: WordsStore, postId: string, spot: Spot, tex
   const read = (key: string) => store.read(key);
   const draft = draftOn(read, postId, spot);
   const { send_id, body } = (text.trim() ? (tried ?? draft) : undefined) ?? {};
-  putDraft(store, postId, { id: spotPart(spot), text, send_id, body, ...withIt(draft) });
+  putDraft(store, postId, { id: spotPart(spot), spot, text, send_id, body, ...withIt(draft) });
 }
 
 /**
@@ -316,8 +316,10 @@ export function onSpots(store: WordsStore): WordsStore {
       const at = split(key);
       if (!at) return store.keep(key, words);
       const { text, send_id, body, sending, failed, files, artifacts } = words;
+      const { spot } = draftAt((k) => store.read(k), ...at) ?? {};
       putDraft(store, at[0], {
         id: at[1],
+        ...(spot ? { spot } : {}),
         text: text ?? "",
         send_id,
         body,
@@ -335,8 +337,9 @@ export function onSpots(store: WordsStore): WordsStore {
 export function moveSpotDraft(store: WordsStore, postId: string, from: Spot, to: Spot): void {
   const read = (key: string) => store.read(key);
   const draft = draftOn(read, postId, from);
-  if (!draft || spotPart(from) === spotPart(to) || draftOn(read, postId, to)) return;
-  putDraft(store, postId, { id: spotPart(to), text: draft.text, ...withIt(draft) });
+  if (draft && spotPart(from) === spotPart(to)) return putDraft(store, postId, { ...draft, spot: to });
+  if (!draft || draftOn(read, postId, to)) return;
+  putDraft(store, postId, { id: spotPart(to), spot: to, text: draft.text, ...withIt(draft) });
   putDraft(store, postId, { id: spotPart(from), text: "" });
 }
 
@@ -358,7 +361,7 @@ export function endSpotTry(store: WordsStore, postId: string, spot: Spot, sendId
   const text = draft.text.trim() === sent ? "" : draft.text;
   const files = sent === undefined ? draft.files : notSent(draft);
   const artifacts = sent === undefined ? draft.artifacts : artifactsNotSent(draft);
-  putDraft(store, postId, { id: draft.id, text, ...withIt({ files, artifacts }) });
+  putDraft(store, postId, { id: draft.id, spot: draft.spot, text, ...withIt({ files, artifacts }) });
 }
 
 const triedBody = (body: string | null | undefined) =>
@@ -401,6 +404,61 @@ export function settleSpots(view: ThreadView, store: WordsStore): void {
       id,
       spotDrafts(read, id).filter((d) => !spotArrived(d, view)),
     );
+}
+
+/** The spot a draft is on. One kept without it is on the part its id names. */
+function spotOf({ id, spot }: SpotDraft): Spot {
+  if (spot) return spot;
+  const [, attachment, rest = ""] = /^(-?\d+):([^]*)$/.exec(id) ?? [];
+  const picture = /:(Image \d+|Before|After|)$/.exec(rest);
+  const block = picture ? rest.slice(0, picture.index) : rest;
+  return { attachment: Number(attachment ?? id), ...(block ? { block } : {}), ...(picture?.[1] ? { quote: picture[1] } : {}) };
+}
+
+const isPoint = (s: Spot) => s.x !== undefined || s.line !== undefined || s.time_ms !== undefined;
+
+/** Where a comment goes when its part is chosen again: the exact spot its words were begun on, if there was one. */
+export function begunSpot(read: (key: string) => Words, postId: string, spot: Spot): Spot {
+  const begun = draftOn(read, postId, spot)?.spot;
+  return begun && isPoint(begun) && !isPoint(spot) ? begun : spot;
+}
+
+/** A comment begun on a version and neither sent nor collected. */
+export interface BegunComment {
+  key: string;
+  postId: string;
+  text: string;
+  /** What it is about, in words. */
+  about: string;
+  /** Where to open it again; none for one on the whole version. */
+  place?: CommentPlace;
+}
+
+/** The comments written here on any version and not sent, for the artifact to say so and lead back to them. */
+export function begunComments(view: Pick<ThreadView, "posts">, read: (key: string) => Words): BegunComment[] {
+  return view.posts.flatMap((post): BegunComment[] => {
+    const key = wordsKey.comment(post.id);
+    const whole = read(key);
+    const said = (text: string | null | undefined, files: readonly KeptFile[] = []) =>
+      text?.trim() || files[0]?.name || answerWords.yourComment;
+    return [
+      ...(written(whole) && !whole.sending
+        ? [{ key, postId: post.id, text: said(whole.text, keptFiles(whole.files)), about: answerWords.wholeVersion }]
+        : []),
+      ...spotDrafts(read, post.id).map((draft) => {
+        const spot = spotOf(draft);
+        const heading = spot.attachment < 0 ? (spot.block ?? "").replace(/^text:/, "") : undefined;
+        const { attachment, block } = spot;
+        return {
+          key: `${wordsKey.spots(post.id)}/${draft.id}`,
+          postId: post.id,
+          text: said(draft.text, draft.files),
+          about: heading === undefined ? describeSpot(spot, post) : placeName({ label: heading }),
+          place: heading === undefined ? { label: describeSpot({ attachment, block }, post), spot } : { label: heading },
+        };
+      }),
+    ];
+  });
 }
 
 /** What a comment that waits says, with how many files it has; without words it is named by its files. */

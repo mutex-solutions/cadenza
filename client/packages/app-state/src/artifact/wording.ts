@@ -24,6 +24,10 @@ export const answerWords = {
   olderVersion: (n?: number) => `There's a newer version. This goes with ${n ? `version ${n}, ` : ""}the one you were reading.`,
   notSent: "Not sent",
   yourComment: "Your comment",
+  /** What a comment is about that names no part. */
+  wholeVersion: "the whole version",
+  /** On the artifact, while comments written here wait: "1 comment not sent". */
+  commentsNotSent: (n: number) => `${n} ${n === 1 ? "comment" : "comments"} not sent`,
   /** Beside words whose send failed or was cut off, once the error itself is gone. */
   notSentYet: "Not sent yet. Your words are still here to send.",
   takenBack: "You took this comment back, so it isn't there. Send it again to add it as a new one.",
