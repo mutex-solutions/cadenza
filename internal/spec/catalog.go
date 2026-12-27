@@ -109,7 +109,9 @@ type PageNewInput struct {
 	RetryID   string          `json:"retry_id,omitempty"`
 	Rule      string          `json:"rule,omitempty"`
 	MachineID string          `json:"machine_id,omitempty"`
-	Hidden    bool            `json:"hidden,omitempty"`
+	// Hidden: agents don't see that the page exists. With rule "owner" and
+	// without hidden it is hidden, as a new note is; say false to list it.
+	Hidden *bool `json:"hidden,omitempty"`
 }
 
 // PageSaveInput either replaces the data or adds a block, never both.

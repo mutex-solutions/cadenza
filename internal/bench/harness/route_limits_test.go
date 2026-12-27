@@ -89,7 +89,7 @@ var routeLimits = map[string]routeLimit{
 	"done":                         {404, 5, 5},
 	"draft":                        {200, 3, 3},
 	"draft-discard":                {200, 6, 7},
-	"draft-publish":                {201, 15, 17},
+	"draft-publish":                {201, 16, 18},
 	"draw":                         {404, 3, 3},
 	"drawing-new":                  {400, 2, 2},
 	"drawing-pictures":             {404, 4, 4},

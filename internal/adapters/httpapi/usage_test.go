@@ -41,7 +41,7 @@ func TestFairUseStatus(t *testing.T) {
 		}
 		var totals map[string]any
 		w.mustCall(t, "GET", "/api/v1/session/usage", w.agentKey, nil, &totals)
-		if !maps.Equal(totals, map[string]any{"artifacts": float64(0), "max_artifacts": float64(0), "bytes": float64(0), "max_bytes": float64(0)}) {
+		if !maps.Equal(totals, map[string]any{"max_artifacts": float64(0), "max_bytes": float64(0)}) {
 			t.Errorf("agent totals: %v", totals)
 		}
 	}
@@ -102,9 +102,9 @@ func TestSessionUsageBelongsToTheSession(t *testing.T) {
 		}
 		var got map[string]int64
 		w.mustCall(t, "GET", path, key, nil, &got)
-		want := map[string]int64{"artifacts": c.artifacts, "bytes": c.bytes, "max_artifacts": c.maxArtifacts, "max_bytes": c.maxBytes}
+		want := map[string]int64{"max_artifacts": c.maxArtifacts, "max_bytes": c.maxBytes}
 		if !maps.Equal(got, want) {
-			t.Errorf("session totals: got %v, want %v", got, want)
+			t.Errorf("a session hears its own account's limits and no totals: got %v, want %v", got, want)
 		}
 		if code, _ := w.call(t, "GET", path, machine, nil, nil); code != 403 {
 			t.Errorf("machine key: got %d, want 403", code)

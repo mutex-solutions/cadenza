@@ -70,7 +70,7 @@ func (s *Service) waitAnswer(ctx context.Context, a Actor, q *Question, question
 			return nil, false, err
 		}
 		if !mine {
-			return nil, false, lostEditing(rep.ThreadID)
+			return nil, false, s.lostEditing(ctx, a, rep.ThreadID, kernel.NotFound("question %s not found", questionID))
 		}
 		return rep, true, nil
 	}

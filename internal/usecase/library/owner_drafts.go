@@ -37,7 +37,8 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 	if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
 		return DraftOutput{}, err
 	}
-	if in.Live && in.ArtifactID == "" && in.ID == "" && in.OnlyYou == nil {
+	// A save without a revision also starts a new note when its own is gone (draftFor).
+	if in.Live && in.OnlyYou == nil && (in.begins() || in.Revision == nil) {
 		in.OnlyYou = new(s.startsOnlyYou(ctx, owner))
 	}
 	now := s.clock.Now()

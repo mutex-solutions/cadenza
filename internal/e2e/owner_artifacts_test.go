@@ -21,9 +21,10 @@ func (s *system) ownerUpload(title, name string, data []byte) (artifact string, 
 	return out.ArtifactID, ref
 }
 
-// ownerCanvas writes a canvas draft and publishes it as version 1.
+// ownerCanvas writes a canvas draft and publishes it as version 1, which follows the access level.
 func (s *system) ownerCanvas() string {
 	s.t.Helper()
+	s.newNotesFollowLevel()
 	var d spec.DraftOutput
 	s.api("POST", "/api/v1/drafts", spec.DraftInput{Title: "Copy rules", Body: "Keep the promo field visible."}, &d)
 	var out spec.PublishOutput
@@ -90,6 +91,7 @@ func TestDraftsAndVersionsEndToEnd(t *testing.T) {
 	s := start(t)
 	agent := s.session(s.pair("vm0"), "vm0-a")
 	s.setLevel(spec.LevelEverything)
+	s.newNotesFollowLevel()
 	img := s.uploadAs(s.owner, "chart.html", []byte("<p>chart"))
 	var d spec.DraftOutput
 	s.api("POST", "/api/v1/drafts", spec.DraftInput{Title: "Roadmap", Body: "![chart](file:" + img.SHA256 + ")", Files: []media.FileRef{img}}, &d)

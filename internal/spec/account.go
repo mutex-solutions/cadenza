@@ -63,10 +63,9 @@ type UsageLimits struct {
 	Streams            int `json:"streams"`
 }
 
-// SessionUsage tells an agent only totals, never the account's devices or identity.
+// SessionUsage tells an agent the account's limits, zero for none. What is
+// stored is left out: it counts what is only the owner's, too.
 type SessionUsage struct {
-	Artifacts    int64 `json:"artifacts"`
-	Bytes        int64 `json:"bytes"`
 	MaxArtifacts int64 `json:"max_artifacts"`
 	MaxBytes     int64 `json:"max_bytes"`
 }

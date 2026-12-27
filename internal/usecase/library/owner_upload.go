@@ -70,7 +70,7 @@ func (s *Service) upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 		v.blocks = []Attachment{*page}
 		v.blockFiles = in.Files
 	}
-	attempt := uploadAttempt{owner: owner, retryID: in.RetryID, t: t, v: v, aud: uploadAudience{rule: rule, hidden: in.Hidden, unsaid: in.unsaid, at: now}}
+	attempt := uploadAttempt{owner: owner, retryID: in.RetryID, t: t, v: v, aud: uploadAudience{rule: rule, hidden: in.Hidden, unsaid: in.unsaid, ruleOnly: in.ruleOnly, at: now}}
 	var out PublishOutput
 	save := func(record files.RecordFiles) error {
 		attempt.record = record
@@ -174,7 +174,7 @@ func checkReplayAudience(ctx context.Context, r Repo, owner kernel.OwnerID, arti
 	if set.UpdatedAt.After(t.CreatedAt) {
 		return nil
 	}
-	if set.Rule.Kind() == aud.rule.Kind() && set.Rule.MachineID() == aud.rule.MachineID() && set.Hidden == aud.hidden {
+	if set.Rule.Kind() == aud.rule.Kind() && set.Rule.MachineID() == aud.rule.MachineID() && (set.Hidden == aud.hidden || aud.ruleOnly) {
 		return nil
 	}
 	return kernel.Conflict("the upload with retry id %s was already made with a different audience", retryID).
@@ -188,7 +188,9 @@ type uploadAudience struct {
 	hidden bool
 	// unsaid: the app named none, and how new notes start decided.
 	unsaid bool
-	at     time.Time
+	// ruleOnly: the app didn't say hidden, so a retry may find it either way.
+	ruleOnly bool
+	at       time.Time
 }
 
 // applyUploadAudience stores the audience an upload was created with in the
