@@ -100,7 +100,7 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 			return nil, err
 		}
 	}
-	monitor, provider, err := o.monitor(cfg)
+	monitor, provider, err := o.monitor(cfg, log)
 	if err != nil {
 		return nil, err
 	}

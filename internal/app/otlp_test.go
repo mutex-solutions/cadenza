@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -60,17 +61,17 @@ func TestWireOmitsPrivateValuesEvenWhenSDKRecordedThem(t *testing.T) {
 
 func TestTraceSettingsFailClosed(t *testing.T) {
 	for _, cfg := range []traceConfig{{endpoint: "http://private-token@server"}, {endpoint: "file:///private-token"}, {endpoint: "https://server", headers: "Authorization=private-token%0A"}} {
-		if _, err := cfg.exporter(); err == nil || strings.Contains(err.Error(), "private-token") {
+		if _, err := cfg.exporter(slog.Default()); err == nil || strings.Contains(err.Error(), "private-token") {
 			t.Fatal("bad collector setting accepted or logged")
 		}
 	}
 	for _, arg := range []string{"NaN", "-1", "2", "bad"} {
-		if _, err := (traceConfig{sampler: "traceidratio", arg: arg}).sampling(); err == nil {
+		if _, err := (traceConfig{sampler: "traceidratio", arg: arg}).sampling(slog.Default()); err == nil {
 			t.Error("accepted", arg)
 		}
 	}
 	for _, arg := range []string{"0", "1"} {
-		sampler, err := (traceConfig{sampler: "parentbased_traceidratio", arg: arg}).sampling()
+		sampler, err := (traceConfig{sampler: "parentbased_traceidratio", arg: arg}).sampling(slog.Default())
 		if err != nil {
 			t.Fatal(err)
 		}
