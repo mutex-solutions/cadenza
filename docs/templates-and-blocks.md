@@ -11,13 +11,25 @@ summary, a table of test results and a list of next steps. You can also use the 
    **Yours**. You can start with a single block, too.
 3. Give the page a title and fill in the form. It starts empty, not with the sample or last week's answers.
    On a wide screen the page fills in beside the form. On a small screen switch between **Form** and **Page**.
+   For a table or chart, type in the cells or paste cells you copied from a spreadsheet.
 4. Choose **Create**. The page opens as an artifact in your library. It isn't a public page.
+
+If you leave the form before you create the page, what you filled in waits on this device. Open the same template
+to go on, or choose **Start empty**.
 
 You need a connection to preview and create a page. If **From a template** is missing, check that you're signed
 in to a server running v0.3.14 or later.
 
 Your phone keeps pictures in custom blocks for offline reading. In a copy or on a public page, readers see the
 filled block, but its interactive parts don't run.
+
+## Correct a page on the web
+
+Open the page, choose **Edit**, then **Edit** beside the part you want to change. Choose **Save version** when you are
+done. Parts added later and pages an agent laid out by itself don't have this button.
+
+If someone saved a newer version while you were editing, choose **Keep mine as version 3** (or the number shown),
+**Use version 2** or **Look at version 2**. Keeping yours changes only the part you edited.
 
 ## Add a block on the web
 
@@ -44,5 +56,11 @@ Open the template or block on the web. Under **Ask an agent to change it**, desc
 Give the request to your agent. When the new version is ready, compare the two samples. Choose **Use version 2**
 (or the number shown) to switch, or **Discard** to keep the current one.
 
-Pages you already made keep the version you filled in. Deleting a block stops you adding it to new pages. It
-doesn't remove it from old pages or notes.
+Pages you already made keep the version you filled in. A template also keeps the version of each block it was made
+with. When a block has a newer one, the template's page says so: choose **Use the newer blocks** to switch.
+
+To go back to an earlier version of a block or template, open it and choose one under **Other versions**.
+
+Deleting a block stops you adding it to new pages. It doesn't remove it from old pages or notes. To have it back,
+paste it again or ask an agent to add it. It waits as a new version until you choose **Use version 2** (or the number
+shown).

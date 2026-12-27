@@ -17,7 +17,7 @@ const api = ({ url, token }: World) => createClient({ baseUrl: url, token: () =>
 async function signIn(page: Page, { url, token }: World) {
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   await page.goto(url);
-  await page.getByRole("button", { name: "Do it later" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
 }
 
 async function add(page: Page, what: string) {
@@ -81,7 +81,7 @@ test("a new drawing whose Done met no connection waits in the note, also after a
   await expect(canvasText(page).getByRole("img", { name: "Drawing" })).toHaveCount(1);
   await expectSaved(page);
   await page.screenshot({ path: info.outputPath("in.png") });
-  await page.getByRole("button", { name: "‹ Library" }).click();
+  await page.getByRole("button", { name: /^‹ (Back|Library)$/ }).click();
   await expect(page.getByRole("link", { name: /^Trip/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /not saved/ })).toHaveCount(0);
   await expect.poll(() => drawings(empty)).toEqual([[1, 1]]);
@@ -94,7 +94,7 @@ test("the drawing is found again once the note was left and has another id", asy
   await press(page, "Done");
   await expect(waiting(page)).toBeVisible();
   await page.unrouteAll();
-  await page.getByRole("button", { name: "‹ Library" }).click();
+  await page.getByRole("button", { name: /^‹ (Back|Library)$/ }).click();
   await expect(page.getByRole("link", { name: /^Trip/ })).toBeVisible();
   const row = page.getByRole("button", { name: "New drawing, not saved" });
   await expect(row).toBeVisible();
@@ -189,6 +189,6 @@ test("a drawing whose way into the note hangs waits there, and goes in once", as
   await waiting(page).getByRole("button", { name: "Put it in" }).click();
   await expect(waiting(page)).toHaveCount(0);
   await expectSaved(page);
-  await page.getByRole("button", { name: "‹ Library" }).click();
+  await page.getByRole("button", { name: /^‹ (Back|Library)$/ }).click();
   await expect.poll(() => drawings(empty)).toEqual([[1, 1]]);
 });

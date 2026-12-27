@@ -469,6 +469,18 @@ describe("full-page library", () => {
     expect(text?.parentElement?.className).toBe("row");
   });
 
+  it("doesn't ask for notes being written in a search when there are none", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const { services, f } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [] } }) });
+    renderWith(<LibraryPage />, services);
+    await waitFor(() => expect(f.of("GET", "/api/v1/drafts")).toHaveLength(1));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "milk" } });
+    await waitFor(() => expect(f.calls.some((c) => c.url.includes("q=milk"))).toBe(true));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(f.calls.filter((c) => c.url.includes("/api/v1/drafts"))).toHaveLength(1);
+  });
+
   it("groups your uploads and drafts under the phone or browser they came from", async () => {
     const upload = (id: string, title: string, client: string) =>
       libItem(id, {
