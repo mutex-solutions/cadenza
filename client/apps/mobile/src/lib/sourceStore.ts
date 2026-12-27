@@ -157,28 +157,48 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
 
   const { setToken, dropToken } = tokenWrites(store);
 
+  async function read(): Promise<SavedSources> {
+    // Nothing shows before this: each answer the next question must wait for is time on an empty screen.
+    const [text, protectedHere] = await Promise.all([
+      store.getItemAsync(SOURCES_KEY),
+      // Unknown: keep the sign-ins as they are and ask on the next load.
+      store.getItemAsync(STORE_KEYS.tokensLocal).catch(() => "unknown"),
+    ]);
+    if (text === null) return (await migrate(store, now)) ?? { sources: [], tokens: {} };
+    const sources = parseSources(text);
+    const tokens: Record<string, SourceToken> = {};
+    const kept = await Promise.all(sources.map((s) => store.getItemAsync(tokenKey(s.id))));
+    sources.forEach((s, i) => {
+      const t = parseToken(kept[i] ?? null);
+      if (t) tokens[s.id] = t;
+    });
+    // Expo applies the new Keychain access class on update. Never delete a live sign-in first.
+    try {
+      if (!protectedHere) {
+        for (const [id, token] of Object.entries(tokens)) await setToken(id, token);
+        const owed = await store.getItemAsync(OWED_KEY);
+        if (owed) await store.setItemAsync(OWED_KEY, owed);
+        await store.setItemAsync(STORE_KEYS.tokensLocal, "1");
+      }
+    } catch {
+      // Keep this sign-in and retry the upgrade on the next load.
+    }
+    return { sources, tokens };
+  }
+
+  let ahead: Promise<SavedSources> | undefined;
+
   return {
-    async load(): Promise<SavedSources> {
-      const text = await store.getItemAsync(SOURCES_KEY);
-      if (text === null) return (await migrate(store, now)) ?? { sources: [], tokens: {} };
-      const sources = parseSources(text);
-      const tokens: Record<string, SourceToken> = {};
-      for (const s of sources) {
-        const t = parseToken(await store.getItemAsync(tokenKey(s.id)));
-        if (t) tokens[s.id] = t;
-      }
-      // Expo applies the new Keychain access class on update. Never delete a live sign-in first.
-      try {
-        if (!(await store.getItemAsync(STORE_KEYS.tokensLocal))) {
-          for (const [id, token] of Object.entries(tokens)) await setToken(id, token);
-          const owed = await store.getItemAsync(OWED_KEY);
-          if (owed) await store.setItemAsync(OWED_KEY, owed);
-          await store.setItemAsync(STORE_KEYS.tokensLocal, "1");
-        }
-      } catch {
-        // Keep this sign-in and retry the upgrade on the next load.
-      }
-      return { sources, tokens };
+    /** Starts reading now what the next load gives. */
+    readAhead(): void {
+      ahead = read();
+      ahead.catch(() => undefined);
+    },
+    /** What the phone remembers now; the first load after readAhead gives what that read. */
+    load(): Promise<SavedSources> {
+      const early = ahead;
+      ahead = undefined;
+      return early ? early.catch(read) : read();
     },
     saveSources: (list: Source[]) => store.setItemAsync(SOURCES_KEY, serializeSources(list)),
     setToken,
