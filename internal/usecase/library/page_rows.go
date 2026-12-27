@@ -37,6 +37,10 @@ func rowExtras(r PageRow, f RowFacts) RowExtras {
 	switch r.Kind {
 	case librarydomain.KindUpload:
 		x.Files = rowFiles(f.Files)
+	case librarydomain.KindDrawing:
+		x.Files = rowFiles(f.Files)
+		v := r.Posts - r.QuestionPosts
+		x.CanvasVersion = &v
 	case librarydomain.KindCanvas:
 		v := r.Posts - r.QuestionPosts
 		x.CanvasVersion = &v

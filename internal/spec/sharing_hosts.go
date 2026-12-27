@@ -37,6 +37,7 @@ type ShareHostInput struct {
 // ShareHostCan is what a share host is able to do, asked from it now. An older
 // one does none of it: Unpublish works there.
 type ShareHostCan struct {
+	Drawings bool `json:"drawings,omitempty"`
 	// SetPages: end a public page, switch it off and on, reset its link.
 	SetPages bool `json:"set_pages"`
 	// Tell: tell people there about a public page.

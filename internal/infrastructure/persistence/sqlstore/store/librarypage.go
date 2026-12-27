@@ -303,9 +303,14 @@ func (r *repo) addBlockNames(ctx context.Context, p *library.Post) error {
 	for _, a := range p.Attachments {
 		sets = append(sets, sqlstore.AttachmentNames(a))
 	}
-	current, err := r.q.GetBlockNames(ctx, db.GetBlockNamesParams{OwnerID: string(p.Owner), ID: p.ThreadID})
-	if err := notFound(err, "artifact"); err != nil {
-		return err
+	// The first post in a newly inserted thread has no earlier names to merge.
+	var current string
+	if p.Seq != 1 || !sqlstore.FreshThread(r.write, p.ThreadID) {
+		var err error
+		current, err = r.q.GetBlockNames(ctx, db.GetBlockNamesParams{OwnerID: string(p.Owner), ID: p.ThreadID})
+		if err := notFound(err, "artifact"); err != nil {
+			return err
+		}
 	}
 	names, changed := sqlstore.MergeBlockNames(current, sets)
 	if !changed {

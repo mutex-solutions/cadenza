@@ -744,6 +744,10 @@
   height: 100%;
   object-fit: cover;
 }
+.thumb.drawing img {
+  object-fit: contain;
+  background: white;
+}
 .thumb.ext {
   display: grid;
   place-items: center;

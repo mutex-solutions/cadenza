@@ -1,3 +1,7 @@
+import { DrawingActions } from "../drawing/actions.ts";
+import { useServices } from "../../../app/services.tsx";
+import { S } from "@cadenza/strings";
+import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useContext, useEffect, useRef } from "react";
 import { headingCounts, isAnothers, pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
@@ -5,6 +9,7 @@ import {
   backCloses,
   commentHeadings,
   glide,
+  drawing,
   loadThrough,
   pagesInAddress,
   renderPost,
@@ -60,9 +65,29 @@ export function PostCard({
   pictures: Pictures;
 }) {
   const resolveFile = useFileLinks();
+  const mode = useAppTheme();
+  const app = useServices();
+  const actions = useContext(DrawingActions);
+  const convert = actions?.convert;
+  // An agent can post just the scene. It has no picture metadata until an editor opens it.
+  const source = post.attachments.find(
+    (a) => a.file?.drawing || (actions?.drawing && a.file?.name.toLowerCase().endsWith(".excalidraw")),
+  )?.file;
+  const scene = !!source;
+  const keep = !!source && !source.drawing?.svg && actions?.edit;
+  const kept = useRef(false);
+  const hasInline = post.attachments.some((a) => a.file?.name.toLowerCase().endsWith(".excalidraw")) && !scene;
+  const dark = (scene || hasInline) && mode === "dark";
+  const inlinePreviews = useRef(new Map<string, ReturnType<typeof drawing>>());
+  const editInline = hasInline && actions?.edit && actions.note;
   const box = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   const inline = inlineNames(post.summary_html ?? "");
+  if (hasInline)
+    for (const { file } of post.attachments) {
+      if (file?.name.toLowerCase().endsWith(".excalidraw") && (inline.has(file.name) || inline.has(`cadenza-file:${file.sha256}`)))
+        for (const ext of ["png", "webp"]) inline.add(`drawing-${file.sha256}.${ext}`);
+    }
   const shown = post.attachments.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
   const viewer = useRef<PostViewer | null>(null);
   const headings = useRef<HeadingButtons>(undefined);
@@ -102,9 +127,40 @@ export function PostCard({
     };
     const text = summary.current?.querySelector<HTMLElement>(".post-summary");
     headings.current = buttons && text ? commentHeadings(text, buttons, !shown.length) : undefined;
-    const v = renderPost(el, shown, {
-      resolveFile,
+    const picture = source
+      ? drawing({ ...post, attachments: shown }, dark, resolveFile, async () => {
+          const { preview } = await import("../drawing/preview.ts");
+          const save = keep && !kept.current && actions ? actions : undefined;
+          if (save) kept.current = true;
+          return preview(app, source, resolveFile, dark, save);
+        })
+      : undefined;
+    const v = renderPost(el, picture?.attachments ?? shown, {
+      resolveFile:
+        picture?.resolveFile ?? ((hash, name) => inlinePreviews.current.get(hash)?.resolveFile(hash, name) ?? resolveFile(hash, name)),
       pageFrame: "/page-frame.html",
+      editDiagram:
+        convert && actions
+          ? (source) => {
+              const button = document.createElement("button");
+              button.className = "cz-link";
+              button.type = "button";
+              button.textContent = S.drawing.convert;
+              if (!/^\s*(flowchart|graph)\s/i.test(source)) {
+                // Other kinds can fall back to a single bitmap. That isn't an editable diagram.
+                button.hidden = true;
+                void import("@excalidraw/mermaid-to-excalidraw")
+                  .then((m) => m.parseMermaidToExcalidraw(source))
+                  .then(({ elements }) => {
+                    button.hidden = !elements.some((e) => e.type !== "image");
+                  })
+                  .catch(() => undefined);
+              }
+              button.onclick = () =>
+                actions.open({ title: actions.title + " (drawing)", resolve: resolveFile, diagram: { source, post: post.id } });
+              return button;
+            }
+          : undefined,
       followsLook: true,
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: glide(), block: "center" }),
       ...(pages
@@ -135,29 +191,63 @@ export function PostCard({
       pages?.stop();
       headings.current?.remove();
       v.destroy();
+      picture?.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final: the attachments never change for an id
-  }, [post.id]);
+  }, [post.id, dark, convert, keep]);
 
   useEffect(() => {
     const el = summary.current;
-    const files = post.attachments.flatMap((a) => (a.file ? [a.file] : []));
+    const previews = inlinePreviews.current;
+    const files = post.attachments.flatMap((a) => {
+      const file = a.file;
+      if (!file) return [];
+      if (!el || !hasInline || !file.name.toLowerCase().endsWith(".excalidraw")) return [file];
+      const image = drawing({ ...post, attachments: [a] }, dark, resolveFile, async () => {
+        const { preview } = await import("../drawing/preview.ts");
+        return preview(app, file, resolveFile, dark);
+      });
+      previews.set(file.sha256, image);
+      if (editInline && actions)
+        for (const img of el.querySelectorAll("img")) {
+          const ref = img.dataset.file ?? img.getAttribute("src");
+          if (ref !== file.name && ref !== `cadenza-file:${file.sha256}`) continue;
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "cz-link draw-inline";
+          edit.textContent = "Edit";
+          edit.setAttribute("aria-label", `Edit ${img.alt || file.name}`);
+          edit.onclick = () =>
+            actions.open({ title: actions.title, id: actions.id, version: actions.version, file, inline: file.name, resolve: resolveFile });
+          img.after(edit);
+        }
+      return [{ ...file, type: "image/png" }];
+    });
     const attachmentOf = (sha: string) => post.attachments.find((a) => a.file?.sha256 === sha)?.index;
     if (el && inline.size)
-      void placeInlineFiles(el, files, resolveFile, (all, at, without) =>
-        viewer.current?.openFiles(
-          all.map((p) => ({ ...p, attachment: attachmentOf(p.file.sha256) })),
-          at,
-          without,
-        ),
+      void placeInlineFiles(
+        el,
+        files,
+        (hash, name) => previews.get(hash)?.resolveFile(hash, name) ?? resolveFile(hash, name),
+        (all, at, without) =>
+          viewer.current?.openFiles(
+            all.map((p) => ({ ...p, attachment: attachmentOf(p.file.sha256) })),
+            at,
+            without,
+          ),
       );
+    return () => {
+      for (const image of previews.values()) image?.close();
+      previews.clear();
+      el?.querySelectorAll(".draw-inline").forEach((button) => button.remove());
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per post: the html and files don't change
-  }, [post.id]);
+  }, [post.id, editInline, dark]);
 
   useEffect(() => {
     viewer.current?.setMarkers(markers);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- markerKey stands for markers, which is a new array each render
-  }, [markerKey, post.id, readOnly]);
+  }, [markerKey, post.id, readOnly, dark, convert, keep]);
 
   // One note in the place of another changes neither the pins nor how many replies there are.
   useEffect(() => {
@@ -176,12 +266,12 @@ export function PostCard({
           {post.title}
         </h2>
       </div>
-      {post.summary_html && (
-        <div ref={summary} lang={post.lang}>
+      {!scene && post.summary_html && (
+        <div key={String(dark) + String(editInline)} ref={summary} lang={post.lang}>
           <Html className="post-summary" html={post.summary_html} tableName={post.title} />
         </div>
       )}
-      <div className="post-body" lang={post.lang} ref={box} />
+      <div className={scene ? "post-body draw-picture" : "post-body"} lang={post.lang} ref={box} />
       {replies.length > 0 && (
         <div className="post-replies" aria-label={others ? "Replies on this post" : "Your replies on this post"}>
           {replies.map((r) => (

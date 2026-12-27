@@ -1,0 +1,191 @@
+package drawing
+
+import (
+	"encoding/json"
+	"unicode/utf8"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
+
+// Apply keeps extension fields on existing shapes. Labels are separate, bound text elements.
+func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
+	doc, els := s.doc, s.elements
+	if len(add)+len(set)+len(remove) > 5000 {
+		return nil, kernel.Invalid("too many changes")
+	}
+	ids, labels, err := indexRemaining(els, remove)
+	if err != nil {
+		return nil, err
+	}
+	changed := map[string]bool{}
+	for _, a := range add {
+		e := newShape(str(a["type"]))
+		for k, v := range a {
+			e[k] = v
+		}
+		id := str(e["id"])
+		if id == "" || ids[id] != nil {
+			return nil, kernel.Invalid("give each shape its own id")
+		}
+		ids[id] = e
+		changed[id] = true
+		els = append(els, e)
+	}
+	moved := map[string]bool{}
+	if err := updateShapes(set, ids, changed, moved); err != nil {
+		return nil, err
+	}
+	followMoves(els, ids, labels, changed, moved)
+	els, err = complete(els, ids, labels, changed)
+	if err != nil {
+		return nil, err
+	}
+	if len(els) > MaxShapes {
+		return nil, kernel.Invalid("too many shapes")
+	}
+	seen := map[string]bool{}
+	for i, e := range els {
+		if err := checkElement(e, i, seen); err != nil {
+			return nil, err
+		}
+	}
+	doc["elements"] = els
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return nil, kernel.Invalid("invalid changes")
+	}
+	if len(out) > MaxScene {
+		return nil, kernel.Invalid("expected an Excalidraw file up to 2 MB")
+	}
+	if _, err := withinBudget(out); err != nil {
+		return nil, err
+	}
+	s.elements = els
+	return out, nil
+}
+
+func newShape(kind string) object {
+	return object{"id": kernel.NewID("s"), "type": kind, "x": 0., "y": 0.,
+		"width": 160., "height": 80., "angle": 0., "strokeColor": "#1e1e1e", "backgroundColor": "transparent",
+		"strokeWidth": 2, "strokeStyle": "solid", "fillStyle": "solid", "opacity": 100, "roughness": 1,
+		"version": 1., "groupIds": []string{}, "isDeleted": false, "locked": false}
+}
+
+func sizeText(e object, s string) {
+	e["text"], e["originalText"] = s, s
+	for key, v := range (object{"fontSize": 20., "fontFamily": 6., "lineHeight": 1.25, "textAlign": "center", "verticalAlign": "middle"}) {
+		if e[key] == nil {
+			e[key] = v
+		}
+	}
+	size := num(e["fontSize"])
+	e["width"], e["height"] = float64(utf8.RuneCountInString(s))*size*0.55, size*num(e["lineHeight"])
+}
+
+func bind(e, child object) {
+	a, _ := e["boundElements"].([]any)
+	e["boundElements"] = append(a, object{"id": child["id"], "type": child["type"]})
+}
+
+func complete(els []object, ids, labels map[string]object, changed map[string]bool) ([]object, error) {
+	for _, e := range els {
+		if !changed[str(e["id"])] || e["isDeleted"] == true {
+			continue
+		}
+		if e["type"] == "arrow" && (e["from"] != nil || e["to"] != nil) {
+			if err := connect(e, ids); err != nil {
+				return nil, err
+			}
+		}
+		text, ok := e["text"].(string)
+		if !ok {
+			continue
+		}
+		if e["type"] == "text" {
+			if e["originalText"] == nil {
+				sizeText(e, text)
+			}
+			continue
+		}
+		id := str(e["id"])
+		label := labels[id]
+		if label == nil {
+			label = newShape("text")
+			label["containerId"] = id
+			bind(e, label)
+			els = append(els, label)
+		}
+		sizeText(label, text)
+		centerLabel(e, label)
+		delete(e, "text")
+	}
+	return els, nil
+}
+
+func indexRemaining(els []object, remove []string) (map[string]object, map[string]object, error) {
+	ids := map[string]object{}
+	labels := map[string]object{}
+	for _, e := range els {
+		if e["isDeleted"] == true {
+			continue
+		}
+		ids[str(e["id"])] = e
+		if e["type"] == "text" {
+			labels[str(e["containerId"])] = e
+		}
+	}
+	removed := map[string]bool{}
+	for _, id := range remove {
+		if id == "" || ids[id] == nil {
+			return nil, nil, kernel.Invalid("unknown shape")
+		}
+		removed[id] = true
+		ids[id]["isDeleted"] = true
+		if labels[id] != nil {
+			labels[id]["isDeleted"] = true
+			if labelID := str(labels[id]["id"]); labelID != "" {
+				removed[labelID] = true
+			}
+		}
+		delete(ids, id)
+	}
+	if len(remove) > 0 {
+		for _, e := range els {
+			for _, key := range []string{"startBinding", "endBinding"} {
+				binding, _ := e[key].(object)
+				if id := str(binding["elementId"]); removed[id] {
+					e[key] = nil
+				}
+			}
+		}
+	}
+	return ids, labels, nil
+}
+
+func updateShapes(set []object, ids map[string]object, changed, moved map[string]bool) error {
+	for _, a := range set {
+		id := str(a["id"])
+		e := ids[id]
+		if id == "" || e == nil {
+			return kernel.Invalid("unknown shape")
+		}
+		for k, v := range a {
+			switch k {
+			case "x", "y", "width", "height", "angle":
+				moved[id] = true
+			}
+			e[k] = v
+		}
+		changed[id] = true
+		e["version"] = num(e["version"]) + 1
+		if _, ok := a["text"]; ok && e["type"] == "text" {
+			e["originalText"] = a["text"]
+		}
+	}
+	return nil
+}
+
+func centerLabel(e, label object) {
+	label["x"] = num(e["x"]) + (num(e["width"])-num(label["width"]))/2
+	label["y"] = num(e["y"]) + (num(e["height"])-num(label["height"]))/2
+}

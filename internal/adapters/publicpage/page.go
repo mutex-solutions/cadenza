@@ -69,20 +69,10 @@ func writeCopy(b *strings.Builder, v view) {
 	if v.Summary != "" {
 		b.WriteString(`<section class="summary">` + string(v.Summary) + "</section>")
 	}
-	if len(v.Post) > 0 || len(v.Placed) > 0 || v.Live != "" {
-		b.WriteString("\n<div id=\"cz-view\" data-base=\"" + escText(v.Base) + `"`)
-		if v.Live != "" {
-			b.WriteString(` data-copy="` + escText(v.Live) + `"`)
-			if v.After > 0 {
-				b.WriteString(` data-after="` + strconv.FormatInt(v.After, 10) + `"`)
-			}
-		}
-		b.WriteString(" hidden></div>\n<script type=\"application/json\" id=\"cz-post\">" + scriptJSON(v.Post) + "</script>")
-		if len(v.Placed) > 0 {
-			b.WriteString("\n<script type=\"application/json\" id=\"cz-placed\">" + scriptJSON(v.Placed) + "</script>")
-		}
+	if v.Copy.Content.Kind != "drawing" || v.Live != "" {
+		writeViewer(b, v)
 	}
-	b.WriteString("\n<script src=\"/viewer/viewer-page.js\" defer></script>\n<div id=\"cz-fallback\">")
+	b.WriteString("\n<div id=\"cz-fallback\">")
 	for _, p := range v.Parts {
 		b.WriteString("\n<section class=\"part\">")
 		switch {
@@ -99,6 +89,24 @@ func writeCopy(b *strings.Builder, v view) {
 	if lang != "" {
 		b.WriteString("</div>")
 	}
+}
+
+// A public drawing needs only its picture. Personal copies still watch for withdrawal.
+func writeViewer(b *strings.Builder, v view) {
+	if len(v.Post) > 0 || len(v.Placed) > 0 || v.Live != "" {
+		b.WriteString("\n<div id=\"cz-view\" data-base=\"" + escText(v.Base) + `"`)
+		if v.Live != "" {
+			b.WriteString(` data-copy="` + escText(v.Live) + `"`)
+			if v.After > 0 {
+				b.WriteString(` data-after="` + strconv.FormatInt(v.After, 10) + `"`)
+			}
+		}
+		b.WriteString(" hidden></div>\n<script type=\"application/json\" id=\"cz-post\">" + scriptJSON(v.Post) + "</script>")
+		if len(v.Placed) > 0 {
+			b.WriteString("\n<script type=\"application/json\" id=\"cz-placed\">" + scriptJSON(v.Placed) + "</script>")
+		}
+	}
+	b.WriteString("\n<script src=\"/viewer/viewer-page.js\" defer></script>")
 }
 
 // writeMessage writes a page that is not a copy: a title, a sentence, and

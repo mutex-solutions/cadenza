@@ -47,7 +47,7 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
+	if err := s.confirmCopy(ctx, k.Owner, in.Content); err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	var to target
@@ -304,7 +304,7 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 			return IncomingCopyOutput{}, err
 		}
 	}
-	if err := s.d.Files.Confirm(ctx, k.Owner, copyFiles(in.Content)); err != nil {
+	if err := s.confirmCopy(ctx, k.Owner, in.Content); err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	err = s.tx(ctx, func(r Repo, _ *recorder) error {
@@ -381,6 +381,7 @@ func copyFiles(c CopyContent) []media.FileRef {
 	for _, a := range c.Post.Attachments {
 		if a.File != nil {
 			out = append(out, *a.File)
+			out = append(out, a.File.Related()...)
 		} else if len(a.Data) > 0 {
 			out = append(out, template.ViewFiles(a.Data)...)
 		}

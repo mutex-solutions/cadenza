@@ -150,6 +150,15 @@ var bodies = map[string]func(own map[string]string) any{
 	},
 	"shared-comment":   func(map[string]string) any { return spec.SharedCommentInput{Text: "hello"} },
 	"shared-note-save": func(map[string]string) any { return spec.NoteSaveInput{BaseVersion: 1, Body: "hello"} },
+	"drawing-new": func(own map[string]string) any {
+		return spec.DrawingNewInput{DrawingInput: ownDrawing(own), Title: "Map", Rule: "machine", MachineID: own["machine"]}
+	},
+	"drawing-save": func(own map[string]string) any {
+		return spec.DrawingSaveInput{DrawingInput: ownDrawing(own), BaseVersion: 1}
+	},
+	"drawing-pictures": func(own map[string]string) any {
+		return spec.DrawingPicturesInput{DrawingViews: ownDrawing(own).DrawingViews, Version: 1}
+	},
 	"note-save": func(own map[string]string) any {
 		return spec.NoteSaveInput{BaseVersion: 1, Body: "x", Files: []media.FileRef{*ownFile(own)}}
 	},
@@ -222,7 +231,7 @@ var plausible = map[string]string{"kind": "note", "scope": "machine", "send_id":
 // basic is a body with every plausible field of ty.
 func basic(ty reflect.Type, own map[string]string) map[string]any {
 	m := map[string]any{}
-	if ty == reflect.TypeFor[media.FileRef]() {
+	if ty == reflect.TypeFor[media.FileRef]() || ty == reflect.TypeFor[media.DrawingImage]() {
 		return map[string]any{"sha256": own["file"], "size": fileSize, "type": media.TypePNG, "name": "a.png"}
 	}
 	if ty.Kind() != reflect.Struct {
@@ -328,6 +337,9 @@ func filled(path string, own map[string]string) string {
 		switch p {
 		case "{id}":
 			parts[i] = own[cmp.Or(kindOf[parts[i-2]+"/"+parts[i-1]], kindOf[parts[i-1]])]
+			if slices.Contains(parts, "drawing") {
+				parts[i] = own["drawing"]
+			}
 			if parts[len(parts)-1] == "note" {
 				parts[i] = own["note"] // no other artifact has a text to read and save
 			}
@@ -518,9 +530,9 @@ func probeGroup(t *testing.T, group int) {
 	_, chiActor := h.Session(t, h.machineOf(t, chi, "chi-box"), "s-2")
 	eveMachine := h.machineOf(t, eve, "eve-box")
 	eveKey, eveActor := h.Session(t, eveMachine, "s-3")
-	anas := h.things(t, ana, anaToken, anaActor, "Ananas")
-	chis := h.things(t, chi, chiToken, chiActor, "Chicory")
-	eves := h.things(t, eve, eveToken, eveActor, "Evergreen")
+	anas := h.thingsWithDrawing(t, ana, anaToken, anaActor, "Ananas")
+	chis := h.thingsWithDrawing(t, chi, chiToken, chiActor, "Chicory")
+	eves := h.thingsWithDrawing(t, eve, eveToken, eveActor, "Evergreen")
 	var hostKey spec.HostKeyOutput
 	h.mustCall(t, "POST", "/api/v1/host-keys", eveToken, spec.HostKeyInput{Label: "Eve's server"}, &hostKey)
 	h.place(t, chi, chis["page"], ana, librarydomain.RoleView, librarydomain.ShareIn)
@@ -636,7 +648,7 @@ func (h *harness) somebody(t *testing.T, auth spec.Auth, word string, bao kernel
 	who, token := h.Person(t, word)
 	machine := h.machineOf(t, who, word)
 	key, actor := h.Session(t, machine, "s-"+word)
-	own = h.things(t, who, token, actor, word)
+	own = h.thingsWithDrawing(t, who, token, actor, word)
 	pic := h.UploadAs(t, baoActor, word+".png", media.TypePNG, []byte("from bao "+word))
 	out, err := h.Library.Show(t.Context(), baoActor, library.ShowInput{Title: "From Bao", Summary: word, RetryID: word,
 		Attachments: []library.AttachmentInput{{File: &pic}}})

@@ -91,6 +91,7 @@ func (a *API) sharedHandlers() map[string]sharedHandler {
 		"note-text": func(w http.ResponseWriter, r *http.Request, x library.Reach) error {
 			return respond(w)(specmap.Result(specmap.NoteTextToSpec)(lib.NoteText(r.Context(), x)))
 		},
+		"drawing-save": a.saveDrawing, "drawing-pictures": a.drawingPictures,
 		"note-save": a.saveNote,
 	}
 }

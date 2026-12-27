@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { hostPosts } from "./bridge";
 import { buildHostHtml } from "./hostHtml";
 
 interface File {
@@ -143,4 +144,81 @@ describe("a picture in the text of a canvas", () => {
     boot().render([text(img)]);
     expect(document.querySelector("img[data-file]")).not.toBeNull();
   });
+});
+
+const picture = { index: 1, file: { ...file, size: 20 } };
+const source = {
+  index: 2,
+  file: {
+    name: "map.excalidraw",
+    sha256: "b".repeat(64),
+    type: "application/vnd.excalidraw+json",
+    size: 10,
+    drawing: { svg: "c".repeat(64), svg_dark: "d".repeat(64), shapes: 1, png: SHA },
+  },
+};
+const map = {
+  id: "post",
+  title: "Map",
+  summary_html: "<p>Checkout</p>",
+  made_by: { kind: "agent", agent: "codex" },
+  attachments: [picture, source],
+};
+
+it("uses the drawing viewer for zoom and pins and releases its blob with the post", () => {
+  const renderPost = vi.fn();
+  const close = vi.fn();
+  const resolveFile = vi.fn();
+  const drawing = vi.fn(() => ({ attachments: [picture], close, resolveFile }));
+  const bridge = boot({ renderPost, drawing });
+  const posts = hostPosts(map, "drawing", true);
+  bridge.render(posts, {}, true);
+  expect(drawing).toHaveBeenCalledWith(posts[0], false, expect.any(Function));
+  const [, attachments, opts] = renderPost.mock.calls[0]!;
+  expect(attachments).toEqual([picture]);
+  expect(document.body.textContent).toContain("Edit on the web");
+  expect(opts.resolveFile).toBe(resolveFile);
+  void opts.media.comment({ attachment: 1, x: 0.35, y: 0.8 });
+  expect(of("spot")[0]).toMatchObject({ postId: "post", spot: { attachment: 1, x: 0.35, y: 0.8 } });
+  bridge.render([]);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("keeps the PNG with an older viewer and omits editing for readers", () => {
+  const renderPost = vi.fn();
+  boot({ renderPost }).render(hostPosts(map, "drawing", false));
+  expect(renderPost.mock.calls[0]![1]).toEqual([picture]);
+  expect(document.body.textContent).not.toContain("Edit on the web");
+});
+
+it("shows who changed a drawing without pictures above its words, not on a copy or an upload", () => {
+  const bridge = boot();
+  const bare = { ...map, attachments: [{ ...source, file: { ...source.file, drawing: undefined } }] };
+  bridge.render(hostPosts(bare, "drawing", true));
+  expect(document.body.textContent).toContain("Changed by Codex. Open it on the web to see it.");
+  expect(document.body.textContent).toContain("Checkout");
+  bridge.render(hostPosts(bare, "drawing"));
+  expect(document.body.textContent).not.toContain("Codex");
+  expect(document.body.textContent).toContain("Open it on the web");
+  bridge.render(hostPosts(bare, "upload"));
+  expect(document.body.textContent).not.toContain("Open it on the web");
+});
+
+it("shows a drawing's plain words literally without rendered Markdown", () => {
+  boot().render(hostPosts({ ...map, attachments: [source], summary: "<b>Hà Nội</b>", summary_html: undefined }, "drawing", true));
+  expect(document.body.textContent).toContain("<b>Hà Nội</b>");
+});
+
+it.each(["png", "webp"])("keeps an edited drawing in the note between the paragraphs (%s)", (extension) => {
+  const renderPost = vi.fn();
+  const inline = { ...picture, file: { ...picture.file, name: `drawing-${source.file.sha256}.${extension}` } };
+  boot({ renderPost }).render([
+    {
+      ...map,
+      attachments: [source, inline],
+      summary_html: `<p>First</p><img src="cadenza-file:${source.file.sha256}" alt="Map"><p>Last</p>`,
+    },
+  ]);
+  expect(document.querySelector("p + img + p")?.textContent).toBe("Last");
+  expect(renderPost.mock.calls[0]?.[1]).toEqual([]);
 });

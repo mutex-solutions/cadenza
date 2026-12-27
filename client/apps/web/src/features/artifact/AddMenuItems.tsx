@@ -3,10 +3,13 @@ import { lazy } from "../../app/lazy.ts";
 import { createPortal } from "react-dom";
 import { MenuItem, MenuPopup, type MenuParts } from "@cadenza/ui-web";
 import { navigate } from "../../app/router.tsx";
-import { NEW_CANVAS_PATH } from "./paths.ts";
+import { S } from "@cadenza/strings";
+import { useFeature } from "../../app/useFeature.ts";
+import { artifactPath, NEW_CANVAS_PATH } from "./paths.ts";
 import { chooseFilesToUpload } from "./upload/uploadRequests.ts";
 
 // Opening a .cadenza file or a link is rare: their dialogs (and the file reader) load on use.
+const Editor = lazy(() => import("./drawing/DrawingEditor.tsx"));
 const OpenFileDialog = lazy(() => import("./fileshare/OpenFileDialog.tsx").then((m) => ({ default: m.OpenFileDialog })));
 const OpenLinkDialog = lazy(() => import("../links/OpenLinkDialog.tsx").then((m) => ({ default: m.OpenLinkDialog })));
 
@@ -17,6 +20,8 @@ function hasCamera(): boolean {
 
 /** What the + menu offers, and the dialogs it opens. */
 export function AddMenuItems(menu: MenuParts) {
+  const enabled = useFeature("drawings", menu.open);
+  const [drawing, draw] = useState(false);
   const [opening, setOpening] = useState<"file" | "link">();
   return (
     <>
@@ -35,6 +40,7 @@ export function AddMenuItems(menu: MenuParts) {
               <MenuItem hotkey="u" onSelect={run(() => chooseFilesToUpload())}>
                 Upload files
               </MenuItem>
+              {enabled && <MenuItem onSelect={run(() => draw(true))}>{S.library.newDrawing}</MenuItem>}
               {hasCamera() && <MenuItem onSelect={run(() => chooseFilesToUpload(true))}>Take a photo or video</MenuItem>}
               <MenuItem hint="An artifact someone exported for you" onSelect={run(() => setOpening("file"))}>
                 Open a .cadenza file
@@ -47,6 +53,17 @@ export function AddMenuItems(menu: MenuParts) {
         }}
       </MenuPopup>
       {/* In <body>: the header's backdrop-filter would pin the dialog to the header instead of the window. */}
+      {drawing && (
+        <Suspense fallback={null}>
+          <Editor
+            start={{ title: "", resolve: async () => "" }}
+            close={(id, share) => {
+              draw(false);
+              if (id) navigate(artifactPath(id) + (share ? "?do=share" : ""));
+            }}
+          />
+        </Suspense>
+      )}
       {opening &&
         createPortal(
           <Suspense fallback={null}>

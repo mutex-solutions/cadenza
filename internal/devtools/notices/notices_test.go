@@ -190,3 +190,15 @@ func TestAModuleNobodyCreditsIsNamed(t *testing.T) {
 		t.Errorf("%q, want %q", got, want)
 	}
 }
+
+func TestWebCreditsEditorAndFonts(t *testing.T) {
+	text, err := Render([]Component{{Ecosystem: "npm", Name: "@excalidraw/excalidraw", Version: "0.18.1", License: "MIT"}, {Ecosystem: "npm", Name: "@radix-ui/react-tabs", Version: "1.0.2", License: "MIT"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"2020 Excalidraw", "WorkOS", "Nunito", "SIL OPEN FONT LICENSE"} {
+		if !strings.Contains(string(text), want) {
+			t.Errorf("missing credit for %s", want)
+		}
+	}
+}

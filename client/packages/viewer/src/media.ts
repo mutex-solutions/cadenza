@@ -267,12 +267,12 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
 }
 
 /** A plain file attachment, drawn by its type. */
-export function plainFile(ctx: Ctx, f: FileRef): HTMLElement {
+export function plainFile(ctx: Ctx, f: FileRef & { drawingAlt?: string }): HTMLElement {
   switch (f.type) {
     case "image/webp":
     case "image/jpeg":
     case "image/png":
-      return image(ctx, f, f.name);
+      return image(ctx, f, f.drawingAlt || f.name);
     case "video/mp4":
       return video(ctx, f);
     case "text/html":

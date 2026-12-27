@@ -81,3 +81,7 @@ func (c counted) Comment(ctx context.Context, id string, in spec.SharedCommentIn
 func (c counted) SaveNote(ctx context.Context, id string, in spec.SharedNoteInput) (any, error) {
 	return c.write(func() (any, error) { return c.backend.SaveNote(ctx, id, in) })
 }
+
+func (c counted) Draw(ctx context.Context, id string, in spec.DrawInput) (any, error) {
+	return c.write(func() (any, error) { return c.backend.Draw(ctx, id, in) })
+}

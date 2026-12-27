@@ -241,7 +241,8 @@ const (
 	FeatureAgentArchive = "agent-archive"
 	// FeatureNotes: canvases save themselves (live in draft-save, keep in
 	// draft-publish); the server keeps their versions.
-	FeatureNotes = "notes"
+	FeatureNotes    = "notes"
+	FeatureDrawings = "drawings"
 	// FeaturePictureSizes: a file in a template's data may say its width and
 	// height; an older server refuses such a file.
 	FeaturePictureSizes = "picture-sizes"
@@ -275,7 +276,7 @@ const (
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText,
+		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText, FeatureDrawings,
 		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
 		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare}
 }

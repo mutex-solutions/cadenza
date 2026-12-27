@@ -295,3 +295,7 @@ func (b *backend) People(ctx context.Context, id string) (any, error) {
 func (b *backend) Trace(ctx context.Context, id string, before int64) (any, error) {
 	return specmap.Result(specmap.TraceToSpec)(b.d.Sharing.AgentTrace(ctx, b.actor(), id, before, 0))
 }
+
+func (b *backend) Draw(ctx context.Context, id string, in spec.DrawInput) (any, error) {
+	return specmap.Result(specmap.NoteSavedToSpec)(b.d.Library.Draw(ctx, b.actor(), id, specmap.DrawFromSpec(in)))
+}

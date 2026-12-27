@@ -1,3 +1,4 @@
+import { HOME, readOwn, onUnsaved, placeOf } from "../../app/unsentWords.ts";
 import { memo, Suspense, useState, useSyncExternalStore, type MouseEvent } from "react";
 import {
   accessLabel,
@@ -64,7 +65,7 @@ function Thumb({ item }: { item: RowItem }) {
   const t = rowThumb(item, failed);
   if (t.kind === "image")
     return (
-      <span className="thumb" aria-hidden="true">
+      <span className={item.kind === "drawing" ? "thumb drawing" : "thumb"} aria-hidden="true">
         <img src={t.url} alt="" loading="lazy" onError={() => setFailed(t.url)} />
       </span>
     );
@@ -124,8 +125,12 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
   const place = agentInHeading || isOwn(item) || named ? "" : item.machine;
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
   const { recent, source } = useServices();
+  const unsaved = useSyncExternalStore(
+    onUnsaved,
+    () => item.kind === "drawing" && readOwn(source?.id ?? HOME, placeOf(source?.id ?? HOME) + "drawing/" + item.id) !== null,
+  );
   const newLabel = useSyncExternalStore(recent.subscribe, () => rowNewLabel(item, recent.getState().entries, source?.id ?? ""));
-  const label = [rowLabel(item, agentInHeading, now), done && S.library.done, newLabel].filter(Boolean).join(", ");
+  const label = [rowLabel(item, agentInHeading, now), done && S.library.done, unsaved && "not saved", newLabel].filter(Boolean).join(", ");
   const body = (
     <>
       <span className="ttl">
@@ -137,8 +142,14 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
           </span>
         )}
       </span>
-      {!compact && what && <span className="what">{what}</span>}
+      {!compact && what && (
+        <span className="what">
+          {what}
+          {unsaved && " · not saved"}
+        </span>
+      )}
       <span className="meta" aria-hidden="true">
+        {compact && unsaved && <span>not saved</span>}
         {need ? (
           <span className="flag">
             <Icon name={NEED_ICONS[need.icon]} size={14} />

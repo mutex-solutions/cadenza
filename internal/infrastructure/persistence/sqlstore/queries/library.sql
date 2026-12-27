@@ -14,6 +14,11 @@ SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- and written back can't undo another change made meanwhile.
 UPDATE threads SET next_seq = next_seq WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: LockAndGetThread :one
+-- Like LockThread, but a caller that needs the row gets it under the same lock.
+UPDATE threads SET next_seq = next_seq WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id)
+RETURNING *;
+
 -- name: UpdateThread :execrows
 UPDATE threads SET session_id = sqlc.arg(session_id), title = sqlc.arg(title), title_words = sqlc.arg(title_words), status = sqlc.arg(status),
   next_seq = sqlc.arg(next_seq), updated_at = sqlc.arg(updated_at), read_at = sqlc.arg(read_at),
@@ -103,6 +108,9 @@ SELECT
   CAST(COALESCE(MAX(CASE WHEN session_id = sqlc.arg(session_id) THEN seq ELSE 0 END), 0) AS BIGINT) AS own_seq,
   CAST(COALESCE(MAX(CASE WHEN session_id = sqlc.arg(session_id) THEN 0 ELSE seq END), 0) AS BIGINT) AS others_seq
 FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND NOT question;
+
+-- name: SetDrawingPNG :execrows
+UPDATE attachments SET file=sqlc.arg(file) WHERE post_id=sqlc.arg(post_id) AND idx=0;
 
 -- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)

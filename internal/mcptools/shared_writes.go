@@ -8,6 +8,12 @@ import (
 )
 
 func registerShared(s tools, desc func(string, string) string) {
+	add(s, "draw", desc("draw", ""), func(ctx context.Context, b Backend, in struct {
+		Artifact string `json:"artifact"`
+		spec.DrawInput
+	}) (any, error) {
+		return b.Draw(ctx, in.Artifact, in.DrawInput)
+	})
 	add(s, "people", desc("artifact-people", ""), func(ctx context.Context, b Backend, in struct {
 		Artifact string `json:"artifact"`
 	}) (any, error) {

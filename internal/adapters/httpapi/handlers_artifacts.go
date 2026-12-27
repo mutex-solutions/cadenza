@@ -15,6 +15,7 @@ import (
 // drafts and publishing, renaming, unpublishing and deleting.
 func (a *API) artifactHandlers() map[string]handler {
 	return map[string]handler{
+		"drawing-new": a.newDrawing, "draw": a.draw,
 		"artifact-upload": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.UploadArtifactInput
 			if err := decode(r, &in); err != nil {

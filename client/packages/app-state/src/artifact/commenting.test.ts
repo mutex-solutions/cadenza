@@ -33,6 +33,13 @@ describe("who has a comment button", () => {
     expect(commenting(view("canvas"), post("agent"))).toBe("write");
   });
 
+  it("lets editors pin on shared drawings but never on a copy", () => {
+    expect(commenting(view("drawing"), post("owner"), false, true)).toBe("write");
+    expect(commenting(view("drawing"), post("owner"), true, true)).toBe("read");
+    expect(commenting(view("drawing", { origin: { sender: "Lan" } }), post("owner"), false, true)).toBe("none");
+    expect(commenting(view("drawing"), post("owner"))).toBe("none");
+  });
+
   it("is not on your own note, on a copy, or without a version", () => {
     expect(commenting(view("canvas"), post("owner"))).toBe("none");
     expect(commenting(view("upload"), post())).toBe("none");

@@ -209,6 +209,7 @@ type Backend interface {
 	People(ctx context.Context, id string) (any, error)
 	Trace(ctx context.Context, id string, before int64) (any, error)
 	Comment(ctx context.Context, id string, in spec.SharedCommentInput) (any, error)
+	Draw(ctx context.Context, id string, in spec.DrawInput) (any, error)
 	SaveNote(ctx context.Context, id string, in spec.SharedNoteInput) (any, error)
 	Threads(ctx context.Context) (any, error)
 	// List is what exists at the session's level, marked read or ask.
@@ -234,11 +235,11 @@ const Instructions = "Cadenza lets you post your work to your human and ask them
 
 // pagesHelp tells an agent how to lay out pages with no template, with an
 // example that posts as it is.
-const pagesHelp = "Pages: data without template. Link to #id or #id/name. Max 64 pages, 30 blocks each, 96 total. Example: " + template.LayoutExample
+const pagesHelp = "Pages: data without template. Link to #id or #id/name. Max 64 pages, 30 blocks each, 96 total. Example: " + `{"$pages":[{"id":"start","title":"Review","blocks":[{"block":"text","value":"Start here."}]}]}`
 
 // localTools are the tools every MCP server offers; uploadTool is offered by
 // the remote server only.
-var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "files", "done", "archive", "people", "trace", "comment", "note-save", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
+var localTools = []string{"post", "ask", "withdraw", "wait", "inbox", "reply", "files", "done", "archive", "people", "trace", "comment", "draw", "note-save", "artifacts", "list", "open", "hosts", "share", "templates", "add-template"}
 
 const uploadTool = "upload"
 

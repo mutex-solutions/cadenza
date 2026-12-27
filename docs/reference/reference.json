@@ -275,6 +275,14 @@
       "exits": []
     },
     {
+      "name": "draw",
+      "usage": "draw ID VERSION changes.json",
+      "summary": "Drawing: add, set or remove shapes; ids from open.",
+      "agent": true,
+      "flags": [],
+      "exits": []
+    },
+    {
       "name": "note-save",
       "usage": "note-save ID VERSION \"text\"",
       "summary": "Shared note: replace the text, keep pictures. Use the version from open.",
@@ -602,7 +610,7 @@
   "mcp_tools": [
     {
       "name": "post",
-      "description": "Post work, or add a version to an artifact named with thread_id. Safe to repeat: the same call twice posts once. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed. For Markdown (up to 100,000 characters) use template note with data {\"body\":\"…\"}. Pages: data without template. Link to #id or #id/name. Max 64 pages, 30 blocks each, 96 total. Example: {\"$pages\": [\n  {\"id\": \"start\", \"title\": \"Review\", \"blocks\": [\n    {\"block\": \"text\", \"value\": \"Two changes. Start with the [plan](#plan) or go to the [risks](#plan/risks).\"}]},\n  {\"id\": \"plan\", \"title\": \"Plan\", \"blocks\": [\n    {\"name\": \"steps\", \"block\": \"list\", \"label\": \"Steps\", \"value\": [\"Move the promo field\", \"Check both apps\"]},\n    {\"name\": \"risks\", \"block\": \"text\", \"label\": \"Risks\", \"folded\": true, \"value\": \"Old links may break. Back to the [start](#start).\"}]}\n]}",
+      "description": "Post work, or add a version to an artifact named with thread_id. Safe to repeat: the same call twice posts once. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed. For Markdown (up to 100,000 characters) use template note with data {\"body\":\"…\"}. Pages: data without template. Link to #id or #id/name. Max 64 pages, 30 blocks each, 96 total. Example: {\"$pages\":[{\"id\":\"start\",\"title\":\"Review\",\"blocks\":[{\"block\":\"text\",\"value\":\"Start here.\"}]}]}",
       "remote_only": false,
       "arguments": [
         {
@@ -949,6 +957,43 @@
           "name": "text",
           "type": "string",
           "required": true,
+          "description": ""
+        }
+      ]
+    },
+    {
+      "name": "draw",
+      "description": "Add, set or remove shapes using the ids and version from open.",
+      "remote_only": false,
+      "arguments": [
+        {
+          "name": "artifact",
+          "type": "string",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "base_version",
+          "type": "integer",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "add",
+          "type": "array of object",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "remove",
+          "type": "array of string",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "set",
+          "type": "array of object",
+          "required": false,
           "description": ""
         }
       ]
@@ -3754,6 +3799,51 @@
       "agent": false,
       "summary": "The newest version of a note as Markdown, never its draft.",
       "output": "NoteText"
+    },
+    {
+      "name": "drawing-new",
+      "method": "POST",
+      "path": "/api/v1/artifacts/drawings",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Add a drawing as version 1.",
+      "input": "DrawingNewInput",
+      "output": "PublishOutput"
+    },
+    {
+      "name": "drawing-save",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/drawing",
+      "auth": "owner",
+      "guard": "shared",
+      "role": "edit",
+      "agent": false,
+      "summary": "Save the next version of a drawing.",
+      "input": "DrawingSaveInput",
+      "output": "NoteSaved"
+    },
+    {
+      "name": "drawing-pictures",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/drawing/pictures",
+      "auth": "owner",
+      "guard": "shared",
+      "role": "edit",
+      "agent": false,
+      "summary": "Add missing pictures to a drawing version once.",
+      "input": "DrawingPicturesInput"
+    },
+    {
+      "name": "draw",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/draw",
+      "auth": "session",
+      "guard": "artifact",
+      "agent": true,
+      "summary": "Add, set or remove shapes using the ids and version from open.",
+      "input": "DrawInput",
+      "output": "NoteSaved"
     },
     {
       "name": "note-save",

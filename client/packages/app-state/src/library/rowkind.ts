@@ -48,6 +48,7 @@ function filesText(f: NonNullable<RowItem["files"]>): string {
 
 /** The line under the title: "Before & after · version 2", "PDF · 12 pages · 2.4 MB", "Canvas · version 3". */
 export function rowKind(it: RowItem): string {
+  if (it.kind === "drawing") return `Drawing · version ${it.posts - (it.question_posts ?? 0)}`;
   if (it.kind === "upload") return it.files ? filesText(it.files) : "File";
   if (it.kind === "canvas") {
     if (it.canvas_version === undefined) return "Canvas";
@@ -88,9 +89,15 @@ export function foundVersion(it: Pick<LibraryItem, "found">): string | undefined
   return it.found?.in === "text" ? it.found.post : undefined;
 }
 
+/** A drawing changed without a picture. Copies never name the maker. */
+export function drawingNotice(agent?: string): string {
+  return `${agent ? `Changed by ${agentLabel(agent)}` : "Drawing changed"}. Open it on the web to see it.`;
+}
+
 /** The line under a row's title: where a search found its words, then what the artifact is. */
 export function rowLine(it: RowItem): string {
-  return [rowFound(it), rowKind(it)].filter(Boolean).join(" · ");
+  const notice = it.kind === "drawing" && it.files?.count === 1 ? drawingNotice(it.from ? undefined : it.agent) : "";
+  return [rowFound(it), rowKind(it), notice].filter(Boolean).join(" · ");
 }
 
 /** What a row's thumbnail shows. */

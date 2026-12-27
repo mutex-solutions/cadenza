@@ -1418,3 +1418,22 @@ video.cz-inline-img {
 .cz-review-comments {
   margin-bottom: 0.75rem;
 }
+
+/* Fit the vector image and its pin surface to the same column. */
+.draw-picture .cz-image:has(img),
+.draw-picture .cz-image img {
+  width: 100%;
+}
+
+/* Leave the menu reachable beside Edit even with enlarged text. */
+.cz-art .back-bar:has(.cz-btn) .back {
+  min-width: 0;
+}
+.cz-art .back-bar:has(.cz-btn) .back span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cz-art .back-bar .cz-btn {
+  padding-inline: 0.5rem;
+}

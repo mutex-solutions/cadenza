@@ -23,6 +23,7 @@
 <p class="meta">Version {{.Copy.Content.Version}} · {{.Note}}</p>
 </header>
 {{- with .Copy.Content.Post.Lang}}<div lang="{{.}}">{{end}}{{if .Summary}}<section class="summary">{{.Summary}}</section>{{end}}
+{{- if or (ne .Copy.Content.Kind "drawing") .Live}}
 {{- if or .Post .Placed .Live}}
 <div id="cz-view" data-base="{{.Base}}"{{if .Live}} data-copy="{{.Live}}"{{if .After}} data-after="{{.After}}"{{end}}{{end}} hidden></div>
 <script type="application/json" id="cz-post">{{.Post}}</script>
@@ -31,6 +32,7 @@
 {{- end}}
 {{- end}}
 <script src="/viewer/viewer-page.js" defer></script>
+{{- end}}
 <div id="cz-fallback">
 {{- range .Parts}}
 <section class="part">
