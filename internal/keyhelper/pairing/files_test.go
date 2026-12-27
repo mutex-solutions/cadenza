@@ -141,6 +141,16 @@ func TestOnlyItsOwnRestsAreSweptAway(t *testing.T) {
 
 // A write that breaks off half-way, as on a full disk, leaves the old file.
 func TestAWriteThatBreaksOff(t *testing.T) {
+	const alone = "CADENZA_TEST_SMALL_FILES"
+	if os.Getenv(alone) == "" {
+		// In a process of its own: the limit is for the whole process, and Go's own test log is a file too.
+		again := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAWriteThatBreaksOff$") //nolint:gosec // this test
+		again.Env = append(os.Environ(), alone+"=1")
+		if out, err := again.CombinedOutput(); err != nil || !bytes.Contains(out, []byte("PASS")) {
+			t.Errorf("%v: %s", err, out)
+		}
+		return
+	}
 	dir := folder(t)
 	i := paired(t, dir)
 	_, err := i.RememberAdmin(keywire.AdminNo)
