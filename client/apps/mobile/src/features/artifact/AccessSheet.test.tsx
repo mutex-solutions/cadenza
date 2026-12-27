@@ -95,14 +95,14 @@ describe("AccessSheet", () => {
   it("loads the artifact's access and shows the rules and machines with the current one checked", async () => {
     const s = setup({ rule: "machine", machine_id: "m2" });
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);
-    expect(await screen.findByRole("radio", { name: /^Follow the level/ })).toBeTruthy();
+    expect(await screen.findByRole("radio", { name: /^Follow my access level/ })).toBeTruthy();
     expect(s.client.call).toHaveBeenCalledWith("artifact-access", { params: { id: "t1" } });
-    expect(radio(/^Follow the level/).props.accessibilityState.checked).toBe(false);
+    expect(radio(/^Follow my access level/).props.accessibilityState.checked).toBe(false);
     expect(radio(/^Only you/)).toBeTruthy();
     expect(radio(/^All your agents/)).toBeTruthy();
     expect(radio(/^Agents on laptop/).props.accessibilityState.checked).toBe(false);
     expect(radio(/^Agents on desktop/).props.accessibilityState.checked).toBe(true);
-    expect(screen.getByRole("switch", { name: "Hide from agents' lists" }).props.accessibilityState.checked).toBe(false);
+    expect(screen.getByRole("switch", { name: "Hide from agents" }).props.accessibilityState.checked).toBe(false);
   });
   it("changing the rule saves it, checks it and confirms", async () => {
     const s = setup();
@@ -113,7 +113,7 @@ describe("AccessSheet", () => {
       body: { rule: "owner", machine_id: undefined, hidden: false },
     });
     expect(radio(/^Only you/).props.accessibilityState.checked).toBe(true);
-    expect(radio(/^Follow the level/).props.accessibilityState.checked).toBe(false);
+    expect(radio(/^Follow my access level/).props.accessibilityState.checked).toBe(false);
     expect(s.shell.toast).toHaveBeenCalledWith("Saved");
   });
   it("one machine sends its id", async () => {
@@ -129,12 +129,12 @@ describe("AccessSheet", () => {
   it("the hide switch keeps the rule and flips hidden", async () => {
     const s = setup({ rule: "agents" });
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);
-    await fireEvent.press(await screen.findByRole("switch", { name: "Hide from agents' lists" }));
+    await fireEvent.press(await screen.findByRole("switch", { name: "Hide from agents" }));
     expect(s.client.call).toHaveBeenCalledWith("artifact-access-set", {
       params: { id: "t1" },
       body: { rule: "agents", machine_id: undefined, hidden: true },
     });
-    expect(screen.getByRole("switch", { name: "Hide from agents' lists" }).props.accessibilityState.checked).toBe(true);
+    expect(screen.getByRole("switch", { name: "Hide from agents" }).props.accessibilityState.checked).toBe(true);
   });
   it("lists who else is allowed, removes one, and gives access to another", async () => {
     const g = (id: string, scope: string, subject_id: string) => ({
@@ -169,7 +169,7 @@ describe("AccessSheet", () => {
     await renderInApp(<AccessSheet id="t1" onClose={jest.fn()} />, s);
     await fireEvent.press(await screen.findByRole("radio", { name: /^Only you/ }));
     expect(await screen.findByText("Forbidden.")).toBeTruthy();
-    expect(radio(/^Follow the level/).props.accessibilityState.checked).toBe(true);
+    expect(radio(/^Follow my access level/).props.accessibilityState.checked).toBe(true);
     expect(s.shell.toast).not.toHaveBeenCalled();
   });
   it("shows a failed load", async () => {
@@ -222,6 +222,17 @@ describe("AccessSheet", () => {
 
 it("explains what following the level means on a listed note", async () => {
   await renderInApp(<AccessSheet id="t1" artifact={{ kind: "canvas" }} onClose={jest.fn()} />, setup());
-  const follow = await screen.findByRole("radio", { name: /^Follow the level/ });
+  const follow = await screen.findByRole("radio", { name: /^Follow my access level/ });
   expect(follow).toHaveTextContent(/Agents see the title/);
+});
+
+it("says an unpublished note is hidden from agents while it is open, once another device unpublished it", async () => {
+  const access: Partial<ArtifactAccess> = {};
+  const heard: ((e: object) => void)[] = [];
+  const sync = { onChange: (f: (e: object) => void) => (heard.push(f), () => undefined) };
+  await renderInApp(<AccessSheet id="t1" artifact={{ kind: "canvas" }} onClose={jest.fn()} />, { ...setup(access), sync: sync as never });
+  const follow = await screen.findByRole("radio", { name: /^Follow my access level/ });
+  access.unpublished = true;
+  await act(async () => heard.forEach((f) => f({ kind: "artifact.unpublished", thread: "t1" })));
+  await waitFor(() => expect(follow).toHaveTextContent(/Hidden from agents/));
 });

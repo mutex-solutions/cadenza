@@ -78,7 +78,7 @@ describe("an agent that can't get your words", () => {
     key("c");
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
-    expect(await within(dialog).findByText(/Claude Code on vm-03 is gone/)).toBeTruthy();
+    expect(await within(dialog).findByText(/Claude Code on vm-03's session has ended/)).toBeTruthy();
     expect((within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     expect(f.of("POST", "/api/v1/replies")).toHaveLength(0);
   }, 15_000);
@@ -102,7 +102,7 @@ describe("an agent that can't get your words", () => {
     const view = threadView("t1", { questions: [question("q_1", { asked_by: { session_id: "s_old", ended: true } })] });
     const { f } = openArtifact(view, {}, { access: access({ maker: live, editors: [{ ...live, by: "maker" }] }) });
     const card = await screen.findByRole("region", { name: /^An agent asks/ });
-    await within(card).findByRole("combobox", { name: /That agent is gone. Send to:/ });
+    await within(card).findByRole("combobox", { name: /That agent's session has ended. Send to:/ });
     const choice = within(card).getByRole("radio", { name: /Retry once/ });
     fireEvent.click(choice);
     fireEvent.keyDown(choice, { key: "Enter" });
@@ -119,7 +119,7 @@ describe("an agent that can't get your words", () => {
     key("c");
     const dialog = await screen.findByRole("dialog", { name: "Comment" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
-    expect(await within(dialog).findByRole("combobox", { name: /Claude Code on vm-03 is gone. Send to:/ })).toBeTruthy();
+    expect(await within(dialog).findByRole("combobox", { name: /Claude Code on vm-03's session has ended. Send to:/ })).toBeTruthy();
     expect((within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   }, 15_000);
 });
@@ -151,7 +151,7 @@ describe("the agent named on screen", () => {
     );
   }, 15_000);
 
-  it("stands in Ask for changes too, and gets the verdict", async () => {
+  it("stands in Request changes too, and gets the verdict", async () => {
     const view = threadView("t1", { questions: [question("q_1", { review: true, choices: [], asked_by: codex })] });
     const { f } = openArtifact(
       view,
@@ -159,7 +159,7 @@ describe("the agent named on screen", () => {
       { access: access({ editors: [{ ...codex, by: "grant" }] }) },
     );
     const card = await screen.findByRole("region", { name: "Codex wants your OK" });
-    fireEvent.click(within(card).getByRole("button", { name: /Ask for changes/ }));
+    fireEvent.click(within(card).getByRole("button", { name: /Request changes/ }));
     const dialog = await screen.findByRole("dialog", { name: "What should change?" });
     expect(within(dialog).getByText("Goes to Codex on vm0")).toBeTruthy();
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Shorter" } });
@@ -181,7 +181,7 @@ describe("allowing to edit before the copies are known", () => {
     const copies = [{ id: "c1", audience: "public", sync: "auto", state: "active" }];
     return { release, routes: { "GET /api/v1/artifacts/t1/copies": async () => (await held, { body: { copies } }) } };
   };
-  const warning = "This has a public page that updates by itself.";
+  const warning = "This has a public page that updates automatically.";
 
   it("waits for the line about a link that updates by itself; Don't allow does not", async () => {
     const decide = "/api/v1/access-requests/ar_1/decide";

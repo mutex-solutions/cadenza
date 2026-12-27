@@ -1,4 +1,5 @@
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { monthDay } from "../format.ts";
 import { isOwn, rowKind, rowLine, rowNeed, rowVerdict, type RowItem } from "./rowkind.ts";
 import { peopleLine } from "../sharing/theirRow.ts";
 
@@ -13,7 +14,7 @@ export function shortAgo(ms: number, now: number = Date.now()): string {
   if (d < HOUR) return `${Math.floor(d / MINUTE)}m`;
   if (d < DAY) return `${Math.floor(d / HOUR)}h`;
   if (d < 7 * DAY) return `${Math.floor(d / DAY)}d`;
-  return new Date(ms).toLocaleDateString("en", { month: "short", day: "numeric" });
+  return monthDay(ms, "short");
 }
 
 /**
@@ -27,7 +28,7 @@ export function spokenAgo(ms: number, now: number = Date.now()): string {
   if (d < HOUR) return say(Math.floor(d / MINUTE), "minute");
   if (d < DAY) return say(Math.floor(d / HOUR), "hour");
   if (d < 7 * DAY) return say(Math.floor(d / DAY), "day");
-  return new Date(ms).toLocaleDateString("en", { month: "long", day: "numeric" });
+  return monthDay(ms, "long");
 }
 
 /** Whether the row's status describes an agent's work; your own uploads and canvases are "active" while open. */

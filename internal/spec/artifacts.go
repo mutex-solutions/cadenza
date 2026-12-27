@@ -182,7 +182,10 @@ type DraftSummary struct {
 	ID         string `json:"id"`
 	ArtifactID string `json:"artifact_id,omitempty"`
 	Title      string `json:"title"`
-	UpdatedAt  int64  `json:"updated_at"`
+	// FirstLine is what a new canvas without a title is called: the first line
+	// of its text, as its first version will be.
+	FirstLine string `json:"first_line,omitempty"`
+	UpdatedAt int64  `json:"updated_at"`
 	// ClientID and ClientName are the phone or browser it was started on;
 	// empty when that isn't known.
 	ClientID   string `json:"client_id,omitempty"`
@@ -193,12 +196,22 @@ type DraftSummary struct {
 	Dirty bool `json:"dirty,omitempty"`
 }
 
+// DraftsQuery is the query string of GET /api/v1/drafts.
+type DraftsQuery struct {
+	// Q lists only the new canvases whose title or text has every word. The
+	// library's own search finds a canvas from its first version on.
+	Q string `json:"q,omitempty"`
+}
+
 // DraftList is the owner's drafts, newest change first.
 type DraftList struct {
 	Drafts []DraftSummary `json:"drafts"`
 	// Revisions says that this server checks the revision a save names;
 	// servers before 0.3.2 don't, and leave it out.
 	Revisions bool `json:"revisions"`
+	// Searched says that these are only the new canvases with the words of the
+	// search. Servers before 0.3.15 list all drafts, and leave it out.
+	Searched bool `json:"searched,omitempty"`
 }
 
 // PutBackInput names an earlier version of an artifact to put back.

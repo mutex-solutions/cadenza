@@ -14,14 +14,14 @@ function show(body: object) {
 }
 
 describe("Server addresses", () => {
-  it("shows the subnet requirement and switches the QR code to the mDNS name", async () => {
+  it("says phones need the same Wi-Fi and switches the QR code to the name", async () => {
     show({ addresses: [lan, mdns, local], discovery: { on: true } });
     expect(await screen.findByText("LAN discovery is on.")).toBeTruthy();
-    expect(screen.getByText(/Phones on the same Wi-Fi \(same subnet\) can find this server/)).toBeTruthy();
+    expect(screen.getByText(/Phones on the same Wi-Fi can find this server/)).toBeTruthy();
     expect(screen.queryByText(local.url)).toBeNull();
     const qr = screen.getByRole("img");
     expect(qr.getAttribute("src")).toContain(encodeURIComponent(lan.url));
-    const byName = screen.getByRole("button", { name: /vm2\.local.*mDNS/ });
+    const byName = screen.getByRole("button", { name: /vm2\.local.*by name/ });
     fireEvent.click(byName);
     expect(byName.getAttribute("aria-pressed")).toBe("true");
     expect(qr.getAttribute("src")).toContain(encodeURIComponent(mdns.url));

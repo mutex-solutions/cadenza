@@ -55,9 +55,8 @@ describe("full-page library", () => {
       JSON.stringify({ title, version: 0, retry: "r", changed: Date.now(), scene: { elements: [], files: {} } });
     words.keep("home", "drawing", "new", kept("Harbour"));
     words.keep("home", "drawing", "copy/p_1", kept(""));
-    // Not rows of their own: a drawing the library lists already, and one that belongs to a note.
+    // Not a row of its own: a drawing the library lists already.
     words.keep("home", "drawing", "t2", kept("Listed"));
-    words.keep("home", "drawing", "insert/d_1", kept("In a note"));
     onTestFinished(() => forgetWords());
     const asked: string[] = [];
     onTestFinished(onKeptDrawing(({ name }) => asked.push(name)));
@@ -66,7 +65,7 @@ describe("full-page library", () => {
     const row = await screen.findByRole("button", { name: "Harbour, not saved" });
     expect(row.textContent).toContain("Drawing · not saved");
     expect(screen.getByRole("button", { name: "Untitled drawing, not saved" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Listed|In a note/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Listed/ })).toBeNull();
     expect(screen.queryByText("Nothing here yet.")).toBeNull();
     fireEvent.click(row);
     expect(asked).toEqual(["new"]);
@@ -428,9 +427,37 @@ describe("full-page library", () => {
     const published = { ...draft, id: "d2", title: "Edit of a canvas", artifact_id: "t9" };
     const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft, published] } }) });
     renderWith(<LibraryPage />, services);
-    const row = await screen.findByRole("link", { name: "Untitled canvas, Only you" });
+    const row = await screen.findByRole("link", { name: "Untitled note, Only you" });
     expect(row.getAttribute("href")).toBe("/new/d1");
     expect(screen.queryByRole("link", { name: /Edit of a canvas/ })).toBeNull();
+  });
+
+  it("calls a draft without a title by its first line", async () => {
+    const draft = { id: "d1", title: "", first_line: "Zebra1", updated_at: Date.now() };
+    const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }) });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByRole("link", { name: "Zebra1, Only you" })).toBeTruthy();
+  });
+
+  it.each([
+    ["finds a draft by its words", true],
+    ["shows no draft for a search an older server doesn't make", false],
+  ])("%s", async (_, searched) => {
+    const draft = { id: "d1", title: "", first_line: "Zebra1", updated_at: Date.now() };
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/drafts": () => ({ body: { drafts: [draft], ...(searched && { searched }) } }),
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: "Zebra1, Only you" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "milk" } });
+    await waitFor(() => expect(f.calls.some((c) => c.url.includes("/api/v1/drafts?q=milk"))).toBe(true));
+    if (searched) {
+      expect(await screen.findByRole("link", { name: "Zebra1, Only you" })).toBeTruthy();
+      expect(document.querySelector(".lt-sub[role=status]")!.textContent).toMatch(/^1 of \d+ match “milk”/);
+    } else expect(await screen.findByText("Nothing matches “milk”.")).toBeTruthy();
+    expect(screen.queryAllByRole("link", { name: "Zebra1, Only you" })).toHaveLength(searched ? 1 : 0);
   });
 
   it("keeps a draft's lines together, beside where a thumbnail goes", async () => {
@@ -440,6 +467,18 @@ describe("full-page library", () => {
     const text = (await screen.findByText("Layout")).closest(".rtx");
     expect(text?.querySelector(".what")?.textContent).toBe("Only you");
     expect(text?.parentElement?.className).toBe("row");
+  });
+
+  it("doesn't ask for notes being written in a search when there are none", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const { services, f } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [] } }) });
+    renderWith(<LibraryPage />, services);
+    await waitFor(() => expect(f.of("GET", "/api/v1/drafts")).toHaveLength(1));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "milk" } });
+    await waitFor(() => expect(f.calls.some((c) => c.url.includes("q=milk"))).toBe(true));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(f.calls.filter((c) => c.url.includes("/api/v1/drafts"))).toHaveLength(1);
   });
 
   it("groups your uploads and drafts under the phone or browser they came from", async () => {
@@ -786,7 +825,7 @@ describe("empty states (U-39)", () => {
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText("cadenza post")).toBeTruthy();
-    expect(screen.getByText(/Add a canvas or upload files with \+\./)).toBeTruthy();
+    expect(screen.getByText(/Add a note or upload files with \+\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
   });
 
@@ -804,7 +843,7 @@ describe("empty states (U-39)", () => {
   });
 
   it("says in a search, also one without a result, that older artifacts are still read", async () => {
-    const line = "Still reading older artifacts. Text in them is found soon.";
+    const line = "Search is still catching up on older artifacts.";
     let reading = true;
     const { services } = makeServices({
       ...routes,

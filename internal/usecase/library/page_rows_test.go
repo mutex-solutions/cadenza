@@ -166,3 +166,19 @@ func TestHiddenNoteStillCountsExplicitAgentAccess(t *testing.T) {
 		t.Fatalf("got %s, want all", got)
 	}
 }
+
+// Unpublished, a row says that no agent reads it or sees its title, whatever
+// was allowed; published again it says what it said.
+func TestLibraryRowOfUnpublishedArtifact(t *testing.T) {
+	f := newRowsFixture(t)
+	before := f.items(t)[f.canvasID].Access
+	must(t, f.Library.SetPublished(ctx, f.owner, f.canvasID, false))
+	got := f.items(t)[f.canvasID].Access
+	if before.Grants != 1 || got.Mode != library.AccessOnlyYou || got.Grants != 0 || got.FirstGrant != "" || got.TitleOnly == nil || *got.TitleOnly {
+		t.Errorf("before %+v, unpublished %+v", before, got)
+	}
+	must(t, f.Library.SetPublished(ctx, f.owner, f.canvasID, true))
+	if got := f.items(t)[f.canvasID].Access; *got != *before {
+		t.Errorf("published again %+v, want %+v", got, before)
+	}
+}

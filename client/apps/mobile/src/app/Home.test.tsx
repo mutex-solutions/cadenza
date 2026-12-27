@@ -3,9 +3,10 @@ import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
-import { RecentStore } from "@cadenza/app-state";
+import { countWaiting, RecentStore } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { pickFiles } from "../native/files";
+import { unsent } from "../lib/unsent";
 import { ASK_AGAIN, placeOfSource } from "../lib/newPlace";
 import { placeAnswered, savedPlace } from "../native/newPlace";
 import { notePrefs } from "../native/notePrefs";
@@ -45,7 +46,8 @@ function last<K extends keyof Stubbed>(name: K): Stubbed[K] {
   return p as unknown as Stubbed[K];
 }
 const mockLayout = { canShow: false, width: 0, gap: 0 };
-jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
+let mockCopied = "";
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true), getStringAsync: jest.fn(async () => mockCopied) }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
 jest.mock("../native/files", () => ({ pickFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickMedia: jest.fn() }));
@@ -404,15 +406,21 @@ describe("Home", () => {
 });
 
 describe("New from a template", () => {
+  beforeEach(() => unsent.forget(HOME.id));
   const entry = { name: "weekly", kind: "block", source: "agent", group: "yours", use_for: "Every Monday" };
   const fields = [
     { name: "week", type: "text", label: "Week" },
     { name: "sales", label: "Sales", type: "list", max: 1, fields: [{ name: "total", type: "number", label: "Total" }] },
   ];
-  async function add(features: string[], recent: unknown[] = [], definition: unknown = { fields, sample: { week: "Never copy this" } }) {
+  async function add(
+    features: string[],
+    recent: unknown[] = [],
+    definition: unknown = { fields, sample: { week: "Never copy this" } },
+    listed: unknown = entry,
+  ) {
     const { client, call } = fakeClient({
       version: { features },
-      catalog: { recent, items: [entry] },
+      catalog: { recent, items: [listed] },
       "catalog-item": { entry, definition },
       "page-preview": { view: { slots: [] }, html: { abc: "<b>Monday</b>" } },
       "page-new": { artifact_id: "t_new" },
@@ -433,6 +441,25 @@ describe("New from a template", () => {
     await fireEvent.press(screen.getByText("Weekly"));
     expect(screen.getByText("New from Weekly")).toBeTruthy();
     expect(screen.getByLabelText("Week").props.value).toBe("");
+  });
+  it("says of a deleted block that it was added again, and doesn't open it", async () => {
+    await add(["templates"], [{ ...entry, missing: entry.name }]);
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Weekly"));
+    expect(screen.getByText("Deleted, and added again")).toBeTruthy();
+    expect(screen.queryByText("New from Weekly")).toBeNull();
+  });
+  it("finds a block in Browse however its accents are typed", async () => {
+    await add(["templates"], [], undefined, { ...entry, use_for: "Báo cáo tuần, hòa nhập" });
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Browse all"));
+    const search = screen.getByLabelText("Search templates and blocks");
+    for (const q of ["hoà", "hòa", "báo cáo".normalize("NFD"), "bao cao"]) {
+      await fireEvent.changeText(search, q);
+      expect([q, screen.queryAllByText("Weekly").length]).toEqual([q, 1]);
+    }
+    await fireEvent.changeText(search, "hoá");
+    expect(screen.getByText("No matches")).toBeTruthy();
   });
   it("uses a title field once and fills a built-in list of links without JSON", async () => {
     const item = { ...entry, kind: "template", name: "brief" };
@@ -481,6 +508,48 @@ describe("New from a template", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+  it("keeps a filled-in form when the sheet is left, until the page is made or it is emptied", async () => {
+    const { call } = await add(["templates"], [entry]);
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Weekly"));
+    await fireEvent.changeText(screen.getByLabelText("Week"), "Monday");
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    await fireEvent.press(screen.getByText("Weekly"));
+    expect(screen.getByLabelText("Week").props.value).toBe("Monday");
+    expect(countWaiting(unsent.all(HOME.id), 0)).toEqual({ answers: 0, comments: 0, canvases: 0, forms: 1 });
+    await fireEvent.press(screen.getByText("Start empty"));
+    expect(screen.getByLabelText("Week").props.value).toBe("");
+    await fireEvent.changeText(screen.getByLabelText("Week"), "Friday");
+    await fireEvent.changeText(screen.getByLabelText("Title"), "My week");
+    await fireEvent.press(screen.getByText("Create"));
+    expect(call).toHaveBeenCalledWith("page-new", { body: expect.objectContaining({ data: { week: "Friday" } }) });
+    expect(unsent.all(HOME.id)).toEqual([]);
+  });
+  it("takes a table typed or pasted as cells", async () => {
+    const item = { ...entry, kind: "template", name: "sums" };
+    const { call } = await add(["templates"], [item], { slots: [{ name: "results", label: "Results", block: "table", required: true }] });
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Sums"));
+    expect(screen.queryByPlaceholderText("JSON")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Title"), "Sums");
+    mockCopied = "Name\tSum\nAn\t5\n";
+    await fireEvent.press(screen.getByText("Paste cells"));
+    expect(screen.getByLabelText("Row 1, Sum").props.value).toBe("5");
+    await fireEvent.changeText(screen.getByLabelText("Column 2"), "");
+    expect(screen.getByText("Name column 2.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Column 2"), "Total");
+    await fireEvent.press(screen.getByText("Add row"));
+    await fireEvent.changeText(screen.getByLabelText("Row 2, Name"), "Bob");
+    await fireEvent.press(screen.getByText("Create"));
+    const results = {
+      columns: ["Name", "Total"],
+      rows: [
+        ["An", "5"],
+        ["Bob", ""],
+      ],
+    };
+    expect(call).toHaveBeenCalledWith("page-new", { body: expect.objectContaining({ data: { results } }) });
   });
   it("browses, fills and previews a block before creating a private page", async () => {
     const { call, shell } = await add(["templates"]);

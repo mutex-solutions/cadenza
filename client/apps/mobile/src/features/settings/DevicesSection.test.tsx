@@ -166,7 +166,7 @@ describe("DevicesSection", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
     expect(call).not.toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } });
     expect(screen.getByRole("header", { name: "Remove Galaxy Z Fold 8?" })).toBeTruthy();
-    expect(screen.getByText("It is signed out and must be approved again.")).toBeTruthy();
+    expect(screen.getByText("It will be signed out. To use it again, approve it again.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
     expect(call).not.toHaveBeenCalledWith("trusted-device-remove", { params: { id: "d1" } });
     await fireEvent.press(screen.getByRole("button", { name: "Remove Galaxy Z Fold 8" }));

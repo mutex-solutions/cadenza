@@ -98,12 +98,12 @@ describe("SourcesScreen", () => {
     await fireEvent.press(screen.getByTestId("source-sign-out"));
     expect(screen.getByRole("header", { name: "Sign out of Home?" })).toBeTruthy();
     expect(
-      screen.getByText(/^Not sent yet: 2 answers, 1 comment and text in 1 canvas\. Signing out deletes them from this phone\./),
+      screen.getByText(/^Not sent yet: 2 answers, 1 comment and text in 1 note\. Signing out deletes them from this phone\./),
     ).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Stay signed in" }));
     expect(sources.signOut).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Remove Home" }));
-    expect(screen.getByText(/2 answers, 1 comment and text in 1 canvas\. Removing it deletes them from this phone\.$/)).toBeTruthy();
+    expect(screen.getByText(/2 answers, 1 comment and text in 1 note\. Removing it deletes them from this phone\.$/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
     await fireEvent.press(screen.getByTestId("source-sign-out"));
     await fireEvent.press(screen.getByRole("button", { name: "Delete and sign out" }));
@@ -118,7 +118,7 @@ describe("SourcesScreen", () => {
     await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
     await fireEvent.press(screen.getByRole("button", { name: "Sign out of Home" }));
     const promise = screen.queryByText(/stays in your sources/);
-    expect(screen.getByText(/Home then goes from this phone too, as you removed it on another device\.$/)).toBeTruthy();
+    expect(screen.getByText(/Home will also be removed from this phone, because you removed it on another device\.$/)).toBeTruthy();
     await unsent.forget(HOME.id);
     expect(promise).toBeNull();
   });
@@ -150,7 +150,7 @@ describe("SourcesScreen", () => {
     expect(screen.queryByTestId("confirm-sheet")).toBeNull();
     await act(async () => give());
     expect(screen.getByRole("button", { name: "Delete and remove" })).toBeTruthy();
-    expect(screen.getByText(/Not sent yet: text in 1 canvas\. Removing it deletes it from this phone\.$/)).toBeTruthy();
+    expect(screen.getByText(/Not sent yet: text in 1 note\. Removing it deletes it from this phone\.$/)).toBeTruthy();
     expect(sources.remove).not.toHaveBeenCalled();
     noteMocks.reset();
   });
@@ -167,7 +167,7 @@ describe("SourcesScreen", () => {
     await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(sources[action]).not.toHaveBeenCalled();
     expect(screen.getByText(/Not sent yet: 2 answers\./)).toBeTruthy();
-    expect(screen.getByText("What waits changed while this was open. Look again before you go on.")).toBeTruthy();
+    expect(screen.getByText("The unsent items changed while this was open. Check them again before you continue.")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("confirm-action"));
     await waitFor(() => expect(sources[action]).toHaveBeenCalledWith(HOME.id));
     await unsent.forget(HOME.id);
@@ -179,7 +179,7 @@ describe("SourcesScreen", () => {
     await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
     await fireEvent.press(screen.getByTestId("source-sign-out"));
     expect(sources.signOut).not.toHaveBeenCalled();
-    expect(screen.getByText(/^This phone could not read everything you wrote here, so more may not be sent yet\./)).toBeTruthy();
+    expect(screen.getByText(/^This phone couldn't read everything you wrote, so some of it may not have been sent\./)).toBeTruthy();
     noteMocks.reset();
   });
 
@@ -191,7 +191,7 @@ describe("SourcesScreen", () => {
     await render(<SourcesScreen onAdd={() => undefined} />, { wrapper: Wrapper });
     await waitFor(async () => {
       await fireEvent.press(screen.getByTestId("source-sign-out"));
-      expect(screen.getByText(/^Not sent yet: text in 1 canvas\. Signing out deletes it from this phone\./)).toBeTruthy();
+      expect(screen.getByText(/^Not sent yet: text in 1 note\. Signing out deletes it from this phone\./)).toBeTruthy();
     });
     await fireEvent.press(screen.getByRole("button", { name: "Stay signed in" }));
     noteMocks.reset();

@@ -70,7 +70,7 @@ it("doesn't send at a press that came before the line was there", async () => {
   await waitFor(() => expect(f.of("GET", "/api/v1/people")).toHaveLength(1));
   press();
   answer({ body: own() });
-  expect(await screen.findByText(/^Look at the name others will see/)).toBeTruthy();
+  expect(await screen.findByText(/^Check the name others will see/)).toBeTruthy();
   expect(bodies()).toEqual([]);
   press();
   await waitFor(() => expect(done).toHaveBeenCalled());
@@ -262,7 +262,7 @@ it("holds Allow back again when the line says that your live name is another one
     expect(allow().disabled).toBe(false);
     fireEvent.click(allow());
     await pass(1);
-    expect(screen.getByRole("alert").textContent).toBe("You are @second here now. Press again.");
+    expect(screen.getByRole("alert").textContent).toBe("You're @second here now. Press again.");
     expect(allow().disabled).toBe(true);
     await pass(settle.ms);
     expect(allow().disabled).toBe(false);

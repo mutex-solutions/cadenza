@@ -7,7 +7,7 @@ import { useServices } from "../../app/services.tsx";
 
 const DONE: Record<string, string> = {
   dismissed: "Report dismissed",
-  removed: "Page removed",
+  removed: "Page taken down",
   suspended: "Account suspended",
 };
 
@@ -49,12 +49,12 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
   useEffect(load, [load]);
   const resolve = async (action: string) => {
     await client.call("account-report-resolve", { params: { id }, body: { action } });
-    onClosed(report?.artifact && action === "removed" ? "Closed to other people" : (DONE[action] ?? "Report closed"));
+    onClosed(report?.artifact && action === "removed" ? "Taken down" : (DONE[action] ?? "Report closed"));
   };
   const dismiss = useAction(() => resolve("dismissed"));
   if (!report) return <ErrorText error={openError} onRetry={load} />;
   const owner = report.account_name || "unknown";
-  const remove = report.artifact ? "Close it to other people" : "Remove the page";
+  const remove = report.artifact ? "Take it down" : "Take down the page";
   return (
     <div className="stack set-after-note" aria-label="Report">
       <small>
@@ -65,7 +65,7 @@ export function ReportView({ id, onClosed }: { id: string; onClosed: (message: s
       <pre className="set-box snapshot">{report.snapshot}</pre>
       {report.shown_at ? (
         <small>
-          {report.artifact ? "The artifact has had this since" : "The copy held this since"} {momentText(report.shown_at)}.
+          {report.artifact ? "The artifact has shown this since" : "The copy has shown this since"} {momentText(report.shown_at)}.
           {report.seen_version ? ` The reporter had version ${report.seen_version} open.` : ""}
         </small>
       ) : null}

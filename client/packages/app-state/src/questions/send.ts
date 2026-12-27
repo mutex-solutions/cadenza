@@ -329,7 +329,7 @@ async function deliver({ client, store, view, refresh, files }: SendQueue, d: De
     );
     files?.free(went.filter((f) => !left.has(f.id)));
     forgetSend(store, key, send_id);
-    if (current !== d) throw new Error("A reply was taken back. Its words are still here. Check them before sending again.");
+    if (current !== d) throw new Error("A reply was taken back. Its text is still here. Check it before sending again.");
     return out;
   } catch (e) {
     mark(store, batch, undefined);

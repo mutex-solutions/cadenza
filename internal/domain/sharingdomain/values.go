@@ -129,7 +129,7 @@ const PrefixShareLink = "sl"
 // Events sharing appends to the log that never notify. The ones that do
 // (copy.shared, copy.published, publish.requested) are in eventlogdomain.
 const (
-	EventCopyChanged    = "copy.changed"    // a copy the owner sent was published, updated or removed, or its Keep up to date changed
+	EventCopyChanged    = "copy.changed"    // a copy the owner sent was published, updated, removed, taken down or restored, or its Keep up to date changed
 	EventShareRequested = "share.requested" // someone new sent something: it never pushes
 	EventShareDecided   = "share.decided"   // the owner answered a share request, removed a copy sent to them, or undid either
 	EventPublishDecided = "publish.decided" // the owner answered it

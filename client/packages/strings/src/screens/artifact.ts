@@ -4,13 +4,12 @@ export const artifact = {
   traceNote: "Only you can see this.",
   emptyTrace: "No activity yet.",
   earlier: "Show earlier",
-  askForChanges: "Ask for changes",
+  askForChanges: "Request changes",
   approve: "Approve",
   dismiss: "Dismiss",
   send: "Send",
   sendNote: "Send note",
   writeNote: "Write a note",
-  askedForChanges: "Asked for changes",
-  staleReview:
-    "A new version arrived. This review is for an earlier version; review the latest version before approving or asking for changes.",
+  askedForChanges: "Changes requested",
+  staleReview: "A newer version arrived. Review that one before you approve or request changes.",
 } as const;

@@ -16,7 +16,7 @@ export const STORE_KEYS = {
   legacyServer: "cadenza.server",
   legacyToken: "cadenza.token",
   legacyDevice: "cadenza.device",
-  /** Welcome: "later" after Do it later. */
+  /** Welcome: "later" after Not now. */
   welcome: "cadenza.welcome",
   /** Appearance: auto, light or dark. */
   appearance: "cadenza.appearance",

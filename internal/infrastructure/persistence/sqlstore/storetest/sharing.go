@@ -97,8 +97,8 @@ func testCopies(t *testing.T, s Store) {
 	checkSharedListRefresh(t, st, c, rows)
 	checkRemovedByPerson(t, st, c.ID)
 	checkDueCursor(t, st, sent)
-	if n, err := st.CountPersonCopiesSince(ctx, owner, at); err != nil || n != 1 {
-		t.Fatalf("count: %d %v", n, err)
+	if n, err := st.CountSendsSince(ctx, owner, at); err != nil || n.Copies != 1 {
+		t.Fatalf("count: %d %v", n.Copies, err)
 	}
 	if to, err := st.ListSentTo(ctx, owner, "bao"); err != nil || len(to) != 1 {
 		t.Fatalf("sent to: %+v %v", to, err)
@@ -238,6 +238,17 @@ func testPeople(t *testing.T, s Store) {
 	}
 	if ok, _ := st.IsBlocked(ctx, "bao", "eve"); !ok {
 		t.Fatal("blocked")
+	}
+	testStanding(t, st)
+}
+
+// Of the people bao knows, mai is a contact and eve is blocked.
+func testStanding(t *testing.T, st sharing.Store) {
+	for _, person := range []kernel.OwnerID{"mai", "eve", "unseen"} {
+		contact, blocked, err := st.Standing(context.Background(), "bao", person)
+		if err != nil || contact != (person == "mai") || blocked != (person == "eve") {
+			t.Errorf("standing of %s: contact %v blocked %v: %v", person, contact, blocked, err)
+		}
 	}
 }
 

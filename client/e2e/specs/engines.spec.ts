@@ -44,8 +44,8 @@ emptyTest.describe("without the service worker, whose requests a test can't hold
 
 emptyTest("the first key in a new drawing picks its tool", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Do it later" }).click();
-  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Add a note or files" }).first().click();
   await page.getByRole("menuitem", { name: "New drawing" }).click();
   await page.locator(".draw-board canvas.interactive").waitFor();
   await expect(page.locator(".draw-board .excalidraw-container")).toBeFocused();
@@ -95,7 +95,7 @@ test.describe("on a phone", () => {
     await expect(page.locator("textarea").first()).toBeVisible();
     expect.soft(await small()).toEqual([]);
     await page.goto("/");
-    await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+    await page.getByRole("button", { name: "Add a note or files" }).first().click();
     await page.getByRole("menuitem", { name: "New drawing" }).click();
     await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
     expect.soft(await small()).toEqual([]);

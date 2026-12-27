@@ -60,7 +60,7 @@ export function SentReply(props: {
   const answer = r.kind === "answer";
   // The files of somebody else's artifact open here; an answer of your own names its files in its line.
   const said = props.received ? { ...r, files: undefined } : r;
-  const picked = r.delivered ? "Delivered to the agent" : notPickedUp(r);
+  const picked = r.delivered ? "Agent has it" : notPickedUp(r);
   return (
     <View testID="sent-reply" style={[styles.card, { borderColor: props.opened ? colors.accent : colors.line }]}>
       {!listed || named || r.kind === "verdict" ? (

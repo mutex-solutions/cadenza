@@ -4,7 +4,7 @@ import { expect, test } from "../src/fixtures.ts";
 test("an older server still offers uploads but not templates", async ({ app, page }) => {
   await app.serverWithout("templates");
   await app.gotoLibrary();
-  await page.getByRole("button", { name: "Add a canvas or files" }).click();
+  await page.getByRole("button", { name: "Add a note or files" }).click();
   await expect(page.getByRole("menuitem", { name: /Upload files/ })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /From a template/ })).toHaveCount(0);
 });

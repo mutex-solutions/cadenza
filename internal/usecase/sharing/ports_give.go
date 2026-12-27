@@ -56,6 +56,4 @@ type GiveRepo interface {
 	CloseMailedLink(ctx context.Context, id string, at time.Time) error
 	// UseMailedLink records who came in by a link; the first stays.
 	UseMailedLink(ctx context.Context, id string, by kernel.OwnerID, at time.Time) error
-	// CountGivenSince counts whom an owner gave artifacts to since a time.
-	CountGivenSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error)
 }

@@ -1,12 +1,14 @@
 // A block, a template or one row of a list. Keep incomplete numbers as typed until preview or Create.
 import { View } from "react-native";
+import { emptyCells } from "@cadenza/app-state";
 import { Checkbox } from "../../ui/Checkbox";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { SheetItem } from "../../ui/SheetItem";
-import type { Answers, PageField } from "./pageFields";
+import { CellsInput } from "./CellsInput";
+import { FILES, isCells, type Answers, type PageField } from "./pageFields";
 
 export function PageInputs(props: {
   fields: PageField[];
@@ -23,13 +25,14 @@ export function PageInputs(props: {
         const set = (v: Answers[string]) => props.change({ ...props.answers, [name]: v });
         const group = type === "group" || type === "compare";
         const rows = Array.isArray(value) ? value : group ? [{}] : [];
-        const file = ["picture", "image", "video", "file", "webpage"].includes(type);
+        const file = FILES.includes(type);
+        const cells = type === "table" || type === "chart";
         const choice = type === "choice";
         const nested = !!field.fields;
         const lines = type === "lines";
         return (
           <View key={name} style={{ gap: 6 }}>
-            {nested || choice || file ? <SectionLabel inSheet>{label}</SectionLabel> : null}
+            {nested || choice || file || cells ? <SectionLabel inSheet>{label}</SectionLabel> : null}
             {hint || field.required ? <Note>{[hint, field.required ? "Required" : ""].filter(Boolean).join(" · ")}</Note> : null}
             {nested ? (
               <>
@@ -48,6 +51,8 @@ export function PageInputs(props: {
                 ))}
                 {!group && rows.length < (max || 100) ? <Button title={`Add ${label}`} onPress={() => set([...rows, {}])} /> : null}
               </>
+            ) : cells ? (
+              <CellsInput cells={isCells(value) ? value : emptyCells(type)} max={max} change={set} />
             ) : type === "check" ? (
               <Checkbox label={label} checked={value === "yes"} onChange={(checked) => set(checked ? "yes" : "no")} />
             ) : choice ? (
@@ -61,7 +66,7 @@ export function PageInputs(props: {
                 />
               ))
             ) : file ? (
-              value && typeof value === "object" && !Array.isArray(value) ? (
+              value && typeof value === "object" && !Array.isArray(value) && !isCells(value) ? (
                 <Button title={`Remove ${value.name}`} onPress={() => set(undefined)} />
               ) : (
                 <Button title={`Choose ${label}`} onPress={() => props.upload(type === "picture" || type === "image", set)} />
@@ -74,7 +79,7 @@ export function PageInputs(props: {
                 maxLength={lines ? undefined : max || undefined}
                 multiline={!["number", "date", "text", "link"].includes(type)}
                 keyboardType={type === "number" ? "numbers-and-punctuation" : type === "link" ? "url" : "default"}
-                placeholder={type === "date" ? "YYYY-MM-DD" : type === "json" ? "JSON" : lines ? "One per line" : undefined}
+                placeholder={type === "date" ? "YYYY-MM-DD" : lines ? "One per line" : undefined}
               />
             )}
           </View>

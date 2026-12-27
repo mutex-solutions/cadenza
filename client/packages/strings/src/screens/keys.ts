@@ -6,7 +6,7 @@ export const keys = {
   commands: "Commands",
   commandFind: "Type a command",
   commandNone: "No command matches.",
-  commandNothing: "Nothing here takes that.",
+  commandNothing: "That command doesn't work on this screen.",
   adminOnly: "Admin is for owners and admins.",
   version: (n: number, of: number) => `Version ${n} of ${of}`,
   oneVersion: "There is only one version",

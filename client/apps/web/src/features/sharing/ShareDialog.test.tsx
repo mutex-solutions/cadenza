@@ -33,8 +33,8 @@ describe("ShareDialog", () => {
   });
 
   it("says that every page is shared when the version has pages", async () => {
-    open({}, { note: "All 9 pages are shared, also folded parts." });
-    expect(await screen.findByText("All 9 pages are shared, also folded parts.")).toBeTruthy();
+    open({}, { note: "All 9 pages are shared, including collapsed parts." });
+    expect(await screen.findByText("All 9 pages are shared, including collapsed parts.")).toBeTruthy();
   });
 
   it("doesn't say which version when there is only one", async () => {

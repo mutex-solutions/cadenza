@@ -109,7 +109,7 @@ describe("a decision never goes without the comments that wait", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: /^Approve/ }));
     expect(button(/^Approve/).disabled).toBe(true);
-    expect(button(/^Ask for changes/).disabled).toBe(true);
+    expect(button(/^Request changes/).disabled).toBe(true);
     await features.go();
     expect(f.of("POST", single)).toHaveLength(0);
     fireEvent.click(button(/^Approve/));
@@ -120,7 +120,7 @@ describe("a decision never goes without the comments that wait", () => {
     keepComment();
     openArtifact(view([review]), { "GET /api/v1/version": () => Promise.reject(new Error("offline")) });
     // In the bar and under the review.
-    expect(await screen.findAllByText("No connection. Your answers are kept here.")).toHaveLength(2);
+    expect(await screen.findAllByText("No connection. Your answers are saved on this device.")).toHaveLength(2);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(button("Send all").disabled).toBe(true);
   });
@@ -128,10 +128,10 @@ describe("a decision never goes without the comments that wait", () => {
   it("on a server that doesn't take both: it says so and keeps them", async () => {
     keepComment();
     const { f } = openArtifact(view([review]), { "GET /api/v1/version": () => ({ body: { features: [] } }) });
-    expect((await screen.findAllByText(/can't take several things at once/)).length).toBeGreaterThan(0);
-    for (const name of [/^Approve/, /^Ask for changes/, "Send all"]) expect(button(name).disabled).toBe(true);
+    expect((await screen.findAllByText(/can't send several answers together/)).length).toBeGreaterThan(0);
+    for (const name of [/^Approve/, /^Request changes/, "Send all"]) expect(button(name).disabled).toBe(true);
     expect(f.calls.filter((c) => c.method === "POST" && /answer/.test(c.url))).toEqual([]);
-    fireEvent.click(button("Take out: Fix the legend"));
+    fireEvent.click(button("Remove: Fix the legend"));
     expect(button(/^Approve/).disabled).toBe(false);
   });
 });
@@ -139,7 +139,7 @@ describe("a decision never goes without the comments that wait", () => {
 describe("words written in another tab while a send is on its way stay", () => {
   const key = "cadenza.unsent/home/answer/q_r.changes";
   const askForChanges = async () => {
-    fireEvent.click(await screen.findByRole("button", { name: /^Ask for changes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Request changes/ }));
     const box = within(await screen.findByRole("dialog"));
     fireEvent.change(box.getByRole("textbox"), { target: { value: "first" } });
     fireEvent.click(box.getByRole("button", { name: "Send" }));

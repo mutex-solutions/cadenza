@@ -52,7 +52,7 @@ describe("writing in somebody else's note", () => {
     await hold.show({ text: () => note("a from me\nb\nc"), apply: () => Promise.resolve(true) });
     server.personPost("t_1", "a from Long\nb\nc from Lea");
     const out = await hold.save(note("a once more\nb\nc from Lea"));
-    expect(out.strip).toMatchObject({ text: "Long changed lines you were writing. Yours stayed.", version: 4 });
+    expect(out.strip).toMatchObject({ text: "Long changed lines you were writing. Yours were kept.", version: 4 });
     expect(out.text.body).toContain("a once more");
   });
 
@@ -60,7 +60,7 @@ describe("writing in somebody else's note", () => {
     const { server, hold } = await open("one");
     server.state.ownerWrites = true;
     const refused = await hold.save(note("mine")).catch((e: unknown) => e);
-    expect(refused).toMatchObject({ message: expect.stringContaining("Long is writing in this canvas now") as string });
+    expect(refused).toMatchObject({ message: expect.stringContaining("Long is writing in this note now") as string });
     // Not a text the server will never take: nobody is told to change it.
     expect(isRefused(refused)).toBe(false);
     server.state.ownerWrites = false;
@@ -115,14 +115,14 @@ describe("writing in somebody else's note", () => {
     const result = await hold.save(note("mine\nb\nc"));
     expect(result.text.body).toBe("mine\nb\nLong");
     expect(result.strip?.text).not.toContain("Long changed lines");
-    expect(result.strip).toMatchObject({ text: "Somebody changed lines you were writing. Yours stayed.", version: 3 });
+    expect(result.strip).toMatchObject({ text: "Someone changed lines you were writing. Yours were kept.", version: 3 });
   });
 
   it("makes no note of your own from the text when it is closed to you", async () => {
     const { server, hold } = await open("one");
     server.notes.get("t_1")!.deleted = true;
     await expect(hold.save(note("mine"))).rejects.toThrow(NoteClosed);
-    await expect(hold.save(note("mine"))).rejects.toThrow("Long no longer shares this with you. Your words are still here to copy.");
+    await expect(hold.save(note("mine"))).rejects.toThrow("Long no longer shares this with you. Your text is still here to copy.");
     expect(server.saves()).toEqual([]);
     expect(server.notes.size).toBe(1);
   });
@@ -167,5 +167,5 @@ it("tells the owner who changed the lines they were writing", async () => {
   const hold = new NoteHold(createClient({ fetch: server.fetch }), { artifactId: "t_1" });
   await hold.open();
   server.personPost("t_1", "one from Lea", { ...LEA, id: "o_2" });
-  expect((await hold.save(note("one from me"))).strip?.text).toBe("Lea changed lines you were writing. Yours stayed.");
+  expect((await hold.save(note("one from me"))).strip?.text).toBe("Lea changed lines you were writing. Yours were kept.");
 });

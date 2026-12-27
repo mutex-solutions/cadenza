@@ -143,7 +143,7 @@ describe("a correction half written", () => {
     await fireEvent.changeText(screen.getByTestId("ask-note"), "Not yet");
     await s.arrives({ ...review, posts: [p1, p2] });
     const card = within(screen.getByTestId("unsent-card"));
-    expect(card.getByText("A new version arrived before you sent this. Your words are still here to copy.")).toBeTruthy();
+    expect(card.getByText("A new version arrived before you sent this. Your text is still here to copy.")).toBeTruthy();
     await fireEvent.press(card.getByRole("button", { name: "Copy" }));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith("Not yet");
     await fireEvent.press(card.getByRole("button", { name: "Discard" }));
@@ -243,7 +243,7 @@ describe("words changed while they are being sent", () => {
 it("an answer that was on its way when the app closed says that it was not sent, until it is changed", async () => {
   unsent.keep("src1", wordsKey.answer("q1"), { note: "Monday", failed: "1" });
   await open(aView({ questions: [aQuestion({ post_id: "p1", choices: undefined })] }));
-  expect(screen.getByText("Not sent yet. Your words are still here to send.")).toBeTruthy();
+  expect(screen.getByText("Not sent yet. Your text is still here to send.")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("ask-note"));
   await fireEvent.changeText(screen.getByTestId("answer-text"), "Tuesday");
   expect(screen.queryByText(/^Not sent yet/)).toBeNull();

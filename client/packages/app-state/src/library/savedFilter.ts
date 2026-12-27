@@ -3,6 +3,7 @@
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { cutSearch, type Also } from "./filters.ts";
+import { publicSign } from "./rowkind.ts";
 import { hasWord, indexWords, queryWords, searchName } from "./searchWords.ts";
 import type { LibraryFilter } from "./sourceFilter.ts";
 
@@ -15,7 +16,7 @@ function matchesSearch(it: LibraryItem, words: readonly string[]): boolean {
 }
 
 const ALSO: Record<Also, (it: LibraryItem) => boolean> = {
-  public: (it) => it.public === true,
+  public: (it) => publicSign(it).open,
   readable: (it) => !!it.access && (it.access.grants > 0 || it.access.mode === "machine" || it.access.mode === "all"),
   approved: (it) => it.status === "approved",
   archived: (it) => it.status === "archived",

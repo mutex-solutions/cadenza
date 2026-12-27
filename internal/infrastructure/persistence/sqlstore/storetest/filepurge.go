@@ -45,6 +45,14 @@ type afterConfirm struct {
 	fn func()
 }
 
+func (a afterConfirm) ConfirmCopy(c context.Context, o kernel.OwnerID, refs []media.FileRef) (files.CopyReader, error) {
+	read, err := a.Service.ConfirmCopy(c, o, refs)
+	if err == nil {
+		a.fn()
+	}
+	return read, err
+}
+
 func (a afterConfirm) Confirm(c context.Context, o kernel.OwnerID, refs []media.FileRef) error {
 	if err := a.Service.Confirm(c, o, refs); err != nil {
 		return err

@@ -110,7 +110,7 @@ describe("the ⋯ menu and Agent access", () => {
     const dialog = await screen.findByRole("dialog", { name: "Agent access" });
     expect(
       within(dialog)
-        .getByRole("radio", { name: /Follow the level: Same computer/ })
+        .getByRole("radio", { name: /Follow my access level: Same computer/ })
         .getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.click(within(dialog).getByRole("radio", { name: /Only you/ }));
@@ -119,7 +119,7 @@ describe("the ⋯ menu and Agent access", () => {
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/artifacts/t1/access")[1]?.body).toEqual({ rule: "machine", machine_id: "m_1", hidden: false }),
     );
-    fireEvent.click(within(dialog).getByRole("switch", { name: "Hidden from agents' list" }));
+    fireEvent.click(within(dialog).getByRole("switch", { name: "Hide from agents" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/access")[2]?.body).toEqual({ rule: "follow", hidden: true }));
     expect(within(dialog).getByText("Codex · 3f2a")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));

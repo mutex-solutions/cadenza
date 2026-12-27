@@ -1,19 +1,24 @@
 // A fresh page, never a copy of sample data. Only the latest input may replace its preview.
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import type { CatalogItem, PagePreview } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
 import { Link, artifactPath, navigate } from "../../app/router.tsx";
 import { entryName, plainName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
-import { errorLine } from "@cadenza/app-transport";
-import { builtIn } from "./catalog.ts";
-import { type Field, type Values, fieldsFor, complete, dataFor } from "./fields.ts";
+import { ApiError, errorLine } from "@cadenza/app-transport";
+import { useRetryWhenBack } from "../artifact/useRetryWhenBack.ts";
+import { backTo, builtIn } from "./catalog.ts";
+import { type Field, type Values, fieldsFor, complete, dataFor, wrong } from "./fields.ts";
 import { FieldInput } from "./FieldInput.tsx";
+import { HOME } from "../../app/unsentWords.ts";
+import { keptForm, type Kept } from "./keptForm.ts";
 import { Preview } from "./Preview.tsx";
 const words = S.templates;
 export default function PageForm({ kind, name }: { kind: string; name: string }) {
-  const { client } = useServices();
+  const { client, source } = useServices();
+  const [kept] = useState(() => keptForm(source?.id ?? HOME, `page/${kind}/${name}`));
+  const [before, start] = useState<Kept>();
   const [item, setItem] = useState<CatalogItem>();
   const [fields, setFields] = useState<Field[]>([]);
   const [values, setValues] = useState<Values>({});
@@ -26,6 +31,14 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
   const [tab, select] = useState("form");
   const [preview, show] = useState<PagePreview>();
   const [problem, warn] = useState("");
+  const [lost, lose] = useState(false);
+  const [draws, redraw] = useState(0);
+  useRetryWhenBack(
+    lost,
+    useCallback(() => {
+      if (lost) redraw((n) => n + 1);
+    }, [lost]),
+  );
   useEffect(() => {
     let live = true;
     missed(undefined);
@@ -37,6 +50,12 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
         if (live) {
           setItem(result);
           setFields(inputs);
+          const old = kept.read(inputs);
+          start(old);
+          if (old) {
+            setValues(old.values);
+            setTitle(old.title ?? "");
+          }
         }
       })
       .catch((e) => {
@@ -45,17 +64,22 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
     return () => {
       live = false;
     };
-  }, [client, kind, name, tries]);
+  }, [client, kind, name, tries, kept]);
+  useEffect(() => {
+    if (item && !(values === before?.values && title === (before.title ?? ""))) kept.keep({ values, title });
+  }, [item, kept, values, title, before]);
   const ownTitle = fields.some((f) => f.name === "title" && ["text", "long"].includes(f.type));
   const heading = (ownTitle ? String(values.title ?? "") : title).trim();
   const typed =
     Object.values(
       dataFor(
-        fields.map((f) => ({ ...f, type: "" })),
+        fields.map((f) => ({ ...f, type: wrong(f, values) ? "" : f.type === "json" ? "" : f.type })),
         values,
       ),
     ).length > 0;
-  const missing = fields.filter((f) => !complete([f], values)).map((f) => f.label || plainName(f.name));
+  const named = (which: (f: Field) => boolean) => fields.filter(which).map((f) => f.label || plainName(f.name));
+  const unfit = named((f) => wrong(f, values));
+  const missing = named((f) => !wrong(f, values) && !complete([f], values));
   const data = useMemo(() => {
     if (!item || !complete(fields, values)) return;
     const data = dataFor(fields, values);
@@ -64,6 +88,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
   useEffect(() => {
     show(undefined);
     warn("");
+    lose(false);
     if (data === undefined || !Object.keys(values).length) return;
     let live = true;
     const timer = setTimeout(() => {
@@ -72,7 +97,9 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
           if (live) show(v);
         },
         (e) => {
-          if (live) warn(errorLine(e));
+          if (!live) return;
+          warn(errorLine(e));
+          lose(e instanceof ApiError && e.offline);
         },
       );
     }, 300);
@@ -80,7 +107,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       live = false;
       clearTimeout(timer);
     };
-  }, [client, name, data, values]);
+  }, [client, name, data, values, draws]);
   const body = useMemo(
     () => ({
       template: name,
@@ -97,6 +124,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
     fail("");
     try {
       const result = await client.call("page-new", { body });
+      kept.clear();
       navigate(artifactPath(result.artifact_id));
     } catch (e) {
       fail(errorLine(e));
@@ -111,13 +139,20 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       }}
     >
       <div className="head">
-        <Link className="back" aria-label={words.back} to="/templates/pick">
+        <Link className="back" aria-label={words.back} to={backTo("/templates/pick")} back>
           ←
         </Link>
         <h1>New from {entryName({ kind, name })}</h1>
-        <Link className="btn sec" to="/templates">
+        <button
+          type="button"
+          className="btn sec"
+          onClick={() => {
+            kept.clear();
+            navigate("/templates");
+          }}
+        >
           {words.cancel}
-        </Link>
+        </button>
         <button type="submit" className="btn pri" disabled={!ready}>
           {words.create}
         </button>
@@ -132,8 +167,23 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
         ))}
       </div>
       <div className="two" data-tab={tab}>
-        <fieldset disabled={saving || !!pending} className="box pane-form">
-          <p className="note">{words.start}</p>
+        <fieldset disabled={saving || !!pending} className="box pane-form" key={before ? "kept" : "new"}>
+          <p className="note">
+            {before ? words.kept : words.start}{" "}
+            {before && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  start(undefined);
+                  setValues({});
+                  setTitle("");
+                }}
+              >
+                {words.startEmpty}
+              </button>
+            )}
+          </p>
           {item && !ownTitle && (
             <>
               <label htmlFor="new-title">
@@ -159,7 +209,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
           ) : preview ? (
             <Preview preview={preview} />
           ) : typed ? (
-            <p className="closed">{missing.length ? words.addToSee(missing) : S.app.loading}</p>
+            <p className="closed">{missing.length ? words.addToSee(missing) : unfit.length ? words.checkToSee(unfit) : S.app.loading}</p>
           ) : (
             <>
               {fields

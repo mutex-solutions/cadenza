@@ -6,11 +6,12 @@ import { Link, artifactPath, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { Sample } from "./Sample.tsx";
 import { ChangeRequest } from "./ChangeRequest.tsx";
+import { Fold } from "./Fold.tsx";
 import type { Definition } from "./fields.ts";
 import { entryName, plainName, typeName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { errorLine } from "@cadenza/app-transport";
-import { builtIn, itemPath } from "./catalog.ts";
+import { backTo, builtIn, itemPath } from "./catalog.ts";
 const words = S.templates;
 export function Item({ kind, name }: { kind: string; name: string }) {
   const { client, toaster } = useServices();
@@ -43,7 +44,10 @@ export function Item({ kind, name }: { kind: string; name: string }) {
   const params = { kind, name };
   const pending = item?.entry.waiting_version;
   const next = item?.versions?.find((v) => v.version === pending)?.definition as Definition | undefined;
-  async function act(action: "use" | "discard" | "delete") {
+  // Deleted, then added again: nothing is back until somebody chooses.
+  const gone = item?.entry.missing === name;
+  const others = item?.versions?.filter((v) => v.version !== pending && (gone || v.version !== item.entry.version)) ?? [];
+  async function act(action: "use" | "discard" | "delete" | "update", version = pending) {
     lock(true);
     fail(undefined);
     try {
@@ -58,8 +62,13 @@ export function Item({ kind, name }: { kind: string; name: string }) {
         navigate("/templates");
         return;
       }
-      if (action === "use" && pending) await client.call("catalog-use", { params, body: { version: pending } });
+      if (action === "update") await client.call("catalog-save", { body: { text: JSON.stringify(item?.definition) } });
+      else if (action === "use" && version) await client.call("catalog-use", { params, body: { version } });
       else await client.call("catalog-discard", { params });
+      if (action === "discard" && gone) {
+        navigate("/templates");
+        return;
+      }
       set(undefined);
       reload((n) => n + 1);
     } catch (e) {
@@ -73,7 +82,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
   return (
     <>
       <div className="head">
-        <Link className="back" aria-label={words.back} to="/templates" back>
+        <Link className="back" aria-label={words.back} to={backTo("/templates")} back>
           ←
         </Link>
         <h1>{title}</h1>
@@ -87,7 +96,21 @@ export function Item({ kind, name }: { kind: string; name: string }) {
       {item && def && (
         <>
           <p>{item.entry.use_for}</p>
-          {item.entry.missing && <p role="alert">{item.entry.missing} is missing.</p>}
+          {gone && pending ? (
+            <p role="alert">{words.comesBack(kind, pending)}</p>
+          ) : (
+            item.entry.missing && <p role="alert">{item.entry.missing} is missing.</p>
+          )}
+          {!!item.blocks?.length && (
+            <div className="note">
+              {item.blocks.map((b) => (
+                <p key={b.name}>{words.keepsBlock(plainName(b.name), b.version, b.in_use)}</p>
+              ))}
+              <button className="btn" disabled={busy} onClick={() => void act("update")}>
+                {words.update}
+              </button>
+            </div>
+          )}
           <div className="two detail">
             <div className="box">
               <h2>
@@ -99,15 +122,15 @@ export function Item({ kind, name }: { kind: string; name: string }) {
                 name={builtIn(item.entry) && kind === "block" ? name : undefined}
                 definition={def}
               />
-              {pending && <p className="note">Pages you made keep version {item.entry.version}.</p>}
+              {pending && <p className="note">{words.keep(kind, item.entry.version)}</p>}
             </div>
             {pending && next && (
               <div className="box">
-                <h2>Version {pending} waits</h2>
+                <h2>Version {pending} is ready</h2>
                 <Sample html={html} title={`Version ${pending}`} definition={next} />
                 <div className="foot">
                   <button className="btn pri" disabled={busy} onClick={() => void act("use")}>
-                    Use version {pending}
+                    {words.useVersion(pending)}
                   </button>
                   <button className="btn" disabled={busy} onClick={() => void act("discard")}>
                     {words.discard}
@@ -140,17 +163,29 @@ export function Item({ kind, name }: { kind: string; name: string }) {
               ) : (
                 <p className="note">{words.unused}</p>
               )}
-              <details>
-                <summary>{words.agents}</summary>
+              {others.length > 0 && (
+                <Fold title={words.earlier}>
+                  {others.map((v) => (
+                    <p key={v.version}>
+                      <button className="link" disabled={busy} onClick={() => void act("use", v.version)}>
+                        {words.useVersion(v.version)}
+                      </button>
+                    </p>
+                  ))}
+                </Fold>
+              )}
+              <Fold title={words.agents}>
                 <p>{def.guide}</p>
                 <pre>{JSON.stringify(def, null, 2)}</pre>
-              </details>
+              </Fold>
               {!builtIn(item.entry) && (
                 <>
                   <ChangeRequest kind={kind} name={name} />
-                  <button className="link danger" disabled={busy} onClick={() => void act("delete")}>
-                    {words.removeItem}
-                  </button>
+                  {!gone && (
+                    <button className="link danger" disabled={busy} onClick={() => void act("delete")}>
+                      {words.removeItem}
+                    </button>
+                  )}
                 </>
               )}
             </div>

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { libraryItem } from "@cadenza/app-transport/test/fakes";
 import {
   accessLabel,
+  publicSign,
   foundVersion,
   rowFound,
   rowKind,
@@ -37,8 +38,8 @@ describe("row kind line", () => {
     ).toBe("PDF · 12 pages · 2.3 MB");
     expect(rowKind(item({ kind: "upload", files: { count: 3, ext: "png", type: "image/png", size: 840_000 } }))).toBe("3 files · 820 KB");
     expect(rowKind(item({ kind: "upload" }))).toBe("File");
-    expect(rowKind(item({ kind: "canvas", canvas_version: 3 }))).toBe("Canvas · version 3");
-    expect(rowKind(item({ kind: "canvas", canvas_version: 0 }))).toBe("Canvas · unpublished");
+    expect(rowKind(item({ kind: "canvas", canvas_version: 3 }))).toBe("Note · version 3");
+    expect(rowKind(item({ kind: "canvas", canvas_version: 0 }))).toBe("Note · not published");
   });
 
   it("names files an agent posted as they are by their type, not by a version count", () => {
@@ -165,4 +166,23 @@ it("gives the same title visibility in the library and its agent menu", () => {
     expect(accessLabel(row(false), where)).toBe("Only you");
     expect(accessLabel(row(), where)).toBe("No agent can read the text");
   }
+});
+
+it("says of an unpublished artifact that no agent sees it, also when an older server says more", () => {
+  const row = (more: object) =>
+    item({ kind: "canvas", canvas_version: 2, unpublished: true, access: { mode: "only_you", grants: 0, title_only: true }, ...more });
+  for (const where of ["row", "agents"] as const) {
+    expect(accessLabel(row({}), where)).toBe("Hidden from agents");
+    expect(accessLabel(row({ access: { mode: "all", grants: 2 }, shared_with: 2 }), where)).toBe("Hidden from agents");
+  }
+  expect(accessLabel(row({ invited: 1 }))).toBe("Hidden from agents · 1 invited");
+  expect(accessLabel(row({ canvas_version: 0, access: { mode: "only_you", grants: 0, title_only: false } }))).toBe("Only you");
+});
+
+it("shows the public sign until the last open page ends", () => {
+  const by = { agent: "codex", at: 1 };
+  expect(publicSign(item({}), 10)).toEqual({ open: false });
+  expect(publicSign(item({ public: true }), 10)).toEqual({ open: true });
+  expect(publicSign(item({ public: true, published_by: by, public_until: 11 }), 10)).toEqual({ open: true, by });
+  expect(publicSign(item({ public: true, published_by: by, public_until: 10 }), 10)).toEqual({ open: false });
 });

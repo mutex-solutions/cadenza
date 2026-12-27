@@ -25,7 +25,7 @@ let arrived = 0;
 const shownPath = () => (renamed?.to === location.pathname ? renamed.shown : location.pathname);
 const notify = () => {
   if (renamed && renamed.to !== location.pathname) {
-    // At the address the screen had before, e.g. New canvas once more: a new visit, not that screen.
+    // At the address the screen had before, e.g. New note once more: a new visit, not that screen.
     if (renamed.shown === location.pathname) visits++;
     renamed = undefined;
   }
@@ -54,7 +54,7 @@ function depth(): number {
 }
 
 /** The path of the screen `navigate` left to come here, when Back leads to it. */
-function cameFromPath(): string | undefined {
+export function cameFromPath(): string | undefined {
   const state: unknown = history.state;
   const from = state && typeof state === "object" && "from" in state ? state.from : undefined;
   return typeof from === "string" ? from : undefined;

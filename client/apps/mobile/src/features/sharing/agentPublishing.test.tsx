@@ -48,7 +48,7 @@ describe("the notice after the update", () => {
     const { client, call } = fakeClient(newer({ "share-host-set": HOST, "agent-publishing-seen": undefined }));
     await notices(client);
     expect(await screen.findByText("Agents can now publish")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("switch", { name: "Agents may publish to Mutex" }));
+    await fireEvent.press(screen.getByRole("switch", { name: "Agents can publish to Mutex" }));
     expect(call).toHaveBeenCalledWith("share-host-set", { params: { id: "h1" }, body: { agents_may_publish: false } });
     await waitFor(() => expect(screen.getByRole("switch").props.accessibilityState.checked).toBe(false));
     expect(screenReaderProblems()).toEqual([]);
@@ -180,7 +180,7 @@ describe("Settings → Sharing", () => {
       <AccessSection title="Access" />,
     );
     await screen.findByText(LINE);
-    await fireEvent.press(await screen.findByRole("switch", { name: /^Agents may publish to Mutex/ }));
+    await fireEvent.press(await screen.findByRole("switch", { name: /^Agents can publish to Mutex/ }));
     await waitFor(() => expect(screen.queryByText(LINE)).toBeNull());
   });
 

@@ -81,6 +81,6 @@ describe("agents publishing by themselves", () => {
   });
 
   it("names a place without a name by its address", () => {
-    expect(agentSwitchLabel({ name: "", url: "https://x.test" })).toBe("Agents may publish to https://x.test");
+    expect(agentSwitchLabel({ name: "", url: "https://x.test" })).toBe("Agents can publish to https://x.test");
   });
 });

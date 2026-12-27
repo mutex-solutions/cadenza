@@ -10,7 +10,7 @@ export const ACCESS_LEVELS: readonly AccessLevel[] = [
   { n: 1, title: "Own work", help: "Only what that session made. A new session after /clear asks." },
   { n: 2, title: "Same computer", help: "Everything agents made on that computer. They can already read its files." },
   { n: 3, title: "All agents' work", help: "Anything any agent made, on any computer. Yours stay private." },
-  { n: 4, title: "Everything", help: "Agents' work and yours: uploads and canvases too." },
+  { n: 4, title: "Everything", help: "Agents' work and yours: uploads and notes too." },
 ];
 
 /** The level a fresh server starts at (how v0.1 behaves). */
@@ -30,5 +30,5 @@ export function levelChangedMessage(n: number): string {
 export function narrowingNote(was: number, now: number, stillReadable: number): string | null {
   if (now >= was || stillReadable <= 0) return null;
   const what = stillReadable === 1 ? "artifact is" : "artifacts are";
-  return `${stillReadable} ${what} still readable through permissions you gave.`;
+  return `${stillReadable} ${what} still readable because you gave access.`;
 }

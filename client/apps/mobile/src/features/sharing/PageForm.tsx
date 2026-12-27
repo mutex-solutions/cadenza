@@ -58,7 +58,7 @@ export function PageForm(props: {
           />
           <Text style={[styles.label, { color: colors.muted }]}>
             {value.days === undefined
-              ? `${props.endNow}. After its end nobody can open it.`
+              ? `${props.endNow}. After that, no one can open it.`
               : value.days
                 ? "Counted from now."
                 : "Open until you turn it off."}

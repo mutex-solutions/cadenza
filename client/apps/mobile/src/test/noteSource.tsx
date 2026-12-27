@@ -2,13 +2,13 @@
 import { act } from "@testing-library/react-native";
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { createClient, type SyncEngine } from "@cadenza/app-transport";
-import type { SentCopy } from "@cadenza/app-transport/api";
+import type { ArtifactAccess, SentCopy } from "@cadenza/app-transport/api";
 import type { NotePlace } from "../features/note/NoteScreen";
 import { aSource } from "./shellSources";
 
 export const HOME = aSource("https://home.test", "Home");
 
-const EVERYONE = { artifact_id: "t", rule: "agents", hidden: false, readers: 2, editors: [], grants: [] };
+const EVERYONE: ArtifactAccess = { artifact_id: "t", rule: "agents", hidden: false, readers: 2, editors: [], grants: [] };
 
 /** A source: the stand-in server, a client to it, and a sync engine the test speaks through. */
 export function source(level = 2, features = ["editing", "notes"]) {

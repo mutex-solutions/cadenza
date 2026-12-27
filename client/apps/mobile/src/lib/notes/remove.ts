@@ -37,7 +37,7 @@ async function onRow(key: string, d: RowDeps, f: (record: NoteRecord) => Promise
 async function takenBack(record: NoteRecord, at: WaitsFor): Promise<boolean> {
   try {
     const left = await at.hold(record.state).takeBack();
-    if (left === "something") throw new Error(`${at.name} has this note by now, so nothing was deleted. Open it to go on.`);
+    if (left === "something") throw new Error(`${at.name} has this note by now, so nothing was deleted. Open it to continue.`);
     return left === "nothing" || !!record.draftId;
   } catch (e) {
     if (!at.away(e)) throw e;

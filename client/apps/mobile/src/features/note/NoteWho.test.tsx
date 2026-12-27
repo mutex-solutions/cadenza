@@ -60,3 +60,20 @@ it("updates both access lines on a source-wide change of level", async () => {
   expect(menu).toBe("Agents see the title");
   expect(screen.getByTestId("note-who")).toHaveTextContent(menu!);
 });
+
+it("says at once that an unpublished note is hidden from agents, and what holds when it is published again", async () => {
+  const s = source();
+  await render(
+    <NoteWho opening={false} people={{ count: 1 }} place={s.place} artifactId="t1" onOpen={() => undefined} onAgents={() => undefined} />,
+  );
+  const line = () => screen.getByTestId("note-who");
+  await waitFor(() => expect(line()).toHaveTextContent("All your agents can read this"));
+  for (const [unpublished, says] of [
+    [true, "Hidden from agents"],
+    [false, "All your agents can read this"],
+  ] as const) {
+    s.says.access = { ...s.says.access, unpublished };
+    await s.tell("t1");
+    await waitFor(() => expect(line()).toHaveTextContent(says));
+  }
+});

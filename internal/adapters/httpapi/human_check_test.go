@@ -22,7 +22,7 @@ func (f *fakeHuman) SiteKey() string { return "site-key" }
 func (f *fakeHuman) Check(_ context.Context, token, _, action string) error {
 	f.actions = append(f.actions, action)
 	if token != "person" {
-		return kernel.Forbidden("this form needs the check that you're a person")
+		return kernel.Forbidden("this form has to verify you're human")
 	}
 	return nil
 }

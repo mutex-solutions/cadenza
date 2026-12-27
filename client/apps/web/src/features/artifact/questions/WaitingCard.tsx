@@ -5,7 +5,7 @@ import { AskedText } from "../cards/AskedText.tsx";
 import { useAnswers } from "../cards/answers.ts";
 import { answeredBeforePref } from "../cards/QueueHint.tsx";
 
-/** A question whose answer waits in the queue: what you will send, and Change or Take out. */
+/** A question whose answer waits in the queue: what you will send, and Change or Remove. */
 export function WaitingCard({ q }: { q: QuestionView }) {
   const answers = useAnswers();
   useEffect(() => answeredBeforePref.set(true), []);

@@ -66,7 +66,7 @@ var originalRowGets = map[string]string{
 }
 
 var originalRowNever = map[string]string{
-	"library items": "machine machine_id session_id client_id client_name repo shared_url unpublished access public published_by wants_read wants_publish review_mentions archived_by shared_with invited",
+	"library items": "machine machine_id session_id client_id client_name repo shared_url unpublished access public public_until published_by wants_read wants_publish review_mentions archived_by shared_with invited",
 	"shared items":  "version link link_role", // an artifact is always the newest, and opens by its id; link_role is an answer about a link
 }
 
@@ -129,7 +129,7 @@ func (w *ownersArtifact) accountFacts(t *testing.T) {
 	ctx, at := t.Context(), w.Clock.Now()
 	for _, err := range []error{
 		w.Store.Sharing().CreateSent(ctx, &sharingdomain.Sent{ID: "sc_1", Owner: w.owner, ArtifactID: w.page, Audience: sharingdomain.AudiencePublic,
-			SentBy: "claude-code", CreatedAt: at, UpdatedAt: at}),
+			SentBy: "claude-code", CreatedAt: at, UpdatedAt: at, Page: sharingdomain.Page{EndsAt: at.Add(time.Hour)}}),
 		w.Store.Permission().CreateRequest(ctx, &permission.Request{ID: "ar_1", Owner: w.owner, SessionID: w.ids["the session"], ArtifactID: w.page,
 			Status: permissiondomain.RequestOpen, CreatedAt: at, ExpiresAt: at.Add(24 * time.Hour)}),
 		w.Store.Sharing().CreatePublishRequest(ctx, &sharingdomain.PublishRequest{ID: "pr_1", Owner: w.owner, SessionID: w.ids["the session"], Agent: "codex",
@@ -199,7 +199,7 @@ func TestARowAboutAnOriginalTellsNothingOfTheAccount(t *testing.T) {
 	check(libraryWithOriginals+"&also=archived", "library items", w.page, "status")
 	// The owner's own row has what Eve's must not.
 	own := rowOver(t, w.answer(t, "GET", "/api/v1/library?archived=true", w.ownerToken), w.page)
-	for _, name := range []string{"machine", "machine_id", "session_id", "access", "public", "published_by", "wants_read", "wants_publish", "archived_by"} {
+	for _, name := range []string{"machine", "machine_id", "session_id", "access", "public", "public_until", "published_by", "wants_read", "wants_publish", "archived_by"} {
 		if zero(own[name]) {
 			t.Errorf("the owner's row has no %s, so this proves nothing about it", name)
 		}

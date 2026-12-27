@@ -32,7 +32,7 @@ func TestARefusedSaveOfTheOwnerShowsNoDraft(t *testing.T) {
 	w, note, _ := newSharedNote(t)
 	w.mustCall(t, "POST", "/api/v1/drafts", w.anaToken, spec.DraftInput{ArtifactID: note, BaseVersion: 1, Title: "Trip", Body: "still writing", Live: true, Revision: new(int64)}, nil)
 	code, _, e := w.save(t, note, w.anaToken, spec.NoteSaveInput{BaseVersion: 1, Body: "another window"})
-	if code != 409 || e.Reason != kernel.ReasonWriting || !strings.EqualFold(e.Message, "you are writing in this canvas in another window") {
+	if code != 409 || e.Reason != kernel.ReasonWriting || !strings.EqualFold(e.Message, "you are writing in this note in another window") {
 		t.Errorf("%d %+v", code, e)
 	}
 	if got := w.text(t, note, w.maiToken); got.Version != 1 {

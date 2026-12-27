@@ -84,7 +84,7 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
     >
       {done && (
         <>
-          <p className="auth-lede">Your email address is verified. Sign-in links and shares will now reach it.</p>
+          <p className="auth-lede">Your email address is verified. Sign-in codes and sharing emails will now reach it.</p>
           <a className="btn pri block auth-act" href="/">
             Open Cadenza
           </a>

@@ -4,7 +4,7 @@ import type { Client } from "@cadenza/app-transport";
 
 /** still: whether the person the words are of is signed in all the same. Asked just before every request, and when one fails. */
 export function whileSignedIn(client: Client, still: () => boolean): Client {
-  const over = () => new Error("You signed out, so nothing more is sent.");
+  const over = () => new Error("You signed out, so nothing else will be sent.");
   const call: Client["call"] = async (...args) => {
     if (!still()) throw over();
     try {

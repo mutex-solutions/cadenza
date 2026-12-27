@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import type { NoteEditor } from "@cadenza/note-editor";
-import { isDrawingFile, NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
+import { isDrawingFile, notAdded, NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
@@ -15,9 +15,9 @@ import { NoteAccess } from "./NoteAccess.tsx";
 import { notesVimPref } from "../../../app/notePrefs.ts";
 import { NoteVersions } from "./NoteVersions.tsx";
 import { useFeature } from "../../../app/useFeature.ts";
-import { EditorWindow } from "../drawing/EditorWindow.tsx";
 import { pastedText } from "./pastedText.ts";
 import { NoteInsert } from "./NoteInsert.tsx";
+import { useNoteDrawing } from "./useNoteDrawing.tsx";
 import { isWriting } from "./noteSending.ts";
 import { useNote } from "./useNote.ts";
 
@@ -88,8 +88,11 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   useEffect(() => void editor?.setVim(vim), [editor, vim]);
 
   const drawings = useFeature("drawings");
-  const [drawing, setDrawing] = useState(false);
-  const pictures = useAction((files: File[]) => note.addPictures(files));
+  const pictures = useAction((files: File[]) =>
+    note.addPictures(files).catch((e: unknown) => {
+      throw notAdded(e, files);
+    }),
+  );
   const old = useAction(async (use: boolean) => {
     await (use ? session?.useOld() : session?.discardOld());
     setOldShown(false);
@@ -112,6 +115,8 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const waiting = owner && isWriting(view?.error);
   const refused = !waiting && !!view?.error && !(view.error instanceof ApiError && view.error.offline);
   const tools = ready && !waits && !versions && !blocked;
+
+  const drawing = useNoteDrawing(note, artifactId, tools);
 
   // Pictures pasted or dropped onto the page go in at the caret.
   const accepts = (f: File) => (isDrawingFile(f) ? drawings : f.type.startsWith("image/"));
@@ -141,7 +146,15 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             </button>
           ) : (
             <span className="cz-note-status" role="status" data-space={owner && !blocked ? STATUS.kept : undefined}>
-              <span>{view.needsSave ? S.member.notSaved : waiting ? STATUS.kept : STATUS[view.status]}</span>
+              <span>
+                {view.needsSave
+                  ? S.member.notSaved
+                  : waiting
+                    ? STATUS.kept
+                    : drawing.waits && view.status === "saved"
+                      ? S.drawing.dirty
+                      : STATUS[view.status]}
+              </span>
             </span>
           ))}
       </header>
@@ -151,7 +164,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
         {note.phase === "loading" && <p className="cz-hint">Loading…</p>}
         {note.phase === "load-error" && (
           <p className="cz-hint" role="alert">
-            Couldn't open this canvas.{" "}
+            Couldn't open this note.{" "}
             <button type="button" className="cz-link" onClick={note.reload}>
               Try again
             </button>
@@ -231,27 +244,14 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             }}
           />
         )}
-        {drawing && session && (
-          <EditorWindow
-            start={{
-              title: S.library.newDrawing,
-              inline: `insert/${artifactId ?? view?.draftId ?? session.hold.snapshot().newId}`,
-              resolve: resolveFile,
-              insert: async (file) => {
-                await note.addPictures([file]);
-                setDrawing(false);
-              },
-            }}
-            denied={!tools}
-            close={() => setDrawing(false)}
-          />
-        )}
+        {drawing.window}
+        {ready && !waits && !versions && drawing.strip}
         {tools && (
           <NoteInsert
             note={note}
             drawings={drawings}
             busy={pictures.busy}
-            draw={() => setDrawing(true)}
+            draw={drawing.open}
             pick={(files) => void pictures.run(files.filter(accepts))}
           />
         )}

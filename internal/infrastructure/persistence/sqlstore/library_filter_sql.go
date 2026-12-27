@@ -131,7 +131,7 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 	for _, a := range f.Also {
 		switch a {
 		case librarydomain.AlsoPublic:
-			and(factPublic)
+			and(b.public(f.Now))
 		case librarydomain.AlsoReadable:
 			and(b.readable(owner))
 		case librarydomain.AlsoApproved:

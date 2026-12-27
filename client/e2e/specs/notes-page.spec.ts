@@ -107,6 +107,6 @@ test("an earlier version opens at its own buttons and keeps the size of the lett
   const before = await size();
   await page.getByRole("button", { name: /Versions, now/ }).click();
   await page.getByRole("button", { name: /^v1 · / }).click();
-  await expect(page.getByRole("button", { name: "Put this version back" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Restore this version" })).toBeInViewport({ ratio: 1 });
   expect(await size()).toBe(before);
 });

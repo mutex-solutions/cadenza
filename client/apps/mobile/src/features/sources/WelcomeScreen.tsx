@@ -10,7 +10,7 @@ import { OptionCard } from "../../ui/OptionCard";
 import { TextLink } from "../../ui/TextLink";
 
 /**
- * The first screen: your own server, the hosted one, or Do it later. Nothing here touches the network, so the phone
+ * The first screen: your own server, the hosted one, or Not now. Nothing here touches the network, so the phone
  * asks for local network access only once the person looks for their server. A phone whose server turned Cadenza
  * Hosted off isn't offered it.
  */

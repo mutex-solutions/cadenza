@@ -17,6 +17,12 @@ func SingleBlock(name string, version int, lookup BlockLookup) Definition {
 	return Definition{Name: name, Version: version, Slots: []Slot{{Name: "block", Block: Block(name), Required: true}}, blocks: lookup, single: true}
 }
 
+// WithBlocks is d filled with the blocks that lookup finds.
+func (d Definition) WithBlocks(lookup BlockLookup) Definition {
+	d.blocks = lookup
+	return d
+}
+
 func (c *checker) custom(lookup BlockLookup, s Slot, v any) any {
 	b, version, ok := lookup(string(s.Block))
 	if !ok {

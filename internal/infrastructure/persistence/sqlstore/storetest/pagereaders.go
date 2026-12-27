@@ -72,6 +72,9 @@ func testPageReaderAnswers(t *testing.T, s Store) {
 	if rows, err := st.ListSharedPages(ctx, owner, "", nil, 10); err != nil || len(rows) != 0 {
 		t.Errorf("declined: %+v %v", rows, err)
 	}
+	if copies, err := st.ReceivedCopies(ctx, owner, teller); err != nil || len(copies) != 0 {
+		t.Errorf("a public page among copies: %+v %v", copies, err)
+	}
 	received, err := st.ListReceived(ctx, owner, teller)
 	if err != nil || len(received) != 1 || !received[0].Recipient.Page || received[0].Recipient.State != sharingdomain.ShareDeclined {
 		t.Errorf("what a block hides: %+v %v", received, err)
@@ -92,8 +95,8 @@ func testPageReaderToldAgain(t *testing.T, s Store) {
 		t.Errorf("the page's readers: %+v %v", readers, err)
 	}
 	for since, want := range map[time.Time]int{t0: 1, at: 0} {
-		if n, err := st.CountToldSince(ctx, teller, since); err != nil || n != want {
-			t.Errorf("told since %v: %d %v, want %d", since, n, err, want)
+		if n, err := st.CountSendsSince(ctx, teller, since); err != nil || n.Told != want {
+			t.Errorf("told since %v: %d %v, want %d", since, n.Told, err, want)
 		}
 	}
 	reached, err := st.ListReached(ctx, teller)
@@ -126,8 +129,8 @@ func testPageInviteCountsOnce(t *testing.T, s Store) {
 	}
 	count := func(since time.Time, want int, when string) {
 		t.Helper()
-		if n, err := st.CountToldSince(ctx, teller, since); err != nil || n != want {
-			t.Errorf("%s: %d %v, want %d", when, n, err, want)
+		if n, err := st.CountSendsSince(ctx, teller, since); err != nil || n.Told != want {
+			t.Errorf("%s: %d %v, want %d", when, n.Told, err, want)
 		}
 	}
 	count(t0, 3, "one handle and two emails")

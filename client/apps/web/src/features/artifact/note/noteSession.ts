@@ -139,7 +139,7 @@ export class NoteSession {
     return !this.over && !this.kept && (this.dirty || this.sending);
   }
 
-  private requireSave(error = new Error("Your words are still here to copy. Save to share them again.")): void {
+  private requireSave(error = new Error("Your text is still here to copy. Save to share it again.")): void {
     this.needsSave = true;
     this.failed = error;
     if (!this.closed) this.o.paper.setReadOnly(true);
@@ -376,7 +376,7 @@ export class NoteSession {
     }
     if (wasDirty && this.hold.owner && !this.kept) {
       this.sending = false;
-      this.failed = new Error("No room in this browser to save the note.");
+      this.failed = new Error("This browser is out of storage, so the note can't be saved.");
       this.retrySoon();
       this.render();
       throw this.failed;

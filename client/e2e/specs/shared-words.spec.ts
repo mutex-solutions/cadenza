@@ -38,7 +38,7 @@ async function add(page: Page, words: string): Promise<void> {
   await page.keyboard.insertText(words);
 }
 /** The note in the library, and above it the row for words that were refused. */
-const row = (page: Page) => page.getByRole("link", { name: /^Trip, Canvas/ });
+const row = (page: Page) => page.getByRole("link", { name: /^Trip, Note/ });
 const notSaved = (page: Page) => page.getByRole("link", { name: "Trip, not saved" });
 const kept = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("/note/")).length);
 const setMai = async ({ long }: TwoPeople, id: string, body: { role: "view" | "edit" } | { removed: true }) => {
@@ -145,8 +145,8 @@ for (const [what, change, says] of [
   });
 
 for (const [what, change, says] of [
-  ["Can view", { role: "view" }, "You can only view this now. Your words are still here to copy."],
-  ["removed", { removed: true }, "This is no longer available. Your words are still here to copy."],
+  ["Can view", { role: "view" }, "You can only view this now. Your text is still here to copy."],
+  ["removed", { removed: true }, "This is no longer available. Your text is still here to copy."],
 ] as const)
   test(`a comment and an answer being written are offered to copy when they are ${what}`, async ({ people }) => {
     const { mai, post } = people;

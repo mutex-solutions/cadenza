@@ -200,7 +200,7 @@ it("explains why a saved home preference cannot enable password sign-in after a 
     },
   );
   const toggle = await screen.findByRole("switch", { name: homeName, checked: true });
-  expect(screen.getByText(/No effect.*passkey.*approve.*code/i)).toBeTruthy();
+  expect(screen.getByText(/does nothing right now.*Approve new devices with a code/i)).toBeTruthy();
   expect(screen.queryByText(/Without HTTPS/)).toBeNull();
   fireEvent.click(toggle);
   expect(screen.queryByText(/Without HTTPS/)).toBeNull();

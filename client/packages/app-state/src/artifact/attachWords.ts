@@ -16,21 +16,21 @@ export const attachWords = {
   againLabel: (name: string) => `Try again: ${name}`,
   addAgain: "Add again",
   addAgainLabel: (name: string) => `Add ${name} again`,
-  goingUp: (name: string) => `${name} going up`,
+  goingUp: (name: string) => `Uploading ${name}`,
   removed: (name: string) => `${name} removed`,
   tooMany: (names: readonly string[]) =>
-    `${names[0]}${names.length > 1 ? ` and ${names.length - 1} more weren't` : " wasn't"} added: ${MAX_FILES} files is the most.`,
+    `${names[0]}${names.length > 1 ? ` and ${names.length - 1} more weren't` : " wasn't"} added. You can attach up to ${MAX_FILES} files.`,
   /** Once a video is attached: its own data isn't taken out. */
   videos: "Videos keep the place and time they were filmed.",
   needsWords: "Write a few words to go with the files.",
   lost: (names: readonly string[]) =>
-    `Add ${names.join(", ")} again, or remove ${names.length === 1 ? "it" : "them"}: not all of it was up.`,
+    `${names.join(", ")} didn't finish uploading. Add ${names.length === 1 ? "it" : "them"} again, or remove ${names.length === 1 ? "it" : "them"}.`,
   /** They were up, but a day went by before they were sent, and their bytes are not on the device any more. */
   late: (names: readonly string[]) =>
-    `${names.join(", ")} waited more than a day and ${names.length === 1 ? "isn't" : "aren't"} on the server any more. Change what ${names.length === 1 ? "it goes" : "they go"} with: add ${names.length === 1 ? "it" : "them"} again, or remove ${names.length === 1 ? "it" : "them"}.`,
+    `${names.join(", ")} waited more than a day and ${names.length === 1 ? "is" : "are"} no longer on the server. Add ${names.length === 1 ? "it" : "them"} again, or remove ${names.length === 1 ? "it" : "them"}.`,
   /** A server from before 0.3.8 would drop them. */
-  notTogether: "This server can't take files with several answers at once. Send what has files on its own, or remove the files.",
-  notTogetherReview: "This server can't take files with a decision that has others with it. Send the queue first, then send these files.",
+  notTogether: "This server can't send files with several answers together. Send the answer with files on its own, or remove the files.",
+  notTogetherReview: "This server can't send files together with other queued answers. Send the queue first, then these files.",
 };
 
 /** The line under a file's name: "241 KB · ready", "8.0 MB · 62%". */
@@ -40,23 +40,23 @@ export function fileState(f: AttachedFile): string {
     case "ready":
       return `${size} · ready`;
     case "waits":
-      return `${size} · waits`;
+      return `${size} · waiting`;
     case "up":
       return `${size} · ${Math.round(f.part * 100)}%`;
     case "gone":
     case "failed":
-      return "Not sent up";
+      return "Not uploaded";
   }
 }
 
 /** Beside Attach: what Send waits for. Nothing when it waits for nothing. needsWords: the files can't go alone. */
 export function attachNote(files: readonly AttachedFile[], needsWords: boolean): string | undefined {
   const up = files.filter((f) => f.state === "up").length;
-  if (up) return `${countFiles(up)} still going up`;
+  if (up) return `${countFiles(up)} still uploading`;
   if (files.length && needsWords) return attachWords.needsWords;
   const away = files.filter((f) => f.state === "waits" && f.why).length;
-  if (away) return `${countFiles(away)} ${away === 1 ? "waits" : "wait"} for a connection`;
-  return files.length >= MAX_FILES ? `${MAX_FILES} files is the most.` : undefined;
+  if (away) return `${countFiles(away)} waiting for a connection`;
+  return files.length >= MAX_FILES ? `You can attach up to ${MAX_FILES} files.` : undefined;
 }
 
 /** Why files failed, each reason once; with several reasons each names its files. said: what the form says already. */
@@ -71,5 +71,5 @@ export function spokenFiles(files: readonly AttachedFile[]): string {
   if (!files.length || files.some((f) => f.state === "up")) return "";
   const bad = files.filter((f) => f.state !== "ready");
   if (!bad.length) return `${countFiles(files.length)} ready`;
-  return `${bad.map((f) => f.name).join(", ")} not sent up`;
+  return `${bad.map((f) => f.name).join(", ")} not uploaded`;
 }

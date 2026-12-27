@@ -125,6 +125,10 @@ SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- name: GetPostByRetry :one
 SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND retry_id = sqlc.arg(retry_id);
 
+-- name: GetPostByRetryIDs :many
+SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id)
+  AND retry_id IN (CAST(sqlc.arg(current_id) AS TEXT), CAST(sqlc.arg(prior_id) AS TEXT), CAST(sqlc.arg(other_id) AS TEXT));
+
 -- name: ListPosts :many
 SELECT * FROM posts WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY seq;
 

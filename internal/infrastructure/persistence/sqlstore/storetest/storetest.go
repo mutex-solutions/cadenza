@@ -3,7 +3,6 @@ package storetest
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -272,6 +271,17 @@ func testPosts(t *testing.T, s Store) {
 	p2 := &library.Post{ID: "p_2", Owner: owner, ThreadID: th.ID, Seq: 2, Title: "t2", SessionID: sID, RetryID: "r2", CreatedAt: t0,
 		Attachments: []library.Attachment{{Index: 0, File: ref}}}
 	must(t, r.CreatePost(ctx, p2))
+	for _, ids := range [][]string{{"r2", "r1"}, {"missing", "r2", "r1"}, {"missing", "other", "r2"}, {"a", "b", "c", "r2"}} {
+		got, err := r.GetPostByRetry(ctx, owner, sID, ids[0], ids[1:]...)
+		must(t, err)
+		if got.ID != p2.ID || len(got.Attachments) != 1 {
+			t.Errorf("retry %v: got %s with %d attachments, want second post with one", ids, got.ID, len(got.Attachments))
+		}
+	}
+	_, err = r.GetPostByRetry(ctx, owner, "another-session", "r1", "r2")
+	wantNotFound(t, err)
+	_, err = r.GetPostByRetry(ctx, "another-owner", sID, "r1", "r2")
+	wantNotFound(t, err)
 	dup := *p2
 	dup.ID, dup.Seq = "p_3", 3
 	if err := r.CreatePost(ctx, &dup); err == nil {
@@ -330,6 +340,7 @@ func testQuestions(t *testing.T, s Store) {
 		t.Fatalf("update lost: %+v", got)
 	}
 	notifyOpenQuestion(t, s, th.ID, q.ID, q2.ID)
+	notifyArchivedQuestion(t, s, th, q2.ID)
 	g2, _ := r.GetQuestion(ctx, owner, "q_2")
 	if g2.Choices != nil {
 		t.Fatal("no choices should read back as nil")
@@ -429,33 +440,6 @@ func testReplies(t *testing.T, s Store) {
 	must(t, r.SetCursor(ctx, sID, 12))
 	if cur, _ = r.GetCursor(ctx, sID); cur != 12 {
 		t.Fatalf("cursor = %d", cur)
-	}
-}
-
-func testFiles(t *testing.T, s Store) {
-	f := s.Files()
-	sha := "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
-	_, err := f.GetFile(ctx, owner, sha)
-	wantNotFound(t, err)
-	must(t, f.SaveFile(ctx, &files.Record{Owner: owner, SHA256: sha, Size: 3, Type: media.TypePDF, Name: "a.pdf", CreatedAt: t0}))
-	must(t, f.SaveFile(ctx, &files.Record{Owner: owner, SHA256: sha, Size: 99, Type: media.TypePDF, Name: "b.pdf", CreatedAt: t0}))
-	got, err := f.GetFile(ctx, owner, sha)
-	must(t, err)
-	if got.Size != 3 || got.Name != "a.pdf" {
-		t.Fatalf("SaveFile must keep the first record: %+v", got)
-	}
-	fresh := strings.Repeat("e", 64)
-	for _, x := range []struct {
-		sha  string
-		want bool
-	}{{sha, false}, {fresh, true}, {fresh, false}} {
-		must(t, s.Library().InTx(ctx, func(r library.Repo) error {
-			added, err := r.AddFile(ctx, &files.Record{Owner: owner, SHA256: x.sha, Size: 3, Type: media.TypePDF, Name: "a.pdf", CreatedAt: t0})
-			if added != x.want {
-				t.Errorf("AddFile of %s says %v", x.sha, added)
-			}
-			return err
-		}))
 	}
 }
 

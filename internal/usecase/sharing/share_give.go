@@ -212,7 +212,7 @@ const mailAgain = time.Hour
 // they always accept from the owner (by their handle only), or declined without a word because they
 // take nothing from them or said no before. shown is whether they see it.
 func (s *Service) ask(ctx context.Context, r Repo, rec *recorder, p *SharePerson, had SharePerson, g giving) (shown bool, err error) {
-	contact, blocked, err := standing(ctx, r, p.Person, p.Owner)
+	contact, blocked, err := r.Standing(ctx, p.Person, p.Owner)
 	if err != nil {
 		return false, err
 	}

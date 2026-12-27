@@ -1,6 +1,6 @@
 import { fileLink, ownWork, type RecentStore, type Source } from "@cadenza/app-state";
-import { createClient, SyncEngine, type Client } from "@cadenza/app-transport";
-import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
+import { ApiError, createClient, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
+import { endpoints, type Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
 import { diskKV, type Disk } from "../lib/kept/disk";
@@ -49,6 +49,23 @@ export interface ConnectDeps {
   disk: (id: string) => Disk;
 }
 
+/**
+ * A client that sends no change to a source known to be away before the source answers a question: without an answer
+ * nothing was sent, and the error says so, not that the change may have gone through. Signing out is always tried.
+ */
+function askingFirst(client: Client, offline: () => boolean): Client {
+  const call: Client["call"] = async (name, ...args) => {
+    const { method, auth } = endpoints[name];
+    if (method !== "GET" && auth !== "none" && name !== "logout" && offline()) {
+      await client.call("version").catch((e: unknown) => {
+        if (e instanceof ApiError && e.offline) throw neverLeft(name);
+      });
+    }
+    return client.call(name, ...args);
+  };
+  return { ...client, call };
+}
+
 /** connect builds one source's client, change feed and file links. */
 export function connect(source: Source, d: ConnectDeps): SourceConn {
   // The hosted service answers on its API host, not the web address the source is known by.
@@ -69,7 +86,8 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     showsDrawings: true,
     onUnauthorized: () => d.onSignedOut(source.id),
   });
-  const { client, own } = ownWork(direct, (id) => d.onOwn(source.id, id));
+  const offline = () => sync.getState().connection === "offline";
+  const { client, own } = ownWork(askingFirst(direct, offline), (id) => d.onOwn(source.id, id));
   const disk = d.disk(source.id);
   const sync = new SyncEngine({
     client,
@@ -90,7 +108,6 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     saw(link.url);
     return link;
   });
-  const offline = () => sync.getState().connection === "offline";
   const files = new KeptFiles({ url: (sha256, name, of) => urls.get(sha256, name, of), disk, offline });
   const thumbs = new KeptThumbs({ disk, offline, saw });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js` });

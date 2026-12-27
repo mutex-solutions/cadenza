@@ -73,7 +73,7 @@ describe(".cadenza files", () => {
       "POST /api/v1/artifact-files/open": () => ({ body: ++calls === 1 ? preview : { ...preview, status: "opened", artifact_id: "t_7" } }),
     });
     renderWith(<AddMenu />, services);
-    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     // Over the whole window, not inside the library's header that opened it.
@@ -109,7 +109,7 @@ describe(".cadenza files", () => {
       }),
     });
     renderWith(<AddMenu />, made.services);
-    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     fireEvent.change(dialog.querySelector("input[type=file]") as HTMLInputElement, {
@@ -138,7 +138,7 @@ describe(".cadenza files", () => {
       }),
     });
     renderWith(<AddMenu />, services);
-    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Open a .cadenza file/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a .cadenza file" });
     fireEvent.change(dialog.querySelector("input[type=file]")!, { target: { files: [new File(["PK"], "notes.cadenza")] } });

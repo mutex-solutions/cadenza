@@ -47,6 +47,8 @@ type Grant struct {
 type Repo interface {
 	PictureSettings
 	Recorder
+	// CopyRecords returns just the records this owner has, keyed by hash.
+	CopyRecords(ctx context.Context, owner kernel.OwnerID, hashes []string) (map[string]CopyRecord, error)
 	GetFile(ctx context.Context, owner kernel.OwnerID, sha256 string) (*Record, error)
 	// RecordUpload notes that the session posted a file first.
 	RecordUpload(ctx context.Context, owner kernel.OwnerID, sha256, sessionID string, at time.Time) error

@@ -86,7 +86,7 @@ describe("attached files", () => {
     ]);
     expect(place.read()).toBeUndefined();
     const many = Array.from({ length: 23 }, (_, i) => picked(`${i + 1}.pdf`));
-    expect(all.add(place, many)).toEqual(["21.pdf and 2 more weren't added: 20 files is the most."]);
+    expect(all.add(place, many)).toEqual(["21.pdf and 2 more weren't added. You can attach up to 20 files."]);
     expect(all.list(place)).toHaveLength(20);
   });
 
@@ -105,7 +105,7 @@ describe("attached files", () => {
     expect(states()).toEqual(["a.pdf ready"]);
   });
 
-  it("wait without a connection and are tried again by the next send, never by themselves", async () => {
+  it("wait without a connection and are tried again by the next send", async () => {
     const send = vi.fn<AttachHow<string>["send"]>().mockRejectedValueOnce(offline()).mockResolvedValue(refOf("a.pdf"));
     const { all, place, states } = setup({ send });
     all.add(place, [picked("a.pdf")]);
@@ -116,10 +116,67 @@ describe("attached files", () => {
     expect(states()).toEqual(["a.pdf ready"]);
   });
 
+  it("go up by themselves once the connection is back, once each, and only what waited for it", async () => {
+    const { all, place, going, states } = setup();
+    all.add(place, [picked("a.pdf"), picked("b.pdf")]);
+    await settled();
+    going.get("a.pdf")!.fail(offline());
+    going.get("b.pdf")!.fail(new Error("The file store is full"));
+    await settled();
+    expect(states()).toEqual(["a.pdf waits", "b.pdf failed"]);
+    going.clear();
+    all.back();
+    all.back();
+    await settled();
+    expect([...going.keys()]).toEqual(["a.pdf"]);
+    const send = all.settle(place).catch(() => undefined);
+    going.get("a.pdf")!.done();
+    await settled();
+    expect(states()[0]).toBe("a.pdf ready");
+    going.get("b.pdf")!.done();
+    await send;
+    going.clear();
+    all.back();
+    await settled();
+    expect(going.size).toBe(0);
+  });
+
+  it("that the server let go of after a day don't go up by themselves: the send brings them up", async () => {
+    const send = vi.fn<AttachHow<string>["send"]>().mockResolvedValue(refOf("a.pdf"));
+    const { all, place, set, states } = setup({ send, restore: () => "bytes" });
+    set(filesText([{ id: "1", name: "a.pdf", size: 10, type: "application/pdf", ref: refOf("a.pdf"), at: Date.now() - 30 * HOUR }]));
+    expect(states()).toEqual(["a.pdf waits"]);
+    all.back();
+    await settled();
+    expect(send).not.toHaveBeenCalled();
+    await all.settle(place);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("go up once more when the connection came back while a dead one was still tried", async () => {
+    const { all, place, going, states } = setup();
+    all.add(place, [picked("a.pdf")]);
+    await settled();
+    const sending = all.settle(place);
+    const dead = going.get("a.pdf")!;
+    all.back();
+    dead.fail(offline());
+    await settled();
+    expect(states()).toEqual(["a.pdf up"]);
+    going.get("a.pdf")!.done();
+    // The Send that waited for it goes on.
+    expect(await sending).toEqual([refOf("a.pdf")]);
+  });
+
   it("hold back a send while one can't go up", async () => {
     const { all, place } = setup({ send: () => Promise.reject(offline()) });
     all.add(place, [picked("a.pdf")]);
-    await expect(all.settle(place)).rejects.toThrow("Can't reach the server.");
+    await expect(all.settle(place)).rejects.toMatchObject({
+      message: "Can't reach the server.",
+      // The words waited for the file, so they never left.
+      neverSent: true,
+      fix: "Nothing was sent. Your words are kept here.",
+    });
   });
 
   it("stop going up when removed, and leave nothing behind", async () => {
@@ -144,7 +201,7 @@ describe("attached files", () => {
       ]),
     );
     expect(states()).toEqual(["a.pdf gone", "b.pdf ready"]);
-    await expect(all.settle(place)).rejects.toThrow("Add a.pdf again, or remove it");
+    await expect(all.settle(place)).rejects.toThrow("a.pdf didn't finish uploading. Add it again, or remove it");
     all.add(place, [picked("a.pdf")]);
     await settled();
     expect(states()).toEqual(["a.pdf up", "b.pdf ready"]);
@@ -258,7 +315,7 @@ describe("attached files", () => {
     expect(states()).toEqual(["a.pdf gone", "other.pdf up", "more.pdf up"]);
   });
 
-  it("the server doesn't take are not sent up again", async () => {
+  it("the server doesn't take are not uploaded again", async () => {
     const send = vi.fn<AttachHow<string>["send"]>().mockRejectedValue(new ApiError("invalid", "It is over the 25 MB limit", 400));
     const { all, place } = setup({ send });
     all.add(place, [picked("a.gif", { type: "image/gif" })]);

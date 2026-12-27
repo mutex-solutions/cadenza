@@ -163,7 +163,7 @@ test("Approve open proposals waits for Send all, and leaves the rest alone", asy
   expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await list.getByRole("button", { name: "Undo" }).click();
   await approve.click();
-  await expect(list.getByRole("button", { name: /^Take out:/ })).toHaveCount(3);
+  await expect(list.getByRole("button", { name: /^Remove:/ })).toHaveCount(3);
   await list.getByRole("button", { name: "Send all" }).click();
   await expect(app.toast("Sent to Claude Code")).toBeVisible();
   const got = await app.agent("s1").run(["wait", posted.post, "--timeout", "1s", "--json"]);
@@ -184,13 +184,13 @@ test("a double click on Use recommended approves no proposal, also in a scrolled
   await page.getByRole("group", { name: "Questions" }).getByRole("button", { name: /left/ }).click();
   const list = app.dialog("Questions");
   await list.getByRole("button", { name: "Approve open proposals (6)" }).click();
-  for (const n of [4, 5]) await list.getByRole("button", { name: new RegExp(`^Take out: Own ${n}`) }).click();
+  for (const n of [4, 5]) await list.getByRole("button", { name: new RegExp(`^Remove: Own ${n}`) }).click();
   const use = list.getByRole("button", { name: "Use recommended for the rest (3)" });
   // Held back for a moment after the press above.
   await expect(use).toBeEnabled();
   await use.scrollIntoViewIfNeeded();
   const b = (await use.boundingBox())!;
   await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2, { delay: 40 });
-  await expect(list.getByRole("button", { name: /^Take out: Plain/ })).toHaveCount(3);
-  await expect(list.getByRole("button", { name: /^Take out: Own/ })).toHaveCount(4);
+  await expect(list.getByRole("button", { name: /^Remove: Plain/ })).toHaveCount(3);
+  await expect(list.getByRole("button", { name: /^Remove: Own/ })).toHaveCount(4);
 });

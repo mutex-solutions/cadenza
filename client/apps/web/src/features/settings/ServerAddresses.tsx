@@ -5,7 +5,7 @@ import { useServices } from "../../app/services.tsx";
 
 const KIND_LABEL: Record<string, string> = {
   lan: "On this network",
-  mdns: "On this network by name (mDNS)",
+  mdns: "On this network by name",
   vpn: "On your VPN",
   public: "Public address",
 };
@@ -30,7 +30,7 @@ export function ServerAddresses() {
   const status = discovery && (
     <p className="set-hint">
       <strong>LAN discovery is {discovery.on ? "on" : "off"}.</strong>{" "}
-      {discovery.on ? "Phones on the same Wi-Fi (same subnet) can find this server." : discovery.reason}
+      {discovery.on ? "Phones on the same Wi-Fi can find this server." : discovery.reason}
     </p>
   );
   if (!chosen) return status ?? null;

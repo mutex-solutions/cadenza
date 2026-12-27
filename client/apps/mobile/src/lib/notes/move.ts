@@ -91,7 +91,7 @@ const CHANGED = "The note changed while it moved. Move it again to send the new 
 
 /** The save brought this note's words in beside the others. */
 const otherWords = (name: string) =>
-  `The note on ${name} has other words too. Both are together there now. This one stays on the phone until you delete it.`;
+  `The note on ${name} had different text, so it now has both. This copy stays on your phone until you delete it.`;
 
 /** The note's file now; it throws when somebody wrote in the note since `text` was sent. */
 async function unchanged(key: string, text: DraftText, d: MoveDeps): Promise<NoteRecord> {
@@ -116,6 +116,6 @@ async function takeBack(record: NoteRecord, earlier: Moving, place: string, d: M
   if (artifactId) await d.from.replace(record, { ...record, moving: { ...earlier, state: { ...(earlier.state as object), artifactId } } });
   const name = d.nameOf(earlier.place);
   throw new Error(
-    `An earlier try already put this note on ${name}. It is still there, for whoever could read it then. Delete it there first, or move it there as you chose then.`,
+    `An earlier attempt already moved this note to ${name}. It's still there, with the access you chose then. Delete it there first, or move it with the same choice.`,
   );
 }

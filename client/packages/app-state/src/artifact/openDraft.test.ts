@@ -18,7 +18,7 @@ describe("openDraft", () => {
   afterEach(() => void vi.useRealTimers());
 
   it("tries again until the connection is back, then stops", async () => {
-    const s = setup([() => Promise.reject(offline()), () => Promise.reject(new ApiError("http", "The server answered 502", 502))]);
+    const s = setup([() => Promise.reject(offline()), () => Promise.reject(new ApiError("http", "Server error (502)", 502))]);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.onError).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(2000);

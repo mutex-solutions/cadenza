@@ -2,7 +2,7 @@
 // from the artifact's kind and template rather than its thread state.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
-import { TITLE_ONLY } from "../artifact/access.ts";
+import { NO_AGENT, TITLE_ONLY } from "../artifact/access.ts";
 import { drawingNotice } from "./drawingNotice.ts";
 import { isOriginal } from "../sharing/theirRow.ts";
 
@@ -48,13 +48,13 @@ function filesText(f: NonNullable<RowItem["files"]>): string {
   return [f.ext.toUpperCase(), f.meta, fileSize(f.size)].filter(Boolean).join(" · ");
 }
 
-/** The line under the title: "Before & after · version 2", "PDF · 12 pages · 2.4 MB", "Canvas · version 3". */
+/** The line under the title: "Before & after · version 2", "PDF · 12 pages · 2.4 MB", "Note · version 3". */
 export function rowKind(it: RowItem): string {
   if (it.kind === "drawing") return `Drawing · version ${it.posts - (it.question_posts ?? 0)}`;
   if (it.kind === "upload") return it.files ? filesText(it.files) : "File";
   if (it.kind === "canvas") {
-    if (it.canvas_version === undefined) return "Canvas";
-    return `Canvas · ${it.canvas_version > 0 ? `version ${it.canvas_version}` : "unpublished"}`;
+    if (it.canvas_version === undefined) return "Note";
+    return `Note · ${it.canvas_version > 0 ? `version ${it.canvas_version}` : "not published"}`;
   }
   // Files an agent posted as they are ("cadenza post shot.png") are named like an upload.
   const parts = [it.template ? templateLabel(it.template) : it.files ? filesText(it.files) : ""];
@@ -116,13 +116,28 @@ export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
 export const onlyInvited = (it: RowItem): boolean =>
   !!it.invited && !it.shared_with && it.access?.mode === "only_you" && !(it.access.grants && it.access.first_grant);
 
+/**
+ * The public sign of a row now: open while anybody can open a page of it, and the agent that made the page, if one did.
+ * A page ends without a word from the server, so the row looks at the clock.
+ */
+export function publicSign(
+  it: Pick<LibraryItem, "public" | "public_until" | "published_by">,
+  now: number = Date.now(),
+): { open: boolean; by?: LibraryItem["published_by"] } {
+  if (it.public_until && it.public_until <= now) return { open: false };
+  return { open: !!it.public || !!it.published_by, by: it.published_by };
+}
+
 /** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either ("Only you · 1 invited"), "Agents on vm0 + 2 more". */
 export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): string {
   const a = it.access;
   if (!a) return "";
+  // A canvas without a version was never published: it is only yours.
+  if (it.unpublished && it.canvas_version !== 0)
+    return context === "row" && onlyInvited(it) ? `${NO_AGENT} · ${it.invited} invited` : NO_AGENT;
   const extra = a.grants ? ` + ${a.grants} more` : "";
   if (a.mode === "all") return "All my agents";
-  if (a.mode === "level") return `The level${extra}`;
+  if (a.mode === "level") return `Access level${extra}`;
   if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;
   // Older servers say who reads the text, but not whether the title appears in agents' lists.

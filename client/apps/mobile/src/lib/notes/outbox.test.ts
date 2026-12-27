@@ -130,16 +130,16 @@ describe("sendWaiting", () => {
     expect(tries).toBe(1);
   });
 
-  it("keeps refused words out of later sends after restarting with a full disk at refusal", async () => {
+  it("keeps refused words when the disk is full at the refusal, and the next start hears of it again", async () => {
     const disk = memoryDisk();
     const store = new NoteStore(disk);
     await store.put(note("a", { artifactId: "t1" }));
-    const s = setup([]);
     const link = (r: NoteRecord): OutboxLink => ({
-      ...s.link(r),
+      ...setup([]).link(r),
       artifactId: "t1",
       owner: { handle: "lea", name: "Lea" },
       async save() {
+        // Only the first disk is full: the app starts again on one with room.
         disk.write = async () => {
           throw new Error("full");
         };
@@ -148,11 +148,9 @@ describe("sendWaiting", () => {
     });
     const closed = (e: unknown) => e instanceof Error && e.message === "closed";
     await sendWaiting(store, { open: () => false, link, away, closed });
-    expect((await store.get("a"))?.closed).toBe(true);
     const restarted = new NoteStore(memoryDisk(disk.files));
-    await sendWaiting(restarted, { open: () => false, link: s.link, away });
-    expect(s.calls).toEqual([]);
-    expect((await restarted.get("a"))?.unsent).toBe(true);
+    expect(await sendWaiting(restarted, { open: () => false, link, away, closed })).toBe(0);
+    expect(await restarted.get("a")).toMatchObject({ unsent: true, closed: true, text: T("a", "text") });
   });
 
   it("resumes a shared save after a connection failure and restart", async () => {

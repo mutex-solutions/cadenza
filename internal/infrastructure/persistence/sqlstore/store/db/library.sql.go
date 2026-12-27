@@ -487,6 +487,68 @@ func (q *Queries) GetPostByRetry(ctx context.Context, arg GetPostByRetryParams) 
 	return i, err
 }
 
+const getPostByRetryIDs = `-- name: GetPostByRetryIDs :many
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = ?1 AND session_id = ?2
+  AND retry_id IN (CAST(?3 AS TEXT), CAST(?4 AS TEXT), CAST(?5 AS TEXT))
+`
+
+type GetPostByRetryIDsParams struct {
+	OwnerID   string
+	SessionID string
+	CurrentID string
+	PriorID   string
+	OtherID   string
+}
+
+func (q *Queries) GetPostByRetryIDs(ctx context.Context, arg GetPostByRetryIDsParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, getPostByRetryIDs,
+		arg.OwnerID,
+		arg.SessionID,
+		arg.CurrentID,
+		arg.PriorID,
+		arg.OtherID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Post{}
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.ThreadID,
+			&i.Seq,
+			&i.Title,
+			&i.Summary,
+			&i.SummaryHtml,
+			&i.SessionID,
+			&i.RetryID,
+			&i.CreatedAt,
+			&i.Question,
+			&i.RestoredFrom,
+			&i.BaseSeq,
+			&i.ByGrant,
+			&i.ByAgent,
+			&i.ByMachine,
+			&i.AuthorID,
+			&i.AuthorAgent,
+			&i.Lang,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getQuestion = `-- name: GetQuestion :one
 SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, waiting, notify_title, status, replaced_by, retry_id, created_at, closed_at, review, by_grant, ordinal, details FROM questions WHERE owner_id = ?1 AND id = ?2
 `

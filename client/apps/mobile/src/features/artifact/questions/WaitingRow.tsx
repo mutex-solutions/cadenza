@@ -36,7 +36,7 @@ export function Row(props: { title: string; line: string; onPress?: () => void; 
   );
 }
 
-/** Something that waits to be sent: who gets it, Change and Take out. */
+/** Something that waits to be sent: who gets it, Change and Remove. */
 export function WaitingRow(props: {
   title: string;
   line: string;

@@ -194,7 +194,7 @@ test("Agent access", async ({ app, context }) => {
 
 test("the canvas editor", async ({ app, page, context }) => {
   await app.gotoLibrary();
-  await app.add("New canvas");
+  await app.add("New note");
   await writeCanvas(
     page,
     "Checkout notes\nThe promo field stays **open** on desktop.\n\n- Say *Promo code*, never Coupon\n- Keep the total above the fold",

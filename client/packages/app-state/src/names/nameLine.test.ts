@@ -38,7 +38,7 @@ describe("the line before a first share", () => {
     const pressed = line.ready();
     answer(own());
     expect(await pressed).toBeUndefined();
-    expect(line.getState()).toMatchObject({ name: "mai.tran", look: "Look at the name others will see, then press again." });
+    expect(line.getState()).toMatchObject({ name: "mai.tran", look: "Check the name others will see, then press again." });
     expect(await line.ready()).toEqual({ as: "mai.tran" });
     expect(line.getState().look).toBe("");
   });
@@ -56,7 +56,7 @@ describe("the line before a first share", () => {
     expect(calls).toHaveLength(2);
     answer = () => own();
     expect(await line.go(send)).toBeUndefined();
-    expect(line.getState()).toMatchObject({ name: "mai.tran", look: "Look at the name others will see, then press again." });
+    expect(line.getState()).toMatchObject({ name: "mai.tran", look: "Check the name others will see, then press again." });
     expect(sends).toEqual([]);
   });
 
@@ -106,7 +106,7 @@ describe("the line before a first share", () => {
     expect(line.getState()).toMatchObject({
       name: "reader.4821",
       open: false,
-      look: "@mai.tran is not yours any more. Look at the name others will see, then press again.",
+      look: "@mai.tran is not yours any more. Check the name others will see, then press again.",
     });
     expect(await line.ready()).toEqual({ as: "reader.4821" });
   });
@@ -118,7 +118,7 @@ describe("the line before a first share", () => {
     await line.ready();
     now = liveOwn;
     await line.refused(changed("mai.tran"), "", "mai.tran");
-    expect(line.getState()).toMatchObject({ name: "", look: "You are @mai.tran here now. Press again." });
+    expect(line.getState()).toMatchObject({ name: "", look: "You're @mai.tran here now. Press again." });
   });
 
   it("asks the source it goes through, and drops a late answer for the one chosen before", async () => {

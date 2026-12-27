@@ -87,7 +87,7 @@
 <footer>
 {{- if .Report}}<a href="{{.Report}}" rel="nofollow">Report this page</a>{{end}}
 {{- if .Leave}} <a href="{{.Leave}}" rel="nofollow">Remove from my library</a>{{end}}
-{{- if .Remove}} <a href="{{.Remove}}" rel="nofollow">Unpublish</a>{{end}}
+{{- if .Remove}} <a href="{{.Remove}}" rel="nofollow">{{.RemoveAs}}</a>{{end}}
 </footer>
 {{- end}}
 </main>

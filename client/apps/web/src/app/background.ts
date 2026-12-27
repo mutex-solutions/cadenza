@@ -6,7 +6,7 @@ import { closeSettledQuestions } from "./settledQuestions.ts";
 import { startSettingsSync } from "./settingsSync.ts";
 import { quietly } from "./staleChunks.ts";
 
-/** Canvas text a closed editor left in this browser is sent; what the server refuses is named. */
+/** Note text a closed editor left in this browser is sent; what the server refuses is named. */
 function sendNotes(client: Client, { sources, sync, toaster }: Services): () => void {
   return sendKeptNotes(sync, async () => {
     const m = await quietly(() => import("../features/artifact/note/noteSending.ts"));

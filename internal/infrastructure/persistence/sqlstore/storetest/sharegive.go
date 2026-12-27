@@ -151,8 +151,8 @@ func testGivenCounts(t *testing.T, s Store) {
 		since time.Time
 		want  int
 	}{{owner, t0, 2}, {owner, t0.Add(time.Millisecond), 0}, {guest, t0, 0}} {
-		if n, err := st.CountGivenSince(ctx, c.who, c.since); err != nil || n != c.want {
-			t.Errorf("%s since %v: %d %v, want %d", c.who, c.since, n, err, c.want)
+		if n, err := st.CountSendsSince(ctx, c.who, c.since); err != nil || n.Given != c.want {
+			t.Errorf("%s since %v: %d %v, want %d", c.who, c.since, n.Given, err, c.want)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../../../internal/pkg/searchtext/testdata/words.json";
-import { hasWord, indexWords, queryWords, searchName } from "./searchWords.ts";
+import { hasWord, indexWords, queryWords, searchName, textHas } from "./searchWords.ts";
 
 const FORMS = ["NFC", "NFD"];
 
@@ -36,4 +36,11 @@ it("matches either Vietnamese tone position in saved titles", () => {
   }
   expect(hasWord(indexWords("hóa"), "hoà")).toBe(false);
   expect(hasWord(indexWords("poésie"), "póe")).toBe(false);
+});
+
+it("finds words anywhere in a text, in any order and spelling, and everything for an empty search", () => {
+  const text = "Weekly numbers weekly-numbers Báo cáo, hòa nhập";
+  for (const q of ["", "  ", "umber", "numbers week", "weekly-numbers", "hoà", "bao cao", "cáo BÁO"])
+    for (const form of FORMS) expect(textHas(text.normalize(form), q.normalize(form)), `${form} ${q}`).toBe(true);
+  for (const q of ["hoá", "weekly plan"]) expect(textHas(text, q), q).toBe(false);
 });

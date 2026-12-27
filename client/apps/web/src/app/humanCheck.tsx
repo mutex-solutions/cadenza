@@ -58,7 +58,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
     s.onerror = () => {
       loading = undefined;
       s.remove();
-      reject(new Error("The check that you're a person didn't load."));
+      reject(new Error("The human check didn't load."));
     };
     document.head.appendChild(s);
   });
@@ -144,7 +144,7 @@ export function useHumanCheck(action: string): {
         if (!on) return;
         live.current.state = "failed";
         setState("failed");
-        fail("Couldn't reach the server to start the check that you're a person.");
+        fail("Couldn't reach the server to verify you're human.");
       },
     );
     return () => {
@@ -176,16 +176,16 @@ export function useHumanCheck(action: string): {
             "expired-callback": () => take(undefined),
             "timeout-callback": () => {
               take(undefined);
-              fail("The check that you're a person timed out.");
+              fail("The human check timed out.");
             },
             "error-callback": () => {
               take(undefined);
-              fail("The check that you're a person didn't finish.");
+              fail("The human check didn't finish.");
               return true; // handled: Turnstile shows no error of its own
             },
           });
         } catch {
-          fail("The check that you're a person didn't start.");
+          fail("The human check didn't start.");
         }
       },
       (e: Error) => on && fail(e.message),
@@ -204,7 +204,7 @@ export function useHumanCheck(action: string): {
     if (live.current.state === "off") return undefined;
     if (live.current.token) return live.current.token;
     // A check that already failed gives no token until Try again: stop now instead of waiting for ever.
-    if (live.current.failed) throw new HumanCheckStopped("The check that you're a person didn't pass. Try again.");
+    if (live.current.failed) throw new HumanCheckStopped("The human check didn't pass. Try again.");
     setChecking(true);
     try {
       return await new Promise<string | undefined>((resolve, reject) => waiters.current.push({ resolve, reject }));
@@ -222,7 +222,7 @@ export function useHumanCheck(action: string): {
     }
     setAttempt((n) => n + 1);
   };
-  const problem = state === "failed" ? "Couldn't reach the server to start the check that you're a person." : error;
+  const problem = state === "failed" ? "Couldn't reach the server to verify you're human." : error;
   const widget = <HumanCheckBox state={state} box={el} solved={!!token} problem={problem} onRetry={retry} />;
   const formError = (e: unknown) => (e instanceof HumanCheckStopped ? null : e);
   return { state, needed: state !== "off", token, checking, ready, widget, reset, formError };

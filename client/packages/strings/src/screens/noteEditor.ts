@@ -2,7 +2,7 @@ import { UNTITLED_CANVAS } from "../untitledCanvas.ts";
 
 export const noteEditor = {
   untitled: UNTITLED_CANVAS,
-  label: "Canvas text",
+  label: "Note text",
   start: "Start writing",
   item: "Checklist item",
   done: (item: string) => `Done: ${item}`,

@@ -4,8 +4,8 @@
 import { read, write } from "./kept.ts";
 import { forgetWords, kept, markOf, OLD_ANSWERS, placeOf, PREFIX, readOwn, signed, signInAt, UNKNOWN } from "./unsentWords.ts";
 
-/** "note" is the text of a canvas that saves itself (keptNotes.ts). */
-type Kind = "answer" | "draft" | "note" | "drawing";
+/** "note" is the text of a canvas that saves itself (keptNotes.ts), "form" a filled-in template or block. */
+type Kind = "answer" | "draft" | "note" | "drawing" | "form";
 
 const nameOf = (source: string, kind: Kind, key: string) => `${placeOf(source)}${kind}/${key}`;
 

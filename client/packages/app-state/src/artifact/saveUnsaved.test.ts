@@ -1,4 +1,4 @@
-// Canvas text whose editor is closed, or closed with the app, on a server that comes and goes.
+// Note text whose editor is closed, or closed with the app, on a server that comes and goes.
 import { createClient, type SyncState } from "@cadenza/app-transport";
 import { fakeFetch } from "@cadenza/app-transport/test/fakes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -179,7 +179,7 @@ it("makes a new draft when the old one is gone, and says so", async () => {
   w.start();
   await settle();
   expect(w.bodies()).toEqual(["typed here"]);
-  expect(w.say).toHaveBeenCalledWith("Your canvas is saved now, as a new draft.");
+  expect(w.say).toHaveBeenCalledWith("Your note is saved now, as a new draft.");
 });
 
 it("leaves a text to the editor that took it meanwhile", async () => {
@@ -256,7 +256,7 @@ it("says once that the server refused a text from before the app closed, with a 
   await w.typed("words", undefined, "x".repeat(300));
   const { drafts } = w.start();
   await settle();
-  expect(w.say.mock.calls).toEqual([[`“${"x".repeat(60)}…” is not saved: the server refused it. Open New canvas to change it.`]]);
+  expect(w.say.mock.calls).toEqual([[`“${"x".repeat(60)}…” is not saved: the server refused it. Open New note to change it.`]]);
   // The editor says it itself as it closes; that starts another round.
   const told = { content: { title: "Told", body: "b", files: [] }, error: new Error("too long"), hold: new DraftHold(w.client) };
   drafts.keep(drafts.owner("home"), "new", told);

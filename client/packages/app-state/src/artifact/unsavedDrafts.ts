@@ -1,4 +1,4 @@
-// Canvas text that could not be saved: kept in memory and, with a shelf, on the device, so that opening the canvas again
+// Note text that could not be saved: kept in memory and, with a shelf, on the device, so that opening the canvas again
 // shows it, also after the app closed. It belongs to the person who typed it in the source it was typed for, and
 // nobody else gets it: whoever fills the shelf empties it when that person signs out or someone else signs in.
 import type { Client } from "@cadenza/app-transport";

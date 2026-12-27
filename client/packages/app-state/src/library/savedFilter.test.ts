@@ -81,3 +81,9 @@ describe("filterSaved", () => {
     }
   });
 });
+
+it("no longer keeps a row as public once its last open page has ended", () => {
+  const until = (public_until: number) => libItem("page", { public: true, public_until });
+  const kept = (it: ReturnType<typeof libItem>) => filterSaved([it], { ...EMPTY_FILTER, also: ["public"] }).length;
+  expect([kept(until(Date.now() + 60_000)), kept(until(Date.now() - 1))]).toEqual([1, 0]);
+});

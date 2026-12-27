@@ -1,5 +1,6 @@
 // Descriptions from the source, never sample values. A slot can itself be a block with named fields.
 import type { Client } from "@cadenza/app-transport";
+import { cellsData, cellsProblem, noCells, type Cells } from "@cadenza/app-state";
 import type { CatalogEntry, FileRef } from "@cadenza/app-transport/api";
 
 export interface PageField {
@@ -14,14 +15,14 @@ export interface PageField {
 }
 type Slot = Omit<PageField, "type"> & { block: string };
 export interface Answers {
-  [key: string]: string | FileRef | Answers[] | undefined;
+  [key: string]: string | FileRef | Answers[] | Cells | undefined;
 }
 interface Definition {
   fields?: PageField[];
   slots?: Slot[];
 }
 
-// A row is edited one field at a time. Only a table or a chart takes a complete specification.
+// A row is edited one field at a time.
 const input = (name: string, label: string, type = "text"): PageField => ({ name, label, type });
 const picture = (name: string): PageField => input(name, name, "picture");
 const rows: Record<string, PageField[]> = {
@@ -49,13 +50,19 @@ const shapes: Record<string, string> = {
   code: "code",
   diff: "diff",
   diagram: "diagram",
-  chart: "json",
-  table: "json",
+  chart: "chart",
+  table: "table",
 };
 export async function pageFields(client: Client, { kind, name }: CatalogEntry): Promise<PageField[]> {
-  const get = async (kind: string, name: string) =>
-    (await client.call("catalog-item", { params: { kind, name } })).definition as Definition;
-  const def = await get(kind, name);
+  const item = await client.call("catalog-item", { params: { kind, name } });
+  const def = item.definition as Definition;
+  // A template can keep an earlier version of its block than the one in use.
+  const get = async (name: string) => {
+    const version = item.blocks?.find((b) => b.name === name)?.version;
+    const block = await client.call("catalog-item", { params: { kind: "block", name }, query: version ? { version } : undefined });
+    const kept = version && block.versions.find((v) => v.version === version)?.definition;
+    return (kept || block.definition) as Definition;
+  };
   if (def.fields) return def.fields;
   const blocks = new Map<string, Promise<Definition>>();
   return Promise.all(
@@ -64,8 +71,24 @@ export async function pageFields(client: Client, { kind, name }: CatalogEntry): 
       const type = Object.hasOwn(shapes, slot.block) ? shapes[slot.block] : undefined;
       if (type === "compare") return { ...slot, type, fields: [picture("before"), picture("after")] };
       if (type) return { ...slot, type };
-      if (!blocks.has(slot.block)) blocks.set(slot.block, get("block", slot.block));
+      if (!blocks.has(slot.block)) blocks.set(slot.block, get(slot.block));
       return { ...slot, type: "group", fields: (await blocks.get(slot.block))?.fields };
+    }),
+  );
+}
+
+export const FILES = ["picture", "image", "video", "file", "webpage"];
+export const isCells = (value: Answers[string]): value is Cells => typeof value === "object" && "grid" in value;
+
+/** Of answers kept from another day, those the fields still take: a field can have changed its kind since. */
+export function fitting(fields: PageField[], answers: Answers): Answers {
+  return Object.fromEntries(
+    fields.flatMap((f): [string, Answers[string]][] => {
+      const v = Object.hasOwn(answers, f.name) ? answers[f.name] : undefined;
+      if (Array.isArray(v)) return f.fields ? [[f.name, v.map((row) => fitting(f.fields ?? [], row))]] : [];
+      const kind = isCells(v) ? ["table", "chart"].includes(f.type) : typeof v === "object" ? FILES.includes(f.type) : undefined;
+      const plain = typeof v === "string" && !f.fields && ![...FILES, "table", "chart"].includes(f.type);
+      return (kind ?? plain) ? [[f.name, v]] : [];
     }),
   );
 }
@@ -75,7 +98,7 @@ export function pageData(fields: PageField[], answers: Answers): Record<string, 
   for (const field of fields) {
     const { name, type } = field;
     const value = Object.hasOwn(answers, name) ? answers[name] : undefined;
-    if (!value || (Array.isArray(value) && !value.length)) {
+    if (!value || (Array.isArray(value) && !value.length) || (isCells(value) && noCells(value))) {
       if (field.required) throw new Error(`Fill in ${field.label || name}.`);
       continue;
     }
@@ -85,6 +108,10 @@ export function pageData(fields: PageField[], answers: Answers): Record<string, 
       else if (type === "group") {
         if (rows[0] && Object.keys(rows[0]).length) data[name] = rows[0];
       } else data[name] = rows;
+    } else if (isCells(value)) {
+      const problem = cellsProblem(value, field.max);
+      if (problem) throw new Error(`${field.label || name}: ${problem}`);
+      data[name] = cellsData(value);
     } else if (typeof value !== "string") data[name] = type === "picture" ? value : { file: value };
     else if (type === "number") {
       if (!value.trim() || !Number.isFinite(Number(value))) throw new Error(`Enter a number for ${field.label || name}.`);

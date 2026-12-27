@@ -55,7 +55,7 @@ describe("a question's card", () => {
     expect(c.buttons.every((b) => b.off)).toBe(true);
     expect(c.error).toBe("No connection.");
   });
-  it("shows a waiting answer with Change and Take out", () => {
+  it("shows a waiting answer with Change and Remove", () => {
     const c = card({ state: "waiting" }, { choice: "B", note: " soon ", queued: "1" });
     expect(c).toMatchObject({ open: false, said: "B · “soon”", state: "Waiting to be sent", choices: [] });
     expect(acts(c)).toEqual(["change", "take-out"]);

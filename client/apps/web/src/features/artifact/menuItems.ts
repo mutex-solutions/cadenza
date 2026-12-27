@@ -80,7 +80,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
     },
     !!s.archivable && {
       label: s.archived ? S.menu.restore : S.menu.archive,
-      sub: s.archived ? "Back in the library" : "Out of the library; Library ⋯ → Archived finds it",
+      sub: s.archived ? "Back in the library" : "Hides it from the library. Find it under Library ⋯ → Archived",
       onSelect: a.toggleArchived,
     },
     !!a.download && { label: "Download", onSelect: a.download },

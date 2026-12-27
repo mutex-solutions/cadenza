@@ -114,7 +114,7 @@ export function bandDetail(lib: SourceLibrary): string {
   if (!lib.signedIn) return at("Signed out");
   if (!lib.reachable) {
     const age = lib.staleFor === "now" ? "a moment" : lib.staleFor;
-    return at("can't reach it", age ? `showing ${age} old` : "showing what was saved");
+    return at("can't reach it", age ? `last updated ${age} ago` : "showing what was saved");
   }
   const total = lib.counts?.total ?? lib.items.length;
   const need = lib.counts?.needs_you ?? lib.items.filter((i) => i.needs_you).length;

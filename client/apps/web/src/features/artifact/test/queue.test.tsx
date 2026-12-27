@@ -102,7 +102,7 @@ describe("the queue", () => {
     expect((await screen.findByRole("radio", { name: /Retry once/ })).getAttribute("aria-checked")).toBe("true");
     expect(kept("q_1").queued).toBeUndefined();
     fireEvent.click(button("Add to queue"));
-    fireEvent.click(within(await screen.findByRole("region", { name: "Waiting to be sent" })).getByRole("button", { name: "Take out" }));
+    fireEvent.click(within(await screen.findByRole("region", { name: "Waiting to be sent" })).getByRole("button", { name: "Remove" }));
     expect((await screen.findByRole("radio", { name: /Retry once/ })).getAttribute("aria-checked")).toBe("false");
     expect(kept("q_1")).toEqual({});
   });
@@ -257,7 +257,7 @@ describe("Approve open proposals", () => {
     fireEvent.click(await within(list).findByRole("button", approve(2)));
     expect(within(list).queryByRole("button", { name: /Approve open/ })).toBeNull();
     expect(document.activeElement?.textContent).toContain("2 approved, not sent yet");
-    expect(within(list).getByRole("button", { name: "Take out: Question 1? · Plan 1" })).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Remove: Question 1? · Plan 1" })).toBeTruthy();
     expect(f.calls.filter((c) => c.method === "POST" && /answer/.test(c.url))).toHaveLength(0);
     expect(kept("q_4")).toEqual({});
     const send = within(list).getByRole("button", { name: "Send all" });
@@ -306,7 +306,7 @@ describe("Approve open proposals", () => {
     expect(kept("q_1")).toEqual({});
     await now([1, 2]);
     expect(await within(list).findByText(/2 approved, not sent yet/)).toBeTruthy();
-    expect(within(list).queryByRole("button", { name: "Take out: Question 2? · Plan 2" })).toBeNull();
+    expect(within(list).queryByRole("button", { name: "Remove: Question 2? · Plan 2" })).toBeNull();
   });
 
   it("holds Send all back again when you approve once more right after Undo", async () => {
@@ -446,16 +446,16 @@ describe("a review", () => {
     const list = Array.from({ length: 101 }, (_, i) => ({ id: `c${i}`, text: `Comment ${i}` }));
     localStorage.setItem("cadenza.unsent/home/answer/p_1.comments", JSON.stringify({ list: JSON.stringify(list) }));
     const { f } = openArtifact(view([review]), { ...version, ...sent() });
-    expect(await screen.findByText("Too much for one send. Take out 1 comment first")).toBeTruthy();
+    expect(await screen.findByText("Too much to send at once. Remove 1 comment first")).toBeTruthy();
     fireEvent.click(button(/^Approve/));
-    expect((await screen.findByRole("alert")).textContent).toContain("Take out 1 comment first");
+    expect((await screen.findByRole("alert")).textContent).toContain("Remove 1 comment first");
     expect(f.of("POST", SEND)).toHaveLength(0);
   });
 
-  it("sends them with Ask for changes, which then needs no words of its own", async () => {
+  it("sends them with Request changes, which then needs no words of its own", async () => {
     const { f } = openArtifact(view([review]), { ...version, ...sent() });
     await comment("Shorter title");
-    fireEvent.click(button(/^Ask for changes/));
+    fireEvent.click(button(/^Request changes/));
     const box = await screen.findByRole("dialog", { name: "What should change?" });
     fireEvent.click(within(box).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(f.of("POST", SEND)[0]?.body).toMatchObject({ review: { verdict: "request_changes" } }));
@@ -468,7 +468,7 @@ describe("a review", () => {
     const box = await screen.findByRole("dialog");
     fireEvent.change(within(box).getByRole("textbox"), { target: { value: "A shorter title" } });
     fireEvent.click(within(box).getByRole("button", { name: "Add to queue" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Take out: A shorter title" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove: A shorter title" }));
     expect(screen.queryByText("A shorter title")).toBeNull();
     expect(kept("p_1.comments")).toEqual({});
   });

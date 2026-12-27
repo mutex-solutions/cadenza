@@ -48,7 +48,7 @@ export function Login({ setup, tokenNeeded = false, local = false, legal, onDone
         : setup && tokenNeeded && !token.trim()
           ? "Enter the setup token."
           : terms && !accepted
-            ? "Accept the terms to go on."
+            ? "Accept the terms to continue."
             : undefined;
     setProblem(why);
     if (!why) void action.run();
@@ -64,8 +64,8 @@ export function Login({ setup, tokenNeeded = false, local = false, legal, onDone
       {setup && local && (
         <p className="msg setup-access">
           {tokenNeeded
-            ? "At first, your password works only on the server's computer, usually nowhere with Docker. Stay signed in."
-            : "At first, your password works only on this computer."}
+            ? "For now, your password works only on the server's own computer. With Docker it usually works nowhere, so stay signed in."
+            : "For now, your password works only on this computer."}
           <br />
           Approve by code: <span>Settings → Clients</span>
           <br />

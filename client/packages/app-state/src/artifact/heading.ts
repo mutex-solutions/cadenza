@@ -62,8 +62,8 @@ export function olderPlace(shown: number, newest: number): string {
 }
 
 /**
- * The small line under the title: "Canvas · edited 5 min ago". The tabs name the newest version; on an older one,
- * `shown`, the line says where it stands: "Canvas · version 1 of 3 · edited 2 h ago".
+ * The small line under the title: "Note · edited 5 min ago". The tabs name the newest version; on an older one,
+ * `shown`, the line says where it stands: "Note · version 1 of 3 · edited 2 h ago".
  */
 export function artifactMeta(
   t: Kinded & Pick<ThreadSummary, "updated_at" | "posts"> & { template?: string; files?: { count: number; ext: string; size: number } },
@@ -74,7 +74,7 @@ export function artifactMeta(
   const version = olderPlace(shown, t.posts);
   const line = (...parts: string[]) => parts.filter(Boolean).join(" · ");
   if (t.kind === "drawing") return line("Drawing", version || `version ${shown}`, when);
-  if (t.kind === "canvas") return line("Canvas", version, `edited ${when}`);
+  if (t.kind === "canvas") return line("Note", version, `edited ${when}`);
   if (t.kind === "upload") {
     const f = t.files;
     if (!f) return line("Upload", version, when);

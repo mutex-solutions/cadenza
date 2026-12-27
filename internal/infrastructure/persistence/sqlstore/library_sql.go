@@ -4,6 +4,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -27,12 +28,28 @@ const (
 	factUnread = `(t.updated_at > t.read_at)`
 	// factAsked: a question on it is open.
 	factAsked = `t.open_questions > 0`
-	// factPublic: a public copy on a share host that was not removed.
-	factPublic = `EXISTS (SELECT 1 FROM sent_copies sc WHERE sc.owner_id = t.owner_id AND sc.artifact_id = t.id
-  AND sc.audience = '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL)`
 	// factShared: a copy accepted from someone else, shown as Shared with you.
 	factShared = `(t.author = '` + permissiondomain.AuthorShared + `')`
 )
+
+// OpenPageSQL is whether the row sc of sent_copies is a public page that
+// anybody can open at now: not removed, switched off (Page.Shut), ended or
+// taken down. One whose host never answered may be open, so it counts. The
+// filter Public and the row's sign both ask it. taken_down is what another
+// server said of its page; of a page here the reports say it.
+func OpenPageSQL(now string) string {
+	return `sc.audience = '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL AND sc.off_at = 0 AND sc.taken_down = 0
+  AND (sc.ends_at = 0 OR sc.ends_at > ` + now + `)
+  AND NOT EXISTS (SELECT 1 FROM copies c WHERE c.id IN (sc.remote_id, sc.copy_id) AND c.slug IN (` + slugsDownSQL("/p/") + `))`
+}
+
+// slugsDownSQL is the slugs of the copies whose address, prefix and slug, an
+// admin took down. It reads the reports once per query, not once per copy: no
+// index finds them by path.
+func slugsDownSQL(prefix string) string {
+	return `SELECT substr(d.path, 4) FROM reports d WHERE d.status IN ('` + legal.ReportDisabled + `', '` + legal.ReportCountered + `', '` + legal.ReportUpheld +
+		`') AND substr(d.path, 1, 3) = '` + prefix + `'`
+}
 
 // LibraryPageSQL is the query for one page of the library and its arguments.
 // It selects the columns LibraryPage scans.

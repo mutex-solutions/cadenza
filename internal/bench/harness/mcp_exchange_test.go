@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,8 +26,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tiktoken-go/tokenizer"
 
-	"github.com/mutex-solutions/cadenza/internal/app"
-	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 	"github.com/mutex-solutions/cadenza/internal/cli"
 	"github.com/mutex-solutions/cadenza/internal/guide"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
@@ -177,24 +174,12 @@ func TestMCPExchange(t *testing.T) {
 				if engine == "postgres" {
 					path = sharingPostgres(t)
 				}
-				people, key, machine := readAccounts(t, path, 1)
-				counter := sqlcount.New(time.Second)
-				cfg, err := app.LoadConfig(func(k string) string {
-					return map[string]string{"CADENZA_DATA_DIR": dir, "CADENZA_PUBLIC_URL": exchangeURL, "CADENZA_MODE": "public", "CADENZA_DATABASE": path}[k]
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				srv, err := app.New(t.Context(), cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(counter.Wrap))
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { srv.Close() })
+				probe, people, key, machine := statementProbe(t, path)
 				enc, err := tokenizer.Get(tokenizer.O200kBase)
 				if err != nil {
 					t.Fatal(err)
 				}
-				x := exchange{seen: map[string]bool{}, readProbe: readProbe{t, srv.Handler(), counter}, dir: t.TempDir(), via: via, enc: enc}
+				x := exchange{seen: map[string]bool{}, readProbe: probe, dir: t.TempDir(), via: via, enc: enc}
 				note := x.sharedNote(people[0].token, people[1].token)
 				x.start(key, machine)
 				x.conversation(people[0].token, note)
@@ -211,7 +196,7 @@ func TestMCPExchange(t *testing.T) {
 	}
 }
 
-func (x *exchange) sharedNote(member, owner string) string {
+func (x readProbe) sharedNote(member, owner string) string {
 	var draft spec.DraftOutput
 	x.post(owner, "drafts", spec.DraftInput{Title: "Plan", Body: "An idea"}, &draft)
 	var pub spec.PublishOutput

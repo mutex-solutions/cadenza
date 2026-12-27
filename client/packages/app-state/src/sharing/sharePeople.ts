@@ -59,7 +59,7 @@ const ELSE = "Press Change to invite someone else.";
 export function onePersonRoom(people: PeopleList, given?: OneGiven): { line: string; send: boolean; copy: boolean } {
   const names = people.next();
   if (!given) {
-    const line = names.length > 1 ? "This is for one person. Take one out, or turn “Only for one person” off." : "";
+    const line = names.length > 1 ? "This is for one person. Remove one, or turn “Only for one person” off." : "";
     return { line, send: !line, copy: true };
   }
   const { to, lost } = given;

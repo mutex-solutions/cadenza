@@ -25,12 +25,12 @@ function needLine(needs: number, total: number): string {
 
 /**
  * bandLine is the line after a source's name: "cadenza.acme.dev · Public · 2 need you",
- * "… · Signed out", or "… · can't reach it · showing 2 h old".
+ * "… · Signed out", or "… · can't reach it · last updated 2 h ago".
  */
 export function bandLine(s: SourceLine, now: number): string {
   if (s.status === "signed-out") return `${s.host} · Signed out`;
   if (s.status === "offline")
-    return `${s.host} · can't reach it${s.lastOk ? ` · showing ${timeAgo(s.lastOk, now).replace(/^now$/, "a moment")} old` : ""}`;
+    return `${s.host} · can't reach it${s.lastOk ? ` · last updated ${timeAgo(s.lastOk, now).replace(/^now$/, "a moment")} ago` : ""}`;
   const parts = [s.host, modeName(s.mode)];
   if (s.status === "ok") parts.push(needLine(s.needs, s.total));
   return parts.filter(Boolean).join(" · ");

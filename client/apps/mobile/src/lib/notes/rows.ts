@@ -7,6 +7,8 @@ export interface PhoneNoteRow {
   place: string;
   key: string;
   title: string;
+  /** All its words, for the search. */
+  text: string;
   updatedAt: number;
   /** Its first line as written: what a rename changes. */
   name: string;
@@ -36,12 +38,21 @@ export function phoneNoteRows(
   for (const [place, records] of Object.entries(byPlace)) {
     for (const r of records) {
       if (place === PHONE)
-        rows.push({ place, key: r.key, title: titleOf(r), name: r.text.title.trim(), updatedAt: r.updatedAt, line: "This phone only" });
+        rows.push({
+          place,
+          key: r.key,
+          title: titleOf(r),
+          text: r.text.body,
+          name: r.text.title.trim(),
+          updatedAt: r.updatedAt,
+          line: "This phone only",
+        });
       else if (r.unsent && (r.closed || !r.artifactId))
         rows.push({
           place,
           key: r.key,
           title: titleOf(r),
+          text: r.text.body,
           name: r.text.title.trim(),
           ...(r.closed && { closed: true }),
           updatedAt: r.updatedAt,
@@ -86,11 +97,11 @@ export function shownDrafts<D extends { id?: string; artifact_id?: string }>(dra
  * What a draft's row says. `notes`: the source saves canvases by itself, so nothing there is called a draft or
  * published. `place`: " in <source>" when there are several sources, else "".
  */
-export function draftRowWords(draft: Pick<DraftSummary, "title">, notes: boolean, place = ""): DraftRowWords {
+export function draftRowWords(draft: Pick<DraftSummary, "title" | "first_line">, notes: boolean, place = ""): DraftRowWords {
   if (notes) {
-    const title = draft.title.trim() || "Untitled note";
+    const title = draft.title.trim() || draft.first_line || "Untitled note";
     return { title, kind: place ? `Note${place}` : undefined, label: `${title}, note${place}, only you` };
   }
-  const title = draft.title.trim() || "Untitled canvas";
+  const title = draft.title.trim() || draft.first_line || "Untitled note";
   return { title, kind: `Draft${place} · not published`, label: `${title}, draft${place}, not published` };
 }

@@ -155,7 +155,7 @@ export class SourceTokens {
     const origin = originOf(apiUrl);
     const asked = this.signIn(id);
     const still = () => this.signIn(id) === asked;
-    const over = () => new Error("You signed out, so nothing more is sent.");
+    const over = () => new Error("You signed out, so nothing else will be sent.");
     const send = async (input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
       headers.delete("Authorization");

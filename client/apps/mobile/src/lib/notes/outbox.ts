@@ -53,18 +53,18 @@ async function sendOne(store: NoteStore, key: string, o: Outbox): Promise<boolea
   const link = o.link(record);
   if (!link) return false;
   // Before it goes out: after a close in the middle the text may be on the source, and is the phone's own there.
-  // A member save publishes immediately. If we cannot record its outcome, require Save on restart.
-  const going: NoteRecord = { ...record, state: link.snapshot(record.text), closed: link.owner && true };
+  // Only a refusal closes it: words nobody answered for go out again, and the source knows a save it has.
+  const going: NoteRecord = { ...record, state: link.snapshot(record.text) };
   if (!(await store.replace(record, going))) return false;
   const { text } = await link.save(record.text).catch(async (e: unknown) => {
     const closed = o.closed?.(e);
-    if (closed || going.closed) await store.replace(going, { ...going, closed });
+    if (closed) await store.replace(going, { ...going, closed });
     throw e;
   });
   link.shown();
   const sent = (): NoteRecord => {
     const state = link.snapshot();
-    return { ...going, closed: undefined, text, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };
+    return { ...going, text, unsent: false, state, artifactId: link.artifactId, draftId: state.draftId };
   };
   const first = sent();
   if (!(await store.replace(going, first))) return false;

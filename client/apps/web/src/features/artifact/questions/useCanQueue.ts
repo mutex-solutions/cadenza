@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { askServer } from "@cadenza/app-state";
 import { useServices } from "../../../app/services.tsx";
+import { useServerHere } from "../useWhenBack.ts";
 
 const ASK_AGAIN_MS = 5000;
 
@@ -10,6 +11,8 @@ const ASK_AGAIN_MS = 5000;
  */
 export function useCanQueue(ask: boolean): { canQueue: boolean | undefined; unreached: boolean } {
   const { client } = useServices();
+  // Asked again at once when it is back, not after the pause.
+  const here = useServerHere();
   const [canQueue, setCanQueue] = useState<boolean>();
   const [unreached, setUnreached] = useState(false);
   useEffect(() => {
@@ -28,6 +31,6 @@ export function useCanQueue(ask: boolean): { canQueue: boolean | undefined; unre
       here = false;
       clearTimeout(later);
     };
-  }, [client, ask]);
+  }, [client, ask, here]);
   return { canQueue, unreached };
 }

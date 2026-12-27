@@ -126,11 +126,11 @@ describe("YourNameScreen", () => {
       () => NEW,
     );
     await press("Continue");
-    await screen.findByLabelText(/^Couldn't save\. You can go on\. @mai\.tran stays kept for you/);
+    await screen.findByLabelText(/^Couldn't save\. You can continue\. @mai\.tran stays reserved for you/);
     await press("Try again");
     await waitFor(() => expect(s.saved()).toEqual(["mai.tran", "mai.tran"]));
     expect(s.onDone).not.toHaveBeenCalled();
-    await press("Go on");
+    await press("Continue");
     expect(s.onDone).toHaveBeenCalledTimes(1);
   });
 
@@ -146,7 +146,7 @@ describe("YourNameScreen", () => {
     });
     await renderInApp(<YourNameScreen people={NEW} owner={false} onDone={jest.fn()} />, { client });
     await press("Continue");
-    expect(await screen.findByLabelText(/^The server didn't answer, so your @name may be saved or not\./)).toBeTruthy();
+    expect(await screen.findByLabelText(/^The server didn't respond, so your @name may not be saved\./)).toBeTruthy();
     expect(screen.queryByText(S.names.couldntSave)).toBeNull();
   });
 

@@ -21,6 +21,10 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256,
 	if err != nil {
 		return FileURL{}, err
 	}
+	return s.signDownload(ctx, rec, name)
+}
+
+func (s *Service) signDownload(ctx context.Context, rec *Record, name string) (FileURL, error) {
 	u, err := s.blobs.PresignGet(ctx, rec.SHA256, rec.Type, cmp.Or(name, rec.Name), DownloadTTL)
 	if err != nil {
 		return FileURL{}, kernel.Unavailable("file storage is not reachable")
@@ -37,6 +41,10 @@ func (s *Service) Read(ctx context.Context, owner kernel.OwnerID, sha256 string,
 	if err != nil {
 		return nil, err
 	}
+	return s.readRecord(ctx, rec, limit)
+}
+
+func (s *Service) readRecord(ctx context.Context, rec *Record, limit int64) ([]byte, error) {
 	if rec.Size > limit {
 		return nil, kernel.Invalid("file %q %s", rec.Name, media.OverLimit(rec.Size, limit, media.KindOf(rec.Type)))
 	}

@@ -13,7 +13,7 @@ describe("DataSection", () => {
     expect(link.getAttribute("href")).toMatch(/^\/api\/v1\/account\/export\?id=[0-9a-f]{24}$/);
     expect(link.hasAttribute("download")).toBe(true);
     // The export holds no list of people, so the line does not promise one.
-    expect(screen.getByText("Artifacts, files, versions, permissions and settings in one file.")).toBeTruthy();
+    expect(screen.getByText("Artifacts, files, versions, access you gave and settings in one file.")).toBeTruthy();
   });
 
   describe("after Export everything", () => {
@@ -41,7 +41,7 @@ describe("DataSection", () => {
       const id = click();
       expect(screen.getByRole("status").textContent).toContain("Keep this page open");
       await tick(3);
-      expect(screen.getByRole("status").textContent).toContain("3 files in the export. 2 files are missing or damaged");
+      expect(screen.getByRole("status").textContent).toContain("The export has your artifacts and 3 files. 2 files are missing or damaged");
       await tick(3);
       expect(asked()).toHaveLength(3);
       expect(new URL(asked()[0]!.url, "http://x").searchParams.get("id")).toBe(id);
@@ -52,7 +52,7 @@ describe("DataSection", () => {
       renderWith(<DataSection account="o_1" />, services);
       click();
       await tick(20);
-      expect(screen.getByRole("status").textContent).toContain("can't tell how the export went");
+      expect(screen.getByRole("status").textContent).toContain("Couldn't confirm that the export finished");
     });
 
     it("says when another export of the account is still running", async () => {
@@ -90,9 +90,9 @@ describe("DataSection", () => {
       const asked = f.of("GET", "/api/v1/account/export/status").map((r) => new URL(r.url, "http://x").searchParams.get("id"));
       expect(asked).toEqual([first, second]);
       await act(async () => waiting[0]!("done"));
-      expect(screen.getByRole("status").textContent).toContain("Exporting.");
+      expect(screen.getByRole("status").textContent).toContain("Exporting…");
       await act(async () => waiting[1]!("done"));
-      expect(screen.getByRole("status").textContent).toContain("9 files in the export");
+      expect(screen.getByRole("status").textContent).toContain("your artifacts and 9 files");
     });
   });
 
@@ -106,7 +106,7 @@ describe("DataSection", () => {
     fireEvent.change(screen.getByLabelText("Import an export"), { target: { files: [file] } });
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toContain(
-      "This sets this account's agent access level, what agents may edit and its retention settings to the export's, or to the defaults if the export has none.",
+      "Importing replaces this account's access level, what agents can edit and the archive settings with the export's, or with the defaults if it has none.",
     );
     expect(dialog.textContent).toContain("empty account");
     expect(upload).not.toHaveBeenCalled();

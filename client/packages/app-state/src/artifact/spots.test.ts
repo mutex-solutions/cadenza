@@ -130,8 +130,8 @@ describe("spots", () => {
   });
   it("says which part you asked to change", () => {
     const r = reply("a", { verdict: "request_changes", spot: { attachment: 0, block: "fix" }, text: "Shorter" });
-    expect(answerSummary(r, [post])).toBe("You asked for changes on Fix · “Shorter”");
-    expect(answerSummary({ ...r, spot: undefined })).toBe("You asked for changes · “Shorter”");
+    expect(answerSummary(r, [post])).toBe("You requested changes on Fix · “Shorter”");
+    expect(answerSummary({ ...r, spot: undefined })).toBe("You requested changes · “Shorter”");
   });
 });
 

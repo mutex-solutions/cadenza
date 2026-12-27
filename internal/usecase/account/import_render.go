@@ -200,7 +200,7 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 	}
 	d, ok := lookupImportedTemplate(defs, name, rowInt(r["version"]))
 	if ok && s.d.Renderer != nil && data != "" {
-		if view, err := d.Render(json.RawMessage(data), s.d.Renderer); err == nil {
+		if view, err := d.Render(json.RawMessage(data), template.AsWritten(s.d.Renderer, json.RawMessage(shown))); err == nil {
 			r["view"] = string(view)
 			return
 		}

@@ -52,9 +52,16 @@ LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 DELETE FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: ListDrafts :many
--- What the library lists of each draft: never the body or files.
-SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision FROM drafts WHERE owner_id = sqlc.arg(owner_id)
+-- What the library lists of each draft: never the files, and of the body only
+-- the start of one without a title, which is called by its first line.
+SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision,
+  CAST(CASE WHEN TRIM(title) = '' AND artifact_id = '' THEN SUBSTR(body, 1, 2000) ELSE '' END AS TEXT) AS body_start
+FROM drafts WHERE owner_id = sqlc.arg(owner_id)
 ORDER BY updated_at DESC, id DESC;
+
+-- name: ListNewDraftTexts :many
+-- The words of the drafts with no canvas behind them, to search them.
+SELECT id, title, body FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = '';
 
 -- name: CountDrafts :one
 -- Drafts with no canvas behind them: spec.MaxDrafts bounds these.

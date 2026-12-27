@@ -107,7 +107,8 @@ type Repo interface {
 	// CountHeld is how many notifications quiet hours hold back for owner.
 	CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
 	// DropClosedClaimed deletes and counts claimed notifications about
-	// settled questions or other people's artifacts that owner can no longer open.
+	// settled questions, questions of archived artifacts, or other people's
+	// artifacts that owner can no longer open.
 	DropClosedClaimed(ctx context.Context, owner kernel.OwnerID) (int, error)
 	// ClaimHeld moves the owner's held notifications to summarizing and
 	// returns how many it claimed, so only one summary can go out.

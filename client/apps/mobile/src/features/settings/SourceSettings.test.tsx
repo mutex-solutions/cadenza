@@ -177,7 +177,7 @@ it("explains password sign-in after a passkey and lets the owner turn the saved 
   });
   const name = /^Password on the home network/;
   const toggle = await screen.findByRole("switch", { name, checked: true });
-  expect(screen.getByText(/No effect.*passkey.*approve.*code/i)).toBeTruthy();
+  expect(screen.getByText(/does nothing right now.*Approve new devices with a code/i)).toBeTruthy();
   await fireEvent.press(toggle);
   await fireEvent.changeText(screen.getByLabelText("Current password"), "test");
   await fireEvent.press(screen.getByRole("button", { name: "Turn off" }));
@@ -197,7 +197,7 @@ it("reports a saved network choice, not a working password, if a passkey was add
   await fireEvent.changeText(screen.getByLabelText("Current password"), "test");
   await fireEvent.press(screen.getByRole("button", { name: "Turn on" }));
   expect(shell.toast).toHaveBeenCalledWith("Home network setting saved");
-  expect(screen.getByText(/No effect.*passkey.*approve.*code/i)).toBeTruthy();
+  expect(screen.getByText(/does nothing right now.*Approve new devices with a code/i)).toBeTruthy();
 });
 
 it("refreshes the home switch when the phone returns to the foreground", async () => {

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { PostView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
-import { endSpotTry, keepSpotDraft, moveSpotDraft, settleSpots, spotDraft, onSpots, spotOnce } from "../questions/queue.ts";
+import {
+  begunComments,
+  begunSpot,
+  endSpotTry,
+  keepSpotDraft,
+  moveSpotDraft,
+  settleSpots,
+  spotDraft,
+  onSpots,
+  spotOnce,
+} from "../questions/queue.ts";
 import {
   commentButtonName,
   commenting,
@@ -229,6 +239,52 @@ describe("words begun on a place", () => {
     expect([spotDraft(store.read, "p", numbers), spotDraft(store.read, "p", picture)]).toEqual(["Another", "This label"]);
     moveSpotDraft(store, "p", picture, { ...picture, x: 0.1 });
     expect(spotDraft(store.read, "p", picture)).toBe("This label");
+  });
+
+  it("are listed with the exact spot they were begun on, so they can be opened there again", () => {
+    const store = device();
+    const point = { attachment: 0, block: "before", x: 0.25, y: 0.75 };
+    keepSpotDraft(store, "p", point, "This label");
+    keepSpotDraft(store, "p", checks, "Add one");
+    store.keep(wordsKey.comment("p"), { text: "All good" });
+    const begun = begunComments({ posts: [post()] }, store.read);
+    expect(begun.map(({ text, about, place }) => [text, about, place])).toEqual([
+      ["All good", "the whole version", undefined],
+      ["This label", "a spot in before", { label: "before", spot: point }],
+      ["Add one", "Checks", { label: "Checks" }],
+    ]);
+  });
+
+  it("go back to that spot when the part is chosen again, and to another one that is pointed at", () => {
+    const store = device();
+    const part = { attachment: 0, block: "before" };
+    const point = { ...part, x: 0.25, y: 0.75 };
+    expect(begunSpot(store.read, "p", part)).toEqual(part);
+    keepSpotDraft(store, "p", point, "This label");
+    // Its files and a failed send go through the other store: the spot stays.
+    const words = onSpots(store);
+    const at = wordsKey.spot("p", part);
+    words.keep(at, { ...words.read(at), failed: "1" });
+    expect(begunSpot(store.read, "p", part)).toEqual(point);
+    expect(begunSpot(store.read, "p", { ...part, x: 0.5, y: 0.5 })).toEqual({ ...part, x: 0.5, y: 0.5 });
+    // Pointing again inside the same part counts, also when nothing more is typed.
+    moveSpotDraft(store, "p", point, { ...part, x: 0.5, y: 0.5 });
+    expect(begunSpot(store.read, "p", part)).toEqual({ ...part, x: 0.5, y: 0.5 });
+    expect(words.read(at).text).toBe("This label");
+    moveSpotDraft(store, "p", point, { attachment: 1, x: 0.1, y: 0.1 });
+    expect(begunSpot(store.read, "p", { attachment: 1 })).toEqual({ attachment: 1, x: 0.1, y: 0.1 });
+  });
+
+  it("from an earlier version of the app are listed on their part", () => {
+    const store = device();
+    const ids = ["0:sum", "0:shots:Image 2", "1::", "-1:text:A: b:"];
+    store.keep(wordsKey.spots("p"), { list: JSON.stringify(ids.map((id) => ({ id, text: "Half" }))) });
+    expect(begunComments({ posts: [post()] }, store.read).map((c) => c.place?.spot ?? c.place?.label)).toEqual([
+      { attachment: 0, block: "sum" },
+      { attachment: 0, block: "shots", quote: "Image 2" },
+      { attachment: 1 },
+      "A: b",
+    ]);
   });
 
   it("take their files along to the part that was pointed at", () => {

@@ -120,6 +120,24 @@ describe("PostWebView", () => {
     os.restore();
     size.mockRestore();
   });
+  it("follows the phone's text size while it is open, without loading again", async () => {
+    const before = Dimensions.get("window");
+    const textSize = (fontScale: number) => act(() => Dimensions.set({ window: { ...before, fontScale } }));
+    const os = jest.replaceProperty(Platform, "OS", "android");
+    await textSize(2);
+    await render(<PostWebView {...setup()} />);
+    await frames();
+    const page = webPage();
+    // Android gives a new page the size itself. React Native can still have an older one: it looks only as the app comes back.
+    expect(screen.getByTestId("webview").props.textZoom).toBeUndefined();
+    await textSize(1);
+    expect(screen.getByTestId("webview").props.textZoom).toBe(100);
+    await textSize(2);
+    expect(screen.getByTestId("webview").props.textZoom).toBe(200);
+    expect(webPage()).toBe(page);
+    await textSize(before.fontScale);
+    os.restore();
+  });
   it("fills its parent in full screen and takes its height back after, in the same WebView", async () => {
     const p = setup();
     const { rerender } = await render(<PostWebView {...p} />);

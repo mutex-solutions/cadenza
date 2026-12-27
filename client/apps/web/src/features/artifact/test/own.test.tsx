@@ -36,7 +36,7 @@ describe("your own artifacts", () => {
     openArtifact(ownView("canvas"));
     await screen.findByRole("heading", { level: 1, name: "Copy rules" });
     expect(screen.getByRole("navigation", { name: "Where this is" }).textContent).toContain("Yours");
-    expect(screen.getByText(/^Canvas · edited/)).toBeTruthy();
+    expect(screen.getByText(/^Note · edited/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     expect(location.pathname).toMatch(/\/edit$/);
     history.back();
@@ -63,7 +63,7 @@ describe("your own artifacts", () => {
 
   it("unpublishes with Undo, and says so while unpublished", async () => {
     const { f } = openArtifact(ownView("canvas"), {
-      "POST /api/v1/artifacts/t1/unpublish": () => ({ body: { closed: [{ id: "p1", host: "Team" }], copies: 1 } }),
+      "POST /api/v1/artifacts/t1/unpublish": () => ({ body: { closed: [{ id: "p1", host: "Team" }], closed_links: ["l1"], copies: 1 } }),
       "POST /api/v1/artifacts/t1/publish": ok,
     });
     await screen.findByRole("heading", { level: 1 });
@@ -73,9 +73,9 @@ describe("your own artifacts", () => {
     key(".");
     fireEvent.keyDown(screen.getByRole("menu", { name: "More" }), { key: "u" });
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/unpublish")).toHaveLength(1));
-    expect(await screen.findByText("Unpublished. Its public page on Team is off. 1 sent copy stays.")).toBeTruthy();
+    expect(await screen.findByText("Unpublished. Its public page on Team is off. 1 share link is off. 1 sent copy stays.")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({ open: ["p1"] }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({ open: ["p1", "l1"] }));
   });
 
   it("says when the text was last changed, not when it was unpublished or renamed", async () => {
@@ -84,17 +84,18 @@ describe("your own artifacts", () => {
     view.thread.updated_at = now;
     view.posts.at(-1)!.created_at = now - 37 * 60_000;
     openArtifact(view);
-    expect((await screen.findByText(/^Canvas · /)).textContent).toContain("edited 37 min ago");
+    expect((await screen.findByText(/^Note · /)).textContent).toContain("edited 37 min ago");
   });
 
   it("offers Publish again on an unpublished one", async () => {
     const { f } = openArtifact(ownView("canvas", { unpublished: true }), {
-      "POST /api/v1/artifacts/t1/publish": () => ({ body: { pages_off: 1 } }),
+      "POST /api/v1/artifacts/t1/publish": () => ({ body: { pages_off: 1, links_off: 2 } }),
     });
-    expect(await screen.findByText(/^Hidden from agents\. Check public pages/)).toBeTruthy();
+    expect(await screen.findByText(/^Hidden from agents\. Check public pages and links/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Hidden from agents" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publish again" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
-    expect(await screen.findByText(/public page is still off: turn it on under Share → Publish/)).toBeTruthy();
+    expect(await screen.findByText(/1 public page and 2 share links are still off/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({});
   });
 
@@ -127,7 +128,7 @@ describe("your own artifacts", () => {
       "POST /api/v1/threads/t1/status": ok,
     });
     const note = await screen.findByRole("note");
-    expect(note.textContent).toMatch(/^Archived\. It's out of the library; Library ⋯ → Archived lists it\./);
+    expect(note.textContent).toMatch(/^Archived\. It's hidden from the library. Find it under Library ⋯ → Archived\./);
     fireEvent.click(within(note).getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/threads/t1/status")[0]?.body).toEqual({ status: "active" }));
   });
@@ -135,7 +136,7 @@ describe("your own artifacts", () => {
   it("says which agent archived it and when", async () => {
     const at = Date.now() - 3 * 3_600_000;
     openArtifact(threadView("t1", { thread: thread("t1", { status: "archived" }), archived_by: { agent: "codex", at } }));
-    expect((await screen.findByRole("note")).textContent).toContain("Archived by Codex · 3h. It's out of the library");
+    expect((await screen.findByRole("note")).textContent).toContain("Archived by Codex · 3h. It's hidden from the library");
   });
 
   it("doesn't count as seen in Archived when its page is open, on screen or in a hidden tab", async () => {
@@ -157,10 +158,10 @@ describe("your own artifacts", () => {
   it("shows no archived mark on an artifact in the library, and its Archive hint names Library ⋯ → Archived", async () => {
     openArtifact(threadView("t1"), {});
     await screen.findByRole("heading", { level: 1 });
-    expect(screen.queryByText(/It's out of the library/)).toBeNull();
+    expect(screen.queryByText(/It's hidden from the library/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     const item = within(screen.getByRole("menu")).getByRole("menuitem", { name: /^Archive/ });
-    expect(item.textContent).toContain("Library ⋯ → Archived finds it");
+    expect(item.textContent).toContain("Find it under Library ⋯ → Archived");
   });
 
   it("deletes after asking, then goes to the library, with Undo", async () => {
@@ -292,8 +293,8 @@ describe("routes and menus", () => {
   it("the + menu starts a canvas", async () => {
     const { services } = makeServices({});
     renderWith(<AddMenu />, services);
-    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /New canvas/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /New note/ }));
     expect(location.pathname).toBe("/new");
     expect(screen.queryByRole("menu")).toBeNull();
   });

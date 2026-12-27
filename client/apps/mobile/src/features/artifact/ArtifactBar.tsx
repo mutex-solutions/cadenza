@@ -94,7 +94,7 @@ export function ArtifactBar(props: {
       {props.sidebar ? (
         <IconButton
           icon="panel"
-          label={props.sidebar.shown ? "Hide the sidebar" : "Show the library"}
+          label={props.sidebar.shown ? "Hide sidebar" : "Show sidebar"}
           badge={props.sidebar.needsYou}
           onPress={props.sidebar.toggle}
         />
@@ -127,7 +127,7 @@ export function ArtifactBar(props: {
         ) : (
           <CellGroup>
             {t?.kind === "canvas" ? (
-              <SheetItem icon="canvas" label="Edit canvas" testID="menu-edit-canvas" onPress={run(editCanvas)} />
+              <SheetItem icon="canvas" label="Edit note" testID="menu-edit-canvas" onPress={run(editCanvas)} />
             ) : null}
             {heard ? <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} /> : null}
             {heard && hasParts && props.onComment ? (

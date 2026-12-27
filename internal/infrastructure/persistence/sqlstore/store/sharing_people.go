@@ -88,9 +88,9 @@ func (r *repo) RemoveContact(ctx context.Context, owner, person kernel.OwnerID) 
 	return wrap(r.q.RemoveContact(ctx, db.RemoveContactParams{OwnerID: string(owner), PersonID: string(person)}), "remove contact")
 }
 
-func (r *repo) IsContact(ctx context.Context, owner, person kernel.OwnerID) (bool, error) {
-	n, err := r.q.IsContact(ctx, db.IsContactParams{OwnerID: string(owner), PersonID: string(person)})
-	return n > 0, wrap(err, "read contact")
+func (r *repo) Standing(ctx context.Context, owner, person kernel.OwnerID) (contact, blocked bool, err error) {
+	n, err := r.q.Standing(ctx, db.StandingParams{OwnerID: string(owner), PersonID: string(person)})
+	return n.Contact > 0, n.Blocked > 0, wrap(err, "read contact")
 }
 
 // listed is a contact or blocked person, with their profile when they have one.

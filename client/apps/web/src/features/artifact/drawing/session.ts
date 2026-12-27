@@ -9,6 +9,7 @@ import type { Services } from "../../../app/services.tsx";
 import { notesStartPref } from "../../../app/notePrefs.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
+import { mayTry } from "@cadenza/app-state/web";
 import { keepPage } from "../../../app/staleChunks.ts";
 import { device, type Draft, type Sent } from "./unsavedDrawings.ts";
 import { readScene, sceneFile, storeScene, unsaveable, type Scene, type Resolve } from "./scene.ts";
@@ -45,6 +46,9 @@ const snapshot = ({ id, title, version, retry, scene }: Draft): Sent => ({
 /** The server's own no: nothing was stored. After any other error it may have been. */
 const refused = (e: unknown): boolean => e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
 
+/** After this long a person is told that a save takes its time, and may go. */
+const SLOW_MS = 5_000;
+
 export class Session {
   draft: Draft;
   dirty = false;
@@ -53,6 +57,10 @@ export class Session {
   offline = false;
   error = "";
   busy = false;
+  /** The save has no answer for some seconds, and this device has the drawing. */
+  slow = false;
+  /** The editor was closed. A save may still be answered. */
+  left = false;
   blocked = false;
   /** The shape to delete before this can be saved: selected on the board each time it is refused. */
   refused?: { id: string };
@@ -117,18 +125,27 @@ export class Session {
   keep() {
     clearTimeout(this.timer);
     this.timer = undefined;
-    if (this.dirty && !this.blocked && !this.store.keep(this.draft)) {
+    if (this.dirty && !this.blocked && !this.takenOver && !this.store.keep(this.draft)) {
       this.error = S.drawing.full;
       this.notify();
     }
+  }
+  /** Whether this device has the drawing as it is now. */
+  get safe(): boolean {
+    return this.store.read()?.retry === this.draft.retry;
+  }
+  /** Somebody went on from the kept drawing after this editor closed: what is kept is theirs. */
+  private get takenOver(): boolean {
+    const kept = this.left && this.store.read();
+    return !!kept && kept.retry !== this.draft.retry;
   }
   stop() {
     clearTimeout(this.idle);
     this.keep();
   }
-  save(): Promise<boolean> {
+  save(explicit = false): Promise<boolean> {
     if (!this.dirty) return Promise.resolve(true);
-    if (this.sending) return this.sending.then((ok) => ok && this.save());
+    if (this.sending) return this.sending.then((ok) => ok && this.save(explicit));
     if (!this.store.current() || this.lost || this.blocked || this.conflict) return Promise.resolve(false);
     this.resume = false;
     this.keep();
@@ -140,7 +157,7 @@ export class Session {
       this.notify();
       return Promise.resolve(false);
     }
-    if (!navigator.onLine) {
+    if (!mayTry(navigator.onLine, explicit, this.app.client.baseUrl, typeof location === "undefined" ? "" : location.href)) {
       this.offline = true;
       this.notify();
       return Promise.resolve(false);
@@ -148,7 +165,14 @@ export class Session {
     this.busy = true;
     this.error = "";
     this.notify();
+    const wait = setTimeout(() => {
+      this.keep();
+      this.slow = this.safe;
+      this.notify();
+    }, SLOW_MS);
     this.sending = this.sendAll().finally(() => {
+      clearTimeout(wait);
+      this.slow = false;
       this.sending = undefined;
       this.busy = false;
       this.notify();
@@ -214,7 +238,7 @@ export class Session {
       this.dirty = this.draft.retry !== d.retry;
       this.draft = { ...this.draft, id: out.artifact_id, version: out.version, sent: undefined };
       this.offline = false;
-      if (!this.blocked && this.store.current()) {
+      if (!this.blocked && !this.takenOver && this.store.current()) {
         if (!d.id) {
           this.store.clear();
           this.store = device(this.app.source?.id ?? HOME, out.artifact_id);

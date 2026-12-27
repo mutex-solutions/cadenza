@@ -21,9 +21,9 @@ describe("PutBack", () => {
     const s = await show("p1", () => ({ artifact_id: "t1", post_id: "p3", version: 3 }));
     expect(screen.getByText("This is an older version.")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
-    await fireEvent.press(await screen.findByRole("button", { name: "Put this version back" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Restore this version" }));
     expect(s.client.call).toHaveBeenCalledWith("artifact-put-back", { params: { id: "t1" }, body: { version: 1, base_version: 2 } });
-    expect(s.shell.toast).toHaveBeenCalledWith("Version 1 is back as version 3");
+    expect(s.shell.toast).toHaveBeenCalledWith("Restored version 1 as version 3");
     expect(s.onDone).toHaveBeenCalledWith("p3");
     expect(s.onRefused).not.toHaveBeenCalled();
   });
@@ -32,8 +32,8 @@ describe("PutBack", () => {
     const s = await show("p1", () => {
       throw Object.assign(new ApiError("conflict", "newer", 409), { artifactId: "t1" });
     });
-    await fireEvent.press(await screen.findByRole("button", { name: "Put this version back" }));
-    expect(await screen.findByText(/Something newer was added meanwhile/)).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: "Restore this version" }));
+    expect(await screen.findByText(/A newer version was added/)).toBeTruthy();
     expect(s.onDone).not.toHaveBeenCalled();
     expect(s.onRefused).toHaveBeenCalled();
   });

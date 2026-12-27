@@ -146,7 +146,7 @@ describe("words not sent", () => {
     s.sync.getState().threads.t1 = aView({ questions: [{ ...open, status: "answered", waiting: false }], replies: [reply] });
     await s.again();
     const card = within(screen.getByTestId("unsent-card"));
-    expect(card.getByText("Thu just answered. Your words are still here to copy.")).toBeTruthy();
+    expect(card.getByText("Thu just answered. Your text is still here to copy.")).toBeTruthy();
     expect(card.getByText("Red")).toBeTruthy();
   });
 });

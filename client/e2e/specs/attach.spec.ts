@@ -90,7 +90,7 @@ for (const scale of [100, 200])
     await (await choosing).setFiles(text("a-very-long-name-".repeat(8) + ".txt"));
     await expect(card.getByRole("button", { name: "Attach files, 1 attached" })).toHaveText("1");
     const send = card.getByRole("button", { name: /^Send/ });
-    if (scale === 100) await expect(card.getByText("1 file still going up")).toBeVisible();
+    if (scale === 100) await expect(card.getByText("1 file still uploading")).toBeVisible();
     await expect(card.getByText(/· \d+%$/)).toBeVisible();
     await expect(send).toBeDisabled();
     await expect(card.getByRole("progressbar")).toBeVisible();
@@ -124,7 +124,7 @@ test("with large text on a narrow screen a file's name has the whole width, and 
   await page.keyboard.press("c");
   const dialog = page.getByRole("dialog", { name: "Comment" });
   await dialog.locator('input[type="file"]').setInputFiles(text("hoa-don-thang-12.txt"));
-  await expect(dialog.getByText(/· waits$/)).toBeVisible();
+  await expect(dialog.getByText(/· waiting$/)).toBeVisible();
   const list = (await dialog.getByRole("list", { name: "Attached files" }).boundingBox())!;
   const name = (await dialog.locator("li b").boundingBox())!;
   expect(name.width).toBeGreaterThan(list.width * 0.8);

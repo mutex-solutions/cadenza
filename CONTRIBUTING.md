@@ -228,7 +228,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   one, lint runs beside the tests instead, so that one run shows every failure.
 - **Sharded tests.** `go test -race` is split across three runners, balanced by
   [scripts/test-weights.txt](scripts/test-weights.txt) (seconds per package; refresh it when a package gets
-  much slower). The browser tests' three shards are balanced by `PWTEST_SHARD_WEIGHTS` in `ci.yml`.
+  much slower). The browser tests' four shards are balanced by `PWTEST_SHARD_WEIGHTS` in `ci.yml`.
 - **Caches.** Go modules and a build cache per kind of job, golangci-lint, the pnpm store, Gradle, the
   emulator's system image, the benchmark data sets and the image's Docker layers. Pushes to main save
   them, and a release branch the Go and Android ones it finds missing; pull requests restore main's. Together they

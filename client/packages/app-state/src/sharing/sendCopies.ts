@@ -32,7 +32,7 @@ function endsAll(e: unknown): boolean {
 }
 
 /** No answer from the server, or none from the one the copy goes through: it may have gone out. */
-const uncertain = (e: unknown): boolean => e instanceof ApiError && (e.offline || e.kind === "unavailable");
+const uncertain = (e: unknown): boolean => e instanceof ApiError && !e.neverSent && (e.offline || e.kind === "unavailable");
 
 /** Whether a refusal says what became of an earlier try too. Any other one may come before the server looks for that copy. */
 const settles = (e: unknown): boolean => e instanceof ApiError && (e.kind === "not_found" || e.kind === "invalid");
@@ -83,8 +83,8 @@ function batchOf(people: PeopleList, version: number | undefined): Batch {
   return batch;
 }
 
-const ASK_AGAIN = "The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.";
-const MAY_HAVE = "It may have arrived. Press Send again: nobody gets it twice.";
+const ASK_AGAIN = "The server didn't respond, so it may have arrived. Press Send again: no one gets it twice.";
+const MAY_HAVE = "It may have arrived. Press Send again: no one gets it twice.";
 const LOOK_FIRST = "This may have gone out. Look at the copies first. To send it again, remove the name and add it.";
 const LOOK_ELSEWHERE =
   "This may have gone out through another source. Look at the copies first. To send it through this one, remove the name and add it.";
@@ -349,13 +349,13 @@ export function copiesNotSentLine(result: SendResult, closed = false): string {
   if (closed) {
     const either = [...lost, ...unsure];
     if (failed.length) lines.push(`Not sent to ${some(failed)}. Open Share to try again.`);
-    const next = result.harmless ? "Open Share to send it again: nobody gets it twice." : "Open Share and look at the copies first.";
+    const next = result.harmless ? "Open Share to send it again: no one gets it twice." : "Open Share and look at the copies first.";
     if (either.length) lines.push(`It may have reached ${some(either)}. ${next}`);
     return lines.join(" ");
   }
   // Said once: about a name that was refused, the line above Send has the reason and what to do.
   if (failed.length && !result.named) lines.push(`Not sent to ${who(failed)}.`);
-  if (lost.length) lines.push(`It may have reached ${who(lost)}. Press Send again: nobody gets it twice.`);
+  if (lost.length) lines.push(`It may have reached ${who(lost)}. Press Send again: no one gets it twice.`);
   if (unsure.length) lines.push(`It may have reached ${who(unsure)}: look at the copies first.`);
   return lines.join(" ");
 }

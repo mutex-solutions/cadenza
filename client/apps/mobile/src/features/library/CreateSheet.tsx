@@ -30,7 +30,7 @@ export function CreateSheet(props: {
       {props.onCanvas ? (
         <OptionCard
           icon="canvas"
-          title="New canvas"
+          title="New note"
           hint="Write a page in Markdown and attach files inside it."
           onPress={run(props.onCanvas)}
           testID="create-canvas"

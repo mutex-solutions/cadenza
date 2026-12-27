@@ -45,6 +45,7 @@ export type { AgentRef, Goes, Recipient } from "./artifact/editing.ts";
 export { loadFollowing } from "./sharing/following.ts";
 export { cadenzaFileName } from "./artifact/cadenzaFileName.ts";
 export { attachFiles } from "./artifact/attached.ts";
+export { notAdded } from "./artifact/notAdded.ts";
 export { Attaching, type AttachPlace, type PickedFile } from "./artifact/attaching.ts";
 export { attachNote, attachWords, fileState, spokenFiles, whyFailed } from "./artifact/attachWords.ts";
 export { artifactsBody, artifactsText, attachable, attachArtifactWords, keptArtifacts, MAX_ARTIFACTS } from "./artifact/attachArtifacts.ts";
@@ -98,7 +99,7 @@ export {
   samePart,
 } from "./artifact/commenting.ts";
 export type { CommentPlace } from "./artifact/commenting.ts";
-export { searchName } from "./library/searchWords.ts";
+export { searchName, textHas } from "./library/searchWords.ts";
 export {
   pageOfPart,
   pagesOf,
@@ -159,9 +160,9 @@ export {
   undoApprovals,
   waitingAnswer,
 } from "./questions/queue.ts";
+export { begunComments, begunSpot, type BegunComment } from "./questions/queue.ts";
 export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
-export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow } from "./questions/send.ts";
-export type { Pressed, ReviewDecision } from "./questions/send.ts";
+export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow, type Pressed, type ReviewDecision } from "./questions/send.ts";
 export {
   approvedLine,
   askedLine,
@@ -181,8 +182,7 @@ export {
 } from "./questions/wording.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
-export { keepsPaper } from "./templates/blockLook.ts";
-export { entryName, groupName, partName, plainName, typeName } from "./templates/words.ts";
+export * from "./templates/index.ts";
 export { artifactCrumbs, artifactMeta, isOwnArtifact, isYours, olderPlace } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal, type Original } from "./artifact/origin.ts";
 export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";
@@ -250,7 +250,7 @@ export { buildSections, rowOrder } from "./library/sections.ts";
 export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
 export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
 export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
-export { accessLabel, foundVersion, isOwn, onlyInvited, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
+export { accessLabel, foundVersion, isOwn, onlyInvited, publicSign, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
 export type { RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { endsRecent, stillReading } from "./library/view.ts";
@@ -388,7 +388,7 @@ export {
   unanswered,
   unpublishWords,
 } from "./sharing/publicPages.ts";
-export { publishedHint, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
+export { publishedHint, publishedOrNot, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
 export { choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";

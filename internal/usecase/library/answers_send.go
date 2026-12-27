@@ -2,7 +2,6 @@ package library
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -144,45 +143,6 @@ func (s *Service) nameRecipients(ctx context.Context, x Reach, sent []SentReply)
 	return nil
 }
 
-// sendSessions are the sessions the items of a send may go to, read before
-// the locks: for each the one the owner names, else the one that asked or
-// made the version. An item that names nothing known is refused later, by
-// its name.
-func sendSessions(ctx context.Context, r Repo, owner kernel.OwnerID, in SendAnswersInput) ([]string, error) {
-	seen := map[string]bool{}
-	var ids []string
-	add := func(id string) {
-		if id != "" && !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
-	}
-	for _, c := range in.Comments {
-		p, err := r.GetPost(ctx, owner, c.PostID)
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			return nil, err
-		}
-		if err == nil {
-			add(cmp.Or(c.SessionID, p.SessionID))
-		}
-	}
-	asked := make([]QueuedAnswer, 0, len(in.Answers)+1)
-	asked = append(asked, in.Answers...)
-	if v := in.Review; v != nil {
-		asked = append(asked, QueuedAnswer{QuestionID: v.QuestionID, SessionID: v.SessionID})
-	}
-	for _, a := range asked {
-		q, err := r.GetQuestion(ctx, owner, a.QuestionID)
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			return nil, err
-		}
-		if err == nil {
-			add(cmp.Or(a.SessionID, q.SessionID))
-		}
-	}
-	return ids, nil
-}
-
 // sendMark is a send's id, and the fingerprint of what is sent.
 type sendMark struct{ id, mark string }
 
@@ -227,6 +187,10 @@ func (s *Service) storeSend(ctx context.Context, r Repo, rec *recorder, w held, 
 	if v := in.Review; v != nil {
 		answers = append(answers, queued{id: v.QuestionID, review: true,
 			in: AnswerInput{Verdict: v.Verdict, Text: v.Text, PostID: v.PostID, Spot: v.Spot, SessionID: v.SessionID, Files: v.Files}})
+	}
+	if len(answers) > 1 {
+		// Only immutable post versions, and only while this send holds the artifact.
+		w.replyVersions = make(map[string]int)
 	}
 	for _, a := range answers {
 		rep, err := s.storeQueued(ctx, r, rec, w, a, answering{in: a.in, sendID: in.SendID, now: now})

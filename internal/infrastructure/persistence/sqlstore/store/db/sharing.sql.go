@@ -187,37 +187,38 @@ func (q *Queries) CountHandlesLike(ctx context.Context, arg CountHandlesLikePara
 	return count, err
 }
 
-const countPageInvitesSince = `-- name: CountPageInvitesSince :one
-SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
-WHERE i.sender_id = ?1 AND i.created_at >= ?2 AND i.email_only = 1 AND c.audience = 'public'
+const countSendsSince = `-- name: CountSendsSince :one
+SELECT
+  CAST((SELECT COUNT(*) FROM copies pc
+    WHERE pc.owner_id = ?1 AND pc.audience = 'person' AND pc.created_at >= ?2) AS BIGINT) AS copies_sent,
+  CAST((SELECT COUNT(*) FROM shared_pages p
+    WHERE p.from_id = ?1 AND p.told_at >= ?2 AND p.told_at > 0) +
+    (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
+    WHERE i.sender_id = ?1 AND i.created_at >= ?2 AND i.email_only = 1 AND c.audience = 'public') AS BIGINT) AS told,
+  CAST((SELECT COUNT(*) FROM share_people g
+    WHERE g.owner_id = ?1 AND g.came_by = 'handle' AND g.created_at >= ?2) +
+    (SELECT COUNT(*) FROM share_links l
+    WHERE l.owner_id = ?1 AND l.sent_to_sealed <> '' AND l.created_at >= ?2) AS BIGINT) AS given
 `
 
-type CountPageInvitesSinceParams struct {
-	SenderID string
-	Since    int64
-}
-
-func (q *Queries) CountPageInvitesSince(ctx context.Context, arg CountPageInvitesSinceParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPageInvitesSince, arg.SenderID, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countPersonCopiesSince = `-- name: CountPersonCopiesSince :one
-SELECT COUNT(*) FROM copies WHERE owner_id = ?1 AND audience = 'person' AND created_at >= ?2
-`
-
-type CountPersonCopiesSinceParams struct {
+type CountSendsSinceParams struct {
 	OwnerID string
 	Since   int64
 }
 
-func (q *Queries) CountPersonCopiesSince(ctx context.Context, arg CountPersonCopiesSinceParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPersonCopiesSince, arg.OwnerID, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountSendsSinceRow struct {
+	CopiesSent int64
+	Told       int64
+	Given      int64
+}
+
+// One count per address. A page's email invite counts instead of the
+// reader it brings; a person copy already counts the email it went to.
+func (q *Queries) CountSendsSince(ctx context.Context, arg CountSendsSinceParams) (CountSendsSinceRow, error) {
+	row := q.db.QueryRowContext(ctx, countSendsSince, arg.OwnerID, arg.Since)
+	var i CountSendsSinceRow
+	err := row.Scan(&i.CopiesSent, &i.Told, &i.Given)
+	return i, err
 }
 
 const countShareInvitesSince = `-- name: CountShareInvitesSince :one
@@ -233,23 +234,6 @@ type CountShareInvitesSinceParams struct {
 // Without the rows that only hold the stop link of an email to an account.
 func (q *Queries) CountShareInvitesSince(ctx context.Context, arg CountShareInvitesSinceParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countShareInvitesSince, arg.SenderID, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countToldSince = `-- name: CountToldSince :one
-SELECT COUNT(*) FROM shared_pages WHERE from_id = ?1 AND told_at >= ?2 AND told_at > 0
-`
-
-type CountToldSinceParams struct {
-	FromID string
-	Since  int64
-}
-
-// By handle: CountPageInvitesSince has the email addresses.
-func (q *Queries) CountToldSince(ctx context.Context, arg CountToldSinceParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countToldSince, arg.FromID, arg.Since)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -950,22 +934,6 @@ type IsBlockedParams struct {
 
 func (q *Queries) IsBlocked(ctx context.Context, arg IsBlockedParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, isBlocked, arg.OwnerID, arg.PersonID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const isContact = `-- name: IsContact :one
-SELECT COUNT(*) FROM share_contacts WHERE owner_id = ?1 AND person_id = ?2
-`
-
-type IsContactParams struct {
-	OwnerID  string
-	PersonID string
-}
-
-func (q *Queries) IsContact(ctx context.Context, arg IsContactParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, isContact, arg.OwnerID, arg.PersonID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -2637,6 +2605,30 @@ func (q *Queries) ShareInviteByHash(ctx context.Context, tokenHash string) (Shar
 		&i.ClaimedAt,
 		&i.EmailOnly,
 	)
+	return i, err
+}
+
+const standing = `-- name: Standing :one
+SELECT CAST((SELECT COUNT(*) FROM share_contacts c
+    WHERE c.owner_id = ?1 AND c.person_id = ?2) AS BIGINT) AS contact,
+  CAST((SELECT COUNT(*) FROM share_blocks b
+    WHERE b.owner_id = ?1 AND b.person_id = ?2) AS BIGINT) AS blocked
+`
+
+type StandingParams struct {
+	OwnerID  string
+	PersonID string
+}
+
+type StandingRow struct {
+	Contact int64
+	Blocked int64
+}
+
+func (q *Queries) Standing(ctx context.Context, arg StandingParams) (StandingRow, error) {
+	row := q.db.QueryRowContext(ctx, standing, arg.OwnerID, arg.PersonID)
+	var i StandingRow
+	err := row.Scan(&i.Contact, &i.Blocked)
 	return i, err
 }
 

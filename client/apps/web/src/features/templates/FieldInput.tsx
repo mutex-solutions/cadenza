@@ -1,11 +1,12 @@
-// Fields and one level of repeated rows. File bytes go through the same uploader as the library.
-import { useId, useState } from "react";
+// Fields and one level of repeated rows.
+import { useId } from "react";
 import { S } from "@cadenza/strings";
-import { useServices } from "../../app/services.tsx";
-import { plainName } from "@cadenza/app-state";
-import { errorLine } from "@cadenza/app-transport";
-
-import type { Field, Values } from "./fields.ts";
+import { plainName, type Cells } from "@cadenza/app-state";
+import type { FileRef } from "@cadenza/app-transport/api";
+import { CellsInput } from "./CellsInput.tsx";
+import { FileField } from "./FileField.tsx";
+import { ListInput } from "./ListInput.tsx";
+import { wrong, type Field, type Values } from "./fields.ts";
 const words = S.templates;
 interface Props {
   field: Field;
@@ -15,8 +16,6 @@ interface Props {
 }
 export function FieldInput({ field: f, value, change, busy }: Props) {
   const id = useId();
-  const { upload } = useServices();
-  const [error, fail] = useState("");
   const name = f.label || plainName(f.name);
   const attrs = {
     id,
@@ -42,28 +41,11 @@ export function FieldInput({ field: f, value, change, busy }: Props) {
     switch (f.type) {
       case "record":
         return <div className="list">{children((value ?? {}) as Values, change)}</div>;
-      case "list": {
-        const rows = (value ?? []) as Values[];
-        return (
-          <div className="list">
-            {!rows.length && <p className="note">{words.nothing}</p>}
-            {rows.map((row, i) => (
-              <fieldset key={i}>
-                <legend>
-                  {name} {i + 1}
-                </legend>
-                {children(row, (v) => change(rows.map((r, j) => (j === i ? v : r))))}
-                <button type="button" className="link" onClick={() => change(rows.filter((_, j) => j !== i))}>
-                  {words.remove}
-                </button>
-              </fieldset>
-            ))}
-            <button className="btn" type="button" disabled={rows.length >= (f.max || 100)} onClick={() => change([...rows, {}])}>
-              {f.name === "numbers" ? words.addNumber : words.addRow}
-            </button>
-          </div>
-        );
-      }
+      case "list":
+        return <ListInput field={f} name={name} rows={(value ?? []) as Values[]} change={change} inputs={children} />;
+      case "table":
+      case "chart":
+        return <CellsInput field={f} value={value as Cells | undefined} change={change} />;
       case "choice":
         return (
           <select {...attrs}>
@@ -77,36 +59,19 @@ export function FieldInput({ field: f, value, change, busy }: Props) {
       case "video":
       case "webpage":
       case "file":
-        return (
-          <>
-            <input
-              id={id}
-              aria-label={name}
-              type="file"
-              accept={{ picture: "image/*", video: "video/mp4", webpage: "text/html", file: "" }[f.type]}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                busy(1);
-                fail("");
-                change(undefined);
-                void upload([file])
-                  .then(
-                    (files) => change(files[0]),
-                    (err) => fail(errorLine(err)),
-                  )
-                  .finally(() => busy(-1));
-              }}
-            />
-            {error && <p role="alert">{error}</p>}
-          </>
-        );
+        return <FileField id={id} name={name} type={f.type} value={value as FileRef | undefined} change={change} busy={busy} />;
       case "boolean":
         return <input id={id} type="checkbox" checked={!!value} onChange={(e) => change(e.target.checked)} />;
       case "long":
       case "lines":
       case "json":
-        return <textarea {...attrs} maxLength={f.type === "long" ? f.max || undefined : undefined} />;
+        return (
+          <>
+            {f.type === "json" && f.hint && <p className="note">{f.hint}</p>}
+            <textarea {...attrs} maxLength={f.type === "long" ? f.max || undefined : undefined} />
+            {wrong(f, { [f.name]: value }) && <p role="status">{words.notJson}</p>}
+          </>
+        );
       case "number":
         return (
           <input {...attrs} type="number" step="any" onChange={(e) => change(e.target.value === "" ? undefined : e.target.valueAsNumber)} />

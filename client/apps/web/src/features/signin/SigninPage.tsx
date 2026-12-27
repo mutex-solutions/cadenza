@@ -129,7 +129,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
       title={openSignup ? "Sign in or create an account" : "Sign in"}
       fine={
         <p>
-          {b?.email && "We never say whether an account exists. "}
+          {b?.email && !openSignup && "No code? This email may not have an account here. "}
           {!local && !fresh && !openSignup && "Trouble signing in? Ask your admin."}
         </p>
       }
@@ -137,8 +137,8 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
       {pairing && (
         <p className="msg" role="note">
           {connectFirst
-            ? "A CLI is waiting for your approval. Connect this browser first; the CLI's code is ready for you once it's in."
-            : "A CLI is waiting for your approval. Sign in first; the CLI's code is ready for you once you are in."}
+            ? "A CLI is waiting for your approval. Connect this browser first. You'll see the CLI's code right after."
+            : "A CLI is waiting for your approval. Sign in first. You'll see the CLI's code right after."}
         </p>
       )}
       {callbackError && (

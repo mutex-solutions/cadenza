@@ -287,7 +287,7 @@ describe("what a card says", () => {
 it("names the version questions still wait on, and goes there", async () => {
   const p2 = { ...post, id: "p_2", seq: 2, title: "Second", attachments: [] };
   openArtifact(view([ask(1), ask(2)], { posts: [post, p2] }));
-  expect(await screen.findByText(/2 questions still wait on version 1/)).toBeTruthy();
+  expect(await screen.findByText(/2 questions are still waiting on version 1/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show" }));
   expect(await screen.findByText("Question 1?")).toBeTruthy();
 });

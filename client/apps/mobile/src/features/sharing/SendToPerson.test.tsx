@@ -153,9 +153,9 @@ describe("SendToPerson", () => {
     const { unmount } = await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");
     await fireEvent.press(screen.getByTestId("share-send"));
-    await waitFor(() => expect(spoken).toHaveBeenCalledWith("It may have reached @mai. Press Send again: nobody gets it twice."));
+    await waitFor(() => expect(spoken).toHaveBeenCalledWith("It may have reached @mai. Press Send again: no one gets it twice."));
     // Seen once, in the box of the person.
-    expect(screen.getByText(/^The server didn't answer, so it may have arrived\./)).toBeTruthy();
+    expect(screen.getByText(/^The server didn't respond, so it may have arrived\./)).toBeTruthy();
     expect(screen.queryByTestId("share-error")).toBeNull();
     let lose = () => {};
     gate = new Promise<void>((r) => (lose = r));
@@ -379,7 +379,7 @@ describe("SendToPerson", () => {
       const s = setup([]);
       const client = fakeClient({ people: () => ({ handle: "" }), "copy-send": () => ({}) });
       await renderInApp(s.ui, { ...s, client });
-      await fireEvent.changeText(screen.getByLabelText("Email or @handle"), "@mai");
+      await fireEvent.changeText(screen.getByLabelText("Email or @name"), "@mai");
       await press("Send");
       await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Sent to @mai"));
       expect(client.call).toHaveBeenCalledWith("copy-send", { params: { id: "t1" }, body: { to: "@mai", send_id: ID } });

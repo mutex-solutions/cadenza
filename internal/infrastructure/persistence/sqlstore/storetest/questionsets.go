@@ -28,6 +28,14 @@ func testQuestionSets(t *testing.T, s Store) {
 		q.Owner, q.SessionID, q.ThreadID, q.RetryID, q.Text, q.CreatedAt = owner, sID, th.ID, q.ID, "OK?", t0
 		must(t, r.CreateQuestion(ctx, &q))
 	}
+	sessions, err := r.QuestionSessions(ctx, owner, []string{"q_b", "q_other", "missing", "q_b"})
+	must(t, err)
+	if len(sessions) != 2 || sessions["q_b"] != sID || sessions["q_other"] != sID {
+		t.Fatalf("question sessions: %v", sessions)
+	}
+	if other, err := r.QuestionSessions(ctx, "another", []string{"q_b"}); err != nil || len(other) != 0 {
+		t.Fatalf("another account's sessions: %v %v", other, err)
+	}
 	checkQuestionOrder(t, r, th.ID, detail)
 	checkOpenCount(t, s, th.ID, sID)
 

@@ -34,6 +34,14 @@ type Item struct {
 	Definition json.RawMessage `json:"definition"`
 	Versions   []Version       `json:"versions"`
 	UsedIn     []Thread        `json:"used_in"`
+	Blocks     []Block         `json:"blocks,omitempty"`
+}
+
+// Block is a block of a template that keeps an earlier version of it.
+type Block struct {
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+	InUse   int    `json:"in_use"`
 }
 
 // Version includes the definition for active, waiting and requested blocks.

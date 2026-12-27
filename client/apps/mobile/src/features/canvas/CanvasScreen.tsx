@@ -15,6 +15,7 @@ import {
   type DraftChoice,
   type Edit,
   type ReadersWatch,
+  notAdded,
   readersLine,
 } from "@cadenza/app-state";
 import { uploadFiles, type Client, type UploadItem } from "@cadenza/app-transport";
@@ -53,7 +54,7 @@ const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
   { label: "Code", mark: "</>", edit: (e) => wrapSelection(e, "`", "`", "code") },
 ];
 
-/** New canvas: Markdown with Write and Preview, and a private draft saved as you type. Publish makes it version 1. */
+/** New note: Markdown with Write and Preview, and a private draft saved as you type. Publish makes it version 1. */
 export function CanvasScreen(props: { artifactId?: string; draftId?: string } = {}) {
   const { colors } = useTheme();
   const { client, sourceId, sync } = useApp();
@@ -146,7 +147,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <Text style={[styles.navText, { color: colors.text }]}>Cancel</Text>
         </Pressable>
         <Text accessibilityRole="header" style={[styles.mid, { color: colors.text }]}>
-          {editing ? "Edit canvas" : "New canvas"}
+          {editing ? "Edit note" : "New note"}
         </Text>
         <Pressable
           testID="canvas-publish"
@@ -178,7 +179,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
             value={d.content.title}
             editable={!busy}
             onChangeText={(title) => d.change({ title })}
-            placeholder="Untitled canvas"
+            placeholder="Untitled note"
             placeholderTextColor={colors.muted}
             style={[styles.title, { color: colors.text }]}
           />
@@ -315,6 +316,8 @@ function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraf
       try {
         const refs = await uploadFiles(client, ok);
         d.change({ files: attachFiles(d.content.files, refs) });
+      } catch (e) {
+        throw notAdded(e, ok);
       } finally {
         setAttaching((n) => n - ok.length);
       }

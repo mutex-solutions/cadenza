@@ -66,7 +66,7 @@ export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fet
     const bearer = headers?.Authorization?.replace("Bearer ", "");
     if (!bearer) return d.fetch(input, init);
     const still = () => {
-      if (!isOf(bearer, d.get())) throw new Error("You signed out, so nothing more is sent.");
+      if (!isOf(bearer, d.get())) throw new Error("You signed out, so nothing else will be sent.");
     };
     still();
     try {

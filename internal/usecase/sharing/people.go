@@ -137,11 +137,10 @@ func (s *Service) Person(ctx context.Context, owner kernel.OwnerID, id string) (
 		return PersonPage{}, err
 	}
 	page.Received = received.Items
-	if page.Always, err = s.d.Store.IsContact(ctx, owner, person); err != nil {
+	if page.Always, page.Blocked, err = s.d.Store.Standing(ctx, owner, person); err != nil {
 		return PersonPage{}, err
 	}
-	page.Blocked, err = s.d.Store.IsBlocked(ctx, owner, person)
-	return page, err
+	return page, nil
 }
 
 // sentByHandle is what owner sent person by handle. What went to an email is

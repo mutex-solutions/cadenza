@@ -86,7 +86,7 @@ describe("files attached to an answer", () => {
     await screen.findByRole("button", { name: "Attach an artifact" });
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     await attachIn(await form(), pdf("plan.pdf"));
-    const hint = await screen.findByText("1 file still going up");
+    const hint = await screen.findByText("1 file still uploading");
     await up.end();
     await screen.findByText("4 B · ready");
     expect(hint.isConnected).toBe(true);
@@ -120,8 +120,8 @@ describe("files attached to an answer", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     // The button keeps its words, so that nothing beside it moves.
     expect(send(/^Sendenter$|^Send$/).disabled).toBe(true);
-    expect(screen.getByText("1 file still going up")).toBeTruthy();
-    expect(screen.getByRole("progressbar", { name: "plan.pdf going up" }).getAttribute("aria-valuenow")).toBe("0");
+    expect(screen.getByText("1 file still uploading")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Uploading plan.pdf" }).getAttribute("aria-valuenow")).toBe("0");
     fireEvent.keyDown(within(await card()).getByRole("textbox"), { key: "Enter", ctrlKey: true });
     expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
     await up.end();
@@ -139,7 +139,7 @@ describe("files attached to an answer", () => {
     });
     await attachIn(await form(), pdf("plan.pdf"));
     expect(await screen.findByText(/^The disk is full/)).toBeTruthy();
-    expect(document.querySelector(".cz-attach [aria-live]")!.textContent).toBe("plan.pdf not sent up");
+    expect(document.querySelector(".cz-attach [aria-live]")!.textContent).toBe("plan.pdf not uploaded");
     full = false;
     fireEvent.click(button("Try again: plan.pdf"));
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
@@ -150,7 +150,7 @@ describe("files attached to an answer", () => {
       [UPLOAD]: () => ({ status: 507, body: { error: { kind: "unavailable", message: "The disk is full" } } }),
     });
     await attachIn(await form(), pdf("a.pdf"), pdf("b.pdf"));
-    await waitFor(() => expect(screen.getAllByText("Not sent up")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("Not uploaded")).toHaveLength(2));
     expect(screen.getAllByText(/The disk is full/)).toHaveLength(1);
     // The form says it after a Send, and then not the row as well.
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
@@ -163,17 +163,38 @@ describe("files attached to an answer", () => {
     let gone = true;
     const { f } = openArtifact(asked(), { [UPLOAD]: () => (gone ? away() : { body: { uploads: [] } }), ...answered });
     await attachIn(await form(), pdf("plan.pdf"));
-    expect(await screen.findByText("4 B · waits")).toBeTruthy();
+    expect(await screen.findByText("4 B · waiting")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     fireEvent.click(send());
-    expect((await within(await card()).findByRole("alert")).textContent).toMatch(/may have gone through/);
+    expect((await within(await card()).findByRole("alert")).textContent).toMatch(/Nothing was sent\. Your words are kept here\./);
     expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
-    // Back online nothing goes by itself.
     gone = false;
-    expect(screen.getByText("4 B · waits")).toBeTruthy();
+    expect(screen.getByText("4 B · waiting")).toBeTruthy();
     fireEvent.click(send());
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
     expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]!.body).toMatchObject({ files: [{ name: "plan.pdf" }] });
+  });
+
+  it("go up by themselves once the connection is back, while the answer waits for Send, and the lines go away", async () => {
+    let gone = true;
+    const { f } = openArtifact(asked(), { [UPLOAD]: () => (gone ? away() : { body: { uploads: [] } }), ...answered });
+    await attachIn(await form(), pdf("a.pdf"), pdf("b.pdf"));
+    await waitFor(() => expect(screen.getAllByText("4 B · waiting")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
+    fireEvent.click(send());
+    await within(await card()).findByRole("alert");
+    expect(screen.getByText("2 files waiting for a connection")).toBeTruthy();
+    const before = f.of("POST", "/api/v1/uploads").length;
+    gone = false;
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(screen.getAllByText("4 B · ready")).toHaveLength(2));
+    expect(within(await card()).queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/waiting for a connection/)).toBeNull();
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(before + 2);
+    expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
+    fireEvent.click(send());
+    await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(before + 2);
   });
 
   it("survive a reload when they were up, and are named to add again when not", async () => {
@@ -183,14 +204,16 @@ describe("files attached to an answer", () => {
     cleanup();
     openArtifact(asked(), { [UPLOAD]: away });
     await attachIn(await form(), pdf("lost.pdf"));
-    await screen.findByText("4 B · waits");
+    await screen.findByText("4 B · waiting");
     cleanup();
     openArtifact(asked(), stored);
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
-    expect(screen.getByText("Not sent up")).toBeTruthy();
+    expect(screen.getByText("Not uploaded")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     fireEvent.click(send());
-    expect((await within(await card()).findByRole("alert")).textContent).toContain("Add lost.pdf again, or remove it");
+    expect((await within(await card()).findByRole("alert")).textContent).toContain(
+      "lost.pdf didn't finish uploading. Add it again, or remove it",
+    );
     expect(button("Add lost.pdf again")).toBeTruthy();
     await attachIn(await form(), pdf("lost.pdf"));
     await waitFor(() => expect(screen.getAllByText("4 B · ready")).toHaveLength(2));
@@ -253,7 +276,7 @@ describe("files attached to an answer", () => {
     expect(said).toContain(".env looks like a secret. Not added.");
     expect(said).toContain("none.pdf is empty. Not added.");
     await attachIn(await form(), ...Array.from({ length: 21 }, (_, i) => pdf(`${i + 1}.pdf`)));
-    expect(await screen.findByText("21.pdf wasn't added: 20 files is the most.")).toBeTruthy();
+    expect(await screen.findByText("21.pdf wasn't added. You can attach up to 20 files.")).toBeTruthy();
     expect(within(await list()).getAllByRole("listitem")).toHaveLength(20);
   });
 
@@ -300,7 +323,7 @@ describe("files in the queue", () => {
     openArtifact(asked(), { ...version("questions", "queued-files"), [UPLOAD]: upload });
     const at = await form();
     await attachIn(at, pdf("late.pdf"));
-    await screen.findByText("4 B · waits");
+    await screen.findByText("4 B · waiting");
     const box = within(at).getByRole("textbox");
     fireEvent.change(box, { target: { value: "Before" } });
     offline = false;
@@ -330,7 +353,7 @@ describe("files in the queue", () => {
     await screen.findByText("4 B · ready");
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Add to queue" }));
-    expect(await screen.findByText(/This server can't take files with several answers at once/)).toBeTruthy();
+    expect(await screen.findByText(/This server can't send files with several answers together/)).toBeTruthy();
     fireEvent.click(button("Remove plan.pdf"));
     fireEvent.click(button("Add to queue"));
     expect(await screen.findByRole("region", { name: "Waiting to be sent" })).toBeTruthy();
@@ -411,10 +434,10 @@ describe("files attached elsewhere", () => {
       "POST /api/v1/threads/t1/answers": () => ({ body: { replies: [], open: 0 } }),
     });
     await screen.findByText("Sends 1 comment");
-    fireEvent.click(button(/^Ask for changes/));
+    fireEvent.click(button(/^Request changes/));
     const dialog = await screen.findByRole("dialog");
     await attachIn(dialog, pdf("review.pdf"));
-    await screen.findByText("4 B · waits");
+    await screen.findByText("4 B · waiting");
     offline = false;
     fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
     await screen.findByRole("progressbar");
@@ -433,7 +456,7 @@ describe("files attached elsewhere", () => {
   it("go with a request for changes", async () => {
     const review = question("q_1", { review: true, choices: undefined });
     const { f } = openArtifact(threadView("t1", { questions: [review] }), { ...stored, ...answered });
-    fireEvent.click(await screen.findByRole("button", { name: /Ask for changes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Request changes/ }));
     const dialog = await screen.findByRole("dialog");
     await attachIn(dialog, pdf("plan.pdf"));
     await screen.findByText("4 B · ready");

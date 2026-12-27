@@ -36,7 +36,7 @@ export function NoteInsert({
       <button type="button" disabled={!note.canRedo} onClick={() => step("redo")}>
         Redo
       </button>
-      {!note.owner && <BlockButton insert={note.addBlock} />}
+      {!note.owner && <BlockButton id={note.view?.artifactId} insert={note.addBlock} inserted={() => editor?.focus()} />}
       <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
         Picture
       </button>

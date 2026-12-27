@@ -113,7 +113,7 @@ describe("the tab Share", () => {
 
   it("gives it with the role that was chosen, and shows who has it", async () => {
     const { f } = open();
-    await press("Change what they may do and more");
+    await press("Change what they can do and more");
     fireEvent.click(inDialog("Access").getByRole("radio", { name: "Can edit" }));
     fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     expect(screen.getByText("Can edit")).toBeTruthy();
@@ -126,7 +126,7 @@ describe("the tab Share", () => {
 
   it("takes only one when it is for one person", async () => {
     open();
-    await press("Change what they may do and more");
+    await press("Change what they can do and more");
     fireEvent.click(screen.getByRole("switch", { name: "Only for one person" }));
     fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     const field = screen.getByRole("combobox");
@@ -134,7 +134,7 @@ describe("the tab Share", () => {
       fireEvent.change(field, { target: { value: to } });
       fireEvent.keyDown(field, { key: "Enter" });
     }
-    expect(await screen.findByText(/^This is for one person\. Take one out/)).toBeTruthy();
+    expect(await screen.findByText(/^This is for one person\. Remove one/)).toBeTruthy();
     expect(field.getAttribute("aria-invalid")).toBe("true");
     await press("Remove @hoa");
     expect(field.getAttribute("aria-invalid")).toBeNull();
@@ -145,7 +145,7 @@ describe("the tab Share", () => {
 
   it("copies one link however often it is pressed, also when it is for one person", async () => {
     const { f } = open();
-    await press("Change what they may do and more");
+    await press("Change what they can do and more");
     fireEvent.click(screen.getByRole("switch", { name: "Only for one person" }));
     fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     await press("Copy link");

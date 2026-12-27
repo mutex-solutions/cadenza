@@ -34,15 +34,16 @@ func AccessSettingsToSpec(v permission.AccessSettings) spec.AccessSettings {
 // ArtifactAccessToSpec converts the use case's ArtifactAccess to the contract's.
 func ArtifactAccessToSpec(v library.ArtifactAccess) spec.ArtifactAccess {
 	return spec.ArtifactAccess{
-		Maker:      mapPtr(v.Maker, AgentRefToSpec),
-		Editors:    mapSlice(v.Editors, editorToSpec),
-		ArtifactID: v.ArtifactID,
-		Rule:       v.Rule,
-		MachineID:  v.MachineID,
-		Hidden:     v.Hidden,
-		Grants:     mapSlice(v.Grants, GrantToSpec),
-		Readers:    v.Readers,
-		AllAgents:  v.AllAgents,
+		Maker:       mapPtr(v.Maker, AgentRefToSpec),
+		Editors:     mapSlice(v.Editors, editorToSpec),
+		ArtifactID:  v.ArtifactID,
+		Rule:        v.Rule,
+		MachineID:   v.MachineID,
+		Hidden:      v.Hidden,
+		Grants:      mapSlice(v.Grants, GrantToSpec),
+		Readers:     v.Readers,
+		AllAgents:   v.AllAgents,
+		Unpublished: v.Unpublished,
 	}
 }
 

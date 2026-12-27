@@ -37,6 +37,23 @@ describe("DraftRows", () => {
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "canvas", source: PHONE, note: "n1" } });
   });
 
+  it("calls a note without a title by its first line, and finds it by the words in its text", async () => {
+    const text = { title: "Secret", body: "oat milk", files: [] };
+    await noteMocks.notes.of(PHONE).put({ key: "n1", text, updatedAt: 3 });
+    const list = { drafts: [{ id: "d1", title: "", first_line: "Zebra1", updated_at: 1 }], searched: true };
+    const { client, call } = fakeClient({ drafts: list, version: { features: ["notes"] } });
+    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
+    const { rerender } = await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+    expect(await screen.findByRole("button", { name: "Zebra1, note, only you" })).toBeTruthy();
+    await rerender(<DraftRows now={60_000} query="Milk" />);
+    expect(await screen.findByRole("button", { name: "Zebra1, note, only you" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Secret, This phone only" })).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("drafts", { query: { q: "milk" } });
+    list.drafts = [];
+    await rerender(<DraftRows now={60_000} query="eggs" />);
+    expect(screen.queryByRole("button", { name: /only you/ })).toBeNull();
+  });
+
   it("calls nothing a draft on a source whose canvases save themselves", async () => {
     const { client } = fakeClient({
       drafts: {
@@ -67,7 +84,7 @@ describe("DraftRows", () => {
     });
     const { shell, Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
     await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
-    expect(await screen.findByText("Untitled canvas")).toBeTruthy();
+    expect(await screen.findByText("Untitled note")).toBeTruthy();
     expect(screen.queryByText("Plan")).toBeNull();
     await fireEvent.press(screen.getByTestId("draft-d1"));
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "canvas", source: HOME.id, draft: "d1" } });

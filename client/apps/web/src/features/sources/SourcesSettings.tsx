@@ -3,10 +3,10 @@ import { useState } from "react";
 import { Icon } from "@cadenza/ui-web";
 import { welcomePref } from "../../app/prefs.ts";
 import { navigate } from "../../app/router.tsx";
-import { useServices } from "../../app/services.tsx";
+import { useServices, useSync } from "../../app/services.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
 import { SourceDialog } from "./SourceDialog.tsx";
-import { statusOf } from "./sourceModel.ts";
+import { isAway, statusOf } from "./sourceModel.ts";
 import { modeName, statusWord } from "./wording.ts";
 import { useSources } from "./useSources.ts";
 
@@ -15,9 +15,10 @@ export function SourcesSettings() {
   const st = useSources();
   const [selected, select] = useState<string>();
   const home = useLibrary();
+  const away = useSync(isAway);
   if (!st.enabled) return null;
   const rows = [
-    { id: "home", name: st.homeName, host: location.host, mode: st.homeMode, status: statusOf(true, home) },
+    { id: "home", name: st.homeName, host: location.host, mode: st.homeMode, status: statusOf(true, home, away) },
     ...st.sources.map(({ source, mode, status }) => ({ id: source.id, name: source.name, host: new URL(source.url).host, mode, status })),
   ];
   const current = rows.find((r) => r.id === selected);
@@ -26,7 +27,7 @@ export function SourcesSettings() {
       <h2 id="set-web-sources" className="set-lbl">
         Sources
       </h2>
-      <p className="set-note set-before">The servers this browser shows work from.</p>
+      <p className="set-note set-before">The servers whose libraries this browser shows.</p>
       <div className="set-cells">
         {rows.map(({ id, name, host, mode, status }) => (
           <button key={id} type="button" className="set-cell" onClick={() => select(id)}>

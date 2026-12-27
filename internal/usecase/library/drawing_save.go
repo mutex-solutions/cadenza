@@ -128,7 +128,7 @@ func (s *Service) SaveDrawing(ctx context.Context, x Reach, in DrawingInput) (No
 		return err
 	}
 	err = s.txAfterFiles(ctx, x, added, prepare, func(r Repo, rec *recorder, record files.RecordFiles) error {
-		w, err := s.holdSave(ctx, r, x)
+		w, err := s.holdSave(ctx, r, x, nil)
 		if err != nil {
 			return err
 		}
@@ -184,7 +184,7 @@ func (s *Service) DrawingPictures(ctx context.Context, x Reach, in DrawingInput)
 		return s.fillPictures(ctx, in, &scene)
 	}
 	return s.txAfterFiles(ctx, x, used, prepare, func(r Repo, rec *recorder, record files.RecordFiles) error {
-		w, err := s.holdSave(ctx, r, x)
+		w, err := s.holdSave(ctx, r, x, nil)
 		if err != nil {
 			return err
 		}

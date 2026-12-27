@@ -38,13 +38,13 @@ guideCase(
   bareTest,
 );
 
-guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, page }) => {
+guideCase("v6-level-review", "Lowering your access level", ["settings"], async ({ app, page }) => {
   const revoke = await app.grant("a2", "macbook");
   await app.settings("access");
   const levels = page.getByRole("group", { name: "What agents can read without asking" });
   await levels.getByRole("radio", { name: /Own work/ }).click();
   await expect(levels.getByRole("radio", { name: /Own work/ })).toBeChecked();
-  await expect(page.getByText(/1 artifact is still readable through permissions you gave/)).toBeVisible();
+  await expect(page.getByText(/1 artifact is still readable because you gave access/)).toBeVisible();
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(app.dialog("Still readable").getByRole("link", { name: "Checkout tests" })).toBeVisible();
   await app.dialog("Still readable").getByRole("button", { name: "Close" }).click();
@@ -53,10 +53,10 @@ guideCase("v6-level-review", "Narrowing the level", ["settings"], async ({ app, 
   await revoke();
 });
 
-guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app }) => {
+guideCase("v6-follow", "Follow my access level", ["artifact", "canvas"], async ({ app }) => {
   await app.open("u3");
   await app.moreMenu("Agent access");
-  await app.choose(app.dialog("Agent access").getByRole("radio", { name: /Follow the level/ }));
+  await app.choose(app.dialog("Agent access").getByRole("radio", { name: /Follow my access level/ }));
   await app.page.keyboard.press("Escape");
   await expect(app.artifact).toContainText("Agents see the title");
 });
@@ -127,9 +127,9 @@ guideCase(
     await expect(report).toContainText("Free prizes");
     await expect(report).toContainText("You see only this snapshot, not their other content.");
     await expect(report).toContainText("Blocked and reported by the person it was sent to: Spam");
-    await report.getByRole("button", { name: "Remove the page" }).click();
-    await app.dialog("Remove the page?").getByRole("button", { name: "Remove the page" }).click();
-    await expect(page.getByText("Page removed")).toBeVisible();
+    await report.getByRole("button", { name: "Take down the page" }).click();
+    await app.dialog("Take down the page?").getByRole("button", { name: "Take down the page" }).click();
+    await expect(page.getByText("Page taken down")).toBeVisible();
     await expect(report).toBeHidden();
   },
   peopleTest,
@@ -229,7 +229,7 @@ guideCase("set-pictures", "Keep PNG pictures sharp", ["settings", "canvas"], asy
   // What the web app uploads for one PNG attached to a new canvas.
   const attached = async (buffer: Buffer) => {
     await app.gotoLibrary();
-    await app.add("New canvas");
+    await app.add("New note");
     const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/v1/uploads");
     await expect(canvasText(page)).toBeVisible();
     await page.getByLabel("Choose pictures").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer });

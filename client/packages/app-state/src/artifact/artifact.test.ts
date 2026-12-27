@@ -84,8 +84,8 @@ describe("artifactCards", () => {
 describe("answerSummary", () => {
   it("says what you sent", () => {
     expect(answerSummary(reply("r", "q", { verdict: "approve" }))).toBe("You approved");
-    expect(answerSummary(reply("r", "q", { verdict: "request_changes", text: "fix A" }))).toBe("You asked for changes · “fix A”");
-    expect(answerSummary(reply("r", "q", { verdict: "request_changes" }))).toBe("You asked for changes");
+    expect(answerSummary(reply("r", "q", { verdict: "request_changes", text: "fix A" }))).toBe("You requested changes · “fix A”");
+    expect(answerSummary(reply("r", "q", { verdict: "request_changes" }))).toBe("You requested changes");
     expect(answerSummary(reply("r", "q", { choice: "Retry", text: "once" }))).toBe("You answered Retry · “once”");
     expect(answerSummary(reply("r", "q", {}))).toBe("You answered with files");
     const files = [{ name: "shelf.webp", sha256: "s", size: 1, type: "image/webp" }];
@@ -107,6 +107,10 @@ describe("access words", () => {
     expect(ruleLabel(listed, 2, names, true)).toBe("Agents see the title");
     expect(ruleLabel({ ...listed, hidden: true }, 4, names, true)).toBe("Only you");
     expect(ruleLabel({ ...listed, rule: "owner" }, 4, names, true)).toBe("Agents see the title");
+  });
+  it("says no agent sees an unpublished artifact, whatever its rule allows", () => {
+    for (const rule of ["follow", "owner", "agents"])
+      expect(ruleLabel({ rule, hidden: false, unpublished: true }, 4, names, true)).toBe("Hidden from agents");
   });
   it("names the rule", () => {
     expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Same computer (your default)");
@@ -223,7 +227,7 @@ describe("heading", () => {
     expect(agoText(0, 4 * 60_000)).toBe("4 min ago");
   });
   it("writes the meta line", () => {
-    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000)).toBe("Canvas · edited 5 min ago");
+    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000)).toBe("Note · edited 5 min ago");
     expect(artifactMeta({ ...t, kind: "upload" }, 1000)).toBe("Upload · just now");
     expect(artifactMeta({ ...t, kind: "upload", files: { count: 1, ext: "docx", size: 2048 } }, 1000)).toBe(
       "DOCX · 2.0 KB · uploaded just now",
@@ -236,7 +240,7 @@ describe("heading", () => {
     expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000, 1)).toBe("Before & after · version 1 of 3 · 3 h ago");
     expect(artifactMeta(t, 3 * 3600_000, 2)).toBe("version 2 of 3 · 3 h ago");
     expect(artifactMeta(t, 3 * 3600_000, 3)).toBe("3 h ago");
-    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000, 1)).toBe("Canvas · version 1 of 3 · edited 5 min ago");
+    expect(artifactMeta({ ...t, kind: "canvas" }, 5 * 60_000, 1)).toBe("Note · version 1 of 3 · edited 5 min ago");
   });
 });
 

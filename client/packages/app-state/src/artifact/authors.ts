@@ -16,7 +16,7 @@ export type Who = (item?: Written) => string;
 const YOU = "You";
 
 /** The name people read. Somebody whose account is gone has none. */
-const calledBy = (p: Named): string => p.name.trim() || (p.handle ? `@${p.handle}` : "Somebody");
+const calledBy = (p: Named): string => p.name.trim() || (p.handle ? `@${p.handle}` : "Someone");
 
 /** Stands for the owner while it isn't certain whose the artifact is: what carries no author is nobody's by name. */
 export const unknownOwner: Named = { handle: "", name: "" };

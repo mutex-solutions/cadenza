@@ -9,6 +9,7 @@ import { sourceAuth } from "../sourceAuth";
 import type { SourceToken } from "../sourceStore";
 import { moveToSource, type MoveLink } from "./move";
 import { sendWaiting } from "./outbox";
+import { phoneNoteRows } from "./rows";
 import { NoteSession } from "./session";
 import type { SessionDeps } from "./sessionState";
 import { NoteStore, type NoteRecord } from "./store";
@@ -231,7 +232,7 @@ it("a second Move leaves alone what was written in the source's copy after the f
 
   // Once that is sent, the source gets this note's words too, and the person hears where both are.
   await sendWaiting(to, { open: () => false, link: (r) => link(r.state), away: () => false });
-  await expect(move(last)).rejects.toThrow("Both are together there now");
+  await expect(move(last)).rejects.toThrow("so it now has both");
   expect(server.text("t_1").split("\n").sort()).toEqual(["more", "sourceUnique", "start"]);
   expect(file().text.body).toBe("start\nsourceUnique");
 });
@@ -293,13 +294,13 @@ it("a second Move with other readers deletes nothing that was written in the sou
   await m.to.request("n1", async () => undefined);
   expect(await m.to.get("n1")).toMatchObject({ unsent: false, text: { body: "start\nsourceUnique" } });
 
-  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  await expect(m.move(true)).rejects.toThrow("already moved this note to Home");
   expect(m.texts()).toEqual(["start\nsourceUnique"]);
   expect((await m.to.get("n1"))?.text.body).toBe("start\nsourceUnique");
   expect((await m.from.get("n1"))?.text.body).toBe("start\nmore");
 
   // As chosen first, it goes on: both texts are there.
-  await expect(m.move(false)).rejects.toThrow("Both are together there now");
+  await expect(m.move(false)).rejects.toThrow("so it now has both");
   expect(m.texts().join().split("\n").sort()).toEqual(["more", "sourceUnique", "start"]);
 });
 
@@ -318,7 +319,7 @@ it("a second Move with other readers deletes nothing that another device wrote t
         return call(...args);
       }) as typeof call;
     }
-    await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+    await expect(m.move(true)).rejects.toThrow("already moved this note to Home");
     expect(m.texts()).toEqual(["start\nlaptopUnique"]);
     expect((await m.from.get("n1"))?.text.body).toBe("start\nmore");
   }
@@ -337,7 +338,7 @@ it("a second Move with other readers deletes nothing that another device wrote t
   const other = new NoteHold(m.client, { draftId: [...m.server.drafts.keys()][0] });
   await other.open();
   await other.save(T("start\nmore"));
-  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  await expect(m.move(true)).rejects.toThrow("already moved this note to Home");
   expect(m.texts()).toEqual(["start\nmore"]);
 });
 
@@ -367,7 +368,7 @@ async function keptJustBefore() {
     if (args[0] === "draft-discard") await other.keep();
     return call(...args);
   }) as typeof call;
-  await expect(m.move(true)).rejects.toThrow("already put this note on Home. It is still there, for whoever could read it then.");
+  await expect(m.move(true)).rejects.toThrow("already moved this note to Home. It's still there, with the access you chose then.");
   expect(m.server.text("t_1")).toBe("start");
   expect(await m.from.list()).toHaveLength(1);
   return m;
@@ -376,7 +377,7 @@ async function keptJustBefore() {
 it("a second Move with other readers says so when the source kept a version as the first copy was deleted", async () => {
   const m = await keptJustBefore();
   // It stays so until the person deletes it there.
-  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  await expect(m.move(true)).rejects.toThrow("already moved this note to Home");
   m.server.notes.get("t_1")!.deleted = true;
   expect(await m.move(true)).toBe(MAY_BE_LEFT);
   expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);
@@ -539,4 +540,76 @@ it("a note left by another sign-in is not sent when a later launch can't read wh
   const link = (r: NoteRecord) => NoteHold.from(client, r.state as NoteHoldState);
   expect(await sendWaiting(again, { open: () => false, link, away: () => false })).toBe(0);
   expect([...server.drafts.values()].map((d) => d.body)).toEqual([]);
+});
+
+for (const from of ["the open note", "the outbox"])
+  for (const arrived of [true, false])
+    it(`the app closed while ${from} saves somebody else's note (arrived: ${arrived}) calls nothing refused, and the words are there once`, async () => {
+      const server = noteServer();
+      const client = createClient({ fetch: server.fetch });
+      server.note("t_1", "base");
+      let asked = () => {};
+      const asking = new Promise<void>((r) => (asked = r));
+      const cut = createClient({
+        fetch: async (input, init) => {
+          if (!init?.method || init.method === "GET") return server.fetch(input, init);
+          if (arrived) await server.fetch(input, init);
+          asked();
+          return new Promise<Response>(() => undefined);
+        },
+      });
+      const member = { handle: "long", name: "Long" };
+      const disk = memoryDisk();
+      const hold = new NoteHold(cut, { artifactId: "t_1", member });
+      if (from === "the open note") {
+        const n = phone(cut, disk, hold);
+        await n.session.start();
+        n.type("base\nmine");
+        void n.session.flush();
+      } else {
+        await hold.open();
+        const store = new NoteStore(disk);
+        const text = T("base\nmine");
+        await store.put({ key: "n1", text, updatedAt: 1, unsent: true, state: hold.snapshot(text), artifactId: "t_1" });
+        void sendWaiting(store, { open: () => false, link: () => hold, away: () => false });
+      }
+      await asking;
+
+      // Closed here. The app opens again from its files.
+      const again = new NoteStore(memoryDisk(new Map(disk.files)));
+      expect(phoneNoteRows({ home: await again.list() }, () => "Home")).toEqual([]);
+      const link = (r: NoteRecord) => NoteHold.from(client, r.state as NoteHoldState);
+      expect(await sendWaiting(again, { open: () => false, link, away: () => false })).toBe(1);
+      expect(server.versions("t_1")).toEqual(["base", "base\nmine"]);
+      expect(await again.get("n1")).toMatchObject({ unsent: false, text: { body: "base\nmine" } });
+    });
+
+it("words typed while a save of somebody else's note was on its way are there once after the app was closed", async () => {
+  const server = noteServer();
+  const client = createClient({ fetch: server.fetch });
+  server.note("t_1", "base");
+  let asked = () => {};
+  const asking = new Promise<void>((r) => (asked = r));
+  const cut = createClient({
+    fetch: async (input, init) => {
+      const answer = await server.fetch(input, init);
+      if (!init?.method || init.method === "GET") return answer;
+      asked();
+      return new Promise<Response>(() => undefined);
+    },
+  });
+  const disk = memoryDisk();
+  const n = phone(cut, disk, new NoteHold(cut, { artifactId: "t_1", member: { handle: "long", name: "Long" } }));
+  await n.session.start();
+  n.type("base\nmine");
+  void n.session.flush();
+  await asking;
+  n.type("base\nmine and more");
+  await n.session.flush();
+
+  const again = new NoteStore(memoryDisk(new Map(disk.files)));
+  expect(phoneNoteRows({ home: await again.list() }, () => "Home")).toEqual([]);
+  const link = (r: NoteRecord) => NoteHold.from(client, r.state as NoteHoldState);
+  expect(await sendWaiting(again, { open: () => false, link, away: () => false })).toBe(1);
+  expect(server.versions("t_1")).toEqual(["base", "base\nmine", "base\nmine and more"]);
 });

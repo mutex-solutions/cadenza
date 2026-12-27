@@ -30,7 +30,7 @@ for (const keep_sharp of [false, true]) {
           .evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight]);
       await expect.poll(shown).toEqual([20, 60]); // what the browser shows before the upload
       await app.gotoLibrary();
-      await app.add("New canvas");
+      await app.add("New note");
       await writeCanvas(page, "Turned picture\n");
       await page.getByLabel("Choose pictures").setInputFiles({ name: "turned.png", mimeType: "image/png", buffer: turnedPng() });
       // The editor puts empty images of its own beside a picture, for the caret.

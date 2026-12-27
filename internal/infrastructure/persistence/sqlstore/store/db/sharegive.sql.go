@@ -23,40 +23,6 @@ func (q *Queries) CloseMailedLink(ctx context.Context, arg CloseMailedLinkParams
 	return err
 }
 
-const countGivenByHandleSince = `-- name: CountGivenByHandleSince :one
-SELECT COUNT(*) FROM share_people
-WHERE owner_id = ?1 AND came_by = 'handle' AND created_at >= ?2
-`
-
-type CountGivenByHandleSinceParams struct {
-	OwnerID string
-	Since   int64
-}
-
-func (q *Queries) CountGivenByHandleSince(ctx context.Context, arg CountGivenByHandleSinceParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countGivenByHandleSince, arg.OwnerID, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countMailedLinksSince = `-- name: CountMailedLinksSince :one
-SELECT COUNT(*) FROM share_links
-WHERE owner_id = ?1 AND sent_to_sealed <> '' AND created_at >= ?2
-`
-
-type CountMailedLinksSinceParams struct {
-	OwnerID string
-	Since   int64
-}
-
-func (q *Queries) CountMailedLinksSince(ctx context.Context, arg CountMailedLinksSinceParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countMailedLinksSince, arg.OwnerID, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createMailedLink = `-- name: CreateMailedLink :exec
 INSERT INTO share_links (id, owner_id, artifact_id, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at)
 VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6,

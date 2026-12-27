@@ -94,7 +94,7 @@ const (
 
 // Events of the sharing context.
 const (
-	EventCopyChanged      = "copy.changed"      // a copy you sent was published, updated or removed, or its Keep up to date changed
+	EventCopyChanged      = "copy.changed"      // a copy you sent was published, updated, removed, taken down or restored, or its Keep up to date changed
 	EventCopyShared       = "copy.shared"       // a contact sent you something: it notifies
 	EventShareRequested   = "share.requested"   // someone new sent you something: it never pushes
 	EventShareDecided     = "share.decided"     // you answered a share request, removed a copy sent to you, or undid either

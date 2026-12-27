@@ -23,6 +23,8 @@ type removal struct {
 	pages              *Pages
 	page, ask          string
 	anaToken, baoToken string
+	// off switches the page off.
+	off func(t *testing.T)
 }
 
 func newRemoval(t *testing.T) *removal {
@@ -49,6 +51,12 @@ func newRemoval(t *testing.T) *removal {
 	return &removal{
 		pages: New(Deps{Sharing: e.Sharing, Access: e.Access, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session"}),
 		page:  "/p/" + slug, ask: "/p/" + slug + "/remove", anaToken: anaToken, baoToken: baoToken,
+		off: func(t *testing.T) {
+			t.Helper()
+			if _, err := e.Sharing.SetPage(ctx, ana, sent.ID, sharing.CopySetInput{On: new(false)}); err != nil {
+				t.Fatal(err)
+			}
+		},
 	}
 }
 
@@ -112,6 +120,38 @@ func TestPublicPageRemovedByItsAccount(t *testing.T) {
 		t.Fatalf("remove %d: %s", w.Code, w.Body.String())
 	}
 	if w := c.call(c.page, "", nil, nil); w.Code != http.StatusNotFound {
+		t.Fatalf("the removed page still answers %d", w.Code)
+	}
+}
+
+// A page that is switched off is closed already: the account it belongs to
+// is offered to remove it, not to unpublish it once more.
+func TestClosedPublicPageOffersToRemoveIt(t *testing.T) {
+	c := newRemoval(t)
+	c.off(t)
+	for _, session := range []string{"", c.baoToken} {
+		if w := c.call(c.page, session, nil, nil); w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "Remove") {
+			t.Fatalf("a closed page not theirs %d: %s", w.Code, w.Body.String())
+		}
+	}
+	w := c.call(c.page, c.anaToken, nil, nil)
+	if body := w.Body.String(); !strings.Contains(body, `rel="nofollow">Remove this page</a>`) || strings.Contains(body, "Unpublish") {
+		t.Fatalf("the closed page: %s", body)
+	}
+	w = c.call(c.ask, c.anaToken, nil, nil)
+	m := csrfField.FindStringSubmatch(w.Body.String())
+	if body := w.Body.String(); m == nil || !strings.Contains(body, "Remove this page?") || !strings.Contains(body, ">Remove this page</button>") ||
+		!strings.Contains(body, "is closed already") || strings.Contains(body, "npublish") {
+		t.Fatalf("the question: %s", body)
+	}
+	cookies := w.Result().Cookies()
+	if w := c.call(c.ask, c.anaToken, url.Values{"csrf": {"wrong"}}, cookies); !strings.Contains(w.Body.String(), "press Remove this page.") {
+		t.Fatalf("a post without the page's token: %s", w.Body.String())
+	}
+	if w := c.call(c.ask, c.anaToken, url.Values{"csrf": {m[1]}}, cookies); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Page removed") {
+		t.Fatalf("remove %d: %s", w.Code, w.Body.String())
+	}
+	if w := c.call(c.page, c.anaToken, nil, nil); w.Code != http.StatusNotFound {
 		t.Fatalf("the removed page still answers %d", w.Code)
 	}
 }

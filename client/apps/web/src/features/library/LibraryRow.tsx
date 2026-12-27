@@ -1,5 +1,5 @@
 import { drawingWaits, HOME, onUnsaved } from "../../app/unsentWords.ts";
-import { memo, Suspense, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { memo, Suspense, useEffect, useReducer, useState, useSyncExternalStore, type MouseEvent } from "react";
 import {
   accessLabel,
   agentLabel,
@@ -7,6 +7,7 @@ import {
   isOwn,
   linkOpened,
   onlyInvited,
+  publicSign,
   peopleLine,
   rowLabel,
   rowNeed,
@@ -108,9 +109,25 @@ function sameRow(a: LibraryRowProps, b: LibraryRowProps): boolean {
   );
 }
 
+const LONGEST_TIMER = 2 ** 31 - 1;
+
+/** The row's public sign, drawn again at the moment its last open page ends. */
+function usePublicSign(item: LibraryRowProps["item"]) {
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const until = item.public_until ?? 0;
+  useEffect(() => {
+    const left = until - Date.now();
+    if (left <= 0 || left > LONGEST_TIMER) return;
+    const timer = setTimeout(again, left);
+    return () => clearTimeout(timer);
+  }, [until]);
+  return publicSign(item);
+}
+
 /** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail. */
 function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, done = false }: LibraryRowProps) {
   const need = rowNeed(item);
+  const { open, by } = usePublicSign(item);
   const access = accessLabel(item);
   const verdict = done ? S.library.done : rowVerdict(item);
   const from = !need && !verdict && onlyInvited(item) ? "" : peopleLine(item);
@@ -175,17 +192,17 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
         )}
         <span className="when">{shortAgo(item.updated_at, now)}</span>
         {place && <span className="place">{place}</span>}
-        {item.public && !item.published_by && (
+        {open && !by && (
           <span className="pub" title="Public">
             <Icon name="globe" size={14} />
           </span>
         )}
       </span>
-      {item.published_by && (
+      {by && (
         <span className="meta pubm" aria-hidden="true">
           <Icon name="globe" size={13} />
           <span>
-            Published by {agentLabel(item.published_by.agent)} · {shortAgo(item.published_by.at, now)}
+            Published by {agentLabel(by.agent)} · {shortAgo(by.at, now)}
           </span>
         </span>
       )}

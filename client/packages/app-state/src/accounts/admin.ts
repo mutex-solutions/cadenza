@@ -10,9 +10,9 @@ export interface AdminSection {
 }
 
 const ALL: readonly AdminSection[] = [
-  { key: "users", label: "Users", hint: "Roles, quotas and account access" },
+  { key: "users", label: "Users", hint: "Roles, limits and account access" },
   { key: "invites", label: "Invites", hint: "Who is invited and hasn't joined yet" },
-  { key: "signin", label: "Sign-up and sign-in", hint: "Who may join, and how people sign in" },
+  { key: "signin", label: "Sign-up and sign-in", hint: "Who can join, and how people sign in" },
   { key: "reports", label: "Reports", hint: "Takedowns and reports on accounts" },
   { key: "log", label: "Security log", hint: "Admin actions and your sign-ins" },
   { key: "server", label: "Server", hint: "Mode, version and sign-up" },

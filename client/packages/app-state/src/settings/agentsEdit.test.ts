@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AGENTS_EDIT, agentsEditChangedMessage, agentsEditOf } from "./agentsEdit.ts";
 
-describe("Agents may edit", () => {
+describe("Agents can edit", () => {
   it("offers only their own work first, then each other's work too", () => {
     expect(AGENTS_EDIT.map((c) => [c.value, c.title])).toEqual([
       ["own", "Only their own work"],

@@ -137,11 +137,11 @@ export function PublicCopiesSection({
               <Note>{`${h.name} disconnected ${source}, so nothing goes there any more. Connect it again, or remove it here.`}</Note>
             ) : (
               <SwitchCell
-                title="Agents may publish here"
+                title="Agents can publish here"
                 sub={anything ? agentPublishWords.switchHint : agentPublishWords.switchHintOwn}
                 value={h.agents_may_publish}
                 disabled={busy}
-                label={`Agents may publish to ${h.name}`}
+                label={`Agents can publish to ${h.name}`}
                 onChange={(on) =>
                   void act(() => client.call("share-host-set", { params: { id: h.id }, body: { agents_may_publish: on } }), "Saved")
                 }

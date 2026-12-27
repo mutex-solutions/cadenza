@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -26,6 +27,29 @@ func TestLibraryStarProbes(t *testing.T) {
 		if !strings.Contains(plan, "sqlite_autoindex_stars_1 (owner_id=? AND artifact_id=?)") {
 			t.Errorf("star lookup was not per artifact:\n%s", plan)
 		}
+	}
+}
+
+// Scrolling past a busy artifact should not read each version to find
+// the latest, or visit its question history when nothing is open.
+func TestLibraryRowFactsSkipHistory(t *testing.T) {
+	s := openMemory(t)
+	args := []any{"owner"}
+	for range 50 {
+		args = append(args, "artifact")
+	}
+	args = append(args, 1)
+	plan := planOf(t, s, store.RowFactsSQL(dialect, 50, 0), args...)
+	if !strings.Contains(plan, "(thread_id=? AND seq=?)") {
+		t.Error("latest post lookup reads old versions")
+	}
+	threads := strings.LastIndex(plan, "SEARCH t USING INDEX sqlite_autoindex_threads_1 (id=?)")
+	questions := strings.Index(plan, "SEARCH q USING INDEX questions_thread")
+	if threads < 0 || threads > questions {
+		t.Error("questions read before checking the thread's open count")
+	}
+	if t.Failed() {
+		t.Log(plan)
 	}
 }
 

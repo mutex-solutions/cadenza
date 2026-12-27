@@ -52,7 +52,7 @@ describe("an agent's publish or send request", () => {
   });
 
   it("says that every page goes out, only for a version with several pages", () => {
-    expect(publishPages(ask({ version: 2, pages: 5 }))).toBe("All 5 pages are shared, also folded parts.");
+    expect(publishPages(ask({ version: 2, pages: 5 }))).toBe("All 5 pages are shared, including collapsed parts.");
     expect(publishPages(ask({ version: 2, pages: 1 }))).toBe("");
     // No pages, or an older server that doesn't count them.
     expect(publishPages(ask({ version: 2 }))).toBe("");

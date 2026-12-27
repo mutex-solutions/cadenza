@@ -138,7 +138,7 @@ func TestDiscoveryInBannerAndAddresses(t *testing.T) {
 			t.Fatalf("%+v: discovery = %+v, banner: %q", tc, d, text)
 		}
 		if d.On {
-			if !strings.Contains(text, "LAN discovery is on. Phones on the same Wi-Fi (same subnet) can find this server.") {
+			if !strings.Contains(text, "LAN discovery is on. Phones on the same Wi-Fi can find this server.") {
 				t.Errorf("missing discovery hint: %s", text)
 			}
 		} else if !strings.Contains(text, "LAN discovery is off. "+d.Reason) || strings.Contains(text, ".local:") {

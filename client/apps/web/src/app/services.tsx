@@ -1,5 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { goneLine } from "./gone.ts";
+import { noWayTo } from "./noWayTo.ts";
 import { ownWork, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import { LibraryStore } from "@cadenza/app-state/web";
 import {
@@ -98,6 +99,7 @@ function homeClient(o: ServiceOptions, unauthorized: Services["unauthorized"], o
     signIn: () => read(SIGNED_IN),
     showsDrawings: true,
     showsAuthors: baseUrl ? "asked" : "always",
+    noWay: noWayTo(baseUrl),
   });
 }
 

@@ -83,12 +83,12 @@ describe("Admin → Users", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, admin" }));
     sheet = screen.getByRole("dialog", { name: "Alex Le" });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Disable Alex" }));
-    expect(await screen.findByText(/Alex Le is disabled/)).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Suspend Alex" }));
+    expect(await screen.findByText(/Alex Le is suspended/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/accounts/o_3/suspend")[0]?.body).toEqual({ suspended: true });
-    expect(await screen.findByText("Disabled")).toBeTruthy();
+    expect(await screen.findByText("Suspended")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, admin" }));
-    fireEvent.click(screen.getByRole("button", { name: "Enable Alex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unsuspend Alex" }));
     expect(await screen.findByText("Alex Le can sign in again")).toBeTruthy();
     expect(f.of("POST", "/api/v1/accounts/o_3/suspend")[1]?.body).toEqual({ suspended: false });
   });
@@ -102,14 +102,14 @@ describe("Admin → Users", () => {
     renderWith(<UsersSection me={{ ...meOwner, mode: "local" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Long, o_1@acme.dev, owner" }));
     expect(screen.queryByText(/Never signed in|Last active/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Edit quota" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit limits" })).toBeNull();
   });
 
   it("checks limits and saves the quota in artifacts and bytes", async () => {
     const { f } = setup({ ...meOwner, owner_id: "o_2", role: "admin" });
     fireEvent.click(await screen.findByRole("button", { name: "Alex Le, o_3@acme.dev, member" }));
-    fireEvent.click(screen.getByRole("button", { name: "Edit quota" }));
-    const save = screen.getByRole("button", { name: "Save quota" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit limits" }));
+    const save = screen.getByRole("button", { name: "Save limits" });
     fireEvent.change(screen.getByLabelText("Artifact limit"), { target: { value: "-1" } });
     fireEvent.click(save);
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -117,7 +117,7 @@ describe("Admin → Users", () => {
     fireEvent.change(screen.getByLabelText("Artifact limit"), { target: { value: "10" } });
     fireEvent.change(screen.getByLabelText("Storage limit (MB)"), { target: { value: "1.5" } });
     fireEvent.click(save);
-    expect(await screen.findByText("Updated quota for Alex Le")).toBeTruthy();
+    expect(await screen.findByText("Updated limits for Alex Le")).toBeTruthy();
     expect(f.of("POST", "/api/v1/accounts/o_3/quota")[0]?.body).toEqual({ max_artifacts: 10, max_bytes: 1572864 });
   });
 
@@ -161,17 +161,17 @@ describe("Admin → Users", () => {
     expect(await screen.findByText("@bad.word · o_3@acme.dev")).toBeTruthy();
     expect(screen.queryByText(/@long/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, member" }));
-    fireEvent.click(screen.getByRole("button", { name: "Take @bad.word away" }));
-    const dialog = screen.getByRole("dialog", { name: "Take @bad.word away?" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove the name @bad.word" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove the name @bad.word?" });
     expect(dialog.textContent).toContain("Alex gets another @name, is told, and can choose a new one.");
     const calls = () => f.of("POST", "/api/v1/accounts/o_3/handle/remove").map((c) => c.body);
     expect(calls()).toEqual([]);
-    const take = () => fireEvent.click(within(dialog).getByRole("button", { name: "Take it away" }));
+    const take = () => fireEvent.click(within(dialog).getByRole("button", { name: "Remove @name" }));
     take();
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(/^This person isn't @bad\.word any more\./);
     refuse = false;
     take();
-    expect(await screen.findByText("@bad.word is taken away from Alex Le")).toBeTruthy();
+    expect(await screen.findByText("Removed @bad.word from Alex Le")).toBeTruthy();
     expect(calls()).toEqual([{ handle: "bad.word" }, { handle: "bad.word" }]);
   });
 

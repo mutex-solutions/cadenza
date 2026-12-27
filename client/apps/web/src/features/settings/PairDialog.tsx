@@ -18,7 +18,7 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
   const pair = useAction(async (pairCode: string, pairName: string) => {
     const out = await store.pair(pairCode, pairName);
     if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
-    say(`${out.name} is paired. "cadenza login" on that computer finishes by itself.`);
+    say(`${out.name} is paired. "cadenza login" on that computer finishes automatically.`);
     onClose();
   });
   const submit = (e: FormEvent) => {

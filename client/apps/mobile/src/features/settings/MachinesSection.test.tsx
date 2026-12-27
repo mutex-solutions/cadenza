@@ -105,12 +105,12 @@ describe("MachinesSection", () => {
     );
     await fireEvent.press(await screen.findByRole("button", { name: "Studio, 0 sessions · never seen" }));
     expect(screen.getByRole("header", { name: "Studio" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Remove, Its keys stop working at once" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Remove, Its keys stop working right away" }));
     expect(screen.getByRole("header", { name: "Remove Studio?" })).toBeTruthy();
     expect(screen.getByText(/its open requests close/)).toBeTruthy();
     expect(call).not.toHaveBeenCalledWith("machine-remove", expect.anything());
     await fireEvent.press(screen.getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Removed Studio. Its agents lost access to everything you shared"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Removed Studio. Its agents lost all access"));
     expect(call).toHaveBeenCalledWith("machine-remove", { params: { id: "m1" } });
     expect(call.mock.calls.filter((c) => c[0] === "machines")).toHaveLength(2);
     expect(screen.queryByTestId("confirm-sheet")).toBeNull();

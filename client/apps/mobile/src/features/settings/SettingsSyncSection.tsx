@@ -18,7 +18,7 @@ import { useTheme } from "../../theme";
 const WHAT: { category: SyncCategory; title: string; sub: string }[] = [
   { category: "appearance", title: "Appearance", sub: "Theme, style, colours, font and text size." },
   { category: "notifications", title: "Notifications", sub: "Which kinds notify you, private titles and quiet hours." },
-  { category: "notes", title: "Notes", sub: "Who a new note starts for. Syncs through servers from 0.3.7." },
+  { category: "notes", title: "Notes", sub: "Who can read a new note. Needs a server on 0.3.7 or newer." },
   { category: "sources", title: "List of sources", sub: "Addresses and names. Each phone signs in to each source itself." },
 ];
 
@@ -146,8 +146,8 @@ export function SettingsSyncSection() {
           : choice.on && through
             ? ". "
             : ""}
-        Never synced: sign-ins, approvals and keys. A source that arrives by sync asks you to sign in. Any source you are signed in to can
-        hold your settings, Cadenza Hosted included.
+        Never synced: sign-ins, approvals and keys. A source added by sync asks you to sign in. Any source you are signed in to can hold
+        your settings, Cadenza Hosted included.
       </Note>
       {choice.on && through ? (
         <Button title="Stop and delete synced copy" onPress={() => setConfirming(true)} testID="sync-stop-everywhere" />

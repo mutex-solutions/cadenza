@@ -63,5 +63,5 @@ export function copyLine(o: Pick<FileOrigin, "version">, source: string, origina
 /** What opening a file you already have says: "You already have this: Launch plan (v3)." and the file's version if another. */
 export function haveLine(have: NonNullable<OpenFileOutput["have"]>, fileVersion: number): string {
   const line = `You already have this: ${have.title} (v${have.version}).`;
-  return have.version === fileVersion ? line : `${line} This file holds v${fileVersion}.`;
+  return have.version === fileVersion ? line : `${line} This file contains v${fileVersion}.`;
 }

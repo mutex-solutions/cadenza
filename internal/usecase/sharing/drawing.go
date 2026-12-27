@@ -10,31 +10,34 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// forHost strips drawing metadata from upload requests. Only a host that
-// advertises drawings receives the extra files and the full post.
-func (s *Service) forHost(ctx context.Context, owner kernel.OwnerID, c Conn, snap *library.Snapshot) ([]media.FileRef, error) {
+// forHost strips metadata from uploads and sends related files only for
+// drawings and templates the host supports.
+func (s *Service) forHost(ctx context.Context, c Conn, snap *library.Snapshot) ([]media.FileRef, []int, error) {
 	if snap.Kind != librarydomain.KindPage && snap.Kind != librarydomain.KindDrawing && !slices.ContainsFunc(snap.Files, func(f media.FileRef) bool { return f.Block != nil || f.Drawing != nil }) {
-		return snap.Files, nil
+		return snap.Files, nil, nil
 	}
 	var can ShareHostCan
 	if remote, ok := s.remote(c).(PageRemote); ok {
 		var err error
 		can, err = remote.Can(ctx, c)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if err := adaptSnapshot(snap, can); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.hostFiles(ctx, owner, snap.Files, can)
+	refs, needSize := hostFiles(snap.Files, can)
+	return refs, needSize, nil
 }
 
-func (s *Service) hostFiles(ctx context.Context, owner kernel.OwnerID, files []media.FileRef, can ShareHostCan) ([]media.FileRef, error) {
+func hostFiles(files []media.FileRef, can ShareHostCan) ([]media.FileRef, []int) {
 	var refs []media.FileRef
+	var needSize []int
 	seen := map[string]bool{}
 	for _, f := range files {
 		related := f.Related()
@@ -50,17 +53,13 @@ func (s *Service) hostFiles(ctx context.Context, owner kernel.OwnerID, files []m
 				}
 				seen[im.SHA256] = true
 				if im.Size == 0 {
-					size, err := s.d.Files.StoredSize(ctx, owner, im.SHA256)
-					if err != nil {
-						return nil, err
-					}
-					im.Size = size
+					needSize = append(needSize, len(refs))
 				}
 				refs = append(refs, im)
 			}
 		}
 	}
-	return refs, nil
+	return refs, needSize
 }
 
 func adaptSnapshot(snap *library.Snapshot, can ShareHostCan) error {
@@ -129,19 +128,19 @@ func (s *Service) confirmCopy(ctx context.Context, owner kernel.OwnerID, c CopyC
 			}
 		}
 	}
-	refs := copyFiles(c)
-	if err := s.d.Files.Confirm(ctx, owner, refs); err != nil {
+	read, err := s.d.Files.ConfirmCopy(ctx, owner, copyFiles(c))
+	if err != nil {
 		return err
 	}
-	if err := s.checkUnopened(ctx, owner, c, scenes); err != nil {
+	if err := checkUnopened(ctx, read, c, scenes); err != nil {
 		return err
 	}
-	return s.readDrawings(ctx, owner, scenes, vectors)
+	return readDrawings(ctx, read, scenes, vectors)
 }
 
 // checkUnopened checks the shapes of a drawing an agent made and nobody has
 // opened yet. It comes without pictures, so nothing else about it is known.
-func (s *Service) checkUnopened(ctx context.Context, owner kernel.OwnerID, c CopyContent, known map[string][]string) error {
+func checkUnopened(ctx context.Context, read files.CopyReader, c CopyContent, known map[string][]string) error {
 	if c.Kind != librarydomain.KindDrawing {
 		return nil
 	}
@@ -153,7 +152,7 @@ func (s *Service) checkUnopened(ctx context.Context, owner kernel.OwnerID, c Cop
 		if _, ok := known[f.SHA256]; ok {
 			continue
 		}
-		b, err := s.d.Files.Read(ctx, owner, f.SHA256, drawing.MaxScene)
+		b, err := read(ctx, f.SHA256, drawing.MaxScene)
 		if err != nil {
 			return err
 		}
@@ -168,9 +167,9 @@ func (s *Service) checkUnopened(ctx context.Context, owner kernel.OwnerID, c Cop
 	return nil
 }
 
-func (s *Service) readDrawings(ctx context.Context, owner kernel.OwnerID, scenes map[string][]string, vectors map[string]bool) error {
+func readDrawings(ctx context.Context, read files.CopyReader, scenes map[string][]string, vectors map[string]bool) error {
 	for h, inside := range scenes {
-		b, err := s.d.Files.Read(ctx, owner, h, drawing.MaxScene)
+		b, err := read(ctx, h, drawing.MaxScene)
 		if err != nil {
 			return err
 		}
@@ -179,7 +178,7 @@ func (s *Service) readDrawings(ctx context.Context, owner kernel.OwnerID, scenes
 		}
 	}
 	for h := range vectors {
-		b, err := s.d.Files.Read(ctx, owner, h, drawing.MaxSVG)
+		b, err := read(ctx, h, drawing.MaxSVG)
 		if err != nil {
 			return err
 		}

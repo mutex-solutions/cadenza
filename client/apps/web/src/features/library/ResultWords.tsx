@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { filterTags, NO_FILTERS, removeTag, resultCount } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
+import { useDraftsFound } from "../../app/drafts.ts";
 import { useServices } from "../../app/services.tsx";
 import type { AllCounts } from "./allCounts.ts";
 import { useMachineName } from "./useLibrary.ts";
@@ -11,9 +12,10 @@ export function ResultWords({ state, counts }: { state: LibraryState; counts: Al
   const { library } = useServices();
   const machineName = useMachineName(state);
   const f = state.filters;
+  const drafts = useDraftsFound(f.q.trim());
   // Until this search is answered, also when it failed, the last count stays, or a wrong one would be read out.
   const said = useRef("");
-  if (!state.loading && !state.error) said.current = resultCount(counts, f.q);
+  if (!state.loading && !state.error) said.current = resultCount({ matching: counts.matching + drafts, total: counts.total + drafts }, f.q);
   return (
     <>
       <span className="cnt">{said.current}</span>

@@ -147,9 +147,9 @@ function linkRow(copy: SentCopy, name: string, address: string, disconnected = f
     address,
     dest: address,
     line: takenDown(copy)
-      ? `An admin took this page down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.`
+      ? `An admin took this page down after a report, so no one can open it. Open the link to see why and to send a counter-notice.`
       : unconfirmed(copy)
-        ? `${name} did not answer when this was published, so a page may be there or not.${disconnected ? "" : " Try again to finish it, or unpublish it."}`
+        ? `${name} didn't respond when this was published, so the page may or may not be there.${disconnected ? "" : " Try again to finish it, or unpublish it."}`
         : `A public page is on ${place(name, address)}. ${ANYONE}`,
     status: copyStatus(copy, disconnected),
     ...(unconfirmed(copy) ? { unconfirmed: true } : {}),

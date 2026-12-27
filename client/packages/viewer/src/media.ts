@@ -21,7 +21,9 @@ function resolveWhenVisible(ctx: Ctx, el: HTMLElement, f: FileRef, what: string,
 }
 
 function unavailable(ctx: Ctx, el: HTMLElement, what: string): void {
-  el.replaceChildren(viewerNote(ctx.doc, `${what} unavailable. The file store can't be reached right now.`, "cz-unavailable"));
+  el.replaceChildren(
+    viewerNote(ctx.doc, `Can't load this ${what === "PDF" ? what : what.toLowerCase()} right now. Try again later.`, "cz-unavailable"),
+  );
 }
 
 export function isFileRef(v: unknown): v is FileRef {
@@ -300,7 +302,7 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
       })
       .catch(() => {
         loading.className = "cz-unavailable";
-        loading.textContent = "Page unavailable. The file store can't be reached right now.";
+        loading.textContent = "Can't load this page right now. Try again later.";
       });
   };
   if (f.block) place();

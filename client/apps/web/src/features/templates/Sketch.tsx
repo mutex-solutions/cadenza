@@ -1,14 +1,26 @@
 // A sample drawn small and still: how each block looks when it is filled, without the code that draws real pages.
 import type { ReactNode } from "react";
+import {
+  blockOf,
+  cardsOf,
+  changeOf,
+  chartShape,
+  diffLines,
+  fileName,
+  inline,
+  isRow,
+  linesOf,
+  nodesOf,
+  ownValues,
+  rowsOf,
+  said,
+  textLines,
+  type Part,
+  type Row,
+} from "@cadenza/app-state";
 import { Frame } from "./Frame.tsx";
 import type { Definition } from "./fields.ts";
-import { chartShape, inline, nodesOf, textLines } from "./sketchText.ts";
-import { blockOf, fileName, fill, isRow, type Part, type Row } from "./sketch.ts";
-
-const str = (v: unknown) =>
-  typeof v === "number" ? v.toLocaleString("en-US") : typeof v === "string" || typeof v === "boolean" ? String(v) : "";
-const rowsOf = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isRow) : []);
-const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
+import { fill } from "./sketch.ts";
 
 /** Words with their bold, code and links, never the signs for them. */
 const Words = ({ text }: { text: string }) =>
@@ -40,20 +52,15 @@ function Picture({ of = PICTURE, caption }: { of?: string; caption?: string }) {
 }
 
 function Metric({ row }: { row: Row }) {
-  const { value, before, good } = row;
-  const number = (v: unknown) => parseFloat(str(v).replace(/,/g, ""));
-  const [now, was] = [number(value), number(before)];
-  const by = was ? Math.round(((now - was) / Math.abs(was)) * 100) : NaN;
-  const change = Number.isFinite(by) && by ? `${by > 0 ? "+" : "−"}${Math.abs(by)}%` : "";
-  const tone = change && (good === "up" || good === "down") ? (by > 0 === (good === "up") ? "sk-good" : "sk-bad") : "";
+  const { change, tone } = changeOf(row);
   return (
     <div className="sk-box">
-      <small>{str(row.label)}</small>
+      <small>{said(row.label)}</small>
       <strong>
-        {str(value)}
-        {row.unit ? <small> {str(row.unit)}</small> : null}
+        {said(row.value)}
+        {row.unit ? <small> {said(row.unit)}</small> : null}
       </strong>
-      {change && <em className={tone}>{change}</em>}
+      {change && <em className={tone && `sk-${tone}`}>{change}</em>}
     </div>
   );
 }
@@ -74,35 +81,27 @@ function Chart({ spec }: { spec: Row }) {
 
 /** A block of somebody's own, where only its values are known: the first words as its title, the rest under them. */
 function Own({ row, most }: { row: Row; most: number }) {
-  const all = Object.values(row).filter((v) => (typeof v === "object" ? v !== null : str(v)));
-  const first = all.find((v) => typeof v === "string");
-  // The title, then its lists and pictures, then what is said about them.
-  const rank = (v: unknown) => (v === first ? 0 : typeof v === "object" ? 1 : 2);
-  const values = all.sort((a, b) => rank(a) - rank(b));
-  return values.slice(0, most).map((value, i) => (
-    <div key={i} className={i === 0 && value === first ? "sk-h" : undefined}>
-      {isRow(value) || Array.isArray(value) ? <Draw part={{ value }} most={most} /> : <Words text={str(value)} />}
-    </div>
-  ));
+  return ownValues(row)
+    .slice(0, most)
+    .map(({ value, title }, i) => (
+      <div key={i} className={title ? "sk-h" : undefined}>
+        {isRow(value) || Array.isArray(value) ? <Draw part={{ value }} most={most} /> : <Words text={said(value)} />}
+      </div>
+    ));
 }
 
-/** Rows of a list nobody knows the shape of: numbers with their names as cards, anything else as lines of a table. */
 function Rows({ rows }: { rows: Row[] }) {
-  const cells = rows.map((r) => Object.values(r).map(str).filter(Boolean).slice(0, 4));
-  const isNumber = (text: string) => /^\D{0,3}\d[\d\s.,]*\D{0,4}$/.test(text);
-  if (!cells.every((c) => c.length < 4 && c.some(isNumber) && c.some((t) => !isNumber(t)))) return <Table rows={cells} />;
+  const { cards, cells } = cardsOf(rows);
+  if (!cards) return <Table rows={cells} />;
   return (
     <div className="sk-cols">
-      {cells.map((c, i) => {
-        const [value, change] = c.filter(isNumber);
-        return (
-          <div key={i} className="sk-box">
-            <small>{c.find((t) => !isNumber(t))}</small>
-            <strong>{value}</strong>
-            {change && <em>{change}</em>}
-          </div>
-        );
-      })}
+      {cards.map(({ name, value, change }, i) => (
+        <div key={i} className="sk-box">
+          <small>{name}</small>
+          <strong>{value}</strong>
+          {change && <em>{change}</em>}
+        </div>
+      ))}
     </div>
   );
 }
@@ -114,7 +113,7 @@ function Table({ columns, rows }: { columns?: unknown[]; rows: unknown[][] }) {
         <thead>
           <tr>
             {columns.map((c, i) => (
-              <th key={i}>{str(c)}</th>
+              <th key={i}>{said(c)}</th>
             ))}
           </tr>
         </thead>
@@ -124,7 +123,7 @@ function Table({ columns, rows }: { columns?: unknown[]; rows: unknown[][] }) {
           <tr key={i}>
             {row.map((cell, j) => (
               <td key={j}>
-                <Words text={str(cell)} />
+                <Words text={said(cell)} />
               </td>
             ))}
           </tr>
@@ -140,15 +139,15 @@ function Draw({ part, most }: { part: Part; most: number }): ReactNode {
   const rows = rowsOf(value).slice(0, most);
   switch (blockOf(part)) {
     case "text":
-      return <Lines text={str(value)} most={most} />;
+      return <Lines text={said(value)} most={most} />;
     case "callout":
       return (
-        <div className={`sk-callout sk-${str(row.tone)}`}>
-          <Lines text={str(row.text)} most={most} />
+        <div className={`sk-callout sk-${said(row.tone)}`}>
+          <Lines text={said(row.text)} most={most} />
         </div>
       );
     case "list":
-      return list(value)
+      return linesOf(value)
         .slice(0, most)
         .map((text, i) => (
           <p key={i} className="sk-li">
@@ -158,11 +157,11 @@ function Draw({ part, most }: { part: Part; most: number }): ReactNode {
     case "checklist":
       return rows.map((r, i) => (
         <p key={i} className={r.done ? "sk-done" : "sk-todo"}>
-          <Words text={str(r.text)} />
+          <Words text={said(r.text)} />
         </p>
       ));
     case "image":
-      return <Picture caption={str(row.alt)} />;
+      return <Picture caption={said(row.alt)} />;
     case "video":
       return <Picture of="M9 7l8 5-8 5z" />;
     case "webpage":
@@ -179,7 +178,7 @@ function Draw({ part, most }: { part: Part; most: number }): ReactNode {
       return (
         <div className="sk-cols">
           {rows.map((r, i) => (
-            <Picture key={i} caption={str(r.caption)} />
+            <Picture key={i} caption={said(r.caption)} />
           ))}
         </div>
       );
@@ -210,7 +209,7 @@ function Draw({ part, most }: { part: Part; most: number }): ReactNode {
     case "code":
       return (
         <div className="sk-code">
-          {str(row.code)
+          {said(row.code)
             .split("\n")
             .slice(0, most * 2)
             .join("\n")}
@@ -219,9 +218,7 @@ function Draw({ part, most }: { part: Part; most: number }): ReactNode {
     case "diff":
       return (
         <div className="sk-code">
-          {str(row.diff)
-            .split("\n")
-            .filter((l) => l && !/^(---|\+\+\+|@@|diff |index )/.test(l))
+          {diffLines(said(row.diff))
             .slice(0, most * 2)
             .map((l, i) => (
               <div key={i} className={l.startsWith("+") ? "sk-good" : l.startsWith("-") ? "sk-bad" : undefined}>
@@ -233,7 +230,7 @@ function Draw({ part, most }: { part: Part; most: number }): ReactNode {
     case "diagram":
       return (
         <div className="sk-flow">
-          {nodesOf(str(row.mermaid)).map((name) => (
+          {nodesOf(said(row.mermaid)).map((name) => (
             <span key={name} className="sk-box">
               {name}
             </span>
@@ -243,7 +240,7 @@ function Draw({ part, most }: { part: Part; most: number }): ReactNode {
     case "links":
       return rows.map((r, i) => (
         <p key={i} className="sk-link">
-          {str(r.title) || str(r.url)}
+          {said(r.title) || said(r.url)}
         </p>
       ));
     case "choices":
@@ -251,14 +248,14 @@ function Draw({ part, most }: { part: Part; most: number }): ReactNode {
         <div className="sk-cols">
           {rows.map((r, i) => (
             <div key={i} className="sk-box">
-              <b>{str(r.title)}</b>
-              <Lines text={str(r.text)} most={2} />
-              {list(r.pros).map((t) => (
+              <b>{said(r.title)}</b>
+              <Lines text={said(r.text)} most={2} />
+              {linesOf(r.pros).map((t) => (
                 <p key={t} className="sk-pro">
                   {t}
                 </p>
               ))}
-              {list(r.cons).map((t) => (
+              {linesOf(r.cons).map((t) => (
                 <p key={t} className="sk-con">
                   {t}
                 </p>
