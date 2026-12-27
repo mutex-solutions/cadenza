@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -142,6 +143,7 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 	if c.Owner != viewer {
 		v.Report = personReportLink(p.d.AppURL, c)
 		v.Leave = personRemoveLink(p.d.AppURL, c)
+		v.Library = strings.TrimRight(p.d.AppURL, "/") + "/"
 	}
 	v.Live, v.After = c.ID, after
 	v.App = p.appBar(r)

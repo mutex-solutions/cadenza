@@ -306,7 +306,7 @@ func (s *Service) deliveredTo(ctx context.Context, r Repo, from sharingdomain.Pr
 	d.person = to.person.Owner
 	switch {
 	case n.token != "":
-		d.mail = s.inviteMail(ctx, from, c, to.email, n.token)
+		d.mail = s.inviteMail(ctx, from, c, to, n.token)
 	case n.shown:
 		d.mail, err = s.notice(ctx, r, from, c, to)
 	}

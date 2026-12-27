@@ -2,10 +2,10 @@
 import { useRef, useState } from "react";
 import {
   addressOf,
-  limitLine,
   personCopies,
   sendCopies,
   sendLabel,
+  sendLine,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -23,7 +23,7 @@ import { useSending } from "./useSending.ts";
 export function SendSection({
   id,
   here,
-  data: { hosts, copies, left },
+  data,
   version,
   onDone,
 }: {
@@ -35,6 +35,7 @@ export function SendSection({
   onDone: () => void;
 }) {
   const { client } = useServices();
+  const { hosts, copies } = data;
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
@@ -68,7 +69,7 @@ export function SendSection({
         </div>
         {offers.list}
         <p className="share-line" role="status">
-          {limitLine(people, hostId, left)}
+          {sendLine(people, hostId, data)}
         </p>
         {/* The open list may have a note of its own; one at a time. */}
         {!(offers.list && field === "known") && (

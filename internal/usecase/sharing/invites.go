@@ -69,14 +69,50 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 	return s.Shared(ctx, owner, "")
 }
 
+func errInviteClosed() error {
+	return kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
+}
+
+// LookInvite is nil while the invite with this token can be collected by the
+// one it is for. The error of one that ran out has ReasonExpired, unless its
+// address stopped all invites: then nobody can send it again.
+func (s *Service) LookInvite(ctx context.Context, token string) error {
+	inv, err := s.d.Store.ShareInviteByHash(ctx, kernel.HashSecret(token))
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return err
+	}
+	now := s.d.Clock.Now()
+	if err != nil || !inv.Open(now) && !inv.Expired(now) {
+		return errInviteClosed()
+	}
+	if inv.Open(now) {
+		return nil
+	}
+	stopped, err := s.d.Accounts.InvitesStopped(ctx, inv.Email)
+	if err != nil {
+		return err
+	}
+	if stopped {
+		return errInviteClosed()
+	}
+	return errInviteExpired()
+}
+
+func errInviteExpired() error {
+	return kernel.NotFound("this invitation expired").WithFix("ask the sender to send it again").WithReason(kernel.ReasonExpired)
+}
+
 // openInvite is the invite with this token, still open and for this address.
 func openInvite(ctx context.Context, r Repo, token, email string, now time.Time) (*sharingdomain.Invite, error) {
 	inv, err := r.ShareInviteByHash(ctx, kernel.HashSecret(token))
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return nil, err
 	}
+	if err == nil && inv.Expired(now) {
+		return nil, errInviteExpired()
+	}
 	if err != nil || !inv.Open(now) {
-		return nil, kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
+		return nil, errInviteClosed()
 	}
 	if !inv.For(email) {
 		return nil, kernel.Forbidden("this was sent to another address").WithReason(kernel.ReasonOtherAddress).

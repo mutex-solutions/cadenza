@@ -241,6 +241,19 @@ func TestReadersHearOfALinkResetAndOfTheSwitch(t *testing.T) {
 	})
 }
 
+// A page opens for everybody; only keeping it takes an account.
+func TestAPagesEmailPromisesNoSignUpWhereItIsClosed(t *testing.T) {
+	eachPlace(t, func(t *testing.T, p published) {
+		p.SignupClosed = true
+		c := p.make(t, sharing.PublishInput{})
+		p.tell(t, c.ID, "new@acme.dev")
+		text := p.Mail.Last().Text
+		if !strings.Contains(text, "Open it: "+c.Link+"\n\nSign in with this email to keep it in your Cadenza:") || !strings.Contains(text, "You need an account on this server first.") {
+			t.Errorf("the page's email: %s", text)
+		}
+	})
+}
+
 func TestAnEmailWithoutAnAccountGetsThePageAndAnInvite(t *testing.T) {
 	eachPlace(t, func(t *testing.T, p published) {
 		c := p.make(t, sharing.PublishInput{})

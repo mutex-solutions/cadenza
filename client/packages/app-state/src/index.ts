@@ -446,6 +446,7 @@ export {
   sendCopies,
   openInviteLine,
   sendLabel,
+  sendLine,
   tellPeople,
   type SendResult,
 } from "./sharing/sendCopies.ts";

@@ -17,6 +17,7 @@ const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
 const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
 const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
 // On its own: the pages above come with much that nobody signed in needs.
+const OtherAccount = lazy(() => signin().then((m) => ({ default: m.OtherAccount })));
 const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })), byItself());
 const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
 
@@ -45,7 +46,7 @@ const signedOut = () => import("./signedOut.ts");
 /** The longest the library waits for the screen a new account may see first: nobody is held up at sign-up. */
 const NAME_WAIT_MS = 4000;
 
-type Auth = "checking" | "setup" | "login" | "app" | "name" | "in" | "error";
+type Auth = "checking" | "setup" | "login" | "app" | "other" | "name" | "in" | "error";
 
 /** The screen for their @name when the server asks for it. Whatever goes wrong, or takes too long, leads to the library. */
 const nameScreenFor = (client: Client, role: string | undefined, onDone: () => void) =>
@@ -274,7 +275,12 @@ function SignedIn() {
   const open = useCallback(
     async (now?: { role?: string }) => {
       const mine = ++turn.current;
-      if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
+      if (location.pathname.startsWith("/signin")) {
+        // Somebody signed in already, here or in another tab, came to the sign-in page on the way to another one.
+        const back = location.search && (await signin()).safeReturn(location.search);
+        if (back) return location.replace(back);
+        history.replaceState(null, "", "/");
+      }
       const screen = now && (await nameScreenFor(client, now.role, () => setAuth("in")));
       if (mine !== turn.current) return;
       setNameScreen(screen);
@@ -312,6 +318,7 @@ function SignedIn() {
       // An app opened this sign-in in a browser that is signed in already:
       // ask first, since any link can carry an app's challenge.
       if (location.pathname.startsWith("/signin") && appRequest(location.search)) return setAuth("app");
+      if (location.pathname === "/signin" && new URLSearchParams(location.search).has("other")) return setAuth("other");
       await open(now);
     } catch (e) {
       await failed(e);
@@ -416,17 +423,21 @@ function SignedIn() {
         </Lazy>
       );
     case "app":
+    case "other": {
+      const stay = () => {
+        history.replaceState(null, "", "/");
+        setAuth("in");
+      };
       return (
         <Lazy>
-          <AppConsent
-            go={(u) => location.assign(u)}
-            onCancel={() => {
-              history.replaceState(null, "", "/");
-              setAuth("in");
-            }}
-          />
+          {auth === "app" ? (
+            <AppConsent go={(u) => location.assign(u)} onCancel={stay} />
+          ) : (
+            <OtherAccount onSignOut={session.logout} onStay={stay} />
+          )}
         </Lazy>
       );
+    }
     case "name":
       return <Lazy>{nameScreen}</Lazy>;
     case "login":

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -33,10 +35,10 @@ func TestInviteFormsAndOrigin(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("a cross-site post: %d", w.Code)
 	}
-	w = httptest.NewRecorder()
-	p.ServeHTTP(w, httptest.NewRequest("GET", "https://cadenza.test/invites/cz_in_abc", nil))
+	c := newInviteClaim(t)
+	w = c.open(c.danToken)
 	body := w.Body.String()
-	if w.Code != http.StatusOK || !strings.Contains(body, `value="cz_in_abc"`) || !strings.Contains(body, `action="/invites/claim"`) ||
+	if w.Code != http.StatusOK || !strings.Contains(body, `value="`+c.token+`"`) || !strings.Contains(body, `action="/invites/claim"`) ||
 		!csrfField.MatchString(body) {
 		t.Fatalf("invite form %d: %s", w.Code, body)
 	}
@@ -148,10 +150,9 @@ func newInviteClaim(t *testing.T) *inviteClaim {
 		t.Fatalf("no invite link in %q", e.Mail.Last().Text)
 	}
 	c := &inviteClaim{Env: e, ana: ana, thread: out.ThreadID, token: strings.Fields(rest)[0], pages: New(Deps{Sharing: e.Sharing, Access: e.Access,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session", SecureCookies: true})}
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Cookie: "cadenza_session", SecureCookies: true, AppURL: "https://app.cadenza.test/"})}
 	c.dan, c.danToken = e.Member(t, "new@acme.dev", account.RoleMember)
-	w := httptest.NewRecorder()
-	c.pages.ServeHTTP(w, httptest.NewRequest("GET", "https://cadenza.test/invites/"+c.token, nil))
+	w := c.open(c.danToken)
 	body := w.Body.String()
 	m := csrfField.FindStringSubmatch(body)
 	if w.Code != http.StatusOK || m == nil {
@@ -159,6 +160,17 @@ func newInviteClaim(t *testing.T) *inviteClaim {
 	}
 	c.csrf, c.cookies = m[1], w.Result().Cookies()
 	return c
+}
+
+// open is the invitation's page for whoever has that session, "" for nobody.
+func (c *inviteClaim) open(session string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("GET", "https://cadenza.test/invites/"+c.token, nil)
+	if session != "" {
+		r.AddCookie(&http.Cookie{Name: "__Host-cadenza_session", Value: session, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Path: "/"})
+	}
+	w := httptest.NewRecorder()
+	c.pages.ServeHTTP(w, r)
+	return w
 }
 
 func (c *inviteClaim) post(origin, csrf string) *httptest.ResponseRecorder {
@@ -170,8 +182,10 @@ func (c *inviteClaim) post(origin, csrf string) *httptest.ResponseRecorder {
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("Origin", origin)
 	// Over HTTPS the API sets the session as __Host-cadenza_session.
-	r.AddCookie(&http.Cookie{Name: "__Host-cadenza_session", Value: c.danToken, Secure: true, HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Path: "/"})
+	if c.danToken != "" {
+		r.AddCookie(&http.Cookie{Name: "__Host-cadenza_session", Value: c.danToken, Secure: true, HttpOnly: true,
+			SameSite: http.SameSiteLaxMode, Path: "/"})
+	}
 	for _, ck := range c.cookies {
 		r.AddCookie(ck)
 	}
@@ -203,14 +217,108 @@ func TestInviteClaimNeedsItsFormToken(t *testing.T) {
 	}
 }
 
+// Signed out, an invitation leads to the sign-in page and from there back to
+// itself: before Get it, and when the session ended on the way to it.
+func TestAnInviteLeadsThroughSignInAndBack(t *testing.T) {
+	c := newInviteClaim(t)
+	back := `<a class="go" rel="noreferrer" href="/signin?return=%2Finvites%2F` + c.token + `">Sign in or create an account</a>`
+	opened := c.open("")
+	if body := opened.Body.String(); opened.Code != http.StatusOK || !strings.Contains(body, back) || strings.Contains(body, "Get it") {
+		t.Errorf("opened signed out: %d, no way to sign in: %s", opened.Code, body)
+	}
+	c.danToken = ""
+	pressed := c.post("https://cadenza.test", c.csrf)
+	if pressed.Code != http.StatusUnauthorized || !strings.Contains(pressed.Body.String(), back) {
+		t.Errorf("Get it signed out: %d, no way to sign in: %s", pressed.Code, pressed.Body)
+	}
+	for _, w := range []*httptest.ResponseRecorder{opened, pressed} {
+		if got := w.Header().Get("Referrer-Policy"); got != "same-origin" {
+			t.Errorf("another site is told the address: Referrer-Policy %q", got)
+		}
+	}
+	// What the form brings is part of a path here, never another address.
+	c.token = "/evil.test/../x?y"
+	if body := c.post("https://cadenza.test", c.csrf).Body.String(); !strings.Contains(body, `href="/signin?return=%2Finvites%2F%252Fevil.test%252F..%252Fx%253Fy"`) {
+		t.Errorf("a made-up secret leads elsewhere: %s", body)
+	}
+}
+
+// Where nobody new gets an account by signing in, no page promises one.
+func TestNoPagePromisesASignUpWhereItIsClosed(t *testing.T) {
+	c := newInviteClaim(t)
+	c.pages.d.Signin = c.Signin // invite only
+	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleView})
+	d.pages.(*Pages).d.Signin = d.Signin
+	session := c.danToken
+	c.danToken = ""
+	pressed := c.post("https://cadenza.test", c.csrf)
+	c.danToken = session
+	_, link := d.open("")
+	for what, body := range map[string]string{"an invitation": c.open("").Body.String(), "Get it": pressed.Body.String(), "a share link": link} {
+		if strings.Contains(body, "create an account") || !strings.Contains(body, `">Sign in</a>`) ||
+			!strings.Contains(body, "New here? You need an account on this server first. Ask its admin to invite you.") {
+			t.Errorf("%s: %s", what, body)
+		}
+	}
+	if body := c.open(session).Body.String(); strings.Contains(body, "New here?") {
+		t.Errorf("signed in: %s", body)
+	}
+}
+
+// An invitation that ran out says so before anybody signs in for it. A wrong
+// link learns nothing.
+func TestAnExpiredInviteSaysSo(t *testing.T) {
+	c := newInviteClaim(t)
+	c.Clock.Advance(sharingdomain.InviteTTL)
+	for who, w := range map[string]*httptest.ResponseRecorder{"signed out": c.open(""), "signed in": c.open(c.danToken), "Get it": c.post("https://cadenza.test", c.csrf)} {
+		body := w.Body.String()
+		if w.Code != http.StatusGone || !strings.Contains(body, "This invitation expired") || !strings.Contains(body, "Ask the sender for a new one.") ||
+			strings.Contains(body, "Get it") || strings.Contains(body, "/signin") {
+			t.Errorf("%s: %d %s", who, w.Code, body)
+		}
+	}
+	c.token = "cz_in_wrong"
+	if w := c.open(""); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "expired") {
+		t.Errorf("a wrong link: %d %s", w.Code, w.Body)
+	}
+}
+
 // Somebody signed in to another account hears why the invite doesn't open and
 // what to do, not that something broke here.
 func TestAnInviteToAnotherAddressSaysSo(t *testing.T) {
 	c := newInviteClaim(t)
-	_, c.danToken = c.Member(t, "other@acme.dev", account.RoleMember)
+	other, token := c.Member(t, "other@acme.dev", account.RoleMember)
+	c.Handle(t, other, "newd")
+	c.danToken = token
 	w := c.post("https://cadenza.test", c.csrf)
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "another email") {
-		t.Errorf("claimed by another account: %d %s", w.Code, w.Body.String())
+	body := w.Body.String()
+	for _, want := range []string{"another email", "You are signed in as @newd, with other@acme.dev.",
+		`<a class="go" rel="noreferrer" href="/signin?other=1&amp;return=%2Finvites%2F` + c.token + `">Use another account</a>`,
+		`<a class="go no" rel="noreferrer" href="https://app.cadenza.test/settings/account">Change my email</a>`} {
+		if w.Code != http.StatusForbidden || !strings.Contains(body, want) {
+			t.Errorf("claimed by another account: %d, without %q: %s", w.Code, want, body)
+		}
+	}
+	if strings.Contains(body, "new@acme.dev") {
+		t.Errorf("a forwarded link tells whose it was: %s", body)
+	}
+}
+
+// The link in an emailed invitation to an artifact opens at /l/ as well, and
+// says the same to another account.
+func TestAnEmailedShareLinkToAnotherAddressSaysSo(t *testing.T) {
+	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleView})
+	if _, err := d.Sharing.Give(t.Context(), library.Caller{Account: d.ana}, d.artifact, sharing.GiveInput{To: "new@acme.dev", Role: librarydomain.RoleView}); err != nil {
+		t.Fatal(err)
+	}
+	d.Sharing.FinishMail()
+	_, rest, _ := strings.Cut(d.Mail.Last().Text, "/invites/")
+	d.token = strings.Fields(rest)[0]
+	code, body := d.open(d.baoToken)
+	for _, want := range []string{"You are signed in as @bao, with bao@example.com.", `<a class="go" rel="noreferrer" href="/signin?other=1&amp;return=%2Fl%2F` + d.token + `">Use another account</a>`} {
+		if code != http.StatusForbidden || !strings.Contains(body, want) {
+			t.Errorf("%d, without %q: %s", code, want, body)
+		}
 	}
 }
 

@@ -4,11 +4,11 @@ import {
   copiesSentCount,
   copiesTitle,
   hasEmails,
-  limitLine,
   openInviteLine,
   personCopies,
   sendCopies,
   sendLabel,
+  sendLine,
   type PeopleList,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -46,7 +46,7 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
     async () => (waits() || !line ? undefined : sendCopies(client, people, { id, hostId, chosen: via.chosen, version, line })),
     props.onChanged,
   );
-  const limits = [limitLine(people, hostId, data.left), invites && host.can && !host.can.matchEmail && openInviteLine(via.name)];
+  const limits = [sendLine(people, hostId, data), invites && host.can && !host.can.matchEmail && openInviteLine(via.name)];
   const limit = limits.filter(Boolean).join(" ");
   const sent = personCopies(data.copies);
   return (
