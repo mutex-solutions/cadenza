@@ -288,7 +288,7 @@ Do not reopen if access is uncertain.
 
 The same steps as for [everybody](../reference/server-commands.md#go-back-to-an-earlier-version), and the ones the
 upgrade rehearsal runs. `<new>` is the release that runs now, `<old>` the one to go back to. No server runs from step 1
-to step 7, so nobody can open anything early. Use the same image (v0.3.11 or later) for all three `open-links`
+to step 7, so nobody can open anything early. Use the same image (v0.3.12 or later) for all three `open-links`
 commands. If the list cannot check sign-ins or machines, save a fresh list from the later database before proceeding.
 
 1. Post on the status page. Stop Argo CD from syncing the application and scale the API to 0

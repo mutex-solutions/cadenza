@@ -116,10 +116,10 @@ func TestRestoreInstructionsAgree(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(string(data)), " ")
-		if page == "reference/server-commands.md" && !strings.Contains(text, "cadenza:v0.3.11 open-links save") {
+		if page == "reference/server-commands.md" && !strings.Contains(text, "cadenza:v0.3.12 open-links save") {
 			t.Error("Docker save example predates access checks")
 		}
-		terms := []string{"v0.3.11 or later", "`access`"}
+		terms := []string{"v0.3.12 or later", "`access`"}
 		if page != "maintainers/deploying-hosted.md" {
 			terms = append(terms, "`access` must be empty", "no warning about an earlier list")
 		}
@@ -129,7 +129,7 @@ func TestRestoreInstructionsAgree(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(openLinksHelp, "v0.3.11 or later") || strings.Contains(openLinksHelp, "earlier passwords and removed passkeys") {
+	if !strings.Contains(openLinksHelp, "v0.3.12 or later") || strings.Contains(openLinksHelp, "earlier passwords and removed passkeys") {
 		t.Error("help does not distinguish lists that can check sign-ins")
 	}
 }

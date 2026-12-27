@@ -193,7 +193,7 @@ The server can wrap the secrets it stores with a key of its own
 
 - **New SQLite stacks** make `/data/secret.key` on the first start, beside the database in the `cadenza-data` volume.
   Copy it to a private place apart from your backups: `docker compose cp cadenza:/data/secret.key .`
-- **Postgres stacks, and SQLite stacks from before v0.3.11,** make no key. Make one with `openssl rand -hex 32`, keep a copy in a private place apart from
+- **Postgres stacks, and SQLite stacks from before v0.3.12,** make no key. Make one with `openssl rand -hex 32`, keep a copy in a private place apart from
   your backups, put it in `compose.override.yml` and run `docker compose up -d`:
 
 ```yaml

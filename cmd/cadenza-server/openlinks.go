@@ -49,7 +49,7 @@ the database schema, so the newer version's program works on an older version's
 database. A removed link can't be opened again; its owner shares anew. Delete a
 disabled account under Admin → Users if it was deleted before.
 
-Use the same program (v0.3.11 or later) for save, check and close. If the list
+Use the same program (v0.3.12 or later) for save, check and close. If the list
 cannot check sign-ins or machines, save a new one from the later database.
 Check server invites, account roles, agent permissions and blocks by hand.
 `

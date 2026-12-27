@@ -41,9 +41,9 @@ func (b before) upgradeAnswers() []rule {
 		return err == nil && old >= 0 && reserved[id] > 0 && d.is == strconv.Itoa(old+reserved[id])
 	}
 	return append([]rule{
-		{by: "v0.3.11", where: regexp.MustCompile(`^\S+ /(account/usage|accounts accounts\[\] usage) artifacts$`), kind: changed,
+		{by: "v0.3.12", where: regexp.MustCompile(`^\S+ /(account/usage|accounts accounts\[\] usage) artifacts$`), kind: changed,
 			when: countsDrafts, why: "each unpublished draft reserves one artifact"},
-		{by: "v0.3.11", where: regexp.MustCompile(`^\S+ /admin/status storage detail$`), kind: changed,
+		{by: "v0.3.12", where: regexp.MustCompile(`^\S+ /admin/status storage detail$`), kind: changed,
 			when: func(d difference) bool {
 				return d.was == "disk" && d.is == "disk · Server secrets are not wrapped. Set CADENZA_SECRET_KEY."
 			}, why: "the administrator sees a warning when the server has no secret key"},
@@ -58,7 +58,7 @@ func (b before) upgradeRows() []rule {
 		last = max(last, seq)
 	}
 	return append([]rule{
-		{by: "v0.3.11", where: regexp.MustCompile(`^settings$`), kind: gained,
+		{by: "v0.3.12", where: regexp.MustCompile(`^settings$`), kind: gained,
 			when: func(d difference) bool {
 				return d.now["key"] == "notifications_after" && d.now["value"] == strconv.FormatInt(last, 10)
 			}, why: "notifications remember the last event so they can resume after restart"},
