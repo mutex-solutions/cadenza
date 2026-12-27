@@ -91,3 +91,18 @@ it("says once what is wrong with a chart, in a place that is there before", asyn
   await type("Row 1, Seats", "72");
   expect(screen.queryByText(/is not a number/)).toBeNull();
 });
+it("never shows what the server tells agents", async () => {
+  const invalid = new ApiError("invalid", 'slot "photo" needs field "file"', 400, 'pass {"file": {"sha256": "<hex>"}}');
+  await open([{ name: "note", label: "Note", type: "text" }], {
+    "page-preview": () => Promise.reject(invalid),
+    "page-new": () => Promise.reject(invalid),
+  });
+  await fireEvent.changeText(await screen.findByLabelText("Note"), "Hue");
+  await fireEvent.changeText(screen.getByLabelText("Title"), "Trip");
+  await fireEvent.press(screen.getByText("Page"));
+  const plain = "This page can't be shown yet. Check what you filled in.";
+  expect(await screen.findByText(plain)).toBeTruthy();
+  await fireEvent.press(screen.getByText("Create"));
+  await waitFor(() => expect(screen.getAllByText(plain)).toHaveLength(2));
+  expect(screen.queryByText(/needs field|sha256/)).toBeNull();
+});

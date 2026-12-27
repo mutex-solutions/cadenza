@@ -14,6 +14,8 @@ export interface Field {
   fields?: Field[];
   max?: number;
   block?: string;
+  /** The block it is in is nothing without it. The whole block may stay empty all the same. */
+  core?: boolean;
 }
 export interface Definition {
   fields?: Field[];
@@ -28,13 +30,14 @@ export interface Definition {
 const FILES = ["picture", "video", "webpage", "file"];
 export type Values = Record<string, unknown>;
 const field = (name: string, type = "text"): Field => ({ name, type });
-const picture: Field = { ...field("file", "picture"), label: "Picture" };
+const file = (type: string): Field => ({ ...field("file", type), core: true });
+const picture: Field = { ...file("picture"), label: "Picture" };
 const image = [picture, { ...field("alt"), label: "Description" }];
 const records: Record<string, Field[]> = {
   image,
-  video: [field("file", "video")],
-  file: [field("file", "file")],
-  webpage: [field("file", "webpage")],
+  video: [file("video")],
+  file: [file("file")],
+  webpage: [file("webpage")],
   callout: [{ name: "tone", type: "choice", choices: ["info", "success", "warning", "danger"] }, field("text", "long")],
   code: [field("language"), field("filename"), field("code", "long")],
   diff: [field("filename"), field("diff", "long")],
@@ -107,13 +110,18 @@ const empty = (f: Field, v: unknown) =>
 /** Something was filled in, but not what the field takes. */
 export const wrong = (f: Field, values: Values): boolean =>
   !empty(f, values[f.name]) && [...GRIDS, "json"].includes(f.type) && !complete([f], values);
+const begun = (fields: Field[], values: Values): boolean =>
+  fields.some((f) => (f.type === "record" ? begun(f.fields ?? [], (values[f.name] ?? {}) as Values) : !empty(f, values[f.name])));
+/** A description without its picture. */
+const coreless = (fields: Field[], values: Values): boolean => fields.some((f) => f.core && empty(f, values[f.name]));
 export function complete(fields: Field[], values: Values): boolean {
   return fields.every((f) => {
     const v = values[f.name];
     if (empty(f, v)) return !f.required;
     if (GRIDS.includes(f.type)) return !cellsProblem(v as Cells, f.max);
-    if (f.type === "record") return complete(f.fields ?? [], v as Values);
-    if (f.type === "list") return (v as Values[]).every((row) => complete(f.fields ?? [], row));
+    const inside = f.fields ?? [];
+    if (f.type === "record") return complete(inside, v as Values) && !(begun(inside, v as Values) && coreless(inside, v as Values));
+    if (f.type === "list") return (v as Values[]).every((row) => complete(inside, row) && !coreless(inside, row));
     if (f.type === "json") {
       try {
         JSON.parse(String(v));

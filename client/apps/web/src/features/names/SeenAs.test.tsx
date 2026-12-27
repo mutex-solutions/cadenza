@@ -284,6 +284,8 @@ it("asks for a name when the one kept was made up, and sends nothing until there
   expect(document.body.textContent).not.toContain("reader.8339");
   press();
   expect(await screen.findByText("Choose your @name, then press again.")).toBeTruthy();
+  // Said once.
+  expect(screen.queryByText(/^Choose the @name people here see/)).toBeNull();
   expect(bodies()).toEqual([]);
   fireEvent.change(field, { target: { value: "mai" } });
   press();

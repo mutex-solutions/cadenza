@@ -1,4 +1,5 @@
 // What templates, blocks, fields and the parts of a page are called on a screen. The names agents use never show.
+import { ApiError, errorLine } from "@cadenza/app-transport";
 import type { CatalogEntry } from "@cadenza/app-transport/api";
 
 /** A name in code as words: "ui-change" is "UI change", "week_of" is "Week of". */
@@ -67,3 +68,10 @@ export function partName({ name, label, block, value }: Part): string {
   const own = (value as { file?: { block?: { name?: unknown } } } | null | undefined)?.file?.block?.name;
   return blockName(typeof own === "string" ? own : (block ?? "block"));
 }
+
+/**
+ * Why the page beside a form can't be shown. What the server says of its fields is written for an agent, which sends
+ * them as JSON, so a person reads plain words instead.
+ */
+export const pageProblem = (e: unknown): string =>
+  e instanceof ApiError && e.kind === "invalid" ? "This page can't be shown yet. Check what you filled in." : errorLine(e);

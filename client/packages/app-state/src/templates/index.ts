@@ -19,4 +19,4 @@ export {
 } from "./sketch.ts";
 export type { Part, Row } from "./sketch.ts";
 export { chartShape, inline, nodesOf, textLines } from "./sketchText.ts";
-export { entryName, groupName, partName, plainName, typeName } from "./words.ts";
+export { entryName, groupName, pageProblem, partName, plainName, typeName } from "./words.ts";

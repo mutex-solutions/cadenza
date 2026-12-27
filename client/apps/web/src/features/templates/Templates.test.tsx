@@ -192,6 +192,34 @@ it("says without a connection that the page can't be drawn, not that it may have
   expect(await screen.findByText("Preview result")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+const forAgents = 'Slot "value" needs field "file". Pass {"file": {"sha256": "<hex>", "size": <bytes>}}';
+const refused = { status: 400, body: { error: { kind: "invalid", message: forAgents, fix: "pass the file" } } };
+it("never shows what the server tells agents, beside the form or after Create", async () => {
+  show("/new/block/weekly-numbers", [], true, {
+    ...details,
+    "POST /api/v1/pages/preview": () => refused,
+    "POST /api/v1/pages": () => refused,
+  });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Report" } });
+  const plain = "This page can't be shown yet. Check what you filled in.";
+  expect((await screen.findByRole("alert")).textContent).toBe(plain);
+  fireEvent.click(screen.getByRole("button", { name: "Create" }));
+  await waitFor(() => expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([plain, plain]));
+});
+it("asks calmly for the picture when only its description is there", async () => {
+  const image = { ...plan, kind: "block", name: "image" };
+  const f = show("/new/block/image", [], true, {
+    "GET /api/v1/catalog/block/image": () => ({ body: { ...item, entry: image, definition: { name: "image" } } }),
+    "POST /api/v1/pages/preview": () => refused,
+  });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Description" }), { target: { value: "The old town" } });
+  expect(await screen.findByText("Add Picture to see the page.")).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: /^Title/ }), { target: { value: "Hue" } });
+  await new Promise((r) => setTimeout(r, 400));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(f.of("POST", "/api/v1/pages/preview")).toHaveLength(0);
+  expect((screen.getByRole("button", { name: "Create" }) as HTMLButtonElement).disabled).toBe(true);
+});
 
 const waiting = {
   ...item,
@@ -262,6 +290,19 @@ it("says which block version a template keeps, and saves it again for the newer 
   expect(await screen.findByText("Uses Weekly numbers version 1. Version 2 is in use now.", {}, { timeout: 1700 })).toBeTruthy();
   fireEvent.click(screen.getByText("Use the newer blocks"));
   await waitFor(() => expect(f.of("POST", "/api/v1/catalog")).toHaveLength(1));
+});
+it("says in plain words that a template doesn't fit the newer block", async () => {
+  show("/item/template/day-report", [], true, {
+    ...keeps,
+    "POST /api/v1/catalog": () => ({
+      status: 400,
+      body: { error: { kind: "invalid", message: 'example: fill the required field "who"', fix: "check the fields of weekly-numbers" } },
+    }),
+  });
+  fireEvent.click(await screen.findByText("Use the newer blocks", {}, { timeout: 1700 }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "This template doesn't fit Weekly numbers version 2. Ask an agent to change it.",
+  );
 });
 it("doesn't call the blocks in use newer after going back to an earlier one", async () => {
   const body = keeps["GET /api/v1/catalog/template/day-report"]().body;

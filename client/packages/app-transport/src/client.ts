@@ -1,5 +1,6 @@
 import { endpoints, type Endpoint, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
 import { ApiError, notSent, PlainError, unanswered, unreachable } from "./apiError.ts";
+import { answers, isAbort, lastWord } from "./leaving.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 
 export { ApiError };
@@ -90,6 +91,11 @@ export interface ClientOptions {
    * asked for until after it failed, never left. In doubt it says no: then the change may have gone through.
    */
   noWay?: () => boolean;
+  /**
+   * Whether the device says it is offline. A server beside it may answer all the same, so a change is sent only once
+   * that server answered a read: without an answer, nothing of the change has left.
+   */
+  offline?: () => boolean;
 }
 
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
@@ -139,8 +145,6 @@ const WITH_WORDS: ReadonlySet<EndpointName> = new Set<EndpointName>(["answer", "
 export function neverLeft(name: EndpointName): ApiError {
   return changes(name) ? notSent(WITH_WORDS.has(name)) : unreachable();
 }
-
-const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
 
 const CSRF_HEADER = "X-Cadenza-CSRF";
 const SHOWS_HEADER = "Cadenza-App-Shows";
@@ -397,29 +401,12 @@ function initOf(name: EndpointName, o: RequestParts, headers: Record<string, str
   return { method: endpointOf(name).method, headers, body, signal, ...(keepalive ? { keepalive } : {}), credentials };
 }
 
-/** What is chosen as a request leaves. Its no is told as it is, and not taken for a lost connection. */
-function lastWord(last?: () => RequestInit) {
-  let stopped: { why: unknown } | undefined;
-  const say = () => {
-    try {
-      return last?.() ?? {};
-    } catch (why) {
-      stopped = { why };
-      throw why;
-    }
-  };
-  return {
-    say: last && say,
-    rethrow: () => {
-      if (stopped) throw stopped.why;
-    },
-  };
-}
+/** Whether a change asks if the server is there when the device says it is offline. A page that goes away has no time to. */
+const asksFirst = (name: EndpointName, o: RequestParts) => !o.keepalive && changes(name);
 
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
 
-  const authHeaders = () => bearerHeaders(opts.token?.());
   const url = (name: EndpointName, params?: Record<string, string>, query?: object) =>
     baseUrl + fillPath(endpointOf(name).path, params) + queryString(query);
 
@@ -436,7 +423,7 @@ export function createClient(opts: ClientOptions = {}): Client {
       fetch: session?.fetch ?? ((input, init, last) => (opts.fetch ?? plainFetch)(input, { ...init, ...last?.() })),
       same: (accepted: boolean) => same(accepted) && (session?.still() ?? true),
     };
-    const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
+    const headers: Record<string, string> = { Accept: "application/json", ...bearerHeaders(opts.token?.()) };
     if (o.contentType) headers["Content-Type"] = o.contentType;
     const features = shownFeatures(name, shows(name), !!opts.showsDrawings && acceptsDrawings, templates);
     if (features) headers[SHOWS_HEADER] = features;
@@ -455,10 +442,12 @@ export function createClient(opts: ClientOptions = {}): Client {
   /** Sends one request and reads its answer. */
   async function exchange<N extends EndpointName>(name: N, o: SentParts, headers: Record<string, string>): Promise<Output<N>> {
     const cut = !!opts.noWay?.();
+    const credentials = credentialsFor(baseUrl, opts.token);
+    if (!cut && asksFirst(name, o) && opts.offline?.() && !(await answers(o, url("version"), credentials))) throw neverLeft(name);
     const last = lastWord(o.last);
     let res: globalThis.Response;
     try {
-      res = await o.fetch(url(name, o.params, o.query), initOf(name, o, headers, credentialsFor(baseUrl, opts.token)), last.say);
+      res = await o.fetch(url(name, o.params, o.query), initOf(name, o, headers, credentials), last.say);
     } catch (err) {
       last.rethrow();
       if (isAbort(err)) throw err;
@@ -487,5 +476,5 @@ export function createClient(opts: ClientOptions = {}): Client {
   const send = <N extends EndpointName>(name: N, file: Blob, contentType: string, query?: CallOptions<N>["query"]) =>
     request<N>(name, { body: file, contentType, query, unlimited: true });
 
-  return { baseUrl, call, url: url as Client["url"], authHeaders, send };
+  return { baseUrl, call, url: url as Client["url"], authHeaders: () => bearerHeaders(opts.token?.()), send };
 }
