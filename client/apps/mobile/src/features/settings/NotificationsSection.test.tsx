@@ -4,7 +4,14 @@ import { AppState } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { S } from "@cadenza/strings";
 import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
-import { disableNotifications, enableNotifications, ensureNotifications, pushProblem, systemLimit } from "../../native/notifications";
+import {
+  disableNotifications,
+  enableNotifications,
+  ensureNotifications,
+  openPhoneSettings,
+  pushProblem,
+  systemLimit,
+} from "../../native/notifications";
 import { fakeClient } from "../../test/source";
 import { InSourceWithDevices, memDeviceIds } from "../../test/shellSources";
 import { NotificationsSection } from "./NotificationsSection";
@@ -16,8 +23,15 @@ jest.mock("../../native/notifications", () => ({
   // As the renewal does with a phone that was removed on another device.
   ensureNotifications: jest.fn(async (_c: unknown, ids: DeviceRegistrations) => ids.clear()),
   pushProblem: jest.fn(async () => null),
+  openPhoneSettings: jest.fn(async () => undefined),
   systemLimit: jest.fn(async () => null),
 }));
+
+/** As systemLimit says it when the permission or the channel is off. */
+const BLOCKED = {
+  blocked: true,
+  why: "Android doesn't let Cadenza notify you. Allow notifications in this phone's settings, then come back.",
+};
 
 const NOW = Date.now();
 const PHONE = { id: "d1", provider: "expo", name: "Pixel 9", created_at: NOW - 86_400_000, last_ok_at: 0 };
@@ -34,6 +48,21 @@ const answers = (devices: unknown[]) => ({
 });
 
 describe("NotificationsSection", () => {
+  it("doesn't promise notifications while the phone's system stops them, and leads to its settings", async () => {
+    jest.mocked(systemLimit).mockResolvedValueOnce(BLOCKED);
+    const { client } = fakeClient(answers([PHONE]));
+    await render(
+      <InSourceWithDevices client={client} devices={memDeviceIds("d1")}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Open settings" }));
+    expect(openPhoneSettings).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText(/doesn't let Cadenza notify you/)).toHaveLength(1);
+    expect(screen.queryByText("Gets a notification when an agent needs you.")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
+  });
+
   it("shows an unavailable build instead of Firebase setup instructions, keeping the log", async () => {
     const { client } = fakeClient(answers([]));
     jest
@@ -229,7 +258,7 @@ describe("NotificationsSection", () => {
       changed.push(f as (state: string) => void);
       return { remove: () => (changed = changed.filter((x) => x !== f)) } as unknown as ReturnType<typeof AppState.addEventListener>;
     });
-    jest.mocked(systemLimit).mockResolvedValueOnce({ blocked: true, why: S.notifications.phoneBlocks });
+    jest.mocked(systemLimit).mockResolvedValueOnce(BLOCKED);
     const { client } = fakeClient(answers([PHONE]));
     const ids = memDeviceIds("d1");
     await render(
@@ -237,7 +266,7 @@ describe("NotificationsSection", () => {
         <NotificationsSection title="Notifications" />
       </InSourceWithDevices>,
     );
-    expect(await screen.findByText(S.notifications.phoneBlocks)).toBeTruthy();
+    expect(await screen.findByText(BLOCKED.why)).toBeTruthy();
     const phone = () => screen.getByRole("switch", { name: /^Notifications on this phone/ });
     expect(phone().props.accessibilityState.checked).toBe(false);
     expect(ids.current()).toBe("d1");
@@ -245,6 +274,21 @@ describe("NotificationsSection", () => {
     expect(await screen.findByText("Gets a notification when an agent needs you.")).toBeTruthy();
     expect(phone().props.accessibilityState.checked).toBe(true);
     listen.mockRestore();
+  });
+
+  it("leads to the phone's settings also while the server doesn't have this phone, as after signing in again", async () => {
+    jest.mocked(systemLimit).mockResolvedValueOnce(BLOCKED);
+    // The renewal does nothing while the phone doesn't allow them.
+    jest.mocked(ensureNotifications).mockImplementationOnce(async () => undefined);
+    const { client } = fakeClient(answers([]));
+    await render(
+      <InSourceWithDevices client={client} devices={{ ...memDeviceIds(), wanted: async () => true }}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    expect(await screen.findByText(BLOCKED.why)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open settings" })).toBeTruthy();
+    expect(screen.queryByText("Notifications are off on this phone.")).toBeNull();
   });
 
   it("says when notifications arrive without a sound", async () => {

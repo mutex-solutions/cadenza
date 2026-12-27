@@ -27,6 +27,7 @@ it("asks again what a source is when it was out of reach at the start", async ()
   const store = {
     load: async () => ({ sources: [HOME], tokens: { [HOME.id]: { kind: "password", token: "t" } } }),
     getDevice: async () => null,
+    signInOf: () => 0,
   } as unknown as SourceStore;
   const disk = fakeDisk();
   const diskOf = () => disk;

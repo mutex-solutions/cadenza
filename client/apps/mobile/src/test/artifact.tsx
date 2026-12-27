@@ -106,7 +106,14 @@ export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
     },
     viewer: { get: async () => opts.viewerJs, part: async () => undefined },
     drafts: { gone: opts.draftGone ?? (async () => undefined) },
-    devices: { get: async () => null, set: async () => undefined, clear: async () => undefined, wanted: async () => false, queue: {} },
+    devices: {
+      get: async () => null,
+      set: async () => undefined,
+      clear: async () => undefined,
+      forget: async () => undefined,
+      wanted: async () => false,
+      queue: {},
+    },
     nav: jest.fn(),
   };
   return (

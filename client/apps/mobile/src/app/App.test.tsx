@@ -14,7 +14,8 @@ import { sourceStore } from "../native/sourceStore";
 import type { Shell } from "./shell";
 import type { IncomingHandlers } from "./useIncoming";
 
-const mockShell: { nav?: Shell["nav"] } = {};
+const mockShell: { nav?: Shell["nav"]; notify?: Shell["notify"] } = {};
+const mockNotify = { can: false };
 const mockIncoming: { handlers?: Pick<IncomingHandlers, "onNotification"> } = {};
 const mockHooks: { on?: { waits(id: string): Promise<boolean>; kept(name: string): void; removed(id: string, elsewhere?: string): void } } =
   {};
@@ -40,6 +41,7 @@ jest.mock(
 jest.mock("../native/secureStore", () => ({
   secureStore: { getItemAsync: async () => null, setItemAsync: async () => undefined, deleteItemAsync: async () => undefined },
 }));
+jest.mock("../native/notifications", () => ({ systemLimit: async () => null, canNotify: async () => mockNotify.can }));
 jest.mock("../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickPhotos: jest.fn(), pickMedia: jest.fn() }));
 jest.mock("../features/settings/SettingsScreen", () => ({
@@ -76,7 +78,7 @@ jest.mock("./useWelcomeChoice", () => ({ useWelcomeChoice: () => [false, () => u
 jest.mock("./useLinkOpener", () => ({ useLinkOpener: () => ({ open: () => undefined }) }));
 jest.mock("./Home", () => ({
   Home: () => {
-    mockShell.nav = jest.requireActual<typeof import("./shell")>("./shell").useShell().nav;
+    Object.assign(mockShell, jest.requireActual<typeof import("./shell")>("./shell").useShell());
     if (mockBroken.home) throw new Error("no title");
     return jest.requireActual<typeof import("react")>("react").createElement("Home", { testID: "home" });
   },
@@ -109,6 +111,14 @@ it("opens the shell once and stays quiet when it returns to the foreground", asy
     await act(async () => changes.forEach(([, f]) => (f as (s: string) => void)(state)));
     trace.step(state, 0);
   }
+});
+
+it("gives the library the question about notifications", async () => {
+  mockNotify.can = true;
+  await render(<App />);
+  await act(async () => undefined);
+  expect(mockShell.notify?.card).toEqual({ kind: "ask", source: "home" });
+  mockNotify.can = false;
 });
 
 it("has nothing lying over the canvas's Heading button, and can be swiped back", async () => {

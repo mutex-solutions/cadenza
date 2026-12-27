@@ -18,7 +18,11 @@ import { MONO, useTheme } from "../../theme";
 
 const WHAT: { category: SyncCategory; title: string; sub: string }[] = [
   { category: "appearance", title: "Appearance", sub: "Theme, style, colours, font and text size." },
-  { category: "notifications", title: "Notifications", sub: "Which kinds notify you, private titles and quiet hours." },
+  {
+    category: "notifications",
+    title: "Notification choices",
+    sub: "Only copies which kinds notify you, private titles and quiet hours. It doesn't turn notifications on.",
+  },
   { category: "notes", title: "Notes", sub: "Who can read a new note. Needs a server on 0.3.7 or newer." },
   { category: "sources", title: "List of sources", sub: "Addresses and names. Each phone signs in to each source itself." },
 ];

@@ -19,6 +19,7 @@ import { useAddSource } from "./src/app/useAddSource";
 import { publishers } from "./src/app/useAlso";
 import { useKeptWords } from "./src/app/useKeptWords";
 import { useSaveUnsaved } from "./src/app/useSaveUnsaved";
+import { useNotifyAsk } from "./src/app/useNotifyAsk";
 import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
 import { useSources } from "./src/app/useSources";
 import { useToast } from "./src/app/useToast";
@@ -128,6 +129,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       .join(" "),
   );
   useNoteOutbox(sources.conns);
+  const notify = useNotifyAsk(sources, sourceStore, showToast);
   const shell = useMemo<Shell>(
     () => ({
       sources,
@@ -142,6 +144,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       news,
       dismissUpdate: updateHidden ? undefined : () => setUpdateHidden(true),
       settingsSync,
+      notify,
       recent,
     }),
     [
@@ -156,6 +159,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       news,
       updateHidden,
       settingsSync,
+      notify,
       recent,
     ],
   );
@@ -289,7 +293,7 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
     case "licences":
       return swipeBack(<LicencesScreen />);
     case "source-settings":
-      return swipeBack(<SourceSettingsScreen sourceId={top.source} />);
+      return swipeBack(<SourceSettingsScreen sourceId={top.source} at={top.at} />);
     case "agent-keys": {
       const conn = sources.conns[top.source];
       return swipeBack(

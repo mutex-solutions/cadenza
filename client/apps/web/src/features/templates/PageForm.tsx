@@ -142,11 +142,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
     };
   }, [client, name, drawn, values, draws]);
   const ready = !!heading && data !== undefined && !pending && !saving;
-  const onScreen = useRef(false);
-  useEffect(() => {
-    onScreen.current = true;
-    return () => void (onScreen.current = false);
-  }, []);
+  const onScreen = useOnScreen();
   async function create() {
     if (!ready) return;
     save(true);
@@ -269,4 +265,14 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       </div>
     </form>
   );
+}
+
+/** Whether the component is still there, for what ends after the person may have left. */
+function useOnScreen() {
+  const there = useRef(false);
+  useEffect(() => {
+    there.current = true;
+    return () => void (there.current = false);
+  }, []);
+  return there;
 }

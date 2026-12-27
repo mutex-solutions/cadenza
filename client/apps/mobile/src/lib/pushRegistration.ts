@@ -9,7 +9,7 @@ import {
 } from "@cadenza/app-state";
 import { askKeys, askKeysAgain, keysKnown } from "@cadenza/app-state/keys/switch";
 import { S } from "@cadenza/strings";
-import { goneIsDone, withTimeLimit, type Client, PlainError } from "@cadenza/app-transport";
+import { ApiError, goneIsDone, withTimeLimit, type Client, PlainError } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
 import { choosePushRoute, type PushRoute } from "./push";
 import { shortHash } from "./shortHash";
@@ -29,13 +29,18 @@ export interface DeviceRegistration {
   tokenHash?: string;
   /** The source knows that this phone shows requests for keys; absent when it wasn't told so. */
   keys?: true;
+  /** Made by an earlier sign-in of the same person: it is made anew, as the server ends it with that sign-in. */
+  earlier?: true;
 }
 
 /** Where the phone keeps its push registration for one source. */
 export interface DeviceRegistrations {
   get(): Promise<DeviceRegistration | null>;
   set(registration: DeviceRegistration): Promise<void>;
+  /** The person turned notifications off, here or on another device. */
   clear(): Promise<void>;
+  /** The server dropped this phone and doesn't say why: not taken for the person's wish. */
+  forget(): Promise<void>;
   /** Whether notifications were on when the sign-in ended and the same person is back: they are registered again. */
   wanted(): Promise<boolean>;
   /** What stands for the stored record: whoever works with it waits in one line, also when the source's client was replaced. */
@@ -102,7 +107,7 @@ async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<Devi
 /**
  * Renews a saved registration without prompting when the relay handle is due, the phone's push token changed, the server
  * reported it gone, the same person signed in again, or the server began or stopped to offer keys for agents since; a
- * phone the owner removed elsewhere is forgotten, not re-added.
+ * phone the owner removed elsewhere counts as turned off, and one the server lost is registered again.
  */
 export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   return serialize(d.devices.queue, () => ensurePushRegistrationNow(d));
@@ -111,17 +116,18 @@ export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceR
 async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   const saved = await d.devices.get();
   if (!(saved || (await d.devices.wanted())) || !(await d.hasPermission())) return null;
-  if (!saved) return registerAgain(d);
-  const status = await serverStatus(d.client, saved.deviceId);
-  if (!status.active && !status.gone) {
-    // The owner removed this phone elsewhere; respect that instead of re-adding it.
-    await d.devices.clear();
+  if (!saved) return registerAgain(d, null);
+  if (saved.earlier) return registerAgain(d, saved);
+  const status = await serverStatus(d, saved);
+  if (status.missing === "lost") return registerAgain(d, saved);
+  if (status.missing === "removed" || status.missing === "unknown") {
+    await (status.missing === "removed" ? d.devices.clear() : d.devices.forget());
     return null;
   }
   const route = saved.route ?? routeFromProvider(status.provider);
   if (!route) return null;
   const current = route === saved.route ? saved : { ...saved, route };
-  const renewal = needsRenewal(current, d.now(), status.gone) || (await tokenChanged(d, current, route));
+  const renewal = needsRenewal(current, d.now(), status.missing === "gone") || (await tokenChanged(d, current, route));
   const backfill = route === "relay" && !current.relayServer;
   await askKeysAgain(d.client);
   /** Whether the source knows from this phone what holds now. */
@@ -144,10 +150,10 @@ async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<Devic
 }
 
 /** Registers a phone whose person is back. While the server offers no way to reach it, it stays wanted. */
-async function registerAgain(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
+async function registerAgain(d: PushRegistrationDeps, old: DeviceRegistration | null): Promise<DeviceRegistration | null> {
   const cfg = await d.client.call("push-config");
   const { route } = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
-  return route === null ? null : registerRoute(d, cfg, route, null);
+  return route === null ? null : registerRoute(d, cfg, route, old);
 }
 
 /** Google and Apple replace a phone's token now and then: pushes to the old one are lost. */
@@ -179,19 +185,42 @@ async function addRelayServer(devices: DeviceRegistrations, relayServer: string)
 }
 
 interface ServerStatus {
-  active: { id: string; provider: string } | null;
-  gone: boolean;
+  /**
+   * Why the server's list doesn't have this phone. gone: its push address had ended. lost: the server doesn't know it, as
+   * after an older backup. removed: the person did it on another device. unknown: the server no longer says.
+   */
+  missing?: "gone" | "lost" | "removed" | "unknown";
   provider?: string;
 }
 
-async function serverStatus(client: Client, deviceId: string): Promise<ServerStatus> {
-  const list = await client.call("devices");
-  const active = list.devices.find((x) => x.id === deviceId) ?? null;
-  if (active) return { active, gone: false, provider: active.provider };
-  const log = await client.call("notifications");
-  const failed = log.items.find((n) => n.device === deviceId && n.status === "failed" && isGoneError(n.error));
-  if (!failed) return { active: null, gone: false };
-  return { active: null, gone: true, provider: failed.provider };
+/** How many lines the server's notification log gives; a shorter one is complete. */
+const LOG_LINES = 100;
+
+async function serverStatus(d: PushRegistrationDeps, saved: DeviceRegistration): Promise<ServerStatus> {
+  const { deviceId } = saved;
+  const list = await d.client.call("devices");
+  const active = list.devices.find((x) => x.id === deviceId);
+  if (active) return { provider: active.provider };
+  const log = (await d.client.call("notifications")).items;
+  const failed = log.find((n) => n.device === deviceId && n.status === "failed" && isGoneError(n.error));
+  if (failed) return { missing: "gone", provider: failed.provider };
+  // The server keeps what it knows of a phone it no longer sends to: removing that one again changes nothing.
+  const known = await d.client.call("device-remove", { params: { id: deviceId } }).then(
+    () => true,
+    (err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) return false;
+      throw err;
+    },
+  );
+  if (!known) return { missing: "lost" };
+  // The line that says "gone" may have left the log. A push address that is still good had no reason to go.
+  return { missing: log.length < LOG_LINES || (await addressStillGood(d, saved)) ? "removed" : "unknown" };
+}
+
+async function addressStillGood(d: PushRegistrationDeps, saved: DeviceRegistration): Promise<boolean> {
+  if (!saved.route || !saved.tokenHash || (saved.expiresAt !== undefined && d.now() >= saved.expiresAt)) return false;
+  const token = await d.nativeToken(saved.route).catch(() => null);
+  return token !== null && shortHash(token) === saved.tokenHash;
 }
 
 function isGoneError(error: string | undefined): boolean {
@@ -200,6 +229,12 @@ function isGoneError(error: string | undefined): boolean {
 
 function routeFromProvider(provider: string | undefined): PushRoute | undefined {
   return provider === "relay" || provider === "fcm" || provider === "expo" ? provider : undefined;
+}
+
+/** Whether the source says that it can send to this kind of phone. One that doesn't answer hasn't said so. */
+export async function canSendToPhone(d: Pick<PushRegistrationDeps, "client" | "os" | "hasExpoProject">): Promise<boolean> {
+  const cfg = await d.client.call("push-config").catch(() => null);
+  return !!cfg && choosePushRoute(cfg.providers, d.os, d.hasExpoProject).route !== null;
 }
 
 /** Stops notifications to this phone from one source, clearing the saved registration only once the server confirms. */

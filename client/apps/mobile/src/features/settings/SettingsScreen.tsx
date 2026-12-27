@@ -22,6 +22,7 @@ import { SwatchPicker } from "../../ui/SwatchPicker";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { FontPicker } from "./FontPicker";
 import { NewPlaceSection } from "./NewPlaceSection";
+import { NotificationsRow } from "./NotificationsRow";
 import { NotesSection } from "./NotesSection";
 import { schemeSwatches, STYLE_SWATCHES } from "./lookOptions";
 import { ScreenBar } from "./ScreenBar";
@@ -56,6 +57,7 @@ export function SettingsScreen({ at = 0 }: { at?: number }) {
         <Text ref={heading} accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
           Settings
         </Text>
+        <NotificationsRow onOpen={(source) => open({ name: "source-settings", source, at: "notifications" })} />
         <SectionLabel first>This phone</SectionLabel>
         <Note>Kept on this phone. Settings sync can share it with your other phones and browsers.</Note>
         <SectionLabel>Style</SectionLabel>
