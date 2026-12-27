@@ -306,11 +306,7 @@ export class NoteSession {
       }
     }
     const text = this.current();
-    const kept: KeptNote = {
-      text,
-      state: this.hold.snapshot(text),
-      ...(this.needsSave && { closed: true }),
-    };
+    const kept: KeptNote = { text, state: this.hold.snapshot(text), ...(this.needsSave && { closed: true }) };
     const { owner } = this.start;
     const { scope } = this.o;
     const entry = { scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) };

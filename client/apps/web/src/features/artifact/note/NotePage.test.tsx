@@ -878,12 +878,8 @@ describe("pictures over time", () => {
     expect(server.saves().at(-1)?.files ?? []).toEqual([]);
     await type(editor, withIt);
     await pause();
-    expect(
-      server
-        .saves()
-        .at(-1)
-        ?.files?.map((f) => f.name),
-    ).toEqual(["secret.png"]);
+    const files = server.saves().at(-1)?.files;
+    expect(files?.map((f) => f.name)).toEqual(["secret.png"]);
   });
 });
 
@@ -891,10 +887,8 @@ it("offers Invite while writing in a kept note", async () => {
   const person = { id: "o_mai", name: "Mai", handle: "mai", server: "example.test" };
   let waiting = false;
   server = noteServer((call) => {
-    if (call.path === "/api/v1/artifacts/t_1/mentions") {
-      return { body: { items: waiting ? [{ person, by_kind: "owner", excerpt: "Ask @mai" }] : [] } };
-    }
-    return others(call);
+    if (call.path !== "/api/v1/artifacts/t_1/mentions") return others(call);
+    return { body: { items: waiting ? [{ person, by_kind: "owner", excerpt: "Ask @mai" }] : [] } };
   });
   server.note("t_1", "Ask @mai");
   const { news } = await open({ id: "t_1" });
