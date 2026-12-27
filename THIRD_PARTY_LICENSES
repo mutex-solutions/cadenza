@@ -746,8 +746,8 @@ npm vega-crossfilter@5.1.3
     BSD-3-Clause, https://www.npmjs.com/package/vega-crossfilter/v/5.1.3
 npm vega-dataflow@6.1.3
     BSD-3-Clause, https://www.npmjs.com/package/vega-dataflow/v/6.1.3
-npm vega-embed@7.4.0
-    BSD-3-Clause, https://www.npmjs.com/package/vega-embed/v/7.4.0
+npm vega-embed@7.4.1
+    BSD-3-Clause, https://www.npmjs.com/package/vega-embed/v/7.4.1
 npm vega-encode@5.2.2
     BSD-3-Clause, https://www.npmjs.com/package/vega-encode/v/5.2.2
 npm vega-event-selector@4.0.0
@@ -758,8 +758,8 @@ npm vega-force@5.1.3
     BSD-3-Clause, https://www.npmjs.com/package/vega-force/v/5.1.3
 npm vega-format@2.1.3
     BSD-3-Clause, https://www.npmjs.com/package/vega-format/v/2.1.3
-npm vega-functions@6.2.0
-    BSD-3-Clause, https://www.npmjs.com/package/vega-functions/v/6.2.0
+npm vega-functions@6.2.2
+    BSD-3-Clause, https://www.npmjs.com/package/vega-functions/v/6.2.2
 npm vega-geo@5.1.3
     BSD-3-Clause, https://www.npmjs.com/package/vega-geo/v/5.1.3
 npm vega-hierarchy@5.1.3
@@ -794,8 +794,8 @@ npm vega-themes@3.0.0
     BSD-3-Clause, https://www.npmjs.com/package/vega-themes/v/3.0.0
 npm vega-time@3.3.0
     BSD-3-Clause, https://www.npmjs.com/package/vega-time/v/3.3.0
-npm vega-tooltip@1.1.0
-    BSD-3-Clause, https://www.npmjs.com/package/vega-tooltip/v/1.1.0
+npm vega-tooltip@1.1.1
+    BSD-3-Clause, https://www.npmjs.com/package/vega-tooltip/v/1.1.1
 npm vega-transforms@5.2.2
     BSD-3-Clause, https://www.npmjs.com/package/vega-transforms/v/5.2.2
 npm vega-typings@2.3.0
@@ -12363,7 +12363,7 @@ npm vega-event-selector@4.0.0 (LICENSE)
 npm vega-expression@6.2.2 (LICENSE)
 npm vega-force@5.1.3 (LICENSE)
 npm vega-format@2.1.3 (LICENSE)
-npm vega-functions@6.2.0 (LICENSE)
+npm vega-functions@6.2.2 (LICENSE)
 npm vega-geo@5.1.3 (LICENSE)
 npm vega-hierarchy@5.1.3 (LICENSE)
 npm vega-interpreter@2.3.2 (LICENSE)
@@ -12416,7 +12416,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-npm vega-embed@7.4.0 (LICENSE)
+npm vega-embed@7.4.1 (LICENSE)
 
 Copyright (c) 2015, University of Washington Interactive Data Lab
 All rights reserved.
@@ -12542,7 +12542,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-npm vega-tooltip@1.1.0 (LICENSE)
+npm vega-tooltip@1.1.1 (LICENSE)
 
 Copyright 2016 Interactive Data Lab and contributors
 

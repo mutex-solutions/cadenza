@@ -33,6 +33,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: the page beside a form shows the picture you just chose.
 - Phone: **Settings → Notifications** says when only the phone's own settings can allow them, with **Open settings** beside it.
 - Phone: all text is in the app's own font.
+- Web, Phone: the libraries that draw charts are up to date, with their latest repairs.
 
 ### Repairs
 
