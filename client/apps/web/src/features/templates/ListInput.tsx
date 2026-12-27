@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { S } from "@cadenza/strings";
 import type { Field, Values } from "./fields.ts";
+import { RemoveButton } from "./RemoveButton.tsx";
 const words = S.templates;
 
 export function ListInput({
@@ -27,16 +28,13 @@ export function ListInput({
             {name} {i + 1}
           </legend>
           {inputs(row, (v) => change(rows.map((r, j) => (j === i ? v : r))))}
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
+          <RemoveButton
+            what={`${name} ${i + 1}`}
+            press={() => {
               number(ids.filter((_, j) => j !== i));
               change(rows.filter((_, j) => j !== i));
             }}
-          >
-            {words.remove}
-          </button>
+          />
         </fieldset>
       ))}
       <button

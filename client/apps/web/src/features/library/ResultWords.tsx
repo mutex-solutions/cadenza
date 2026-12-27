@@ -15,7 +15,7 @@ export function ResultWords({ state, counts }: { state: LibraryState; counts: Al
   const drafts = useDraftsFound(f.q.trim());
   // Until this search is answered, also when it failed, the last count stays, or a wrong one would be read out.
   const said = useRef("");
-  if (!state.loading && !state.error) said.current = resultCount({ matching: counts.matching + drafts, total: counts.total + drafts }, f.q);
+  if (!state.loading && !state.error) said.current = resultCount({ matching: counts.matching + drafts, total: counts.total }, f.q);
   return (
     <>
       <span className="cnt">{said.current}</span>

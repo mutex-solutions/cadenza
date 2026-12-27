@@ -59,7 +59,7 @@ export function FieldInput({ field: f, value, change, busy }: Props) {
       case "video":
       case "webpage":
       case "file":
-        return <FileField id={id} name={name} type={f.type} value={value as FileRef | undefined} change={change} busy={busy} />;
+        return <FileField id={id} type={f.type} value={value as FileRef | undefined} change={change} busy={busy} />;
       case "boolean":
         return <input id={id} type="checkbox" checked={!!value} onChange={(e) => change(e.target.checked)} />;
       case "long":

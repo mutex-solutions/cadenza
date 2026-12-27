@@ -121,6 +121,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
                 title={title}
                 name={builtIn(item.entry) && kind === "block" ? name : undefined}
                 definition={def}
+                kept={item.blocks}
               />
               {pending && <p className="note">{words.keep(kind, item.entry.version)}</p>}
             </div>

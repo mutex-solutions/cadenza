@@ -1,7 +1,7 @@
 /** Your canvases that have no version yet, for their rows in Yours and in a search: nobody else sees them. */
 import { useEffect, useState } from "react";
 import type { DraftSummary } from "@cadenza/app-transport/api";
-import { draftsFound, useDraftsVersion } from "../../app/drafts.ts";
+import { countDrafts, useDraftsVersion } from "../../app/drafts.ts";
 import { useServices, useSync, type Services } from "../../app/services.tsx";
 
 /** The servers whose list had none, and at which version of it: until something changes, a search has nothing to ask for. */
@@ -25,14 +25,15 @@ export function useDrafts(shown: boolean, q: string): DraftSummary[] {
   const away = useSync((s) => s.connection === "offline");
   const [changes, setChanges] = useState(0);
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
-  // A search can hide rows we will show again offline. Keep those rows current, but don't start a hidden list.
-  const needed = (shown && !q) || drafts.length > 0;
   const [found, setFound] = useState<{ q: string; drafts: DraftSummary[] }>();
   const none = empty.get(client) === version;
+  // An artifact opened from a search brings a new list: what the last one learned still holds.
+  const skip = !!q && none;
   useEffect(() => watch({ client, onChange }), [client, onChange]);
   useEffect(() => onChange((e) => (!e || e.kind === "draft.changed") && setChanges((n) => n + 1)), [onChange]);
   useEffect(() => {
-    if (!needed) return;
+    // Also while a search or a filter hides them: they count in the size of the library.
+    if (skip) return;
     let live = true;
     client.call("drafts").then(
       (d) => {
@@ -47,7 +48,7 @@ export function useDrafts(shown: boolean, q: string): DraftSummary[] {
     return () => {
       live = false;
     };
-  }, [client, version, changes, away, needed]);
+  }, [client, version, changes, away, skip]);
   useEffect(() => {
     if (!shown || !q || none) return;
     let live = true;
@@ -56,9 +57,7 @@ export function useDrafts(shown: boolean, q: string): DraftSummary[] {
         // A server before 0.3.15 lists them all.
         (d) => {
           if (!live) return;
-          const drafts = d.searched ? d.drafts : [];
-          setFound({ q, drafts });
-          draftsFound(q, drafts.length);
+          setFound({ q, drafts: d.searched ? d.drafts : [] });
         },
         () => undefined,
       );
@@ -66,9 +65,12 @@ export function useDrafts(shown: boolean, q: string): DraftSummary[] {
     return () => {
       live = false;
       clearTimeout(timer);
-      draftsFound("", 0);
     };
   }, [client, version, changes, away, shown, q, none]);
-  if (!shown || (q && none)) return [];
-  return q ? (found?.q === q ? found.drafts : []) : drafts;
+  let rows = q ? (found?.q === q ? found.drafts : []) : drafts;
+  if (!shown || (q && none)) rows = [];
+  const [all, here] = [drafts.length, rows.length];
+  useEffect(() => countDrafts(client, { all, q, found: here }), [client, all, q, here]);
+  useEffect(() => () => countDrafts(client), [client]);
+  return rows;
 }

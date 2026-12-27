@@ -2,6 +2,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { CatalogItem } from "@cadenza/app-transport/api";
 import { cellsData, cellsOf, cellsProblem, noCells, type Cells } from "@cadenza/app-state";
+import { drawableCells } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 export interface Field {
   name: string;
@@ -27,8 +28,8 @@ export interface Definition {
 const FILES = ["picture", "video", "webpage", "file"];
 export type Values = Record<string, unknown>;
 const field = (name: string, type = "text"): Field => ({ name, type });
-const picture = field("file", "picture");
-const image = [picture, field("alt")];
+const picture: Field = { ...field("file", "picture"), label: "Picture" };
+const image = [picture, { ...field("alt"), label: "Description" }];
 const records: Record<string, Field[]> = {
   image,
   video: [field("file", "video")],
@@ -62,24 +63,24 @@ export function builtin(block: string): Partial<Field> | undefined {
   if (block === "list") return { type: "lines", hint: "One item per line" };
   if (block === "chart" || block === "table") return { type: block };
 }
+/** A template's own block, in the version the template keeps: it can be an earlier one than the one in use. */
+export async function blockOfTemplate(client: Client, name: string, kept: CatalogItem["blocks"]): Promise<Definition> {
+  const version = kept?.find((b) => b.name === name)?.version;
+  const item = await client.call("catalog-item", { params: { kind: "block", name }, query: version ? { version } : undefined });
+  return ((version && item.versions.find((v) => v.version === version)?.definition) || item.definition) as Definition;
+}
 export async function fieldsFor(client: Client, item: CatalogItem): Promise<Field[]> {
   const def = item.definition as Definition;
   if (def.fields) return def.fields;
   if (item.entry.kind === "block") return [{ name: "value", type: "json", ...builtin(item.entry.name) }];
-  const requests = new Map<string, Promise<CatalogItem>>();
+  const requests = new Map<string, Promise<Definition>>();
   return Promise.all(
     (def.slots ?? []).map(async (slot) => {
       const shape = builtin(slot.block);
       if (shape) return { ...slot, ...shape };
-      // A template can keep an earlier version of its block than the one in use.
-      const version = item.blocks?.find((b) => b.name === slot.block)?.version;
-      const next =
-        requests.get(slot.block) ??
-        client.call("catalog-item", { params: { kind: "block", name: slot.block }, query: version ? { version } : undefined });
+      const next = requests.get(slot.block) ?? blockOfTemplate(client, slot.block, item.blocks);
       requests.set(slot.block, next);
-      const block = await next;
-      const kept = version && block.versions.find((v) => v.version === version)?.definition;
-      return { ...slot, type: "record", fields: ((kept || block.definition) as Definition).fields };
+      return { ...slot, type: "record", fields: (await next).fields };
     }),
   );
 }
@@ -122,6 +123,16 @@ export function complete(fields: Field[], values: Values): boolean {
     }
     return true;
   });
+}
+/** What the page beside the form shows meanwhile: cells that aren't right yet as far as they go, and no part that can't be drawn. */
+export function shownWhileTyping(fields: Field[], values: Values): Values {
+  const shown = { ...values };
+  for (const f of fields) {
+    if (!wrong(f, values)) continue;
+    if (GRIDS.includes(f.type)) shown[f.name] = drawableCells(values[f.name] as Cells);
+    if (wrong(f, shown)) delete shown[f.name];
+  }
+  return shown;
 }
 /** A chart that is on a page and was not made of cells is changed as the text it is. */
 export const asText = (f: Field, data: unknown): Field =>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -80,8 +81,9 @@ type InviteLook struct {
 	Expires time.Time
 }
 
-// LookInvite is an invite that can be collected by the one it is for. The error of one that ran out has ReasonExpired, unless its
-// address stopped all invites: then nobody can send it again.
+// LookInvite is an invite that can be collected by the one it is for, from a
+// sender who isn't suspended. The error of one that ran out has ReasonExpired,
+// unless its address stopped all invites: then nobody can send it again.
 func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, error) {
 	inv, err := s.d.Store.ShareInviteByHash(ctx, kernel.HashSecret(token))
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
@@ -92,8 +94,7 @@ func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, err
 		return InviteLook{}, errInviteClosed()
 	}
 	if inv.Open(now) {
-		from, err := s.person(ctx, inv.Sender, &viewer{server: s.server()})
-		return InviteLook{From: from, Expires: inv.ExpiresAt}, err
+		return s.lookOpen(ctx, inv, now)
 	}
 	stopped, err := s.d.Accounts.InvitesStopped(ctx, inv.Email)
 	if err != nil {
@@ -103,6 +104,51 @@ func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, err
 		return InviteLook{}, errInviteClosed()
 	}
 	return InviteLook{}, errInviteExpired()
+}
+
+func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now time.Time) (InviteLook, error) {
+	there, err := brings(ctx, s.d.Store, inv, now)
+	if err != nil {
+		return InviteLook{}, err
+	}
+	if !there || s.suspended(inv.Sender) {
+		return InviteLook{}, errInviteClosed()
+	}
+	p, err := s.d.Store.GetProfile(ctx, inv.Sender)
+	if err != nil {
+		return InviteLook{}, err
+	}
+	p.Name = p.MailName()
+	v := viewer{server: s.server()}
+	return InviteLook{From: v.person(p), Expires: inv.ExpiresAt}, nil
+}
+
+// brings reports whether an open invite still brings something: its copy was
+// not removed, or its artifact neither taken back nor closed by an admin. A
+// link that was used leads only who used it to the artifact, while they are in.
+func brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Time) (bool, error) {
+	if !kernel.HasPrefix(inv.CopyID, sharingdomain.PrefixShareLink) {
+		c, err := r.GetCopy(ctx, inv.CopyID)
+		if kernel.Is(err, kernel.KindNotFound) {
+			return false, nil
+		}
+		return err == nil && !c.Removed(), err
+	}
+	l, err := r.GetMailedLink(ctx, inv.CopyID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	if err != nil || l.Closed {
+		return false, err
+	}
+	if down, err := r.ArtifactDown(ctx, l.Owner, l.ArtifactID); err != nil || down {
+		return false, err
+	}
+	if l.waits(now) {
+		return true, nil
+	}
+	p, err := personOn(ctx, r, l.ArtifactID, l.UsedBy, now)
+	return p.State == librarydomain.ShareIn, err
 }
 
 func errInviteExpired() error {

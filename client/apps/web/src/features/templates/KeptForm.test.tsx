@@ -2,10 +2,14 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
 import { lostHere } from "../../app/useAskSignOut.tsx";
-import { forgetWords } from "../../app/unsentWords.ts";
+import { forgetWords, HOME } from "../../app/unsentWords.ts";
+import { keptForm } from "./keptForm.ts";
 import { editPage, entry, newPage, post, saves, threadOf } from "./test/forms.tsx";
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  history.replaceState(null, "", "/");
+});
 const definition = { fields: [{ name: "day", type: "text", required: true }] };
 const open = () => newPage("block", "week-card", definition, {}, "agent");
 const day = () => screen.findByLabelText<HTMLInputElement>("Day", {}, { timeout: 3000 });
@@ -25,6 +29,73 @@ it("keeps a new page's form through Back and a reload", async () => {
   second.unmount();
   open();
   expect((await day()).value).toBe("");
+});
+const PAGES = "/api/v1/artifacts/pages";
+const ids = (...forms: ReturnType<typeof open>[]) =>
+  forms.flatMap(({ f }) => f.of("POST", PAGES).map((c) => (c.body as { retry_id: string }).retry_id));
+const lost = { [`POST ${PAGES}`]: () => Promise.reject(new TypeError("Failed to fetch")) };
+it("asks for the same page again after a lost answer and a reload, until the words change", async () => {
+  const first = newPage("block", "week-card", definition, lost, "agent");
+  type(await day(), "Monday");
+  type(screen.getByLabelText(/^Title/), "My week");
+  fireEvent.click(screen.getByText("Create"));
+  await screen.findByRole("alert");
+  first.unmount();
+  const second = newPage("block", "week-card", definition, lost, "agent");
+  await day();
+  fireEvent.click(screen.getByText("Create"));
+  await screen.findByRole("alert");
+  expect(ids(second)).toEqual(ids(first));
+  type(await day(), "Tuesday");
+  fireEvent.click(screen.getByText("Create"));
+  await waitFor(() => expect(new Set(ids(first, second)).size).toBe(2));
+});
+/** A form whose Create waits for its answer. */
+async function slow() {
+  let answer = () => {};
+  const made = new Promise<{ body: object }>((r) => (answer = () => r({ body: { artifact_id: "t_new" } })));
+  const form = newPage("block", "week-card", definition, { [`POST ${PAGES}`]: () => made }, "agent");
+  type(await day(), "Monday");
+  type(screen.getByLabelText(/^Title/), "My week");
+  fireEvent.click(screen.getByText("Create"));
+  await waitFor(() => expect(form.f.of("POST", PAGES)).toHaveLength(1));
+  return { ...form, answer };
+}
+it("stays where you are when the page is made after you left, and offers to open it", async () => {
+  history.replaceState(null, "", "/new");
+  const { answer, unmount, services } = await slow();
+  unmount();
+  await act(async () => answer());
+  await waitFor(() => expect(lostHere("Signing out")).toBe(""));
+  expect(location.pathname).toBe("/new");
+  expect(services.toaster.getState()?.text).toBe("Saved “My week”");
+  services.toaster.getState()?.open?.();
+  expect(location.pathname).toBe("/a/t_new");
+});
+it("leaves the words of another tab with the same template", async () => {
+  const first = open();
+  type(await day(), "Monday");
+  type(screen.getByLabelText(/^Title/), "My week");
+  // The other tab writes in its form after this one.
+  keptForm(HOME, "page/block/week-card").keep({ values: { day: "Friday" }, title: "Theirs" });
+  fireEvent.click(screen.getByText("Create"));
+  await waitFor(() => expect(location.pathname).toBe("/a/t_new"));
+  first.unmount();
+  open();
+  expect((await day()).value).toBe("Friday");
+});
+it("gives words kept by an earlier version an id of their own", async () => {
+  keptForm(HOME, "page/block/week-card").keep({ values: { day: "Monday" }, title: "My week" });
+  const forms = [];
+  for (let i = 0; i < 2; i++) {
+    const form = newPage("block", "week-card", definition, lost, "agent");
+    await day();
+    fireEvent.click(screen.getByText("Create"));
+    await screen.findByRole("alert");
+    form.unmount();
+    forms.push(form);
+  }
+  expect(new Set(ids(...forms)).size).toBe(1);
 });
 it("starts empty again when asked, and after Cancel", async () => {
   const first = open();

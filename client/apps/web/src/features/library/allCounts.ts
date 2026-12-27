@@ -1,5 +1,6 @@
 import { stillReading } from "@cadenza/app-state";
 import type { LibraryState } from "@cadenza/app-state/web";
+import { useDraftCount } from "../../app/drafts.ts";
 import { useSources } from "../sources/useSources.ts";
 import type { SourcesState } from "../sources/sourceModel.ts";
 
@@ -38,9 +39,11 @@ export function needsEverywhere(home: number, st: SourcesState): number {
   return st.enabled ? st.sources.reduce((n, v) => n + v.needs, home) : home;
 }
 
-/** The library's counts over every source shown. */
+/** The library's counts over every source shown. Its size has your new notes too, with and without a search. */
 export function useAllCounts(state: LibraryState): AllCounts | undefined {
-  return combineCounts(state.counts, useSources());
+  const drafts = useDraftCount();
+  const counts = combineCounts(state.counts, useSources());
+  return counts && { ...counts, total: counts.total + drafts };
 }
 
 /**

@@ -102,6 +102,7 @@ export function homeSync(
       live?.wake();
     },
     reconnect: () => live?.reconnect(),
+    answered: () => live?.answered(),
     scheduleThread: (id) => live?.scheduleThread(id),
     ...threadReads(read),
   };

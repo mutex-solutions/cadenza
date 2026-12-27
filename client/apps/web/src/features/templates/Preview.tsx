@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { PagePreview } from "@cadenza/app-transport/api";
 import { renderPost } from "@cadenza/viewer";
 import { useServices } from "../../app/services.tsx";
+import { chosenFile, unsavedLinks } from "./chosenFiles.ts";
 export function Preview({ preview }: { preview: PagePreview }) {
   const root = useRef<HTMLDivElement>(null);
   const { resolveFile } = useServices();
@@ -10,7 +11,9 @@ export function Preview({ preview }: { preview: PagePreview }) {
     if (!root.current) return;
     const viewer = renderPost(root.current, [{ index: 0, data: preview.view }], {
       pageFrame: "/page-frame.html",
-      resolveFile,
+      resolveFile: unsavedLinks(resolveFile),
+      localFile: chosenFile,
+      followsLook: true,
       ...(preview.html ? { inlineHtml: preview.html } : {}),
     });
     return () => viewer.destroy();

@@ -460,6 +460,29 @@ describe("full-page library", () => {
     expect(screen.queryAllByRole("link", { name: "Zebra1, Only you" })).toHaveLength(searched ? 1 : 0);
   });
 
+  it.each(["before", "after"])("has the same size with and without a search, opened %s it", async (when) => {
+    const draft = { id: "d1", title: "Zebra", updated_at: Date.now() };
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": ({ url }) =>
+        url.includes("q=milk") ? libPage([], { matching: 0, total: 30 }) : libPage([libItem("t1")], { matching: 30, total: 30 }),
+      "GET /api/v1/drafts": ({ url }) => ({
+        body: url.includes("q=milk") ? { drafts: [draft], searched: true } : { drafts: [draft, { ...draft, id: "d2", title: "Plan" }] },
+      }),
+    });
+    const search = (q: string) => act(async () => services.library.setFilters((f) => ({ ...f, q })));
+    const size = () => document.querySelector(".lt-n")?.textContent;
+    if (when === "after") await search("milk");
+    renderWith(<LibraryPage />, services);
+    await waitFor(() => expect(size()).toBe("32"), { timeout: 2000 });
+    if (when === "before") await search("milk");
+    await waitFor(() => expect(document.querySelector(".lt-sub")!.textContent).toMatch(/^1 of 32 match “milk”/));
+    expect(size()).toBe("32");
+    await search("");
+    await screen.findByRole("link", { name: "Zebra, Only you" });
+    expect(size()).toBe("32");
+  });
+
   it("keeps a draft's lines together, beside where a thumbnail goes", async () => {
     const draft = { id: "d_1", title: "Layout", updated_at: Date.now() };
     const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }) });
