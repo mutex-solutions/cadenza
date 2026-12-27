@@ -22,3 +22,28 @@ func TestQuoteDepthAndLinkWorkStayBounded(t *testing.T) {
 		t.Error("complete links should not use up the allowance for unfinished links")
 	}
 }
+
+// Lists inside each other stop at a depth nobody writes by hand; the marks
+// past it stay as typed and the words are kept.
+func TestListDepthStaysBounded(t *testing.T) {
+	r := New()
+	for _, mark := range []string{"- ", "* ", "+ ", "1. ", "-\t"} {
+		tag, next := "<ul>", 1 // the list after the quote
+		if mark == "1. " {
+			tag, next = "<ol>", 0
+		}
+		for _, n := range []int{1, 32, 33, 200, (MaxInput - 20) / len(mark)} {
+			got := r.Render("> " + strings.Repeat(mark, n) + "`note`\n\n- next")
+			if lists := strings.Count(got, tag) - next; lists != min(n, 32) || !strings.Contains(got, "<code>note</code>") {
+				t.Errorf("%q %d times: got %d lists inside each other, want %d, and the words kept", mark, n, lists, min(n, 32))
+			}
+		}
+	}
+	// A list of many items and the usual outline are as before.
+	if got := r.Render(strings.Repeat("- a\n", 500)); strings.Count(got, "<li>") != 500 {
+		t.Errorf("got %d of 500 items", strings.Count(got, "<li>"))
+	}
+	if got := r.Render("- a\n  - b\n    1. c\n       - [x] d\n"); strings.Count(got, "<ul>") != 3 || strings.Count(got, "<ol>") != 1 {
+		t.Errorf("an outline of four levels changed: %s", got)
+	}
+}
