@@ -242,6 +242,13 @@ func (s *system) allowEdit(a agent, thread string) string {
 	return str(out, "grant")
 }
 
+// newNotesFollowLevel is the owner's choice that agents see new notes, also
+// those of an app that doesn't say how a note starts.
+func (s *system) newNotesFollowLevel() {
+	s.t.Helper()
+	s.must(s.owner, "POST", "/api/v1/settings-sync/notes", obj{"settings": obj{"notes_start": obj{"v": "level", "t": 5}}})
+}
+
 // inbox is what waits for the agent: the text of each reply.
 func (s *system) inbox(a agent) []string {
 	s.t.Helper()

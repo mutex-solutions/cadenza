@@ -24,7 +24,9 @@ type DrawingNewInput struct {
 	RetryID   string `json:"retry_id,omitempty"`
 	Rule      string `json:"rule,omitempty"`
 	MachineID string `json:"machine_id,omitempty"`
-	Hidden    bool   `json:"hidden,omitempty"`
+	// Hidden: agents don't see that the drawing exists. With rule "owner" and
+	// without hidden it is hidden, as a new note is; say false to list it.
+	Hidden *bool `json:"hidden,omitempty"`
 }
 
 // DrawingSaveInput names the version the editor started from.

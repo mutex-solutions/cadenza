@@ -1,0 +1,64 @@
+# The Cadenza key helper. The first connection to its socket starts it.
+[Unit]
+Description=Cadenza key helper
+Requires=cadenza-keyhelper.socket
+After=cadenza-keyhelper.socket
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/cadenza-keyhelper serve
+User=cadenza-keyhelper
+Group=cadenza-keyhelper
+Restart=on-failure
+TimeoutStopSec=10
+
+# Anybody may read the public pairing file in there; the private files have
+# their own modes.
+StateDirectory=cadenza-keyhelper
+StateDirectoryMode=0755
+UMask=0022
+# Where the helper asks root's job for a check. Only this folder goes away when
+# the helper stops: the one around it holds the socket.
+RuntimeDirectory=cadenza-keyhelper/recheck.d
+RuntimeDirectoryMode=0700
+
+# A key must not reach the disk.
+LimitCORE=0
+MemorySwapMax=0
+
+# It calls out, but nothing on the network can call it. systemd passes over
+# SocketBindDeny= where the library libbpf is missing: SystemCallFilter= below
+# refuses the same without it.
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# PrivateUsers= must stay off: the helper would no longer see who connects.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+PrivateDevices=yes
+PrivateTmp=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~bind listen
+# Its calls pass no filter, and it can bind and listen too.
+SystemCallFilter=~io_uring_setup
+# Go tries bind by itself at its first look-up of a name: that gets an error,
+# where systemd would otherwise end the helper.
+SystemCallErrorNumber=EPERM
+
+[Install]
+Also=cadenza-keyhelper.socket

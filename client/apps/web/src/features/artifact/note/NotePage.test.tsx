@@ -228,7 +228,7 @@ describe("a note with versions", () => {
     expect(editor.box.value).toBe("T\ntwo");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("T");
     expect(await screen.findByRole("button", { name: "Versions, now v2 · Codex on vm-03" })).toBeTruthy();
-    expect(await screen.findByText("All your agents can read this")).toBeTruthy();
+    expect(await screen.findByText("All my agents")).toBeTruthy();
     expect(server.saves()).toEqual([]);
   });
 
@@ -564,7 +564,7 @@ describe("the page over time", () => {
     world.access = { ...world.access, rule: "agents", readers: 3 };
     await news("thread.created", { thread: "t_1", ref: [...server.drafts.keys()][0] });
     await pause();
-    expect(await screen.findByText("All your agents can read this")).toBeTruthy();
+    expect(await screen.findByText("All my agents")).toBeTruthy();
     expect(screen.queryByText("Only you")).toBeNull();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });

@@ -171,7 +171,7 @@ func (s *Service) startAudience(ctx context.Context, r Repo, rec *recorder, t *T
 	if err != nil {
 		return err
 	}
-	return s.applyUploadAudience(ctx, r, rec, t, uploadAudience{rule: rule, hidden: true, at: now})
+	return s.applyUploadAudience(ctx, r, rec, t, uploadAudience{rule: rule, hidden: true, unsaid: d.unsaid, at: now})
 }
 
 // keepNext adds v to canvas t, unless its latest version holds just that.

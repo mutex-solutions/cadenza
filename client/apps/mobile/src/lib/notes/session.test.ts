@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { retryDelay, type NoteSaved } from "@cadenza/app-state";
 import type { NoteRecord } from "./store";
 import { LOOK_AGAIN_MS, NOTE_IDLE_MS, SAFE_WAIT_MS } from "./timing";
-import { Away, diskOf, fakeLink, gate, Gone, open, settle, T, Waits } from "./session.fake";
+import { Away, Closed, diskOf, fakeLink, gate, Gone, open, settle, T, Waits } from "./session.fake";
 
 it.each(["local", "own", "shared"])("keeps a %s note on disk through continuous typing without sending early", async (kind) => {
   const link = kind === "local" ? undefined : fakeLink();
@@ -763,14 +763,111 @@ describe("before a note is left", () => {
     const room = full(n);
     n.type(T("Plan", "one"));
     expect(await n.session.safe()).toBe(false);
+    expect(n.session.state.status).toBe("failed");
     // Also later, with nothing typed since.
     expect(await n.session.safe()).toBe(false);
+    expect(n.session.state).toMatchObject({ status: "failed", error: "ENOSPC" });
     link.answer = undefined;
     expect(await n.session.safe()).toBe(true);
     n.type(T("Plan", "one two"));
     room();
     expect(await n.session.safe()).toBe(true);
     expect((await n.file())?.text.body).toBe("one two");
+  });
+
+  it("Not saved stays while the person types on, until the phone has the words", async () => {
+    const link = fakeLink();
+    link.answer = () => Promise.reject(new Away("offline"));
+    const n = open({ link });
+    await n.session.start();
+    const room = full(n);
+    n.type(T("Plan", "one"));
+    await n.pause();
+    n.states.length = 0;
+    n.type(T("Plan", "one two"));
+    await n.pause(1000);
+    await n.pause();
+    expect(new Set(n.states.map((s) => s.status))).toEqual(new Set(["failed"]));
+    room();
+    n.type(T("Plan", "one two three"));
+    await n.pause(1000);
+    expect(n.session.state).toMatchObject({ status: "onPhone", error: undefined });
+    expect((await n.file())?.text.body).toBe("one two three");
+  });
+
+  it("a note left without a copy says Not saved when it is opened again", async () => {
+    const link = fakeLink();
+    link.answer = () => Promise.reject(new Away("offline"));
+    const a = open({ link });
+    await a.session.start();
+    const room = full(a);
+    a.type(T("Plan", "one"));
+    await a.pause();
+    const record = await a.store.get("n1");
+    const b = open({ link, store: a.store, record, resumed: true });
+    await b.session.start();
+    expect(b.states[0]?.status).toBe("failed");
+    expect(b.session.state.status).toBe("failed");
+    expect(b.session.safe()).toBeDefined();
+    room();
+    b.session.retry();
+    await settle();
+    expect(b.session.state.status).toBe("onPhone");
+    expect((await a.file())?.text.body).toBe("one");
+  });
+
+  it("Not saved ends when the source takes the words", async () => {
+    const link = fakeLink();
+    link.answer = () => Promise.reject(new Away("offline"));
+    const n = open({ link });
+    await n.session.start();
+    full(n);
+    n.type(T("Plan", "one"));
+    await n.pause();
+    expect(n.session.state.status).toBe("failed");
+    link.answer = undefined;
+    n.session.retry();
+    await settle();
+    expect(n.session.state).toMatchObject({ status: "saved", error: undefined });
+  });
+
+  it("letters typed while the source refuses are not called saved before the phone has them", async () => {
+    const link = fakeLink();
+    const n = open({ link });
+    await n.session.start();
+    const answer = gate();
+    link.answer = async () => {
+      await answer.wait;
+      throw new Away("offline");
+    };
+    n.type(T("Plan", "one"));
+    await n.pause();
+    n.type(T("Plan", "one two"));
+    answer.open();
+    await settle();
+    expect((await n.file())?.text.body).toBe("one");
+    expect(n.session.state.status).toBe("saving");
+    await n.pause();
+    expect(n.session.state.status).toBe("onPhone");
+  });
+
+  it.each([
+    ["an older draft waits", new Waits()],
+    ["it is no longer shared", new Closed("Lee no longer shares it.")],
+    ["somebody else is in it", new Away("offline")],
+  ])("a full phone says Not saved also when %s", async (_, refusal) => {
+    const link = fakeLink();
+    link.owner = { handle: "lee", name: "Lee" };
+    const n = open({ link });
+    await n.session.start();
+    full(n);
+    n.type(T("Plan", "one"));
+    link.answer = () => Promise.reject(refusal);
+    // Somebody else's words go out only from a file: this link takes them without one.
+    link.owner = undefined;
+    await n.session.flush().catch(() => undefined);
+    await settle();
+    expect(n.session.state.status).toBe("failed");
   });
 
   it("a source that doesn't answer is not waited for", async () => {

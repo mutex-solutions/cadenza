@@ -1,8 +1,10 @@
 import { useRef, type KeyboardEvent } from "react";
+import { Icon, type IconName } from "./Icon.tsx";
 
 interface Segment<T extends string> {
   value: T;
   label: string;
+  icon?: IconName;
 }
 
 export interface SegmentedProps<T extends string> {
@@ -49,6 +51,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
           onKeyDown={onKey}
           onClick={() => !busy && o.value !== value && onChange(o.value)}
         >
+          {o.icon && <Icon name={o.icon} size={16} />}
           {o.label}
         </button>
       ))}

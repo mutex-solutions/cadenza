@@ -72,7 +72,7 @@ describe("uploads", () => {
     });
     act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
     const dialog = await screen.findByRole("dialog", { name: /^Upload(ing)? 1 file$/ });
-    expect(within(dialog).getByRole("radio", { name: "Only you, for now" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(dialog).getByRole("radio", { name: "Only you" }).getAttribute("aria-checked")).toBe("true");
     // One file gets a name of its own too.
     const name = within(dialog).getByRole("textbox", { name: "Name" }) as HTMLInputElement;
     expect(name.value).toBe("plan.pdf");

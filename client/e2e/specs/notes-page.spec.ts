@@ -38,7 +38,7 @@ test("a new note is Only you, stays so with a version, and says when agents are 
   const { readers, hidden } = await client.call("artifact-access", { params: { id: mine?.id ?? "" } });
   expect({ readers, hidden }).toEqual({ readers: 0, hidden: true });
   await dialog.getByRole("radio", { name: /^All my agents/ }).click();
-  await expect(page.locator(".cz-note-access").first()).toContainText("All your agents can read this");
+  await expect(page.locator(".cz-note-access").first()).toContainText("All my agents");
 });
 
 test("a new canvas does not say Only you once an agent can read it", async ({ cadenza, page }) => {
@@ -50,14 +50,14 @@ test("a new canvas does not say Only you once an agent can read it", async ({ ca
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.type("Kept by the server");
   await expectSaved(page);
-  await expect(page.getByText("Only you", { exact: true })).toBeVisible();
+  await expect(page.locator("button.cz-note-access")).toHaveText("Agents will see the title");
   await expect.poll(() => page.url()).toContain("/new/");
   const { id, revision, artifact_id } = await client.call("draft", { params: { id: page.url().split("/").pop() ?? "" } });
   // What the server does by itself after five quiet minutes, with this page still open.
   const noteId = artifact_id ?? (await client.call("draft-publish", { params: { id }, query: { revision, keep: true } })).artifact_id;
   const { readers, hidden } = await client.call("artifact-access", { params: { id: noteId } });
   expect(hidden && !readers).toBe(false); // agents see at least its title
-  await expect(page.getByText("Only you", { exact: true })).toBeHidden();
+  await expect(page.locator("button.cz-note-access")).toHaveText("Agents see the title");
 });
 
 test("a picture pasted into a canvas goes into its text and is not uploaded a second time", async ({ cadenza, page }) => {

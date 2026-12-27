@@ -25,6 +25,7 @@ export {
   ruleLabel,
   spokenAccess,
   sessionName,
+  onlyYouAudience,
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
 export {
@@ -79,7 +80,16 @@ export { ownWork } from "./library/ownWork.ts";
 export { whileSignedIn } from "./artifact/whileSignedIn.ts";
 export { NoteWaits, type NoteHoldState, type NoteSaved, type OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
-export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine, type NoteStrip } from "./artifact/noteWords.ts";
+export {
+  accessLine,
+  copyWaitLine,
+  newNoteLine,
+  noteStatusWords,
+  noteWords,
+  oldDraftLine,
+  versionLine,
+  type NoteStrip,
+} from "./artifact/noteWords.ts";
 export { MEMBER_SAVE_AFTER_MS, NoteClosed, noteOwner, noteWaiting, type NoteOwner } from "./artifact/memberNote.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./artifact/cards.ts";

@@ -1,6 +1,20 @@
 export { fakeKeyTools } from "./fake.ts";
+export {
+  buttonWord,
+  callsOf,
+  computerButtons,
+  computerName,
+  Computers,
+  NAME_LETTERS,
+  pairingWords,
+  readComputer,
+  samePin,
+  type Computer,
+  type ComputerButton,
+  type ComputerCalls,
+  type ComputersState,
+} from "./computers.ts";
 // Empty until the rules both apps share are written.
-export {} from "./computers.ts";
 export {} from "./state.ts";
 export type { ComputerSlot, HistorySlot, KeyPlace, RequestSlot } from "./slots.ts";
 export { strongest } from "./strongest.ts";

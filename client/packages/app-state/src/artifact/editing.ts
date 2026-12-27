@@ -2,7 +2,7 @@
 // write. A server before 0.3.5 sends none of it, and then the apps show none of it.
 import type { AccessRequest, ArtifactAccess, Grant, PostView, Session, ThreadSummary } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { machineName, type Names } from "./access.ts";
+import { ALL_AGENTS, machineName, type Names } from "./access.ts";
 import { onlyYou, type Who } from "./authors.ts";
 import { workVersion } from "./versions.ts";
 
@@ -101,8 +101,8 @@ function levelOpens(level: number, access: EditAccess, session: Session, names: 
 }
 
 /**
- * What to say after Remove when that session can read the artifact another way: "Codex can still read this: agents on
- * vm-03 can." access is without the permission that was removed.
+ * What to say after Remove when that session can read the artifact another way: "Codex can still read this (Agents
+ * on vm-03)." access is without the permission that was removed.
  */
 export function stillReadsLine(sessionId: string, access: EditAccess, level: number, names: Names): string | undefined {
   const session = names.sessions.find((s) => s.id === sessionId);
@@ -118,8 +118,8 @@ export function stillReadsLine(sessionId: string, access: EditAccess, level: num
           ? levelOpens(level, access, session, names)
           : undefined;
   if (!through) return undefined;
-  const who = through === "all" ? "all your agents" : `agents on ${machineName(names, machine_id)}`;
-  return `${agentLabel(session.agent)} can still read this: ${who} can.`;
+  const who = through === "all" ? ALL_AGENTS : `Agents on ${machineName(names, machine_id)}`;
+  return `${agentLabel(session.agent)} can still read this (${who}).`;
 }
 
 /**

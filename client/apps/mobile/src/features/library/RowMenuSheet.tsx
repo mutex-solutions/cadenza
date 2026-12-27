@@ -1,8 +1,9 @@
 import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
-import { accessLabel, accessSign, isOriginal, isOwnArtifact, leaveWords, publishedHint, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
+import { accessLabel, isOriginal, isOwnArtifact, leaveWords, publishedHint, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MenuSheet } from "../../ui/MenuSheet";
+import { signOf } from "../../ui/signOf";
 
 /** What a row's menu (long-press) does. */
 export interface RowMenuActions {
@@ -54,7 +55,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
                   ? S.menu.nothingToShare
                   : { icon: "share", testID: "row-share", label: "Share", run: () => actions.share?.(x) }),
               !shared && {
-                icon: accessSign(accessLabel(x, "agents")).icon,
+                icon: signOf(accessLabel(x, "agents")),
                 label: S.menu.whoCanRead,
                 hint: accessLabel(x, "agents") || undefined,
                 run: () => actions.access(x),

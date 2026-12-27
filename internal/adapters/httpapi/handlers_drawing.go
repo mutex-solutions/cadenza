@@ -14,7 +14,8 @@ func (a *API) newDrawing(w http.ResponseWriter, r *http.Request, p *accessdomain
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	up := library.UploadArtifactInput{Title: in.Title, RetryID: in.RetryID, Rule: in.Rule, MachineID: in.MachineID, Hidden: in.Hidden}
+	up := library.UploadArtifactInput{Title: in.Title, RetryID: in.RetryID, Rule: in.Rule, MachineID: in.MachineID}
+	up.SayHidden(in.Hidden)
 	up.ClientID, up.ClientName = p.Client()
 	return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.NewDrawing(r.Context(), p.Owner, up, specmap.DrawingFromSpec(in.DrawingInput))))
 }

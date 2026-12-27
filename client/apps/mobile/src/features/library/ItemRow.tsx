@@ -142,7 +142,7 @@ export const ItemRow = memo(function ItemRow(props: {
             {given ? <GivenLine line={given} when={when} /> : null}
             {access ? (
               <View style={styles.flag} testID="row-access">
-                <Icon name={accessSign(access).icon} size={14} color={colors.muted} />
+                <Icon name={accessSign(access).icon} size={16} color={colors.muted} />
                 <Text style={[styles.when, { color: colors.muted }]}>{access}</Text>
               </View>
             ) : null}

@@ -17,8 +17,8 @@ summary, a table of test results and a list of next steps. You can also use the 
 If you leave the form before you create the page, what you filled in waits on this device. Open the same template
 to go on, or choose **Start empty**.
 
-On the web, two tabs with the same template each keep their own words, as long as the server's address starts with
-`https://` or is `localhost`. A picture that is still uploading when you go back is in the form when you open it again.
+On the web, two tabs with the same template each keep their own words. A picture that is still uploading when you go
+back is in the form when you open it again.
 Reload the tab during an upload and you have to choose the picture again.
 
 You need a connection to preview and create a page. If **From a template** is missing, check that you're signed

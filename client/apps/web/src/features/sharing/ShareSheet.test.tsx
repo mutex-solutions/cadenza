@@ -62,6 +62,7 @@ describe("the Share sheet", () => {
     const connected = { hosts: [] as unknown[] };
     open({ "GET /api/v1/share-hosts": () => ({ body: connected }) }, { features: ["several-links", "give", "share"] });
     expect(await screen.findByText(/^Home is for one person: you\. To share with others, connect a server they can reach/)).toBeTruthy();
+    expect(screen.getByText(/or switch this one to Public under Server admin\.$/)).toBeTruthy();
     expect(screen.queryByLabelText("Email or @name")).toBeNull();
     expect(screen.getByRole("button", { name: "Connect Cadenza Hosted" })).toBeTruthy();
   });

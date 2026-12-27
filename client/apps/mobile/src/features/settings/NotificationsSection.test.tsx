@@ -3,6 +3,7 @@ import { PlainError } from "@cadenza/app-transport";
 import { AppState } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { S } from "@cadenza/strings";
+import { NotAllowed } from "../../lib/notifyAsk";
 import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
 import {
   disableNotifications,
@@ -61,6 +62,54 @@ describe("NotificationsSection", () => {
     expect(screen.getAllByText(/doesn't let Cadenza notify you/)).toHaveLength(1);
     expect(screen.queryByText("Gets a notification when an agent needs you.")).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  /** The section on a phone where notifications from the source were never on. */
+  const neverOn = async (ids = memDeviceIds()) => {
+    const { client } = fakeClient(answers([]));
+    await render(
+      <InSourceWithDevices client={client} devices={ids}>
+        <NotificationsSection title="Notifications" />
+      </InSourceWithDevices>,
+    );
+    return screen.findByRole("switch", { name: /^Notifications on this phone/ });
+  };
+
+  it("says why and leads to the phone's settings before they were ever on, once the phone can't ask again", async () => {
+    jest.mocked(systemLimit).mockResolvedValueOnce(BLOCKED);
+    await neverOn();
+    expect(await screen.findByText(BLOCKED.why)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Open settings" }));
+    expect(openPhoneSettings).toHaveBeenCalled();
+  });
+
+  it("says why, once, and leads to the phone's settings when the person refuses here", async () => {
+    jest
+      .mocked(systemLimit)
+      .mockResolvedValueOnce({ ...BLOCKED, canAsk: true })
+      .mockResolvedValueOnce(BLOCKED);
+    jest.mocked(enableNotifications).mockRejectedValueOnce(new NotAllowed(BLOCKED.why));
+    const phone = await neverOn();
+    // Refused once, somewhere else: the switch still asks, so nothing sends the person away.
+    expect(screen.getByText("Notifications are off on this phone.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open settings" })).toBeNull();
+    await fireEvent.press(phone);
+    expect(await screen.findByRole("button", { name: "Open settings" })).toBeTruthy();
+    expect(screen.getAllByText(BLOCKED.why)).toHaveLength(1);
+  });
+
+  it("doesn't call a permission nobody was asked for refused, also where they were on before", async () => {
+    const untouched = { blocked: true, why: S.notifications.off, canAsk: true, untouched: true };
+    jest.mocked(systemLimit).mockResolvedValueOnce(untouched);
+    await neverOn();
+    expect(screen.getByText("Notifications are off on this phone.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open settings" })).toBeNull();
+    await screen.unmount();
+    jest.mocked(systemLimit).mockResolvedValueOnce(untouched);
+    jest.mocked(ensureNotifications).mockImplementationOnce(async () => undefined);
+    await neverOn({ ...memDeviceIds(), wanted: async () => true });
+    expect(screen.getByText("Notifications are off on this phone.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open settings" })).toBeNull();
   });
 
   it("shows an unavailable build instead of Firebase setup instructions, keeping the log", async () => {

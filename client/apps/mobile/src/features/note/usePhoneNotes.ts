@@ -31,7 +31,11 @@ export function usePhoneNotes(): { rows: PhoneNoteRow[]; withRow: ReadonlySet<st
     };
   }, [ids]);
   return useMemo(() => {
-    const rows = phoneNoteRows(byPlace, (place) => sources.conns[place]?.source.name);
+    const rows = phoneNoteRows(
+      byPlace,
+      (place) => sources.conns[place]?.source.name,
+      (place, key) => notes.of(place).unwritten(key),
+    );
     return { rows, withRow: draftsWithRow(byPlace, rows) };
   }, [byPlace, sources.conns]);
 }

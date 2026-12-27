@@ -115,6 +115,18 @@ describe("Note readers", () => {
     expect(screen.queryByTestId("note-notice")).toBeNull();
   });
 
+  it.each([
+    [2, "Agents will see the title"],
+    [4, "All my agents"],
+  ])("says from the start what will be true of a new note that follows level %i", async (level, words) => {
+    noteMocks.flags.set("cadenza.notes.start", "level");
+    const s = source(level);
+    await show({ place: HOME.id }, s.place);
+    await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent(words));
+    expect(screen.queryByText("Only you")).toBeNull();
+  });
+
   it("lets the person allow agents in one press, before the note had a version", async () => {
     const s = source();
     // As CanvasPage shows it: inside its source, which the access sheet asks.

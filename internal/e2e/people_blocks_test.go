@@ -17,6 +17,7 @@ const photoCard = `{"name":"photo-card","fields":[{"name":"shot","type":"picture
 func (w *town) photoNote() (id string, block, shot media.FileRef) {
 	w.t.Helper()
 	long := w.long
+	long.newNotesFollowLevel()
 	long.api("POST", "/api/v1/catalog", spec.CatalogPasteInput{Text: photoCard}, nil)
 	shot = long.uploadTyped(long.owner, "shot.png", media.TypePNG, screenshot(w.t, 30, 30))
 	long.api("POST", "/api/v1/blocks/photo-card/fill", spec.BlockFillInput{Data: rawJSON(obj{"shot": obj{"file": shot}})}, &block)

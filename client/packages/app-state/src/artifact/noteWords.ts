@@ -2,7 +2,7 @@
 // when two wrote at once.
 import type { ArtifactAccess, MadeBy } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { NO_AGENT, TITLE_ONLY } from "./access.ts";
+import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "./access.ts";
 import { isAnothers } from "./authors.ts";
 import { agentOn } from "./editing.ts";
 
@@ -21,7 +21,7 @@ export const noteWords = {
   onlyYou: "Only you",
   seeTitle: TITLE_ONLY,
   onlyYouHint: "Agents don't know a new note exists until you allow it.",
-  seeTitleHint: "At the access level Everything they can read it too.",
+  seeTitleHint: "At the access level Everything, agents can read it too.",
   useOld: "Use this text",
   discardOld: "Discard",
   show: "Show",
@@ -67,9 +67,15 @@ type Access = Pick<ArtifactAccess, "rule" | "hidden" | "readers" | "all_agents" 
 };
 
 /**
- * The line under a note's title: who can read it, the widest first. A new note before its first version has no access
- * yet and is only yours.
+ * The line of a new note before its first version: what will be true of it. onlyYou is how it starts, and at the level
+ * Everything agents read what follows the level.
  */
+export function newNoteLine(onlyYou: boolean, level = 0): string {
+  if (onlyYou) return noteWords.onlyYou;
+  return level >= 4 ? ALL_AGENTS : "Agents will see the title";
+}
+
+/** The line under a note's title: who can read it, the widest first. */
 export function accessLine(access: Access | undefined, o: { publicLink?: boolean } = {}): string {
   if (o.publicLink) return "Published";
   if (!access) return noteWords.onlyYou;
@@ -78,7 +84,7 @@ export function accessLine(access: Access | undefined, o: { publicLink?: boolean
   if (editors.length) return `${editors[0]}${editors.length > 1 ? ` and ${editors.length - 1} more` : ""} can edit`;
   // Readers counts recent sessions, not everyone allowed by the rule. Older servers omit all_agents.
   const followsAll = access.rule === "follow" && !access.hidden && access.readers > 0 && !access.grants?.length;
-  if (access.all_agents || access.rule === "agents" || followsAll) return "All your agents can read this";
+  if (access.all_agents || access.rule === "agents" || followsAll) return ALL_AGENTS;
   if (access.rule === "machine" || access.grants?.length || access.readers > 0) return "Some agents can read this";
   return access.hidden ? noteWords.onlyYou : TITLE_ONLY;
 }

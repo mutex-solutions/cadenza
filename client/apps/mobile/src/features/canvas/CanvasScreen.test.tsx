@@ -6,7 +6,7 @@ import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifac
 import { canvasServer, pause, publish, scrolls, type } from "../../test/canvasServer";
 import { openNotes } from "../note/openNotes";
 import { CanvasScreen } from "./CanvasScreen";
-import { forgetUnsavedCanvases, unsavedCanvases, unsavedOnPhone } from "./unsavedCanvases";
+import { forgetUnsavedCanvases, loadUnsavedCanvases, unsavedCanvases, unsavedOnPhone } from "./unsavedCanvases";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -71,7 +71,7 @@ describe("CanvasScreen", () => {
       signal: expect.anything(),
     });
     expect(s.shell.sources.library.returned).toHaveBeenCalledWith("src1", "t9");
-    expect(s.shell.toast).toHaveBeenCalledWith("Published. Only you can see it until you allow an agent");
+    expect(s.shell.toast).toHaveBeenCalledWith("Published");
     expect(screenReaderProblems()).toEqual([]);
   });
 
@@ -357,6 +357,29 @@ describe("CanvasScreen", () => {
     expect(screen.getByTestId("canvas-body").props.value).toBe("typed offline");
     await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
+  });
+
+  it("doesn't say this phone keeps your words when it couldn't write them", async () => {
+    const client = fakeClient({
+      "draft-save": () => {
+        throw new ApiError("unavailable", "down", 503);
+      },
+    });
+    const full = {
+      getItemAsync: async () => null,
+      setItemAsync: () => Promise.reject(new Error("ENOSPC")),
+      deleteItemAsync: async () => {},
+    };
+    await loadUnsavedCanvases(full, "src1");
+    try {
+      await renderInApp(<CanvasScreen />, { client, shell: fakeShell() });
+      await fireEvent.changeText(screen.getByTestId("canvas-body"), "typed offline");
+      await fireEvent.press(screen.getByTestId("canvas-cancel"));
+      expect(await screen.findByText(/this phone can't keep them/)).toBeTruthy();
+      expect(screen.queryByText(/This phone keeps them/)).toBeNull();
+    } finally {
+      await loadUnsavedCanvases({ ...full, setItemAsync: async () => {} }, "src1");
+    }
   });
 
   it("saves what was just typed when you go back without Cancel", async () => {

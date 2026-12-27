@@ -3,10 +3,9 @@
 import { editorId as retry } from "../note/noteStart.ts";
 import { saveInline } from "./inline.ts";
 import { errorLine, ApiError } from "@cadenza/app-transport";
-import { agentLabel, versionOnScreen } from "@cadenza/app-state";
+import { agentLabel, onlyYouAudience, versionOnScreen } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { Services } from "../../../app/services.tsx";
-import { newNoteAudience } from "../../../app/notePrefs.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
 import { mayTry } from "@cadenza/app-state/web";
@@ -31,7 +30,6 @@ export interface Start {
   /** A new drawing that waits on this device, by the name it is kept under. */
   kept?: string;
   resolve: Resolve;
-  audience?: { rule: string; machine_id?: string; hidden?: boolean };
 }
 
 /** The board changes its shapes in place. */
@@ -211,7 +209,7 @@ export class Session {
             ...data,
             title: d.title.trim() || S.drawing.untitled,
             retry_id: d.retry,
-            ...(this.start.audience ?? newNoteAudience()),
+            ...onlyYouAudience,
           },
         });
     return out;

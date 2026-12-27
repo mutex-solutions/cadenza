@@ -35,7 +35,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `artifact-request` | `POST /api/v1/artifacts/{id}/request` | artifact | Ask your human to read or edit an artifact. For shared artifacts, ask only to read. | `OpenRequestInput`, `OriginalsQuery` (query) | `OpenRequestOutput` |
 | `access-request-wait` | `GET /api/v1/access-requests/{id}/wait` | own-session | Wait for the owner to answer your access request. The server holds the call up to 30 s. |  | `OpenRequestOutput` |
 | `session-end` | `DELETE /api/v1/session` | own-session | End the calling agent session for good: its key stops working, and what the owner still sends has to go to another agent. |  |  |
-| `session-usage` | `GET /api/v1/session/usage` | own-session | The session account's artifact and file totals and limits. |  | `SessionUsage` |
+| `session-usage` | `GET /api/v1/session/usage` | own-session | The most artifacts and bytes of files the session's account may store. |  | `SessionUsage` |
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
 | `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |

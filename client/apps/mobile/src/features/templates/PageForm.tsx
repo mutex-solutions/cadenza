@@ -1,11 +1,10 @@
 // Preview and Create use the same fields. Ignore answers for an earlier edit, even when they arrive last.
 import { useEffect, useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { entryName, sharpChoice } from "@cadenza/app-state";
+import { entryName, onlyYouAudience, pageProblem, sharpChoice } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { CatalogEntry, PagePreview } from "@cadenza/app-transport/api";
-import { notePrefs } from "../../native/notePrefs";
 import { useShell } from "../../app/shell";
 import { useApp, errorText } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
@@ -91,7 +90,7 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
         const result = await client.call("page-preview", { body: { template, data: input.data } });
         if (live) setPreview(result);
       } catch (e) {
-        if (live) setProblem(errorText(e));
+        if (live) setProblem(pageProblem(e));
       }
     }
     const timer = setTimeout(() => void draw(), 300);
@@ -100,13 +99,13 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
       clearTimeout(timer);
     };
   }, [input, client, template]);
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, known?: string) {
     setBusy(true);
     setError("");
     try {
       await action();
     } catch (e) {
-      setError(errorText(e));
+      setError(known || errorText(e));
     } finally {
       setBusy(false);
     }
@@ -119,8 +118,7 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
         data: input.data,
         title: title.trim(),
         retry_id: retry,
-        rule: "owner",
-        hidden: (await notePrefs.start()) === "owner",
+        ...onlyYouAudience,
       },
     });
     kept.keep(key, {});
@@ -148,7 +146,13 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
           <View style={{ minHeight: tab === "form" ? 8 + 40 * fontScale : 0 }}>
             {error ? <Note tone="error">{error}</Note> : tab === "form" && input.error ? <Note>{input.error}</Note> : null}
           </View>
-          <Button title="Create" kind="primary" disabled={!input.data || !title.trim()} busy={busy} onPress={() => void run(create)} />
+          <Button
+            title="Create"
+            kind="primary"
+            disabled={!input.data || !title.trim()}
+            busy={busy}
+            onPress={() => void run(create, problem)}
+          />
         </>
       }
     >

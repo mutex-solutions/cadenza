@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DraftSummary } from "@cadenza/app-transport/api";
 import { draftRowWords, draftsWithRow, phoneNoteRows, shownDrafts } from "./rows";
-import { PHONE, type NoteRecord } from "./store";
+import { memoryDisk } from "../../test/noteDisk";
+import { NoteStore, PHONE, type NoteRecord } from "./store";
 
 const note = (key: string, o: Partial<NoteRecord> = {}): NoteRecord => ({
   key,
@@ -33,6 +34,29 @@ describe("phoneNoteRows", () => {
   it("lists the words you had not sent to a note its owner closed to you", () => {
     const rows = phoneNoteRows({ home: [note("theirs", { unsent: true, artifactId: "t1", closed: true })] }, () => "Home");
     expect(rows.map((r) => [r.key, r.line])).toEqual([["theirs", "Saved on this phone · no longer shared with you"]]);
+  });
+
+  it("never says Saved of a note the phone refused", async () => {
+    const disk = memoryDisk();
+    const s = new NoteStore(disk);
+    const write = disk.write.bind(disk);
+    disk.write = () => Promise.reject(new Error("ENOSPC"));
+    const lines = async () =>
+      phoneNoteRows(
+        { [PHONE]: await s.list(), home: await s.list() },
+        () => "Home",
+        (_, key) => s.unwritten(key),
+      ).map((r) => r.line);
+    let heard = 0;
+    s.subscribe(() => heard++);
+    await s.put(note("n1", { unsent: true })).catch(() => undefined);
+    expect(await lines()).toEqual(["Not saved · open it and try again", "Not saved · open it and try again"]);
+    // Once for the words, once for the no.
+    expect(heard).toBe(2);
+    disk.write = write;
+    await s.put(note("n1", { unsent: true }));
+    expect(await lines()).toEqual(["This phone only", "Saved on this phone · goes to Home"]);
+    expect(heard).toBe(4);
   });
 
   it("names a note without a title by its first line", () => {

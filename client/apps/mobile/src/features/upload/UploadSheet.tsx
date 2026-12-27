@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { fileKind, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import { fileKind, onlyYouAudience, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import { ApiError, uploadFiles, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -17,7 +17,6 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { placesOf, startPlace } from "../../lib/newPlace";
-import { notePrefs } from "../../native/notePrefs";
 import { placeAnswered, useSavedPlace } from "../../native/newPlace";
 import { PlaceChoice } from "../place/PlaceChoice";
 import { AlsoLinks } from "../sharing/AlsoLinks";
@@ -187,9 +186,10 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     if (!conn || !to) return;
     setBusy(true);
     setError("");
-    // "Only you" is just that, unless new things may show agents their title.
-    const hidden = who === "owner" && (await notePrefs.start()) === "owner";
-    const audience: UploadAudience = typeof who === "string" ? { rule: who, hidden } : { rule: "machine", machine_id: who.machine, hidden };
+    const audience: UploadAudience =
+      who === "owner"
+        ? onlyYouAudience
+        : { ...(typeof who === "string" ? { rule: who } : { rule: "machine", machine_id: who.machine }), hidden: false };
     try {
       const after = await send(conn.client, to);
       const went = after.filter((r) => r.sent);
@@ -289,7 +289,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
         <>
           <SectionLabel inSheet>{`Who can read ${n > 1 ? "them" : "it"}`}</SectionLabel>
           <CellGroup>
-            <SheetItem kind="radio" label="Only you, for now" checked={who === "owner"} onPress={() => setChoice("owner")} />
+            <SheetItem kind="radio" label="Only you" checked={who === "owner"} onPress={() => setChoice("owner")} />
             {machines.map((m) => (
               <SheetItem
                 key={m.id}

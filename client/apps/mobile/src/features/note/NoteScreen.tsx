@@ -256,6 +256,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             place={place}
             artifactId={state?.artifactId}
             onOpen={() => setSheet("access")}
+            startsOnlyYou={n.session.current?.startsOnlyYou}
             onFirst={() => void openFirstAccess()}
           />
         </View>

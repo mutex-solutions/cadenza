@@ -50,7 +50,6 @@ async function makeSession(
   const record = (at.noteKey ? await store.get(at.noteKey) : undefined) ?? (await store.find(at).catch(() => undefined));
   const key = record?.key ?? at.noteKey ?? newNoteKey(randomBytes);
   const resumed = !!record?.state && !!source;
-  const isNew = !at.artifactId && !at.draftId;
   const link = !source
     ? undefined
     : resumed
@@ -60,7 +59,7 @@ async function makeSession(
           {
             artifactId: at.artifactId,
             draftId: at.draftId,
-            onlyYou: isNew ? (await notePrefs.start()) === "owner" : undefined,
+            onlyYou: !at.artifactId ? (await notePrefs.start()) === "owner" : undefined,
           },
           still,
         );

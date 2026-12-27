@@ -12,6 +12,8 @@ export const drawing = {
   slow: "Still saving. Kept on this device",
   saved: "Saved · version",
   dirty: "Not saved yet",
+  /** A new drawing: before it is saved it says who will see it. */
+  dirtyNew: "Not saved yet · only you",
   /** A new drawing in the library that only this browser has. */
   kept: "Drawing · not saved",
   /** The same for one that was drawn in a note. */
@@ -38,6 +40,7 @@ export const drawing = {
   link: "Open this link?",
   cancel: "Cancel",
   open: "Open",
+  editNote: "Edit note",
   upload: "Add as a drawing you can edit",
   convert: "Edit as drawing",
   comment: "I made a drawing from this",

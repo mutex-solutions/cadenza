@@ -139,7 +139,7 @@ describe("UploadSheet", () => {
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     expect(screen.getByLabelText("Name").props.value).toBe("spec.pdf and 1 more");
     await fireEvent.changeText(screen.getByLabelText("Name"), "Launch files");
-    expect(screen.getByRole("radio", { name: "Only you, for now" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Only you" })).toBeChecked();
     await fireEvent.press(await screen.findByRole("radio", { name: "Agents on vm0" }));
     await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
     await fireEvent.press(screen.getByTestId("upload-done"));
@@ -533,7 +533,7 @@ describe("UploadSheet", () => {
     await fireEvent.press(await screen.findByRole("radio", { name: "Agents on vm0" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
     expect(await screen.findByRole("radio", { name: "Agents on work-pc" })).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: "Only you, for now" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Only you" })).toBeChecked();
   });
 
   it("asks to sign in when no source is signed in", async () => {
@@ -591,20 +591,6 @@ describe("UploadSheet", () => {
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new3"));
     expect(seen[1]).toBe(seen[0]);
     expect(upload).toHaveBeenCalledTimes(2);
-  });
-
-  it("lets agents see the title of an upload that is Only you once new notes do", async () => {
-    await notePrefs.setStart("level");
-    const { shell } = shellWith(ONE);
-    read.mockResolvedValue([]);
-    upload.mockResolvedValue([]);
-    publish.mockResolvedValue({ artifact_id: "n", rule: "owner", hidden: false });
-    const p = props();
-    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
-    await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
-    await fireEvent.press(screen.getByTestId("upload-done"));
-    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "n"));
-    expect(publish.mock.calls[0]?.[3]).toEqual({ rule: "owner", hidden: false });
   });
 
   it("applies the audience separately when an older server ignores it", async () => {
@@ -749,5 +735,27 @@ describe("where an upload goes", () => {
     await open(undefined);
     expect(screen.queryByRole("radio", { name: "Home" })).toBeNull();
     expect(screen.getByTestId("upload-done")).toBeDisabled();
+  });
+});
+
+// What each choice says, and what is stored for it: "New notes" in Settings is about notes and changes none of it. Files
+// that another app shares into Cadenza and photos come to this same sheet.
+describe.each(["owner", "level"] as const)("an upload with New notes on %s", (start) => {
+  it.each([
+    ["Only you", { rule: "owner", hidden: true }],
+    ["Agents on vm0", { rule: "machine", machine_id: "m1", hidden: false }],
+    ["All my agents", { rule: "agents", hidden: false }],
+  ])("%s is just that", async (label, audience) => {
+    await notePrefs.setStart(start);
+    const { shell } = shellWith([{ id: "a", name: "Home", signedIn: true }]);
+    read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
+    upload.mockResolvedValue([{ sha256: "s", size: 1, type: "application/pdf", name: "spec.pdf" }]);
+    publish.mockResolvedValue({ artifact_id: "new0", ...audience });
+    const p = props();
+    await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
+    await fireEvent.press(await screen.findByRole("radio", { name: label }));
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new0"));
+    expect(publish.mock.calls[0]?.[3]).toEqual(audience);
   });
 });

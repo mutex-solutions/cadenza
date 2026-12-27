@@ -2782,7 +2782,7 @@
       "auth": "session",
       "guard": "own-session",
       "agent": false,
-      "summary": "The session account's artifact and file totals and limits.",
+      "summary": "The most artifacts and bytes of files the session's account may store.",
       "output": "SessionUsage"
     },
     {

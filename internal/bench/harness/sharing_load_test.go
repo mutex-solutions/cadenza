@@ -54,7 +54,11 @@ func measureSharing(t *testing.T, n int, path string) {
 		}
 	}()
 	h := s.Handler()
-	post := readProbe{t, h, counter}.post
+	probe := readProbe{t, h, counter}
+	post := probe.post
+	for _, p := range people {
+		probe.newNotesFollowLevel(p.token)
+	}
 	ids := make([]string, len(people))
 	publish := func(p sharingAccount) string {
 		var d spec.DraftOutput
@@ -85,7 +89,7 @@ func measureSharing(t *testing.T, n int, path string) {
 	if err := s.CatchUpSearch(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	probe := readProbe{t, h, counter}
+	probe = readProbe{t, h, counter}
 	probe.run(people, agent, machine, ids, owned, !strings.HasPrefix(path, "sqlite:"))
 	if err := s.Close(); err != nil {
 		t.Fatal(err)

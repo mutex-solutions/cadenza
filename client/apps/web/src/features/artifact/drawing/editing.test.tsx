@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { KeyProvider } from "../../../app/keys.tsx";
+import { notesStartPref } from "../../../app/notePrefs.ts";
 import { libItem, libPage, makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
 import { access, openArtifact, ownView } from "../test/setup.tsx";
@@ -123,26 +124,31 @@ const picture = { name: "drawing.png", type: "image/png" };
 const scene = { name: "drawing.excalidraw", type: "application/octet-stream" };
 const photo = { name: "photo.png", type: "image/png" };
 
-it("numbers a second drawing made from the same thing", async () => {
-  const { services, f } = openArtifact(upload(scene), {
-    ...drawings,
-    "GET /api/v1/library": () =>
-      libPage([libItem("a", { title: "Copy rules (drawing)" }), libItem("b", { title: "Copy rules (drawing 2)" })]),
-    "POST /api/v1/artifacts/drawings": () => ({ body: { artifact_id: "t9", version: 1 } }),
-  });
-  services.upload = async () => [source("k")];
-  await act(async () => void (await services.library.reload()));
-  fireEvent.click(await screen.findByRole("button", { name: "Edit as drawing" }));
-  await screen.findByRole("button", { name: "Draw" });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/drawings")).toHaveLength(1));
-  expect(f.of("POST", "/api/v1/artifacts/drawings")[0]?.body).toMatchObject({
-    title: "Copy rules (drawing 3)",
-    // A new drawing starts as a new note does.
-    rule: "owner",
-    hidden: true,
-  });
-});
+it.each(["owner", "level"] as const)(
+  "numbers a second drawing made from the same thing, only yours with New notes on %s",
+  async (start) => {
+    notesStartPref.set(start);
+    const { services, f } = openArtifact(upload(scene), {
+      ...drawings,
+      "GET /api/v1/library": () =>
+        libPage([libItem("a", { title: "Copy rules (drawing)" }), libItem("b", { title: "Copy rules (drawing 2)" })]),
+      "POST /api/v1/artifacts/drawings": () => ({ body: { artifact_id: "t9", version: 1 } }),
+    });
+    services.upload = async () => [source("k")];
+    await act(async () => void (await services.library.reload()));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit as drawing" }));
+    await screen.findByRole("button", { name: "Draw" });
+    expect(document.querySelector(".draw-bar [role=status]")?.textContent).toBe("Not saved yet · only you");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/drawings")).toHaveLength(1));
+    notesStartPref.set("owner");
+    expect(f.of("POST", "/api/v1/artifacts/drawings")[0]?.body).toMatchObject({
+      title: "Copy rules (drawing 3)",
+      rule: "owner",
+      hidden: true,
+    });
+  },
+);
 
 it("shows a drawing opened from a file as its picture, without what is inside it", async () => {
   const view = upload(picture, scene, photo);

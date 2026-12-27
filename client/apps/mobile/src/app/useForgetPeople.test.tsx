@@ -10,12 +10,14 @@ import { unsent } from "../lib/unsent";
 import { fakeDisk } from "../test/disk";
 import { noteMocks } from "../test/noteMocks";
 import { heldFiles } from "../native/heldFiles";
+import { notePrefs } from "../native/notePrefs";
 import { forgetUnsavedCanvases, unsavedCanvases } from "../features/canvas/unsavedCanvases";
 import { phoneRecent } from "./recent";
 import { useForgetPeople } from "./useForgetPeople";
 import { useSources } from "./useSources";
 
 jest.mock("../features/note/notes", () => jest.requireActual<typeof import("../test/noteMocks")>("../test/noteMocks").notesModule);
+jest.mock("../native/secureStore", () => jest.requireActual<typeof import("../test/noteMocks")>("../test/noteMocks").secureStoreModule);
 jest.mock("../native/heldFiles", () => ({ heldFiles: { forget: jest.fn(), sweep: jest.fn() } }));
 jest.mock("../native/notifications", () => ({ ensureNotifications: async () => undefined }));
 jest.mock("expo-notifications", () => ({
@@ -196,3 +198,31 @@ it.each(["signing out", "removing the source", "someone else signing in"])(
     expect(await noteMocks.notes.of(WORK.id).list()).toHaveLength(1);
   },
 );
+
+it("someone else on the phone starts notes as Only you, whatever the last person chose", async () => {
+  const { result } = await phone();
+  await notePrefs.setStart("level");
+  expect(await notePrefs.start()).toBe("level");
+  await act(() => result.current.signOut(HOME.id));
+  await act(() => result.current.remove(WORK.id));
+  await act(async () => void (await result.current.add(HOME.url, tokenOf("ben"))));
+  await waitFor(() => expect(result.current.conns[HOME.id]?.signedIn).toBe(true));
+  expect(await notePrefs.start()).toBe("owner");
+});
+
+it("someone else signing in over a source starts notes as Only you and hasn't seen the notice, also while another source stays", async () => {
+  const { result } = await phone();
+  await notePrefs.setStart("level");
+  await notePrefs.setFlag("notesNoticeSeen", true);
+  await act(async () => void (await result.current.add(HOME.url, tokenOf("ben"))));
+  expect(await notePrefs.start()).toBe("owner");
+  expect(await notePrefs.flag("notesNoticeSeen")).toBe(false);
+});
+
+it("signing out of one of two sources, or signing in again, keeps how the person's notes start", async () => {
+  const { result } = await phone();
+  await notePrefs.setStart("level");
+  await act(() => result.current.signOut(HOME.id));
+  await act(async () => void (await result.current.add(HOME.url, tokenOf("ana"))));
+  expect(await notePrefs.start()).toBe("level");
+});

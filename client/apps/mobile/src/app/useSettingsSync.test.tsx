@@ -266,6 +266,27 @@ describe("useSettingsSync", () => {
     expect(await notePrefs.start()).toBe("owner");
   });
 
+  it("a person back after signing out gets their choice again, and the phone's default is not sent as theirs", async () => {
+    const server = fakeServer(
+      { notes: { notes_start: { v: "level", t: 5, by: "browser" }, everything_seen: { v: true, t: 5, by: "browser" } } },
+      ["notes"],
+    );
+    const { ref, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    await act(async () => {
+      await ref.current!.turnOn(home.url, ["notes"]);
+      await ref.current!.join("theirs");
+    });
+    await act(async () => ref.current!.syncNow());
+    await notePrefs.forget();
+    // What sync kept says "level" was chosen; it is not the next person's choice.
+    expect(await notePrefs.start()).toBe("owner");
+    await act(async () => ref.current!.syncNow());
+    expect(server.docs.notes).toMatchObject({ notes_start: { v: "level", t: 5 }, everything_seen: { v: true, t: 5 } });
+    expect(await notePrefs.start()).toBe("level");
+    expect(await notePrefs.flag("notesNoticeSeen")).toBe(true);
+  });
+
   it("sends nothing about notes to a source older than notes, which would refuse it", async () => {
     const server = fakeServer();
     const { ref, Probe } = setup(server, [home]);

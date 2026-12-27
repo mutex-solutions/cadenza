@@ -283,6 +283,23 @@ describe("createClient", () => {
       }
     });
 
+    it("asks a server beside an offline device first, and sends only when that one answers", async () => {
+      for (const there of [false, true]) {
+        const asked: string[] = [];
+        const f: typeof fetch = async (input, init) => {
+          asked.push(`${init?.method ?? "GET"} ${String(input)}`);
+          if (there && asked.length === 1) return new Response("{}");
+          throw new TypeError("Failed to fetch");
+        };
+        const c = createClient({ fetch: f, noWay: () => false, offline: () => true });
+        await expect(c.call("answer", { params: { id: "q1" }, body: { choice: "yes" } })).rejects.toMatchObject({
+          neverSent: !there,
+          message: there ? expect.stringContaining("may have gone through") : "No connection to the server. Nothing was sent.",
+        });
+        expect(asked).toEqual(["GET /api/v1/version", ...(there ? ["POST /api/v1/questions/q1/answer"] : [])]);
+      }
+    });
+
     it("may have gone through when something answered it all the same", async () => {
       const c = failing(
         () => true,

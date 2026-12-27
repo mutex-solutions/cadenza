@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { heardFeatures } from "@cadenza/app-state";
+import { notesStartPref } from "../../app/notePrefs.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { BlockButton } from "../../app/BlockButton.tsx";
 import { matchRoute } from "../../app/registry.ts";
@@ -165,6 +166,24 @@ it("starts empty and creates with the typed list, not the sample", async () => {
   fireEvent.click(create);
   await waitFor(() => expect(f.calls.at(-1)?.body).toMatchObject({ template: week.name, data: { title: "Now", numbers: [{ value: 0 }] } }));
 });
+it.each(["owner", "level"] as const)("says that only you can see the page, and makes it so, with New notes on %s", async (start) => {
+  notesStartPref.set(start);
+  try {
+    const f = show("/new/block/weekly-numbers", [], true, {
+      ...details,
+      "POST /api/v1/artifacts/pages": () => ({ body: { artifact_id: "t_week" } }),
+    });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }, { timeout: 1800 }), { target: { value: "Now" } });
+    expect(screen.getByText(/Only you can see it\./)).toBeTruthy();
+    fireEvent.click(screen.getByText("+ Add a number"));
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "0" } });
+    fireEvent.click(screen.getByText("Create"));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/pages")).toHaveLength(1));
+    expect(f.of("POST", "/api/v1/artifacts/pages")[0]?.body).toMatchObject({ rule: "owner", hidden: true });
+  } finally {
+    notesStartPref.set("owner");
+  }
+});
 it("switches to the Page tab and previews without creating", async () => {
   const f = show("/new/block/weekly-numbers", [], true, {
     ...details,
@@ -191,6 +210,34 @@ it("says without a connection that the page can't be drawn, not that it may have
   fireEvent(window, new Event("online"));
   expect(await screen.findByText("Preview result")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+const forAgents = 'Slot "value" needs field "file". Pass {"file": {"sha256": "<hex>", "size": <bytes>}}';
+const refused = { status: 400, body: { error: { kind: "invalid", message: forAgents, fix: "pass the file" } } };
+it("never shows what the server tells agents, beside the form or after Create", async () => {
+  show("/new/block/weekly-numbers", [], true, {
+    ...details,
+    "POST /api/v1/pages/preview": () => refused,
+    "POST /api/v1/pages": () => refused,
+  });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Report" } });
+  const plain = "This page can't be shown yet. Check what you filled in.";
+  expect((await screen.findByRole("alert")).textContent).toBe(plain);
+  fireEvent.click(screen.getByRole("button", { name: "Create" }));
+  await waitFor(() => expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([plain, plain]));
+});
+it("asks calmly for the picture when only its description is there", async () => {
+  const image = { ...plan, kind: "block", name: "image" };
+  const f = show("/new/block/image", [], true, {
+    "GET /api/v1/catalog/block/image": () => ({ body: { ...item, entry: image, definition: { name: "image" } } }),
+    "POST /api/v1/pages/preview": () => refused,
+  });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Description" }), { target: { value: "The old town" } });
+  expect(await screen.findByText("Add Picture to see the page.")).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: /^Title/ }), { target: { value: "Hue" } });
+  await new Promise((r) => setTimeout(r, 400));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(f.of("POST", "/api/v1/pages/preview")).toHaveLength(0);
+  expect((screen.getByRole("button", { name: "Create" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 const waiting = {
@@ -262,6 +309,19 @@ it("says which block version a template keeps, and saves it again for the newer 
   expect(await screen.findByText("Uses Weekly numbers version 1. Version 2 is in use now.", {}, { timeout: 1700 })).toBeTruthy();
   fireEvent.click(screen.getByText("Use the newer blocks"));
   await waitFor(() => expect(f.of("POST", "/api/v1/catalog")).toHaveLength(1));
+});
+it("says in plain words that a template doesn't fit the newer block", async () => {
+  show("/item/template/day-report", [], true, {
+    ...keeps,
+    "POST /api/v1/catalog": () => ({
+      status: 400,
+      body: { error: { kind: "invalid", message: 'example: fill the required field "who"', fix: "check the fields of weekly-numbers" } },
+    }),
+  });
+  fireEvent.click(await screen.findByText("Use the newer blocks", {}, { timeout: 1700 }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "This template doesn't fit Weekly numbers version 2. Ask an agent to change it.",
+  );
 });
 it("doesn't call the blocks in use newer after going back to an earlier one", async () => {
   const body = keeps["GET /api/v1/catalog/template/day-report"]().body;
@@ -426,7 +486,6 @@ it("uses server tones and nests a custom slot under its name", async () => {
   await waitFor(() =>
     expect(f.calls.find((c) => c.url.endsWith("/artifacts/pages"))?.body).toMatchObject({
       title: "My plan",
-      // A new page starts as a new note does.
       rule: "owner",
       hidden: true,
       data: { warning: { tone: "warning", text: "Review" }, report: { title: "This week" } },

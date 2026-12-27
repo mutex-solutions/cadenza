@@ -51,11 +51,14 @@ export function ruleLabel(
   return `${rule} + ${rest.length + 1} more`;
 }
 
+/** What "Only you" stores: agents can't read it and don't know it exists. */
+export const onlyYouAudience = { rule: "owner", hidden: true } as const;
+
 export const TITLE_ONLY = "Agents see the title";
 /** Unpublished: no agent reads it or sees its title, whatever is allowed once it is published again. */
 export const NO_AGENT = "Hidden from agents";
 const ONLY_YOU = "Only you";
-const ALL_AGENTS = "All my agents";
+export const ALL_AGENTS = "All my agents";
 
 /** The sign beside who can read it, told apart by its shape: a person for only you, a person with an agent once agents are allowed. */
 export interface AccessSign {

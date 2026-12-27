@@ -211,9 +211,11 @@ func TestMaiPutsBackAndAttaches(t *testing.T) {
 	})
 }
 
-// note writes a note of the person's own, and returns its id.
+// note writes a note of the person's own that follows their access level, and
+// returns its id.
 func (p *person) note(title string) string {
 	p.t.Helper()
+	p.newNotesFollowLevel()
 	d := p.ok("POST", "/api/v1/drafts", obj{"title": title, "body": "# " + title})
 	return str(p.ok("POST", "/api/v1/drafts/"+str(d, "id")+"/publish", nil), "artifact_id")
 }

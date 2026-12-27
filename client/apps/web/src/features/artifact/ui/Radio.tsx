@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import { Icon, type IconName } from "@cadenza/ui-web";
 
 /** The arrows move between the choices; picking stays with enter and space, because a pick can save at once. */
 function onKey(e: KeyboardEvent<HTMLButtonElement>): void {
@@ -15,16 +16,19 @@ export function Radio({
   onPick,
   label,
   sub,
+  icon,
   disabled,
 }: {
   checked: boolean;
   onPick: () => void;
   label: string;
   sub?: string;
+  icon?: IconName;
   disabled?: boolean;
 }) {
   return (
     <button type="button" role="radio" aria-checked={checked} disabled={disabled} onClick={onPick} onKeyDown={onKey}>
+      {icon && <Icon name={icon} size={20} />}
       <span className="cz-rl">
         {label}
         {sub && <small>{sub}</small>}
