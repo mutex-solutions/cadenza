@@ -432,6 +432,34 @@ describe("full-page library", () => {
     expect(screen.queryByRole("link", { name: /Edit of a canvas/ })).toBeNull();
   });
 
+  it("calls a draft without a title by its first line", async () => {
+    const draft = { id: "d1", title: "", first_line: "Zebra1", updated_at: Date.now() };
+    const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }) });
+    renderWith(<LibraryPage />, services);
+    expect(await screen.findByRole("link", { name: "Zebra1, Only you" })).toBeTruthy();
+  });
+
+  it.each([
+    ["finds a draft by its words", true],
+    ["shows no draft for a search an older server doesn't make", false],
+  ])("%s", async (_, searched) => {
+    const draft = { id: "d1", title: "", first_line: "Zebra1", updated_at: Date.now() };
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/drafts": () => ({ body: { drafts: [draft], ...(searched && { searched }) } }),
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: "Zebra1, Only you" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "milk" } });
+    await waitFor(() => expect(f.calls.some((c) => c.url.includes("/api/v1/drafts?q=milk"))).toBe(true));
+    if (searched) {
+      expect(await screen.findByRole("link", { name: "Zebra1, Only you" })).toBeTruthy();
+      expect(document.querySelector(".lt-sub[role=status]")!.textContent).toMatch(/^1 of \d+ match “milk”/);
+    } else expect(await screen.findByText("Nothing matches “milk”.")).toBeTruthy();
+    expect(screen.queryAllByRole("link", { name: "Zebra1, Only you" })).toHaveLength(searched ? 1 : 0);
+  });
+
   it("keeps a draft's lines together, beside where a thumbnail goes", async () => {
     const draft = { id: "d_1", title: "Layout", updated_at: Date.now() };
     const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }) });

@@ -44,12 +44,14 @@ func (p *Pages) stop(w http.ResponseWriter, r *http.Request) {
 // leads to the sign-in page, and from there back to itself.
 func (p *Pages) inviteForm(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
-	if err := p.d.Sharing.LookInvite(r.Context(), token); err != nil {
+	inv, err := p.d.Sharing.LookInvite(r.Context(), token)
+	if err != nil {
 		p.noInvite(w, err)
 		return
 	}
-	v := view{Title: "Someone shared something with you", Message: "Get it, and then decide whether to open it."}
-	_, err := p.viewer(r.Context(), r)
+	who, meta := sharer(inv.From)
+	v := view{Title: who + " shared something with you", Meta: meta, Message: "Get it, and then decide whether to open it."}
+	_, err = p.viewer(r.Context(), r)
 	switch {
 	case kernel.Is(err, kernel.KindUnauthorized):
 		v.Message = "Sign in with the email this was sent to. Then you decide whether to open it."
@@ -60,6 +62,7 @@ func (p *Pages) inviteForm(w http.ResponseWriter, r *http.Request) {
 	default:
 		v.Form = &form{Action: "/invites/claim", Token: token, CSRF: p.formToken(w, r), Button: "Get it"}
 	}
+	v.Message += " The invitation expires on " + inv.Expires.UTC().Format("2 January 2006 UTC") + "."
 	p.render(w, http.StatusOK, v)
 }
 

@@ -109,6 +109,9 @@ type ViewSlot struct {
 type Markdown struct {
 	MD   string `json:"md"`
 	HTML string `json:"html"`
+	// Lines says that each line of MD is a line of HTML, because a person
+	// typed it (Typed). A server that makes the HTML again keeps to it.
+	Lines bool `json:"lines,omitempty"`
 }
 
 // Render validates stored data (Remote mode) and returns it as View JSON,
@@ -176,7 +179,7 @@ func (d Definition) renderView(c *checker, vals map[string]any, r Renderer) (jso
 func renderValue(v any, r Renderer) any {
 	switch x := v.(type) {
 	case markdown:
-		return Markdown{MD: string(x), HTML: r.Render(string(x))}
+		return newMarkdown(string(x), r)
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, val := range x {

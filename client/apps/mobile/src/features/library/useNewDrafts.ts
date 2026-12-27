@@ -10,6 +10,8 @@ export interface NewDraft {
   /** None until it is saved for the first time. */
   id?: string;
   title: string;
+  /** What it is called without a title. */
+  firstLine?: string;
   updatedAt: number;
   /** What was typed last is only on this phone. */
   unsaved: boolean;
@@ -20,7 +22,9 @@ function rowsOf(sourceId: string, drafts: KeptDraft[], unsaved: UnsavedCanvas[])
   const own = new Set(unsaved.map((u) => u.draft));
   return [
     ...unsaved.map((u) => ({ sourceId, id: u.draft, title: u.title, updatedAt: u.at, unsaved: true })),
-    ...drafts.filter((d) => !own.has(d.id)).map((d) => ({ sourceId, id: d.id, title: d.title, updatedAt: d.updated_at, unsaved: false })),
+    ...drafts
+      .filter((d) => !own.has(d.id))
+      .map((d) => ({ sourceId, id: d.id, title: d.title, firstLine: d.first_line, updatedAt: d.updated_at, unsaved: false })),
   ];
 }
 

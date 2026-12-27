@@ -342,7 +342,9 @@ func (q *Queries) GetDraft(ctx context.Context, arg GetDraftParams) (Draft, erro
 }
 
 const listDrafts = `-- name: ListDrafts :many
-SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision FROM drafts WHERE owner_id = ?1
+SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision,
+  CAST(CASE WHEN TRIM(title) = '' AND artifact_id = '' THEN SUBSTR(body, 1, 2000) ELSE '' END AS TEXT) AS body_start
+FROM drafts WHERE owner_id = ?1
 ORDER BY updated_at DESC, id DESC
 `
 
@@ -357,9 +359,11 @@ type ListDraftsRow struct {
 	Revision     int64
 	Live         bool
 	KeptRevision int64
+	BodyStart    string
 }
 
-// What the library lists of each draft: never the body or files.
+// What the library lists of each draft: never the files, and of the body only
+// the start of one without a title, which is called by its first line.
 func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDrafts, ownerID)
 	if err != nil {
@@ -380,6 +384,7 @@ func (q *Queries) ListDrafts(ctx context.Context, ownerID string) ([]ListDraftsR
 			&i.Revision,
 			&i.Live,
 			&i.KeptRevision,
+			&i.BodyStart,
 		); err != nil {
 			return nil, err
 		}
@@ -437,6 +442,40 @@ func (q *Queries) ListDraftsToKeep(ctx context.Context, arg ListDraftsToKeepPara
 	for rows.Next() {
 		var i ListDraftsToKeepRow
 		if err := rows.Scan(&i.OwnerID, &i.ID, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNewDraftTexts = `-- name: ListNewDraftTexts :many
+SELECT id, title, body FROM drafts WHERE owner_id = ?1 AND artifact_id = ''
+`
+
+type ListNewDraftTextsRow struct {
+	ID    string
+	Title string
+	Body  string
+}
+
+// The words of the drafts with no canvas behind them, to search them.
+func (q *Queries) ListNewDraftTexts(ctx context.Context, ownerID string) ([]ListNewDraftTextsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNewDraftTexts, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListNewDraftTextsRow{}
+	for rows.Next() {
+		var i ListNewDraftTextsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Body); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

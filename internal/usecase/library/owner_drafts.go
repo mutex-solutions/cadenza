@@ -2,12 +2,15 @@ package library
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
@@ -372,24 +375,58 @@ func (s *Service) Draft(ctx context.Context, owner kernel.OwnerID, id string) (D
 // Drafts lists the owner's drafts, newest change first: new canvases show
 // at the top of the library until published or discarded.
 func (s *Service) Drafts(ctx context.Context, owner kernel.OwnerID) (DraftList, error) {
+	return s.FindDrafts(ctx, owner, "")
+}
+
+// FindDrafts is Drafts for a search: only the new canvases that have the words
+// of q, which no index holds before their first version.
+func (s *Service) FindDrafts(ctx context.Context, owner kernel.OwnerID, q string) (DraftList, error) {
+	words := SearchWords(q)
+	found, err := s.draftsWith(ctx, owner, words)
+	if err != nil {
+		return DraftList{}, err
+	}
 	ds, err := s.store.ListDrafts(ctx, owner)
 	if err != nil {
 		return DraftList{}, err
 	}
-	out := DraftList{Drafts: make([]DraftSummary, 0, len(ds)), Revisions: true}
+	out := DraftList{Drafts: make([]DraftSummary, 0, len(ds)), Revisions: true, Searched: len(words) > 0}
 	for _, d := range ds {
+		if out.Searched && !found[d.ID] {
+			continue
+		}
 		if d.Live && !d.Dirty() && d.ArtifactID != "" {
 			// A canvas at rest: its draft is the latest version's text.
 			continue
 		}
 		sum := DraftSummary{ID: d.ID, ArtifactID: d.ArtifactID, Title: d.Title, UpdatedAt: kernel.Millis(d.UpdatedAt),
 			Live: d.Live, Dirty: d.Dirty()}
+		if d.ArtifactID == "" && strings.TrimSpace(d.Title) == "" {
+			sum.FirstLine = titleLine(d.Body)
+		}
 		if d.ClientName != "" {
 			sum.ClientID, sum.ClientName = d.ClientID, d.ClientName
 		}
 		out.Drafts = append(out.Drafts, sum)
 	}
 	return out, nil
+}
+
+// draftsWith are the new canvases whose title or text has every word.
+func (s *Service) draftsWith(ctx context.Context, owner kernel.OwnerID, words []string) (map[string]bool, error) {
+	if len(words) == 0 {
+		return nil, nil
+	}
+	ds, err := s.store.ListNewDraftTexts(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	found := map[string]bool{}
+	for _, d := range ds {
+		index := searchtext.Index(d.Title + "\n" + d.Body)
+		found[d.ID] = !slices.ContainsFunc(words, func(w string) bool { return !searchtext.Has(index, w) })
+	}
+	return found, nil
 }
 
 // DiscardDraft throws a draft away; a published canvas stays as it is.

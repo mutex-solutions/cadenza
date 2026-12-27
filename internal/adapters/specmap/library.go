@@ -131,6 +131,7 @@ func DraftListToSpec(v library.DraftList) spec.DraftList {
 	return spec.DraftList{
 		Drafts:    mapSlice(v.Drafts, DraftSummaryToSpec),
 		Revisions: v.Revisions,
+		Searched:  v.Searched,
 	}
 }
 

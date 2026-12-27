@@ -63,7 +63,8 @@ function draftGroup(d: DraftSummary, by: GroupBy): string {
 /** The library's headings and rows, for the full page and the sidebar alike. */
 export function LibraryList({ state, compact, currentId, shut: allShut = false }: LibraryListProps) {
   const { library, source } = useServices();
-  const drafts = useDrafts(!isFiltered(state.filters) && !allShut);
+  // A search finds them too; another filter is about what an artifact is.
+  const drafts = useDrafts(!isFiltered({ ...state.filters, q: "" }) && !allShut, state.filters.q.trim());
   const draftKeys = [...new Set(drafts.map((d) => draftGroup(d, state.groupBy)))];
   const { sections, rows, limited, always } = useSections(state, draftKeys.join("\n"), currentId);
   const empty = !rows.length && !drafts.length && !sections.some((sec) => sec.older);

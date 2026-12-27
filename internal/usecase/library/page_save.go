@@ -43,11 +43,16 @@ func (s *Service) page(ctx context.Context, owner kernel.OwnerID, name string, d
 	data = media.RedactJSON(data)
 	var tc Checked
 	var err error
-	if editor, ok := s.templates.(interface {
+	form, ok := s.templates.(interface {
+		Fill(context.Context, kernel.OwnerID, string, json.RawMessage) (Checked, error)
 		Refill(context.Context, kernel.OwnerID, Attachment, json.RawMessage) (Checked, error)
-	}); ok && previous != nil {
-		tc, err = editor.Refill(ctx, owner, *previous, data)
-	} else {
+	})
+	switch {
+	case ok && previous != nil:
+		tc, err = form.Refill(ctx, owner, *previous, data)
+	case ok:
+		tc, err = form.Fill(ctx, owner, name, data)
+	default:
 		tc, err = s.templates.Check(ctx, owner, name, 0, data)
 	}
 	if err != nil {
