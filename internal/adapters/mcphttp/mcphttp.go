@@ -140,14 +140,24 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 		name = template.LayoutName
 	}
 	if name != "" {
-		show.Attachments = append(show.Attachments, spec.Attachment{Template: name, Data: media.RedactJSON(in.DataJSON())})
+		// Pin the same template version that a local client builds into its
+		// post. If the template is gone, still allow replay by the old id.
+		version := template.LayoutVersion
+		if !in.Pages() {
+			def, _, err := b.d.Catalog.Lookup(ctx, b.p.Owner, name, 0)
+			if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+				return nil, err
+			}
+			version = def.Version
+		}
+		show.Attachments = append(show.Attachments, spec.Attachment{Template: name, Version: version, Data: media.RedactJSON(in.DataJSON())})
 	}
 	for i := range in.FileRefs {
 		f := in.FileRefs[i]
 		show.Attachments = append(show.Attachments, spec.Attachment{File: &f})
 	}
-	show.RetryID = mcptools.RetryID(in)
-	out, err := b.d.Library.Show(ctx, b.actor(), specmap.ShowInputFromSpec(show))
+	post := specmap.MCPPost(show, b.p.ExternalID, mcptools.RetryID(in))
+	out, err := b.d.Library.Show(ctx, b.actor(), post)
 	if err != nil {
 		return nil, err
 	}

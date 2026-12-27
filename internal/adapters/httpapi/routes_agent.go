@@ -16,7 +16,11 @@ func (a *API) agentRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			out, err := a.d.Library.Show(r.Context(), actor(p), specmap.ShowInputFromSpec(in))
+			post := specmap.ShowInputFromSpec(in)
+			if prior := r.Header.Get(spec.HeaderMCPRetry); prior != "" && in.RetryID != "" {
+				post = specmap.MCPPost(in, p.ExternalID, prior)
+			}
+			out, err := a.d.Library.Show(r.Context(), actor(p), post)
 			if err != nil {
 				return err
 			}

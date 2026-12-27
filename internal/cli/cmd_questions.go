@@ -104,7 +104,7 @@ func (c *client) withQuestions(in *spec.ShowInput, qs []spec.PostQuestion, auto 
 	}
 	in.Questions = mcptools.RedactQuestions(qs)
 	if auto {
-		in.RetryID = retryID(c.sess.ID, "post", *in)
+		in.RetryID = spec.PostRetryID(c.sess.ID, *in)
 	}
 }
 

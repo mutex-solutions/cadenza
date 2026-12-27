@@ -41,9 +41,36 @@ type frame struct {
 // note records each complete line: requests (an id and a method) open an
 // id; responses (an id, no method) close it.
 func (p *pending) note(line []byte, request bool) {
-	var f frame
-	if json.Unmarshal(line, &f) != nil || len(f.ID) == 0 || string(f.ID) == "null" {
+	// Older clients send several requests on one line. The SDK also
+	// writes their replies together, in a single array.
+	line = bytes.TrimSpace(line)
+	if len(line) > 0 && line[0] == '[' {
+		var batch []frame
+		if json.Unmarshal(line, &batch) == nil {
+			for _, f := range batch {
+				p.track(f, request)
+			}
+		}
 		return
+	}
+	var f frame
+	if json.Unmarshal(line, &f) == nil {
+		p.track(f, request)
+	}
+}
+
+func (p *pending) track(f frame, request bool) {
+	if len(f.ID) == 0 || string(f.ID) == "null" {
+		return
+	}
+	// Match string values, not the escapes a client chose. Keep the
+	// quotes so a string id and a numeric id remain distinct.
+	if f.ID[0] == '"' {
+		var id string
+		if json.Unmarshal(f.ID, &id) != nil {
+			return
+		}
+		f.ID, _ = json.Marshal(id)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

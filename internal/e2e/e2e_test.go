@@ -117,13 +117,17 @@ func (s *system) api(method, path string, in, out any) {
 
 // cadenza runs the CLI on the agent machine and returns stdout and the exit code.
 func (s *system) cadenza(args ...string) (string, int) {
+	return s.withInput("", args...)
+}
+
+func (s *system) withInput(input string, args ...string) (string, int) {
 	s.t.Helper()
 	cwd := filepath.Join(s.dir, "work")
 	if err := os.MkdirAll(cwd, 0o700); err != nil {
 		s.t.Fatal(err)
 	}
 	var out bytes.Buffer
-	app := &cli.App{JSON: true, Stdin: strings.NewReader(""), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
+	app := &cli.App{JSON: true, Stdin: strings.NewReader(input), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(s.dir, "cfg"), Cwd: cwd, Home: filepath.Join(s.dir, "home"),
 		Version: "0.1.0", Hostname: "vm-03", Sleep: s.ownerApproves}
 	code := app.Run(args)

@@ -3,6 +3,7 @@ package spec
 import (
 	"encoding/json"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
@@ -48,6 +49,28 @@ type Attachment struct {
 	Version  int             `json:"version,omitempty"` // 0 = latest
 	Data     json.RawMessage `json:"data,omitempty"`
 	File     *media.FileRef  `json:"file,omitempty"`
+}
+
+// HeaderMCPRetry carries the old remote retry id alongside a local post.
+// Older servers ignore the header and still see the usual CLI retry id.
+const HeaderMCPRetry = "Cadenza-Mcp-Retry"
+
+// PostRetryID keeps the CLI’s original two steps: hash the built post before
+// adding questions, then include that id when hashing the post with questions.
+// The version the agent saw is a precondition, not part of the content.
+func PostRetryID(session string, in ShowInput) string {
+	hash := func() string {
+		data, _ := json.Marshal([]any{session, "post", in})
+		return "cli-" + kernel.HashSecret(string(data))[:24]
+	}
+	questions := in.Questions
+	in.RetryID, in.BaseVersion, in.Questions = "", 0, nil
+	id := hash()
+	if len(questions) == 0 {
+		return id
+	}
+	in.RetryID, in.Questions = id, questions
+	return hash()
 }
 
 // ShowOutput is where a post landed: its thread and post.
