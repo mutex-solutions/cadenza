@@ -13,5 +13,7 @@ export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";
 export type { KV } from "./storage.ts";
 export { deviceChange } from "./sync/changeFeed.ts";
+export { EMPTY as emptySyncState } from "./sync/defaults.ts";
+export { deleteSavedCopy } from "./sync/copyKey.ts";
 export { SyncEngine } from "./sync/SyncEngine.ts";
 export type { SyncState } from "./sync/types.ts";

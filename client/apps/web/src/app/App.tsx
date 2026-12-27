@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
-import { afterFirstScreen, useFirstScreen } from "./firstScreen.ts";
+import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
 import { heardFeatures } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
@@ -198,7 +198,11 @@ function useLiveSources(signedIn: boolean, services: Services) {
     const group = () => services.library.setGroupBy(groupByPref.get());
     group();
     const stopGrouping = groupByPref.subscribe(group);
-    void sync.start();
+    // Give the rows the connection first. The sign-in check fixed where the stream replays from.
+    let active = true;
+    withFirstScreen(() => {
+      if (active) void sync.start();
+    });
     const stopResting = restWhenHidden(sync);
     // Without another server in the list nothing shows of them: what talks to them can come later.
     const { sources } = services;
@@ -218,6 +222,7 @@ function useLiveSources(signedIn: boolean, services: Services) {
     return () => {
       window.removeEventListener("online", online);
       window.removeEventListener("storage", storage);
+      active = false;
       stopGrouping();
       stopResting();
       unstarted?.();

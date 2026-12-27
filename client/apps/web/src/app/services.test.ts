@@ -1,4 +1,5 @@
 /** The services' wiring between the change feed and the library. */
+import { memoryStorage } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { libItem, libPage, makeServices } from "./test/helpers.tsx";
 
@@ -210,4 +211,38 @@ it("notifies device listeners without reloading the library or inbox", async () 
   expect(seen).toEqual(["device.signed_in", "device.changed"]);
   expect(services.sync.getState().cursor).toBe(2);
   expect(f.calls.map((c) => c.url)).toEqual([]);
+});
+
+it("follows changes from the sign-in check even while the connection code is loading", async () => {
+  const stream = new Stream();
+  const eventSource = vi.fn((_url: string) => stream as unknown as EventSource);
+  const { services } = makeServices(
+    {},
+    {
+      eventSource,
+      fetch: async () => new Response("{}", { headers: { "Cadenza-After": "42" } }),
+    },
+  );
+  await services.client.call("me");
+  const changed = vi.fn();
+  const stop = services.sync.subscribe(changed);
+  await services.sync.start();
+  expect(eventSource).toHaveBeenCalledWith(expect.stringContaining("after=42"));
+  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ cursor: 42 }));
+  stop();
+  services.sync.stop();
+});
+
+it("signing out before live updates load clears the copy and cancels pending work", async () => {
+  const storage = memoryStorage({ "sync:v1": { v: 1 } });
+  const eventSource = vi.fn(() => new Stream() as unknown as EventSource);
+  const { services, f } = makeServices({}, { storage, eventSource });
+  const starting = services.sync.start();
+  const opening = services.sync.openThread("old");
+  const cancelled = expect(opening).rejects.toMatchObject({ name: "AbortError" });
+  await services.sync.clear();
+  expect(storage.dump()).not.toHaveProperty("sync:v1");
+  await Promise.all([starting, cancelled]);
+  expect(eventSource).not.toHaveBeenCalled();
+  expect(f.calls).toEqual([]);
 });
