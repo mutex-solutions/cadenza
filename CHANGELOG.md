@@ -51,6 +51,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - After you go back to an earlier version of a block, the button on a template's page says **Use the blocks in use now**, no longer "Use the newer blocks".
 - **Unpublish** also closes the link in an emailed invitation for somebody who came by it and left.
 - Web: **Settings** no longer jumps back to the top when you scroll while the page is still loading.
+- Web, Phone: a template form says in plain words what is missing before the page can be shown.
 
 ### For agents
 

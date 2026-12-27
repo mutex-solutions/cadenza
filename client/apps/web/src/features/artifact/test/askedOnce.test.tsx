@@ -1,5 +1,5 @@
 // A question an agent asks on its own: the artifact is named after it, and its first part and its card would say it again.
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { openArtifact, question, threadView } from "./setup.tsx";
 import { thread } from "../../../app/test/helpers.tsx";
@@ -35,4 +35,12 @@ it("stands on its card when the artifact has another title", async () => {
   expect(await screen.findByText("The screenshots come next.")).toBeTruthy();
   expect(shown()).toHaveLength(1);
   expect(shown()[0]?.closest(".cz-ask")).toBeTruthy();
+});
+
+it("doesn't come back on the card while your answer waits in the queue", async () => {
+  openArtifact(view(), { "GET /api/v1/version": () => ({ body: { features: ["questions"] } }) });
+  fireEvent.click(await screen.findByRole("radio", { name: /Retry once/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Add to queue" }));
+  expect((await screen.findByRole("region", { name: "Waiting to be sent" })).textContent).toContain(TITLE);
+  expect(shown().map((el) => el.tagName)).toEqual(["H1"]);
 });

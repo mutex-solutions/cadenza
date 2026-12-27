@@ -26,7 +26,7 @@ export function KeptInNoteLine({ ids: [id, draft], newest }: { ids: [string, str
     <p className="cz-hint" role="status">
       {waits ? S.drawing.notInNote : S.drawing.takenOut}{" "}
       <Link to={editPath(id)} className="cz-link">
-        {S.drawing.open}
+        {S.drawing.editNote}
       </Link>
     </p>
   );

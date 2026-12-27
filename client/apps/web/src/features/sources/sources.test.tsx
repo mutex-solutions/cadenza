@@ -733,10 +733,14 @@ describe("Welcome to Cadenza", () => {
     });
     renderWith(<LibraryPage />, { ...services, onChange });
     const welcome = within(await screen.findByRole("dialog", { name: "Welcome to Cadenza" }));
-    expect(welcome.getByText(/installer in your terminal pairing this computer\? Then choose Not now/)).toBeTruthy();
+    expect(welcome.getByText(/^The installer pairs this computer by itself\./)).toBeTruthy();
+    // No button names another one: a screen reader and voice control go by these words.
+    expect(welcome.getAllByRole("button", { name: /Not now/ })).toHaveLength(1);
+    expect(welcome.getByRole("status").textContent).toBe("Read what your agents make, and answer when they ask.");
     machines = [{ id: "m_1", name: "vm-03", last_seen_at: Date.now() }];
     act(() => told.forEach((hear) => hear({ seq: 1, kind: "machine.changed", at: 1 })));
-    expect(await welcome.findByText(/^Your CLI is paired/)).toBeTruthy();
+    await welcome.findByText(/^Your CLI is paired/);
+    expect(welcome.getByRole("status").textContent).toBe("Your CLI is paired. Start a new agent session.");
     expect(welcome.getByRole("button", { name: /Pair another CLI/ })).toBeTruthy();
     fireEvent.click(welcome.getByRole("button", { name: "Done" }));
     expect(welcomePref.get()).toBe("done");

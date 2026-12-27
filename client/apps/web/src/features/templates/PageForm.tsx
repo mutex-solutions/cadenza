@@ -6,7 +6,7 @@ import { useServices } from "../../app/services.tsx";
 import { newNoteAudience } from "../../app/notePrefs.ts";
 import { useAskLeaving } from "../../app/useAskLeaving.tsx";
 import { Link, artifactPath, navigate } from "../../app/router.tsx";
-import { entryName, plainName } from "@cadenza/app-state";
+import { entryName, pageProblem, plainName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { ApiError, errorLine } from "@cadenza/app-transport";
 import { useRetryWhenBack } from "../artifact/useRetryWhenBack.ts";
@@ -106,7 +106,9 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
         values,
       ),
     ).length > 0;
-  const named = (which: (f: Field) => boolean) => fields.filter(which).map((f) => f.label || plainName(f.name));
+  // A built-in block on its own is one field, "value".
+  const nameOf = (f: Field) => f.label || (kind === "block" && f.name === "value" ? entryName({ kind, name }) : plainName(f.name));
+  const named = (which: (f: Field) => boolean) => fields.filter(which).map(nameOf);
   const unfit = named((f) => wrong(f, values));
   const missing = named((f) => !wrong(f, values) && !complete([f], values));
   const [data, drawn] = useMemo(() => {
@@ -131,7 +133,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
         },
         (e) => {
           if (!live) return;
-          warn(errorLine(e));
+          warn(pageProblem(e));
           lose(e instanceof ApiError && e.offline);
         },
       );
@@ -157,7 +159,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       if (onScreen.current) open();
       else toaster.news(words.saved(heading), open);
     } catch (e) {
-      fail(errorLine(e));
+      fail(problem || errorLine(e));
       save(false);
     }
   }
@@ -255,7 +257,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
                 .filter((f) => f.name !== "title")
                 .map((f) => (
                   <div className="slot" key={f.name}>
-                    {f.label || plainName(f.name)}: {words.nothing.toLowerCase()}
+                    {nameOf(f)}: {words.nothing.toLowerCase()}
                   </div>
                 ))}
               <p className="closed">{words.fills}</p>

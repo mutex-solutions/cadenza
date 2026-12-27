@@ -1464,14 +1464,14 @@ video.cz-inline-img {
   line-height: 1.4;
 }
 .draw-waits[hidden],
+.draw-waits > [hidden],
 .draw-waits > [role="alert"]:empty {
   display: none;
 }
-.draw-waits > .draw-unsaved {
+.draw-waits > :is(.draw-unsaved, [role="alert"]) {
   flex: 1 1 14rem;
 }
 .draw-waits > [role="alert"] {
-  flex: 1 1 100%;
   color: var(--ink);
 }
 .cz-btn.draw-convert[hidden] {

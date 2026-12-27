@@ -46,27 +46,32 @@ export function inlineEdit(
   const put = button(S.drawing.putIn);
   const problem = document.createElement("span");
   problem.setAttribute("role", "alert");
+  /** Why it didn't go in stands where the words about waiting were: a second line would move the text under it. */
+  const say = (why: string) => {
+    problem.textContent = why;
+    mark.hidden = !!why;
+  };
   const show = () => {
     const kept = words.read(app.source?.id ?? HOME, "drawing", `${actions.id}/${file.name}`);
     waits.hidden = kept === null;
-    if (kept === null) problem.textContent = "";
+    if (kept === null) say("");
     mark.textContent = kept && (JSON.parse(kept) as Draft).waits ? S.drawing.waitsInNote : S.drawing.dirty;
   };
   put.onclick = async () => {
     put.disabled = true;
-    problem.textContent = "";
+    say("");
     try {
       const { putKept } = await import("./putKept.ts");
       await putKept(app, start);
       edit.focus();
     } catch (e) {
-      problem.textContent = errorLine(e, S.drawing.lost);
+      say(errorLine(e, S.drawing.lost));
     } finally {
       put.disabled = false;
     }
   };
   show();
-  waits.append(mark, put, problem);
+  waits.append(mark, problem, put);
   img.after(edit, waits);
   return onKeptDrawings(show);
 }

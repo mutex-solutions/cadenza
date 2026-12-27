@@ -323,6 +323,7 @@ describe("the tab Share", () => {
   it("on a home server with nowhere to send says so before anybody is typed, with what to do", async () => {
     await open({ mode: "local", sharing: {}, hosts: [] });
     expect(await screen.findByText(/^Home is for one person: you\. To share with others, connect a server they can reach/)).toBeTruthy();
+    expect(screen.getByText(/under Server admin in the web app\.$/)).toBeTruthy();
     expect(screen.queryByTestId("share-to")).toBeNull();
     expect(screen.getByRole("button", { name: "Connect Cadenza Hosted" })).toBeTruthy();
     await tab("Share");

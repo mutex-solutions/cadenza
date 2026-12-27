@@ -2,7 +2,7 @@
 // updates. One failing never touches another.
 import { connect } from "../../app/live.ts";
 import { forgetMarks } from "../../app/activeMarks.ts";
-import { noWayTo } from "../../app/noWayTo.ts";
+import { noWayTo, offlineNow } from "../../app/noWayTo.ts";
 import {
   ownWork,
   addSource,
@@ -381,6 +381,7 @@ export class SourceRegistry {
       showsAuthors: "asked",
       showsDrawings: true,
       noWay: noWayTo(api),
+      offline: offlineNow,
     });
     const { client, own } = ownWork(direct, (id) => library.changed(id));
     const library = new LibraryStore({ client, groupBy: this.groupBy });

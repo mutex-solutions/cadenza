@@ -56,10 +56,11 @@ describe("a question's card", () => {
     expect(card({}, {}, { ...explain, together: false, canQueue: false }).hint).toBeUndefined();
     expect(card({ state: "waiting" }, { choice: "A" }, explain).hint).toBeUndefined();
   });
-  it("doesn't repeat the question the artifact is named after, until it is answered", () => {
+  it("doesn't repeat the question the artifact is named after, until your answer is sent", () => {
     expect(card({}, {}, { title: "Which?" }).html).toBe("");
     expect(card({}, {}, { title: "Colours" }).html).toBe("<p>Which?</p>");
-    expect(card({ state: "waiting" }, { choice: "A" }, { title: "Which?" }).html).toBe("<p>Which?</p>");
+    expect(card({ state: "waiting" }, { choice: "A" }, { title: "Which?" }).html).toBe("");
+    expect(card({ state: "answered", reply: reply({}) }, {}, { title: "Which?" }).html).toBe("<p>Which?</p>");
   });
   it("offers only Send where the server takes one answer at a time", () => {
     expect(acts(card({}, {}, { together: false, canQueue: false }))).toEqual(["send"]);

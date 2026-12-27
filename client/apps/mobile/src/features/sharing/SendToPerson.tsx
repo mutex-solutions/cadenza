@@ -62,7 +62,7 @@ export function SendToPerson(props: {
     <>
       <SectionLabel inSheet>Send a copy</SectionLabel>
       {nobodyToSend(props.here, hosts) ? (
-        <Note testID="share-alone">{S.shareOriginal.alone(props.here.name)}</Note>
+        <Note testID="share-alone">{S.shareOriginal.alone(props.here.name, S.shareOriginal.inWebApp)}</Note>
       ) : (
         <View style={[styles.card, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
           <PeopleToReach

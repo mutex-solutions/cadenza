@@ -38,6 +38,7 @@ export const drawing = {
   link: "Open this link?",
   cancel: "Cancel",
   open: "Open",
+  editNote: "Edit note",
   upload: "Add as a drawing you can edit",
   convert: "Edit as drawing",
   comment: "I made a drawing from this",

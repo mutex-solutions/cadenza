@@ -60,6 +60,7 @@ export const templates = {
   addedAgain: "Deleted, and added again",
   keepsBlock: (block: string, version: number, inUse: number) => `Uses ${block} version ${version}. Version ${inUse} is in use now.`,
   update: (older: boolean) => (older ? "Use the blocks in use now" : "Use the newer blocks"),
+  noFit: (blocks: string[]) => `This template doesn't fit ${blocks.join(" and ")}. Ask an agent to change it.`,
   copy: "Copy",
   sample: "Sample",
   changes: "What should change?",

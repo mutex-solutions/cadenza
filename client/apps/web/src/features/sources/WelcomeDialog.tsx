@@ -17,8 +17,7 @@ import "./registry.ts";
 const PAIR = {
   first: "Install the CLI and run cadenza login on the computer where your agents work.",
   // Whoever just installed a server sees this while the installer pairs the same computer.
-  home: "Is the installer in your terminal pairing this computer? Then choose Not now. On another computer, install the CLI and run cadenza login.",
-  another: "For agents on another computer.",
+  home: "The installer pairs this computer by itself. For another computer, install the CLI there and run cadenza login.",
 };
 
 export default function WelcomeDialog() {
@@ -48,10 +47,9 @@ export default function WelcomeDialog() {
   };
   return (
     <Dialog title="Welcome to Cadenza" onClose={close}>
-      {/* A screen reader hears the second line when it comes. */}
+      {/* One line takes the other's place, so the buttons stay under the pointer. A screen reader hears the new one. */}
       <div className="ob-pitch" role="status">
-        Read what your agents make, and answer when they ask.
-        {paired && <b>Your CLI is paired. Agents on that computer can use Cadenza now.</b>}
+        {paired ? <b>Your CLI is paired. Start a new agent session.</b> : "Read what your agents make, and answer when they ask."}
       </div>
       <div className="bigopts">
         <button
@@ -67,7 +65,7 @@ export default function WelcomeDialog() {
           </span>
           <span className="tx">
             <b>{paired ? "Pair another CLI" : "Pair a CLI"}</b>
-            <small>{paired ? PAIR.another : publish ? PAIR.home : PAIR.first}</small>
+            <small>{publish ? PAIR.home : PAIR.first}</small>
           </span>
           <Icon name="chev" size={16} />
         </button>

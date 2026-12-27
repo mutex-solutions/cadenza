@@ -200,6 +200,8 @@ describe("SeenAs", () => {
     await press("Send");
     await says("not sent");
     expect(screen.getByText("Choose your @name, then press again.")).toBeTruthy();
+    // Said once.
+    expect(screen.queryByText(/^Choose the @name people here see/)).toBeNull();
     expect(s.send).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("name-field"), "mai");
     await press("Send");

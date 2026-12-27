@@ -32,6 +32,7 @@ function Card({ item, questions, agent, access, posts, notify, title, viewsOnly 
   const { q, state } = item;
   const asker = askedBy(q.asked_by, access, agent);
   if (viewsOnly && (state === "open" || state === "waiting")) return <ReadCard q={q} posts={posts} />;
+  const titled = questions.asked.length === 1 && titleAsks(q, title);
   if (state === "open") {
     const first = questions.asked.find((a) => a.state === "open");
     const singleFile = questions.asked.length === 1 && item.at && !item.at.block;
@@ -43,11 +44,11 @@ function Card({ item, questions, agent, access, posts, notify, title, viewsOnly 
         canQueue={questions.canQueue}
         explain={!singleFile && first?.q.id === q.id}
         place={placeOf(questions.asked, q.id)}
-        titled={questions.asked.length === 1 && titleAsks(q, title)}
+        titled={titled}
       />
     );
   }
-  if (state === "waiting") return <WaitingCard q={q} />;
+  if (state === "waiting") return <WaitingCard q={q} titled={titled} />;
   if (state === "withdrawn") return <WithdrawnCard q={q} agent={asker.agent} />;
   const card = questions.answers.find((c) => c.question.id === q.id);
   if (!card) return null;
