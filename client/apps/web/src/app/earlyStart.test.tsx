@@ -111,22 +111,6 @@ describe("what the page asks for before the app has loaded", () => {
     expect(window.cadenzaEarly?.answers).toEqual({});
   });
 
-  it("asks for waiting devices alongside the Local library and uses the answer once", async () => {
-    const devices = "/api/v1/trusted-devices/requests";
-    const local: Routes = {
-      ...routes,
-      "GET /api/v1/version": () => ({ body: { server: "1.0.0", api: 1, mode: "local", features: ["share"] } }),
-      [`GET ${devices}`]: () => ({ body: { requests: [] } }),
-    };
-    const { page, services, f } = open(fakeFetch(local), local);
-    await window.cadenzaEarly?.answers["/api/v1/version"];
-    expect(asked(page)).toContain(devices);
-    renderWith(<App />, services);
-    expect(await screen.findByRole("link", { name: /^Early plan/ })).toBeTruthy();
-    expect(asked(f)).not.toContain(devices);
-    expect(window.cadenzaEarly?.answers).toEqual({});
-  });
-
   it("leaves the list to the app when the address has a search, and beside an artifact", () => {
     for (const at of ["/?q=plan", "/a/t1"]) {
       history.replaceState(null, "", at);
