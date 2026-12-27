@@ -119,6 +119,8 @@ export interface ViewerOptions {
   editDiagram?: (source: string) => HTMLElement;
   /** Returns a signed URL for a stored file. */
   resolveFile: (sha256: string, name?: string) => Promise<string>;
+  /** The bytes of a file the host has and no server gives out yet: one just chosen for a page that is not made. */
+  localFile?: (sha256: string) => Blob | undefined;
   /** Downloads text (webpages, previews); signal stops it when it takes too long. Default: fetch, UTF-8 or UTF-16. */
   fetchText?: (url: string, signal?: AbortSignal) => Promise<string>;
   /**

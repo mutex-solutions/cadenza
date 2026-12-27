@@ -9,7 +9,7 @@ import { ErrorText } from "@cadenza/ui-web";
 import { ApiError, errorLine } from "@cadenza/app-transport";
 import { useRetryWhenBack } from "../artifact/useRetryWhenBack.ts";
 import { backTo, builtIn } from "./catalog.ts";
-import { type Field, type Values, fieldsFor, complete, dataFor, wrong } from "./fields.ts";
+import { type Field, type Values, fieldsFor, complete, dataFor, shownWhileTyping, wrong } from "./fields.ts";
 import { FieldInput } from "./FieldInput.tsx";
 import { HOME } from "../../app/unsentWords.ts";
 import { keptForm, type Kept } from "./keptForm.ts";
@@ -80,19 +80,23 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
   const named = (which: (f: Field) => boolean) => fields.filter(which).map((f) => f.label || plainName(f.name));
   const unfit = named((f) => wrong(f, values));
   const missing = named((f) => !wrong(f, values) && !complete([f], values));
-  const data = useMemo(() => {
-    if (!item || !complete(fields, values)) return;
-    const data = dataFor(fields, values);
-    return kind === "block" && builtIn(item.entry) ? data.value : data;
+  const [data, drawn] = useMemo(() => {
+    const dataOf = (answers: Values) => {
+      if (!item || !complete(fields, answers)) return;
+      const data = dataFor(fields, answers);
+      return kind === "block" && builtIn(item.entry) ? data.value : data;
+    };
+    const data = dataOf(values);
+    return [data, data === undefined ? dataOf(shownWhileTyping(fields, values)) : data];
   }, [fields, item, kind, values]);
   useEffect(() => {
     show(undefined);
     warn("");
     lose(false);
-    if (data === undefined || !Object.keys(values).length) return;
+    if (drawn === undefined || !Object.keys(values).length) return;
     let live = true;
     const timer = setTimeout(() => {
-      void client.call("page-preview", { body: { template: name, data } }).then(
+      void client.call("page-preview", { body: { template: name, data: drawn } }).then(
         (v) => {
           if (live) show(v);
         },
@@ -107,7 +111,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       live = false;
       clearTimeout(timer);
     };
-  }, [client, name, data, values, draws]);
+  }, [client, name, drawn, values, draws]);
   const body = useMemo(
     () => ({
       template: name,
@@ -209,7 +213,9 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
           ) : preview ? (
             <Preview preview={preview} />
           ) : typed ? (
-            <p className="closed">{missing.length ? words.addToSee(missing) : unfit.length ? words.checkToSee(unfit) : S.app.loading}</p>
+            <p className="closed">
+              {missing.length ? words.addToSee(missing) : unfit.length && drawn === undefined ? words.checkToSee(unfit) : S.app.loading}
+            </p>
           ) : (
             <>
               {fields
