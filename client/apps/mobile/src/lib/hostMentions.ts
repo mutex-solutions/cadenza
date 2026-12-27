@@ -1,5 +1,6 @@
 /** Decorations on the host's prose only. No HTML from a name and no account data in a tap. */
-import { mentionPattern } from "@cadenza/app-state";
+// Not the whole package: the browser tests load this file by itself, and Node 24.23 stops at the package.
+import { mentionPattern } from "@cadenza/app-state/mentionPattern";
 export const MENTIONS_SCRIPT = String.raw`
   var mentions = {};
   var changes = new MutationObserver(function () { lightMentions(root); });
