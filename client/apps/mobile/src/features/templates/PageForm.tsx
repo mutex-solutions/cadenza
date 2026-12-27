@@ -1,6 +1,6 @@
 // Preview and Create use the same fields. Ignore answers for an earlier edit, even when they arrive last.
 import { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { entryName, sharpChoice } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { uploadFiles } from "@cadenza/app-transport";
@@ -18,6 +18,7 @@ import { PostWebView } from "../artifact/PostWebView";
 import { useWordsStore } from "../artifact/useWords";
 import { uploadRetryId } from "../upload/uploads";
 import { PageInputs } from "./PageInputs";
+import { keepChosen, unsavedLink } from "./chosenFiles";
 import { fitting, pageFields, pageData, type Answers, type PageField } from "./pageFields";
 
 export function PageForm(props: { entry: CatalogEntry; source?: string; onClose: () => void; onBack: () => void }) {
@@ -33,6 +34,7 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
   const [problem, setProblem] = useState("");
   const [retry, setRetry] = useState(uploadRetryId);
   const template = props.entry.name;
+  const { fontScale } = useWindowDimensions();
   const key = `page/${props.entry.kind}/${template}.form`;
   const kept = useWordsStore();
   // Whether this form began with what was filled in before it was left.
@@ -121,7 +123,7 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
   async function resolveFile(sha256: string) {
     const html = preview?.html?.[sha256];
     if (typeof html === "string") return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
-    return (await client.call("file-url", { params: { sha256 } })).url;
+    return unsavedLink(sha256, preview?.view, async () => (await client.call("file-url", { params: { sha256 } })).url);
   }
   return (
     <Sheet
@@ -134,7 +136,10 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
       }}
       footer={
         <>
-          {error ? <Note tone="error">{error}</Note> : tab === "form" && input.error ? <Note>{input.error}</Note> : null}
+          {/* The one place for what is wrong. It keeps its room, so nothing moves as somebody types. */}
+          <View style={{ minHeight: tab === "form" ? 8 + 40 * fontScale : 0 }}>
+            {error ? <Note tone="error">{error}</Note> : tab === "form" && input.error ? <Note>{input.error}</Note> : null}
+          </View>
           <Button title="Create" kind="primary" disabled={!input.data || !title.trim()} busy={busy} onPress={() => void run(create)} />
         </>
       }
@@ -190,7 +195,9 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
                   const [item] = photo ? await pickPhotos("library", sharp) : await readFiles((await pickFiles()).slice(0, 1), sharp);
                   if (item) {
                     const [file] = await uploadFiles(client, [item]);
-                    if (file) done(file);
+                    if (!file) return;
+                    keepChosen(file, item);
+                    done(file);
                   }
                 })
               }

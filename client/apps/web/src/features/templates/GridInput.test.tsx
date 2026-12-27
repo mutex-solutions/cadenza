@@ -49,6 +49,19 @@ it("takes cells pasted from a spreadsheet, and says what is still wrong", async 
   ];
   await waitFor(() => expect(created(f)).toMatchObject({ data: { results: { columns: ["Name", "Notes", "Sum"], rows } } }));
 });
+it("keeps the line for what is wrong with a chart, so the buttons below it stay where they are", async () => {
+  newPage("template", "sums", { slots: [{ name: "sums", label: "Sums", block: "chart" }] });
+  await screen.findByLabelText("Column 1", {}, { timeout: 3000 });
+  const line = screen.getByRole("status");
+  expect(line.textContent).toBe("");
+  type("Column 2", "Seats");
+  type("Row 1, Column 1", "Friday");
+  type("Row 1, Seats", "many");
+  expect(line.textContent).toBe("“many” in Seats is not a number.");
+  type("Row 1, Seats", "72");
+  expect(screen.getByRole("status")).toBe(line);
+  expect(line.textContent).toBe("");
+});
 it("keeps the rest of the page while one part can't be drawn", async () => {
   const slots = [
     { name: "text", label: "Text", block: "text", required: true },
@@ -107,6 +120,7 @@ it("opens a table that is there, and keeps the numbers nobody touched", async ()
   fireEvent.click(screen.getByText("Save version"));
   await waitFor(() =>
     expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      save_id: expect.any(String),
       base_version: 1,
       data: {
         columns: ["Name", "Sum"],

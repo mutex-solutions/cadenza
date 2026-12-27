@@ -16,6 +16,7 @@ export const templates = {
     string,
     string
   >,
+  notUp: (name: string) => `“${name}” wasn't uploaded. Open the form and choose it again.`,
   add: "Add a block",
   here: "Add a block here",
   newVersion: "Saves a new version under your name.",

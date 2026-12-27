@@ -1,11 +1,13 @@
 // Hold the version and insertion point chosen at opening, even if a newer post arrives.
 import { S } from "@cadenza/strings";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { Catalog } from "./Catalog.tsx";
 import { errorLine } from "@cadenza/app-transport";
-import { BlockForm, type Chosen } from "./BlockForm.tsx";
+import { HOME } from "../../app/unsentWords.ts";
+import { claimForm } from "./keptForm.ts";
+import { BlockForm, type Choice, type Chosen } from "./BlockForm.tsx";
 import { addition, correction, titleOf } from "./choose.ts";
 import { editable, partsOf, type Target } from "./refill.ts";
 import "./templates.css";
@@ -13,19 +15,29 @@ const words = S.templates;
 
 export default function BlockDialog({ target, close }: { target: Target; close: () => void }) {
   const note = "insert" in target;
-  const { client } = useServices();
+  const { client, source } = useServices();
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const [at, place] = useState<number | undefined>(note ? 0 : undefined);
   const [chosen, set] = useState<Chosen>();
   const [error, fail] = useState("");
   const [held, count] = useState(0);
   const busy = held > 0;
   const hold = (delta: number) => count((n) => n + delta);
-  async function pick(form: Promise<Chosen>) {
+  async function pick(form: Promise<Choice>) {
     if (busy) return;
     hold(1);
     fail("");
     try {
-      set(await form);
+      const choice = await form;
+      const { changing, block } = choice;
+      const place = `${target.id ?? "new"}/${changing ? `part/${changing.name}` : `add/${block}`}`;
+      const kept = await claimForm(source?.id ?? HOME, place);
+      if (here.current) set({ ...choice, kept });
+      else kept.leave();
     } catch (e) {
       fail(errorLine(e));
     } finally {

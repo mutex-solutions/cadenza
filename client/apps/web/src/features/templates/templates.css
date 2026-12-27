@@ -496,6 +496,9 @@
 .tpl .cells :is(th, td) {
   vertical-align: top;
 }
+.tpl .cells > [role="status"] {
+  min-height: 1lh;
+}
 .tpl .cells th p {
   margin: 0.25rem 0 0;
   font-weight: 400;

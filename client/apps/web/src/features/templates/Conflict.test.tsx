@@ -37,7 +37,11 @@ it("keeps yours as the next version, with the other person's words in the parts 
   expect(screen.getByDisplayValue("Wednesday")).toBeTruthy();
   fireEvent.click(screen.getByText("Keep mine as version 3"));
   await waitFor(() => expect(refresh).toHaveBeenCalled());
-  expect(bodies()[1]).toEqual({ base_version: 2, data: { First: { day: "Wednesday" }, Second: { day: "Sunday" } } });
+  expect(bodies()[1]).toEqual({
+    save_id: expect.any(String),
+    base_version: 2,
+    data: { First: { day: "Wednesday" }, Second: { day: "Sunday" } },
+  });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 it("looks at the other version beside yours, or goes on with it", async () => {

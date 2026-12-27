@@ -12,13 +12,13 @@ import { backTo, builtIn } from "./catalog.ts";
 import { type Field, type Values, fieldsFor, complete, dataFor, shownWhileTyping, wrong } from "./fields.ts";
 import { FieldInput } from "./FieldInput.tsx";
 import { HOME } from "../../app/unsentWords.ts";
-import { keptForm, type Kept } from "./keptForm.ts";
+import { claimForm, newId, type Kept, type KeptForm } from "./keptForm.ts";
 import { Preview } from "./Preview.tsx";
 const words = S.templates;
-const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 export default function PageForm({ kind, name }: { kind: string; name: string }) {
   const { client, source, toaster } = useServices();
-  const [kept] = useState(() => keptForm(source?.id ?? HOME, `page/${kind}/${name}`));
+  const [kept, hold] = useState<KeptForm>();
+  const place = source?.id ?? HOME;
   const [before, start] = useState<Kept>();
   const [item, setItem] = useState<CatalogItem>();
   const [fields, setFields] = useState<Field[]>([]);
@@ -42,37 +42,51 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
   );
   useEffect(() => {
     let live = true;
+    let mine: KeptForm | undefined;
     missed(undefined);
     void client
       .call("catalog-item", { params: { kind, name } })
       .then(async (result) => {
         if (result.entry.missing) throw Error(plainName(result.entry.missing) + " is missing.");
         const inputs = await fieldsFor(client, result);
-        if (live) {
-          setItem(result);
-          setFields(inputs);
-          const old = kept.read(inputs);
+        if (!live) return;
+        const form = (mine = await claimForm(place, `page/${kind}/${name}`));
+        if (!live) return form.leave();
+        const read = () => {
+          const old = form.read(inputs);
           start(old);
           if (old) {
             setValues(old.values);
             setTitle(old.title ?? "");
           }
-        }
+        };
+        hold(form);
+        setItem(result);
+        setFields(inputs);
+        const files = form.back();
+        read();
+        if (!files) return;
+        setPending((n) => n + 1);
+        await files;
+        if (!live) return;
+        read();
+        setPending((n) => n - 1);
       })
       .catch((e) => {
         if (live) missed(e);
       });
     return () => {
       live = false;
+      mine?.leave();
     };
-  }, [client, kind, name, tries, kept]);
+  }, [client, kind, name, tries, place]);
   const [form, untouched] = useMemo(() => {
     // Words kept by an earlier version of the app have no id yet.
     const retry = before && values === before.values && title === (before.title ?? "") ? before.retry : undefined;
     return [{ values, title, retry: retry ?? newId() }, !!retry];
   }, [values, title, before]);
   useEffect(() => {
-    if (item && !untouched) kept.keep(form);
+    if (item && !untouched) kept?.keep(form);
   }, [item, kept, form, untouched]);
   const ownTitle = fields.some((f) => f.name === "title" && ["text", "long"].includes(f.type));
   const heading = (ownTitle ? String(values.title ?? "") : title).trim();
@@ -130,7 +144,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
     fail("");
     try {
       const result = await client.call("page-new", { body: { template: name, data, title: heading, retry_id: form.retry } });
-      kept.clear();
+      kept?.end();
       const open = () => navigate(artifactPath(result.artifact_id));
       // Whoever went on to something else in the meantime stays there.
       if (onScreen.current) open();
@@ -156,7 +170,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
           type="button"
           className="btn sec"
           onClick={() => {
-            kept.clear();
+            kept?.end();
             navigate("/templates");
           }}
         >
@@ -206,8 +220,14 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
               key={f.name}
               field={f}
               value={values[f.name]}
-              change={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))}
-              busy={(delta) => setPending((n) => n + delta)}
+              change={(v) => {
+                setValues((prev) => ({ ...prev, [f.name]: v }));
+                if (!onScreen.current) kept?.late(f.name, v);
+              }}
+              busy={(delta) => {
+                setPending((n) => n + delta);
+                kept?.busy(delta);
+              }}
             />
           ))}
         </fieldset>

@@ -48,7 +48,13 @@ it("shows the picture a page already has, and takes it out", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Remove harbour.webp" }));
   expect(screen.getByLabelText<HTMLInputElement>("Photo").type).toBe("file");
   fireEvent.click(screen.getByText("Save version"));
-  await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({ base_version: 1, data: { day: "Monday" } }));
+  await waitFor(() =>
+    expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      save_id: expect.any(String),
+      base_version: 1,
+      data: { day: "Monday" },
+    }),
+  );
 });
 it("asks for a picture in plain words, with one button", async () => {
   const slots = [

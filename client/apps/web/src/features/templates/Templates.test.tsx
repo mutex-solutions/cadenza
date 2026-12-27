@@ -459,7 +459,11 @@ it("edits a filled block with the fields it used and leaves additions to the ser
   fireEvent.change(input, { target: { value: "Tuesday" } });
   fireEvent.click(screen.getByText("Save version"));
   await waitFor(() =>
-    expect(f.calls.at(-1)?.body).toEqual({ base_version: 1, data: { intro: "*Hello*", numbers: { old_name: "Tuesday" } } }),
+    expect(f.calls.at(-1)?.body).toEqual({
+      save_id: expect.any(String),
+      base_version: 1,
+      data: { intro: "*Hello*", numbers: { old_name: "Tuesday" } },
+    }),
   );
 });
 

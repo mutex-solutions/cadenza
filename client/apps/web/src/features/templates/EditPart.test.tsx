@@ -32,6 +32,7 @@ it("corrects a part of a page from a built-in template and keeps the other parts
   fireEvent.click(screen.getByText("Save version"));
   await waitFor(() =>
     expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      save_id: expect.any(String),
       base_version: 1,
       data: { summary: "All is well", done: ["One", "Two"], blockers: { tone: "warning", text: "Waiting" } },
     }),
@@ -49,6 +50,7 @@ it("fills a part's own fields, and leaves out a part that was emptied", async ()
   fireEvent.click(screen.getByText("Save version"));
   await waitFor(() =>
     expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      save_id: expect.any(String),
       base_version: 1,
       data: { summary: "Al is well", blockers: { tone: "warning", text: "Waiting" } },
     }),
@@ -64,6 +66,7 @@ it("corrects a page made from one built-in block, with a figure that is words", 
   fireEvent.click(screen.getByText("Save version"));
   await waitFor(() =>
     expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      save_id: expect.any(String),
       base_version: 1,
       data: [{ label: "Sales", value: "₫412M", before: 390, delta: "+8%", good: "up" }],
     }),

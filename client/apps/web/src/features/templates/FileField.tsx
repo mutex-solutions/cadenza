@@ -1,5 +1,5 @@
 // One file of a form: chosen, shown by its name (a picture also small), and taken out again.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { S } from "@cadenza/strings";
 import { errorLine } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
@@ -38,7 +38,12 @@ export function FileField(props: {
   busy: (delta: number) => void;
 }) {
   const { id, type, value, change, busy } = props;
-  const { upload } = useServices();
+  const { upload, toaster } = useServices();
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const [error, fail] = useState("");
   if (value)
     return (
@@ -66,7 +71,11 @@ export function FileField(props: {
                 if (ref) keepChosen(ref.sha256, file);
                 change(ref);
               },
-              (err) => fail(errorLine(err)),
+              (err) => {
+                fail(errorLine(err));
+                // Whoever left the form meanwhile would not know that it is missing there.
+                if (!here.current) toaster.news(S.templates.notUp(file.name));
+              },
             )
             .finally(() => busy(-1));
         }}
