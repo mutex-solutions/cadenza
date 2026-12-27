@@ -228,7 +228,7 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 	if err := s.touchMachine(ctx, m); err != nil {
 		return nil, err
 	}
-	return &accessdomain.Principal{Role: accessdomain.RoleSession, Owner: as.Owner, MachineID: m.ID, MachineName: m.Name, SessionID: as.ID, Agent: as.Agent}, nil
+	return &accessdomain.Principal{Role: accessdomain.RoleSession, Owner: as.Owner, MachineID: m.ID, MachineName: m.Name, SessionID: as.ID, ExternalID: as.ExternalID, Agent: as.Agent}, nil
 }
 
 // errSessionRevoked is a key, or a request for one, of an agent session the

@@ -170,7 +170,7 @@ func (a *App) buildShow(ctx context.Context, c *client, f *flags, refs []media.F
 		return in, nil, cleanup, err
 	}
 	if in.RetryID == "" {
-		in.RetryID = retryID(c.sess.ID, "post", in)
+		in.RetryID = spec.PostRetryID(c.sess.ID, in)
 	}
 	return in, warnings, cleanup, nil
 }

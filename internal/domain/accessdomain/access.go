@@ -167,6 +167,7 @@ type Principal struct {
 	MachineID   string // machine and session
 	MachineName string // machine and session
 	SessionID   string // session
+	ExternalID  string `json:"-"` // the session name the agent supplied
 	Agent       string // session
 	DeviceID    string // owner: the signed-in device
 	Method      string // owner: how that device signed in

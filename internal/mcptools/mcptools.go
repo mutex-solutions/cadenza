@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"time"
 
@@ -273,7 +272,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 
 // RegisterFor adds the same tools with a backend selected at call time.
 func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remote bool) {
-	s := tools{server, caller}
+	s := tools{server, caller, inputSchemas{}}
 	desc := func(name, extra string) string {
 		e, ok := spec.Lookup(name)
 		if !ok {
@@ -281,7 +280,7 @@ func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remot
 		}
 		return e.Summary + extra
 	}
-	server.AddReceivingMiddleware(readableArgumentErrors, encodeToolsOnce)
+	server.AddReceivingMiddleware(s.inputs.readableArgumentErrors, encodeToolsOnce)
 	post := strings.Replace(desc("post", ""), "Safe to retry with the same retry_id.", "Safe to repeat: the same call twice posts once.", 1)
 	add(s, "post", post+" For Markdown (up to 100,000 characters) use template note with data {\"body\":\"…\"}. "+pagesHelp, func(ctx context.Context, b Backend, in ShowArgs) (any, error) {
 		if err := in.check(); err != nil {
@@ -428,42 +427,6 @@ func (a ShowArgs) check() error {
 		return kernel.Invalid("nothing to post").WithFix(`pass "template" with "data", or files`)
 	}
 	return nil
-}
-
-// argumentProblem matches the SDK's schema errors: unexpected and missing
-// properties.
-var argumentProblem = regexp.MustCompile(`(unexpected additional properties|missing properties):? \[([^\]]*)\]`)
-
-// readableArgumentErrors rewrites the SDK's raw schema errors for tool
-// arguments ("validating root: unexpected additional properties") into
-// what an agent can act on: which argument is unknown or missing.
-func readableArgumentErrors(next mcp.MethodHandler) mcp.MethodHandler {
-	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-		res, err := next(ctx, method, req)
-		r, ok := res.(*mcp.CallToolResult)
-		if err != nil || !ok || !r.IsError || len(r.Content) != 1 {
-			return res, err
-		}
-		t, ok := r.Content[0].(*mcp.TextContent)
-		if !ok || !strings.HasPrefix(t.Text, `validating "arguments"`) {
-			return res, err
-		}
-		if n := plainQuestionIn(req); n > 0 {
-			t.Text = errorText(plainQuestion("questions", n))
-			return r, nil
-		}
-		msg := "these arguments don't fit this tool; see its input schema in tools/list"
-		if m := argumentProblem.FindStringSubmatch(t.Text); m != nil {
-			names := strings.ReplaceAll(m[2], `"`, "")
-			if strings.HasPrefix(m[1], "unexpected") {
-				msg = "unknown argument " + names + "; see this tool's input schema in tools/list"
-			} else {
-				msg = "missing argument " + names
-			}
-		}
-		t.Text = msg
-		return r, nil
-	}
 }
 
 // RetryID derives a retry id from a call's arguments, so a repeated identical
