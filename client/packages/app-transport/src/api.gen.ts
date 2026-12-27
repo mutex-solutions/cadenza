@@ -3088,7 +3088,7 @@ export const endpoints = {
   "publish-request-undo": { method: "POST", path: "/api/v1/publish-requests/{id}/undo", auth: "owner" },
   /** Open one of your artifacts itself to a person, to view or to edit, once they accept. Again with the same role it changes nothing and sends nothing. */
   "share-give": { method: "POST", path: "/api/v1/artifacts/{id}/people", auth: "owner" },
-  /** Leave an artifact somebody shared with you. Only a new invitation lets you in again. */
+  /** Leave an artifact somebody shared with you. You can accept an open link to it again. */
   "shared-leave": { method: "DELETE", path: "/api/v1/shared-artifacts/{id}", auth: "owner" },
   /** Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself. */
   "share-link-create": { method: "POST", path: "/api/v1/artifacts/{id}/links", auth: "owner" },

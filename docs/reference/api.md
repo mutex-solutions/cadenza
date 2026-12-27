@@ -248,7 +248,7 @@ A signed-in person: the web and phone apps.
 | `publish-request-decide` | `POST /api/v1/publish-requests/{id}/decide` | owner-only | Allow or deny an agent's publish or send request. An allow names the version shown; 409 when a newer one exists. | `PublishDecisionInput` | `AgentShareOutput` |
 | `publish-request-undo` | `POST /api/v1/publish-requests/{id}/undo` | owner-only | Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. |  |  |
 | `share-give` | `POST /api/v1/artifacts/{id}/people` | owner-only | Open one of your artifacts itself to a person, to view or to edit, once they accept. Again with the same role it changes nothing and sends nothing. | `ShareGiveInput` | `ShareGiven` |
-| `shared-leave` | `DELETE /api/v1/shared-artifacts/{id}` | shared, view | Leave an artifact somebody shared with you. Only a new invitation lets you in again. |  |  |
+| `shared-leave` | `DELETE /api/v1/shared-artifacts/{id}` | shared, view | Leave an artifact somebody shared with you. You can accept an open link to it again. |  |  |
 | `share-link-create` | `POST /api/v1/artifacts/{id}/links` | owner-only | Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself. | `ShareLinkInput` | `ShareLink` |
 | `share-link-set` | `POST /api/v1/share-links/{id}` | owner-only | Change a link's name or end, or switch it off or on. People who joined keep access. | `ShareLinkSetInput` | `ShareLink` |
 | `share-link-renew` | `POST /api/v1/share-links/{id}/renew` | owner-only | Reset a link. The old link stops working. No one loses access. A one-person link can be used again if active. | `ShareLinkRenewInput` | `ShareLink` |
