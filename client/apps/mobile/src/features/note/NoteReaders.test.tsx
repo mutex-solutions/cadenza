@@ -51,7 +51,7 @@ describe("Note readers", () => {
 
   it.each(["share", "mentions"])("does not claim a note is private after the first %s read fails", async (feature) => {
     const s = source(2, ["editing", "notes", feature]);
-    s.says.access = { ...s.says.access, hidden: true, readers: 0 };
+    s.says.access = { ...s.says.access, rule: "owner", hidden: true, readers: 0 };
     s.says.sharingDown = true;
     s.server.note("t1", "one");
     await show({ place: HOME.id, artifactId: "t1" }, s.place);
@@ -60,7 +60,7 @@ describe("Note readers", () => {
 
   it("counts readers on a source with mentions but no share flag", async () => {
     const s = source(2, ["editing", "notes", "mentions"]);
-    s.says.access = { ...s.says.access, hidden: true, readers: 0 };
+    s.says.access = { ...s.says.access, rule: "owner", hidden: true, readers: 0 };
     s.says.people = [
       { person: { id: "p2", name: "Mai Tran", handle: "mai", server: "home.test" }, state: "in", role: "view" },
       { state: "in", closed: true },
@@ -73,7 +73,7 @@ describe("Note readers", () => {
   });
   it("says that somebody was invited while only you can open it", async () => {
     const s = source(2, ["editing", "notes", "mentions"]);
-    s.says.access = { ...s.says.access, hidden: true, readers: 0 };
+    s.says.access = { ...s.says.access, rule: "owner", hidden: true, readers: 0 };
     s.says.people = [{ person: { id: "p2", name: "Mai Tran", handle: "mai", server: "home.test" }, state: "invited", role: "view" }];
     s.server.note("t_1", "Talk to @mai");
     await show({ place: HOME.id, artifactId: "t_1" }, s.place);

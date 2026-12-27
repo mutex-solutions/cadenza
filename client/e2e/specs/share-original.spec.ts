@@ -72,11 +72,11 @@ test("another role and Remove count at once for the person, and the note says wh
   const id = await share(app, page, cadenza, "Offer with Lan");
 
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /^Readable by/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agents see the title" })).toBeVisible();
   await cadenza.owner.client.call("share-give", { params: { id }, body: { to: "@lan", role: "view" } });
   await lan.call("shared-decide", { params: { id }, body: { decision: "once" } });
   // Without a reload.
-  await expect(page.getByRole("button", { name: /^Agents:/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agents see the title" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Shared with 1" })).toBeVisible();
   expect(await axeProblems(page)).toEqual([]);
 
@@ -100,7 +100,7 @@ test("another role and Remove count at once for the person, and the note says wh
   await expect(who.getByRole("button", { name: /^Lan/ })).toHaveCount(0);
   await expect.poll(role).toBe("not_found");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /^Readable by/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agents see the title" })).toBeVisible();
 });
 
 test("a note somebody else wrote in opens with their names, and a page that doesn't show who wrote what needs an update", async ({
