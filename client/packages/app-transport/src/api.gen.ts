@@ -1075,6 +1075,7 @@ export interface LibraryItem extends ThreadSummary, LibraryRowExtras {
   author: string;
   starred?: boolean;
   needs_you?: boolean;
+  review_mentions?: boolean;
   shared_url?: string;
   role?: string;
   from?: LibrarySharedBy;

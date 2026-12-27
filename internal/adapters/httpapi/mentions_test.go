@@ -10,6 +10,36 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+func TestLibraryMentionsOnlyUntilAnswered(t *testing.T) {
+	h := newHarness(t)
+	owner, token := h.Person(t, "ana")
+	mai, _ := h.Person(t, "mai")
+	bao, _ := h.Person(t, "bao")
+	editor, other := h.Person(t, "eve")
+	key, _ := h.Session(t, h.machineOf(t, owner, "home"), "writer")
+	in := spec.ShowInput{Title: "Plan", RetryID: "once", Summary: "@mai @bao",
+		Attachments: []spec.Attachment{{Template: "note", Data: []byte(`{"body":"Plan"}`)}}}
+	var post spec.ShowOutput
+	h.mustCall(t, "POST", "/api/v1/posts", key, in, &post)
+	h.place(t, owner, post.ThreadID, editor, librarydomain.RoleEdit, librarydomain.ShareIn)
+	check := func(who string, want bool) {
+		t.Helper()
+		row := rowOver(t, h.answer(t, "GET", "/api/v1/library?originals=1", who), post.ThreadID)
+		if (row["review_mentions"] == true) != want || (row["needs_you"] == true) != want || row["open_questions"] != float64(0) {
+			t.Fatalf("want review=%v, got review_mentions=%v needs_you=%v questions=%v", want, row["review_mentions"], row["needs_you"], row["open_questions"])
+		}
+	}
+	check(token, false)
+	must(t, h.Sharing.ProcessMentions(t.Context()))
+	check(token, true)
+	check(other, false)
+	path := "/api/v1/artifacts/" + post.ThreadID + "/mentions/"
+	h.mustCall(t, "POST", path+string(mai)+"/decide", token, spec.MentionDecision{}, nil)
+	check(token, true)
+	h.mustCall(t, "POST", path+string(bao)+"/decide", token, spec.MentionDecision{Allow: true}, nil)
+	check(token, false)
+}
+
 func TestMentionSettings(t *testing.T) {
 	h := newHarness(t)
 	_, token := h.Public(t)

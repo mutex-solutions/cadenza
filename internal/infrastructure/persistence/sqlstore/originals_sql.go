@@ -25,17 +25,16 @@ const originalsMarked = originals + " LEFT JOIN member_marks k ON k.artifact_id 
 // of a person's rows, but for the state: a list names what opens and nothing
 // else. A condition added to one of the two belongs in the other.
 func (b *sqlBuilder) opensFor(person string) string {
-	active := func(id string) string {
-		return "EXISTS (SELECT 1 FROM accounts a WHERE a.id = " + id + " AND a.suspended_at IS NULL)"
-	}
-	blocked := func(by, whom string) string {
-		return "EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = " + by + " AND b.person_id = " + whom + ")"
-	}
-	return "sp.person_id = " + b.same(person) + " AND sp.owner_id <> sp.person_id AND sp.role IN ('" + librarydomain.RoleView + "', '" + librarydomain.RoleEdit + "')" +
-		"\n  AND " + active("sp.owner_id") + " AND " + active("sp.person_id") +
-		"\n  AND NOT " + blocked("sp.owner_id", "sp.person_id") + " AND NOT " + blocked("sp.person_id", "sp.owner_id") +
-		"\n  AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = sp.artifact_id)"
+	return "sp.person_id = " + b.same(person) + " AND sp.owner_id <> sp.person_id AND sp.role IN ('" + librarydomain.RoleView + "', '" + librarydomain.RoleEdit + "')" + shareChecks
 }
+
+// shareChecks applies to a membership or a proposed invitation (sp).
+const shareChecks = `
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = sp.owner_id AND a.suspended_at IS NULL)
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = sp.person_id AND a.suspended_at IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.owner_id AND b.person_id = sp.person_id)
+  AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)
+  AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = sp.artifact_id)`
 
 const letIn = " AND sp.state = '" + librarydomain.ShareIn + "'"
 

@@ -14,8 +14,8 @@ type LibraryQuery struct {
 	// block names or text that starts with it, or part of the agent, machine
 	// or repo name. A word without accents also finds the accented one.
 	Q string `json:"q,omitempty"`
-	// NeedsYou keeps artifacts waiting for you: open questions, and (as they
-	// arrive) approvals and access and publish requests.
+	// NeedsYou keeps artifacts waiting for you: open questions,
+	// mention decisions and access requests.
 	NeedsYou bool `json:"need,omitempty"`
 	// Starred keeps your starred artifacts.
 	Starred bool `json:"star,omitempty"`
@@ -94,6 +94,8 @@ type LibraryItem struct {
 	Author     string `json:"author"`
 	Starred    bool   `json:"starred,omitempty"`
 	NeedsYou   bool   `json:"needs_you,omitempty"`
+	// ReviewMentions is set only for the owner while a mention awaits a decision.
+	ReviewMentions bool `json:"review_mentions,omitempty"`
 	// SharedURL opens an accepted copy shared with you.
 	SharedURL string `json:"shared_url,omitempty"`
 	// Role is edit or view on somebody else's artifact, which opens by its id

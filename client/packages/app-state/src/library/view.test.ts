@@ -263,6 +263,16 @@ describe("under Needs you", () => {
     return t;
   }
 
+  it("clears the mention prompt on a Done row", async () => {
+    const t = setup(run(1, "a", { needs_you: true, review_mentions: true }));
+    t.store.setFilters({ ...NO_FILTERS, need: true });
+    await vi.runAllTimersAsync();
+    t.server.put("a1", { needs_you: false, review_mentions: undefined });
+    await t.store.reload();
+    expect(t.store.getState().view.done).toEqual(["a1"]);
+    expect(t.store.getState().items[0]?.review_mentions).toBeUndefined();
+  });
+
   it("keeps an answered row in its place as Done until the order is made new", async () => {
     const t = await asks();
     t.server.put("a2", { needs_you: false, open_questions: 0 });

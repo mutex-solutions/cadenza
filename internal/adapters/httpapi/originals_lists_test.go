@@ -66,7 +66,7 @@ var originalRowGets = map[string]string{
 }
 
 var originalRowNever = map[string]string{
-	"library items": "machine machine_id session_id client_id client_name repo shared_url unpublished access public published_by wants_read wants_publish archived_by shared_with",
+	"library items": "machine machine_id session_id client_id client_name repo shared_url unpublished access public published_by wants_read wants_publish review_mentions archived_by shared_with",
 	"shared items":  "version link", // an artifact is always the newest, and opens by its id
 }
 
