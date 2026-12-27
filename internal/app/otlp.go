@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -16,11 +17,33 @@ import (
 type otlp struct {
 	service, url string
 	headers      http.Header
+	log          *slog.Logger
+
+	// The SDK calls ExportSpans synchronously, one batch at a time.
+	nextWarning time.Time
+	lost        int
+	lastError   error
 }
 
 func (e *otlp) Shutdown(context.Context) error { return nil }
 
 func (e *otlp) ExportSpans(ctx context.Context, batch []sdk.ReadOnlySpan) error {
+	if err := e.send(ctx, batch); err != nil {
+		e.lost += len(batch)
+		e.lastError = err
+	}
+	// Report suppressed losses even if the collector has recovered.
+	if now := time.Now(); e.lost > 0 && !now.Before(e.nextWarning) {
+		e.log.Warn("trace export lost spans", "lost_spans", e.lost, "error", e.lastError)
+		e.nextWarning = now.Add(time.Minute)
+		e.lost = 0
+		e.lastError = nil
+	}
+	// Returning the error would also log every failure via the global SDK handler.
+	return nil
+}
+
+func (e *otlp) send(ctx context.Context, batch []sdk.ReadOnlySpan) error {
 	body := payload(e.service, batch)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.url, bytes.NewReader(body))
 	if err != nil {
