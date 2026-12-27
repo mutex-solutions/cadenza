@@ -101,13 +101,16 @@ type Service struct {
 
 // NewService returns the files service over its ports.
 func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
-	return &Service{repo: repo, blobs: blobs, clock: clock, dropper: NewDropper(repo, blobs)}
+	s := &Service{repo: repo, blobs: blobs, clock: clock}
+	s.UseDropper(NewDropper(repo, blobs))
+	return s
 }
 
 // UseDropper shares a dropper, and its locks, with another context's blob
 // writes and cleanup (account import).
 func (s *Service) UseDropper(d *Dropper) {
 	if d != nil {
+		d.useClock(s.clock)
 		s.dropper = d
 	}
 }
@@ -306,7 +309,10 @@ func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grant
 	}
 	for _, g := range grants {
 		if g.UploadID == uploadID {
-			return g, g.Size == size, nil
+			if g.Size != size {
+				return g, false, nil
+			}
+			return g, true, s.dropper.Settled(ctx, ref.SHA256)
 		}
 	}
 	return Grant{}, false, nil
@@ -342,6 +348,9 @@ func (s *Service) adopt(ctx context.Context, owner kernel.OwnerID, ref media.Fil
 	}
 	if !exists || (ref.Size != 0 && size != ref.Size) {
 		return kernel.Invalid("file %s is not stored", ref.SHA256[:12])
+	}
+	if err := s.dropper.Settled(ctx, ref.SHA256); err != nil {
+		return err
 	}
 	_, _, err = s.record(ctx, owner, ref, size)
 	return err

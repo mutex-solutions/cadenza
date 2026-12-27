@@ -64,6 +64,7 @@ type Store struct {
 var (
 	_ files.BlobStore      = (*Store)(nil)
 	_ files.UncheckedStore = (*Store)(nil)
+	_ files.LateDeleter    = (*Store)(nil)
 )
 
 // New checks cfg and builds a Store. It does not contact the store.

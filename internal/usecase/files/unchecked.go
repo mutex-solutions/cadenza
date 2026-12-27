@@ -100,7 +100,7 @@ func (s *Service) stagedMatchesGrant(ctx context.Context, u UncheckedStore, ref 
 	if !exists || size != grant.Size {
 		return false, s.dropSpare(ctx, Grant{UploadID: grant.UploadID, spare: true})
 	}
-	return true, nil
+	return true, s.dropper.Settled(ctx, ref.SHA256)
 }
 
 // dropSpare removes the spare key a grant's upload is at, if it is at one: the
