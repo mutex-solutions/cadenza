@@ -431,6 +431,7 @@ func ThreadViewToSpec(v library.ThreadView) spec.ThreadView {
 		Origin:     mapPtr(v.Origin, FileOriginToSpec),
 		ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy),
 		Draft:      mapPtr(v.Draft, func(d library.NoteDraft) spec.NoteDraft { return spec.NoteDraft(d) }),
+		Titled:     v.Titled,
 	}
 }
 

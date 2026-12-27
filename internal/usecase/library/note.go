@@ -358,8 +358,11 @@ func (s *Service) RunKeep(ctx context.Context, failed func(error)) {
 
 // followVersion makes the canvas's live draft hold the version somebody else
 // just added, so that the text now is that version. The draft had nothing
-// new: the caller checked under t's lock (ownerIsWriting).
-func (s *Service) followVersion(ctx context.Context, r Repo, rec *recorder, t *Thread, p *Post, now time.Time) error {
+// new: the caller checked under t's lock (ownerIsWriting). A draft without a
+// title stays so, for t's name was taken from its text, unless the version
+// brought back a title somebody wrote (retitled).
+func (s *Service) followVersion(ctx context.Context, r Repo, rec *recorder, t *Thread, p *Post, retitled bool) error {
+	now := p.CreatedAt
 	d, err := r.ArtifactDraft(ctx, t.Owner, t.ID)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil
@@ -370,7 +373,11 @@ func (s *Service) followVersion(ctx context.Context, r Repo, rec *recorder, t *T
 	if d, err = r.GetDraftForUpdate(ctx, t.Owner, d.ID); err != nil || !d.Live {
 		return err
 	}
-	if err := d.Update(DraftContent{Title: t.Title, Body: p.Summary, Files: attachedFiles(*p)}, now); err != nil {
+	c := DraftContent{Title: t.Title, Body: p.Summary, Files: attachedFiles(*p)}
+	if d.untitled() && (!retitled || t.Title == cmp.Or((&Draft{Body: c.Body, Files: c.Files}).versionTitle(), untitled)) {
+		c.Title = ""
+	}
+	if err := d.Update(c, now); err != nil {
 		return err
 	}
 	if err := r.UpdateDraft(ctx, d); err != nil {
@@ -404,18 +411,36 @@ func stillWriting(ctx context.Context, r Drafts, t *Thread, now time.Time) bool 
 	return err == nil && d.Live && now.Sub(d.UpdatedAt) < writingFor
 }
 
-// noteDraft names the draft of canvas id for its thread view, nil for none.
-func (s *Service) noteDraft(ctx context.Context, owner kernel.OwnerID, id string) (*NoteDraft, error) {
+// noteDraft names the draft of canvas id for its thread view, nil for none, and
+// says whether somebody wrote the title of the canvas (titled).
+func (s *Service) noteDraft(ctx context.Context, owner kernel.OwnerID, id string) (*NoteDraft, *bool, error) {
 	d, err := s.store.ArtifactDraft(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, nil
+		return nil, d.titled(), nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return &NoteDraft{ID: d.ID, Revision: d.Revision, BaseVersion: d.BaseVersion, Live: d.Live, Dirty: d.Dirty(),
-		UpdatedAt: kernel.Millis(d.UpdatedAt)}, nil
+		UpdatedAt: kernel.Millis(d.UpdatedAt)}, d.titled(), nil
 }
+
+// titled says whether somebody wrote the title of the canvas d belongs to. Only
+// a live draft can be without one: a Publish asks for a title. With text that
+// is no version yet, d's title is not the canvas's, and nothing is said (nil).
+func (d *Draft) titled() *bool {
+	yes := true
+	if d != nil && d.Live {
+		if d.Dirty() {
+			return nil
+		}
+		yes = !d.untitled()
+	}
+	return &yes
+}
+
+// untitled reports whether d's writer gave it no title.
+func (d *Draft) untitled() bool { return strings.TrimSpace(d.Title) == "" }
 
 // NoteState is what a copy that keeps up to date needs to know of its
 // original: the latest version, and for a canvas when it last changed, by a

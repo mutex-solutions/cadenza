@@ -2610,6 +2610,7 @@ export interface ThreadView {
   origin?: FileOrigin;
   archived_by?: ArchivedBy;
   draft?: NoteDraft;
+  titled?: boolean;
 }
 
 export interface ThreadViewQuery {

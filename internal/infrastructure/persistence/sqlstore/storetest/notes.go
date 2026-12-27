@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -24,6 +25,7 @@ func noteTests() map[string]func(*testing.T, Store) {
 		"NoteDeletedAndBack":   testNoteDeletedAndBack,
 		"NoteExportedImported": testNoteExportedAndImported,
 		"NoteDraftsToKeep":     testNoteDraftsToKeep,
+		"NoteTitled":           testNoteTitled,
 	}
 }
 
@@ -267,5 +269,41 @@ func UpgradeNotes(t *testing.T, db *sql.DB, engine string, open func(t *testing.
 	out, err := w.lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: "d_changes", Revision: 7, BaseVersion: 1})
 	if err != nil || out.Version != 2 {
 		t.Fatalf("an older app's publish after the upgrade: %+v %v", out, err)
+	}
+}
+
+// An invited person deletes the first line, which reads the same as the title.
+// Whether the owner wrote that title is known before and after.
+func testNoteTitled(t *testing.T, s Store) {
+	withAccounts(t, s)
+	w := newDraftWorld(t, s)
+	for title, want := range map[string]bool{"Plan": true, "": false} {
+		w.clock.Advance(time.Second)
+		none := int64(0)
+		d, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: title, Body: "Plan\nmilk", Revision: &none, Live: true})
+		must(t, err)
+		w.rest(library.KeepAfter)
+		kept, err := w.lib.Draft(ctx, owner, d.ID)
+		must(t, err)
+		titled := func(what string) {
+			t.Helper()
+			v, err := w.lib.ThreadView(ctx, owner, kept.ArtifactID)
+			must(t, err)
+			if v.Titled == nil || *v.Titled != want || v.Thread.Title != "Plan" {
+				t.Fatalf("title %q, %s: %q, titled %v, want %v", title, what, v.Thread.Title, v.Titled, want)
+			}
+		}
+		titled("kept")
+		p := opened(owner, kept.ArtifactID, guest)
+		p.Role = librarydomain.RoleEdit
+		must(t, s.Sharing().SaveSharePerson(ctx, p))
+		x, err := w.lib.Resolve(ctx, library.Caller{Account: guest}, kept.ArtifactID, librarydomain.RoleEdit)
+		must(t, err)
+		for i, body := range []string{"Plan\nmilk\neggs", "milk\neggs"} {
+			w.clock.Advance(time.Hour)
+			_, err = w.lib.SaveNote(ctx, x, library.NoteSave{BaseVersion: i + 1, Body: body})
+			must(t, err)
+			titled("after the guest wrote " + body)
+		}
 	}
 }

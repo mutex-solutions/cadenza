@@ -360,7 +360,7 @@ func (s *Service) commitPage(ctx context.Context, owner kernel.OwnerID, id, save
 			return err
 		}
 		out = NoteSaved{ArtifactID: id, PostID: post.ID, Version: seq}
-		return s.followVersion(ctx, r, rec, w.t, post, now)
+		return s.followVersion(ctx, r, rec, w.t, post, false)
 	})
 	return out, err
 }

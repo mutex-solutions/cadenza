@@ -91,6 +91,8 @@ class NoteServer {
     clock: 1000,
     /** The owner writes in the note, so nobody else's save is taken. */
     ownerWrites: false,
+    /** A server before 0.3.16: it doesn't say whether somebody wrote a note's title. */
+    untold: false,
   };
 
   constructor(private readonly extra: (call: Call) => Reply | undefined = () => undefined) {}
@@ -128,7 +130,7 @@ class NoteServer {
       status,
       body: {
         id,
-        title: d.title,
+        title: d.title || undefined,
         revision: d.revision,
         updated_at: d.updated_at,
         artifact_id: d.artifact_id,
@@ -211,6 +213,8 @@ class NoteServer {
         })),
         questions: [],
         replies: [],
+        // With text that is no version yet, nothing is said.
+        ...(!this.state.untold && !(d?.live && d.kept !== d.revision) && { titled: !d?.live || !!d.title.trim() }),
         ...(d && {
           draft: {
             id: there[0],
@@ -353,13 +357,16 @@ class NoteServer {
     for (const d of this.drafts.values()) this.keep(d);
   }
 
-  /** An agent adds a version made from the latest one. False when it was refused because the person wrote since. */
-  agentPost(id: string, body: string, by: MadeBy = CODEX): boolean {
+  /**
+   * An agent, or with an author an invited person, adds a version made from the latest one. False when it was refused
+   * because the owner wrote since.
+   */
+  agentPost(id: string, body: string, by: MadeBy = CODEX, author?: Author): boolean {
     const note = this.notes.get(id);
     if (!note) return false;
     const d = this.draftOf(id)?.[1];
     if (d?.live && this.keep(d)) return false;
-    note.versions.push({ title: note.versions.at(-1)?.title ?? "T", body, files: [], by });
+    note.versions.push({ title: note.versions.at(-1)?.title ?? "T", body, files: [], by, ...(author && { author }) });
     if (d?.live) Object.assign(d, { body, revision: d.revision + 1, kept: d.revision + 1, base_version: note.versions.length });
     return true;
   }

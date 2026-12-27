@@ -86,7 +86,7 @@ var memberNever = map[string]string{
 	"artifact posts":         "author save_id",
 	"artifact posts.made_by": "session_id agent machine ended",
 
-	"thread-view":                           "origin archived_by draft",
+	"thread-view":                           "origin archived_by draft titled",
 	"thread-view thread":                    "machine unpublished",
 	"thread-view posts.made_by":             "session_id machine from",
 	"thread-view posts.author":              "id",

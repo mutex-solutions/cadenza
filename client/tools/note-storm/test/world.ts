@@ -32,6 +32,10 @@ export class World {
   calm = false;
   /** The canvas was deleted at some time: who wrote on has a new one. */
   deleted = false;
+  /** Nobody writes a title here: the server names the note by its text, and no page may show that name as a title. */
+  untitled = false;
+  /** A title somebody wrote reached the server: from then on the note has one. */
+  titled = false;
   /** Goes up whenever something happens, to know when all is still. */
   busy = 0;
   private count = 0;
@@ -101,6 +105,7 @@ export class World {
   tell(): void {
     const { drafts, notes } = this.server;
     const now = new Map<string, string>();
+    this.titled ||= [...drafts.values()].some((d) => d.title);
     for (const [ref, d] of drafts) now.set(`d ${ref}`, `${d.revision} ${d.kept} ${d.artifact_id ?? ""}`);
     for (const [id, n] of notes) now.set(`n ${id}`, String(n.versions.length));
     for (const [key, value] of now) {
@@ -223,14 +228,24 @@ export class Page {
     const at = world.random(lines.length);
     let { title } = this.text;
     const how = world.random(100);
-    // A page's first line is its title: nobody starts under it.
-    if (!title) title = word;
+    // A page's first line is its title: nobody starts under it, unless this note never gets one.
+    const { untitled } = world;
+    if (!title && !untitled) title = word;
     else if (how < 60) lines[at] = `${lines[at] ?? ""} ${word}`.trim();
-    else if (how < 92) lines.splice(at + world.random(2), 0, word);
+    else if (untitled || how < 92) lines.splice(at + world.random(2), 0, word);
     else title = `${title} ${word}`.trim();
     const after = { ...this.text, title, body: lines.join("\n") };
     this.last = { before: this.text, after, word };
     this.text = after;
+  }
+
+  /** Makes the first line say the same as the title. */
+  repeatTitle(): boolean {
+    const { title, body } = this.text;
+    if (!title || body.split("\n").includes(title)) return false;
+    this.text = { ...this.text, body: `${title}\n${body}` };
+    this.last = undefined;
+    return true;
   }
 
   /** Takes back the word written last. False when something else came in since. */
