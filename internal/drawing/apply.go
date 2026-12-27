@@ -18,25 +18,16 @@ func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	changed := map[string]bool{}
-	for _, a := range add {
-		e := newShape(str(a["type"]))
-		for k, v := range a {
-			e[k] = v
-		}
-		id := str(e["id"])
-		if id == "" || ids[id] != nil {
-			return nil, kernel.Invalid("give each shape its own id")
-		}
-		ids[id] = e
-		changed[id] = true
-		els = append(els, e)
-	}
-	moved := map[string]bool{}
-	if err := updateShapes(set, ids, changed, moved); err != nil {
+	changed, placed := map[string]bool{}, map[string]bool{}
+	els, err = addShapes(els, add, ids, changed, placed)
+	if err != nil {
 		return nil, err
 	}
-	followMoves(els, ids, labels, changed, moved)
+	moved := map[string]bool{}
+	if err := updateShapes(set, ids, changedShapes{changed, placed, moved}); err != nil {
+		return nil, err
+	}
+	followMoves(els, ids, labels, placed, moved)
 	els, err = complete(els, ids, labels, changed)
 	if err != nil {
 		return nil, err
@@ -63,6 +54,26 @@ func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
 	}
 	s.elements = els
 	return out, nil
+}
+
+func addShapes(els, add []object, ids map[string]object, changed, placed map[string]bool) ([]object, error) {
+	for _, a := range add {
+		if err := checkFields(str(a["id"]), a, nil); err != nil {
+			return nil, err
+		}
+		e := newShape(str(a["type"]))
+		for k, v := range a {
+			e[k] = v
+		}
+		id := str(e["id"])
+		if id == "" || ids[id] != nil {
+			return nil, kernel.Invalid("give each shape its own id")
+		}
+		ids[id] = e
+		changed[id], placed[id] = true, true
+		els = append(els, e)
+	}
+	return els, nil
 }
 
 func newShape(kind string) object {
@@ -168,21 +179,32 @@ func indexRemaining(els []object, remove []string) (map[string]object, map[strin
 	return ids, labels, nil
 }
 
-func updateShapes(set []object, ids map[string]object, changed, moved map[string]bool) error {
+// changedShapes are the shapes named in an edit: every changed one, those
+// whose own place or path it gave, and those of them others have to follow.
+type changedShapes struct {
+	changed, placed, moved map[string]bool
+}
+
+func updateShapes(set []object, ids map[string]object, of changedShapes) error {
 	for _, a := range set {
 		id := str(a["id"])
 		e := ids[id]
 		if id == "" || e == nil {
 			return kernel.Invalid("unknown shape")
 		}
+		if err := checkFields(id, a, e); err != nil {
+			return err
+		}
 		for k, v := range a {
 			switch k {
 			case "x", "y", "width", "height", "angle":
-				moved[id] = true
+				of.moved[id], of.placed[id] = true, true
+			case "points", "startBinding", "endBinding", "elbowed", "fixedSegments", "from", "to", "containerId":
+				of.placed[id] = true
 			}
 			e[k] = v
 		}
-		changed[id] = true
+		of.changed[id] = true
 		e["version"] = num(e["version"]) + 1
 		if text, ok := a["text"].(string); ok && e["type"] == "text" {
 			sizeText(e, text)

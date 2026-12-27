@@ -95,6 +95,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `question_id` | string | yes | question, post (all answers) or share request id |
+| `brief` | boolean | no | post id: while questions are open, give only how many and the answers you don't have yet |
 | `seconds` | integer | no |  |
 
 ## inbox

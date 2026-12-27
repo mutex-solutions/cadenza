@@ -10,7 +10,7 @@ func AgentGuideReference() string {
 	for range 2 {
 		_, body, _ = strings.Cut(body, "\n")
 	}
-	intro := "What `cadenza setup` teaches your agents, word for word. Agents load it as a skill or read it with " +
-		"`cadenza help`; it is kept short because they load it into every session.\n"
+	intro := "What `cadenza setup` teaches your agents, word for word. Agents load it as a skill, and " +
+		"`cadenza setup --print` prints it, also without a connection. It is kept short because they load it into every session.\n"
 	return page("Agent guide", "The guide Cadenza installs for your agents: when to post and ask, the commands and the exit codes.", intro+body)
 }

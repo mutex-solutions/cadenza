@@ -212,3 +212,33 @@ func TestShortRoundsOnlyTheDescription(t *testing.T) {
 		t.Error("rounded the scene")
 	}
 }
+
+// A field no drawing has is a mistake: stored without a word, it looks like a
+// change that worked.
+func TestAMisspelledFieldIsRefused(t *testing.T) {
+	scene := []byte(`{"type":"excalidraw","elements":[{"id":"a1","type":"rectangle","x":10,"y":0,"width":200,"height":80,"plugin":{"n":1}}]}`)
+	for _, tc := range []struct {
+		name     string
+		add, set []object
+		want     []string
+	}{
+		{"set", nil, []object{{"id": "a1", "widht": 42.}}, []string{`"widht"`, "a1", "did you mean width?"}},
+		{"add", []object{{"id": "b1", "type": "ellipse", "strokecolor": "#f00"}}, nil, []string{`"strokecolor"`, "b1", "did you mean strokeColor?"}},
+		{"nothing close", nil, []object{{"id": "a1", "color": "#f00"}}, []string{`"color"`, "strokeColor", "backgroundColor"}},
+	} {
+		_, err := Apply(scene, tc.add, tc.set, nil)
+		if err == nil {
+			t.Errorf("%s: saved without a word", tc.name)
+			continue
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: %q lacks %q", tc.name, err, want)
+			}
+		}
+	}
+	// What the shape already has, and what Excalidraw knows, can be changed.
+	if _, err := Apply(scene, nil, []object{{"id": "a1", "plugin": nil, "customData": map[string]any{"n": 1.}, "roundness": nil, "opacity": 50.}}, nil); err != nil {
+		t.Errorf("refused fields a drawing has: %v", err)
+	}
+}

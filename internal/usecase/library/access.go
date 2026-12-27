@@ -448,7 +448,11 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string,
 	if edit && t != nil && t.owns(a) {
 		return permission.OpenRequestOutput{Status: permissiondomain.OpenEditable, Wants: permission.WantsEdit}, nil
 	}
-	return s.perms.Request(ctx, a.viewer(), art, reason, edit)
+	out, err := s.perms.Request(ctx, a.viewer(), art, reason, edit)
+	if edit && t == nil && a.Originals {
+		err = s.noVersions(ctx, a, id, err)
+	}
+	return out, err
 }
 
 // AgentFileURL signs a download link for an agent, only for a file of a

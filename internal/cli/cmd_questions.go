@@ -182,12 +182,14 @@ func cmdWithdraw(ctx context.Context, a *App, args []string) error {
 }
 
 // waitPost waits until no question the session asked on post id is open, or
-// limit passes unless forever, and prints every answer.
-func (a *App) waitPost(ctx context.Context, c *client, id string, limit time.Duration, forever bool) error {
+// limit passes unless forever, and prints every answer, or with brief those
+// that are new (mcptools.ShownAnswers).
+func (a *App) waitPost(ctx context.Context, c *client, id string, limit time.Duration, forever, brief bool) error {
 	out, err := c.waitAnswers(ctx, id, limit, forever)
 	if err != nil {
 		return a.openFailed(err)
 	}
+	out = mcptools.ShownAnswers(out, brief)
 	if out.Status == spec.AnswersClosed {
 		return a.exit(out, spec.ExitAnswered)
 	}

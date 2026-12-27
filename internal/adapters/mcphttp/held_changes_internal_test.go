@@ -425,7 +425,7 @@ func TestAWaitHearsWhatHasNoEventOfItsOwn(t *testing.T) {
 			must(t, err)
 			began := time.Now()
 			go func() { time.Sleep(2 * time.Second); w.Clock.Advance(permission.RequestTTL) }()
-			out, err := opener{b: w.b}.RequestState(t.Context(), req.RequestID, 20*time.Second)
+			out, err := (&opener{b: w.b}).RequestState(t.Context(), req.RequestID, 20*time.Second)
 			if h := (heard{after: time.Since(began)}); err != nil || out.Status != spec.OpenExpired || !h.in(2*time.Second) {
 				t.Errorf("heard %+v, %v after %v", out, err, h.after)
 			}

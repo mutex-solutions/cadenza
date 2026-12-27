@@ -130,9 +130,9 @@ var Commands = []Command{
 	{Name: "withdraw", Agent: true, Usage: "withdraw <question-id|post-id>…", Example: "withdraw p_123",
 		Help: "Take back your open questions (q_…, or all of post p_…)."},
 	{Name: "wait", Agent: true,
-		Usage: "wait <question-id|post-id|request-id> [--timeout 10m]", Example: "wait q_123 --timeout 30m",
+		Usage: "wait <question-id|post-id|request-id> [--timeout 10m] [--brief]", Example: "wait q_123 --timeout 30m",
 		Help:  "Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…).",
-		Flags: valued("timeout"),
+		Flags: flags(valued("timeout"), switches("brief")),
 		Exits: []ExitCode{
 			{ExitAnswered, "answered (the answer is printed)"},
 			{ExitStillOpen, "still open at your timeout (wait again or carry on)"},

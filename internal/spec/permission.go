@@ -292,6 +292,10 @@ type ArtifactContent struct {
 	// CanEdit: this session may add versions: it made the artifact, or the
 	// owner allowed it.
 	CanEdit bool `json:"can_edit"`
+	// CanSaveNote is set on a note somebody else shared: whether this session
+	// may save its text (shared-note-save). It never adds versions to one with
+	// a post, so CanEdit stays false.
+	CanSaveNote *bool `json:"can_save_note,omitempty"`
 	// Decisions are what the owner answered and commented on this artifact,
 	// once the agent it was for picked it up: history for a session that can
 	// edit, not a task, and without the files.

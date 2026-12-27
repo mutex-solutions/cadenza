@@ -77,17 +77,19 @@ func route(e, a, b object) {
 	e["points"] = [][2]float64{{0, 0}, {0, bend}, {outside, bend}, {outside, dy}, {dx, dy}}
 }
 
-func followMoves(els []object, ids, labels map[string]object, changed, moved map[string]bool) {
+// followMoves takes arrows and labels along with the shapes that moved, except
+// those the same edit placed itself. A new colour or text places nothing.
+func followMoves(els []object, ids, labels map[string]object, placed, moved map[string]bool) {
 	if len(moved) == 0 {
 		return
 	}
 	for id := range moved {
-		if label := labels[id]; label != nil && !changed[str(label["id"])] {
+		if label := labels[id]; label != nil && !placed[str(label["id"])] {
 			centerLabel(ids[id], label)
 		}
 	}
 	for _, e := range els {
-		if e["type"] != "arrow" || e["isDeleted"] == true || changed[str(e["id"])] {
+		if e["type"] != "arrow" || e["isDeleted"] == true || placed[str(e["id"])] {
 			continue
 		}
 		start, _ := e["startBinding"].(object)

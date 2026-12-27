@@ -28,7 +28,10 @@ var commandFlagHelp = map[string]map[string]string{
 		"new":          "start a new artifact for the question (what happens anyway without --artifact or --about)",
 		"review":       "ask for an OK: your human approves or asks for changes; takes no --choice",
 	},
-	"wait":  {"timeout": "how long to wait: 30s, 10m, 2h or plain seconds; without it, until answered"},
+	"wait": {
+		"timeout": "how long to wait: 30s, 10m, 2h or plain seconds; without it, until answered",
+		"brief":   "for a post: while questions are open, print only how many and the answers you don't have yet; the end prints them all",
+	},
 	"inbox": {"no-ack": "only look: nothing is marked read, so the next inbox shows it again"},
 	"done": {
 		"artifact": "the artifact to mark (t_…); default: this session's latest open one, which the output names",

@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -40,7 +41,9 @@ func artifactActivity(ctx context.Context, a *App, name string, args []string) e
 	if name == "people" {
 		out, err = c.people(ctx, f.pos[0])
 	} else {
-		out, err = c.trace(ctx, f.pos[0], before)
+		var t spec.Trace
+		t, err = c.trace(ctx, f.pos[0], before)
+		out = mcptools.ShownTraceOf(t)
 	}
 	if err != nil {
 		return err

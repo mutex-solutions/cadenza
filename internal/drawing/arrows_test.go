@@ -118,3 +118,50 @@ func TestArrowFollowsLegacyBinding(t *testing.T) {
 		t.Error("manual bend lost")
 	}
 }
+
+// A style change in the same step as a move must not let go of the shape:
+// the arrow, and the label, follow as they do when only the shape changes.
+func TestAnArrowAndALabelGivenANewColourStillFollow(t *testing.T) {
+	scene := arrowScene(t, "rectangle", 200, 0)
+	s, err := Read(scene)
+	if err != nil {
+		t.Fatal(err)
+	}
+	label := str(s.elements[4]["id"])
+	move := object{"id": "b", "x": 460.}
+	alone, err := Apply(scene, nil, []object{move}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := arrowPath(t, alone)
+	for name, set := range map[string][]object{
+		"box first":   {move, {"id": "ab", "strokeColor": "#ff0000"}, {"id": label, "strokeColor": "#ff0000"}},
+		"arrow first": {{"id": "ab", "strokeColor": "#ff0000"}, {"id": label, "strokeColor": "#ff0000"}, move},
+	} {
+		out, err := Apply(scene, nil, set, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := arrowPath(t, out); !slices.Equal(p, want) {
+			t.Errorf("%s: arrow runs %v, want %v", name, p, want)
+		}
+		s, err := Read(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l := s.elements[4]; num(l["x"])+num(l["width"])/2 != 500 || l["strokeColor"] != "#ff0000" || s.elements[2]["strokeColor"] != "#ff0000" {
+			t.Errorf("%s: label at %v, colours %v and %v", name, l["x"], l["strokeColor"], s.elements[2]["strokeColor"])
+		}
+	}
+	// Whoever says where the arrow or the label goes is taken at their word.
+	out, err := Apply(scene, nil, []object{move, {"id": "ab", "points": [][2]float64{{0, 0}, {7, 7}}}, {"id": label, "x": 3.}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Read(out); err != nil {
+		t.Fatal(err)
+	}
+	if p := arrowPath(t, out); len(p) != 2 || p[1][0]-p[0][0] != 7 || num(s.elements[4]["x"]) != 3 {
+		t.Errorf("a placed arrow runs %v, a placed label is at %v", p, s.elements[4]["x"])
+	}
+}

@@ -21,7 +21,7 @@ import (
 var memberGets = map[string]string{
 	"artifacts":                                      "artifacts",
 	"artifacts artifacts":                            "notice shared_by id title author updated_at access kind version",
-	"artifact":                                       "artifact version posts can_edit",
+	"artifact":                                       "artifact version posts can_edit can_save_note",
 	"artifact artifact":                              "notice shared_by id title author updated_at access kind version",
 	"artifact posts":                                 "question_only id seq title lang made_by summary summary_html attachments created_at base_version restored_from",
 	"artifact posts.made_by":                         "kind from",

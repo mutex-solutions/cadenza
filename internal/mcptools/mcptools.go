@@ -95,6 +95,7 @@ type MakeTemplateArgs struct {
 type WaitArgs struct {
 	QuestionID string `json:"question_id" jsonschema:"question, post (all answers) or share request id"`
 	Seconds    int    `json:"seconds,omitempty"`
+	Brief      bool   `json:"brief,omitempty" jsonschema:"post id: while questions are open, give only how many and the answers you don't have yet"`
 }
 
 // ReplyArgs is the reply tool's input.
@@ -395,7 +396,11 @@ func wait(ctx context.Context, b Backend, in WaitArgs, ready Ready) (any, error)
 		return nil, kernel.Invalid("%s is a request to open an artifact, not a question", in.QuestionID).
 			WithFix("call open with the same artifact again, " + WaitWithSeconds)
 	}
-	return b.Wait(ctx, in.QuestionID, d, ready)
+	out, err := b.Wait(ctx, in.QuestionID, d, ready)
+	if answers, ok := out.(spec.PostAnswers); ok {
+		out = ShownAnswers(answers, in.Brief)
+	}
+	return out, err
 }
 
 // Result turns a value or error into a tool result with JSON text.

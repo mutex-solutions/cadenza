@@ -224,6 +224,7 @@ export interface ArtifactContent {
   version: number;
   posts: PostView[];
   can_edit: boolean;
+  can_save_note?: boolean;
   decisions?: Decision[];
   decisions_before?: string;
 }
@@ -1561,6 +1562,7 @@ export interface PostAnswer {
   status: string;
   answer?: Response;
   history?: boolean;
+  picked_up?: boolean;
 }
 
 export interface PostAnswers {
