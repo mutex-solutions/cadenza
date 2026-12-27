@@ -38,7 +38,8 @@ describe("Unpublish", () => {
 describe("Publish again", () => {
   it("says before the press that public pages stay off, in the menu and on the page", () => {
     expect(publishedHint(true)).toBe("Agents you allowed can read it again. Public pages stay off");
-    expect(unpublishedLine).toMatch(/Agents can't read it\. Turn public pages on under Share → Publish/);
+    // A page on a server that was away may still be open: nothing here says that it is closed.
+    expect(unpublishedLine).toBe("Hidden from agents. Check public pages under Share → Publish.");
   });
 
   it("says that public pages are still off, and where to turn them on", () => {
