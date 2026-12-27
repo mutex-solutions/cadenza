@@ -106,7 +106,11 @@ type upgradeRun struct {
 func installedServer(t *testing.T, rel *fakeRelease, version string) upgradeRun {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", "")
-	home := t.TempDir()
+	// Without links, as upgrade has its own path: the folder of macOS is behind one.
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("CADENZA_CONFIG_DIR", "")
 	exe := filepath.Join(home, ".local", "bin", "cadenza-server")

@@ -22,7 +22,7 @@ func TestACrowd(t *testing.T) {
 	if _, err := id.Pair(home); err != nil {
 		t.Fatal(err)
 	}
-	var keys, served atomic.Int32
+	var keys, served, watched atomic.Int32
 	var bodies sync.Map // the signed request by its id
 	secret := func(n int) (keyhelper.Secret, error) {
 		if keys.Add(1) != 1 {
@@ -35,7 +35,7 @@ func TestACrowd(t *testing.T) {
 		p := keytest.NewPermit(seal(t, body.(string)))
 		p.Allow()
 		context.AfterFunc(ctx, p.Pause)
-		if g.Asked.UnixNano()%3 == 0 {
+		if watched.Add(1)%3 == 0 {
 			go p.Finish(keyhelper.Ending{Reason: "stop"})
 		}
 		return p

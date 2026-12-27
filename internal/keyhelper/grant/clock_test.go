@@ -24,6 +24,19 @@ func TestTheTimeOfDayIsNothingElse(t *testing.T) {
 	}
 }
 
+// Where the helper runs the system says how long, and it goes on.
+func TestAwakeCanBeRead(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("the helper doesn't run here")
+	}
+	c := grant.NewClock()
+	first := c.Awake()
+	time.Sleep(20 * time.Millisecond)
+	if d := c.Awake() - first; first <= 0 || first > 10*365*24*time.Hour || d < 10*time.Millisecond || d > time.Minute {
+		t.Errorf("awake for %v, and %v more after 20 ms", first, d)
+	}
+}
+
 // The system's own file has the time since the start, sleep included.
 func TestAwakeCountsFromTheStartOfTheComputer(t *testing.T) {
 	if runtime.GOOS != "linux" {
