@@ -8,9 +8,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// switchLinks closes open links on Unpublish (asked == nil). On Publish again
-// it opens only those named by Undo. Like Accept, it holds the artifact while
-// reading and changing the links. A later Unpublish takes precedence over Undo.
+// switchLinks closes every link on Unpublish (asked == nil), also a used one
+// and one that is down, which it doesn't name: that can't be switched on now.
+// On Publish again it opens only those named by Undo. Like Accept, it holds the
+// artifact while reading and changing the links. A later Unpublish takes
+// precedence over Undo.
 func (s *Service) switchLinks(ctx context.Context, owner kernel.OwnerID, id string, asked map[string]bool) ([]string, int, error) {
 	var closed []string
 	off := 0
@@ -33,19 +35,22 @@ func (s *Service) switchLinks(ctx context.Context, owner kernel.OwnerID, id stri
 		on := asked != nil
 		for i := range links {
 			l := &links[i]
+			down := s.isDown(shareLinkPath + l.ID)
 			if on {
-				if l.Page.OffAt.IsZero() {
+				if l.Page.OffAt.IsZero() || down {
 					continue
 				}
-				if !asked[l.ID] || l.Page.Ended(now) || s.isDown(shareLinkPath+l.ID) {
+				if !asked[l.ID] || l.Page.Ended(now) {
 					off++
 					continue
 				}
 			} else {
-				if l.State(now) != sharingdomain.ShareLinkOpen || s.isDown(shareLinkPath+l.ID) {
+				if l.Page.Shut(now) {
 					continue
 				}
-				closed = append(closed, l.ID)
+				if !down {
+					closed = append(closed, l.ID)
+				}
 			}
 			if err := s.switchLink(ctx, r, rec, l, on); err != nil {
 				return err
