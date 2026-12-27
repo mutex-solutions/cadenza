@@ -151,7 +151,7 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return specmap.ShowOutputToSpec(out, b.d.Sharing.PostMentions(ctx, b.actor(), out)), nil
+	return mcptools.PostAnswer(specmap.ShowOutputToSpec(out, b.d.Sharing.PostMentions(ctx, b.actor(), out))), nil
 }
 
 func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
@@ -184,7 +184,7 @@ func (b *backend) Responses(ctx context.Context, ready mcptools.Ready) (any, err
 }
 
 func (b *backend) Reply(ctx context.Context, id, text string) (any, error) {
-	return map[string]bool{"ok": true}, b.d.Library.AgentReply(ctx, b.actor(), id, text)
+	return mcptools.ReplyAnswer(text), b.d.Library.AgentReply(ctx, b.actor(), id, text)
 }
 
 func (b *backend) Done(ctx context.Context, threadID, summary string) (any, error) {
@@ -277,7 +277,7 @@ func (b *backend) Comment(ctx context.Context, id string, in spec.SharedCommentI
 		return nil, err
 	}
 	reply, err := b.d.Library.SharedComment(ctx, x, in.Text)
-	return spec.SharedCommentOutput{Mentions: &[]spec.MentionResult{}, ReplyID: reply}, err
+	return mcptools.CommentAnswer(spec.SharedCommentOutput{Mentions: &[]spec.MentionResult{}, ReplyID: reply}, in.Text), err
 }
 
 func (b *backend) SaveNote(ctx context.Context, id string, in spec.SharedNoteInput) (any, error) {

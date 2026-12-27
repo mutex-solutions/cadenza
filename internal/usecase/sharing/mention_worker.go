@@ -73,6 +73,7 @@ type mentionWork struct {
 	m               Mention
 	job             PendingMention
 	deciding, allow bool
+	previous        SharePerson
 	to              target
 	sent            delivered
 }
@@ -105,15 +106,15 @@ func (s *Service) matchMention(ctx context.Context, w *mentionWork) error {
 			if err != nil || changed {
 				return err
 			}
-			// A retry must see the same names for matched and unmatched words.
-			// Claim erased the excerpt; the usual purge removes the receipt.
-			if m.By.Kind != librarydomain.ActorAgent {
-				if err := r.ForgetMention(ctx, w.job.Seq); err != nil {
-					return err
-				}
-			}
 		}
-		return s.applyMention(ctx, r, rec, w)
+		if err := s.applyMention(ctx, r, rec, w); err != nil {
+			return err
+		}
+		// Agents need a receipt on retry. Owners keep only an open prompt.
+		if !w.deciding && m.By.Kind != librarydomain.ActorAgent && w.m.PromptSeq == 0 {
+			return r.ForgetMention(ctx, w.job.Seq)
+		}
+		return nil
 	})
 	if err == nil {
 		s.mailTo(ctx, w.sent)

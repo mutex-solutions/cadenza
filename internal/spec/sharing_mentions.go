@@ -21,7 +21,7 @@ type MentionSettingsInput struct {
 // MentionQuestion names one person and where the owner was asked to invite them.
 type MentionQuestion struct {
 	Person   Person `json:"person"`
-	ByKind   string `json:"by_kind"`
+	ByKind   string `json:"by_kind"` // agent, person (an editor), or owner (confirm an invitation here only)
 	ByID     string `json:"by_id"`
 	Place    string `json:"place"`
 	Excerpt  string `json:"excerpt"`

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -88,5 +89,5 @@ func (c *client) sendPost(ctx context.Context, in spec.ShowInput, base int) (spe
 		return spec.ShowOutput{}, err
 	}
 	c.rememberVersion(out.ThreadID, out.Version)
-	return out, nil
+	return mcptools.PostAnswer(out), nil
 }

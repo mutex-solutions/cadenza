@@ -79,6 +79,7 @@ type Attachment struct {
 
 // Reply is something the owner sent, delivered to the thread's agent session.
 type Reply struct {
+	mentions   []string // new words on this save, not account matches
 	ID         string
 	Owner      kernel.OwnerID
 	ThreadID   string

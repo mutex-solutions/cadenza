@@ -64,7 +64,14 @@ func (s *Service) ownerMentions(ctx context.Context, c library.Caller, id string
 	if err != nil {
 		return nil, err
 	}
-	return s.d.Store.ListMentions(ctx, x.Owner(), id)
+	// Read prompts first: when a prompt supersedes an editor request,
+	// the two reads must not show both versions of the same question.
+	prompts, err := s.d.Store.OwnerPrompts(ctx, x.Owner(), id)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.d.Store.ListMentions(ctx, x.Owner(), id)
+	return append(prompts, rows...), err
 }
 
 // MentionQuestions shows only unresolved invitations to the same people.
@@ -90,7 +97,11 @@ func (s *Service) MentionQuestions(ctx context.Context, c library.Caller, id str
 		if !allowed {
 			continue
 		}
-		out = append(out, MentionQuestion{Person: v.person(w.to.person), By: m.By, Place: m.Place, Excerpt: m.Excerpt, Remember: m.Remember})
+		by := m.By
+		if m.PromptSeq != 0 {
+			by.Kind = "owner"
+		}
+		out = append(out, MentionQuestion{Person: v.person(w.to.person), By: by, Place: m.Place, Excerpt: m.Excerpt, Remember: m.Remember})
 	}
 	return out, nil
 }

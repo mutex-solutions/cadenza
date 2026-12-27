@@ -1774,6 +1774,7 @@ export interface ReplyMention {
 }
 
 export interface ReplyOutput {
+  mentions?: MentionResult[];
   reply: string;
   to?: AgentRef;
   taken_back?: boolean;

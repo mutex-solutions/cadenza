@@ -306,6 +306,11 @@ WHERE owner_id = $1 AND artifact_id = $2 AND deleted_at <= $3
 UPDATE email_code_guards SET failures = 0, lockouts = 0, locked_until = 0
 WHERE email = $1 AND purpose = $2
 `
+	case "ClearOwnerPrompt":
+		return `-- name: ClearOwnerPrompt :exec
+DELETE FROM mention_asks WHERE owner_id = $1 AND artifact_id = $2
+  AND handle_text = $3 AND NOT pending AND by_kind = 'person' AND by_id = owner_id AND excerpt <> ''
+`
 	case "ClearPendingFile":
 		return `-- name: ClearPendingFile :exec
 DELETE FROM pending_file_deletions WHERE sha256 = $1
@@ -1454,6 +1459,11 @@ SELECT COUNT(*) FROM share_blocks WHERE owner_id = $1 AND person_id = $2
 		return `-- name: IsContact :one
 SELECT COUNT(*) FROM share_contacts WHERE owner_id = $1 AND person_id = $2
 `
+	case "KeepOwnerPrompt":
+		return `-- name: KeepOwnerPrompt :exec
+UPDATE mention_asks SET excerpt = $1
+WHERE seq = $2 AND NOT pending AND by_kind = 'person' AND by_id = owner_id
+`
 	case "KnownOldHandles":
 		return `-- name: KnownOldHandles :many
 SELECT o.id, o.key_hash, o.owner_id, o.handle, o.why, o.ended_at, o.held_until, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
@@ -2182,6 +2192,15 @@ SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, w
 	case "OpenShareInviteTo":
 		return `-- name: OpenShareInviteTo :one
 SELECT COUNT(*) FROM share_invites WHERE email = $1 AND claimed_at IS NULL AND expires_at > $2
+`
+	case "OwnerPrompts":
+		return `-- name: OwnerPrompts :many
+SELECT a.seq, a.owner_id, a.artifact_id, a.first_place, a.by_kind, a.by_id, a.handle_text, a.excerpt, a.name_seq, a.level_at_save, a.created_at, a.pending, a.already_in, p.owner_id AS person_id FROM mention_asks a
+JOIN share_profiles p ON p.handle = a.handle_text
+JOIN mention_names n ON n.owner_id = p.owner_id AND n.seq <= a.name_seq
+WHERE a.owner_id = $1 AND a.artifact_id = $2
+  AND NOT a.pending AND a.by_kind = 'person' AND a.by_id = a.owner_id AND a.excerpt <> ''
+ORDER BY a.seq
 `
 	case "OwnersWithoutAccount":
 		return `-- name: OwnersWithoutAccount :many

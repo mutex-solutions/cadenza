@@ -51,6 +51,9 @@ func (w *mentionWork) check(rows []Mention, now time.Time) (mentionCounts, bool)
 
 func (s *Service) applyMention(ctx context.Context, r Repo, rec *recorder, w *mentionWork) error {
 	m := &w.m
+	if w.deciding && m.PromptSeq != 0 {
+		return s.confirmOwnerPrompt(ctx, r, rec, w)
+	}
 	rows, err := r.ListMentions(ctx, m.Owner, m.ArtifactID)
 	if err != nil {
 		return err
@@ -82,6 +85,11 @@ func (s *Service) applyMention(ctx context.Context, r Repo, rec *recorder, w *me
 	}
 	if had.State == librarydomain.ShareIn {
 		return w.notifyMember(ctx, r, rec, counts.previous, now)
+	}
+	// A new word by the owner can ask again, but never silently reverse
+	// a decision or turn an editor's request into a grant.
+	if m.byOwner() && (had.State == librarydomain.ShareRemoved || counts.previous && had.State == "") {
+		return w.askOwner(ctx, r, rec, rows, now)
 	}
 	if counts.previous {
 		return nil
@@ -247,15 +255,18 @@ func (s *Service) inviteMention(ctx context.Context, r Repo, rec *recorder, w *m
 		return err
 	}
 	row := g.row(CameByHandle)
-	shown, err := s.ask(ctx, r, rec, &row, SharePerson{}, g)
+	shown, err := s.ask(ctx, r, rec, &row, w.previous, g)
 	if err != nil {
 		return err
 	}
-	if shown {
+	if shown && !w.previous.CreatedAt.After(now.Add(-mailAgain)) {
 		w.sent.mail, err = s.givenMail(ctx, r, from, g, "")
 		if err != nil {
 			return err
 		}
+	}
+	if m.PromptSeq != 0 {
+		return nil
 	}
 	w.m.InvitedAt = now
 	return w.record(ctx, r, rec, mentionShared, now)

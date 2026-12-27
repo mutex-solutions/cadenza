@@ -58,6 +58,30 @@ func (r *repo) MarkMentionMember(ctx context.Context, seq int64) error {
 	return wrap(r.q.MarkMentionMember(ctx, seq), "record a mention of a member")
 }
 
+// KeepOwnerPrompt restores only the excerpt a private question needs.
+func (r *repo) KeepOwnerPrompt(ctx context.Context, seq int64, excerpt string) error {
+	return wrap(r.q.KeepOwnerPrompt(ctx, db.KeepOwnerPromptParams{Seq: seq, Excerpt: excerpt}), "keep invitation prompt")
+}
+
+// ClearOwnerPrompt leaves unmatched and still queued words alone.
+func (r *repo) ClearOwnerPrompt(ctx context.Context, owner kernel.OwnerID, id, handle string) error {
+	return wrap(r.q.ClearOwnerPrompt(ctx, db.ClearOwnerPromptParams{OwnerID: string(owner), ArtifactID: id, HandleText: handle}), "close invitation prompt")
+}
+
+// OwnerPrompts excludes names assigned after the author wrote them.
+func (r *repo) OwnerPrompts(ctx context.Context, owner kernel.OwnerID, id string) ([]sharing.Mention, error) {
+	rows, err := r.q.OwnerPrompts(ctx, db.OwnerPromptsParams{OwnerID: string(owner), ArtifactID: id})
+	if err != nil {
+		return nil, wrap(err, "read invitation prompts")
+	}
+	out := make([]sharing.Mention, 0, len(rows))
+	for _, row := range rows {
+		j := pendingMention(row.MentionAsk)
+		out = append(out, sharing.Mention{Mention: j.Mention, Person: kernel.OwnerID(row.PersonID), State: "asked", PromptSeq: j.Seq})
+	}
+	return out, nil
+}
+
 func (r *repo) ForgetMention(ctx context.Context, seq int64) error {
 	return wrap(r.q.ForgetMention(ctx, seq), "forget a mention")
 }

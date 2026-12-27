@@ -30,6 +30,24 @@ WHERE mention_asks.seq = sqlc.arg(seq) AND pending AND NOT EXISTS (
 -- name: MarkMentionMember :exec
 UPDATE mention_asks SET already_in = TRUE WHERE seq = sqlc.arg(seq) AND NOT pending AND by_kind = 'agent';
 
+-- A private prompt is the owner's claimed word with its excerpt retained.
+-- Keep it apart from the first decision: retries and daily counts need that row.
+-- name: KeepOwnerPrompt :exec
+UPDATE mention_asks SET excerpt = sqlc.arg(excerpt)
+WHERE seq = sqlc.arg(seq) AND NOT pending AND by_kind = 'person' AND by_id = owner_id;
+
+-- name: OwnerPrompts :many
+SELECT sqlc.embed(a), p.owner_id AS person_id FROM mention_asks a
+JOIN share_profiles p ON p.handle = a.handle_text
+JOIN mention_names n ON n.owner_id = p.owner_id AND n.seq <= a.name_seq
+WHERE a.owner_id = sqlc.arg(owner_id) AND a.artifact_id = sqlc.arg(artifact_id)
+  AND NOT a.pending AND a.by_kind = 'person' AND a.by_id = a.owner_id AND a.excerpt <> ''
+ORDER BY a.seq;
+
+-- name: ClearOwnerPrompt :exec
+DELETE FROM mention_asks WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = sqlc.arg(artifact_id)
+  AND handle_text = sqlc.arg(handle_text) AND NOT pending AND by_kind = 'person' AND by_id = owner_id AND excerpt <> '';
+
 -- name: ForgetMention :exec
 DELETE FROM mention_asks WHERE seq = sqlc.arg(seq);
 

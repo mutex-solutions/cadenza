@@ -106,10 +106,11 @@ func cmdReply(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.call(ctx, "reply", map[string]string{"id": f.pos[0]}, nil, spec.AgentReplyInput{Text: media.Redact(strings.Join(f.pos[1:], " "))}, nil); err != nil {
+	text := media.Redact(strings.Join(f.pos[1:], " "))
+	if err := c.call(ctx, "reply", map[string]string{"id": f.pos[0]}, nil, spec.AgentReplyInput{Text: text}, nil); err != nil {
 		return err
 	}
-	return a.print(map[string]bool{"ok": true})
+	return a.print(mcptools.ReplyAnswer(text))
 }
 
 func cmdDone(ctx context.Context, a *App, args []string) error {

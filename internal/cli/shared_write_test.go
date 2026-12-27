@@ -60,3 +60,15 @@ func TestTraceShowsCursor(t *testing.T) {
 		t.Error("missing cursor: " + r.out.String())
 	}
 }
+
+func TestAgentMentionNextSteps(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("GET /api/v1/version", spec.Version{Features: []string{spec.FeatureMemberAgents}})
+	f.answer("POST /api/v1/shared-artifacts/"+openID+"/comments", json.RawMessage(`{"reply":"r_1","mentions":[]}`))
+	f.answer("POST /api/v1/posts", json.RawMessage(`{"thread":"t_1","post":"p_1","mentions":[{"handle":"ana","state":"needs_owner"}]}`))
+	for _, args := range [][]string{{"comment", openID, "Check @ana"}, {"post", "--title", "plan", "--template", "note", "--data", `{"body":"@ana"}`}} {
+		if r := f.run("", args...); r.code != 0 || !strings.Contains(r.out.String(), "Invite") {
+			t.Errorf("%s: no Invite step: %s %s", args[0], r.out.String(), r.errOut.String())
+		}
+	}
+}

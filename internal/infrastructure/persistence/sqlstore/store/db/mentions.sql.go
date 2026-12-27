@@ -113,6 +113,22 @@ func (q *Queries) ClaimMention(ctx context.Context, seq int64) (int64, error) {
 	return result.RowsAffected()
 }
 
+const clearOwnerPrompt = `-- name: ClearOwnerPrompt :exec
+DELETE FROM mention_asks WHERE owner_id = ?1 AND artifact_id = ?2
+  AND handle_text = ?3 AND NOT pending AND by_kind = 'person' AND by_id = owner_id AND excerpt <> ''
+`
+
+type ClearOwnerPromptParams struct {
+	OwnerID    string
+	ArtifactID string
+	HandleText string
+}
+
+func (q *Queries) ClearOwnerPrompt(ctx context.Context, arg ClearOwnerPromptParams) error {
+	_, err := q.db.ExecContext(ctx, clearOwnerPrompt, arg.OwnerID, arg.ArtifactID, arg.HandleText)
+	return err
+}
+
 const closeMentionQuestions = `-- name: CloseMentionQuestions :exec
 UPDATE mentions SET state = 'refused', excerpt = ''
 WHERE owner_id = ?1 AND artifact_id = ?2 AND state = 'asked'
@@ -157,6 +173,23 @@ type ForgetMentionPermissionParams struct {
 
 func (q *Queries) ForgetMentionPermission(ctx context.Context, arg ForgetMentionPermissionParams) error {
 	_, err := q.db.ExecContext(ctx, forgetMentionPermission, arg.OwnerID, arg.PersonID)
+	return err
+}
+
+const keepOwnerPrompt = `-- name: KeepOwnerPrompt :exec
+UPDATE mention_asks SET excerpt = ?1
+WHERE seq = ?2 AND NOT pending AND by_kind = 'person' AND by_id = owner_id
+`
+
+type KeepOwnerPromptParams struct {
+	Excerpt string
+	Seq     int64
+}
+
+// A private prompt is the owner's claimed word with its excerpt retained.
+// Keep it apart from the first decision: retries and daily counts need that row.
+func (q *Queries) KeepOwnerPrompt(ctx context.Context, arg KeepOwnerPromptParams) error {
+	_, err := q.db.ExecContext(ctx, keepOwnerPrompt, arg.Excerpt, arg.Seq)
 	return err
 }
 
@@ -366,6 +399,63 @@ func (q *Queries) MentionStanding(ctx context.Context, arg MentionStandingParams
 	var standing string
 	err := row.Scan(&standing)
 	return standing, err
+}
+
+const ownerPrompts = `-- name: OwnerPrompts :many
+SELECT a.seq, a.owner_id, a.artifact_id, a.first_place, a.by_kind, a.by_id, a.handle_text, a.excerpt, a.name_seq, a.level_at_save, a.created_at, a.pending, a.already_in, p.owner_id AS person_id FROM mention_asks a
+JOIN share_profiles p ON p.handle = a.handle_text
+JOIN mention_names n ON n.owner_id = p.owner_id AND n.seq <= a.name_seq
+WHERE a.owner_id = ?1 AND a.artifact_id = ?2
+  AND NOT a.pending AND a.by_kind = 'person' AND a.by_id = a.owner_id AND a.excerpt <> ''
+ORDER BY a.seq
+`
+
+type OwnerPromptsParams struct {
+	OwnerID    string
+	ArtifactID string
+}
+
+type OwnerPromptsRow struct {
+	MentionAsk MentionAsk
+	PersonID   string
+}
+
+func (q *Queries) OwnerPrompts(ctx context.Context, arg OwnerPromptsParams) ([]OwnerPromptsRow, error) {
+	rows, err := q.db.QueryContext(ctx, ownerPrompts, arg.OwnerID, arg.ArtifactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OwnerPromptsRow{}
+	for rows.Next() {
+		var i OwnerPromptsRow
+		if err := rows.Scan(
+			&i.MentionAsk.Seq,
+			&i.MentionAsk.OwnerID,
+			&i.MentionAsk.ArtifactID,
+			&i.MentionAsk.FirstPlace,
+			&i.MentionAsk.ByKind,
+			&i.MentionAsk.ByID,
+			&i.MentionAsk.HandleText,
+			&i.MentionAsk.Excerpt,
+			&i.MentionAsk.NameSeq,
+			&i.MentionAsk.LevelAtSave,
+			&i.MentionAsk.CreatedAt,
+			&i.MentionAsk.Pending,
+			&i.MentionAsk.AlreadyIn,
+			&i.PersonID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pendingMentions = `-- name: PendingMentions :many

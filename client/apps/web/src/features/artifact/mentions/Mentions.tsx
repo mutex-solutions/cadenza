@@ -23,7 +23,8 @@ export default function Mentions({
 }: {
   id: string;
   hasRoster: boolean;
-  column: RefObject<HTMLDivElement | null>;
+  /** The note editor owns its DOM. There we show only the owner’s own prompts. */
+  column?: RefObject<HTMLDivElement | null>;
   member?: Member;
   roster?: Pick<ArtifactSharing, "people" | "links">;
   names: Names;
@@ -73,7 +74,7 @@ export default function Mentions({
   }, [member, roster, hasRoster, extra.data, owner]);
   const enabled = ready && !!questions;
   useEffect(() => {
-    if (enabled && column.current && people.size) return lightNames(column.current, people, setOpen);
+    if (enabled && column?.current && people.size) return lightNames(column.current, people, setOpen);
   }, [column, enabled, people]);
   if (!ready || !questions) return null;
   const requested = owner && new URLSearchParams(search).get("person");
@@ -90,19 +91,21 @@ export default function Mentions({
   return (
     <>
       {owner &&
-        questions.map((q) => (
-          <MentionAsk
-            key={q.person.id}
-            id={id}
-            question={q}
-            names={names}
-            people={roster?.people}
-            done={() => {
-              setQuestions((old) => old?.filter((item) => item.person.id !== q.person.id));
-              refresh();
-            }}
-          />
-        ))}
+        questions
+          .filter((q) => column || q.by_kind === "owner")
+          .map((q) => (
+            <MentionAsk
+              key={q.person.id}
+              id={id}
+              question={q}
+              names={names}
+              people={roster?.people}
+              done={() => {
+                setQuestions((old) => old?.filter((item) => item.person.id !== q.person.id));
+                refresh();
+              }}
+            />
+          ))}
       {current && (!open || current.person?.id === open.person?.id) && (
         <MentionPerson id={id} person={current} links={owner ? roster?.links : undefined} refresh={refresh} onClose={close} />
       )}
