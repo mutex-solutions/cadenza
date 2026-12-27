@@ -3,16 +3,11 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { orSay } from "@cadenza/app-transport";
 import type { NoteDisk } from "../lib/notes/store";
+import { shortHash } from "../lib/shortHash";
 
 const PART = ".part";
-const folderOf = (place: string) => place.replace(/[^A-Za-z0-9._-]/g, "_") + "-" + hashOf(place);
-
-/** A short number for a place's id (FNV-1a), so two ids that read the same as a folder name get two folders. */
-function hashOf(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
+/** The number keeps two ids apart that read the same as a folder name. */
+const folderOf = (place: string) => place.replace(/[^A-Za-z0-9._-]/g, "_") + "-" + shortHash(place);
 
 export function noteDisk(place: string): NoteDisk {
   const dir = new Directory(Paths.document, "notes", folderOf(place));

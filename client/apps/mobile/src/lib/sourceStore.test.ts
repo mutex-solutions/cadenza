@@ -269,6 +269,36 @@ it("gives each person's sign-in an id of its own, which one that only ran out ke
   expect(new Set(ids).size).toBe(3);
 });
 
+describe("notifications of a source whose sign-in ended", () => {
+  const signedOutWith = async (who: string, ended: boolean) => {
+    const mem = memStore();
+    const store = createSourceStore(mem);
+    await store.signedInAs("a", who, false);
+    await store.setDevice("a", { deviceId: "d1", route: "relay" });
+    await store.signOut("a", ended);
+    return { store, mem };
+  };
+
+  it.each([true, false])("are wanted again by the same person (ended by the server: %s)", async (ended) => {
+    const { store } = await signedOutWith("ana", ended);
+    expect(await store.getDevice("a")).toBeNull();
+    await store.signOut("a"); // once more, as after a sign-out nobody noticed
+    await store.signedInAs("a", "ana", true);
+    expect(await store.wantsDevice("a")).toBe(true);
+    await store.setDevice("a", { deviceId: "d2" });
+    expect(await store.wantsDevice("a")).toBe(false);
+  });
+
+  it("are not wanted by somebody else, nor where they were off", async () => {
+    const { store } = await signedOutWith("ana", true);
+    await store.signedInAs("a", "ben", true);
+    expect(await store.wantsDevice("a")).toBe(false);
+    await store.signOut("a");
+    await store.signedInAs("a", "ben", true);
+    expect(await store.wantsDevice("a")).toBe(false);
+  });
+});
+
 it("writes no token of an earlier sign-in after the next one's", async () => {
   const mem = memStore();
   let free = () => {};

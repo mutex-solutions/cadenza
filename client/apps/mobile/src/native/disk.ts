@@ -3,16 +3,10 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { FILE_LIMIT_MS, withTimeLimit } from "@cadenza/app-transport";
 import type { Disk } from "../lib/kept/disk";
+import { shortHash } from "../lib/shortHash";
 
-/** A short number for a source's id (FNV-1a), so two ids that read the same as a folder name get two folders. */
-function hashOf(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
-/** The name of a source's folder in the cache. */
-export const folderOf = (sourceId: string) => `s-${sourceId.replace(/[^A-Za-z0-9._-]/g, "_")}-${hashOf(sourceId)}`;
+/** The name of a source's folder in the cache. The number keeps two ids apart that read the same as a folder name. */
+export const folderOf = (sourceId: string) => `s-${sourceId.replace(/[^A-Za-z0-9._-]/g, "_")}-${shortHash(sourceId)}`;
 
 /** How many times each source's folder was cleared. */
 const clears = new Map<string, number>();

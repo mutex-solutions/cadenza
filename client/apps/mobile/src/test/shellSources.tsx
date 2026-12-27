@@ -37,6 +37,7 @@ export function memDeviceIds(initial: string | null = null): DeviceRegistrations
     clear: jest.fn(async () => {
       saved = null;
     }),
+    wanted: async () => false,
     queue: {},
     current: () => saved?.deviceId ?? null,
   };
@@ -94,6 +95,7 @@ export function shellOf(
     getDevice: jest.fn(async (_id: string) => null),
     setDevice: jest.fn(async () => undefined),
     clearDevice: jest.fn(async () => undefined),
+    wantsDevice: jest.fn(async () => false),
   };
   const shell = {
     sources,

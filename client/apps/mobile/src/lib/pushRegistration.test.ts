@@ -11,10 +11,14 @@ import {
   type DeviceRegistration,
   type PushRegistrationDeps,
 } from "./pushRegistration";
+import { shortHash } from "./shortHash";
 
 const T0 = Date.UTC(2026, 11, 16);
 const SERVER = "s".repeat(43);
 const CFG = { providers: ["relay", "webpush"], relay_url: "https://push.mutex.solutions", relay_server: SERVER };
+
+/** What a registration keeps of the token the phone says in these tests. */
+const tokenHash = shortHash("native-token");
 
 type Answers = Record<string, unknown | ((opts: unknown) => unknown)>;
 interface CallRecord {
@@ -36,7 +40,7 @@ function fakeClient(answers: Answers) {
   return { client: { call } as unknown as Client, calls };
 }
 
-function memDevices(initial: DeviceRegistration | null) {
+function memDevices(initial: DeviceRegistration | null, wanted = false) {
   let saved = initial;
   const get = vi.fn(async () => saved);
   const set = vi.fn(async (registration: DeviceRegistration) => {
@@ -45,7 +49,7 @@ function memDevices(initial: DeviceRegistration | null) {
   const clear = vi.fn(async () => {
     saved = null;
   });
-  return { devices: { get, set, clear, queue: {} }, get, set, clear, current: () => saved };
+  return { devices: { get, set, clear, wanted: async () => wanted, queue: {} }, get, set, clear, current: () => saved };
 }
 
 function mockFetch(handle = "handle-new", status = 200) {
@@ -55,9 +59,16 @@ function mockFetch(handle = "handle-new", status = 200) {
   );
 }
 
-function setup(opts: { answers: Answers; saved?: DeviceRegistration | null; now?: number; permission?: boolean; handle?: string }) {
+function setup(opts: {
+  answers: Answers;
+  saved?: DeviceRegistration | null;
+  now?: number;
+  permission?: boolean;
+  handle?: string;
+  wanted?: boolean;
+}) {
   const { client, calls } = fakeClient(opts.answers);
-  const mem = memDevices(opts.saved ?? null);
+  const mem = memDevices(opts.saved ?? null, opts.wanted);
   const fetchMock = mockFetch(opts.handle);
   const nativeToken = vi.fn(async () => "native-token");
   const d: PushRegistrationDeps = {
@@ -237,6 +248,7 @@ describe("ensurePushRegistration", () => {
       relayServer: SERVER,
       registeredAt: now,
       expiresAt: now + RELAY_HANDLE_TTL_MS,
+      tokenHash,
     });
     expect(s.mem.set).toHaveBeenCalledWith(out);
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
@@ -461,6 +473,7 @@ describe("ensurePushRegistration", () => {
       relayServer: SERVER,
       registeredAt: T0 + 1000,
       expiresAt: T0 + 1000 + RELAY_HANDLE_TTL_MS,
+      tokenHash,
     });
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
@@ -480,6 +493,7 @@ describe("ensurePushRegistration", () => {
       relayServer: SERVER,
       registeredAt: T0,
       expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+      tokenHash,
     });
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
@@ -516,6 +530,57 @@ describe("ensurePushRegistration", () => {
 
     expect(await ensurePushRegistration(s.d)).toBeNull();
     expect(s.mem.clear).toHaveBeenCalledTimes(1);
+    expect(s.fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("ensurePushRegistration after the phone's sign-in or token changed", () => {
+  const fresh: DeviceRegistration = {
+    deviceId: "d-old",
+    route: "relay",
+    relayServer: SERVER,
+    registeredAt: T0,
+    expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+  };
+
+  it("registers again, without asking, when the same person signed in again", async () => {
+    const s = setup({ wanted: true, answers: registrationAnswers() });
+
+    expect((await ensurePushRegistration(s.d))?.deviceId).toBe("d-new");
+    expect(s.mem.current()?.deviceId).toBe("d-new");
+    expect(s.d.askPermission).not.toHaveBeenCalled();
+  });
+
+  it("registers nothing where notifications were never on, or while the phone doesn't allow them", async () => {
+    const never = setup({ answers: registrationAnswers() });
+    expect(await ensurePushRegistration(never.d)).toBeNull();
+    const blocked = setup({ wanted: true, permission: false, answers: registrationAnswers() });
+    expect(await ensurePushRegistration(blocked.d)).toBeNull();
+    expect([...never.calls, ...blocked.calls]).toEqual([]);
+  });
+
+  it("registers again when Google or Apple gave the phone a new token, before a push is lost", async () => {
+    const s = setup({ answers: { ...registrationAnswers(), devices: { devices: [] } } });
+    const first = await enablePushNotifications(s.d);
+    s.d.client = fakeClient({
+      ...registrationAnswers(),
+      devices: activeDevice("d-new"),
+      "device-register": { device_id: "d-newer" },
+    }).client;
+
+    expect(await ensurePushRegistration(s.d)).toEqual(first);
+    expect(s.fetchMock).toHaveBeenCalledTimes(1);
+    s.nativeToken.mockResolvedValue("another-token");
+    expect((await ensurePushRegistration(s.d))?.deviceId).toBe("d-newer");
+    expect(JSON.parse(String(s.fetchMock.mock.calls[1]?.[1]?.body))).toMatchObject({ token: "another-token" });
+    expect(JSON.stringify(s.mem.current())).not.toContain("another-token");
+  });
+
+  it("keeps a good registration when the phone can't say its token now", async () => {
+    const s = setup({ saved: { ...fresh, tokenHash: "00000000" }, answers: { devices: activeDevice("d-old") } });
+    s.nativeToken.mockRejectedValue(new Error("SERVICE_NOT_AVAILABLE"));
+
+    expect((await ensurePushRegistration(s.d))?.deviceId).toBe("d-old");
     expect(s.fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -605,6 +670,7 @@ describe("enablePushNotifications", () => {
       relayServer: SERVER,
       registeredAt: T0,
       expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+      tokenHash,
     });
     expect(s.mem.set).toHaveBeenCalledWith(out);
     expect(s.d.askPermission).toHaveBeenCalledTimes(1);
@@ -641,7 +707,7 @@ describe("enablePushNotifications", () => {
 
     const out = await enablePushNotifications(s.d);
 
-    expect(out).toEqual({ deviceId: "d-expo", route: "expo", registeredAt: T0 });
+    expect(out).toEqual({ deviceId: "d-expo", route: "expo", registeredAt: T0, tokenHash });
     expect(s.nativeToken).toHaveBeenCalledWith("expo");
     expect(s.fetchMock).not.toHaveBeenCalled();
   });

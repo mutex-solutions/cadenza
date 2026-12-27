@@ -370,7 +370,7 @@ describe("a change made while the source is known to be away", () => {
       const save = vi.fn(async () => undefined);
       const registered = await enablePushNotifications({
         client: conn.client,
-        devices: { get: async () => null, set: save, clear: async () => undefined, queue: {} },
+        devices: { get: async () => null, set: save, clear: async () => undefined, wanted: async () => false, queue: {} },
         now: () => 1,
         os: "android",
         hasExpoProject: false,
