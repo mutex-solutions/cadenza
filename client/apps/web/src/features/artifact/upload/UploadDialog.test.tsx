@@ -26,3 +26,14 @@ it("offers every paired CLI, and sends the one picked", async () => {
   await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/uploads")).toHaveLength(1));
   expect(f.of("POST", "/api/v1/artifacts/uploads")[0]!.body).toMatchObject({ rule: "machine", machine_id: "m_2" });
 });
+
+it("offers an editable drawing for an Excalidraw file", async () => {
+  const { services } = makeServices({
+    "GET /api/v1/version": () => ({ body: { features: ["drawings"] } }),
+    "GET /api/v1/machines": () => ({ body: { machines: [] } }),
+  });
+  renderWith(<UploadDialog files={[new File(["{}"], "flow.excalidraw")]} onClose={() => {}} />, services);
+  await screen.findByText("flow.excalidraw");
+  expect(screen.queryByLabelText("Add as a drawing you can edit")).toBeTruthy();
+  expect(screen.queryByText("It gets versions, like your notes.")).toBeTruthy();
+});

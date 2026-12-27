@@ -11,6 +11,25 @@ import { useUnsent } from "./useWords";
 import { unsent } from "../../lib/unsent";
 
 describe("CommentSheet", () => {
+  it("posts to the people sharing a drawing without asking for an agent", async () => {
+    const client = fakeClient({ "add-reply": () => ({ reply: "r1" }) });
+    const shell = fakeShell();
+    const file = { name: "map.excalidraw", type: "application/octet-stream", sha256: "j", size: 1, drawing: { shapes: 1 } };
+    const post = { id: "p1", seq: 1, title: "Map", created_at: 1, made_by: { kind: "owner" }, attachments: [{ index: 1, file }] };
+    const access = { artifact_id: "t1", rule: "owner", hidden: false, readers: 1, grants: [], editors: [] };
+    await renderInApp(
+      <EditorsContext.Provider value={{ access, reload: jest.fn() }}>
+        <CommentSheet target={{ postId: "p1", spot: { attachment: 0 } }} post={post} agent="Agent" onClose={jest.fn()} onSent={jest.fn()} />
+      </EditorsContext.Provider>,
+      { client, shell },
+    );
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Change this label");
+    expect(screen.getByTestId("comment-send")).toBeEnabled();
+    expect(screen.queryByText(/The agent reads/)).toBeNull();
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Comment added"));
+  });
+
   it("draws only the draft when typing and makes no request", async () => {
     const client = fakeClient();
     const trace = renderTrace("CommentSheet", () => client.call.mock.calls.map(([name]) => name));

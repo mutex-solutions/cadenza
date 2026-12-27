@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/drawing"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
@@ -64,9 +65,20 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 		}
 	}
 	out := Exported{ID: t.ID, Title: title, Kind: t.Kind, Version: p.Seq, Lang: p.Lang, Body: p.Summary}
+	return s.exportAttachments(out, p)
+}
+
+func (s *Service) exportAttachments(out Exported, p Post) (Exported, error) {
+	var photos []media.DrawingImage
 	for i, a := range p.Attachments {
 		if a.File != nil {
-			out.Files = append(out.Files, *a.File)
+			// Portable files show the PNG, not server-side rendering caches.
+			f := *a.File
+			if f.Drawing != nil {
+				photos = append(photos, f.Drawing.Inside...)
+			}
+			f.Drawing = nil
+			out.Files = append(out.Files, f)
 		} else if a.Template != "" {
 			_, problem := s.readBlock(a.Data, a.View)
 			refs := blockRefs(a.Data, a.View)
@@ -77,12 +89,43 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 			out.Blocks = append(out.Blocks, ExportedBlock{Index: i, Template: a.Template, Data: a.Data, View: a.View, Files: refs, Problem: problem})
 		}
 	}
+	for _, photo := range photos {
+		if !slices.ContainsFunc(out.Files, func(f media.FileRef) bool { return f.SHA256 == photo.SHA256 }) {
+			out.Files = append(out.Files, photo.Ref())
+		}
+	}
+	// An opened drawing is a read-only upload. Only a portable drawing
+	// could have been imported with more than the ordinary file limit.
+	if out.Kind == librarydomain.KindUpload && len(out.Files) > MaxAttachments {
+		out.Kind = librarydomain.KindDrawing
+	}
+	if len(photos) > 0 || len(out.Files) > MaxAttachments {
+		if err := checkPortableFiles(out.Kind, out.Files, len(out.Blocks)); err != nil {
+			return Exported{}, err
+		}
+	}
 	return out, nil
+}
+
+// Only a drawing's picture and scene can travel in addition to 20 photos.
+// Check the layout too: a manifest's kind alone doesn't make it a drawing.
+func checkPortableFiles(kind string, files []media.FileRef, blocks int) error {
+	limit := MaxAttachments
+	if kind == librarydomain.KindDrawing && blocks == 0 && len(files) >= 2 &&
+		(files[0].Type == media.TypePNG || files[0].Type == media.TypeWebP) && sceneFile(files[1]) &&
+		!slices.ContainsFunc(files[2:], func(f media.FileRef) bool { return media.KindOf(f.Type) != media.KindImage }) {
+		limit = 2 + drawing.MaxImages
+	}
+	if total := len(files) + blocks; total > limit {
+		return kernel.Invalid("at most %d attachments per artifact, got %d", limit, total)
+	}
+	return checkFileRefs(files)
 }
 
 // Imported is an artifact opened from a .cadenza file, its files already
 // stored.
 type Imported struct {
+	Kind   string
 	Lang   string
 	Title  string
 	Body   string // Markdown
@@ -115,9 +158,6 @@ func blockRefs(data, view json.RawMessage) []media.FileRef {
 // its Markdown: HTML from the sender's server is never kept.
 func (s *Service) importedBlocks(in Imported) ([]Attachment, []media.FileRef, error) {
 	total := len(in.Files) + len(in.Blocks)
-	if total > MaxAttachments {
-		return nil, nil, kernel.Invalid("at most %d attachments per artifact, got %d", MaxAttachments, total)
-	}
 	var atts []Attachment
 	var refs []media.FileRef
 	taken := map[int]bool{}
@@ -170,7 +210,7 @@ func checkRefs(refs []media.FileRef) error {
 // read-only upload: its text rendered like a canvas, its filled templates
 // and files attached where they were.
 func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported) (PublishOutput, error) {
-	if err := checkFiles(in.Files); err != nil {
+	if err := checkPortableFiles(in.Kind, in.Files, len(in.Blocks)); err != nil {
 		return PublishOutput{}, err
 	}
 	if err := artifactlang.Check(in.Lang); err != nil {

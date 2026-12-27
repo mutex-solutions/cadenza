@@ -131,7 +131,7 @@ export function CommentSheet(props: {
       await onDevice(store);
       stillThere(await to.sent(client.call("add-reply", { body })));
       const maker = props.post?.made_by?.agent && agentLabel(props.post.made_by.agent);
-      toast(`Comment sent to ${to.other ?? (maker || props.agent)}`);
+      toast(to.line.who?.sharedDrawing ? "Comment added" : `Comment sent to ${to.other ?? (maker || props.agent)}`);
       endSpotTry(store, postId, spot, body.send_id, words);
       attached.sent();
       props.onSent();
@@ -203,7 +203,8 @@ export function CommentSheet(props: {
     >
       {comments}
       <Text style={[styles.hint, { color: colors.text2 }]}>
-        {place && !named ? `${whereLine(place, props.post)}. ` : ""}The agent reads it with this version.
+        {place && !named ? `${whereLine(place, props.post)}. ` : ""}
+        {!to.line.who?.sharedDrawing && "The agent reads it with this version."}
       </Text>
       <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="Write a comment" testID="comment-text" />
       {props.onPoint && !props.overPicture && props.post && place && isPicture(props.post, place) ? (

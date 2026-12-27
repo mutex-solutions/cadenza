@@ -1,3 +1,4 @@
+import { useAppTheme } from "./useAppTheme.ts";
 /** Cloudflare Turnstile on the public forms, only when the server asks for it (version.turnstile_site_key). */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ApiError, type Client } from "@cadenza/app-transport";
@@ -62,20 +63,6 @@ function loadTurnstile(): Promise<TurnstileApi> {
     document.head.appendChild(s);
   });
   return loading;
-}
-
-function appTheme(): "light" | "dark" {
-  return document.documentElement.getAttribute("data-mode") === "dark" ? "dark" : "light";
-}
-
-function useAppTheme(): "light" | "dark" {
-  const [theme, setTheme] = useState(appTheme);
-  useEffect(() => {
-    const watch = new MutationObserver(() => setTheme(appTheme()));
-    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode"] });
-    return () => watch.disconnect();
-  }, []);
-  return theme;
 }
 
 export const CHECKING = "Checking…";

@@ -92,6 +92,7 @@ function homeClient(o: ServiceOptions, onUnauthorized: () => void): Client {
     onUnauthorized,
     csrf: () => csrfFromCookies(document.cookie),
     signIn: () => read(SIGNED_IN),
+    showsDrawings: true,
     showsAuthors: baseUrl ? "asked" : "always",
   });
 }
@@ -180,6 +181,9 @@ export function createServices(o: ServiceOptions = {}): Services {
 const Ctx = createContext<Services | null>(null);
 export const ServicesProvider = Ctx.Provider;
 
+export function useOptionalServices() {
+  return useContext(Ctx);
+}
 export function useServices(): Services {
   const s = useContext(Ctx);
   if (!s) throw new Error("ServicesProvider is missing");

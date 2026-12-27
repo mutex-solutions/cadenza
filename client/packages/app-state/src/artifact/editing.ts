@@ -162,6 +162,8 @@ export function madeByAgent(post: { made_by?: { kind: string } } | undefined): b
 
 /** Who gets an answer or a comment. */
 export interface Recipient {
+  /** The readers of a shared drawing, without an agent session. */
+  sharedDrawing?: boolean;
   /** "Goes to Codex on vm-03", or why it can't. */
   line: string;
   /** The session that line names: sent along, so that nobody else gets it. None when it can't. */
@@ -253,12 +255,15 @@ export function correctionRecipient(to: AgentRef | undefined, access: Pick<EditA
  * that is the artifact's agent.
  */
 export function commentRecipient(
-  post: { made_by?: AgentRef & { kind: string } },
+  post: { made_by?: AgentRef & { kind: string }; attachments?: PostView["attachments"] },
   access: Pick<EditAccess, "editors" | "maker"> | undefined,
 ): Recipient | undefined {
   if (!post.made_by) return undefined;
   if (post.made_by.session_id) return recipient(post.made_by, access);
   if (!access) return { line: "Checking who gets this…", blocked: true, choices: [] };
   if (access.maker?.session_id) return recipient(access.maker, access);
+  if (!madeByAgent(post) && post.attachments?.some((a) => a.file?.drawing)) {
+    return { sharedDrawing: true, line: "People who can open this drawing can read your comment.", blocked: false, choices: [] };
+  }
   return access.editors && pickInstead("It isn't known which agent made this version.", access.editors);
 }

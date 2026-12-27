@@ -249,7 +249,8 @@ export { buildSections, rowOrder } from "./library/sections.ts";
 export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
 export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
 export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
-export { accessLabel, foundVersion, isOwn, rowLine, rowNeed, rowThumb, rowVerdict, type RowItem } from "./library/rowkind.ts";
+export { accessLabel, drawingNotice, foundVersion, isOwn, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
+export type { RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { endsRecent, stillReading } from "./library/view.ts";
 export {

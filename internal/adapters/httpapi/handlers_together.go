@@ -122,15 +122,19 @@ func (a *API) viewWithAuthors(r *http.Request, x library.Reach, v library.Thread
 		// Older apps keep retrying a read that ends in a conflict.
 		return spec.ThreadView{}, needsUpdate(kernel.KindForbidden, v.Thread.ID)
 	}
+	if !shows(r, spec.FeatureDrawings) && v.Thread.Kind == spec.KindDrawing {
+		v.Thread.Kind = spec.KindUpload
+	}
 	return specmap.ThreadViewWithAuthors(v, func(id kernel.OwnerID) (sharing.Person, bool, bool) {
 		p, ok := people[id]
 		return p, id == x.Caller(), ok
 	}), nil
 }
 
-func showsAuthors(r *http.Request) bool {
+func showsAuthors(r *http.Request) bool { return shows(r, spec.ShowsAuthors) }
+func shows(r *http.Request, word string) bool {
 	return slices.ContainsFunc(strings.Split(r.Header.Get(spec.HeaderAppShows), ","), func(s string) bool {
-		return strings.TrimSpace(s) == spec.ShowsAuthors
+		return strings.TrimSpace(s) == word
 	})
 }
 

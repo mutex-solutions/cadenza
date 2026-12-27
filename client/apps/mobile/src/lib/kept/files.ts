@@ -85,6 +85,9 @@ export function fileHints(attachments: AttachmentView[], of?: string): FileHints
   const out: FileHints = {};
   for (const a of attachments) {
     collect(a.file, out, 0);
+    // Keep SVG as text, never a directly loadable image. Like the PNG, it belongs to this artifact.
+    const d = a.file?.drawing;
+    if (d) for (const hash of [d.svg, d.svg_dark]) if (hash && SHA.test(hash)) out[hash] ??= { type: "text/plain" };
     collect(withoutCharts(a.data), out, 0);
   }
   if (of) for (const h of Object.values(out)) h.of = of;

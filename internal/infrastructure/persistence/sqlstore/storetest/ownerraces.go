@@ -17,7 +17,7 @@ import (
 )
 
 // storedFiles is library.Files for races on files that are all stored.
-type storedFiles struct{}
+type storedFiles struct{ library.Files }
 
 func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
 func (storedFiles) ConfirmWith(_ context.Context, _ kernel.OwnerID, _ []media.FileRef, store func(files.RecordFiles) error) error {

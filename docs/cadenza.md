@@ -31,6 +31,8 @@ Pass file paths, never contents. See `--help`.
   Who did what. Pass next as --before. Flags: --before.
 - `cadenza comment ID "text"`
   Comment on work shared with Can edit. @names share nothing.
+- `cadenza draw ID VERSION changes.json`
+  Drawing: add, set or remove shapes; ids from open.
 - `cadenza note-save ID VERSION "text"`
   Shared note: replace the text, keep pictures. Use the version from open.
 - `cadenza archive t_123`
@@ -98,4 +100,4 @@ Error kind `outdated`: tell your human its fix.
 
 ## MCP tools
 
-`cadenza mcp` tools: `post`, `ask`, `withdraw`, `wait`, `inbox`, `reply`, `files`, `done`, `archive`, `people`, `trace`, `comment`, `note-save`, `artifacts`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. /api/mcp adds `upload`: PUT to signed links, then post refs.
+`cadenza mcp` tools: `post`, `ask`, `withdraw`, `wait`, `inbox`, `reply`, `files`, `done`, `archive`, `people`, `trace`, `comment`, `draw`, `note-save`, `artifacts`, `list`, `open`, `hosts`, `share`, `templates`, `add-template`. /api/mcp adds `upload`: PUT to signed links, then post refs.

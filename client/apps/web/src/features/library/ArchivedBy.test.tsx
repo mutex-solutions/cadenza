@@ -73,3 +73,14 @@ describe("a row an agent archived", () => {
     expect(screen.queryByText(/^Archived by/)).toBeNull();
   });
 });
+
+it("marks a drawing with changes on this device", async () => {
+  const { words } = await import("../../app/unsentStore.ts");
+  words.keep("home", "drawing", "a1", "{}");
+  try {
+    show({ kind: "drawing", status: "active" });
+    expect(screen.getByText(/not saved/i).closest(".what")).toBeTruthy();
+  } finally {
+    words.drop("home", "drawing", "a1");
+  }
+});

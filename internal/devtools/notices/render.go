@@ -66,7 +66,13 @@ const rule = "\n================================================================
 const footer = rule + "This file is generated: go run ./cmd/cadenza-check notices -update\n"
 
 // Render writes File, for the programs and the web app.
-func Render(components []Component) ([]byte, error) { return render(header, components) }
+func Render(components []Component) ([]byte, error) {
+	all := slices.Clone(components)
+	for i, c := range all {
+		all[i].Texts = webTexts(c)
+	}
+	return render(header, all)
+}
 
 // RenderPhone writes PhoneFile, for the phone app.
 func RenderPhone(components []Component) ([]byte, error) { return render(phoneHeader, components) }

@@ -34,7 +34,7 @@ func TestAQuestionOnItsOwnLooksItsArtifactUpOnce(t *testing.T) {
 				lock = 0 // a transaction has the database for its writes
 			}
 			for name, want := range map[string]int{
-				"LockThread": lock, "GetThread": 1, "CountLiveSessions": 1, "GetPost": 0, // looked up
+				"LockThread": 0, "LockAndGetThread": lock, "GetThread": 1 - lock, "CountLiveSessions": 1, "GetPost": 0, // looked up
 				"CreatePost": 1, "CreateQuestion": 1, "AppendEventForAll": 2, // stored
 			} {
 				if calls[name] != want {

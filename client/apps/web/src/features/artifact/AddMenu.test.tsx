@@ -62,3 +62,11 @@ describe("Add menu", () => {
     expect(screen.queryByRole("menuitem", { name: /Take a photo/ })).toBeNull();
   });
 });
+
+it("offers Drawing only when this server accepts it", async () => {
+  const app = makeServices({ "GET /api/v1/version": () => ({ body: { features: ["drawings"] } }) });
+  renderWith(<AddMenu />, app.services);
+  fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+  await screen.findByText("Upload files");
+  expect(screen.queryByRole("menuitem", { name: /drawing/i })).toBeTruthy();
+});

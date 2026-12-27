@@ -1,0 +1,249 @@
+// The app owns Save and navigation. Only the canvas and export know about the editor package.
+import { useEffect, useReducer, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { Icon } from "@cadenza/ui-web";
+import { S } from "@cadenza/strings";
+import { useAppTheme } from "../../../app/useAppTheme.ts";
+import { useServices } from "../../../app/services.tsx";
+import { beforeLeaving } from "../../../app/router.tsx";
+import { askBeforeLeaving } from "../editor/unsavedDrafts.ts";
+import { loadDrawing } from "./loadDrawing.ts";
+import { download } from "./scene.ts";
+import { Session, type Start } from "./session.ts";
+import { useRetryWhenBack } from "../useRetryWhenBack.ts";
+import { lock } from "./unsavedDrawings.ts";
+import { DrawingChoices } from "./DrawingChoices.tsx";
+import "../ui/ui.css";
+import "./drawing.css";
+
+const text = S.drawing;
+export default function DrawingEditor({
+  start,
+  close,
+  denied,
+  owner,
+}: {
+  start: Start;
+  close: (id?: string, share?: boolean) => void;
+  denied?: boolean;
+  owner?: string;
+}) {
+  const theme = useAppTheme();
+  const app = useServices();
+  const [, notify] = useReducer((n) => n + 1, 0);
+  const [s] = useState(() => new Session(app, start, notify));
+  const [engine, setEngine] = useState<Awaited<ReturnType<typeof loadDrawing>>>();
+  const [claim, again] = useReducer((n) => n + 1, 0);
+  const [attempt, retry] = useReducer((n) => n + 1, 0);
+  const slot = s.store.name;
+  const [url, link] = useState("");
+  useEffect(() => {
+    if (denied) {
+      s.lost = true;
+      s.stop();
+      notify();
+    }
+  }, [denied, s]);
+  const sendAgain = useCallback(() => {
+    if (!s.resume) void s.save();
+  }, [s]);
+  useRetryWhenBack(s.offline, sendAgain);
+  const [held, setHeld] = useState(false);
+  useEffect(
+    () =>
+      lock(slot, claim > 0, (active) => {
+        s.blocked = !active;
+        setHeld(active);
+        if (!active) setEngine(undefined);
+        notify();
+      }),
+    [s, slot, claim],
+  );
+  useEffect(() => {
+    if (!held || engine) return;
+    let live = true;
+    Promise.all([loadDrawing(), s.open()]).then(
+      ([e]) => {
+        if (live) setEngine(e);
+      },
+      () => {
+        if (live) {
+          s.error = text.failed;
+          notify();
+        }
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [s, held, attempt, engine]);
+  useEffect(() => {
+    const leave = () => {
+      s.stop();
+      if (!s.resume) void s.save();
+    };
+    const off = beforeLeaving(leave);
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        void s.save();
+      }
+    };
+    const online = () => {
+      s.offline = !navigator.onLine;
+      notify();
+    };
+    const warn = (e: BeforeUnloadEvent) => {
+      if (s.dirty) {
+        s.keep();
+        askBeforeLeaving(e);
+      }
+    };
+    window.addEventListener("keydown", key, true);
+    const keep = () => s.keep();
+    window.addEventListener("blur", keep);
+    window.addEventListener("popstate", leave, true);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", online);
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      off();
+      s.stop();
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("blur", keep);
+      window.removeEventListener("popstate", leave, true);
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", online);
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("pagehide", leave);
+    };
+  }, [s]);
+  const { draft: d, conflict: c } = s;
+  const done = async (share = false) => {
+    if (s.lost || s.blocked || s.resume) {
+      close(d.id);
+      return;
+    }
+    if ((await s.save()) && !s.dirty) close(s.draft.id, share);
+    else if (!share && s.offline && !s.error && s.store.read()?.retry === s.draft.retry) close(s.draft.id);
+  };
+  const discard = () => {
+    s.dirty = false;
+    s.store.clear();
+    close(d.id);
+  };
+  const rejectPhoto = () => {
+    s.error = text.inlinePhoto;
+    notify();
+  };
+  const status = s.lost
+    ? text.lost
+    : c
+      ? text.dirty
+      : s.busy
+        ? text.saving
+        : s.offline
+          ? text.offline
+          : s.dirty || !d.version
+            ? text.dirty
+            : `${text.saved} ${d.version}`;
+  return createPortal(
+    <div className="draw-page" role="dialog" aria-modal="true" aria-label={text.name}>
+      <div className={c ? "draw-bar draw-deciding" : "draw-bar"}>
+        <button className="cz-link draw-back" aria-label="Back" onClick={() => void done()}>
+          <Icon name="back" size={24} />
+        </button>
+        {d.id ? (
+          <strong>{d.title}</strong>
+        ) : (
+          <input
+            disabled={!engine || s.blocked || s.resume}
+            aria-label="Title"
+            placeholder={text.untitled}
+            value={d.title}
+            onChange={(e) => s.change(d.scene, e.target.value)}
+          />
+        )}
+        {(engine || s.lost) && <span role="status">{status}</span>}
+        {!c && !s.blocked && !s.lost && (
+          <>
+            <button className="cz-btn primary" disabled={s.busy || !s.dirty || !!c} onClick={() => void s.save()}>
+              {text.save}
+            </button>
+            <button className="cz-link" disabled={s.busy || (!d.id && !s.dirty) || !!c || s.resume} onClick={() => void done(true)}>
+              {text.share}
+            </button>
+          </>
+        )}
+        <button className="cz-btn" disabled={s.busy} onClick={() => void done()}>
+          {text.done}
+        </button>
+      </div>
+      {!engine && !s.blocked && !s.error && !s.lost && (
+        <div className="draw-wait" role="status">
+          {text.getting}
+        </div>
+      )}
+      {s.error && (
+        <div role="alert">
+          {s.error}
+          {!engine && (
+            <button
+              onClick={() => {
+                s.error = "";
+                retry();
+              }}
+            >
+              {text.retry}
+            </button>
+          )}
+        </div>
+      )}
+      {s.lost ? (
+        <div role="alert">
+          {owner || "The owner"} no longer lets you edit it. <button onClick={() => download(d.scene)}>{text.download}</button>
+        </div>
+      ) : s.blocked ? (
+        <div role="alert">
+          {text.busy} <button onClick={again}>{text.take}</button>
+        </div>
+      ) : (
+        <>
+          {(s.resume || c) && <DrawingChoices session={s} owner={owner} discard={discard} />}
+          {url && (
+            <div role="alert">
+              <strong>{text.link}</strong> {url} <span>{text.leaves}</span>{" "}
+              <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => link("")}>
+                {text.open}
+              </a>
+              <button onClick={() => link("")}>{text.cancel}</button>
+            </div>
+          )}
+          {engine && (
+            <div
+              className="draw-board"
+              inert={s.resume || !!url}
+              onDropCapture={(e) => {
+                if (!start.inline || !e.dataTransfer.files.length) return;
+                e.preventDefault();
+                e.stopPropagation();
+                rejectPhoto();
+              }}
+            >
+              <engine.Canvas
+                rejectPhoto={start.inline ? rejectPhoto : undefined}
+                theme={theme}
+                scene={d.scene}
+                change={(scene) => s.change(scene)}
+                link={link}
+              />
+            </div>
+          )}
+        </>
+      )}
+    </div>,
+    document.body,
+  );
+}

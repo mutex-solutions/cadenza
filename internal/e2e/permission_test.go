@@ -81,8 +81,12 @@ func (s *system) postFile(key, title string, data []byte) (thread, sha string) {
 // uploadAs uploads an HTML file by signed link as agent key, as the CLI does.
 func (s *system) uploadAs(key, name string, data []byte) media.FileRef {
 	s.t.Helper()
+	return s.uploadTyped(key, name, media.TypeHTML, data)
+}
+func (s *system) uploadTyped(key, name, typ string, data []byte) media.FileRef {
+	s.t.Helper()
 	sum := sha256.Sum256(data)
-	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeHTML, Name: name}
+	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: typ, Name: name}
 	var up spec.UploadResponse
 	s.call(key, "POST", "/api/v1/uploads", spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
 	for _, u := range up.Uploads {

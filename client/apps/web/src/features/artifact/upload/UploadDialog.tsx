@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useId, useEffect, useMemo, useState } from "react";
 import { fileSize, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { useFeature } from "../../../app/useFeature.ts";
 import { ApiError } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -36,6 +38,9 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
   const { client, library, upload } = useServices();
   const checked = useMemo(() => files.map((f) => ({ file: f, problem: uploadProblem(f) })), [files]);
   const ok = checked.filter((c) => !c.problem).map((c) => c.file);
+  const canDraw = useFeature("drawings", ok.length === 1 && /\.excalidraw$/i.test(ok[0]?.name ?? ""));
+  const box = useId();
+  const [editable, setEditable] = useState(true);
   const [title, setTitle] = useState(uploadTitle(ok.map((f) => f.name)));
   const [who, setWho] = useState<Who>("owner");
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -52,6 +57,18 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
   }, [client]);
 
   const done = useAction(async () => {
+    const audience = typeof who === "string" ? { rule: who, hidden: false } : { rule: "machine", machine_id: who.machine, hidden: false };
+    if (canDraw && editable && ok[0]) {
+      const { importDrawing } = await import("../drawing/importDrawing.ts");
+      const result = await importDrawing(ok[0], upload);
+      const out = await client.call("drawing-new", {
+        body: { ...result, title: title.trim() || undefined, retry_id: retryId, ...audience },
+      });
+      library.returned(out.artifact_id);
+      onClose();
+      navigate(artifactPath(out.artifact_id));
+      return;
+    }
     let sent = refs;
     if (!sent) {
       setSending(true);
@@ -63,7 +80,6 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
       setRefs(sent);
     }
     // The audience goes with the upload, so the artifact is never readable by more than this from the moment it exists.
-    const audience = typeof who === "string" ? { rule: who, hidden: false } : { rule: "machine", machine_id: who.machine, hidden: false };
     try {
       const out = await client.call("artifact-upload", {
         body: { title: title.trim() || undefined, files: sent, retry_id: retryId, ...audience },
@@ -100,6 +116,23 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
           <input className="cz-field" value={title} onChange={(e) => setTitle(e.target.value)} />
           {ok.length > 1 && <small className="cz-hint">These files become one upload, so they stay together.</small>}
         </label>
+      )}
+      {canDraw && (
+        <div className="check-row">
+          <input
+            id={box}
+            type="checkbox"
+            checked={editable}
+            onChange={(e) => setEditable(e.target.checked)}
+            aria-describedby={`${box}-hint`}
+          />
+          <span>
+            <label htmlFor={box}>{S.drawing.upload}</label>
+            <small id={`${box}-hint`} className="cz-check-hint">
+              {S.drawing.versions}
+            </small>
+          </span>
+        </div>
       )}
       {ok.length > 0 ? (
         <>

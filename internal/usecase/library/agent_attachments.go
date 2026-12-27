@@ -69,6 +69,9 @@ func (s *Service) checkTemplate(ctx context.Context, a Actor, i int, at Attachme
 // addFile adds a file and its preview, if it has one.
 func (c *checked) addFile(f media.FileRef) {
 	c.refs = append(c.refs, f)
+	for _, r := range f.Related() {
+		c.addFile(r)
+	}
 	if f.PreviewSHA256 != "" {
 		c.refs = append(c.refs, previewRef(f))
 	}

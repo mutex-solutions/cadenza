@@ -1374,6 +1374,47 @@ func (q *Queries) ListThreadsPage(ctx context.Context, arg ListThreadsPageParams
 	return items, nil
 }
 
+const lockAndGetThread = `-- name: LockAndGetThread :one
+UPDATE threads SET next_seq = next_seq WHERE owner_id = ?1 AND id = ?2
+RETURNING id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words
+`
+
+type LockAndGetThreadParams struct {
+	OwnerID string
+	ID      string
+}
+
+// Like LockThread, but a caller that needs the row gets it under the same lock.
+func (q *Queries) LockAndGetThread(ctx context.Context, arg LockAndGetThreadParams) (Thread, error) {
+	row := q.db.QueryRowContext(ctx, lockAndGetThread, arg.OwnerID, arg.ID)
+	var i Thread
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.SessionID,
+		&i.MachineID,
+		&i.Title,
+		&i.Status,
+		&i.NextSeq,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ReadAt,
+		&i.PostCount,
+		&i.OpenQuestions,
+		&i.Author,
+		&i.BlockNames,
+		&i.Kind,
+		&i.Unpublished,
+		&i.Summary,
+		&i.QuestionPosts,
+		&i.ClientID,
+		&i.ClientName,
+		&i.TitleWords,
+		&i.BlockWords,
+	)
+	return i, err
+}
+
 const lockQuestionThread = `-- name: LockQuestionThread :exec
 UPDATE threads SET open_questions = open_questions
 WHERE threads.owner_id = ?1
@@ -1687,6 +1728,23 @@ type SetCursorParams struct {
 func (q *Queries) SetCursor(ctx context.Context, arg SetCursorParams) error {
 	_, err := q.db.ExecContext(ctx, setCursor, arg.SessionID, arg.AckedSeq)
 	return err
+}
+
+const setDrawingPNG = `-- name: SetDrawingPNG :execrows
+UPDATE attachments SET file=?1 WHERE post_id=?2 AND idx=0
+`
+
+type SetDrawingPNGParams struct {
+	File   string
+	PostID string
+}
+
+func (q *Queries) SetDrawingPNG(ctx context.Context, arg SetDrawingPNGParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setDrawingPNG, arg.File, arg.PostID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const threadSessions = `-- name: ThreadSessions :many

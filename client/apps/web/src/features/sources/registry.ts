@@ -375,6 +375,7 @@ export class SourceRegistry {
         if (this.scope(s.id)?.client === client) this.tokens.clear(s.id);
       },
       showsAuthors: "asked",
+      showsDrawings: true,
     });
     const { client, own } = ownWork(direct, (id) => library.changed(id));
     const library = new LibraryStore({ client, groupBy: this.groupBy });

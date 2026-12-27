@@ -1,0 +1,32 @@
+// The page before a version can be read.
+import { closedWords, needsUpdate } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
+import { ErrorText } from "@cadenza/ui-web";
+import { Link } from "../../app/router.tsx";
+import type { Member } from "./member/useMembership.ts";
+import { ClosedNoteLine } from "./note/ClosedNoteLine.tsx";
+
+export function ArtifactLoading({ id, member, error, retry }: { id: string; member?: Member; error: unknown; retry: () => void }) {
+  const closed = member && closedWords(member.owner);
+  return error ? (
+    <div className="cz-col">
+      {error instanceof ApiError && error.kind === "not_found" ? (
+        <div className="cz-gone" role="alert">
+          <b>{closed?.title ?? "No longer available"}</b>
+          <span>{closed?.message ?? "It was deleted, or it isn't shared with you."}</span>
+        </div>
+      ) : needsUpdate(error) ? (
+        <ErrorText error={S.member.oldPage} onRetry={() => location.reload()} retryLabel={S.member.reload} />
+      ) : (
+        <ErrorText error={error} onRetry={retry} />
+      )}
+      <ClosedNoteLine id={id} />
+      <Link to="/" className="btn cz-gone-back">
+        Back to the library
+      </Link>
+    </div>
+  ) : (
+    <p className="cz-muted cz-col">Loading…</p>
+  );
+}

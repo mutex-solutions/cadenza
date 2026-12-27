@@ -1,131 +1,60 @@
-import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useContext, useRef, useState, useSyncExternalStore } from "react";
 import {
   agentLabel,
   archivedLine,
   artifactCrumbs,
   artifactMeta,
-  closedWords,
   holdsOnlyQuestions,
   leaveWords,
   isOwnArtifact,
   commenting,
   hasReader,
-  noAnswerText,
-  needsUpdate,
   ruleLabel,
   versionBy,
-  versionOnScreen,
 } from "@cadenza/app-state";
-import type { KeyId } from "@cadenza/keys";
-import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { Dialog, ErrorText } from "@cadenza/ui-web";
-import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
-import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
-import { Link, navigate, PathBase, useSearch } from "../../app/router.tsx";
+import { navigate, PathBase } from "../../app/router.tsx";
 import { lazy } from "../../app/lazy.ts";
 import { useServices } from "../../app/services.tsx";
 import { useSourceHere } from "../sources/useSources.ts";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { RoundTabs } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
+import { DrawingTools } from "./drawing/DrawingTools.tsx";
+import { DrawingActions, useDrawingActions } from "./drawing/actions.ts";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
-import { copyText } from "../../app/clipboard.ts";
-import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } from "./keys.ts";
 import type { OpenPlace } from "./comments/useBlockComments.tsx";
-import { artifactMenu, type DialogName } from "./menuItems.ts";
-import type { Notify } from "./notify.ts";
+import { useArtifactCommands } from "./useArtifactCommands.ts";
+import { useArtifactFeedback } from "./useArtifactFeedback.ts";
+import { ArtifactLoading } from "./ArtifactLoading.tsx";
+import type { DialogName } from "./menuItems.ts";
 import { OriginLine } from "./OriginLine.tsx";
 import { MemberLine } from "./member/MemberLine.tsx";
 import { AccessLines } from "./member/AccessLines.tsx";
 import { ClosedNoteLine } from "./note/ClosedNoteLine.tsx";
 import { FilesOf, useMembership } from "./member/useMembership.ts";
 import { placeQuery } from "./post/pagesHost.ts";
-import { pressPageButton } from "./keys.ts";
 import { artifactPath, editPath } from "./paths.ts";
 import { PutBack } from "./PutBack.tsx";
 import { Reading } from "./Reading.tsx";
-import { jumpSection } from "./sections.ts";
 import { useUnsentMark } from "./useArchiveMarks.ts";
 import { useArtifactAccess } from "./useArtifactAccess.ts";
 import { useArtifactView } from "./useArtifactView.ts";
 import { useCanTrace } from "./useCanTrace.ts";
-import { useKeepFocus } from "./useKeepFocus.ts";
 import { usePictures } from "./usePictures.tsx";
 import { useRememberOpened } from "./useRememberOpened.ts";
 import { useShownPost } from "./useShownPost.ts";
-import { useRetryWhenBack } from "./useRetryWhenBack.ts";
 import { useVersionInAddress } from "./useVersionInAddress.ts";
 import { useWidth } from "./width.ts";
 import { useWriters, WritersContext } from "./writers.ts";
 import { WidthButton } from "./WidthButton.tsx";
 import "./artifact.css";
 
-// The menu's letters that are also keys of the page; the rest (p, u) only work with the menu open.
-const MENU_KEY_IDS: Record<string, KeyId> = {
-  c: "comment",
-  e: "edit",
-  s: "star",
-  S: "share",
-  y: "copy-link",
-  w: "who-can-read",
-  x: "export",
-  i: "copy-id",
-  r: "request",
-  d: "delete",
-};
-
-/** A key of the reading pane: with focus in the sidebar or a list, the key stays theirs. */
-function inPane(run: (e: KeyboardEvent) => boolean | void): (e: KeyboardEvent) => boolean | void {
-  return (e) => (inReadingPane(e.target) ? run(e) : false);
-}
-
-function menuKeys(menu: ReturnType<typeof artifactMenu>, nothingToShare: boolean, show: (text: string) => void): KeyHandlers {
-  const handlers: KeyHandlers = {};
-  for (const m of menu) {
-    const id = m.hint && MENU_KEY_IDS[m.hint];
-    if (id) handlers[id] = inPane(m.onSelect);
-  }
-  if (nothingToShare) handlers.share = inPane(() => show(S.menu.nothingToShare));
-  return handlers;
-}
-
-/**
- * The keys of the cards where an agent asks: a approves or allows (or goes to the answers), n says no, c asks for
- * changes, 1 to 9 pick an answer, r goes from one card to the next. With no card, c and r stay the menu's.
- */
-function requestKeys(menu: KeyHandlers): KeyHandlers {
-  const or = (first: () => boolean, then?: KeyHandlers[KeyId]) => inPane((e) => (first() ? undefined : then ? then(e) : false));
-  return {
-    approve: or(() => pressRequest("a") || focusAnswers()),
-    deny: or(() => pressRequest("n")),
-    comment: or(() => pressRequest("c"), menu.comment),
-    pick: inPane((e) => (pickAnswer(Number(e.key)) ? undefined : false)),
-    queue: or(() => pressRequest("q")),
-    request: or(() => focusRequest(), menu.comment ?? menu.request),
-  };
-}
-
-const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
-  share: "share",
-  access: "who",
-  rename: "rename",
-  delete: "delete",
-  leave: "leave",
-};
-
 // Opened now and then: they load on use.
 const PeopleList = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.PeopleList })));
 const Mentions = lazy(() => import("./mentions/Mentions.tsx"));
 const LeaveDialog = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.LeaveDialog })));
-
-/** Takes the action a link asked for out of the address, so a reload doesn't ask again. */
-function forgetAction(search: string) {
-  const rest = new URLSearchParams(search);
-  rest.delete("do");
-  const qs = rest.toString();
-  navigate(location.pathname + (qs ? `?${qs}` : ""), { replace: true });
-}
 
 /** The path without the title, in one line for narrow screens: "Home · vm0 · shop-web". */
 function whereLine(crumbs: ReturnType<typeof artifactCrumbs>): string {
@@ -137,7 +66,7 @@ function whereLine(crumbs: ReturnType<typeof artifactCrumbs>): string {
 
 /** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
 export default function ArtifactPage({ id }: { id: string }) {
-  const { client, library, toaster, source } = useServices();
+  const { library, source } = useServices();
   const sourceHere = useSourceHere();
   const base = useContext(PathBase);
   const { view, error, refresh, saved } = useArtifactView(id);
@@ -150,11 +79,11 @@ export default function ArtifactPage({ id }: { id: string }) {
   const { member, count: inside, answering, pending, unsure, known, filesOf, ask: askWhose, links } = whose;
   const count = inside ?? 1;
   const people = count > 1 ? count - 1 : 0;
+  const shared = !!member || count > 1;
   const edits = member?.role === "edit";
   const viewsOnly = unsure || (!!member && member.role !== "edit");
   const access = useArtifactAccess(id, member?.agents ? "requests" : member || pending ? "off" : "owner");
   useRememberOpened(id, view?.thread.title);
-  const show = useCallback((text: string, undo?: (keyboard?: boolean) => void, ms?: number) => toaster.show(text, undo, ms), [toaster]);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   // A comment nobody would take: what was typed is kept, as when it is closed.
   if (dialog === "comment" && viewsOnly) setDialog(null);
@@ -170,63 +99,33 @@ export default function ArtifactPage({ id }: { id: string }) {
   const loaded = !!view;
   const { width, said, widen } = useWidth(column, loaded);
   const trace = useCanTrace(id, loaded && whose.shares && !member && !pending);
-  const search = useSearch();
-  // Arriving with nothing focused (j, k, a link, Back), the title takes focus so it never disappears; a row still
-  // focused in the sidebar keeps it.
-  useEffect(() => {
-    if (loaded && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus({ preventScroll: true });
-  }, [loaded]);
-  useKeepFocus(column, heading, loaded);
-
-  const reloadAccess = access.reload;
-  const { redraw } = pictures;
-  // Try again or back online: draw the body anew too, so its files are asked for again.
-  const retry = useCallback(() => {
-    refresh();
-    void reloadAccess();
-    askWhose();
-    redraw();
-  }, [refresh, reloadAccess, askWhose, redraw]);
-  useRetryWhenBack(!!(error || access.error || whose.error), retry);
-  const notify: Notify = useMemo(() => {
-    const changed = () => {
-      refresh();
-      void reloadAccess();
-    };
-    const undoThen = (undo: () => Promise<void>) => (keyboard?: boolean) => {
-      const at = document.activeElement;
-      // Only focus that is lost, on the title or on the message itself moves: a row in the sidebar keeps it.
-      if (keyboard && (!at || at === document.body || at === heading.current || at.closest(".toast"))) {
-        heading.current?.focus({ preventScroll: true });
-        heading.current?.scrollIntoView({ block: "center" });
-      }
-      void undo().then(changed, (e: unknown) => show(e instanceof Error ? e.message : String(e)));
-    };
-    return {
-      changed,
-      done: (text, undo, ms) => {
-        show(text, undo && undoThen(undo), ms);
-        changed();
-      },
-    };
-  }, [refresh, reloadAccess, show]);
-
+  const { show, notify, retry } = useArtifactFeedback({
+    heading,
+    column,
+    loaded,
+    refresh,
+    reloadAccess: access.reload,
+    askWhose,
+    redraw: pictures.redraw,
+    failed: !!(error || access.error || whose.error),
+  });
   // Only a server that names sharing takes other artifacts with an answer, and it says who is in.
   const canAttach = inside !== undefined && (!member || edits);
   const writers = useWriters(view, { owner: member?.owner, known, answering, attachTo: canAttach ? id : undefined });
 
   const t = view?.thread;
+  const drawing = useDrawingActions(view, round, !pending && (!member || edits), filesOf);
   const writable = !!t && !pending && (!member || edits) && isOwnArtifact(t) && t.kind === "canvas";
   const own = !!t && !member && !pending && isOwnArtifact(t);
   const accessText = access.access && ruleLabel(access.access, access.level, access.names, own);
   const nothingToShare = !member && holdsOnlyQuestions(view?.posts ?? []);
-  const menu = artifactMenu(
+  const menu = useArtifactCommands(
     {
       own,
       writable,
       received: !!member || pending,
       leave: !!member,
-      heard: !!view && hasReader(view, view.posts[round]) && !viewsOnly,
+      heard: !!view && hasReader(view, view.posts[round], shared) && !viewsOnly,
       unpublished: t?.unpublished,
       access: count > 1 && accessText ? `${S.member.agents} ${accessText}` : accessText,
       id,
@@ -238,99 +137,20 @@ export default function ArtifactPage({ id }: { id: string }) {
       nothingToShare,
     },
     {
-      open: setDialog,
-      toggleStar: () => {
-        const on = !listed?.starred;
-        const run = (v: boolean) => library.setStar(id, v).catch((e: unknown) => show(noAnswerText(e) ?? S.toast.starFailed));
-        void run(on);
-        show(on ? "Starred" : "Unstarred", () => run(!on));
-      },
-      edit: () => navigate(base + editPath(id)),
-      copyId: () => void copyText(`cadenza open ${id}`).then((ok) => show(ok ? S.toast.copied : S.toast.copyBlocked)),
-      copyLink: () => {
-        const link = (source?.url ?? location.origin) + artifactPath(id) + placeQuery();
-        void copyText(link).then((ok) => show(ok ? S.toast.linkCopied : S.toast.copyBlocked));
-      },
-      togglePublished: () => {
-        const op = t?.unpublished ? "artifact-publish" : "artifact-unpublish";
-        const back = t?.unpublished ? "artifact-unpublish" : "artifact-publish";
-        void client.call(op, { params: { id } }).then(
-          () => notify.done(t?.unpublished ? "Published again" : "Unpublished", () => client.call(back, { params: { id } })),
-          (e: unknown) => show(e instanceof Error ? e.message : String(e)),
-        );
-      },
-      toggleArchived: () => {
-        const status = (archived: boolean) => ({ params: { id }, body: { status: archived ? "archived" : "active" } });
-        const was = t?.status === "archived";
-        void client.call("thread-status", status(!was)).then(
-          () => {
-            library.archived(id, !was);
-            notify.done(was ? S.toast.restored : S.toast.archived, async () => {
-              await client.call("thread-status", status(was));
-              library.archived(id, was);
-            });
-          },
-          (e: unknown) => show(e instanceof Error ? e.message : String(e)),
-        );
-      },
+      ready: loaded && !pending,
+      known,
+      enabled: loaded && !dialog && !place,
+      column,
+      widen,
+      download: drawing.download,
+      setDialog,
+      notify,
+      show,
     },
   );
   const restore = t?.status === "archived" ? menu.find((m) => m.label === S.menu.restore)?.onSelect : undefined;
-  useEffect(() => {
-    if (!view || !t || pending) return;
-    const action = requestedAction(search);
-    if (!action || (action === "leave" && !known)) return;
-    forgetAction(search);
-    // An old link can ask for what only the owner does, or to leave your own.
-    if (!!member !== (action === "leave")) return;
-    // A library row can ask for Share before it knows the artifact only holds a question.
-    if (action === "share" && nothingToShare) show(S.menu.nothingToShare);
-    else setDialog(DIALOG_FOR_ACTION[action]);
-  }, [view, t, search, nothingToShare, show, member, pending, known]);
 
-  const fromMenu = menuKeys(menu, nothingToShare, show);
-  const handlers: KeyHandlers = {
-    ...fromMenu,
-    ...requestKeys(fromMenu),
-    "section-next": inPane(() => jumpSection(column.current, 1)),
-    "section-prev": inPane(() => jumpSection(column.current, -1)),
-    // v goes to the version tabs, where ← → change the version.
-    versions: inPane(() => {
-      const tab = column.current?.querySelector<HTMLElement>(".cz-rounds [aria-selected='true']");
-      if (tab) tab.focus();
-      else show(S.keys.oneVersion);
-    }),
-    ...(widen && { width: inPane(widen) }),
-    "page-next": inPane(() => pressPageButton("Next page")),
-    "page-prev": inPane(() => pressPageButton("Previous page")),
-    contents: inPane(() => pressPageButton("Contents")),
-    undo: (event) => toaster.undo(!!event.key),
-  };
-  useKeys(loaded && !dialog && !place ? handlers : {});
-
-  if (!view || !t || !loaded) {
-    const closed = member && closedWords(member.owner);
-    return error ? (
-      <div className="cz-col">
-        {error instanceof ApiError && error.kind === "not_found" ? (
-          <div className="cz-gone" role="alert">
-            <b>{closed?.title ?? "No longer available"}</b>
-            <span>{closed?.message ?? "It was deleted, or it isn't shared with you."}</span>
-          </div>
-        ) : needsUpdate(error) ? (
-          <ErrorText error={S.member.oldPage} onRetry={() => location.reload()} retryLabel={S.member.reload} />
-        ) : (
-          <ErrorText error={error} onRetry={retry} />
-        )}
-        <ClosedNoteLine id={id} />
-        <Link to="/" className="btn cz-gone-back">
-          Back to the library
-        </Link>
-      </div>
-    ) : (
-      <p className="cz-muted cz-col">Loading…</p>
-    );
-  }
+  if (!view || !t || !loaded) return <ArtifactLoading id={id} member={member} error={error} retry={retry} />;
 
   const agent = agentLabel(t.agent);
   const by = versionBy(view.posts, view.posts[round]?.id, t, writers.who);
@@ -340,12 +160,16 @@ export default function ArtifactPage({ id }: { id: string }) {
       ? [{ label: S.member.crumb }, { label: t.title, current: true }]
       : artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined, sourceHere);
   // Questions between are not versions, here as in the tabs.
-  const newest = Math.max(1, versionOnScreen(view.posts));
-  const shownVersion = Math.max(1, versionOnScreen(view.posts, view.posts[round]?.id));
+  const { newest, shownVersion } = drawing;
   const shownAt = (shownVersion < newest && view.posts[round]?.created_at) || t.updated_at;
   const page = (
     <div className="cz-art">
-      <ArtifactHeader crumbs={crumbs} menu={menu} width={widen && <WidthButton width={width} said={said} onNext={widen} />} />
+      <ArtifactHeader
+        crumbs={crumbs}
+        menu={menu}
+        edit={drawing.edit}
+        width={widen && <WidthButton width={width} said={said} onNext={widen} />}
+      />
       <div className="cz-col" data-width={width === "normal" ? undefined : width} ref={column}>
         <p className="cz-where">{whereLine(crumbs)}</p>
         <h1 tabIndex={-1} ref={heading}>
@@ -357,6 +181,17 @@ export default function ArtifactPage({ id }: { id: string }) {
             undefined,
             shownVersion,
           )}
+          <FilesOf.Provider value={filesOf}>
+            <DrawingTools
+              {...drawing.tools}
+              owner={member?.owner.name}
+              close={(share) => {
+                drawing.close();
+                refresh();
+                if (share) setDialog("share");
+              }}
+            />
+          </FilesOf.Provider>
           {writable && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit
@@ -422,23 +257,26 @@ export default function ArtifactPage({ id }: { id: string }) {
             />
           </Suspense>
         )}
-        <FilesOf.Provider value={filesOf}>
-          <Reading
-            received={!!member || pending}
-            viewsOnly={viewsOnly}
-            view={view}
-            shown={shown}
-            onRound={setRound}
-            access={access}
-            agent={agent}
-            notify={notify}
-            keys={!dialog && !place}
-            attempt={pictures.attempt}
-            place={place}
-            onPlace={setPlace}
-            pictures={pictures.host(commenting(view, view.posts[round], viewsOnly) === "write")}
-          />
-        </FilesOf.Provider>
+        <DrawingActions.Provider value={drawing.tools.actions}>
+          <FilesOf.Provider value={filesOf}>
+            <Reading
+              shared={shared}
+              received={!!member || pending}
+              viewsOnly={viewsOnly}
+              view={view}
+              shown={shown}
+              onRound={setRound}
+              access={access}
+              agent={agent}
+              notify={notify}
+              keys={!dialog && !place}
+              attempt={pictures.attempt}
+              place={place}
+              onPlace={setPlace}
+              pictures={pictures.host(commenting(view, view.posts[round], viewsOnly, shared) === "write")}
+            />
+          </FilesOf.Provider>
+        </DrawingActions.Provider>
       </div>
       {member && dialog === "members" && (
         <Dialog title={S.member.people} className="share-dlg share-sheet share-came" onClose={() => setDialog(null)}>

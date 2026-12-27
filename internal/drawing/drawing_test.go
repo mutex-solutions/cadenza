@@ -1,0 +1,179 @@
+package drawing
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+const scene = `{"type":"excalidraw","elements":[{"id":"t","type":"text","text":"sau","y":20},{"id":"r","type":"rectangle","x":40,"y":40,"width":260,"height":90},{"id":"a","type":"text","text":"trước","y":0}]}`
+
+func TestCheck(t *testing.T) {
+	h := strings.Repeat("a", 64)
+	file := `{"type":"excalidraw","elements":[{"type":"image","fileId":"p"}],"files":{"p":{"dataURL":"file:` + h + `"}}}`
+	for _, good := range []string{scene, file, `{"type":"excalidraw","elements":[{"type":"text","link":"mailto:a@b.com"},{"type":"ellipse","link":"https://example.org"},{"type":"line","link":"http://example.org"}]}`} {
+		if err := Check([]byte(good), []string{h}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, b := range map[string]string{
+		"json":     "{",
+		"type":     `{"type":"other","elements":[]}`,
+		"elements": `{"type":"excalidraw"}`,
+		"size":     scene + strings.Repeat(" ", 2<<20),
+		"count":    `{"type":"excalidraw","elements":[` + strings.Repeat(`{"type":"line"},`, 5000) + `{"type":"line"}]}`,
+		"finite":   strings.Replace(scene, "260", "1e999", 1),
+		"inside":   strings.Replace(file, h, strings.Repeat("b", 64), 1),
+		"data":     strings.Replace(file, "file:", "data:", 1),
+		"sha":      strings.Replace(file, h, "bad", 1),
+		"missing":  strings.Replace(file, `"fileId":"p"`, `"fileId":"q"`, 1),
+		"url":      strings.Replace(file, "file:", "https://", 1),
+		"entry":    strings.Replace(file, `"dataURL"`, `"no"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if Check([]byte(b), []string{h, "bad"}) == nil {
+				t.Error("accepted invalid drawing")
+			}
+		})
+	}
+	for _, el := range []string{`null`, `{"type":"iframe"}`, `{"type":"embeddable"}`, `{"type":"other"}`, `{"type":"line","link":"javascript:void(0)"}`, `{"type":"line","link":"//example.org"}`, `{"type":"line","link":1}`} {
+		if Check([]byte(`{"type":"excalidraw","elements":[`+el+`]}`), nil) == nil {
+			t.Errorf("accepted %s", el)
+		}
+	}
+}
+
+func TestCheckSVG(t *testing.T) {
+	for _, s := range []string{
+		`<svg xmlns="http://www.w3.org/2000/svg"><defs><style>@font-face{src:url(data:font/woff2;base64,YQ==)}</style></defs><g clip-path="url(#a)"><path d="M0 0"/><text>Look @import</text></g></svg>`,
+		`<svg xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="data:image/png;base64,YQ=="/><use href="#a"/></svg>`,
+	} {
+		if err := CheckSVG([]byte(s)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, s := range map[string]string{
+		"size":       "<svg>" + strings.Repeat(" ", 3<<20) + "</svg>",
+		"xml":        "<svg>",
+		"root":       "<g/>",
+		"two":        "<svg/><svg/>",
+		"tag":        "<svg><other/></svg>",
+		"script":     "<svg><script/></svg>",
+		"foreign":    "<svg><foreignObject/></svg>",
+		"anchor":     "<svg><a/></svg>",
+		"event":      `<svg onLoad="x"/>`,
+		"href":       `<svg><image href="https://example.org"/></svg>`,
+		"xlink":      `<svg xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="//other"/></svg>`,
+		"fill":       `<svg fill="UrL( 'http://other' )"/>`,
+		"font":       `<svg><style>@font-face{src:url(https://other)}</style></svg>`,
+		"import":     `<svg><style>@IMPORT 'a'</style></svg>`,
+		"escaped":    `<svg style="fill:u\72l(http://other)"/>`,
+		"split":      `<svg><style>u<![CDATA[rl(//other)]]></style></svg>`,
+		"base":       `<svg xml:base="https://other"/>`,
+		"directive":  `<!DOCTYPE svg><svg/>`,
+		"stylesheet": `<?xml-stylesheet href="a"?><svg/>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if CheckSVG([]byte(s)) == nil {
+				t.Error("accepted invalid SVG")
+			}
+		})
+	}
+}
+
+func TestEdit(t *testing.T) {
+	b := []byte(scene)
+	if Words(b) != "trước\nsau" {
+		t.Error("missing reading order")
+	}
+	if len([]rune(Words([]byte(strings.Replace(scene, "sau", strings.Repeat("ệ", 20100), 1))))) != 20000 {
+		t.Error("missing word limit")
+	}
+	out, err := Apply(b, []map[string]any{{"id": "n", "type": "rectangle", "x": 400., "text": "Pay"}, {"type": "arrow", "from": "r", "to": "n"}}, []map[string]any{{"id": "r", "text": "Log in"}}, []string{"t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Short(out)
+	for _, want := range []string{`r rectangle 40,40 260×90 "Log in"`, "r -> n", "Pay", "trước"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %s in %s", want, s)
+		}
+	}
+	if strings.Contains(s, "sau") || !json.Valid(out) {
+		t.Error("remove failed")
+	}
+	if _, err = Apply(b, nil, nil, []string{"missing"}); err == nil {
+		t.Error("unknown id accepted")
+	}
+}
+
+func FuzzCheck(f *testing.F) {
+	f.Add([]byte(scene))
+	f.Add([]byte("<svg/>"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if Check(b, nil) == nil {
+			Words(b)
+			Short(b)
+		}
+		_ = CheckSVG(b)
+	})
+}
+
+func TestDrawingLimits(t *testing.T) {
+	tooMany := make([]string, 21)
+	for i := range tooMany {
+		tooMany[i] = strings.Repeat("a", 64)
+	}
+	if Check([]byte(scene), tooMany) == nil {
+		t.Error("accepted 21 inside files")
+	}
+	files := map[string]any{}
+	for i := range 21 {
+		files[string(rune('a'+i))] = map[string]any{"dataURL": "file:" + tooMany[i]}
+	}
+	b, _ := json.Marshal(map[string]any{"type": "excalidraw", "elements": []any{}, "files": files})
+	if Check(b, tooMany[:1]) == nil {
+		t.Error("accepted 21 files")
+	}
+	for _, v := range []string{`{"type":"line","id":"a"},{"type":"line","id":"a"}`, `{"type":"rectangle","x":"NaN"}`, `{"type":"text","y":null}`, `{"type":"selection"}`, `{"type":"text","link":"https:example.org"}`} {
+		if Check([]byte(`{"type":"excalidraw","elements":[`+v+`]}`), nil) == nil {
+			t.Errorf("accepted %s", v)
+		}
+	}
+	if CheckSVG([]byte(`<svg xmlns="urn:wrong"/>`)) == nil {
+		t.Fatal("wrong namespace")
+	}
+	if CheckSVG([]byte(`<svg><style>body {background:image-set("https://example.org" 1x)}</style></svg>`)) == nil {
+		t.Error("accepted outside CSS image")
+	}
+}
+
+func TestApplyPreservesUnrelatedShapes(t *testing.T) {
+	out, err := Apply([]byte(scene), nil, []object{{"id": "r", "x": 99.}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, els, err := parse(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if els[0]["fontFamily"] != nil {
+		t.Fatal("changed unrelated text")
+	}
+}
+
+func TestDrawKeepsLabelStyle(t *testing.T) {
+	b := []byte(`{"type":"excalidraw","elements":[{"id":"r","type":"rectangle","width":90,"height":30},{"id":"l","type":"text","containerId":"r","fontFamily":3,"fontSize":12,"text":"Before"}]}`)
+	out, err := Apply(b, nil, []object{{"id": "r", "text": "After"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, els, err := parse(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := els[1]
+	if l["fontFamily"] != 3. || l["fontSize"] != 12. || l["text"] != "After" {
+		t.Error("label style changed")
+	}
+}

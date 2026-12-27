@@ -103,3 +103,16 @@ describe("baseline", () => {
     expect(() => parseBaseline(bad)).toThrow(/line 1/);
   });
 });
+
+it("checks the lazy drawing editor against the same chunk budget", () => {
+  const b = { ...BUDGETS, web: { ...BUDGETS.web, namedChunksKB: { drawing: 300 } } };
+  const result = checkBudgets(
+    measurement([file("assets/drawing.js", "chunk", 299 * KB), file("assets/drawingOther.js", "chunk", 51 * KB)]),
+    b,
+    new Map(),
+  );
+  expect(result.failures).toEqual([
+    "assets/drawing.js is 299.0 KB, over its 50.0 KB budget.",
+    "assets/drawingOther.js is 51.0 KB, over its 50.0 KB budget.",
+  ]);
+});

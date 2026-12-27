@@ -43,6 +43,12 @@ func replyFiles(files string) []string {
 func fileHashes(refs []media.FileRef) []string {
 	var out []string
 	for _, r := range refs {
+		if r.Drawing != nil {
+			out = append(out, fileHashes(r.Related())...)
+			if r.Drawing.PNG != "" {
+				out = append(out, r.Drawing.PNG)
+			}
+		}
 		for _, sha := range []string{r.SHA256, r.PreviewSHA256} {
 			if sha != "" {
 				out = append(out, sha)

@@ -1,3 +1,5 @@
+import { drawingParts } from "./scripts/drawing-parts.mjs";
+import { drawingAssets } from "./scripts/drawing-assets.mjs";
 import { visualizer } from "rollup-plugin-visualizer";
 import { editorChunkGroups } from "@cadenza/note-editor/chunks";
 import { defineConfig } from "vite";
@@ -15,7 +17,14 @@ const api = process.env.CADENZA_API ?? "http://localhost:8080";
 // for unknown paths. Modern browsers only (no legacy build or polyfills), as
 // CONTRIBUTING.md "Bundle size" asks.
 export default defineConfig({
-  plugins: [preloadFont(), ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : [])],
+  resolve: { dedupe: ["react", "react-dom", "@excalidraw/mermaid-to-excalidraw"] },
+  optimizeDeps: { exclude: ["@excalidraw/excalidraw"] },
+  plugins: [
+    drawingAssets(),
+    drawingParts(),
+    preloadFont(),
+    ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : []),
+  ],
   css: { postcss: { plugins: [woff2Only()] } },
   server: {
     // client/, the one file beside it that the licences page shows, and in tests the words the server records
@@ -50,7 +59,15 @@ export default defineConfig({
       // All startup code in one file: it is always loaded together, and one file compresses better than twenty. The
       // note editor's packages are each cut small enough for a later chunk: a group takes its own packages only.
       output: {
-        codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: "app", tags: ["$initial"] }, ...editorChunkGroups()] },
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: "app", tags: ["$initial"] },
+            ...editorChunkGroups(),
+            { name: "editorWords", test: /screens\/drawing\.ts$/ },
+            { name: "drawing", test: /drawing\/engine\.tsx$/, includeDependenciesRecursively: true },
+          ],
+        },
       },
     },
   },

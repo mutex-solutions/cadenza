@@ -1956,6 +1956,11 @@ SELECT s.machine_id FROM agent_sessions s JOIN machines m ON m.owner_id = s.owne
 WHERE s.owner_id = $1 AND s.id = $2 AND s.revoked_at IS NULL AND m.removed_at IS NULL
   AND s.last_used_at > $3
 `
+	case "LockAndGetThread":
+		return `-- name: LockAndGetThread :one
+UPDATE threads SET next_seq = next_seq WHERE owner_id = $1 AND id = $2
+RETURNING id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words
+`
 	case "LockDeletedArtifact":
 		return `-- name: LockDeletedArtifact :execrows
 
@@ -2643,6 +2648,10 @@ ON CONFLICT (session_id) DO UPDATE SET acked_seq = excluded.acked_seq
 		return `-- name: SetDeviceBadgeOthers :execrows
 UPDATE devices SET badge_others = $1
 WHERE owner_id = $2 AND id = $3 AND disabled_at IS NULL
+`
+	case "SetDrawingPNG":
+		return `-- name: SetDrawingPNG :execrows
+UPDATE attachments SET file=$1 WHERE post_id=$2 AND idx=0
 `
 	case "SetGrantEdit":
 		return `-- name: SetGrantEdit :execrows

@@ -62,6 +62,8 @@ type Artifacts interface {
 
 // Files is what sharing needs from file storage: the files service.
 type Files interface {
+	Read(ctx context.Context, owner kernel.OwnerID, sha256 string, limit int64) ([]byte, error)
+	StoredSize(ctx context.Context, owner kernel.OwnerID, sha256 string) (int64, error)
 	PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (files.UploadResponse, error)
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)

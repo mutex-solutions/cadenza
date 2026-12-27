@@ -26,3 +26,31 @@ it("goes from a pin to its comment at once for a reader who asks for less motion
   }
   expect(moves).toEqual(["smooth", "auto"]);
 });
+
+it("shows a drawing once, with its words and the picture's pin target", () => {
+  const png = { sha256: "p", name: "a.png", size: 1, type: "image/png" };
+  const file = {
+    ...png,
+    name: "a.excalidraw",
+    sha256: "j",
+    type: "application/vnd.excalidraw+json",
+    drawing: { shapes: 1, svg: "s", png: "p" },
+  };
+  const post = {
+    id: "p1",
+    seq: 1,
+    created_at: 0,
+    title: "Flow",
+    summary: "Tiếng Việt",
+    attachments: [
+      { index: 0, file: png },
+      { index: 1, file },
+    ],
+  };
+  const { container } = renderWith(
+    <PostCard post={post} replies={[]} onViewer={() => {}} pictures={{ onOpen: () => {} }} />,
+    makeServices({}).services,
+  );
+  expect(container.querySelectorAll(".cz-attachment")).toHaveLength(1);
+  expect(container.querySelector('[data-index="0"] .cz-pick-area img')?.getAttribute("alt")).toBe(post.summary);
+});

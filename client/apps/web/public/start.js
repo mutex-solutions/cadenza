@@ -8,9 +8,12 @@
     const list = signedIn && path === "/" && !location.search;
     const by = list && localStorage.getItem("cadenza.groupBy");
     const answers = {};
-    const ask = (name) => {
+    const ask = (name, drawings = false) => {
       const url = `${api}/api/v1/${name}`;
-      answers[url] = fetch(url, { headers: { Accept: "application/json" }, credentials: api ? "include" : "same-origin" });
+      answers[url] = fetch(url, {
+        headers: { Accept: "application/json", ...(drawings ? { "Cadenza-App-Shows": "drawings" } : {}) },
+        credentials: api ? "include" : "same-origin",
+      });
       answers[url].catch(() => {});
       return url;
     };
@@ -23,7 +26,7 @@
         if (response.ok) {
           try {
             const { features, mode } = await response.clone().json();
-            ask(`library?${sessions}limit=50${features?.includes("share") ? "&originals=true" : ""}`);
+            ask(`library?${sessions}limit=50${features?.includes("share") ? "&originals=true" : ""}`, features?.includes("drawings"));
             // Waiting devices stand above the rows. Don't wait for the library to ask for them.
             if (mode === "local") ask("trusted-devices/requests");
           } catch {

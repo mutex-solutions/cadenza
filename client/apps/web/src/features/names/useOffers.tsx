@@ -11,6 +11,18 @@ import { useServices } from "../../app/services.tsx";
 import { initials } from "../accounts/initials.ts";
 import "./names.css";
 
+function useOfferedPeople(offers: PeopleOffers, chosen?: readonly PersonBox[]) {
+  const { people: found } = useSyncExternalStore(offers.subscribe, offers.getState);
+  return useMemo(
+    () =>
+      unchosenPeople(
+        found,
+        chosen?.map((b) => b.name),
+      ),
+    [chosen, found],
+  );
+}
+
 export function useOffers({
   typed,
   on,
@@ -32,15 +44,7 @@ export function useOffers({
 }) {
   const { client } = useServices();
   const [offers] = useState(() => new PeopleOffers(client));
-  const { people: found } = useSyncExternalStore(offers.subscribe, offers.getState);
-  const people = useMemo(
-    () =>
-      unchosenPeople(
-        found,
-        chosen?.map((b) => b.name),
-      ),
-    [chosen, found],
-  );
+  const people = useOfferedPeople(offers, chosen);
   const [at, setAt] = useState<number>();
   const id = useId();
   const list = useRef<HTMLUListElement>(null);

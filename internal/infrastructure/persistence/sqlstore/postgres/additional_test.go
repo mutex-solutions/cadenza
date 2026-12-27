@@ -20,7 +20,7 @@ import (
 )
 
 // storedFiles is library.Files for service tests over the real store.
-type storedFiles struct{}
+type storedFiles struct{ library.Files }
 
 func (storedFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
 func (storedFiles) ConfirmWith(_ context.Context, _ kernel.OwnerID, _ []media.FileRef, store func(files.RecordFiles) error) error {

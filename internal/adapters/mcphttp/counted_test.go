@@ -42,6 +42,7 @@ func TestWritesOverMCPAreCounted(t *testing.T) {
 		"reply":        {"reply_id": "r_1", "text": "Yes."},
 		"done":         {"thread_id": "t_1"},
 		"comment":      {"artifact": "t_1", "text": "hello"},
+		"draw":         {"artifact": "t_1", "base_version": 1},
 		"note-save":    {"artifact": "t_1", "base_version": 1, "body": "new"},
 		"archive":      {"artifact": "t_1"},
 		"share":        {"artifact": "t_1"},
