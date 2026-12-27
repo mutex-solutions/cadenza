@@ -33,7 +33,9 @@ export class Device extends App {
     owner: Owner,
     more: BrowserContextOptions = {},
   ): Promise<Device> {
-    const context = await browser.newContext({ ...looks[look], ...more, baseURL: cadenza.server.url });
+    // With touch on, Playwright's Firefox sends a mouse without the pointer events a drawing listens to.
+    const touch = browser.browserType().name() === "firefox" ? { hasTouch: false } : {};
+    const context = await browser.newContext({ ...looks[look], ...touch, ...more, baseURL: cadenza.server.url });
     await context.addCookies([{ name: sessionCookie, value: owner.token, url: cadenza.server.url }]);
     return new Device(context, await context.newPage(), cadenza, owner);
   }

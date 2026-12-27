@@ -16,6 +16,7 @@ async function open(page: Page, path: string, extra: Record<string, unknown>) {
     library: { items: [], counts: {}, as_of: 1 },
     events: { events: [], last: 1 },
     drafts: { drafts: [] },
+    machines: { machines: [] },
     "trusted-devices/requests": { requests: [] },
     catalog: { recent: [block], items: [block] },
     "catalog/block/week-card": { entry: block, definition },

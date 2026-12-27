@@ -1,6 +1,7 @@
 // The web note toolbar on a touch screen, including when no keyboard is open.
 import { canvasText } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
+import { pasteItem } from "../src/clipboard.ts";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -19,11 +20,7 @@ test("a tap undoes and redoes a deletion after an HTML-only paste", async ({ app
   }
   expect(await tools.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await text.tap();
-  await text.evaluate((el) => {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData("text/html", "<p>Shopping</p><p>Tea<br>Milk</p>");
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-  });
+  await pasteItem(page, "text/html", btoa("<p>Shopping</p><p>Tea<br>Milk</p>"));
   await expect(text).toContainText("Milk");
   await page.keyboard.press("Backspace");
   await expect(text).not.toContainText("Milk");

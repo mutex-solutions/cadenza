@@ -1,5 +1,6 @@
 import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
+import { pasteItem } from "../src/clipboard.ts";
 
 // The note page around the text: focus, the address after the first save, who can read it, and pictures.
 
@@ -48,15 +49,10 @@ test("a picture pasted into a canvas goes into its text and is not uploaded a se
   await page.goto(`/a/${id}/edit`);
   await canvasText(page).click();
   await page.keyboard.press("ControlOrMeta+End");
-  await canvasText(page).evaluate((el) => {
-    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-    const data = new DataTransfer();
-    data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "seen.png", { type: "image/png" }));
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  });
+  await pasteItem(page, "image/png", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
   await expect(canvasText(page).getByRole("img", { name: "Picture" })).toBeVisible();
   await expectSaved(page);
-  await expect.poll(() => canvasBody(cadenza.owner.client, id)).toContain("seen.webp");
+  await expect.poll(() => canvasBody(cadenza.owner.client, id)).toMatch(/!\[[^\]]*\]\([^)]*\.webp\)/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 

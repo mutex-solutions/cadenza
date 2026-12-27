@@ -478,6 +478,7 @@ func TestEventsCatchUpAndStream(t *testing.T) {
 
 // An app that resumes with nothing new to catch up on must still see the stream
 // open at once; otherwise it shows "Connecting" until the next change or ping.
+// Firefox says "open" only at the first byte after the headers.
 func TestStreamResumeOpensWithoutNewEvents(t *testing.T) {
 	h := newHarness(t)
 	_, owner := h.Owner(t)
@@ -498,9 +499,12 @@ func TestStreamResumeOpensWithoutNewEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stream did not open: %v", err)
 	}
-	res.Body.Close()
+	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", res.StatusCode)
+	}
+	if _, err := res.Body.Read(make([]byte, 1)); err != nil {
+		t.Fatalf("nothing came after the headers: %v", err)
 	}
 }
 

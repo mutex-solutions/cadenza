@@ -4,9 +4,10 @@ import { makeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest as test, type Cadenza } from "../src/fixtures.ts";
 import type { App } from "../src/app.ts";
 import { axeProblems } from "../src/ui/axe.ts";
+import { allowClipboard } from "../src/clipboard.ts";
 
 async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(page.context());
   const id = await makeCanvas(owner.client, title, `# ${title}`);
   await page.goto(`/a/${id}`);
   await app.moreMenu("Share");

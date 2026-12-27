@@ -39,14 +39,16 @@ test("a drawing takes the theme's dark sheet and stays at its own size", async (
     page.evaluate((l) => localStorage.setItem("cadenza.look", JSON.stringify(l)), { scheme, appearance });
   const picture = page.locator(".cz-pick-area img").first();
   const nord = [46, 52, 64];
+  /** How far the colour there is from the theme's. Firefox rounds a picture's colours one step down. */
+  const off = async (selector: string) => Math.max(...(await corner(page, selector)).map((c, i) => Math.abs(c - nord[i]!)));
   await look("nord", "dark");
   await page.reload();
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(268);
   expect((await picture.boundingBox())!.width).toBe(268);
   expect((await page.locator(".cz-pick-area").first().boundingBox())!.width).toBe(268);
-  expect(await corner(page, ".cz-pick-area img")).toEqual(nord);
+  expect(await off(".cz-pick-area img")).toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect.poll(() => corner(page, ".draw-board")).toEqual(nord);
+  await expect.poll(() => off(".draw-board")).toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: "Done", exact: true }).click();
   // On a narrow screen a wide one still fits.
   await page.setViewportSize({ width: 240, height: 700 });

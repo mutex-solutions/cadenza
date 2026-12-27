@@ -27,8 +27,8 @@ async function drawing(client: Client) {
   const [file, png, svg, dark] = await uploadFiles(client, [
     bytes("map.excalidraw", JSON.stringify({ type: "excalidraw", elements: [{ id: "a", type: "text", text: "Hà Nội" }] })),
     { name: "map.png", type: "image/png", data: new Blob([new Uint8Array(greyPng(60, 40))]), width: 60, height: 40 },
-    bytes("map.svg", '<svg xmlns="http://www.w3.org/2000/svg"><text>Hà Nội</text></svg>'),
-    bytes("dark.svg", '<svg xmlns="http://www.w3.org/2000/svg"><text fill="white">Hà Nội</text></svg>'),
+    bytes("map.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><text>Hà Nội</text></svg>'),
+    bytes("dark.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><text fill="white">Hà Nội</text></svg>'),
   ]);
   const { artifact_id: id } = await client.call("drawing-new", {
     body: { title: "Map", file: file!, png: png!, svg: svg!, svg_dark: dark!, box: [0, 0, 60, 40] },

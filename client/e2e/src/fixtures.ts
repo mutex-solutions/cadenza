@@ -5,6 +5,7 @@ import { knownGaps, missing, type Screen } from "./screens.ts";
 import { emptySeed, seedScenario, type Seeded } from "./seed.ts";
 import { mutexInBrowser, startMutex, type Mutex } from "./seed-mutex.ts";
 import { seedShareHost } from "./seed-share.ts";
+import { keepFromCrashing } from "./firefox.ts";
 import { startPeopleServer, type PeopleServer } from "./seed-people.ts";
 import { startServer, type OwnServer, type RunningServer } from "./server.ts";
 import { loadStack, stackMode, stackOwner, stackSeed, type Stack } from "./modes/stack.ts";
@@ -97,6 +98,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     // The session cookie belongs to the API host (a separate one when hosted).
     // Over HTTPS the server reads only the __Host- name, which must be Secure.
     const https = cadenza.server.url.startsWith("https:");
+    await keepFromCrashing(context);
     await context.addCookies([
       { name: https ? `__Host-${sessionCookie}` : sessionCookie, value: cadenza.owner.token, url: cadenza.server.url, secure: https },
     ]);
