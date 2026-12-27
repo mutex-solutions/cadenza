@@ -66,9 +66,15 @@ type AskArgs struct {
 func (a AskArgs) Input() spec.AskInput {
 	return spec.AskInput{ThreadID: a.ThreadID, PostID: a.PostID, Text: media.Redact(a.Text), Choices: media.RedactAll(a.Choices),
 		Waiting: a.Waiting, Replaces: a.Replaces, Notify: media.Redact(a.NotifyTitle), NewThread: a.NewThread,
-		Title: media.Redact(a.Title), Review: a.Review, RetryID: RetryID(a),
+		Title: media.Redact(a.Title), Review: a.Review, RetryID: a.retryID(),
 		Why: media.Redact(a.Why), IfYes: media.Redact(a.IfYes), IfNo: media.Redact(a.IfNo),
 		At: a.At, Recommend: media.Redact(a.Recommend), Reason: media.Redact(a.Reason), Proposal: media.Redact(a.Proposal), Key: a.Key}
+}
+
+// retryID leaves out Waiting: saying that you are blocked is no other question.
+func (a AskArgs) retryID() string {
+	a.Waiting = false
+	return RetryID(a)
 }
 
 // WithdrawArgs is the withdraw tool's input.
@@ -340,12 +346,12 @@ func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remot
 	add(s, "templates", desc("templates", " With a name: "+desc("template", "")), func(ctx context.Context, b Backend, in TemplatesArgs) (any, error) {
 		return shownOnce(b.Templates(ctx, in.Name))
 	})
-	add(s, "add-template", desc("add-template", ""), func(ctx context.Context, b Backend, in MakeTemplateArgs) (any, error) {
+	add(s, "add-template", desc("add-template", " A change to a template waits until your human chooses it in Templates."), func(ctx context.Context, b Backend, in MakeTemplateArgs) (any, error) {
 		def, err := json.Marshal(in.Definition)
 		if err != nil {
 			return nil, err
 		}
-		return b.MakeTemplate(ctx, def)
+		return templateAdded(b.MakeTemplate(ctx, def))
 	})
 	if remote {
 		add(s, uploadTool, desc("upload", " PUT bytes with the exact headers. Use file_refs or {\"file\": <ref>} in template data."),

@@ -2556,6 +2556,7 @@ export interface TemplateInfo {
   guide: string;
   example: unknown;
   blocks?: TemplateBlock[];
+  waiting?: number;
 }
 
 export interface TemplateList {

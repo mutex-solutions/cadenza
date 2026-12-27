@@ -362,6 +362,8 @@ type TemplateInfo struct {
 	Example    json.RawMessage `json:"example"`
 
 	Blocks []TemplateBlock `json:"blocks,omitempty"`
+	// Waiting is the version that waits for the owner's choice.
+	Waiting int `json:"waiting,omitempty"`
 }
 
 // TemplateBlock gives the fields of a block of which the template keeps

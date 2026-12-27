@@ -52,6 +52,17 @@ func (s *Service) asked(ctx context.Context, r Repo, a Actor, p *Post, out *Show
 	return nil
 }
 
+// nobodyAsked warns that post p shows a decision without a question to answer:
+// it reads like one, but only a question reaches the owner as one.
+func nobodyAsked(p *Post, out *ShowOutput) {
+	if out.QuestionID != "" || len(out.QuestionIDs) > 0 ||
+		!slices.ContainsFunc(p.Attachments, func(a Attachment) bool { return a.Template == DecisionTemplate }) {
+		return
+	}
+	out.Warnings = append(out.Warnings, fmt.Sprintf("nobody was asked: the decision template only shows a decision. "+
+		"To get an answer, run `cadenza ask \"…\" --about %s`; next time run only `cadenza ask`, which posts the decision too", p.ID))
+}
+
 // posted is a post stored in this transaction: its artifact as it was before
 // the post, and the questions the post brought.
 type posted struct {

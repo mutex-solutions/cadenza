@@ -120,6 +120,7 @@ var commandNotes = map[string][]string{
 		"With a name and --json: \"definition\" holds the whole template (name, use_for, guide, slots, example).",
 	},
 	"add-template": {
+		"A new name can be used at once. A change to a template waits (waits: true) until your human chooses it in Templates; until then posts use the version before.",
 		"The file is one JSON object: name, use_for, guide, slots (each with name and block) and example (filled data that shows every slot). All are required.",
 		"Start from a working one: `cadenza templates plan --json` prints it under \"definition\".",
 	},

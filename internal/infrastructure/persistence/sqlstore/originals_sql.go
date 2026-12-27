@@ -186,6 +186,20 @@ func OriginalAgentsSQL(d Dialect, person string) (string, []any) {
 // decides whether a listed row is readable or needs permission.
 func AgentOriginalsSQL(d Dialect, person, id string, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
+	return b.finish(b.agentOriginals(person, id, limit)), b.args
+}
+
+// AgentOriginalOrOwnSQL is AgentOriginalsSQL for one artifact, or that artifact
+// as the session's own work: role "owner" and no handle.
+func AgentOriginalOrOwnSQL(d Dialect, person, sessionID, id string) (string, []any) {
+	b := &sqlBuilder{d: d}
+	sql := "SELECT * FROM (" + b.agentOriginals(person, id, 1) + `) shared
+UNION ALL SELECT id, owner_id, 'owner', '', title, kind, author, updated_at, 0 FROM threads
+WHERE id = ` + b.arg(id) + " AND owner_id = " + b.arg(person) + " AND session_id = " + b.arg(sessionID)
+	return b.finish(sql), b.args
+}
+
+func (b *sqlBuilder) agentOriginals(person, id string, limit int) string {
 	sql := `SELECT t.id, t.owner_id, sp.role, pr.handle, t.title, t.kind, t.author, t.updated_at,
   CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
     ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END
@@ -199,5 +213,5 @@ WHERE ` + b.opensFor(person) + letIn + `
 	if id != "" {
 		sql += " AND t.id = " + b.arg(id)
 	}
-	return b.finish(sql + " ORDER BY t.updated_at DESC, " + b.byteOrder("t.id") + " LIMIT " + b.arg(limit)), b.args
+	return sql + " ORDER BY t.updated_at DESC, " + b.byteOrder("t.id") + " LIMIT " + b.arg(limit)
 }

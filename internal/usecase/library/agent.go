@@ -46,7 +46,11 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 			return s.showOutput(ctx, a, prev, in.Title)
 		}
 	}
-	return out, err
+	if err != nil {
+		return ShowOutput{}, err
+	}
+	nobodyAsked(plan.post, &out)
+	return out, nil
 }
 
 // planPost checks attachments and questions after the caller checks the post fields.
@@ -342,7 +346,11 @@ func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string)
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return out, err
 	}
-	return out, s.asked(ctx, s.store, a, p, &out)
+	if err := s.asked(ctx, s.store, a, p, &out); err != nil {
+		return out, err
+	}
+	nobodyAsked(p, &out)
+	return out, nil
 }
 
 // previewRef is the stored preview of an image. Its size is not in the post,

@@ -68,7 +68,7 @@ type Repo interface {
 	GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Question, error)
 	// CountOpenQuestions is how many questions of one session wait for the owner.
 	CountOpenQuestions(ctx context.Context, owner kernel.OwnerID, sessionID string) (int, error)
-	// UpdateQuestion writes the question's status as given; the caller holds
+	// UpdateQuestion writes the question's status and Waiting as given; the caller holds
 	// the thread's row lock and read the question under it.
 	UpdateQuestion(ctx context.Context, q *Question) error
 	// CloseQuestion closes a question (answered, dismissed or replaced) only

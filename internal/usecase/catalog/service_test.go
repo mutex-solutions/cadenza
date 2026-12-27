@@ -292,3 +292,30 @@ func TestBrowseLeavesBlockSampleForItem(t *testing.T) {
 		t.Fatal(item, err)
 	}
 }
+
+// Get names the version that waits, also under a name the owner deleted.
+func TestGetNamesTheVersionThatWaits(t *testing.T) {
+	s := newService(t)
+	changed := json.RawMessage(strings.Replace(custom, "A database schema change", "Schema change v2", 1))
+	for _, raw := range []json.RawMessage{json.RawMessage(custom), changed} {
+		if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	info, err := s.Get(ctx, "o_1", "db-migration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := json.Marshal(info); !strings.Contains(string(raw), `"waiting":2`) {
+		t.Errorf("waiting is not named: %s", raw)
+	}
+	if err := s.Change(ctx, "o_1", "template", "db-migration", "delete", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, changed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, "o_1", "db-migration"); !kernel.Is(err, kernel.KindNotFound) || !strings.Contains(err.Error(), "waits as version") {
+		t.Errorf("added again after a delete: %v", err)
+	}
+}

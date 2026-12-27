@@ -3154,8 +3154,8 @@ WHERE owner_id = $3 AND id = $4 AND status = 'open'
 `
 	case "UpdateQuestion":
 		return `-- name: UpdateQuestion :execrows
-UPDATE questions SET status = $1, replaced_by = $2, closed_at = $3
-WHERE owner_id = $4 AND id = $5
+UPDATE questions SET status = $1, replaced_by = $2, closed_at = $3, waiting = $4
+WHERE owner_id = $5 AND id = $6
 `
 	case "UpdateRecipient":
 		return `-- name: UpdateRecipient :exec

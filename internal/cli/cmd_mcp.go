@@ -115,7 +115,7 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 	if err != nil {
 		return nil, err
 	}
-	return withWarnings(out, append(warnings, out.Warnings...))
+	return withWarnings(out, mcptools.ToolWarnings(append(warnings, out.Warnings...)))
 }
 
 func (b *localBackend) Withdraw(ctx context.Context, ids []string) (any, error) {

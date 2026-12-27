@@ -272,7 +272,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## add-template
 
-Add a template or block.
+Add a template or block. A change to a template waits until your human chooses it in Templates.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

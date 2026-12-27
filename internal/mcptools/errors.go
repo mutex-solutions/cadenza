@@ -21,6 +21,9 @@ var toolPhrases = strings.NewReplacer(
 	"`cadenza reply <id> <text>`", "the reply tool",
 	"`cadenza ask \"…\" --why \"…\" --if-yes \"…\" --if-no \"…\"`", `call ask with "text", "why", "if_yes" and "if_no"`,
 	"or post the file itself: `cadenza post --title \"…\" report.md`", "or call post with your file and no template",
+	"run the same command again", "make the same call again",
+	"look with `cadenza trace` before you run it again", "look with trace before you call this again",
+	"before you run it again", "before you call this again",
 	"add --", "pass --",
 )
 
@@ -36,7 +39,9 @@ var (
 	toolCommand = regexp.MustCompile("(run )?`cadenza (" + strings.Join(localTools, "|") + ")`")
 	// waitCommand is a wait for, or a withdrawal of, what an id names.
 	waitCommand = regexp.MustCompile("(?:run )?`cadenza (wait|withdraw) ([a-z]+_[^` ]+)`")
-	flagName    = regexp.MustCompile(`--[a-z][a-z-]*`)
+	// askCommand is a question about a post.
+	askCommand = regexp.MustCompile("run `cadenza ask \"…\" --about ([^` ]+)`; next time run only `cadenza ask`")
+	flagName   = regexp.MustCompile(`--[a-z][a-z-]*`)
 )
 
 // flagArguments are the arguments that go by another name than their flag.
@@ -72,6 +77,7 @@ func toolFix(fix string) string {
 		}
 		return `call withdraw with "ids": ["` + m[2] + `"]`
 	})
+	fix = askCommand.ReplaceAllString(fix, `call ask with "post_id": "$1"; next time call only ask`)
 	fix = toolCommand.ReplaceAllStringFunc(fix, func(s string) string {
 		m := toolCommand.FindStringSubmatch(s)
 		if m[1] != "" {
@@ -88,6 +94,15 @@ func toolFix(fix string) string {
 		}
 		return flag
 	})
+}
+
+// ToolWarnings are a post's warnings with commands named as tools.
+func ToolWarnings(warnings []string) []string {
+	out := make([]string, len(warnings))
+	for i, w := range warnings {
+		out[i] = toolFix(w)
+	}
+	return out
 }
 
 // errorText is err as a tool answers it.

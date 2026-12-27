@@ -70,6 +70,8 @@ type client struct {
 	capabilities *spec.Version
 	// sent are the files of the post being made, for uploading them again.
 	sent []prepared
+	// filled is the template of the post being made, if the server gave it.
+	filled spec.TemplateInfo
 	// ready, if set, gets an answer whose files are saved before it is marked
 	// as picked up.
 	ready mcptools.Ready
@@ -182,13 +184,13 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		req.Header.Set(spec.HeaderMCPRetry, prior)
 	}
 	req.Header.Set("User-Agent", "cadenza-cli/"+a.Version)
+	req, sent := watchSent(req)
 	res, err := a.HTTP.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return &kernel.Error{Kind: kernel.KindUnavailable, Msg: fmt.Sprintf("Cadenza is unreachable at %s", server),
-			Fix: "check the network or the server; you decide whether to carry on without it", Err: err}
+		return noAnswer(err, server, sent.Load(), name, params)
 	}
 	defer res.Body.Close()
 	if history, ok := out.(*artifactRead); ok && res.StatusCode < 300 {
@@ -199,7 +201,7 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswerBytes))
 	if err != nil {
-		return kernel.Unavailable("reading the server's answer failed: %v", err)
+		return lost(kernel.Unavailable("reading the server's answer failed: %v", err), name, params)
 	}
 	if res.StatusCode >= 300 {
 		var se spec.Error
@@ -213,7 +215,7 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 			return kernel.RateLimited(retryAfter(res.Header.Get("Retry-After")))
 		}
 		if res.StatusCode >= 500 {
-			return kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server)
+			return lost(kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server), name, params)
 		}
 		return &foreignRefusal{kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
 			WithFix("check that %s is a Cadenza server", server)}
