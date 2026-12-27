@@ -173,7 +173,11 @@ class Run {
   private async agentPosts(step: number): Promise<void> {
     const { one, two, codex, cadenza, fake } = this;
     if (this.allowed) await codex.run("open", one.canvas, "--edit");
-    else await allowEditing(cadenza, codex, one.canvas);
+    else {
+      // A new canvas is for its person only: an agent can't even ask until its title shows.
+      await one.client.call("artifact-access-set", { params: { id: one.canvas }, body: { rule: "follow", hidden: false } });
+      await allowEditing(cadenza, codex, one.canvas);
+    }
     this.allowed = true;
     const last = async () => (await one.client.call("thread-view", { params: { id: one.canvas } })).posts.at(-1);
     await codex.post((await last())?.title ?? "", `agent ${step}\nline`, "--artifact", one.canvas);
