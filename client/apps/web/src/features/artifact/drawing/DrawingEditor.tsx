@@ -79,7 +79,7 @@ export default function DrawingEditor({
   useEffect(() => {
     const leave = () => {
       s.stop();
-      if (!s.resume) void s.save();
+      if (!s.resume && !s.start.insert) void s.save();
     };
     const off = beforeLeaving(leave);
     const key = (e: KeyboardEvent) => {
@@ -154,7 +154,7 @@ export default function DrawingEditor({
         <button className="cz-link draw-back" aria-label="Back" disabled={!!c} onClick={() => void done()}>
           <Icon name="back" size={24} />
         </button>
-        {d.id ? (
+        {d.id || start.insert ? (
           <strong>{d.title}</strong>
         ) : (
           <input
@@ -166,7 +166,7 @@ export default function DrawingEditor({
           />
         )}
         {(engine || s.lost) && <span role="status">{status}</span>}
-        {!c && !s.blocked && !s.lost && (
+        {!start.insert && !c && !s.blocked && !s.lost && (
           <>
             <button className="cz-btn primary" disabled={s.busy || !s.dirty || !!c} onClick={() => void s.save()}>
               {text.save}
@@ -175,6 +175,11 @@ export default function DrawingEditor({
               {text.share}
             </button>
           </>
+        )}
+        {start.insert && s.dirty && !s.resume && (
+          <button className="cz-link" disabled={s.busy} onClick={discard}>
+            {text.discard}
+          </button>
         )}
         <button className="cz-btn" disabled={s.busy || !!c} onClick={() => void done()}>
           {text.done}
@@ -224,7 +229,7 @@ export default function DrawingEditor({
           {engine && (
             <div
               className="draw-board"
-              inert={s.resume || !!url}
+              inert={s.resume || !!url || (!!start.insert && s.busy)}
               onDropCapture={(e) => {
                 if (!start.inline || !e.dataTransfer.files.length) return;
                 e.preventDefault();

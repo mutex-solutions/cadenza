@@ -1,8 +1,8 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
+import { isDrawingFile, NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
-import { ErrorText, Icon, useAction, useOpeningClick } from "@cadenza/ui-web";
+import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { navigate, PathBase, renameHere } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
@@ -13,6 +13,9 @@ import { RefusedActions } from "./RefusedActions.tsx";
 import { NoteAccess } from "./NoteAccess.tsx";
 import { notesVimPref } from "../../../app/notePrefs.ts";
 import { NoteVersions } from "./NoteVersions.tsx";
+import { useFeature } from "../../../app/useFeature.ts";
+import { EditorWindow } from "../drawing/EditorWindow.tsx";
+import { NoteInsert } from "./NoteInsert.tsx";
 import { useNote } from "./useNote.ts";
 
 const STATUS = {
@@ -64,10 +67,11 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const blocked = closed || view?.needsSave;
   const versions = blocked ? undefined : opened;
   const [oldShown, setOldShown] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
   const vim = notesVimPref.use();
   useEffect(() => void editor?.setVim(vim), [editor, vim]);
 
+  const drawings = useFeature("drawings");
+  const [drawing, setDrawing] = useState(false);
   const pictures = useAction((files: File[]) => note.addPictures(files));
   const old = useAction(async (use: boolean) => {
     await (use ? session?.useOld() : session?.discardOld());
@@ -83,9 +87,6 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
     toaster.show(S.member.wordsDeleted, undo);
     navigate(closed?.viewOnly ? leaveTo.current : "/");
   };
-  // Checklist becomes Tick, and Tick Untick, under the pointer: the second click of a double click presses neither.
-  useOpeningClick(note.task === "open");
-  useOpeningClick(note.task === "done");
   const ready = note.phase === "ready";
   const waits = !!view?.old;
   // Nothing was written yet, so nothing is saved.
@@ -96,8 +97,9 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const tools = ready && !waits && !versions && !blocked;
 
   // Pictures pasted or dropped onto the page go in at the caret.
+  const accepts = (f: File) => (isDrawingFile(f) ? drawings : f.type.startsWith("image/"));
   const dropped = (list: FileList | undefined, stop: () => void) => {
-    const files = [...(list ?? [])].filter((f) => f.type.startsWith("image/"));
+    const files = [...(list ?? [])].filter(accepts);
     if (!files.length || !tools) return;
     stop();
     void pictures.run(files);
@@ -212,34 +214,29 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             }}
           />
         )}
+        {drawing && session && (
+          <EditorWindow
+            start={{
+              title: S.library.newDrawing,
+              inline: `insert/${artifactId ?? view?.draftId ?? session.hold.snapshot().newId}`,
+              resolve: resolveFile,
+              insert: async (file) => {
+                await note.addPictures([file]);
+                setDrawing(false);
+              },
+            }}
+            denied={!tools}
+            close={() => setDrawing(false)}
+          />
+        )}
         {tools && (
-          <div className="cz-ed-tools" role="toolbar" aria-label="Insert">
-            <button type="button" disabled={pictures.busy} onClick={() => picker.current?.click()}>
-              Picture
-            </button>
-            <button type="button" className="cz-ed-tick" onClick={() => (note.task ? editor?.toggleTick() : editor?.insertChecklist())}>
-              {note.task === "open" ? "Tick" : note.task === "done" ? "Untick" : "Checklist"}
-            </button>
-            <button type="button" onClick={() => editor?.insertTable()}>
-              Table
-            </button>
-            <button type="button" onClick={() => void editor?.openFind()}>
-              Find
-            </button>
-            <input
-              ref={picker}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              aria-label="Choose pictures"
-              onChange={(e) => {
-                const files = [...(e.target.files ?? [])];
-                e.target.value = "";
-                void pictures.run(files);
-              }}
-            />
-          </div>
+          <NoteInsert
+            note={note}
+            drawings={drawings}
+            busy={pictures.busy}
+            draw={() => setDrawing(true)}
+            pick={(files) => void pictures.run(files.filter(accepts))}
+          />
         )}
         {waiting && (
           <p className="cz-hint" role="status">
@@ -261,6 +258,9 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           className="cz-note-text"
           hidden={!ready || !!versions}
           onPaste={(e) => dropped(e.clipboardData.files, () => e.preventDefault())}
+          onDragOver={(e) => {
+            if (drawings && e.dataTransfer.types.includes("Files")) e.preventDefault();
+          }}
           onDrop={(e) => dropped(e.dataTransfer.files, () => e.preventDefault())}
         />
         {ready && note.vimMode !== "off" && (

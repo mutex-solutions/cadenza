@@ -60,6 +60,7 @@ export { openDraft } from "./artifact/openDraft.ts";
 export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
 export { isGone, sameText } from "./artifact/draftTexts.ts";
+export { drawingPicture, isDrawingFile } from "./artifact/noteFiles.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
 export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { NoteHold } from "./artifact/noteHold.ts";

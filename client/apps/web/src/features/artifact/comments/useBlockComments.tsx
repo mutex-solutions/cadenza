@@ -81,6 +81,7 @@ export function useBlockComments({
         post={post}
         posts={view.posts}
         replies={view.replies.filter((r) => r.post === post.id)}
+        drawing={view.thread.kind === "drawing"}
         readOnly={may === "read"}
         access={access}
         agent={agent}

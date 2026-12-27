@@ -177,3 +177,38 @@ func TestDrawKeepsLabelStyle(t *testing.T) {
 		t.Error("label style changed")
 	}
 }
+
+func TestDrawLines(t *testing.T) {
+	b := []byte(`{"type":"excalidraw","elements":[{"id":"t","type":"text","text":"Old","originalText":"Old","width":33,"height":25}]}`)
+	text := "Việt\nNam"
+	out, err := Apply(b, []object{{"id": "new", "type": "text", "text": text}, {"id": "r", "type": "rectangle", "text": text}}, []object{{"id": "t", "text": text}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, els, err := parse(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 1, 3} {
+		e := els[i]
+		if e["width"] != 44. || e["height"] != 50. || e["text"] != text || e["originalText"] != text {
+			t.Errorf("text %d: got %v×%v, want 44×50", i, e["width"], e["height"])
+		}
+	}
+	if els[3]["y"] != 15. {
+		t.Error("label not centered")
+	}
+}
+
+func TestShortRoundsOnlyTheDescription(t *testing.T) {
+	s, err := Read([]byte(`{"type":"excalidraw","elements":[{"id":"r","type":"rectangle","x":-1.8,"y":4.2,"width":495.00000000000006,"height":25.9}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Short(); got != "r rectangle -2,4 495×26\n" {
+		t.Errorf("short: %s", got)
+	}
+	if s.elements[0]["width"] != 495.00000000000006 || s.elements[0]["height"] != 25.9 {
+		t.Error("rounded the scene")
+	}
+}

@@ -9,7 +9,11 @@ import (
 )
 
 func TestDrawingCLI(t *testing.T) {
-	s := start(t)
+	onEachDB(t, []string{spec.FeatureDrawings}, drawingCLI)
+}
+
+func drawingCLI(t *testing.T, s *system) {
+	s.env["CLAUDE_CODE_SESSION_ID"] = "e2e-session"
 	s.mustCadenza("login", s.url)
 	s.file("flow.excalidraw", []byte(`{"type":"excalidraw","elements":[{"type":"rectangle","id":"r1","x":10,"y":20,"width":90,"height":60}]}`))
 	out := s.mustCadenza("post", "flow.excalidraw", "--title", "Flow")
@@ -18,8 +22,11 @@ func TestDrawingCLI(t *testing.T) {
 	if code != 0 || !strings.Contains(v, "r1 rectangle 10,20 90×60") || !strings.Contains(v, "1 shape · 90×60") {
 		t.Errorf("open lacks short drawing: %.150s", v)
 	}
-	s.file("edit.json", []byte(`{"set":[{"id":"r1","text":"Tamarind"}]}`))
+	s.file("edit.json", []byte(`{"set":[{"id":"r1","text":"Tamarind"}],"add":[{"id":"two","type":"text","text":"Tree\nFern","x":10.1}]}`))
 	s.mustCadenza("draw", id, "1", "edit.json")
+	if v, code = s.cadenza("open", id); code != 0 || !strings.Contains(v, "two text 10,0 44×50") {
+		t.Errorf("open after draw: %.180s", v)
+	}
 	if _, code = s.cadenza("draw", id, "1", "edit.json"); code == 0 {
 		t.Fatal("accepted stale edit")
 	}

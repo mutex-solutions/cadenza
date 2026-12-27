@@ -9,7 +9,7 @@ import { notesStartPref } from "../../../app/notePrefs.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
 import { device, type Draft } from "./unsavedDrawings.ts";
-import { readScene, storeScene, type Scene, type Resolve } from "./scene.ts";
+import { portable, readScene, storeScene, type Scene, type Resolve } from "./scene.ts";
 import { loadDrawing } from "./loadDrawing.ts";
 
 export interface Start {
@@ -19,6 +19,8 @@ export interface Start {
   file?: FileRef | File;
   initial?: Scene;
   inline?: string;
+  /** A drawing being inserted goes to the open note only on Done. */
+  insert?: (file: File) => Promise<void>;
   diagram?: { source: string; post: string };
   resolve: Resolve;
   audience?: { rule: string; machine_id?: string; hidden?: boolean };
@@ -46,7 +48,9 @@ export class Session {
     this.store = device(
       app.source?.id ?? HOME,
       start.inline
-        ? `${start.id}/${start.inline}`
+        ? start.id
+          ? `${start.id}/${start.inline}`
+          : start.inline
         : (start.id ??
             (start.diagram ? `copy/${start.diagram.post}` : start.file && "sha256" in start.file ? `copy/${start.file.sha256}` : "new")),
     );
@@ -77,7 +81,7 @@ export class Session {
     clearTimeout(this.timer);
     clearTimeout(this.idle);
     this.timer = setTimeout(() => this.keep(), 1000);
-    this.idle = setTimeout(() => void this.save(), 300000);
+    if (!this.start.insert) this.idle = setTimeout(() => void this.save(), 300000);
     this.notify();
   }
   keep() {
@@ -132,6 +136,13 @@ export class Session {
   private async send(d: Draft) {
     const { client, library } = this.app;
     try {
+      if (this.start.insert) {
+        const source = new File([portable({ ...d.scene, files: {} })], "drawing.excalidraw");
+        await this.start.insert(source);
+        this.dirty = false;
+        this.store.clear();
+        return true;
+      }
       const out = this.start.inline && d.id ? await saveInline(this.app, d, this.start.inline) : await this.saveDrawing(d);
       this.dirty = this.draft !== d;
       this.draft = { ...this.draft, id: out.artifact_id, version: out.version };

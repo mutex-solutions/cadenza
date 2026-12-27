@@ -17,6 +17,18 @@ function targets(body: string): Set<string> {
   return out;
 }
 
+/** The browser need not know a drawing file’s MIME type. */
+export function isDrawingFile(file: Pick<FileRef, "name">): boolean {
+  return /\.excalidraw$/i.test(file.name);
+}
+
+/** A note keeps its drawing and an ordinary picture named after the source bytes. */
+export function drawingPicture(files: readonly FileRef[], scene: FileRef): FileRef | undefined {
+  if (!isDrawingFile(scene)) return;
+  const stem = `drawing-${scene.sha256}`;
+  return files.find((f) => f.type.startsWith("image/") && (f.name === `${stem}.png` || f.name === `${stem}.webp`));
+}
+
 /** The files of one open note, over time. */
 export class NoteFiles {
   /** Files the text has named since the note was opened. */
@@ -25,7 +37,16 @@ export class NoteFiles {
   /** The files that go with body, out of all this editor holds. */
   of(files: FileRef[], body: string): FileRef[] {
     const now = targets(body);
-    for (const f of files) if (now.has(f.name)) this.named.add(f.name);
+    for (const f of files) {
+      if (!now.has(f.name) && !(isDrawingFile(f) && now.has(`cadenza-file:${f.sha256}`))) continue;
+      now.add(f.name);
+      this.named.add(f.name);
+      const picture = drawingPicture(files, f);
+      if (picture) {
+        now.add(picture.name);
+        this.named.add(picture.name);
+      }
+    }
     return files.filter((f) => now.has(f.name) || !this.named.has(f.name));
   }
 }

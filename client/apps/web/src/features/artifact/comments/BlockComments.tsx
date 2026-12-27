@@ -18,6 +18,7 @@ export default function BlockComments({
   post,
   posts,
   replies,
+  drawing,
   readOnly,
   access,
   agent,
@@ -30,6 +31,7 @@ export default function BlockComments({
   posts: PostView[];
   /** The replies on that version. */
   replies: ReplyView[];
+  drawing: boolean;
   readOnly: boolean;
   access: AccessData;
   agent: string;
@@ -64,7 +66,14 @@ export default function BlockComments({
       agent={agent}
       notify={notify}
       onClose={onClose}
-      on={{ place, name, title, shortTitle: part?.heading, above: list, onPoint: isPicture(post, place) ? onPoint : undefined }}
+      on={{
+        place,
+        name,
+        title,
+        shortTitle: part?.heading,
+        above: list,
+        onPoint: (drawing && place.spot) || isPicture(post, place) ? onPoint : undefined,
+      }}
     />
   );
 }

@@ -165,7 +165,7 @@ func (s Scene) Short() string {
 		if start != nil && end != nil {
 			fmt.Fprintf(&out, "%s -> %s", printableID(str(start["elementId"])), printableID(str(end["elementId"])))
 		} else {
-			fmt.Fprintf(&out, "%g,%g %g×%g", num(e["x"]), num(e["y"]), num(e["width"]), num(e["height"]))
+			fmt.Fprintf(&out, "%.0f,%.0f %.0f×%.0f", num(e["x"]), num(e["y"]), num(e["width"]), num(e["height"]))
 		}
 		if text := str(e["text"]); text != "" {
 			fmt.Fprintf(&out, " %q", text)

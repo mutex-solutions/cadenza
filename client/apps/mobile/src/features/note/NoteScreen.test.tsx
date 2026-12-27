@@ -606,6 +606,20 @@ describe("NoteScreen", () => {
     expect((await notes.of(HOME.id).list())[0]).toMatchObject({ text: { body: "thought" }, unsent: true });
   });
 
+  it("shows a drawing by its picture without handing the page its source", async () => {
+    const s = source();
+    s.server.note("t1", "![Map](map.excalidraw)");
+    const sha256 = "a".repeat(64);
+    const name = `drawing-${sha256}.webp`;
+    s.server.notes.get("t1")!.versions[0]!.files = [
+      { sha256, name: "map.excalidraw", type: "application/octet-stream", size: 3 },
+      { sha256: "b".repeat(64), name, type: "image/webp", size: 3 },
+    ];
+    await show({ place: HOME.id, artifactId: "t1" }, s.place);
+    const urls = expect.objectContaining({ "map.excalidraw": "data:image/png;base64,bbbb" });
+    await waitFor(() => expect(notePage.got).toContainEqual({ type: "pictures", urls }));
+  });
+
   it("gives the page the note's pictures by their names, and no other file", async () => {
     const s = source();
     s.server.note("t1", "![plan](plan.png)");
