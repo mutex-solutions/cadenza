@@ -81,8 +81,10 @@ type Endpoint struct {
 	Role    string
 	Summary string // one line, shown in help, MCP and cadenza.md
 	Input   any    // zero value of the request body type, or nil
-	Query   any    // zero value of the query string's type (parameters named by json tags), or nil
-	Output  any    // zero value of the response body type, or nil
+	// OptionalInput marks a call that once took no body: older apps send none.
+	OptionalInput bool
+	Query         any // zero value of the query string's type (parameters named by json tags), or nil
+	Output        any // zero value of the response body type, or nil
 	// Agent marks calls agents make through the CLI and MCP.
 	Agent bool
 }

@@ -387,6 +387,7 @@ export {
   unanswered,
   unpublishWords,
 } from "./sharing/publicPages.ts";
+export { publishedHint, setPublished } from "./sharing/unpublish.ts";
 export { choicesLine, endsAfter, holdsLine, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";

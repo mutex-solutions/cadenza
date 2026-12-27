@@ -59,7 +59,10 @@ describe("your own artifacts", () => {
   });
 
   it("unpublishes with Undo, and says so while unpublished", async () => {
-    const { f } = openArtifact(ownView("canvas"), { "POST /api/v1/artifacts/t1/unpublish": ok, "POST /api/v1/artifacts/t1/publish": ok });
+    const { f } = openArtifact(ownView("canvas"), {
+      "POST /api/v1/artifacts/t1/unpublish": () => ({ body: { closed: [{ id: "p1", host: "Team" }], copies: 1 } }),
+      "POST /api/v1/artifacts/t1/publish": ok,
+    });
     await screen.findByRole("heading", { level: 1 });
     // u alone goes back: Unpublish takes the menu first.
     key("u");
@@ -67,15 +70,29 @@ describe("your own artifacts", () => {
     key(".");
     fireEvent.keyDown(screen.getByRole("menu", { name: "More" }), { key: "u" });
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/unpublish")).toHaveLength(1));
+    expect(await screen.findByText("Unpublished. Its public page on Team is off. Not changed: 1 sent copy.")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({ open: ["p1"] }));
+  });
+
+  it("says when the text was last changed, not when it was unpublished or renamed", async () => {
+    const view = ownView("canvas");
+    const now = Date.now();
+    view.thread.updated_at = now;
+    view.posts.at(-1)!.created_at = now - 37 * 60_000;
+    openArtifact(view);
+    expect((await screen.findByText(/^Canvas · /)).textContent).toContain("edited 37 min ago");
   });
 
   it("offers Publish again on an unpublished one", async () => {
-    const { f } = openArtifact(ownView("canvas", { unpublished: true }), { "POST /api/v1/artifacts/t1/publish": ok });
+    const { f } = openArtifact(ownView("canvas", { unpublished: true }), {
+      "POST /api/v1/artifacts/t1/publish": () => ({ body: { pages_off: 1 } }),
+    });
     expect(await screen.findByText(/Unpublished. Agents you allowed see nothing/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publish again" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
+    expect(await screen.findByText(/public page is still off: turn it on under Share → Publish/)).toBeTruthy();
+    expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({});
   });
 
   it("archives from the menu with Undo, and restores an archived one", async () => {

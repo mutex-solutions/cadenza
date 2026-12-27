@@ -208,6 +208,11 @@ func (a *API) StreamContext(parent context.Context) (context.Context, func()) {
 	}
 }
 
+// wantsJSON reports whether r must bring the body of e as JSON.
+func wantsJSON(r *http.Request, e spec.Endpoint) bool {
+	return r.Method != http.MethodGet && e.Input != nil && (!e.OptionalInput || r.ContentLength != 0)
+}
+
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	name := "usecase." + e.Name
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +221,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 			return
 		}
-		if r.Method != http.MethodGet && e.Input != nil && !isJSON(r) {
+		if wantsJSON(r, e) && !isJSON(r) {
 			writeErr(w, tracework.Log(r.Context(), a.d.Log), kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
 		}
@@ -395,6 +400,14 @@ func bearer(r *http.Request) string {
 // no store can hold it.
 func decode(r *http.Request, v any) error {
 	return decodeBody(r, v, false)
+}
+
+// decodeOptional is decode for a call with OptionalInput.
+func decodeOptional(r *http.Request, v any) error {
+	if r.ContentLength == 0 {
+		return nil
+	}
+	return decode(r, v)
 }
 
 func decodeBody(r *http.Request, v any, strict bool) error {

@@ -55,6 +55,9 @@ type Artifacts interface {
 	// DeleteUncopied deletes the artifact unless a copy of it is still out
 	// there, and reports whether it did.
 	DeleteUncopied(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
+	// SetPublished takes one of the owner's own artifacts back from agents, or
+	// lets them read it again.
+	SetPublished(ctx context.Context, owner kernel.OwnerID, id string, on bool) error
 	// Resolve is what an account may do with an artifact, its own or one
 	// somebody shares with it; everything else is "not found".
 	Resolve(ctx context.Context, c library.Caller, id, least string) (library.Reach, error)

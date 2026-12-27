@@ -64,10 +64,19 @@ func (a *API) artifactHandlers() map[string]handler {
 			return done(w, a.d.Library.Rename(r.Context(), p.Owner, r.PathValue("id"), in.Title))
 		},
 		"artifact-unpublish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.SetPublished(r.Context(), p.Owner, r.PathValue("id"), false))
+			var in spec.UnpublishInput
+			if err := decodeOptional(r, &in); err != nil { // apps before v0.3.14 send nothing
+				return err
+			}
+			return respond(w)(specmap.Result(specmap.UnpublishOutputToSpec)(a.d.Sharing.Unpublish(r.Context(), p.Owner, r.PathValue("id"), in.KeepPages)))
 		},
 		"artifact-publish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.SetPublished(r.Context(), p.Owner, r.PathValue("id"), true))
+			var in spec.PublishAgainInput
+			if err := decodeOptional(r, &in); err != nil { // apps before v0.3.14 send nothing
+				return err
+			}
+			off, err := a.d.Sharing.Republish(r.Context(), p.Owner, r.PathValue("id"), in.Open)
+			return respond(w)(spec.PublishAgainOutput{PagesOff: off}, err)
 		},
 		"artifact-delete": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(spec.DeleteArtifactOutput{RestoreDays: spec.DeleteGraceDays}, a.d.Library.Delete(r.Context(), p.Owner, r.PathValue("id")))
