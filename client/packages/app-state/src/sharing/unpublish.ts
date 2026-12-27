@@ -6,8 +6,8 @@ import type { PublishAgainOutput, UnpublishOutput } from "@cadenza/app-transport
 export const publishedHint = (unpublished?: boolean): string =>
   unpublished ? "Agents you allowed can read it again. Public pages stay off" : "Hides it from agents and turns off its public pages";
 
-/** On an unpublished artifact, beside Publish again. */
-export const unpublishedLine = "Unpublished. Agents can't read it. Turn public pages on under Share → Publish.";
+/** On an unpublished artifact, beside Publish again. It promises only what is sure: a public page on a server that was away may still be open. */
+export const unpublishedLine = "Hidden from agents. Check public pages under Share → Publish.";
 
 const count = (n: number | undefined, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
 
