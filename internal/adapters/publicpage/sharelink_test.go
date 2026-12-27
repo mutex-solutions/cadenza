@@ -186,6 +186,28 @@ func TestShareLinkPageAccept(t *testing.T) {
 	}
 }
 
+// Who can view already is told that a Can edit link changes nothing for them,
+// and whom to ask.
+func TestShareLinkPageSaysThatTheRoleStays(t *testing.T) {
+	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleEdit})
+	view, err := d.Sharing.MakeShareLink(t.Context(), d.ana, d.artifact, sharing.ShareLinkInput{Role: librarydomain.RoleView, SendID: "press-view"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Sharing.AcceptShareLink(t.Context(), d.bao, view.Address, ""); err != nil {
+		t.Fatal(err)
+	}
+	code, body := d.open(d.baoToken)
+	for _, want := range []string{"You already have this", "You can view it. Ask ana to change it.", `href="https://app.cadenza.test/a/` + d.artifact + `"`} {
+		if code != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("%d, without %q: %s", code, want, body)
+		}
+	}
+	if strings.Contains(body, "Added to your library") {
+		t.Error("nothing was added")
+	}
+}
+
 func TestShareLinkPageSaysWhyNot(t *testing.T) {
 	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleView, OnePerson: true})
 	if _, body := d.open(d.anaToken); !strings.Contains(body, "This is your own link") {

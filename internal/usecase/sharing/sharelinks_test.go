@@ -136,6 +136,41 @@ func (f *fixture) acceptedAgain(t *testing.T, l sharing.ShareLinkView, it sharin
 	}
 }
 
+// A link that gives more than somebody has doesn't raise them, and says so
+// each time, but only while it would let others in.
+func TestALinkThatGivesMoreSaysThatTheRoleStays(t *testing.T) {
+	f := setup(t)
+	view := f.opening(t, sharing.ShareLinkInput{SendID: "press-view"})
+	edit := f.opening(t, sharing.ShareLinkInput{SendID: "press-edit", Role: librarydomain.RoleEdit})
+	if it := f.accept(t, f.bao, view.Address); it.LinkRole != "" {
+		t.Errorf("newly in: %+v", it)
+	}
+	both := func(when, address, want string) {
+		t.Helper()
+		look, err := f.Sharing.LookShareLink(ctx, f.bao, address)
+		must(t, err)
+		for what, it := range map[string]sharing.SharedItem{"look": look, "accept": f.accept(t, f.bao, address)} {
+			if it.LinkRole != want || it.Role != librarydomain.RoleView || it.ID != f.artifact || it.State != sharingdomain.ShareAccepted {
+				t.Errorf("%s, %s: %+v, want the link's role %q", when, what, it, want)
+			}
+		}
+	}
+	both("gives more", edit.Address, librarydomain.RoleEdit)
+	both("again", edit.Address, librarydomain.RoleEdit)
+	both("gives the same", view.Address, "")
+	f.wantRole(t, "after all of it", f.bao, librarydomain.RoleView)
+	_, err := f.Sharing.SetShareLink(ctx, f.ana, edit.ID, sharing.ShareLinkSet{On: new(false)})
+	must(t, err)
+	both("switched off", edit.Address, "")
+	// Who may edit loses nothing by a link that gives less.
+	_, err = f.Sharing.SetShareLink(ctx, f.ana, edit.ID, sharing.ShareLinkSet{On: new(true)})
+	must(t, err)
+	f.accept(t, f.chi, edit.Address)
+	if it := f.accept(t, f.chi, view.Address); it.LinkRole != "" || it.Role != librarydomain.RoleEdit {
+		t.Errorf("an editor at a Can view link: %+v", it)
+	}
+}
+
 func TestOnePressMakesOneLink(t *testing.T) {
 	f := setup(t)
 	in := sharing.ShareLinkInput{Role: librarydomain.RoleView, SendID: "press-0001"}
@@ -558,11 +593,12 @@ func (l *ledger) links(t *testing.T) {
 		link, err = l.Sharing.MakeShareLink(ctx, l.ana, l.artifact, sharing.ShareLinkInput{Role: librarydomain.RoleView, SendID: "press-0001", OnePerson: true})
 		return err
 	})
+	soon := kernel.Millis(l.Clock.Now().Add(24 * time.Hour))
 	l.step(t, "person link_changed", func() error {
-		_, err := l.Sharing.SetShareLink(ctx, l.ana, link.ID, sharing.ShareLinkSet{Name: new("Team")})
+		_, err := l.Sharing.SetShareLink(ctx, l.ana, link.ID, sharing.ShareLinkSet{Name: new("Team"), EndsAt: &soon})
 		return err
 	})
-	l.step(t, "person link_changed", func() error {
+	l.step(t, "person link_changed_reset", func() error {
 		out, err := l.Sharing.RenewShareLink(ctx, l.ana, link.ID, link.Address)
 		if err == nil {
 			link = out

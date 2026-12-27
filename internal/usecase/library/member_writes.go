@@ -28,8 +28,11 @@ func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach) (held, e
 	if err != nil {
 		return held{}, err
 	}
-	if d != permissiondomain.Read || o.Owner != x.owner || o.Role != librarydomain.RoleEdit {
+	if d != permissiondomain.Read || o.Owner != x.owner {
 		return held{}, permission.NotFound(x.id)
+	}
+	if o.Role != librarydomain.RoleEdit {
+		return held{}, viewOnly(o.Role, librarydomain.RoleEdit, x.id)
 	}
 	session, err := r.GetAgentSession(ctx, x.caller, x.session)
 	if err != nil {

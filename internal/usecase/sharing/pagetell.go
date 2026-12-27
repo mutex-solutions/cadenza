@@ -41,7 +41,15 @@ func (s *Service) TellPage(ctx context.Context, owner kernel.OwnerID, id string,
 			WithFix("send them the link yourself, or ask for an upgrade of %s", h.Name).WithReason(kernel.ReasonOldHost)
 	}
 	conn := Conn{URL: h.URL, Key: h.Key}
-	return s.pageRemote(conn).TellPage(ctx, conn, sent.RemoteID, in)
+	out, err := s.pageRemote(conn).TellPage(ctx, conn, sent.RemoteID, in)
+	if err != nil {
+		return PageTold{}, err
+	}
+	out.To = in.To // what the owner typed, whatever another host answers
+	if !s.isHere(h.URL) {
+		out.person = "" // an account of the other host is nobody here
+	}
+	return out, s.traceTold(context.WithoutCancel(ctx), sent, out)
 }
 
 func whom(to string) (string, error) {
@@ -97,7 +105,11 @@ func (s *Service) ReceiveTell(ctx context.Context, k *sharingdomain.HostKey, id 
 		return PageTold{}, err
 	}
 	s.mailTo(ctx, d)
-	return PageTold{To: to, State: state, NoMail: s.noMail()}, nil
+	told := PageTold{To: to, State: state, NoMail: s.noMail()}
+	if !person.byEmail {
+		told.person = person.person.Owner
+	}
+	return told, nil
 }
 
 // openPage is a public copy k made that opens right now.

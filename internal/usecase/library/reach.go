@@ -83,7 +83,8 @@ type Marks struct {
 
 // Resolve is what the caller may do with an artifact, if it is least
 // (librarydomain.Role*) or more. Missing, not allowed and not enough are one
-// answer, so nobody learns that an artifact exists.
+// answer, so nobody learns that an artifact exists. Only a session that may
+// open it and not change it is told so.
 //
 // A session can resolve only a shared original. The owner's own agents
 // continue to go through the ordinary permission checks.
@@ -95,12 +96,26 @@ func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reac
 		if err != nil {
 			return Reach{}, err
 		}
-		if d != permissiondomain.Read || !librarydomain.RoleMay(o.Role, least) {
+		if d != permissiondomain.Read {
 			return Reach{}, permission.NotFound(id)
+		}
+		if !librarydomain.RoleMay(o.Role, least) {
+			return Reach{}, viewOnly(o.Role, least, id)
 		}
 		return Reach{owner: o.Owner, caller: c.Account, session: c.SessionID, id: id, role: o.Role, least: least}, nil
 	}
 	return resolve(ctx, s.store, c, id, least)
+}
+
+// viewOnly refuses a session that may open the artifact, for its person's role.
+// It can read it already, so the reason tells it nothing new. Only for one that
+// may open it: any other must get permission.NotFound.
+func viewOnly(role, least, id string) error {
+	if role != librarydomain.RoleView || least != librarydomain.RoleEdit {
+		return permission.NotFound(id)
+	}
+	return kernel.Forbidden("you can view artifact %s; only people with Can edit can comment or save", id).
+		WithFix("tell your human: whoever shared it can give them Can edit")
 }
 
 func resolve(ctx context.Context, r Repo, c Caller, id, least string) (Reach, error) {

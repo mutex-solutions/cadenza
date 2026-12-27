@@ -83,3 +83,22 @@ func TestOnlyEventsAboutAnArtifactsAccessAreLines(t *testing.T) {
 		t.Errorf("another event: %+v", l)
 	}
 }
+
+// Old lines and unknown words are read as they are stored.
+func TestTracedWordsAreReadBack(t *testing.T) {
+	for action, hows := range traceHows {
+		for _, how := range append([]string{""}, hows...) {
+			if a, h := ReadTraced(Traced(action, how)); a != action || h != how || !knownAction(Traced(action, how)) {
+				t.Errorf("%s %s is read as %s %s", action, how, a, h)
+			}
+		}
+	}
+	for _, stored := range []string{TraceRenamed, "page_changed_sideways", "opened_off", "teleported"} {
+		if a, h := ReadTraced(stored); a != stored || h != "" {
+			t.Errorf("%s is read as %q %q", stored, a, h)
+		}
+	}
+	if knownAction("page_changed_sideways") || knownAction("opened_off") {
+		t.Error("a word nobody knows can be stored")
+	}
+}

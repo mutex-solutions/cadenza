@@ -2245,6 +2245,7 @@ export interface SharedItem {
   state: string;
   kind: string;
   role?: string;
+  link_role?: string;
   title?: string;
   version?: number;
   link?: string;
@@ -2485,6 +2486,7 @@ export interface TraceLine {
   person?: Person;
   agent?: string;
   action: string;
+  change?: string;
   subject_kind?: string;
   subject_id?: string;
   version?: number;

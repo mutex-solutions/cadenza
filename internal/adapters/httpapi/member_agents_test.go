@@ -215,6 +215,12 @@ func (h *harness) checkAgentWrite(t *testing.T, who standing, key string, e spec
 		t.Errorf("%s by a person: %s", e.Name, got)
 	}
 	got := h.answerTo(t, e.Method, path, key, body)
+	if who.role == librarydomain.RoleView {
+		if !strings.HasPrefix(got, "403") || !strings.Contains(got, "you can view artifact "+who.id) {
+			t.Errorf("%s %s doesn't say why: %s", who.name, e.Name, got)
+		}
+		return
+	}
 	if who.role != librarydomain.RoleEdit {
 		missingID := kernel.NewID("t")
 		if none := h.answerTo(t, e.Method, route(missingID), key, body); !strings.HasPrefix(got, "404") ||

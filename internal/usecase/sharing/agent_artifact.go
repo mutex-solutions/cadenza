@@ -111,7 +111,8 @@ func (s *Service) AgentTrace(ctx context.Context, a library.Actor, id string, be
 		if l.By.Kind == librarydomain.ActorPerson {
 			who = kernel.OwnerID(l.By.ID)
 		}
-		e := TraceEntry{Seq: l.Seq, At: kernel.Millis(l.At), ByKind: l.By.Kind, Person: named[who], Action: l.Action, Version: l.Version, Question: l.QuestionNo, RoleFrom: l.RoleFrom, RoleTo: l.RoleTo}
+		e := TraceEntry{Seq: l.Seq, At: kernel.Millis(l.At), ByKind: l.By.Kind, Person: named[who], Version: l.Version, Question: l.QuestionNo, RoleFrom: l.RoleFrom, RoleTo: l.RoleTo}
+		e.Action, e.Change = librarydomain.ReadTraced(l.Action)
 		if l.SubjectKind == librarydomain.SubjectPerson {
 			e.About = named[kernel.OwnerID(l.SubjectID)]
 		}

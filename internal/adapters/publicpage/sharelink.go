@@ -91,8 +91,13 @@ func (p *Pages) acceptShareLink(w http.ResponseWriter, r *http.Request) {
 // cameIn leads to the artifact. It is a page and no redirect: a form may not
 // lead to another host, and the app can be on one.
 func (p *Pages) cameIn(w http.ResponseWriter, it sharing.SharedItem) {
-	p.render(w, http.StatusOK, view{Title: "Added to your library", Message: fmt.Sprintf("%s shared “%s” with you.", sender(it.From), it.Title),
-		Link: &link{Href: strings.TrimRight(p.d.AppURL, "/") + "/a/" + url.PathEscape(it.ID), Text: "Open", Button: true}})
+	v := view{Title: "Added to your library", Message: fmt.Sprintf("%s shared “%s” with you.", sender(it.From), it.Title)}
+	if it.LinkRole != "" { // the link gives others Can edit
+		who, meta := sharer(it.From)
+		v = view{Title: "You already have this", Message: fmt.Sprintf("You can view it. Ask %s to change it.", who), Meta: meta}
+	}
+	v.Link = &link{Href: strings.TrimRight(p.d.AppURL, "/") + "/a/" + url.PathEscape(it.ID), Text: "Open", Button: true}
+	p.render(w, http.StatusOK, v)
 }
 
 // noWayIn says why a link lets this person not in.

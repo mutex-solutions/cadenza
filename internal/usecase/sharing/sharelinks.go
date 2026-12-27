@@ -109,19 +109,19 @@ func (s *Service) newToken(l *sharingdomain.ShareLink) {
 
 // SetShareLink changes a link's name, end or switch. Who came by it stays.
 func (s *Service) SetShareLink(ctx context.Context, owner kernel.OwnerID, id string, in ShareLinkSet) (ShareLinkView, error) {
-	l, err := s.changeShareLink(ctx, owner, id, librarydomain.TraceLinkChanged, func(l *sharingdomain.ShareLink) (bool, error) {
+	l, err := s.changeShareLink(ctx, owner, id, func(l *sharingdomain.ShareLink) (string, error) {
 		was := *l
 		if in.Name != nil {
 			name, err := pageName(*in.Name)
 			if err != nil {
-				return false, err
+				return "", err
 			}
 			l.Name = name
 		}
 		if err := l.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now()); err != nil {
-			return false, err
+			return "", err
 		}
-		return *l != was, nil
+		return changedHow(librarydomain.TraceLinkChanged, was.Page, l.Page, was.Name != l.Name, false), nil
 	})
 	if err != nil {
 		return ShareLinkView{}, err
@@ -132,23 +132,23 @@ func (s *Service) SetShareLink(ctx context.Context, owner kernel.OwnerID, id str
 // RenewShareLink resets a link. The old link stops working. A one-person link
 // can be used again if active. Repeating the call with the same old link changes nothing.
 func (s *Service) RenewShareLink(ctx context.Context, owner kernel.OwnerID, id, old string) (ShareLinkView, error) {
-	l, err := s.changeShareLink(ctx, owner, id, librarydomain.TraceLinkChanged, func(l *sharingdomain.ShareLink) (bool, error) {
+	l, err := s.changeShareLink(ctx, owner, id, func(l *sharingdomain.ShareLink) (string, error) {
 		if s.isDown(shareLinkPath + l.ID) {
-			return false, kernel.Conflict("an admin took this link down after a report, so you can't reset it").WithFix("answer the report, or delete the link")
+			return "", kernel.Conflict("an admin took this link down after a report, so you can't reset it").WithFix("answer the report, or delete the link")
 		}
 		// One that can't be read any more, as after its key was lost, is
 		// replaced whatever the caller names.
 		if _, err := s.d.Sealer.Open(l.Sealed, l.ID); err == nil {
 			token := slugIn(strings.TrimSpace(old))
 			if token == "" {
-				return false, kernel.Invalid("address must be the one the link has now")
+				return "", kernel.Invalid("address must be the one the link has now")
 			}
 			if kernel.HashSecret(token) != l.TokenHash {
-				return false, nil
+				return "", nil
 			}
 		}
 		s.newToken(l)
-		return true, nil
+		return librarydomain.Traced(librarydomain.TraceLinkChanged, librarydomain.HowReset), nil
 	})
 	if err != nil {
 		return ShareLinkView{}, err
@@ -158,9 +158,9 @@ func (s *Service) RenewShareLink(ctx context.Context, owner kernel.OwnerID, id, 
 
 // DeleteShareLink deletes a link: its address leads nowhere. Who came by it stays.
 func (s *Service) DeleteShareLink(ctx context.Context, owner kernel.OwnerID, id string) error {
-	_, err := s.changeShareLink(ctx, owner, id, librarydomain.TraceLinkDeleted, func(l *sharingdomain.ShareLink) (bool, error) {
+	_, err := s.changeShareLink(ctx, owner, id, func(l *sharingdomain.ShareLink) (string, error) {
 		l.DeletedAt = s.d.Clock.Now()
-		return true, nil
+		return librarydomain.TraceLinkDeleted, nil
 	})
 	return err
 }
@@ -189,9 +189,10 @@ func ownShareLink(ctx context.Context, r Repo, owner kernel.OwnerID, id string) 
 	return l, err
 }
 
-// changeShareLink stores what change does to a link of the owner's, under the
+// changeShareLink stores what change does to a link of the owner's, and its
+// line: change returns the word for it, "" for nothing. It holds the
 // lock Accept takes: whoever accepts comes before the change or after it.
-func (s *Service) changeShareLink(ctx context.Context, owner kernel.OwnerID, id, action string, change func(*sharingdomain.ShareLink) (bool, error)) (*sharingdomain.ShareLink, error) {
+func (s *Service) changeShareLink(ctx context.Context, owner kernel.OwnerID, id string, change func(*sharingdomain.ShareLink) (string, error)) (*sharingdomain.ShareLink, error) {
 	if s.d.Sealer == nil {
 		return nil, kernel.NotFound("no such link")
 	}
@@ -209,14 +210,14 @@ func (s *Service) changeShareLink(ctx context.Context, owner kernel.OwnerID, id,
 		if l, err = ownShareLink(ctx, r, owner, id); err != nil {
 			return err
 		}
-		changed, err := change(l)
-		if err != nil || !changed {
+		did, err := change(l)
+		if err != nil || did == "" {
 			return err
 		}
 		if err := r.UpdateShareLink(ctx, l); err != nil {
 			return err
 		}
-		return s.linkDone(ctx, r, rec, l, action)
+		return s.linkDone(ctx, r, rec, l, did)
 	})
 	return l, err
 }
