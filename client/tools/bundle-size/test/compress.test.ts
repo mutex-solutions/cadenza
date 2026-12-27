@@ -62,6 +62,16 @@ describe("pruneDir", () => {
       "only-br.js.br",
     ]);
   });
+
+  it("drops viewer-diagram.js's Brotli copy but keeps its gzip copy and other Brotli copies", async () => {
+    const dir = makeDir({
+      "viewer/viewer-diagram.js": "const mermaid = 1;\n".repeat(500),
+      "assets/app-AAAAAAAA.js": "export const a = 1;\n".repeat(500),
+    });
+    await compressDir(dir);
+    expect(pruneDir(dir)).toEqual(["assets/app-AAAAAAAA.js", "viewer/viewer-diagram.js", "viewer/viewer-diagram.js.br"]);
+    expect(listFiles(dir)).toEqual(["assets/app-AAAAAAAA.js.br", "assets/app-AAAAAAAA.js.gz", "viewer/viewer-diagram.js.gz"]);
+  });
 });
 
 describe("shouldCompress", () => {
