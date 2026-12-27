@@ -37,3 +37,12 @@ func TestReplyAndDoneFailOnAnswersThatAreNotCadenzas(t *testing.T) {
 		}
 	}
 }
+
+func TestReplyMentionPointsToInvite(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("POST /api/v1/replies/r_1/agent-reply", map[string]bool{})
+	r := f.run("", "reply", "r_1", "Check @mai `@bao`")
+	if r.code != 0 || !strings.Contains(r.out.String(), "Invite") || !strings.Contains(r.out.String(), "mai") || strings.Contains(r.out.String(), "bao") {
+		t.Fatalf("missing invitation guidance: %s", r.out.String())
+	}
+}

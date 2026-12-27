@@ -47,3 +47,19 @@ func TestListDepthStaysBounded(t *testing.T) {
 		t.Errorf("an outline of four levels changed: %s", got)
 	}
 }
+
+func TestReferenceBatchesKeepMultilineTitlesAndProse(t *testing.T) {
+	r := New()
+	const body = `[link]: https://example.org/
+ "the ]: in the title"
+
+[link]`
+	before := strings.Repeat("[a]: b\n", 255)
+	if got, want := r.Render(before+body), r.Render(body); got != want {
+		t.Errorf("at the batch boundary: %q, want %q", got, want)
+	}
+	prose := "first line\n" + strings.Repeat("[a]: b\n", 1000)
+	if got := r.Render(prose); strings.Count(got, "[a]: b") != 1000 || strings.Count(got, "<p>") != 1 {
+		t.Errorf("reference-like text split a paragraph: %.100s", got)
+	}
+}

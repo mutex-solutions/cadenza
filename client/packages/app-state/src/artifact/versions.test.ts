@@ -137,6 +137,30 @@ describe("versionTabs", () => {
     expect(tabs.map((t) => t.label)).toEqual(["Version 1", "Version 2 · Tighter copy", "Version 3 · Final"]);
   });
 
+  it("leaves out a first line that the version beside it has too, also across a question", () => {
+    const note = (id: string, line: string) => work(id, "Checkout", `${line}\n\n${id}`);
+    const tabs = versionTabs(
+      [
+        note("a", "Call Mai"),
+        note("b", "Call Mai"),
+        decision("d", "Which?"),
+        note("c", "Call Mai"),
+        note("e", "Call Lan"),
+        note("f", "Call Mai"),
+      ],
+      [],
+      "Checkout",
+    );
+    expect(tabs.map((t) => t.label)).toEqual([
+      "Version 1",
+      "Version 2",
+      "? Which?",
+      "Version 3",
+      "Version 4 · Call Lan",
+      "Version 5 · Call Mai",
+    ]);
+  });
+
   it("counts a question the source marks, whatever it is made of", () => {
     const posts = [work("a"), { ...work("q", "Which layout?"), question_only: true }, work("b")];
     expect(versionTabs(posts, [], "Checkout").map((t) => t.label)).toEqual(["Version 1", "? Which layout?", "Version 2"]);

@@ -69,6 +69,32 @@ func (s *Service) agentOriginal(ctx context.Context, r Repo, c Caller, id string
 	return o, p.Decide(o.ReadAs(c.Account)), nil
 }
 
+// noVersions is why a session adds no version to an artifact its person was
+// let into, and what it can do instead. err stands when the session doesn't
+// see the artifact: then it reads like one that is missing.
+func (s *Service) noVersions(ctx context.Context, a Actor, id string, err error) error {
+	if !kernel.Is(err, kernel.KindNotFound) {
+		return err
+	}
+	o, d, lookup := s.agentOriginal(ctx, s.store, a.caller(), id)
+	if lookup != nil {
+		return lookup
+	}
+	if d == permissiondomain.Unseen {
+		return err
+	}
+	refused := kernel.Forbidden("artifact %s belongs to @%s, so agents can't add versions to it", id, o.Handle)
+	switch {
+	case d != permissiondomain.Read:
+		return refused.WithFix("run `cadenza open %s --reason \"…\"` to ask your human to read it", id)
+	case o.Role != librarydomain.RoleEdit:
+		return refused.WithFix("put your changes in an artifact of your own")
+	case o.isNote():
+		return refused.WithFix("use `cadenza note-save` to save its text")
+	}
+	return refused.WithFix("use `cadenza comment` to say what to change, or put your changes in an artifact of your own")
+}
+
 // Lock the original before checking membership and reading versions, so a
 // change to either can't slip between the two.
 func (s *Service) originalPosts(ctx context.Context, r Repo, c Caller, owner kernel.OwnerID, id string) (AgentOriginal, []Post, error) {
@@ -113,13 +139,21 @@ func (s *Service) readOriginal(ctx context.Context, a Actor, id string) (Artifac
 	if err != nil {
 		return ArtifactContent{}, err
 	}
+	s.renewNotes(ctx, &o.Thread, posts)
 	// Never keep a draft or send decisions when reading another person's work.
 	views, err := s.publishedViews(ctx, a.Owner, &o.Thread, posts)
 	if err != nil {
 		return ArtifactContent{}, err
 	}
+	if err := viewerPosts(views); err != nil {
+		return ArtifactContent{}, err
+	}
 	out := ArtifactContent{Artifact: o.entry(permissiondomain.Read), Version: latestVersion(posts), Posts: views}
 	out.Artifact.Version = out.Version
+	if o.isNote() {
+		can := o.Role == librarydomain.RoleEdit
+		out.CanSaveNote = &can
+	}
 	return out, nil
 }
 

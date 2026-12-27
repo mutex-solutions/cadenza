@@ -11,6 +11,6 @@
       document.write(event.data);
       document.close();
     });
-    parent.postMessage("cz-page-ready", "*");
+    addEventListener("load", () => parent.postMessage("cz-page-ready", "*"), { once: true });
   }
 </script>

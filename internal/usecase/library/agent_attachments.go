@@ -24,6 +24,9 @@ func (s *Service) checkAttachments(ctx context.Context, a Actor, in []Attachment
 			}
 		case at.File != nil:
 			f := at.File.Stored()
+			if f.Block != nil {
+				return c, kernel.Invalid("send a file or fill the block by name")
+			}
 			if err := f.Validate(); err != nil {
 				return c, err
 			}
@@ -53,6 +56,16 @@ func (s *Service) checkTemplate(ctx context.Context, a Actor, i int, at Attachme
 	}
 	c.atts[i] = Attachment{Index: i, Template: at.Template, Version: tc.Version, Data: data, View: tc.View}
 	for _, f := range tc.Files {
+		if page, ok := tc.HTML[f.SHA256]; ok && f.Block != nil {
+			if len(c.generated) >= 20 {
+				return kernel.Invalid("use at most 20 blocks")
+			}
+			c.generated = append(c.generated, generatedBlock{f, page})
+			for _, pic := range f.Related() {
+				c.addFile(pic)
+			}
+			continue
+		}
 		c.addFile(f)
 	}
 	c.review = c.review || tc.Review

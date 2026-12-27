@@ -60,7 +60,7 @@ func (a *App) unknownCommand(name string, args []string) {
 	for _, c := range spec.Commands {
 		names = append(names, c.Name)
 	}
-	if near := nearest(name, names); near != "" {
+	if near := kernel.Nearest(name, names); near != "" {
 		fix = "did you mean `cadenza " + near + "`? " + fix
 	}
 	a.fail(kernel.Invalid("unknown command %q", name).WithFix("%s", fix))

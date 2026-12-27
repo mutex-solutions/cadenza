@@ -1,4 +1,4 @@
-import { agoText, askedText, type Recipient } from "@cadenza/app-state";
+import { agoText, askedLine, askedText, type Recipient } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { Html } from "../post/Html.tsx";
 import type { Notify } from "../notify.ts";
@@ -12,6 +12,7 @@ export function AskCard({
   notify,
   canQueue,
   explain,
+  place = "",
 }: {
   q: QuestionView;
   agent: string;
@@ -19,9 +20,15 @@ export function AskCard({
   notify: Notify;
   canQueue?: boolean;
   explain?: boolean;
+  /** "2 of 3", when there are more. */
+  place?: string;
 }) {
   return (
-    <section className="cz-ask" aria-label={`${agent} asks`} id={`ask-${q.id}`}>
+    <section
+      className="cz-ask"
+      aria-label={`${agent} asks: ${askedLine({ ...q, proposal_html: undefined })} ${place}`.trim()}
+      id={`ask-${q.id}`}
+    >
       <div className="cz-ask-who">
         <span>
           {agent} asks{q.group ? ` · ${q.group}` : ""}

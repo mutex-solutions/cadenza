@@ -23,7 +23,11 @@ func registerShared(s tools, desc func(string, string) string) {
 		Artifact string `json:"artifact"`
 		Before   int64  `json:"before,omitempty"`
 	}) (any, error) {
-		return b.Trace(ctx, in.Artifact, in.Before)
+		out, err := b.Trace(ctx, in.Artifact, in.Before)
+		if t, ok := out.(spec.Trace); ok {
+			out = ShownTraceOf(t)
+		}
+		return out, err
 	})
 	add(s, "comment", desc("shared-comment", ""), func(ctx context.Context, b Backend, in struct {
 		Artifact string `json:"artifact"`

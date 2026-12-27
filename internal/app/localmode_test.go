@@ -170,6 +170,37 @@ func TestRequestBaseFollowsTheClientsAddressInLocalMode(t *testing.T) {
 	}
 }
 
+func TestRequestBaseInPublicModeWhenThePublicURLIsThisComputer(t *testing.T) {
+	for _, c := range []struct{ name, public, host, want string }{
+		{"LAN address", "http://localhost:8080", "192.168.1.20:8080", "http://192.168.1.20:8080"},
+		{"an emulator's way to its computer", "http://127.0.0.1:8080", "10.0.2.2:8080", "http://10.0.2.2:8080"},
+		{"IPv6 address", "http://localhost:8080", "[fd00::1]:8080", "http://[fd00::1]:8080"},
+		{"name on the network", "http://[::1]:8080", "box.local:8080", "http://box.local:8080"},
+		{"this computer", "http://localhost:8080", "127.0.0.1:8080", ""},
+		{"this computer by name", "http://127.0.0.1:8080", "localhost:8080", ""},
+		{"a proxy's own name for the server", "http://localhost:8080", "cadenza:8080", ""},
+		{"a public URL on the network is kept", "http://192.168.1.20:8080", "100.64.0.7:8080", ""},
+		{"a public URL on the internet is kept", "https://cadenza.example.com", "192.168.1.20:8080", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, links := "", ""
+			inner := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got, links = linkbase.Files(r.Context()), linkbase.From(r.Context())
+			})
+			cfg := Config{PublicURL: c.public}
+			r := httptest.NewRequest("GET", "/api/v1/files/x", nil)
+			r.Host, r.RemoteAddr = c.host, "192.168.1.9:5000"
+			cfg.requestBase(inner, func() bool { return false }).ServeHTTP(httptest.NewRecorder(), r)
+			if got != c.want {
+				t.Errorf("file link base = %q, want %q", got, c.want)
+			}
+			if links != "" {
+				t.Errorf("other links, which are emailed too, follow the request to %q", links)
+			}
+		})
+	}
+}
+
 func TestHomePasswordConfig(t *testing.T) {
 	for _, tt := range []struct {
 		value, server, web string

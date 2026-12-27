@@ -2,11 +2,20 @@
 import type { PostView } from "@cadenza/app-transport/api";
 import { stripExternal } from "./blocks/svgsafe.ts";
 
+/** The white sheet under the shapes, which the editor draws first. */
+function lay(svg: Element, paper: string): void {
+  const sheet = svg.querySelector(":scope > rect");
+  const size = ["width", "height"].map((name) => sheet?.getAttribute(name)).join(" ");
+  if (svg.getAttribute("viewBox") === `0 0 ${size}`) sheet?.setAttribute("fill", paper);
+}
+
+/** paper: what the dark picture lies on, as the colour its filter makes the theme's from. */
 export function drawing(
   post: PostView,
   dark: boolean,
   resolve: (hash: string, name?: string) => Promise<string>,
   render?: () => Promise<string>,
+  paper?: string,
 ) {
   const source = post.attachments.find((a) => a.file?.drawing || (render && a.file?.name.toLowerCase().endsWith(".excalidraw")));
   const info = source?.file?.drawing;
@@ -14,10 +23,13 @@ export function drawing(
   const hash = (dark && info?.svg_dark) || info?.svg;
   const png = info?.png ? post.attachments.find((a) => a.file?.sha256 === info.png) : undefined;
   if (!hash && !render) return;
+  // The place kept for it is the drawing's own size: the PNG is drawn sharper than that.
+  const [, , width, height] = (info?.box ?? []).map(Math.round);
   const picture = {
     ...(png ?? source),
     file: {
       ...(png?.file ?? source.file),
+      ...(width && height ? { width, height } : {}),
       name: post.seq ? `${post.title} · version ${post.seq}` : post.title,
       drawingAlt: post.summary,
       type: "image/png",
@@ -38,6 +50,7 @@ export function drawing(
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
     if (doc.documentElement.localName !== "svg" || closed) throw Error();
     stripExternal(doc);
+    if (dark && paper) lay(doc.documentElement, paper);
     url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc.documentElement)], { type: "image/svg+xml" }));
     return url;
   }

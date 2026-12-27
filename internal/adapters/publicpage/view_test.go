@@ -192,8 +192,38 @@ func TestCopyDrawingWithoutPicture(t *testing.T) {
 		{File: &media.FileRef{Name: "flow.excalidraw", SHA256: "source"}},
 	}}}
 	v := copyView(&sharing.Copy{Content: content}, content, "/p/s", "")
-	if len(v.Post)+len(v.Parts) != 0 || !strings.Contains(string(v.Summary), "Open it on the web") || !strings.Contains(string(v.Summary), "Checkout") {
-		t.Error("expected a drawing notice and the words instead of a file card")
+	if len(v.Post)+len(v.Parts) != 0 || !strings.Contains(string(v.Summary), "The picture of this drawing isn't here yet. Try again later.") || !strings.Contains(string(v.Summary), "Checkout") {
+		t.Errorf("expected a notice for the reader and the words instead of a file card, got %s", v.Summary)
+	}
+	if strings.Contains(string(v.Summary), "on the web") || strings.Contains(string(v.Summary), "changed") {
+		t.Errorf("the reader of a copy has no web app to open it in and saw no earlier version: %s", v.Summary)
+	}
+}
+
+// In dark the picture gets the editor's own dark colours. A photo inside would become a negative, so that drawing stays light.
+func TestCopyDrawingInDark(t *testing.T) {
+	const drawn = `<main class="drawn">`
+	show := func(inside ...media.DrawingImage) string {
+		content := sharing.CopyContent{Kind: "drawing", Post: library.PostView{Attachments: []library.AttachmentView{
+			{File: &media.FileRef{Type: "image/png", SHA256: "pic"}},
+			{File: &media.FileRef{Name: "flow.excalidraw", SHA256: "source", Drawing: &media.DrawingPictures{Inside: inside}}},
+		}}}
+		v := copyView(&sharing.Copy{Content: content}, content, "/p/s", "")
+		page := pageHTML(v)
+		if page != referencePage(t, v) {
+			t.Error("the page differs from the template")
+		}
+		return page
+	}
+	if !strings.Contains(show(), drawn) {
+		t.Error("the drawing isn't marked for dark")
+	}
+	if strings.Contains(show(media.DrawingImage{SHA256: "photo"}), drawn) {
+		t.Error("a drawing with a photo inside would show it as a negative")
+	}
+	_, dark, _ := strings.Cut(style, "@media (prefers-color-scheme:dark)")
+	if !strings.Contains(dark, ".drawn img,img.drawn{filter:invert(93%) hue-rotate(180deg)") {
+		t.Error("dark doesn't turn a marked drawing dark")
 	}
 }
 
@@ -202,7 +232,21 @@ func TestInlineDrawingPicture(t *testing.T) {
 		{File: &media.FileRef{Name: "map.excalidraw", SHA256: "source"}}, {File: &media.FileRef{Name: "drawing-source.webp", Type: "image/webp", SHA256: "pic"}},
 	}}}
 	v := copyView(&sharing.Copy{Content: content}, content, "/p/s", "")
-	if !strings.Contains(string(v.Summary), `<img src="/p/s/files/pic"`) || len(v.Post)+len(v.Parts) != 0 || len(v.Placed) != 1 {
+	if !strings.Contains(string(v.Summary), `<img class="drawn" src="/p/s/files/pic"`) || len(v.Post)+len(v.Parts) != 0 || len(v.Placed) != 1 {
 		t.Errorf("expected a single inline picture, got %s", v.Summary)
+	}
+}
+
+func TestCustomBlockInsideNote(t *testing.T) {
+	f := &media.FileRef{SHA256: "ab", Name: "week.html", Type: media.TypeHTML, Block: &media.BlockUse{Name: "week", Version: 1, Data: json.RawMessage(`{"title":"<Hello>"}`)}}
+	content := sharing.CopyContent{Post: library.PostView{SummaryHTML: `<p>Before <img src="cadenza-file:ab" alt="Week"> after</p>`, Attachments: []library.AttachmentView{{File: f}}}}
+	v := copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
+	if len(v.Post) != 1 || !strings.Contains(string(v.Summary), `<span data-cz-block="ab">title: &lt;Hello&gt;</span>`) {
+		t.Fatalf("inline block: %s, viewer files: %d", v.Summary, len(v.Post))
+	}
+	content.Post.SummaryHTML = ""
+	v = copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
+	if len(v.Parts) != 1 || !strings.Contains(string(v.Parts[0].Slots), "title: &lt;Hello&gt;") {
+		t.Fatalf("attached block: %+v", v.Parts)
 	}
 }

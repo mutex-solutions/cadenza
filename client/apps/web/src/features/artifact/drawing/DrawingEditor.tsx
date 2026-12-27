@@ -1,21 +1,32 @@
 // The app owns Save and navigation. Only the canvas and export know about the editor package.
-import { useEffect, useReducer, useState, useCallback } from "react";
-import { Dialog } from "../ui/Dialog.tsx";
+import { useRef, useLayoutEffect, useEffect, useReducer, useState, useCallback } from "react";
+import { LinkDialog } from "./LinkDialog.tsx";
 import { ToolsStatus } from "./ToolsStatus.tsx";
-import { Icon } from "@cadenza/ui-web";
+import { composing, Icon } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useServices } from "../../../app/services.tsx";
 import { beforeLeaving } from "../../../app/router.tsx";
 import { askBeforeLeaving } from "../editor/unsavedDrafts.ts";
 import { loadDrawing } from "./loadDrawing.ts";
-import { download } from "./scene.ts";
+import { download, DrawingError } from "./scene.ts";
 import { Session, type Start } from "./session.ts";
 import { useRetryWhenBack } from "../useRetryWhenBack.ts";
 import { lock } from "./unsavedDrawings.ts";
+import { usePaper } from "./paper.ts";
 import { DrawingChoices } from "./DrawingChoices.tsx";
 
 const text = S.drawing;
+
+function saveStatus(s: Session) {
+  if (s.lost) return text.lost;
+  if (s.conflict) return text.dirty;
+  if (s.busy) return text.saving;
+  if (s.offline) return text.offline;
+  if (s.dirty || !s.draft.version) return text.dirty;
+  return `${text.saved} ${s.draft.version}`;
+}
+
 export default function DrawingEditor({
   start,
   close,
@@ -28,6 +39,7 @@ export default function DrawingEditor({
   owner?: string;
 }) {
   const theme = useAppTheme();
+  const paper = usePaper();
   const app = useServices();
   const [, notify] = useReducer((n) => n + 1, 0);
   const [s] = useState(() => new Session(app, start, notify));
@@ -65,9 +77,9 @@ export default function DrawingEditor({
       ([e]) => {
         if (live) setEngine(e);
       },
-      () => {
+      (e: unknown) => {
         if (live) {
-          s.error = text.failed;
+          s.error = e instanceof DrawingError ? e.message : text.failed;
           notify();
         }
       },
@@ -79,11 +91,11 @@ export default function DrawingEditor({
   useEffect(() => {
     const leave = () => {
       s.stop();
-      if (!s.resume) void s.save();
+      if (!s.resume && !s.start.insert) void s.save();
     };
     const off = beforeLeaving(leave);
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if (!composing(e) && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         e.stopImmediatePropagation();
         void s.save();
@@ -120,6 +132,13 @@ export default function DrawingEditor({
     };
   }, [s]);
   const { draft: d, conflict: c } = s;
+  const save = useRef<HTMLButtonElement>(null);
+  const deciding = useRef(false);
+  useLayoutEffect(() => {
+    // Keep mine removes the focused choice and brings Save back.
+    if (deciding.current && !c) save.current?.focus();
+    deciding.current = !!c;
+  }, [c]);
   const done = async (share = false) => {
     if (s.lost || s.blocked || s.resume) {
       close(d.id);
@@ -137,24 +156,14 @@ export default function DrawingEditor({
     s.error = text.inlinePhoto;
     notify();
   };
-  const status = s.lost
-    ? text.lost
-    : c
-      ? text.dirty
-      : s.busy
-        ? text.saving
-        : s.offline
-          ? text.offline
-          : s.dirty || !d.version
-            ? text.dirty
-            : `${text.saved} ${d.version}`;
+  const status = saveStatus(s);
   return (
     <>
       <div className={c ? "draw-bar draw-deciding" : "draw-bar"}>
         <button className="cz-link draw-back" aria-label="Back" disabled={!!c} onClick={() => void done()}>
           <Icon name="back" size={24} />
         </button>
-        {d.id ? (
+        {d.id || start.insert ? (
           <strong>{d.title}</strong>
         ) : (
           <input
@@ -166,15 +175,27 @@ export default function DrawingEditor({
           />
         )}
         {(engine || s.lost) && <span role="status">{status}</span>}
-        {!c && !s.blocked && !s.lost && (
+        {!start.insert && !c && !s.blocked && !s.lost && (
           <>
-            <button className="cz-btn primary" disabled={s.busy || !s.dirty || !!c} onClick={() => void s.save()}>
+            <button
+              ref={save}
+              className="cz-btn primary"
+              aria-disabled={s.busy || !s.dirty}
+              onClick={() => {
+                if (!s.busy && s.dirty) void s.save();
+              }}
+            >
               {text.save}
             </button>
             <button className="cz-link" disabled={s.busy || (!d.id && !s.dirty) || !!c || s.resume} onClick={() => void done(true)}>
               {text.share}
             </button>
           </>
+        )}
+        {start.insert && s.dirty && !s.resume && (
+          <button className="cz-link" disabled={s.busy} onClick={discard}>
+            {text.discard}
+          </button>
         )}
         <button className="cz-btn" disabled={s.busy || !!c} onClick={() => void done()}>
           {text.done}
@@ -207,24 +228,11 @@ export default function DrawingEditor({
       ) : (
         <>
           {(s.resume || c) && <DrawingChoices session={s} owner={owner} discard={discard} />}
-          {url && (
-            <Dialog title={text.link} onClose={() => link("")}>
-              <p className="draw-address">{url}</p>
-              <p className="cz-hint">{text.leaves}</p>
-              <div className="draw-actions">
-                <button className="cz-btn" data-autofocus onClick={() => link("")}>
-                  {text.cancel}
-                </button>
-                <a className="cz-btn primary" href={url} target="_blank" rel="noopener noreferrer" onClick={() => link("")}>
-                  {text.open}
-                </a>
-              </div>
-            </Dialog>
-          )}
+          {url && <LinkDialog url={url} close={() => link("")} />}
           {engine && (
             <div
               className="draw-board"
-              inert={s.resume || !!url}
+              inert={s.resume || !!url || (!!start.insert && s.busy)}
               onDropCapture={(e) => {
                 if (!start.inline || !e.dataTransfer.files.length) return;
                 e.preventDefault();
@@ -235,9 +243,11 @@ export default function DrawingEditor({
               <engine.Canvas
                 rejectPhoto={start.inline ? rejectPhoto : undefined}
                 theme={theme}
+                paper={paper}
                 scene={d.scene}
                 change={(scene) => s.change(scene)}
                 link={link}
+                mark={s.refused}
               />
             </div>
           )}

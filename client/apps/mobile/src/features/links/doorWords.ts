@@ -13,6 +13,11 @@ export function doorWords(it: SharedItem): { title: string; from: string; may: s
   };
 }
 
+/** For who has the artifact already with less than the link gives: accepting it changes nothing. */
+export function haveWords({ from }: SharedItem): { title: string; how: string } {
+  return { title: S.door.have, how: S.door.haveHow(from.name.trim() || (from.handle ? `@${from.handle}` : "the owner")) };
+}
+
 /** Why the link lets this account not in, or undefined for a failure that may pass (offline, too many tries). */
 export function doorClosed(e: unknown): { title: string; how: string } | undefined {
   if (!(e instanceof ApiError)) return undefined;

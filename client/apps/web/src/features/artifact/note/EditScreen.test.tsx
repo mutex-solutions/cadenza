@@ -9,13 +9,19 @@ vi.mock("./loadEditor.ts", () => ({ loadEditor: () => import("./test/fakeEditor.
 
 const other = { id: "other.example", name: "Other", url: "https://other.example", addedAt: 1 };
 
-it("opens the note page on this server without asking what it can do", async () => {
+it("opens the note page on this server without waiting for what it can do", async () => {
   const server = noteServer();
-  const { services } = makeServices({}, { fetch: server.fetch });
+  // The page asks whether drawings can go in; the answer never comes here.
+  const { services } = makeServices(
+    {},
+    {
+      fetch: (input, init) =>
+        new URL(String(input), "http://x").pathname === "/api/v1/version" ? new Promise<never>(() => undefined) : server.fetch(input, init),
+    },
+  );
   const before = made.length;
   renderWith(<EditScreen />, services);
   await waitFor(() => expect(made.length).toBe(before + 1));
-  expect(server.calls.some((c) => c.path === "/api/v1/version")).toBe(false);
   expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
 });
 

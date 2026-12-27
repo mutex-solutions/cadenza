@@ -2,15 +2,43 @@ package sharing
 
 import (
 	"context"
+	"slices"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// MentionLevel is what the owner's agents may give to known people.
-func (s *Service) MentionLevel(ctx context.Context, owner kernel.OwnerID) (string, error) {
-	return s.d.Store.MentionLevel(ctx, owner)
+// MentionSettings lists only people the owner explicitly allowed.
+type MentionSettings struct {
+	Level   string
+	Allowed []MentionPermission
+}
+
+// MentionPermission is one person the owner's agents may invite by a mention.
+// Name is empty while they block the owner.
+type MentionPermission struct{ ID, Handle, Name string }
+
+// MentionSettings reads what the owner's mentions may do and for whom.
+func (s *Service) MentionSettings(ctx context.Context, owner kernel.OwnerID) (MentionSettings, error) {
+	return s.d.Store.MentionSettings(ctx, owner)
+}
+
+// ForgetMentionPermission leaves existing invitations and memberships alone.
+func (s *Service) ForgetMentionPermission(ctx context.Context, owner kernel.OwnerID, person string) error {
+	// Like a missing permission, a non-account is a no-op. Don't take a
+	// writer lock for it. A server's first owner can predate account ids.
+	if !kernel.HasPrefix(person, "o") && kernel.OwnerID(person) != accessdomain.SingletonOwnerID {
+		return nil
+	}
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		return r.ForgetMentionPermission(ctx, owner, kernel.OwnerID(person))
+	})
 }
 
 // SetMentionLevel never changes existing shares or pending questions.
@@ -33,6 +61,8 @@ type MentionQuestion struct {
 	Person         Person
 	By             library.TraceActor
 	Place, Excerpt string
+	Remember       bool
+	Level          string // set with Remember: what later mentions give
 }
 
 func (s *Service) ownerMentions(ctx context.Context, c library.Caller, id string) ([]Mention, error) {
@@ -40,7 +70,14 @@ func (s *Service) ownerMentions(ctx context.Context, c library.Caller, id string
 	if err != nil {
 		return nil, err
 	}
-	return s.d.Store.ListMentions(ctx, x.Owner(), id)
+	// Read prompts first: when a prompt supersedes an editor request,
+	// the two reads must not show both versions of the same question.
+	prompts, err := s.d.Store.OwnerPrompts(ctx, x.Owner(), id)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.d.Store.ListMentions(ctx, x.Owner(), id)
+	return append(prompts, rows...), err
 }
 
 // MentionQuestions shows only unresolved invitations to the same people.
@@ -49,15 +86,16 @@ func (s *Service) MentionQuestions(ctx context.Context, c library.Caller, id str
 	if err != nil {
 		return nil, err
 	}
+	rows = slices.DeleteFunc(rows, func(m Mention) bool { return m.State != mentionAsked })
+	out := []MentionQuestion{}
+	if len(rows) == 0 { // as usual: nobody's names to read
+		return out, nil
+	}
 	v, err := s.viewer(ctx, c.Account)
 	if err != nil {
 		return nil, err
 	}
-	out := []MentionQuestion{}
 	for _, m := range rows {
-		if m.State != mentionAsked {
-			continue
-		}
 		w := mentionWork{m: m}
 		allowed, err := s.currentMention(ctx, s.d.Store, &w)
 		if err != nil {
@@ -66,21 +104,41 @@ func (s *Service) MentionQuestions(ctx context.Context, c library.Caller, id str
 		if !allowed {
 			continue
 		}
-		out = append(out, MentionQuestion{Person: v.person(w.to.person), By: m.By, Place: m.Place, Excerpt: m.Excerpt})
+		by := m.By
+		if m.PromptSeq != 0 {
+			by.Kind = "owner"
+		}
+		q := MentionQuestion{Person: v.person(w.to.person), By: by, Place: m.Place, Excerpt: mention.Quote(m.Excerpt, m.Handle), Remember: m.Remember}
+		if m.Remember {
+			q.Level = m.Level
+		}
+		out = append(out, q)
 	}
 	return out, nil
 }
 
 // DecideMention binds a decision to the account the owner was shown, not
-// whoever may now have the name. No decision creates a question.
+// whoever may now have the name. No decision creates a question. Allow is
+// remembered for later agent mentions where the question said so (Remember).
 func (s *Service) DecideMention(ctx context.Context, c library.Caller, id, person string, allow bool) error {
+	return s.decideMention(ctx, c, id, person, mentionWork{deciding: true, allow: allow, remember: allow})
+}
+
+// AllowMentionHere allows this one invitation and remembers nobody: what
+// Allow means in apps that don't say more.
+func (s *Service) AllowMentionHere(ctx context.Context, c library.Caller, id, person string) error {
+	return s.decideMention(ctx, c, id, person, mentionWork{deciding: true, allow: true})
+}
+
+func (s *Service) decideMention(ctx context.Context, c library.Caller, id, person string, w mentionWork) error {
 	rows, err := s.ownerMentions(ctx, c, id)
 	if err != nil {
 		return err
 	}
 	for _, m := range rows {
 		if string(m.Person) == person && m.State == mentionAsked {
-			return s.matchMention(ctx, &mentionWork{m: m, deciding: true, allow: allow})
+			w.m = m
+			return s.matchMention(ctx, &w)
 		}
 	}
 	return missingShare()

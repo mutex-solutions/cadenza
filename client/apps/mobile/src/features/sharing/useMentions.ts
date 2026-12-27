@@ -7,6 +7,7 @@ import {
   type SharingWatch,
   watchMembership,
   mentionPeople,
+  mentionsChanged,
   type WhoIsIn,
   type Membership,
 } from "@cadenza/app-state";
@@ -44,6 +45,9 @@ function missed(client: Client, id: string, error: unknown) {
   const transient = !(error instanceof ApiError) || error.offline || error.rateLimited || error.status >= 500;
   return (old?: Heard) => (transient && old?.client === client && old.id === id ? old : { client, id });
 }
+
+/** Through an outage the questions stay; only an older server has none. */
+const hasNone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 function needsProbe(client: Client) {
   return heardHas(client, "member-agents") || heardHas(client, "give") || heardHas(client, "mentions");
@@ -96,6 +100,7 @@ function useMentionRoster(client: Client | undefined, sync: SyncEngine | undefin
 
 export function useMentions(source: Source | undefined, id: string | undefined, initial: Roster, refresh: () => void) {
   const [read, set] = useState<Read>();
+  const [unread, miss] = useState<Pick<Read, "id" | "client" | "ask">>();
   const [selected, select] = useState<{ handle: string; person: string; id: string; client: Client }>();
   const client = source?.client,
     sync = source?.sync;
@@ -112,6 +117,7 @@ export function useMentions(source: Source | undefined, id: string | undefined, 
   useEffect(() => {
     if (!id || !client || !sync || !known) return;
     let request = 0;
+    let waiting: MentionQuestion[] = [];
     const ask = async () => {
       if (request < 0) return;
       const mine = ++request;
@@ -121,14 +127,20 @@ export function useMentions(source: Source | undefined, id: string | undefined, 
           : supported || (await client.call("settings-mentions")).level
             ? []
             : undefined;
-        if (request === mine) set(questions ? { client, id, owner, questions, ask } : undefined);
-      } catch {
-        if (request === mine) set(undefined);
+        if (request === mine) {
+          waiting = questions ?? [];
+          set(questions ? { client, id, owner, questions, ask } : undefined);
+          miss(undefined);
+        }
+      } catch (error) {
+        if (request !== mine) return;
+        if (hasNone(error)) set(undefined);
+        miss(hasNone(error) ? undefined : { client, id, ask });
       }
     };
     void ask();
     const stop = sync.onChange((e) => {
-      if (!e || (owner && e.kind === "sharing.changed" && e.thread === id)) void ask();
+      if (!e || (owner && mentionsChanged(e, id, waiting))) void ask();
     });
     return () => {
       request = -1;
@@ -154,6 +166,7 @@ export function useMentions(source: Source | undefined, id: string | undefined, 
     failed: extra.failed,
     lit,
     data,
+    unread: owner && !data && unread && unread.client === client && unread.id === id ? () => void unread.ask() : undefined,
     person,
     roster,
     refresh: reload,

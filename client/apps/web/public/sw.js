@@ -121,7 +121,7 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-/** Reads the server's message: {title, body, url, thread_id, badge}. */
+/** Reads the server's message: {kind, title, body, url, thread_id, badge}. */
 function parsePush(data) {
   let msg;
   try {
@@ -133,7 +133,8 @@ function parsePush(data) {
     title: typeof msg.title === "string" && msg.title ? msg.title : "Cadenza",
     body: typeof msg.body === "string" ? msg.body : "",
     url: typeof msg.url === "string" && msg.url.startsWith("/") ? msg.url : "/",
-    tag: typeof msg.thread_id === "string" ? msg.thread_id : undefined,
+    tag: typeof msg.thread_id === "string" && msg.thread_id ? msg.thread_id : undefined,
+    kind: typeof msg.kind === "string" ? msg.kind : undefined,
     badge: Number.isInteger(msg.badge) && msg.badge >= 0 ? msg.badge : undefined,
   };
 }
@@ -152,9 +153,12 @@ self.addEventListener("push", (event) => {
       self.registration.showNotification(m.title, {
         body: m.body,
         tag: m.tag,
+        // One stands there per artifact. Without this the browser swaps a new one in without a sound or a banner.
+        renotify: !!m.tag,
         icon: "/icon-192.png",
         badge: "/icon-192.png",
-        data: { url: m.url },
+        // The app closes a question's once it is answered (settledQuestions.ts).
+        data: { url: m.url, kind: m.kind },
       }),
       setBadge(m.badge),
     ]),

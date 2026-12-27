@@ -81,8 +81,10 @@ type Endpoint struct {
 	Role    string
 	Summary string // one line, shown in help, MCP and cadenza.md
 	Input   any    // zero value of the request body type, or nil
-	Query   any    // zero value of the query string's type (parameters named by json tags), or nil
-	Output  any    // zero value of the response body type, or nil
+	// OptionalInput marks a call that once took no body: older apps send none.
+	OptionalInput bool
+	Query         any // zero value of the query string's type (parameters named by json tags), or nil
+	Output        any // zero value of the response body type, or nil
 	// Agent marks calls agents make through the CLI and MCP.
 	Agent bool
 }
@@ -241,8 +243,9 @@ const (
 	FeatureAgentArchive = "agent-archive"
 	// FeatureNotes: canvases save themselves (live in draft-save, keep in
 	// draft-publish); the server keeps their versions.
-	FeatureNotes    = "notes"
-	FeatureDrawings = "drawings"
+	FeatureNotes     = "notes"
+	FeatureTemplates = "templates"
+	FeatureDrawings  = "drawings"
 	// FeaturePictureSizes: a file in a template's data may say its width and
 	// height; an older server refuses such a file.
 	FeaturePictureSizes = "picture-sizes"
@@ -278,7 +281,7 @@ func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText, FeatureDrawings,
 		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
-		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare}
+		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare, FeatureTemplates}
 }
 
 // Discovery is whether the server announces itself on the local network.

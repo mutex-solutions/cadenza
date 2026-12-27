@@ -85,6 +85,8 @@ type RowFacts struct {
 	AskedBy string
 	// SharedWith is how many people it is opened to that can open it now.
 	SharedWith int
+	// Invited is how many invitations to it its owner sees waiting.
+	Invited int
 }
 
 // Stars are the owner's marks on artifacts.

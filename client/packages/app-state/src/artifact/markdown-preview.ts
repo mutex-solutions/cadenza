@@ -6,7 +6,7 @@
 import type { FileRef } from "@cadenza/app-transport/api";
 import { attachedFile } from "./attached.ts";
 
-/** A run of text inside a block. */
+/** A run of text inside a block; "\n" in it is a line's end. */
 export interface Span {
   text: string;
   bold?: boolean;
@@ -47,7 +47,7 @@ export function inlineSpans(line: string): Span[] {
       if (link) return SAFE_LINK.test(link[2] ?? "") ? { text: link[1] ?? "", href: link[2] } : { text: link[1] ?? "" };
       if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return { text: part.slice(2, -2), bold: true };
       if (part.startsWith("`") && part.endsWith("`") && part.length > 2) return { text: part.slice(1, -1), code: true };
-      if (/^([*_]).+\1$/.test(part)) return { text: part.slice(1, -1), italic: true };
+      if (/^([*_]).+\1$/s.test(part)) return { text: part.slice(1, -1), italic: true };
       return { text: part };
     });
 }
@@ -115,16 +115,17 @@ function readBlock(lines: string[], i: number): [MdBlock, number] {
       items.length,
     ];
   }
+  // A line a person typed is a line to read, as in the editor and on the page the server makes.
   if (line.startsWith(">")) {
     const quote = takeWhile(lines, i, (l) => l.startsWith(">"));
-    return [{ kind: "quote", spans: inlineSpans(quote.map((l) => l.replace(/^>\s?/, "")).join(" ")) }, quote.length];
+    return [{ kind: "quote", spans: inlineSpans(quote.map((l) => l.replace(/^>\s?/, "").trim()).join("\n")) }, quote.length];
   }
   const para = takeWhile(
     lines,
     i,
     (l, k) => l.trim() !== "" && !STARTS_BLOCK.test(l) && !LIST_ITEM.test(l) && !(k > i && startsTable(lines, k)),
   );
-  return [{ kind: "paragraph", spans: inlineSpans(para.map((l) => l.trim()).join(" ")) }, Math.max(1, para.length)];
+  return [{ kind: "paragraph", spans: inlineSpans(para.map((l) => l.trim()).join("\n")) }, Math.max(1, para.length)];
 }
 
 /** Reads Markdown into blocks. */

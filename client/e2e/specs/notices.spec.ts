@@ -4,7 +4,7 @@ import { openPost, postAsking } from "../src/ask.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 // Notices that come by themselves lie over the page: it stays where it was when they come and when they go.
-// Each answer is held back until the library is drawn, which is when they used to push it down.
+// The notice is held back until the library is drawn, which is when they used to push it down.
 
 /** Set to a folder to keep a picture of each notice. */
 const pictures = process.env.CADENZA_E2E_PICTURES;
@@ -12,13 +12,11 @@ const pictures = process.env.CADENZA_E2E_PICTURES;
 const passkey = (page: Page) => page.getByRole("region", { name: "Add a passkey" });
 const agents = (page: Page) => page.getByRole("region", { name: "Agents can now publish" });
 
-/** Answers a call with what the server says and more, once release is called. The first few calls (pass) go through. */
-async function hold(page: Page, url: string, more: object, pass = 0): Promise<() => void> {
+/** Answers a call with what the server says and more, once release is called. */
+async function hold(page: Page, url: string, more: object): Promise<() => void> {
   let release = () => {};
-  let calls = 0;
   const held = new Promise<void>((done) => (release = done));
   await page.route(url, async (route) => {
-    if (++calls <= pass) return route.continue();
     const response = await route.fetch();
     const body = (await response.json()) as object;
     await held;
@@ -27,8 +25,17 @@ async function hold(page: Page, url: string, more: object, pass = 0): Promise<()
   return release;
 }
 
-// The app itself asks who is signed in before it draws anything.
-const askPasskey = (page: Page) => hold(page, "**/api/v1/me", { needs_passkey: true }, 1);
+// Who is signed in is known before anything is drawn, so what comes late is the notice's own file.
+async function askPasskey(page: Page): Promise<() => void> {
+  (await hold(page, "**/api/v1/me", { needs_passkey: true }))();
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/assets/PasskeyBanner-*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
 async function tellAgents(page: Page): Promise<() => void> {
   await page.route("**/api/v1/agent-publishing/seen", (route) => route.fulfill({ json: {} }));
   const hosts = [{ id: "h1", name: "Mutex", url: "https://mutex.test", agents_may_publish: true }];
@@ -73,6 +80,7 @@ for (const width of [1440, 390]) {
             const release = await start(page);
             await openLibrary(page);
             await page.evaluate((y) => scrollTo(0, y), scrolled);
+            await expect(on(page)).toHaveCount(0);
             const before = await places(page);
             expect(before.scrolled).toBe(scrolled);
             const focused = await page.evaluateHandle(() => document.activeElement);

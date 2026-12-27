@@ -34,6 +34,8 @@ type ShowInput struct {
 	// BaseVersion is the version of the artifact this post was made from:
 	// the one `open` returned. A newer version by somebody else refuses it.
 	BaseVersion int `json:"base_version,omitempty" jsonschema:"with thread_id: the version you opened and built on"`
+	// PriorRetryIDs are earlier names for this post, for replay only.
+	PriorRetryIDs []string `json:"-"`
 	// replaces is the open question a decision post's own question closes:
 	// the post leaves it open for that.
 	replaces string

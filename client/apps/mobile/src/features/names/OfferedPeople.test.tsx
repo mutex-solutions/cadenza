@@ -25,6 +25,13 @@ describe("OfferedPeople", () => {
   beforeEach(() => void jest.useFakeTimers({ now: Date.parse("2026-12-26T12:00:00Z") }));
   afterEach(() => void jest.useRealTimers());
 
+  it("shows the first and last initials beside the full name", async () => {
+    const s = await show(() => ({ people: [{ ...MAI, name: "Nguyễn Thị Mai" }] }));
+    await s.type("mai");
+    expect(screen.getByText("NM")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Nguyễn Thị Mai, @mai.tran" })).toBeTruthy();
+  });
+
   it("offers nobody before the field is used, then whom the server says, with the name they had", async () => {
     const s = await show(() => ({ people: [MAI, PHAM] }), { known: true });
     expect(s.client.call).not.toHaveBeenCalled();

@@ -156,6 +156,20 @@ func endsWord(rest string) bool {
 func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 func isAlnum(c byte) bool  { return isLetter(c) || c >= '0' && c <= '9' }
 
+// Handles lists the distinct names in a message in reading order. A receipt
+// can always repeat these, without storing names or looking up accounts.
+func Handles(text string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range Find(text) {
+		if !seen[m.Handle] {
+			out = append(out, m.Handle)
+			seen[m.Handle] = true
+		}
+	}
+	return out
+}
+
 // Remember adds the names already present in a previous version to seen.
 // Include raw words inside code, addresses and links: reformatting somebody
 // else's words must not make them the editor's invitation. Only Find can

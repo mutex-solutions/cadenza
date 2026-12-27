@@ -219,3 +219,9 @@ describe("AccessSheet", () => {
     expect(screen.queryByText("Agent access")).toBeNull();
   });
 });
+
+it("explains what following the level means on a listed note", async () => {
+  await renderInApp(<AccessSheet id="t1" artifact={{ kind: "canvas" }} onClose={jest.fn()} />, setup());
+  const follow = await screen.findByRole("radio", { name: /^Follow the level/ });
+  expect(follow).toHaveTextContent(/Agents see the title/);
+});

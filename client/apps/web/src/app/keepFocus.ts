@@ -7,11 +7,25 @@ const SETTLE_MS = 100;
 const SAVE_MS = 3000;
 
 const TYPING = "input:not([type=radio], [type=checkbox], [type=button]), textarea, select";
+/** Does something at once: the next Enter would decline, delete or send what nobody chose. */
+const ACTS = "button:not([role=radio], [role=tab], [aria-haspopup], [aria-expanded])";
+/** What such a button is about: it takes the focus instead, and Tab goes on to its buttons. */
+const PLACE = "li, [role=group], [role=dialog], section[aria-label], section[aria-labelledby]";
 const MODAL = "[role='dialog'][aria-modal='true'], dialog[open]";
 
 function take(el: HTMLElement): boolean {
   el.focus({ preventScroll: true });
   return document.activeElement === el;
+}
+
+/** Focus on a control in a container that is still there, or on what it is about when it would act. */
+function stand(el: HTMLElement, main: Element | null): boolean {
+  if (el.matches(TYPING)) return false;
+  if (!el.matches(ACTS)) return take(el);
+  const place = el.closest<HTMLElement>(PLACE);
+  if (!place || place.contains(main)) return false;
+  if (!place.hasAttribute("tabindex")) place.tabIndex = -1;
+  return take(place);
 }
 
 /** The dialog in front, or the screen's title. */
@@ -34,6 +48,8 @@ function takeFront(): void {
 export function keepFocus(): () => void {
   /** What had focus, then everything it sits in. */
   let was: HTMLElement[] = [];
+  /** What came after each of them. */
+  let after: (Element | null)[] = [];
   let where = "";
   let since = 0;
   let keyboard = false;
@@ -55,10 +71,12 @@ export function keepFocus(): () => void {
       timer = setTimeout(settle, SETTLE_MS);
       return;
     }
+    // Of a row that is gone, the next one comes first.
+    const next = after[was.findLastIndex((a) => !a.isConnected)];
     was = [];
     const main = document.querySelector("#main");
-    const near = around.filter((a) => a.isConnected && !a.contains(main) && a !== document.body);
-    if (!near.some((a) => focusables(a).some((f) => !f.matches(TYPING) && take(f)))) takeFront();
+    const near = [next, ...around].filter((a) => a instanceof HTMLElement && a.isConnected && !a.contains(main) && a !== document.body);
+    if (!near.some((a) => focusables(a as HTMLElement).some((f) => stand(f, main)))) takeFront();
   };
   const seen = new MutationObserver(() => {
     if (!was[0] || timer !== undefined || !(lost() || was[0].matches(":disabled"))) return;
@@ -69,6 +87,7 @@ export function keepFocus(): () => void {
   const has = (target: EventTarget | null) => {
     was = [];
     for (let el = target instanceof HTMLElement ? target : null; el; el = el.parentElement) was.push(el);
+    after = was.map((el) => el.nextElementSibling);
     where = location.pathname;
   };
   const onFocus = (e: FocusEvent) => has(e.target);

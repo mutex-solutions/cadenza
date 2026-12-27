@@ -4,6 +4,7 @@ import type { Version } from "@cadenza/app-transport/api";
 import { retryDelay } from "./retry.ts";
 
 type Feature =
+  | "templates"
   | "drawings"
   | "delete-with-copies"
   | "editing"

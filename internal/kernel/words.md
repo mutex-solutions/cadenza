@@ -34,7 +34,7 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **canvas** | The page a note is written on: a Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. | — |
 | **draft** | A canvas you are writing, saved as you type. Private to you: never read by an agent, never copied. Publishing it makes the canvas's next version. | — |
 | **version** | One published state of an artifact. Agents only ever see published versions. | — |
-| **published / unpublished** | Whether agents can see an artifact of yours at all. Unpublishing takes it back from every agent, grants included, until you publish it again. | — |
+| **published / unpublished** | Whether agents can see an artifact of yours at all. Unpublishing takes it back from every agent, grants included, until you publish it again, and switches off its public pages; publishing it again leaves them off. | — |
 | **question** | Something an agent asks you on an artifact, answered with a **reply**. | — |
 | **reply** | An answer or comment from the owner or someone with **Can edit**. The agent learns who replied. You can **take back** a reply until the agent **picks it up** (acknowledges it, as `cadenza wait` and `cadenza inbox` do once its files are saved). | — |
 | **review** | A question that asks for your OK (`cadenza post --review`, `ask --review`, the `plan` template), answered with a **verdict**: approve or request changes. Only a review shows Approve. | — |

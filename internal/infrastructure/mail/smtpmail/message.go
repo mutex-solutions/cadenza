@@ -10,15 +10,41 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
+// mailbox keeps the display name out of the SMTP envelope. ParseAddress
+// decodes encoded words, so check for newlines after decoding too.
+func mailbox(s string) (*mail.Address, error) {
+	a, err := mail.ParseAddress(s)
+	if err != nil || strings.ContainsAny(s, "\r\n") || strings.ContainsAny(a.Name, "\r\n") {
+		return nil, kernel.Invalid("use one email address on one line, like mai@example.com")
+	}
+	if err := kernel.CheckMailAddress(a.Address); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// mailboxHeader uses net/mail's RFC 2047 encoding for display names.
+func mailboxHeader(s string) string {
+	a, err := mailbox(s)
+	if err != nil {
+		return ""
+	}
+	if a.Name == "" {
+		return strings.TrimSuffix(strings.TrimPrefix(a.String(), "<"), ">")
+	}
+	return a.String()
+}
+
 // Address is the bare address in a sender such as "Cadenza <c@example.com>".
 func Address(from string) string {
-	if a, err := mail.ParseAddress(from); err == nil {
+	if a, err := mailbox(from); err == nil {
 		return a.Address
 	}
-	return strings.TrimSpace(from)
+	return ""
 }
 
 // Message is m as an email ready for SMTP DATA. With an HTML part it is
@@ -30,8 +56,11 @@ func Message(from string, m account.Mail, now time.Time) []byte {
 	header := func(k, v string) {
 		b.WriteString(k + ": " + oneLine(v) + "\r\n")
 	}
-	header("From", from)
-	header("To", m.To)
+	header("From", mailboxHeader(from))
+	header("To", mailboxHeader(m.To))
+	if m.ReplyTo != "" {
+		header("Reply-To", mailboxHeader(m.ReplyTo))
+	}
 	header("Subject", mime.QEncoding.Encode("utf-8", oneLine(m.Subject)))
 	header("Date", now.UTC().Format(time.RFC1123Z))
 	id := messageID()

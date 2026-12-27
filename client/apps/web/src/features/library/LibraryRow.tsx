@@ -1,4 +1,4 @@
-import { HOME, readOwn, onUnsaved, placeOf } from "../../app/unsentWords.ts";
+import { drawingWaits, HOME, onUnsaved } from "../../app/unsentWords.ts";
 import { memo, Suspense, useState, useSyncExternalStore, type MouseEvent } from "react";
 import {
   accessLabel,
@@ -6,6 +6,7 @@ import {
   foundVersion,
   isOwn,
   linkOpened,
+  onlyInvited,
   peopleLine,
   rowLabel,
   rowNeed,
@@ -25,6 +26,7 @@ import { useServices } from "../../app/services.tsx";
 import { lazy } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
 import { RowMenu } from "./lazy.tsx";
+import { openRowMenu } from "./rowEl.ts";
 
 // Only Archived shows it, so it loads there.
 const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"), byItself());
@@ -42,14 +44,6 @@ export interface LibraryRowProps {
   now: number;
   /** Answered under Needs you: it keeps its place until the order is made new. */
   done?: boolean;
-}
-
-/** Right-clicking a row opens its ⋯ menu instead of the browser's. */
-function openRowMenu(e: MouseEvent<HTMLLIElement>) {
-  const more = e.currentTarget.querySelector<HTMLButtonElement>(".row-more");
-  if (!more) return;
-  e.preventDefault();
-  if (more.getAttribute("aria-expanded") !== "true") more.click();
 }
 
 /** The second click of a double click on "Show 5 more" lands on the row that came under the pointer: it opens nothing. */
@@ -118,8 +112,8 @@ function sameRow(a: LibraryRowProps, b: LibraryRowProps): boolean {
 function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, done = false }: LibraryRowProps) {
   const need = rowNeed(item);
   const access = accessLabel(item);
-  const from = peopleLine(item);
   const verdict = done ? S.library.done : rowVerdict(item);
+  const from = !need && !verdict && onlyInvited(item) ? "" : peopleLine(item);
   const [name, role] = need || verdict ? [wrapLine(from), ""] : lineParts(from);
   const what = rowLine(item, true);
   // "Agents on macbook" names the computer already.
@@ -129,7 +123,7 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
   const { recent, source } = useServices();
   const unsaved = useSyncExternalStore(
     onUnsaved,
-    () => item.kind === "drawing" && readOwn(source?.id ?? HOME, placeOf(source?.id ?? HOME) + "drawing/" + item.id) !== null,
+    () => (item.kind === "drawing" || item.kind === "canvas") && drawingWaits(source?.id ?? HOME, item.id),
   );
   const newLabel = useSyncExternalStore(recent.subscribe, () => rowNewLabel(item, recent.getState().entries, source?.id ?? ""));
   const label = [rowLabel(item, agentInHeading, now, what), done && S.library.done, unsaved && "not saved", newLabel]

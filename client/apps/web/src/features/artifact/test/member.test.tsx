@@ -350,7 +350,9 @@ describe("somebody else's artifact", () => {
     const invited = openArtifact(note(), own("invited"));
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
     await waitFor(() => expect(invited.f.of("GET", SHARING)).toHaveLength(1));
-    expect(screen.queryByText(/people$/)).toBeNull();
+    // They can't open it yet, so it is still only yours; the page says that they were asked.
+    fireEvent.click(await screen.findByRole("button", { name: "2 invited" }));
+    expect(await screen.findByRole("dialog", { name: "Who can see it" })).toBeTruthy();
     cleanup();
     openArtifact(note(), own("in"));
     expect(await screen.findByRole("button", { name: "Agents: Only you" })).toBeTruthy();

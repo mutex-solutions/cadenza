@@ -43,7 +43,7 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 			return PostAnswers{}, q, cmp.Or(err, lostEditing(q.ThreadID))
 		}
 		item := PostAnswer{QuestionID: q.ID, Key: q.Detail.Key, N: q.Ordinal, Status: q.Status}
-		if item.Answer, item.History, err = s.answerFor(ctx, a, q); err != nil {
+		if err = s.answerFor(ctx, a, q, &item); err != nil {
 			return PostAnswers{}, q, err
 		}
 		if q.Status == librarydomain.QuestionAnswered && item.Answer == nil {
@@ -78,27 +78,28 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 	return out, nil, nil
 }
 
-// answerFor is q's answer as session a may read it: its own, or as history
-// one another session picked up.
-func (s *Service) answerFor(ctx context.Context, a Actor, q *Question) (resp *Response, history bool, err error) {
+// answerFor puts q's answer into item as session a may read it: its own, or
+// as history one another session picked up.
+func (s *Service) answerFor(ctx context.Context, a Actor, q *Question, item *PostAnswer) error {
 	rep, mine, _, err := s.currentAnswer(ctx, a, q)
 	if err != nil {
-		return nil, false, err
+		return err
 	}
 	if !mine {
 		if rep, err = s.answerAsHistory(ctx, rep); err != nil {
-			return nil, false, err
+			return err
 		}
 	}
 	if rep == nil {
-		return nil, false, nil
+		return nil
 	}
 	out, err := s.toResponse(ctx, a.Owner, rep, q)
 	if err != nil {
-		return nil, false, err
+		return err
 	}
 	out.Correction = out.Correction && mine
-	return &out, !mine, nil
+	item.Answer, item.History, item.PickedUp = &out, !mine, mine && rep.DeliveredAt != nil
+	return nil
 }
 
 // throughUndo runs read, which returns the question its error is about. A read

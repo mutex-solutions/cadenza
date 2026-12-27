@@ -55,6 +55,26 @@ later: its pages must open all the time, and what an older server can't do must 
 Which migrations there are is read from the database, so a new one needs no change here, and a change that only adds a
 migration, a table or a field runs with the same command.
 
+## Manual test: one library through several releases
+
+`REHEARSAL_FROM` tests each starting release against the same commit. To test changes that accumulate, use one
+throwaway installation for the whole chain. Repeat with the downloaded server and the Docker image, each on SQLite
+and PostgreSQL 18. Use only published versions. Keep the address, database, data folder and server key (if set) the same.
+
+1. On the oldest release, set up the owner, sign in on a phone and pair the CLI. Keep its configuration and session.
+2. With each release's CLI, post a new Markdown file and a picture together. Ask a question about the post.
+   Answer some and leave others open. Open the post in that release's web app. Record the IDs, text, question state,
+   answers and the hash of the picture **as served**: the CLI may have converted it.
+3. Run that release's `cadenza-server backup <file>` while it serves. Keep a separate archive and list of expected
+   contents for each release. Stop the server. Start the next release and time it to the first `200` from `/healthz`.
+   Record warnings and when search finishes reading old artifacts. Before adding anything, compare the library with
+   the list, download the pictures again and try the old phone and `cadenza list` without pairing again. Repeat from 2.
+4. Separately, start over at the oldest release and go straight to the last. Make the same checks and post again.
+5. With the last release's `cadenza-server restore <file>`, restore each archive into its own empty database and data
+   folder on the same engine. Supply the matching key separately if needed. Start the last release in isolation.
+   Check against the list from **that backup**, including that later posts are absent. Open a restored post in the
+   browser. A successful restore command alone doesn't check that the server can start or serve the files.
+
 ## When it finds a difference
 
 Every difference is a problem unless a rule in `rules.go` says why it is right. Add one only for what the changelog

@@ -1,4 +1,4 @@
-import type { ComponentRef, Ref } from "react";
+import { useState, type ComponentRef, type Ref } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   recentItem,
@@ -13,9 +13,11 @@ import {
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
+import { onHold } from "../../ui/hold";
 import { Icon } from "../../ui/Icon";
 import type { IconName } from "../../ui/icons";
 import { LinkButton } from "../../ui/LinkButton";
+import { MenuSheet } from "../../ui/MenuSheet";
 import { useShape } from "../../ui/shape";
 import { Text } from "../../ui/Text";
 import { EmptyState } from "./EmptyState";
@@ -23,7 +25,7 @@ import { NewDot } from "./ItemRow";
 
 const KIND_ICON: Record<RecentEntry["kind"], IconName> = { artifact: "canvas", public: "globe", shared: "users" };
 
-/** Recently viewed: what this phone opened, newest first; tap opens it again, × removes it, Clear all removes all. */
+/** Recently viewed: what this phone opened, newest first; tap opens it again, × removes it, holding a row offers both, Clear all removes all. */
 export function RecentSection(props: {
   entries: RecentEntry[];
   libs: SourceLibrary[];
@@ -36,6 +38,7 @@ export function RecentSection(props: {
   onClear: () => void;
 }) {
   const { colors } = useTheme();
+  const [held, setHeld] = useState<RecentEntry | null>(null);
   const shape = useShape();
   const shown = recentMatching(props.entries, props.query);
   const q = props.query.trim();
@@ -82,6 +85,7 @@ export function RecentSection(props: {
                 accessibilityRole="button"
                 accessibilityLabel={recentLabel(e, props.now, newLabel)}
                 onPress={() => props.onOpen(e)}
+                {...onHold(() => setHeld(e))}
                 style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
               >
                 <Icon name={KIND_ICON[e.kind]} size={18} color={colors.muted} />
@@ -109,6 +113,20 @@ export function RecentSection(props: {
           );
         })
       )}
+      <MenuSheet
+        visible={held !== null}
+        title={held ? recentTitle(held) : ""}
+        onClose={() => setHeld(null)}
+        testID="recent-menu"
+        items={
+          held
+            ? [
+                { icon: "canvas", label: "Open", run: () => props.onOpen(held) },
+                { icon: "x", label: "Remove", hint: "Only from Recently viewed", run: () => props.onRemove(held) },
+              ]
+            : []
+        }
+      />
     </View>
   );
 }

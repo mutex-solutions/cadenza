@@ -111,6 +111,11 @@ type TraceLine struct {
 	// Action is a word such as version, put_back, answered, approved,
 	// commented or page_made. Expect new ones.
 	Action string `json:"action"`
+	// Change says how, for page_changed, copy_changed and link_changed: off, on,
+	// reset (another link), renamed or ends; left out when more than one of them
+	// changed, and on lines from before it was kept. For page_told it is email
+	// when they were told at an address. Expect new ones.
+	Change string `json:"change,omitempty"`
 	// SubjectKind (post, question, reply, copy, person, grant or link) and SubjectID
 	// name what it is about, beside the artifact.
 	SubjectKind string `json:"subject_kind,omitempty"`
@@ -118,7 +123,7 @@ type TraceLine struct {
 	Version     int    `json:"version,omitempty"`
 	Question    int    `json:"question,omitempty"`
 	// About is the person a line with subject_kind person is about; LinkID is
-	// the link they came by.
+	// the link they came by, or for page_told the page.
 	About  *Person `json:"about,omitempty"`
 	LinkID string  `json:"link_id,omitempty"`
 	// RoleFrom and RoleTo are their role before and after.

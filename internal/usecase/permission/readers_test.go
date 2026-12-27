@@ -2,7 +2,9 @@ package permission
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -121,5 +123,21 @@ func TestReadersOfUnpublishedWork(t *testing.T) {
 	f.svc.artifacts = fakeArtifacts{canvas.ID: down}
 	if got, err := f.svc.ArtifactAccess(ctx, owner, canvas.ID); err != nil || got.Readers != 3 {
 		t.Fatalf("readers %d, want 3 (%v)", got.Readers, err)
+	}
+}
+
+func TestEverythingStillAllowsAgentsWithNoRecentSessions(t *testing.T) {
+	f := newFixture()
+	f.svc.sessions = fakeSessions{}
+	if _, err := f.svc.SetLevel(ctx, owner, 4); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.svc.ArtifactAccess(ctx, owner, canvas.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(got)
+	if err != nil || !strings.Contains(string(data), `"all_agents":true`) {
+		t.Fatalf("missing all_agents: %s (%v)", data, err)
 	}
 }

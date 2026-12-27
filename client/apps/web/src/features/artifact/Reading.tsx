@@ -97,6 +97,7 @@ export function Reading({
           ))}
       />
       <ArtifactBody
+        staticBlocks={!!view.origin}
         title={view.thread.title}
         posts={view.posts}
         replies={view.replies}

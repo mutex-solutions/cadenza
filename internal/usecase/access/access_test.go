@@ -111,3 +111,9 @@ func TestDeviceNamesAreCutByCharacters(t *testing.T) {
 		t.Errorf("a signed-in device is called %q", got)
 	}
 }
+
+func TestComposedDeviceName(t *testing.T) {
+	if got := deviceName(strings.Repeat("e\u0302\u0301", 64)); got != strings.Repeat("ế", 64) {
+		t.Error("device name clipped before composition")
+	}
+}

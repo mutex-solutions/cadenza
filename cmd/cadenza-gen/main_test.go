@@ -58,6 +58,9 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 // The guide, as generated and as committed, covers every agent command, flag
 // and exit code in the spec, and stays within its size budget.
 func TestGuideCoversTheSpec(t *testing.T) {
+	if !strings.Contains(Guide(), "`templates block`") {
+		t.Error("missing the command for designing a block")
+	}
 	if !strings.Contains(Guide(), "Ask at the page or block") {
 		t.Error("missing page or block advice")
 	}

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
@@ -41,7 +42,7 @@ func (a *API) artifactHandlers() map[string]handler {
 			return respond(w)(specmap.Result(specmap.DraftOutputToSpec)(a.d.Library.SaveDraft(r.Context(), p.Owner, draft)))
 		},
 		"draft-discard": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			revision, err := queryNumber(r, "revision")
+			revision, err := queryNumber(r.URL.Query(), "revision")
 			if err != nil {
 				return err
 			}
@@ -64,10 +65,19 @@ func (a *API) artifactHandlers() map[string]handler {
 			return done(w, a.d.Library.Rename(r.Context(), p.Owner, r.PathValue("id"), in.Title))
 		},
 		"artifact-unpublish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.SetPublished(r.Context(), p.Owner, r.PathValue("id"), false))
+			var in spec.UnpublishInput
+			if err := decodeOptional(r, &in); err != nil { // apps before v0.3.14 send nothing
+				return err
+			}
+			return respond(w)(specmap.Result(specmap.UnpublishOutputToSpec)(a.d.Sharing.Unpublish(r.Context(), p.Owner, r.PathValue("id"), in.KeepPages)))
 		},
 		"artifact-publish": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Library.SetPublished(r.Context(), p.Owner, r.PathValue("id"), true))
+			var in spec.PublishAgainInput
+			if err := decodeOptional(r, &in); err != nil { // apps before v0.3.14 send nothing
+				return err
+			}
+			off, err := a.d.Sharing.Republish(r.Context(), p.Owner, r.PathValue("id"), in.Open)
+			return respond(w)(spec.PublishAgainOutput{PagesOff: off}, err)
 		},
 		"artifact-delete": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(spec.DeleteArtifactOutput{RestoreDays: spec.DeleteGraceDays}, a.d.Library.Delete(r.Context(), p.Owner, r.PathValue("id")))
@@ -94,13 +104,14 @@ func (a *API) setPictures(w http.ResponseWriter, r *http.Request, p *accessdomai
 
 // publishDraftInput reads the draft and spec.PublishDraftQuery of a publish.
 func publishDraftInput(r *http.Request) (library.PublishDraftInput, error) {
-	revision, err := queryNumber(r, "revision")
+	q := r.URL.Query()
+	revision, err := queryNumber(q, "revision")
 	if err != nil {
 		return library.PublishDraftInput{}, err
 	}
-	base, err := queryNumber(r, "base_version")
+	base, err := queryNumber(q, "base_version")
 	// Sent without a value it is a mistake: taken as false, the draft would go.
-	keep, sent := r.URL.Query().Get("keep"), r.URL.Query().Has("keep")
+	keep, sent := q.Get("keep"), q.Has("keep")
 	if err == nil && sent && keep != "true" && keep != "false" {
 		err = kernel.Invalid("keep is true or false, got %q", keep)
 	}
@@ -108,8 +119,8 @@ func publishDraftInput(r *http.Request) (library.PublishDraftInput, error) {
 }
 
 // queryNumber is a whole number in the query, 0 for none.
-func queryNumber(r *http.Request, name string) (int64, error) {
-	v := r.URL.Query().Get(name)
+func queryNumber(q url.Values, name string) (int64, error) {
+	v := q.Get(name)
 	if v == "" {
 		return 0, nil
 	}

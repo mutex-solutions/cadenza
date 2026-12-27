@@ -34,6 +34,19 @@ describe("where focus lands after a jump", () => {
     await waitFor(() => expect(document.activeElement?.id).toBe("new"));
   });
 
+  it("skips a hidden link that takes the focus all the same, as in Safari", async () => {
+    add(`<a id="old" class="section" href="/old">Old</a>`);
+    (document.getElementById("old") as HTMLElement).checkVisibility = () => false;
+    vi.useFakeTimers();
+    land(".section", "#title");
+    vi.advanceTimersByTime(0);
+    vi.useRealTimers();
+    expect(document.activeElement).toBe(document.body);
+    act(() => document.getElementById("old")?.remove());
+    add(`<a id="new" class="section" href="/new">New</a>`);
+    await waitFor(() => expect(document.activeElement?.id).toBe("new"));
+  });
+
   it("stops as soon as the reader presses a key", async () => {
     add(`<h1 id="title" tabindex="-1">Title</h1>`);
     land("#row", "#title");

@@ -1,4 +1,4 @@
-import { LEVEL_NAMES, type Names, type Rule } from "@cadenza/app-state";
+import { accessLine, LEVEL_NAMES, type Names, type Rule } from "@cadenza/app-state";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -64,7 +64,7 @@ export function WhoCanReadDialog({
             key={r.rule}
             checked={access.rule === r.rule}
             label={r.label(level)}
-            sub={r.sub}
+            sub={access.rule === r.rule && artifact.kind === "canvas" ? accessLine(access) : r.sub}
             disabled={set.busy || (r.rule === "machine" && !firstMachine)}
             onPick={() =>
               void set.run({ rule: r.rule, machine_id: r.rule === "machine" ? (access.machine_id ?? firstMachine) : undefined })

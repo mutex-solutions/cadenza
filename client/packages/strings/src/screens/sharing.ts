@@ -9,6 +9,22 @@ export const sharing = {
   block: "Block and report",
   blockCopy:
     "You won't see their shares or receive new ones. Admins get the report and the copy. You can undo the block, but not the report.",
+  mentionNotInvited: (handle: string) => `Your mention didn’t invite @${handle}`,
+  mentionWants: (who: string, handle: string) => `${who} wants to share this with @${handle}`,
+  /** The line breaks before the dot, never inside "Can view". */
+  mentionPerson: (person: string, server: string) => `${person} · ${server} ·\u00a0Can\u00a0view`,
+  mentionQuote: (who: string, words: string) => `${who} wrote: “${words}”`,
+  mentionAccess: (byAgent: boolean) =>
+    `After accepting, they can view everything here, including older versions.${byAgent ? " The name may have come from something your agent read." : ""}`,
+  mentionRemember: (level?: string) =>
+    `Allow also covers later mentions of this person${level === "edit" ? ", then with Can edit" : ""}. Undo it in Settings → People.`,
+  mentionMissed: (handle: string) => `@${handle} wasn’t invited`,
+  mentionShow: "Show",
+  mentionsFailed: "Couldn't load mentions.",
+  mentionFirst: "Your agents can invite people who accepted something from you before. For a new person, you decide first.",
+  mentionKnown: "Your agents can invite people you allow or who accepted something from you before. You’re asked once for each new person.",
+  mentionAllowed: "People you allowed",
+  mentionForget: "Ask again",
   mentionOff: "Ask me every time, even for people I know.",
   report: "Report",
   reportTitle: (title: string) => `Report “${title || "Untitled"}”?`,

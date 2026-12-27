@@ -31,9 +31,10 @@ func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q l
 		var created, updated, read int64
 		if err := rows.Scan(&r.ID, &ownerID, &r.SessionID, &r.MachineID, &r.Title, &r.Status, &r.NextSeq, &created, &updated,
 			&read, &r.MachineName, &r.Agent, &r.Repo, &r.Posts, &r.QuestionPosts, &r.OpenQuestions, &r.Author, &r.Kind, &r.Unpublished, &r.Thread.Summary,
-			&r.ClientID, &r.ClientName, &r.Starred, &r.NeedsYou); err != nil {
+			&r.ClientID, &r.ClientName, &r.Starred, &r.NeedsYou, &r.ReviewMentions); err != nil {
 			return nil, wrap(err, "read library row")
 		}
+		r.NeedsYou = r.NeedsYou || r.ReviewMentions
 		r.Owner, r.CreatedAt, r.UpdatedAt, r.ReadAt = kernel.OwnerID(ownerID), tm(created), tm(updated), tm(read)
 		out = append(out, r)
 	}
@@ -245,6 +246,13 @@ func (r sharedRow) pageRow(owner kernel.OwnerID) library.PageRow {
 // newest first, until fn returns false or there are no more. At most limit are
 // read; 0 is all.
 func (a libraryStore) eachShare(ctx context.Context, owner kernel.OwnerID, after *library.Cursor, limit int, fn func(sharedRow) bool) error {
+	if a.s.dialect == sqlstore.SQLite && after == nil && limit > 0 {
+		return a.firstCopies(ctx, owner, limit, fn)
+	}
+	return a.readShares(ctx, owner, after, limit, fn)
+}
+
+func (a libraryStore) readShares(ctx context.Context, owner kernel.OwnerID, after *library.Cursor, limit int, fn func(sharedRow) bool) error {
 	query, args := sqlstore.SharedPageSQL(a.s.dialect, string(owner), after, limit)
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {

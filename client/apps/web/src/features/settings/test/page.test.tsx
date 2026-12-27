@@ -72,7 +72,7 @@ describe("Settings page", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
-    expect(await screen.findByText("Android app · nothing delivered yet")).toBeTruthy();
+    expect(await screen.findByText("Phone app · nothing delivered yet")).toBeTruthy();
     const sw = screen.getByRole("switch", { name: "Browser notifications" });
     fireEvent.click(sw);
     await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("true"));
@@ -86,6 +86,42 @@ describe("Settings page", () => {
     fireEvent.click(sw);
     await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("false"));
     expect(f.of("DELETE", "/api/v1/devices/d_1")).toHaveLength(1);
+  });
+
+  it("names a phone in plain words and says beside a device why its test failed", async () => {
+    stubPush();
+    const items: unknown[] = [];
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/devices": () => ({
+          body: { devices: [{ id: "d_9", provider: "relay", name: "Pixel 9", created_at: 1, last_ok_at: 0 }] },
+        }),
+        "GET /api/v1/notifications": () => ({ body: { items } }),
+        "POST /api/v1/notifications/test": () => {
+          items.push({ id: "n_1", device: "d_9", status: "failed", error: "push relay answered 503: ", created_at: Date.now() });
+          return { status: 503, body: { error: { kind: "unavailable", message: "no device received the test notification" } } };
+        },
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
+    expect(await screen.findByText("Phone app · nothing delivered yet")).toBeTruthy();
+    expect(screen.queryByText(/Last one failed/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
+    expect(await screen.findByText("Last one failed just now. The push service had a problem of its own.")).toBeTruthy();
+    expect(screen.getByText("No device received the test notification.")).toBeTruthy();
+  });
+
+  it("stays off and says why when the server can't send to this browser", async () => {
+    stubPush();
+    const message = "this server can't send notifications to this browser: push.example is not a known push service";
+    const { services } = makeServices(
+      settingsRoutes({ "POST /api/v1/devices": () => ({ status: 400, body: { error: { kind: "invalid", message, fix: "use Chrome" } } }) }),
+    );
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
+    const sw = await screen.findByRole("switch", { name: "Browser notifications" });
+    fireEvent.click(sw);
+    expect(await screen.findByText(/This server can't send notifications to this browser/)).toBeTruthy();
+    expect(sw.getAttribute("aria-checked")).toBe("false");
   });
 
   it("says in plain words that a private window can't turn notifications on", async () => {
@@ -119,7 +155,7 @@ describe("Settings page", () => {
 
     devices = [{ id: "d_9", provider: "expo", name: "Pixel 6a", created_at: 1, last_ok_at: 0 }];
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
-    await screen.findByText("Android app · nothing delivered yet");
+    await screen.findByText("Phone app · nothing delivered yet");
     fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
     expect(await screen.findByText("Sent to your other devices. This browser has notifications off.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(1);

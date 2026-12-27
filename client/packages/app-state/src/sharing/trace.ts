@@ -62,6 +62,19 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
   const synced = !copy ? "a public page or copy" : copy.audience === "public" ? page : `the copy${to && ` sent${to}`}`;
   const link = linkName ? `link “${linkName}”` : "a link";
   const closed = l.subject_kind === "link" || l.link_id ? "a link" : l.subject_kind === "copy" ? synced : "this artifact";
+  // How it changed. A server from before it was kept, or a change this app doesn't know, leaves the plain words.
+  const changed = (what: string, its: string, plain: string): string => {
+    const how: Record<string, string> = {
+      off: `switched off ${what}`,
+      on: `switched on ${what}`,
+      reset: `reset ${its}`,
+      renamed: `renamed ${what}`,
+      ends: `changed when ${what} ends`,
+    };
+    return (l.change && Object.hasOwn(how, l.change) && how[l.change]) || plain;
+  };
+  const copyLink = `the link of a copy${name}`;
+  const told = l.about ? about : l.change === "email" ? "someone by email" : "someone";
   const words: Record<string, string> = {
     opened: "opened it",
     version: l.by_kind === "person" && n !== 1 ? join("changed the text", version) : `added ${version ?? "a version"}`,
@@ -85,11 +98,12 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
     deleted: "deleted it",
     restored: "restored it",
     page_made: `published ${version ?? "a version"}${name && ` as${name}`}`,
-    page_changed: `changed the settings for ${page}`,
+    page_changed: changed(page, `the link of ${page}`, `changed the settings for ${page}`),
+    page_told: `told ${told} about ${page}`,
     page_removed: `unpublished ${page}`,
     page_updated: join(`updated ${page}`, version),
     copy_sent: `sent a copy${version ? ` of ${version}` : ""}${to}`,
-    copy_changed: `changed the copy settings${name}`,
+    copy_changed: changed(copyLink, copyLink, `changed the copy settings${name}`),
     copy_removed: `took back a copy${to && ` sent${to}`}`,
     copy_reader_removed: `removed someone from a copy${name}`,
     copy_updated: join(`updated the copy${to && ` sent${to}`}`, version),
@@ -106,7 +120,7 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
     role_changed: join(l.about ? `changed what ${about} can do` : "changed an invitation by email", role),
     person_left: "left",
     link_made: `created ${link}`,
-    link_changed: `changed ${link}`,
+    link_changed: changed(link, link, `changed ${link}`),
     link_deleted: "deleted a link",
     // An admin's doing after a report; without a subject it is the artifact itself.
     taken_down: `took ${closed} down after a report`,
@@ -124,7 +138,8 @@ export function traceWords({ sharing, posts, lines }: Around): (l: TraceLine) =>
   const copies = new Map(sharing.copies.map((c) => [c.id, c]));
   const links = new Map(sharing.links?.map((l) => [l.id, l.name]));
   return (l) => {
-    const copy = l.subject_kind === "copy" ? copies.get(l.subject_id ?? "") : undefined;
+    // A line about whom you told names the page beside the person.
+    const copy = copies.get((l.subject_kind === "copy" ? l.subject_id : l.action === "page_told" ? l.link_id : "") ?? "");
     const what = whatOf(l, numbers.get(l.version), name(l.about), copy, links.get(l.link_id ?? l.subject_id ?? ""));
     if (l.by_kind === "server") return { who: ["page_updated", "copy_updated", "sync_off"].includes(l.action) ? SYNC : SERVER, what };
     const person = name(l.person);

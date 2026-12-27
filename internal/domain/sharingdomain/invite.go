@@ -54,6 +54,13 @@ func NewStopLink(sender kernel.OwnerID, email, copyID string, now time.Time) (*I
 // Open reports whether the invite can still be collected.
 func (i *Invite) Open(now time.Time) bool { return i.ClaimedAt == nil && now.Before(i.ExpiresAt) }
 
+// Expired reports whether the invite was never collected and its end passed. A
+// stop link and what NewAsked records ended as they were made: they never were
+// an invite.
+func (i *Invite) Expired(now time.Time) bool {
+	return i.ClaimedAt == nil && !now.Before(i.ExpiresAt) && i.ExpiresAt.After(i.CreatedAt)
+}
+
 // For reports whether the account with this confirmed address ("" for none)
 // may collect the invite.
 func (i *Invite) For(confirmed string) bool {

@@ -4,6 +4,7 @@ package storetest
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -22,13 +23,19 @@ func originalTests() map[string]func(*testing.T, Store) {
 		"OriginalAgent":          testOriginalAgent,
 		"MentionDraft":           testMentionDraft,
 		"MentionCopy":            testMentionCopy,
+		"MentionMailedCopy":      testMentionMailedCopy,
 		"MentionCleanup":         testMentionCleanup,
+		"MentionPermission":      testMentionPermission,
+		"MentionQuote":           testMentionQuote,
+		"LibraryMentions":        testLibraryMentions,
 		"Mentions":               testMentions,
 		"OriginalReach":          testOriginalReach,
 		"OriginalOneOwner":       testOriginalOneOwner,
 		"OriginalRowKeys":        testOriginalRowKeys,
 		"OriginalSharedWith":     testOriginalSharedWith,
+		"OriginalInvited":        testOriginalInvited,
 		"OriginalMarks":          testOriginalMarks,
+		"OriginalTraceHow":       testOriginalTraceHow,
 		"OriginalEvents":         testOriginalEvents,
 		"OriginalPurge":          testOriginalPurge,
 		"OriginalAccountDeleted": testOriginalAccountDeleted,
@@ -385,6 +392,26 @@ func traceOf(t *testing.T, s Store, id string) []library.TraceLine {
 	lines, err := s.Sharing().ListTrace(ctx, owner, id, math.MaxInt64, 100)
 	must(t, err)
 	return lines
+}
+
+// How a page or link changed is stored with the line and read back, for the
+// owner and for agents, beside a line from before it was kept.
+func testOriginalTraceHow(t *testing.T, s Store) {
+	id := newAgentWork(t, s, "Plan", false).thread
+	want := []string{librarydomain.TracePageChanged, librarydomain.Traced(librarydomain.TracePageChanged, librarydomain.HowOff),
+		librarydomain.Traced(librarydomain.TraceLinkChanged, librarydomain.HowReset), librarydomain.Traced(librarydomain.TracePageTold, librarydomain.HowEmail)}
+	for _, word := range want {
+		l := library.TraceLine{Owner: owner, ArtifactID: id, By: library.ByPerson(owner), Action: word, At: t0}
+		must(t, library.WriteTrace(ctx, s.Sharing(), l.About(librarydomain.SubjectCopy, "sc_1")))
+	}
+	agents, err := s.Sharing().ListAgentTrace(ctx, owner, id, math.MaxInt64, len(want))
+	must(t, err)
+	for i, word := range slices.Backward(want) {
+		at := len(want) - 1 - i
+		if got := traceOf(t, s, id)[at].Action; got != word || agents[at].Action != word {
+			t.Errorf("line %d: %q and for agents %q, want %q", at, got, agents[at].Action, word)
+		}
+	}
 }
 
 func testOriginalAgent(t *testing.T, s Store) {

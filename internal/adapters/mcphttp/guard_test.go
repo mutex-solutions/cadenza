@@ -87,3 +87,22 @@ func TestToolsAreGuarded(t *testing.T) {
 		t.Errorf("waiting on another session's question: %s", out)
 	}
 }
+
+func TestAgentReplyMentionNextStep(t *testing.T) {
+	e, srv, _ := setup(t)
+	owner, _ := e.Owner(t)
+	key, author := e.Session(t, e.Machine(t, "vm"), "author")
+	ref := e.UploadAs(t, author, "shot.webp", media.TypeWebP, []byte("pixels"))
+	show, err := e.Library.Show(t.Context(), author, library.ShowInput{Title: "Plan", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	note, err := e.Library.AddReply(t.Context(), owner, library.ReplyInput{PostID: show.PostID, Kind: spec.ReplyNote, Text: "nice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, failed := call(t, connect(t, srv.URL, key), "reply", map[string]any{"reply_id": note.ReplyID, "text": "Ask @mai"})
+	if failed || !strings.Contains(out, "Invite") {
+		t.Errorf("missing Invite step: %s", out)
+	}
+}

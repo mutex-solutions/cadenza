@@ -20,12 +20,14 @@ const PENDING = { id: "cs_1", code: "KQ7-4XM", confirm_url: "https://cz.work.tes
 
 describe("PublicCopiesSection", () => {
   it("lists share hosts, lets agents publish, removes one, and connects one by code", async () => {
+    let confirmed = false;
     const { client, call } = fakeClient({
       "share-hosts": { hosts: [HOST] },
       "share-host-set": HOST,
       "share-host-remove": undefined,
       "connection-start": PENDING,
-      "connection-status": { ...PENDING, status: "connected", host_id: "h2" },
+      // The code is on the screen only until the other server says yes.
+      "connection-status": () => ({ ...PENDING, ...(confirmed && { status: "connected", host_id: "h2" }) }),
     });
     const { Wrapper, shell } = shellOf([]);
     await render(
@@ -58,6 +60,7 @@ describe("PublicCopiesSection", () => {
     await fireEvent.press(screen.getByTestId("host-add"));
     await waitFor(() => expect(call).toHaveBeenCalledWith("connection-start", { body: { url: "https://cz.work.test" } }));
     expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    confirmed = true;
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Connected. Share now offers it"));
     expect(screenReaderProblems()).toEqual([]);
   });

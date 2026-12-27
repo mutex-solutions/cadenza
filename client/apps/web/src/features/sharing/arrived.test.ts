@@ -118,6 +118,36 @@ it("opens an artifact somebody opened to you in the app, on the server it is on"
   }
 });
 
+it("says on the artifact itself that your own @name invited somebody, waits for another Undo, and takes it back", async () => {
+  const at = Date.now();
+  const person = { id: "o_mai", handle: "mai", name: "Mai", server: "c.test" };
+  const { services, f } = makeServices({
+    "GET /api/v1/artifacts/t1/sharing": () => ({
+      body: { role: "owner", owner: { id: "o_lan" }, people: [{ person, role: "view", state: "invited", at }] },
+    }),
+    "GET /api/v1/artifacts/t1/trace": () => ({
+      body: { lines: [{ action: "mention_shared", by_kind: "person", person: { id: "o_lan" }, subject_id: person.id, at }] },
+    }),
+    "GET /api/v1/threads/t1": () => ({ body: threadView("t1") }),
+    "POST /api/v1/artifacts/t1/people/o_mai": () => ({ body: {} }),
+  });
+  history.replaceState(null, "", "/a/t1");
+  try {
+    services.toaster.show("Archived “Plan”", vi.fn());
+    arrived(services.client, { seq: 1, kind: "sharing.changed", ref: "t1", thread: "t1", at }, { ...services, go: vi.fn() });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(services.toaster.getState()?.text).toBe("Archived “Plan”");
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(services.toaster.getState()?.text).toBe("Invited Mai to “Thread t1”");
+    services.toaster.undo();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.of("POST", "/api/v1/artifacts/t1/people/o_mai")[0]?.body).toEqual({ removed: true });
+    expect(services.toaster.getState()?.text).toBe("Invitation revoked");
+  } finally {
+    history.replaceState(null, "", "/");
+  }
+});
+
 it.each(["invited", "in", "removed"])("tells the owner about a live agent invitation even on a narrow screen (%s)", async (state) => {
   vi.stubGlobal("innerWidth", 360);
   const at = Date.now();

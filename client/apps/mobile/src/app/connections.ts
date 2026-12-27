@@ -64,6 +64,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     baseUrl: api,
     token: auth.token,
     session: auth.session,
+    beforeRead: () => wait(),
     showsAuthors: "always",
     showsDrawings: true,
     onUnauthorized: () => d.onSignedOut(source.id),
@@ -82,6 +83,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     onEvent: (e) => d.onChange(source.id, e.kind, e, own(e)),
     onResync: () => d.onResync(source.id),
   });
+  const wait = sync.firstReads.hold();
   const saw = (url: string) => sawFileLink(api, url);
   const urls = new FileUrlCache(async (sha256, name, of) => {
     const link = await fileLink(client, sha256, name, of);

@@ -63,6 +63,8 @@ describe("what a row says", () => {
     expect(peopleLine(copy)).toBe("Copy from Long");
     expect(rowLabel(copy, false, 1_000)).toContain("Copy from Long");
     expect(peopleLine(libItem("t2", { shared_with: 3 }))).toBe("Shared with 3");
+    expect(peopleLine(libItem("t2", { shared_with: 3, invited: 1 }))).toBe("Shared with 3 · 1 invited");
+    expect(peopleLine(libItem("t2", { invited: 2 }))).toBe("2 invited");
     expect(peopleLine(libItem("t2"))).toBe("");
     // An older server doesn't say who sent it.
     expect(peopleLine(libItem("c1", { author: "shared" }))).toBe("");
@@ -203,12 +205,12 @@ describe("how many can open it", () => {
     const tell = vi.fn();
     const { client } = server(["share"]);
     const stop = watchCount({ client, id: "t1", onChange }, tell);
-    await vi.waitFor(() => expect(tell).toHaveBeenLastCalledWith(3));
+    await vi.waitFor(() => expect(tell).toHaveBeenLastCalledWith(3, 1));
     people.pop();
     people.push({ state: "in" });
     change?.({ kind: "sharing.changed", thread: "t2" });
     change?.({ kind: "sharing.changed", thread: "t1" });
-    await vi.waitFor(() => expect(tell).toHaveBeenLastCalledWith(4));
+    await vi.waitFor(() => expect(tell).toHaveBeenLastCalledWith(4, 1));
     expect(tell).toHaveBeenCalledTimes(2);
     stop();
     expect(change).toBeUndefined();

@@ -122,3 +122,17 @@ func JSONHasNUL(raw []byte) bool {
 	}
 	return false
 }
+
+// CheckMailAddress checks the address itself, not the display name. Sending
+// international mailboxes requires SMTPUTF8 at every hop.
+func CheckMailAddress(address string) error {
+	for _, r := range address {
+		if r >= utf8.RuneSelf {
+			return Invalid("use an email address with only ASCII characters, like mai@example.com")
+		}
+		if unicode.IsControl(r) {
+			return Invalid("use an email address on one line")
+		}
+	}
+	return nil
+}

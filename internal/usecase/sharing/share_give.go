@@ -166,6 +166,9 @@ func (g *giving) lock(ctx context.Context, r Repo) error {
 // giveHandle gives to an account by its handle.
 func (s *Service) giveHandle(ctx context.Context, r Repo, rec *recorder, g giving) (gift, error) {
 	person := g.to.person.Owner
+	if err := r.ClearOwnerPrompt(ctx, g.owner, g.artifactID, g.to.person.Handle); err != nil {
+		return gift{}, err
+	}
 	if blocked, err := r.IsBlocked(ctx, g.owner, person); err != nil {
 		return gift{}, err
 	} else if blocked {
@@ -458,8 +461,12 @@ func (s *Service) givenMail(ctx context.Context, r Repo, from sharingdomain.Prof
 		may = "You can view and edit it after you accept."
 	}
 	if token != "" {
-		return s.sharedMail(from, nil, g.to.email, may+"\n\nSign in or sign up with this email to see it: "+s.d.BaseURL+"/invites/"+token+"\n\n"+
-			"The invitation expires on "+g.ends.UTC().Format("2 January 2006")+".\n\nStop all invites to this address: "+
+		sign, first := "Sign in or sign up", ""
+		if !g.to.canJoin {
+			sign, first = "Sign in", accountFirst
+		}
+		return s.sharedMail(from, nil, g.to.email, may+"\n\n"+sign+" with this email to see it: "+s.d.BaseURL+"/invites/"+token+"\n\n"+first+
+			"The invitation expires on "+g.ends.UTC().Format("2 January 2006 UTC")+".\n\nStop all invites to this address: "+
 			s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
 	}
 	stop, token := sharingdomain.NewStopLink(g.owner, g.to.email, g.artifactID, g.now)

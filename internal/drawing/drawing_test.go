@@ -11,7 +11,7 @@ const scene = `{"type":"excalidraw","elements":[{"id":"t","type":"text","text":"
 func TestCheck(t *testing.T) {
 	h := strings.Repeat("a", 64)
 	file := `{"type":"excalidraw","elements":[{"type":"image","fileId":"p"}],"files":{"p":{"dataURL":"file:` + h + `"}}}`
-	for _, good := range []string{scene, file, `{"type":"excalidraw","elements":[{"type":"text","link":"mailto:a@b.com"},{"type":"ellipse","link":"https://example.org"},{"type":"line","link":"http://example.org"}]}`} {
+	for _, good := range []string{scene, file, `{"type":"excalidraw","elements":[{"type":"text","link":"mailto:a@b.com"},{"type":"ellipse","link":"https://example.org"},{"type":"line","link":"http://example.org","points":[[0,0],[9,9]]}]}`} {
 		if err := Check([]byte(good), []string{h}); err != nil {
 			t.Fatal(err)
 		}
@@ -175,5 +175,70 @@ func TestDrawKeepsLabelStyle(t *testing.T) {
 	l := els[1]
 	if l["fontFamily"] != 3. || l["fontSize"] != 12. || l["text"] != "After" {
 		t.Error("label style changed")
+	}
+}
+
+func TestDrawLines(t *testing.T) {
+	b := []byte(`{"type":"excalidraw","elements":[{"id":"t","type":"text","text":"Old","originalText":"Old","width":33,"height":25}]}`)
+	text := "Việt\nNam"
+	out, err := Apply(b, []object{{"id": "new", "type": "text", "text": text}, {"id": "r", "type": "rectangle", "text": text}}, []object{{"id": "t", "text": text}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, els, err := parse(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 1, 3} {
+		e := els[i]
+		if e["width"] != 44. || e["height"] != 50. || e["text"] != text || e["originalText"] != text {
+			t.Errorf("text %d: got %v×%v, want 44×50", i, e["width"], e["height"])
+		}
+	}
+	if els[3]["y"] != 15. {
+		t.Error("label not centered")
+	}
+}
+
+func TestShortRoundsOnlyTheDescription(t *testing.T) {
+	s, err := Read([]byte(`{"type":"excalidraw","elements":[{"id":"r","type":"rectangle","x":-1.8,"y":4.2,"width":495.00000000000006,"height":25.9}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Short(); got != "r rectangle -2,4 495×26\n" {
+		t.Errorf("short: %s", got)
+	}
+	if s.elements[0]["width"] != 495.00000000000006 || s.elements[0]["height"] != 25.9 {
+		t.Error("rounded the scene")
+	}
+}
+
+// A field no drawing has is a mistake: stored without a word, it looks like a
+// change that worked.
+func TestAMisspelledFieldIsRefused(t *testing.T) {
+	scene := []byte(`{"type":"excalidraw","elements":[{"id":"a1","type":"rectangle","x":10,"y":0,"width":200,"height":80,"plugin":{"n":1}}]}`)
+	for _, tc := range []struct {
+		name     string
+		add, set []object
+		want     []string
+	}{
+		{"set", nil, []object{{"id": "a1", "widht": 42.}}, []string{`"widht"`, "a1", "did you mean width?"}},
+		{"add", []object{{"id": "b1", "type": "ellipse", "strokecolor": "#f00"}}, nil, []string{`"strokecolor"`, "b1", "did you mean strokeColor?"}},
+		{"nothing close", nil, []object{{"id": "a1", "color": "#f00"}}, []string{`"color"`, "strokeColor", "backgroundColor"}},
+	} {
+		_, err := Apply(scene, tc.add, tc.set, nil)
+		if err == nil {
+			t.Errorf("%s: saved without a word", tc.name)
+			continue
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: %q lacks %q", tc.name, err, want)
+			}
+		}
+	}
+	// What the shape already has, and what Excalidraw knows, can be changed.
+	if _, err := Apply(scene, nil, []object{{"id": "a1", "plugin": nil, "customData": map[string]any{"n": 1.}, "roundness": nil, "opacity": 50.}}, nil); err != nil {
+		t.Errorf("refused fields a drawing has: %v", err)
 	}
 }

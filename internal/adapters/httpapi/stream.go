@@ -112,15 +112,6 @@ func (a *API) holdUntilDecided(w http.ResponseWriter, r *http.Request, owner ker
 	return a.holdUntil(w, r, owner, h, func(e eventlogdomain.Event) bool { return e.Kind == h.kind && e.RefID == h.id }, state)
 }
 
-// holdFor is HoldOpen for a call that may be held for d: without any time it
-// answers at once, holding nothing.
-func (a *API) holdFor(owner kernel.OwnerID, d time.Duration) (leave func(), err error) {
-	if d <= 0 {
-		return func() {}, nil
-	}
-	return a.HoldOpen(owner)
-}
-
 // holdUntil is holdUntilDecided for any event that may change the state. A key
 // that ended while the call was held gets no answer. A read that finds the
 // artifact deleted, at another event or after missed ones, counts once the
@@ -128,7 +119,12 @@ func (a *API) holdFor(owner kernel.OwnerID, d time.Duration) (leave func(), err 
 func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.OwnerID, h held, changed func(eventlogdomain.Event) bool,
 	state func(context.Context) (out any, waiting bool, err error)) error {
 	timeout := waitTimeout(r)
-	leave, err := a.holdFor(owner, timeout)
+	if timeout <= 0 {
+		// A poll only reads the current state. It never waits for an event.
+		out, _, err := state(r.Context())
+		return respond(w)(out, err)
+	}
+	leave, err := a.HoldOpen(owner)
 	if err != nil {
 		return err
 	}
@@ -140,14 +136,14 @@ func (a *API) holdUntil(w http.ResponseWriter, r *http.Request, owner kernel.Own
 	defer deadline.Stop()
 	ctx, stop := a.StreamContext(r.Context())
 	defer stop()
-	last := timeout == 0
+	var last bool
 	var deleted library.DeleteWatch
 	var work tracework.Wait
 	defer work.End()
 	read := r.Context()
 	for {
 		out, waiting, err := state(read)
-		if timeout > 0 && (err != nil || !waiting || last) {
+		if err != nil || !waiting || last {
 			if _, ended := a.authenticate(r.WithContext(read), spec.AuthSession); ended != nil {
 				return ended // the reason comes before what else the state says
 			}

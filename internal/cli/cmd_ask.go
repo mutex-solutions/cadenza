@@ -244,7 +244,7 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 		return a.waitShared(ctx, c, f.pos[0], limit, forever)
 	}
 	if isPost(f.pos[0]) {
-		return a.waitPost(ctx, c, f.pos[0], limit, forever)
+		return a.waitPost(ctx, c, f.pos[0], limit, forever, f.bool("brief"))
 	}
 	out, err := c.waitAnswer(ctx, f.pos[0], limit, forever)
 	if err != nil {

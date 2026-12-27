@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Connecting a server to a Public source by code, with no pasted keys.
@@ -86,7 +87,7 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 		return ConnectionRequestOutput{}, kernel.Conflict("this server is in Local mode, so it can't hold copies for other servers").
 			WithFix("connect a Public server, such as Cadenza Hosted")
 	}
-	name = strings.TrimSpace(name)
+	name = textform.Compose(strings.TrimSpace(name))
 	if name == "" || utf8.RuneCountInString(name) > 120 {
 		return ConnectionRequestOutput{}, kernel.Invalid("the server's name must be 1-120 characters")
 	}

@@ -170,7 +170,7 @@ func (s *Service) SharedCopy(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SharedCopy{}, err
 	}
-	return SharedCopy{Item: item, Content: viewable(&row.Copy), Origin: forRecipient(row.Copy.Origin)}, nil
+	return SharedCopy{Item: item, Content: s.viewable(&row.Copy), Origin: forRecipient(row.Copy.Origin)}, nil
 }
 
 // forRecipient is what a copy's recipient learns of its origin: the version

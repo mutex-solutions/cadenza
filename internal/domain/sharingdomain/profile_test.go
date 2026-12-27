@@ -37,3 +37,11 @@ func TestProfileNameIsPlainTextOnOneLine(t *testing.T) {
 		t.Fatalf("label: %q", p.Label())
 	}
 }
+
+func TestEmailNeedsASCII(t *testing.T) {
+	for _, addr := range []string{"nguyễn@example.com", "a@việtnam.vn"} {
+		if _, err := NormalEmail(addr); err == nil {
+			t.Errorf("accepted %s", addr)
+		}
+	}
+}

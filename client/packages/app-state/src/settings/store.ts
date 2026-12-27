@@ -173,7 +173,7 @@ export class SettingsStore {
         grants: grants.grants,
         mutes: mutes.mutes,
         requests: requests.requests,
-        titles: await this.fetchTitles(requests.requests),
+        titles: await this.fetchTitles(requests.requests, grants.grants),
       });
     } catch (error) {
       this.set({ loaded: true, error });
@@ -181,19 +181,24 @@ export class SettingsStore {
   }
 
   /** Titles of artifacts with grants or waiting requests, from the library; best effort. */
-  private async fetchTitles(requests: AccessRequest[]): Promise<Map<string, string>> {
+  private async fetchTitles(requests: AccessRequest[], grants: Grant[]): Promise<Map<string, string>> {
     const titles = new Map(this.state.titles);
     const missing = new Set(requests.map((r) => r.artifact_id));
-    const pages = await Promise.allSettled([
-      this.client.call("library", { query: { also: "readable", limit: 200 } }),
-      this.client.call("library", { query: { need: true, limit: 200 } }),
-    ]);
-    for (const p of pages) {
-      if (p.status !== "fulfilled") continue;
-      for (const item of p.value.items) {
+    // A request usually has its title under Needs you. Only look further if a title is still missing.
+    const needed = new Set([...missing, ...grants.map((g) => g.artifact_id)]);
+    const read = async (query: { need?: boolean; also?: string }) => {
+      const page = await this.client.call("library", { query: { ...query, limit: 200 } }).catch(() => null);
+      for (const item of page?.items ?? []) {
         titles.set(item.id, item.title);
+        needed.delete(item.id);
         missing.delete(item.id);
       }
+    };
+    const need = { need: true },
+      readable = { also: "readable" };
+    for (const query of missing.size ? [need, readable] : [readable, need]) {
+      if (!needed.size) break;
+      await read(query);
     }
     // Readable and Needs you describe the owner's work, not a member's requests.
     let cursor = "";

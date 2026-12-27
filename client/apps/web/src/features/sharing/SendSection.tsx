@@ -2,10 +2,11 @@
 import { useRef, useState } from "react";
 import {
   addressOf,
-  limitLine,
   personCopies,
   sendCopies,
   sendLabel,
+  accountFirstLine,
+  limitLine,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -23,7 +24,7 @@ import { useSending } from "./useSending.ts";
 export function SendSection({
   id,
   here,
-  data: { hosts, copies, left },
+  data,
   version,
   onDone,
 }: {
@@ -35,6 +36,7 @@ export function SendSection({
   onDone: () => void;
 }) {
   const { client } = useServices();
+  const { hosts, copies } = data;
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
@@ -46,6 +48,7 @@ export function SendSection({
   const { people, line, busy, nobody, press, sent, failed } = sending;
   const { offers, field, submit } = useSendOffers(sending, pick ? addressOf(here.url) : undefined);
   const input = useRef<HTMLInputElement>(null);
+  const hint = accountFirstLine(people, hostId, data);
   return (
     <section className="share-sec" aria-labelledby="share-send">
       <h3 id="share-send" className="share-lbl">
@@ -68,7 +71,8 @@ export function SendSection({
         </div>
         {offers.list}
         <p className="share-line" role="status">
-          {limitLine(people, hostId, left)}
+          {limitLine(people, hostId, data.left)}
+          {hint && <small>{hint}</small>}
         </p>
         {/* The open list may have a note of its own; one at a time. */}
         {!(offers.list && field === "known") && (

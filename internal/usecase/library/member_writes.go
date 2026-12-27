@@ -28,8 +28,11 @@ func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach) (held, e
 	if err != nil {
 		return held{}, err
 	}
-	if d != permissiondomain.Read || o.Owner != x.owner || o.Role != librarydomain.RoleEdit {
+	if d != permissiondomain.Read || o.Owner != x.owner {
 		return held{}, permission.NotFound(x.id)
+	}
+	if o.Role != librarydomain.RoleEdit {
+		return held{}, viewOnly(o.Role, librarydomain.RoleEdit, x.id)
 	}
 	session, err := r.GetAgentSession(ctx, x.caller, x.session)
 	if err != nil {
@@ -63,7 +66,7 @@ func (s *Service) SharedComment(ctx context.Context, x Reach, text string) (stri
 		id = kernel.NewID("r")
 		rep := &Reply{ID: id, Owner: x.owner, ThreadID: x.id, PostID: p.ID, SessionID: to,
 			Kind: librarydomain.ReplyNote, Text: text, CreatedAt: now, Author: x.caller, AuthorAgent: w.authorAgent}
-		if err := s.saveReply(ctx, r, rec, w, rep, nil); err != nil {
+		if err := s.saveReply(ctx, rec, w, rep, nil, 0); err != nil {
 			return err
 		}
 		return w.wrote(ctx, r, now)

@@ -216,8 +216,18 @@ func TestMentionDoesNotUndoBlockOrRemoval(t *testing.T) {
 	f.previously(t, f.bao, false)
 	f.previously(t, f.chi, false)
 	f.mentionPost(t, "Meet @bao and @chi")
-	if len(f.mentionQuestions(t)) != 0 || len(f.listed(t)) != 0 {
-		t.Fatal("reopened a blocked or removed share")
+	if len(f.mentionQuestions(t)) != 0 {
+		t.Fatal("asked about a blocked or removed share")
+	}
+	// The owner reads of who blocked them what they read of who said no, and
+	// that person sees nothing of it.
+	if got := f.listed(t); len(got) != 1 || !strings.HasPrefix(got[0], "@chi") {
+		t.Errorf("listed %v", got)
+	}
+	row, err := f.Store.Sharing().GetSharePerson(ctx, f.artifact, f.chi)
+	must(t, err)
+	if row.State != "declined" {
+		t.Fatalf("reopened a blocked share: %+v", row)
 	}
 }
 

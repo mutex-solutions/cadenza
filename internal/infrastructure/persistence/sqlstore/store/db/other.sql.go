@@ -10,6 +10,32 @@ import (
 	"database/sql"
 )
 
+const answeredSincePost = `-- name: AnsweredSincePost :one
+SELECT CAST(CASE WHEN EXISTS (
+  SELECT 1 FROM replies r
+  WHERE r.thread_id = ?1 AND r.seq < ?2
+    AND COALESCE(NULLIF(r.author_id, ''), r.owner_id) = ?3
+    AND r.kind IN ('answer', 'verdict') AND NOT r.skipped
+    AND r.seq > COALESCE((SELECT MAX(e.seq) FROM events e WHERE e.owner_id = ?3
+      AND e.thread_id = ?1 AND e.kind = 'post.added' AND e.seq < ?2), 0)
+) THEN 1 ELSE 0 END AS BIGINT) AS answered
+`
+
+type AnsweredSincePostParams struct {
+	ThreadID  string
+	PostSeq   int64
+	Recipient string
+}
+
+// A reply's sequence is its owner's event. Use event order even for posts
+// and replies made in the same millisecond, including an editor's answer.
+func (q *Queries) AnsweredSincePost(ctx context.Context, arg AnsweredSincePostParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, answeredSincePost, arg.ThreadID, arg.PostSeq, arg.Recipient)
+	var answered int64
+	err := row.Scan(&answered)
+	return answered, err
+}
+
 const appendEvent = `-- name: AppendEvent :one
 INSERT INTO events (owner_id, kind, thread_id, ref_id, session_id, at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -342,7 +368,15 @@ func (q *Queries) DisableSignInDevice(ctx context.Context, arg DisableSignInDevi
 const dropClosedClaimed = `-- name: DropClosedClaimed :execrows
 DELETE FROM notifications
 WHERE notifications.owner_id = ?1 AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
-  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
+  AND (
+  -- A held row has no device. For questions its device slot holds the
+  -- question reference, including the first question of a set.
+  (notifications.device_id <> '' AND NOT EXISTS (
+    SELECT 1 FROM questions q WHERE q.id = notifications.device_id AND q.thread_id = notifications.thread_id
+      AND (q.status = 'open' OR (q.ordinal > 0 AND EXISTS (
+        SELECT 1 FROM questions sibling WHERE sibling.post_id = q.post_id AND sibling.session_id = q.session_id
+          AND sibling.ordinal > 0 AND sibling.status = 'open')))))
+  OR (NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
   AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
   AND NOT EXISTS (
     SELECT 1 FROM share_people p
@@ -351,9 +385,10 @@ WHERE notifications.owner_id = ?1 AND notifications.status = 'summarizing' AND n
     JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
     WHERE p.artifact_id = notifications.thread_id AND p.person_id = notifications.owner_id
       AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+      AND (notifications.device_id = '' OR p.role = 'edit')
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
-      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))
+      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))))
 `
 
 // Check the fixed batch after claiming, so nothing new can join unchecked.
@@ -981,6 +1016,49 @@ func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, er
 	return oldest, err
 }
 
+const pendingQuestionRetries = `-- name: PendingQuestionRetries :many
+SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
+WHERE status = 'retry' AND created_at <= ?1
+ORDER BY created_at, id LIMIT 256
+`
+
+type PendingQuestionRetriesRow struct {
+	ID        string
+	OwnerID   string
+	DeviceID  string
+	ThreadID  string
+	CreatedAt int64
+}
+
+func (q *Queries) PendingQuestionRetries(ctx context.Context, before int64) ([]PendingQuestionRetriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, pendingQuestionRetries, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PendingQuestionRetriesRow{}
+	for rows.Next() {
+		var i PendingQuestionRetriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.DeviceID,
+			&i.ThreadID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pruneNotifiedEvents = `-- name: PruneNotifiedEvents :exec
 DELETE FROM notified_events WHERE created_at < ?1
 `
@@ -1146,6 +1224,18 @@ func (q *Queries) StatusChangesBetween(ctx context.Context, arg StatusChangesBet
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const takeQuestionRetry = `-- name: TakeQuestionRetry :execrows
+UPDATE notifications SET status = 'failed' WHERE id = ?1 AND status = 'retry'
+`
+
+func (q *Queries) TakeQuestionRetry(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, takeQuestionRetry, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const unclaimHeldNotifications = `-- name: UnclaimHeldNotifications :exec

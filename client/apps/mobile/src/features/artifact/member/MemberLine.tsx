@@ -5,14 +5,17 @@ import { MONO, useTheme } from "../../../theme";
 import { Icon } from "../../../ui/Icon";
 import { Text } from "../../../ui/Text";
 
-/** The owner's full name above your role, or the number of other people on your own artifact. */
+/** The owner's full name above your role, or the number of other people on your own artifact and of those invited. */
 export function MemberLine({
   member,
   count,
+  invited = 0,
   onPress,
-}: ({ member: Membership; count?: never } | { member?: never; count: number }) & { onPress: () => void }) {
+}: ({ member: Membership; count?: never; invited?: never } | { member?: never; count: number; invited: number }) & {
+  onPress: () => void;
+}) {
   const { colors } = useTheme();
-  const { whose, may } = member ? topLine(member) : { whose: S.member.count(count), may: "" };
+  const { whose, may } = member ? topLine(member) : { whose: S.member.others(count, invited), may: "" };
   return (
     <Pressable
       testID={member ? "member-line" : "artifact-who"}

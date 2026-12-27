@@ -33,7 +33,7 @@ var GiveEndpoints = []Endpoint{
 		Summary: "Open one of your artifacts itself to a person, to view or to edit, once they accept. Again with the same role it changes nothing and sends nothing.",
 		Input:   ShareGiveInput{}, Output: ShareGiven{}},
 	{Name: "shared-leave", Method: "DELETE", Path: "/api/v1/shared-artifacts/{id}", Auth: AuthOwner, Guard: GuardShared, Role: RoleView,
-		Summary: "Leave an artifact somebody shared with you. Only a new invitation lets you in again."},
+		Summary: "Leave an artifact somebody shared with you. You can accept an open link to it again."},
 }
 
 func init() { Endpoints = append(Endpoints, GiveEndpoints...) }

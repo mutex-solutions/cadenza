@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Show saves a post. Files must already be uploaded. Repeating a call with
@@ -16,10 +17,12 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	if err := checkShow(in); err != nil {
 		return ShowOutput{}, err
 	}
-	if prev, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID); err == nil {
-		return s.showOutput(ctx, a, prev, in.Title)
-	} else if !kernel.Is(err, kernel.KindNotFound) {
-		return ShowOutput{}, err
+	for _, id := range append([]string{in.RetryID}, in.PriorRetryIDs...) {
+		if prev, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, id); err == nil {
+			return s.showOutput(ctx, a, prev, in.Title)
+		} else if !kernel.Is(err, kernel.KindNotFound) {
+			return ShowOutput{}, err
+		}
 	}
 	plan, err := s.planPost(ctx, a, in)
 	if err != nil {
@@ -29,7 +32,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	err = s.checked(ctx, a, in.ThreadID, func(g *gate) error {
 		pl := *plan
 		pl.target.gate = g
-		if err := s.keepBeforeEdit(ctx, a, g, in.ThreadID); err != nil {
+		if err := s.prepareEdit(ctx, a, &pl); err != nil {
 			return err
 		}
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -48,11 +51,8 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	return out, err
 }
 
-// planPost checks a post's content and files, before any transaction opens.
+// planPost checks attachments and questions after the caller checks the post fields.
 func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPlan, error) {
-	if err := checkShow(in); err != nil {
-		return nil, err
-	}
 	c, err := s.checkAttachments(ctx, a, in.Attachments)
 	if err != nil {
 		return nil, err
@@ -75,7 +75,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 			return nil, err
 		}
 	}
-	in.Title = kernel.CleanTitle(in.Title)
+	in.Title = textform.Title(in.Title)
 	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Lang: in.Lang, Summary: in.Summary, SessionID: a.SessionID,
 		RetryID: in.RetryID, CreatedAt: s.clock.Now(), Attachments: c.atts, Files: hashes(c.refs),
 		BaseSeq: in.BaseVersion, ByAgent: a.Agent, ByMachine: a.MachineName}
@@ -87,21 +87,38 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 			return nil, err
 		}
 	}
-	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
+	if err := s.confirmPostFiles(ctx, a, &c, post); err != nil {
 		return nil, err
 	}
 	// Only a canvas needs the mixed post's scenes to be self-contained.
 	// A lone scene was checked above, before confirming the upload.
 	var noteDrawingErr error
 	if in.ThreadID != "" && !singleScene(post) {
-		noteDrawingErr = s.checkNoteDrawings(ctx, attachedFiles(*post))
+		refs := attachedFiles(*post)
+		noteDrawingErr = s.checkNoteDrawings(ctx, refs, refs)
 	}
 	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr,
 		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
 }
 
+func (s *Service) confirmPostFiles(ctx context.Context, a Actor, c *checked, post *Post) error {
+	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
+		return err
+	}
+	for _, g := range c.generated {
+		if err := s.storeBlock(ctx, a.Owner, g); err != nil {
+			return err
+		}
+		c.refs = append(c.refs, g.ref)
+		post.Files = append(post.Files, g.ref.SHA256)
+	}
+	return nil
+}
+
 // postPlan is a checked post, ready to store.
 type postPlan struct {
+	canvasSeq      int
+	canvasErr      error
 	noteDrawingErr error
 	in             ShowInput
 	post           *Post
@@ -163,7 +180,11 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if err != nil {
 		return ShowOutput{}, err
 	}
-	return s.postTo(ctx, r, rec, a, to, pl)
+	out, err := s.postTo(ctx, r, rec, a, to, pl)
+	if err != nil {
+		return ShowOutput{}, err
+	}
+	return out, markPostUsed(ctx, r, pl.post)
 }
 
 // postTo is postIn for a caller that has found and locked the thread, and
@@ -268,7 +289,7 @@ func checkShow(in ShowInput) error {
 	if err := artifactlang.Check(in.Lang); err != nil {
 		return err
 	}
-	if err := checkText("title", in.Title, true, MaxTitle); err != nil {
+	if err := checkText("title", textform.Compose(in.Title), true, MaxTitle); err != nil {
 		return err
 	}
 	if err := checkText("summary", in.Summary, false, MaxSummary); err != nil {
@@ -288,11 +309,12 @@ func checkShow(in ShowInput) error {
 // they use, the question a template asks, if any, and whether a template
 // asks for review by default.
 type checked struct {
-	atts     []Attachment
-	refs     []media.FileRef
-	question *TemplateQuestion
-	review   bool
-	pages    bool // an attachment has pages
+	generated []generatedBlock
+	atts      []Attachment
+	refs      []media.FileRef
+	question  *TemplateQuestion
+	review    bool
+	pages     bool // an attachment has pages
 }
 
 // withReview adds the review question a post asks for: with --review,
@@ -377,5 +399,5 @@ func firstLine(s string, limit int) string {
 			break
 		}
 	}
-	return kernel.ClipChars(s, limit)
+	return kernel.ClipChars(textform.Compose(s), limit)
 }

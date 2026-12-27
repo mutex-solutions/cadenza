@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -44,7 +45,27 @@ func (s *Service) OpenShared(ctx context.Context, x Reach) (ThreadView, error) {
 	if err != nil {
 		return ThreadView{}, err
 	}
-	return memberView(v, marks, opens), nil
+	return memberView(v, marks, opens, x.Role() == librarydomain.RoleEdit)
+}
+
+func viewerPosts(posts []PostView) error {
+	for _, p := range posts {
+		for i := range p.Attachments {
+			a := &p.Attachments[i]
+			if a.File != nil {
+				f := a.File.ForViewer()
+				a.File = &f
+			}
+			if len(a.Data) != 0 {
+				view, err := template.ForViewer(a.Data)
+				if err != nil {
+					return err
+				}
+				a.Data = view
+			}
+		}
+	}
+	return nil
 }
 
 // opens says which of the artifacts attached to replies the person may open.
@@ -69,7 +90,12 @@ func (s *Service) opens(ctx context.Context, person kernel.OwnerID, replies []Re
 // It leaves out what is about the owner's account and not the artifact: the
 // draft, the names of computers, session ids, who archived it, where
 // a file came from, and attached artifacts the person can't open.
-func memberView(v ThreadView, marks Marks, opens map[string]bool) ThreadView {
+func memberView(v ThreadView, marks Marks, opens map[string]bool, canEdit bool) (ThreadView, error) {
+	if !canEdit {
+		if err := viewerPosts(v.Posts); err != nil {
+			return ThreadView{}, err
+		}
+	}
 	v.Draft, v.ArchivedBy, v.Origin = nil, nil, nil
 	v.Thread.Machine, v.Thread.Unpublished = "", false
 	v.Thread.Unread = lastWord(v) > kernel.Millis(marks.ReadAt)
@@ -87,10 +113,13 @@ func memberView(v ThreadView, marks Marks, opens map[string]bool) ThreadView {
 		r.Artifacts = slices.DeleteFunc(slices.Clone(r.Artifacts), func(id string) bool { return !opens[id] })
 		r.Files = slices.Clone(r.Files)
 		for j := range r.Files {
+			if !canEdit {
+				r.Files[j].FileRef = r.Files[j].ForViewer()
+			}
 			r.Files[j].Path, r.Files[j].URL = "", "" // they get files by their own call
 		}
 	}
-	return v
+	return v, nil
 }
 
 // lastWord is when something was last added to the artifact. A comment and
@@ -155,7 +184,13 @@ func (s *Service) NoteText(ctx context.Context, x Reach) (NoteText, error) {
 	if p == nil {
 		return NoteText{}, kernel.NotFound("this note has no version yet")
 	}
-	return NoteText{ArtifactID: t.ID, Version: p.Seq, Title: p.Title, Body: p.Summary, Files: attachedFiles(*p),
+	refs := attachedFiles(*p)
+	if !x.Owned() && x.Role() != librarydomain.RoleEdit {
+		for i, f := range refs {
+			refs[i] = f.ForViewer()
+		}
+	}
+	return NoteText{ArtifactID: t.ID, Version: p.Seq, Title: p.Title, Body: p.Summary, Files: refs,
 		CreatedAt: kernel.Millis(p.CreatedAt)}, nil
 }
 

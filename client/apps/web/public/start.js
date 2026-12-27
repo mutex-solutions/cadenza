@@ -8,17 +8,17 @@
     const list = signedIn && path === "/" && !location.search;
     const by = list && localStorage.getItem("cadenza.groupBy");
     const answers = {};
-    const ask = (name, drawings = false) => {
+    const ask = (name, shows = "") => {
       const url = `${api}/api/v1/${name}`;
       answers[url] = fetch(url, {
-        headers: { Accept: "application/json", ...(drawings ? { "Cadenza-App-Shows": "drawings" } : {}) },
+        headers: { Accept: "application/json", ...(shows ? { "Cadenza-App-Shows": shows } : {}) },
         credentials: api ? "include" : "same-origin",
       });
       answers[url].catch(() => {});
       return url;
     };
     const version = ask("version");
-    ask("me");
+    const me = answers[ask("me")];
     if (list) {
       const sessions = by === "author" || by === "none" ? "" : "sessions=true&";
       // Register the exact list before the app takes the version (see askLibrary).
@@ -26,7 +26,12 @@
         if (response.ok) {
           try {
             const { features, mode } = await response.clone().json();
-            ask(`library?${sessions}limit=50${features?.includes("share") ? "&originals=true" : ""}`, features?.includes("drawings"));
+            // The change number on me must precede the library snapshot.
+            await me;
+            ask(
+              `library?${sessions}limit=50${features?.includes("share") ? "&originals=true" : ""}`,
+              ["drawings", "templates"].filter((f) => features?.includes(f)).join(","),
+            );
             // Waiting devices stand above the rows. Don't wait for the library to ask for them.
             if (mode === "local") ask("trusted-devices/requests");
           } catch {
@@ -37,7 +42,7 @@
       });
       answers[version].catch(() => {});
     }
-    window.cadenzaEarly = { signedIn, cookies: document.cookie, at: performance.now(), answers };
+    window.cadenzaEarly = { ordered: true, signedIn, cookies: document.cookie, at: performance.now(), answers };
   } catch {
     // The app asks by itself.
   }

@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -42,5 +43,24 @@ func TestDrawingCopyToOldHost(t *testing.T) {
 	must(t, err)
 	if len(host.files) != 4 || host.created[0].Content.Post.Attachments[1].File.Drawing == nil {
 		t.Error("missing remote pictures")
+	}
+}
+
+func TestBlockCopyToOldHost(t *testing.T) {
+	f := setup(t)
+	_, err := f.Catalog.Make(ctx, f.ana, "owner", []byte(`{"name":"week-card","fields":[{"name":"title","type":"text"}],"html":"<b>{{title}}</b>","sample":{"title":"Week"}}`))
+	must(t, err)
+	v, err := f.Library.NewPage(ctx, f.ana, library.UploadArtifactInput{Title: "Week"}, "week-card", []byte(`{"title":"One"}`))
+	must(t, err)
+	h, err := f.Sharing.AddHost(ctx, f.ana, sharing.ShareHostInput{URL: "https://host.test", Key: sharingdomain.PrefixHostKey + "k"})
+	must(t, err)
+	remote := &recordingRemote{}
+	svc := testService(f, f.Store.Sharing(), remote)
+	_, err = svc.Publish(ctx, f.ana, v.ArtifactID, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	c := remote.created[0].Content
+	view := c.Post.Attachments[0].Data
+	if c.Kind != "post" || len(remote.files) != 1 || remote.files[0].Ref.Block != nil || bytes.Contains(view, []byte(`"block":{`)) || !bytes.Contains(view, []byte(`"webpage"`)) {
+		t.Error("old host needs a plain web page")
 	}
 }

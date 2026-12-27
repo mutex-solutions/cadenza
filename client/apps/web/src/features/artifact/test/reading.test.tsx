@@ -307,7 +307,7 @@ describe("questions", () => {
       "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_9" } }),
       "POST /api/v1/replies/r_9/take-back": ok,
     });
-    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const card = await screen.findByRole("region", { name: /^Claude Code asks/ });
     expect(within(card).getByText("Retry or quarantine?")).toBeTruthy();
     const send = within(card).getByRole("button", { name: "Send" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
@@ -333,7 +333,7 @@ describe("questions", () => {
     openArtifact(threadView("t1", { questions: [question("q_1")] }), {
       "POST /api/v1/questions/q_1/answer": () => new Promise((r) => (release = r)),
     });
-    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const card = await screen.findByRole("region", { name: /^Claude Code asks/ });
     const pick = within(card).getByRole("radio", { name: /Retry once/ });
     fireEvent.click(pick);
     fireEvent.click(pick);

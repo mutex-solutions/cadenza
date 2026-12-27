@@ -50,6 +50,10 @@ func (*failingArtifacts) Resolve(context.Context, library.Caller, string, string
 	return library.Reach{}, kernel.Unavailable("not used")
 }
 
+func (*failingArtifacts) SetPublished(context.Context, kernel.OwnerID, string, bool) error {
+	return nil
+}
+
 func (*failingArtifacts) DeleteUncopied(context.Context, kernel.OwnerID, string) (bool, error) {
 	return false, nil
 }
@@ -200,6 +204,8 @@ type dueArtifacts struct{}
 func (dueArtifacts) Resolve(context.Context, library.Caller, string, string) (library.Reach, error) {
 	return library.Reach{}, kernel.Unavailable("not used")
 }
+
+func (dueArtifacts) SetPublished(context.Context, kernel.OwnerID, string, bool) error { return nil }
 
 func (dueArtifacts) DeleteUncopied(context.Context, kernel.OwnerID, string) (bool, error) {
 	return false, nil

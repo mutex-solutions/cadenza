@@ -37,10 +37,12 @@ const WaitWithSeconds = "with seconds to wait"
 // Opened is the result of opening an artifact: its content, or where the
 // access request stands.
 type Opened struct {
-	Status    string                `json:"status"` // spec.OpenReadable, OpenEditable, OpenWaiting or OpenExpired
-	RequestID string                `json:"request,omitempty"`
-	Content   *spec.ArtifactContent `json:"content,omitempty"`
-	Next      string                `json:"next,omitempty"`
+	Status    string `json:"status"` // spec.OpenReadable, OpenEditable, OpenWaiting or OpenExpired
+	RequestID string `json:"request,omitempty"`
+	// Drawing lists the shapes of a drawing with the ids the draw tool takes.
+	Drawing string                `json:"drawing,omitempty"`
+	Content *spec.ArtifactContent `json:"content,omitempty"`
+	Next    string                `json:"next,omitempty"`
 }
 
 // Ask is what opening an artifact asks for.
@@ -107,7 +109,7 @@ func openToRead(ctx context.Context, o Opener, ref, reason string, wait time.Dur
 	}
 	c, err := o.Read(ctx, id)
 	if err == nil {
-		return Opened{Status: spec.OpenReadable, Content: &c}, nil
+		return readable("", c), nil
 	}
 	if !kernel.Is(err, kernel.KindForbidden) {
 		return Opened{}, err
@@ -124,6 +126,16 @@ func openToRead(ctx context.Context, o Opener, ref, reason string, wait time.Dur
 	return settle(ctx, o, id, req)
 }
 
+// readable is the result for content the session may read. A shared note says
+// how its text is saved: can_edit is only about posting versions.
+func readable(requestID string, c spec.ArtifactContent) Opened {
+	out := Opened{Status: spec.OpenReadable, RequestID: requestID, Content: &c}
+	if c.CanSaveNote != nil && *c.CanSaveNote {
+		out.Next = fmt.Sprintf("to change this shared note, save its whole text with note-save and version %d; post can't", c.Version)
+	}
+	return out
+}
+
 // settle turns where a request stands into the result.
 func settle(ctx context.Context, o Opener, id string, req spec.OpenRequestOutput) (Opened, error) {
 	switch req.Status {
@@ -132,7 +144,7 @@ func settle(ctx context.Context, o Opener, id string, req spec.OpenRequestOutput
 		if err != nil {
 			return Opened{}, err
 		}
-		return Opened{Status: spec.OpenReadable, RequestID: req.RequestID, Content: &c}, nil
+		return readable(req.RequestID, c), nil
 	case spec.OpenDenied:
 		return Opened{}, kernel.Forbidden("your human said no to reading %s", id).
 			WithFix("carry on without it: asking again gets the same answer until your human changes who can read it")

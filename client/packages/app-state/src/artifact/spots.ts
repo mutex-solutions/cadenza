@@ -3,6 +3,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { clock } from "../format.ts";
+import { isServerName, partName } from "../templates/words.ts";
 import { pageOfPart, pagesOf } from "./pages.ts";
 
 type SpotPost = Pick<PostView, "attachments">;
@@ -10,6 +11,8 @@ type SpotPost = Pick<PostView, "attachments">;
 interface Slot {
   name: string;
   label?: string;
+  block?: string;
+  value?: unknown;
   /** A part's own heading in a paged version, where label also carries the page for older apps. */
   heading?: string;
 }
@@ -17,10 +20,10 @@ interface Slot {
 /** How each part of an attachment is named: by its label, or in a paged version "Link rules, page Sharing". */
 function partNamer(data: unknown): (s: Slot) => string {
   const pages = pagesOf(data);
-  if (!pages.length) return (s) => s.label || s.name;
+  if (!pages.length) return partName;
   return (s) => {
     const page = pageOfPart(pages, s.name);
-    if (!page) return s.heading || s.label || s.name;
+    if (!page) return s.heading || partName(s);
     return s.heading ? `${s.heading}, page ${page.title}` : `Page ${page.title}`;
   };
 }
@@ -44,7 +47,9 @@ export function describeSpot(spot: Spot, post?: SpotPost): string {
   const att = post?.attachments.find((a) => a.index === spot.attachment);
   if (att?.file && post?.attachments.some((a) => a.file?.drawing?.png === att.file?.sha256)) return "this drawing";
   const key = spot.block ? `${spot.attachment}:${spot.block}` : `${spot.attachment}`;
-  const part = postParts(post).find((p) => p.key === key)?.label || spot.block || (att?.file?.name ?? `attachment ${spot.attachment + 1}`);
+  // A part that is gone, or whose version isn't here, is not called by a name of the server's own.
+  const block = spot.block && isServerName(spot.block) ? "a block" : spot.block;
+  const part = postParts(post).find((p) => p.key === key)?.label || block || (att?.file?.name ?? `attachment ${spot.attachment + 1}`);
   const on = spotOnPart(spot);
   return on ? `${on} ${spot.line === undefined ? "in" : "of"} ${part}` : part;
 }
@@ -84,8 +89,10 @@ export function postParts(post?: SpotPost): PostPart[] {
   });
   return parts.map((p) => {
     const same = parts.filter((o) => o !== p && o.label === p.label);
+    const here = parts.filter((o) => o.label === p.label && o.spot.attachment === p.spot.attachment);
+    const key = p.spot.block ?? "";
     const which = [
-      same.some((o) => o.spot.attachment === p.spot.attachment) && p.spot.block,
+      here.length > 1 && (isServerName(key) ? `${here.indexOf(p) + 1}` : key),
       same.some((o) => o.spot.attachment !== p.spot.attachment) && `attachment ${p.spot.attachment + 1}`,
     ].filter(Boolean);
     return which.length ? { ...p, label: `${p.label} (${which.join(", ")})` } : p;

@@ -366,6 +366,11 @@ func (s *Service) readOwn(ctx context.Context, a Actor, row *ThreadRow, p *permi
 	if out.Posts, err = s.publishedViews(ctx, a.Owner, t, posts); err != nil {
 		return ArtifactContent{}, err
 	}
+	if !out.CanEdit {
+		if err := viewerPosts(out.Posts); err != nil {
+			return ArtifactContent{}, err
+		}
+	}
 	if out.CanEdit {
 		if out.Decisions, out.DecisionsBefore, err = s.decisions(ctx, a, t, posts, before); err != nil {
 			return ArtifactContent{}, err
@@ -448,7 +453,11 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string,
 	if edit && t != nil && t.owns(a) {
 		return permission.OpenRequestOutput{Status: permissiondomain.OpenEditable, Wants: permission.WantsEdit}, nil
 	}
-	return s.perms.Request(ctx, a.viewer(), art, reason, edit)
+	out, err := s.perms.Request(ctx, a.viewer(), art, reason, edit)
+	if edit && t == nil && a.Originals {
+		err = s.noVersions(ctx, a, id, err)
+	}
+	return out, err
 }
 
 // AgentFileURL signs a download link for an agent, only for a file of a

@@ -3,6 +3,7 @@ package spec
 import (
 	"encoding/json"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
@@ -48,6 +49,28 @@ type Attachment struct {
 	Version  int             `json:"version,omitempty"` // 0 = latest
 	Data     json.RawMessage `json:"data,omitempty"`
 	File     *media.FileRef  `json:"file,omitempty"`
+}
+
+// HeaderMCPRetry carries the old remote retry id alongside a local post.
+// Older servers ignore the header and still see the usual CLI retry id.
+const HeaderMCPRetry = "Cadenza-Mcp-Retry"
+
+// PostRetryID keeps the CLI’s original two steps: hash the built post before
+// adding questions, then include that id when hashing the post with questions.
+// The version the agent saw is a precondition, not part of the content.
+func PostRetryID(session string, in ShowInput) string {
+	hash := func() string {
+		data, _ := json.Marshal([]any{session, "post", in})
+		return "cli-" + kernel.HashSecret(string(data))[:24]
+	}
+	questions := in.Questions
+	in.RetryID, in.BaseVersion, in.Questions = "", 0, nil
+	id := hash()
+	if len(questions) == 0 {
+		return id
+	}
+	in.RetryID, in.Questions = id, questions
+	return hash()
 }
 
 // ShowOutput is where a post landed: its thread and post.
@@ -317,6 +340,9 @@ type TemplateList struct {
 
 // TemplateSummary is one template in the catalog listing.
 type TemplateSummary struct {
+	Kind  string `json:"kind,omitempty"`
+	Group string `json:"group,omitempty"`
+
 	Name    string `json:"name"`
 	Version int    `json:"version"`
 	UseFor  string `json:"use_for"`
@@ -325,6 +351,9 @@ type TemplateSummary struct {
 
 // TemplateInfo is the full definition plus guide and example.
 type TemplateInfo struct {
+	Kind  string `json:"kind,omitempty"`
+	Group string `json:"group,omitempty"`
+
 	Name       string          `json:"name"`
 	Version    int             `json:"version"`
 	Source     string          `json:"source"`
@@ -340,12 +369,15 @@ type MakeTemplateInput struct {
 
 // MakeTemplateOutput is the template an agent just added.
 type MakeTemplateOutput struct {
+	Kind  string `json:"kind,omitempty"`
+	Waits bool   `json:"waits"`
+
 	Name    string `json:"name"`
 	Version int    `json:"version"`
 	Created bool   `json:"created"` // false when this added a version to an existing name
 }
 
-// MentionResult reports only names the agent wrote. needs_owner does not
+// MentionResult reports only names the caller wrote. needs_owner does not
 // confirm an account or promise that a question reached the owner.
 type MentionResult struct {
 	Handle string `json:"handle"`

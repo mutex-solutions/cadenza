@@ -63,6 +63,13 @@ describe("Public pages in Shared with you", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("opens the page's menu when its row is held", async () => {
+    await open(received);
+    await fireEvent(await screen.findByTestId("shared-page-cp1"), "longPress");
+    expect(await screen.findByTestId("shared-page-report")).toBeTruthy();
+    expect(screen.getByTestId("shared-page-remove")).toBeTruthy();
+  });
+
   it("counts the page among what is shown", async () => {
     await open(received);
     await screen.findByTestId("shared-page-cp1");

@@ -40,12 +40,54 @@
   flex: 1;
   min-height: 0;
 }
+/* The interactive canvas covers an outline on the focusable container itself. */
+.draw-board .excalidraw-container:focus-visible canvas.interactive,
+.draw-board .excalidraw-container :is(.main-menu-trigger, [role="menuitem"]):focus-visible {
+  outline: 3px solid var(--pencil);
+  outline-offset: -3px;
+}
+/* The package sizes the row by its narrowest grid column. Give it its natural
+   width up to the available space, then wrap without clipping the menu. */
+.draw-board .App-toolbar-container .App-toolbar {
+  width: max-content;
+}
+.draw-board .shapes-section .App-toolbar {
+  max-width: calc(100vw - 5.5rem);
+}
+.draw-board .App-toolbar-container .App-toolbar > .Stack_horizontal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: min(0.25rem, 1vw);
+}
+.draw-board .excalidraw--mobile .App-toolbar-container {
+  position: relative;
+}
+.draw-board .excalidraw .mobile-misc-tools-container {
+  top: calc(100% + 0.5rem);
+  right: calc((100% - 100vw) / 2);
+}
+.draw-board .excalidraw--mobile .App-toolbar__extra-tools-dropdown {
+  max-height: 35dvh;
+  overflow: auto;
+}
 /* Do not offer external libraries or the editor’s outbound help links. */
 .draw-board .sidebar-trigger__label-element,
 .draw-board .excalidraw .default-sidebar,
 .draw-board .help-icon,
 .draw-board .library-menu-browse-button {
   display: none !important;
+}
+/* Their shapes can't be saved: a web page, and pictures of diagrams. The heading over the second one goes too. */
+.draw-board [data-testid="toolbar-embeddable"],
+.draw-board [data-testid="toolbar-embeddable"] ~ div {
+  display: none !important;
+}
+
+/* With large text the tools don't fit in one row of a phone: the rest go under the first ones, none off the screen. */
+.draw-board .App-toolbar--mobile > .Stack_horizontal {
+  display: flex;
+  flex-wrap: wrap;
 }
 .draw-wait {
   margin: auto;
@@ -71,6 +113,12 @@
 }
 .draw-bar button {
   min-height: max(44px, 1.5rem);
+}
+.draw-bar .cz-btn[aria-disabled="true"] {
+  background: var(--sheet3);
+  color: var(--muted);
+  cursor: default;
+  pointer-events: none;
 }
 .draw-bar .draw-back:disabled {
   color: var(--muted);

@@ -10,6 +10,19 @@ vi.mock("./loadDrawing.ts", () => ({
     Canvas: ({ change, link }: { change: (s: unknown) => void; link: (url: string) => void }) => (
       <>
         <button onClick={() => change({ elements: [{ type: "text", text: "Huế" }], files: {} })}>Draw</button>
+        <button
+          onClick={() =>
+            change({
+              elements: [
+                { type: "text", text: "Huế" },
+                { type: "text", text: "Hội An" },
+              ],
+              files: {},
+            })
+          }
+        >
+          Draw more
+        </button>
         <button onClick={() => link("https://example.org")}>Link</button>
       </>
     ),
@@ -60,6 +73,7 @@ it("shows unsaved changes and saves once on Ctrl+S", async () => {
   const { f } = await edit();
   fireEvent.click(screen.getByText("Draw"));
   expect(screen.getByText("Not saved yet")).toBeTruthy();
+  expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true, isComposing: true })).toBe(true);
   fireEvent.keyDown(window, { key: "s", ctrlKey: true });
   await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(1));
   await screen.findByText("Saved · version 2");
@@ -366,6 +380,16 @@ it("keeps an agent's pictures when edit rights arrive after the post", async () 
   await screen.findByRole("button", { name: "Edit" });
   await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/drawing/pictures")).toHaveLength(1));
 });
+it("says a drawing is damaged, not that the file store is away", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  const view = ownView("upload", { kind: "drawing" });
+  view.posts[0]!.attachments = [{ index: 0, file: { ...file, drawing: { shapes: 1 } } }];
+  const engine = await loadDrawing();
+  vi.mocked(loadDrawing).mockResolvedValueOnce({ ...engine, pictures: () => Promise.reject(new TypeError("no length")) });
+  openArtifact(view);
+  await screen.findByText("This drawing can't be shown. Its file is damaged.");
+  expect(screen.queryByText(/file store/)).toBeNull();
+});
 vi.mock("@excalidraw/mermaid-to-excalidraw", () => ({
   parseMermaidToExcalidraw: async (source: string) => ({ elements: [{ type: source.startsWith("sequence") ? "rectangle" : "image" }] }),
 }));
@@ -467,4 +491,103 @@ it("keeps keyboard focus in the drawing and returns it to Edit", async () => {
   fireEvent.click(screen.getByText("Done"));
   await waitFor(() => expect(page.isConnected).toBe(false));
   expect(document.activeElement === edit).toBe(true);
+});
+
+/** Opens an inline drawing of a note that is at version 1. */
+async function editInNote(save: (body: Record<string, unknown>) => { status?: number; body: unknown }) {
+  const view = ownView("canvas");
+  const post = view.posts[0]!;
+  const plain = { ...file, drawing: undefined };
+  post.summary = "Around ![Map](map.excalidraw) here";
+  post.summary_html = '<p>Around <img src="cadenza-file:j" alt="Map"> here</p>';
+  post.attachments = [{ index: 0, file: plain }];
+  const note = { body: post.summary, files: [plain], version: 1 };
+  const app = openArtifact(view, {
+    "GET /api/v1/version": () => ({ body: { features: ["drawings"] } }),
+    "GET /api/v1/artifacts/t1/note": () => ({ body: note }),
+    "POST /api/v1/artifacts/t1/note": ({ body }: { body: unknown }) => {
+      const sent = body as typeof note;
+      Object.assign(note, { body: sent.body, files: sent.files, version: note.version + 1 });
+      return save(body as Record<string, unknown>);
+    },
+  });
+  app.services.upload = async (files) =>
+    Promise.all(
+      files.map(async (f) => ({ ...plain, name: f.name, sha256: `sha-${f.name.endsWith(".png") ? "pic" : (await f.text()).length}` })),
+    );
+  fireEvent.click(await screen.findByRole("button", { name: "Edit drawing: Map" }));
+  await screen.findByText("Draw");
+  return { ...app, note };
+}
+
+it("goes on in a note after a save that was stored but not answered", async () => {
+  let calls = 0;
+  const { f } = await editInNote(() => (++calls === 1 ? { status: 503, body: {} } : { body: { artifact_id: "t1", version: 3 } }));
+  fireEvent.click(screen.getByText("Draw"));
+  fireEvent.click(screen.getByText("Save"));
+  await screen.findByText("Offline · kept on this device");
+  fireEvent.click(screen.getByText("Draw more"));
+  fireEvent.click(screen.getByText("Save"));
+  await screen.findByText("Saved · version 3");
+  expect(f.of("POST", "/api/v1/artifacts/t1/note").map((r) => (r.body as { base_version: number }).base_version)).toEqual([1, 2]);
+});
+
+it("says at a note's drawing that changes wait on this device", async () => {
+  await editInNote(() => ({ body: {} }));
+  const mark = () => screen.getByText("Not saved yet", { selector: ".draw-unsaved" });
+  expect(mark().hidden).toBe(true);
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    fireEvent.click(screen.getByText("Draw"));
+    await act(async () => void fireEvent.click(screen.getByText("Done")));
+    expect(mark().hidden).toBe(false);
+  } finally {
+    online.mockRestore();
+  }
+});
+
+it("sends a save without an answer again as it was, before newer strokes, also after the page opened anew", async () => {
+  const { words } = await import("../../../app/unsentStore.ts");
+  const kept = {
+    version: 1,
+    id: "t1",
+    title: "Plan",
+    retry: "newer-retry",
+    scene: { elements: [{ id: "a" }, { id: "b" }], files: {} },
+    sent: { version: 1, id: "t1", title: "Plan", retry: "first-retry", scene: { elements: [{ id: "a" }], files: {} } },
+  };
+  words.keep("home", "drawing", "t1", JSON.stringify(kept));
+  const { services, f } = await edit();
+  const scenes: string[] = [];
+  services.upload = async (files) => {
+    for (const one of files) if (one.name.endsWith(".excalidraw")) scenes.push(await one.text());
+    return files.map(() => file);
+  };
+  fireEvent.click(screen.getByRole("button", { name: "Save them" }));
+  await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(2));
+  await screen.findByText("Saved · version 2");
+  expect(f.of("POST", "/api/v1/artifacts/t1/drawing").map((r) => r.body)).toMatchObject([
+    { save_id: "first-retry", base_version: 1 },
+    { save_id: "newer-retry", base_version: 2 },
+  ]);
+  expect(scenes.map((s) => (JSON.parse(s) as { elements: unknown[] }).elements.length)).toEqual([1, 2]);
+  expect(words.read("home", "drawing", "t1")).toBeNull();
+});
+
+it("forgets a save the server refused, and keeps one it may have stored, before the answer comes", async () => {
+  const { words } = await import("../../../app/unsentStore.ts");
+  const read = () => JSON.parse(words.read("home", "drawing", "t1") ?? "{}") as { retry: string; sent?: { retry: string } };
+  const { services, f } = await edit(409);
+  let during: ReturnType<typeof read> | undefined;
+  const call = services.client.call;
+  services.client.call = ((name: "drawing-save", ...args: never[]) => {
+    if (name === "drawing-save") during = read();
+    return (call as (...all: unknown[]) => unknown)(name, ...args);
+  }) as typeof call;
+  fireEvent.click(screen.getByText("Draw"));
+  fireEvent.click(screen.getByText("Save"));
+  await screen.findByText(/Keep mine as version/);
+  expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(1);
+  expect(during?.sent?.retry).toBe(during?.retry);
+  expect(read().sent).toBeUndefined();
 });

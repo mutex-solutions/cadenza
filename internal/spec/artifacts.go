@@ -10,6 +10,7 @@ import "github.com/mutex-solutions/cadenza/internal/media"
 // Kinds of artifact (ArtifactKind).
 const (
 	KindDrawing = "drawing"
+	KindPage    = "page"
 	KindPost    = "post"   // an agent's work, from cadenza post
 	KindUpload  = "upload" // one or more files the owner added in one go
 	KindCanvas  = "canvas" // a Markdown page the owner wrote, with files attached

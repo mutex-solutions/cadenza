@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
 import { ClosedNoteLine } from "./ClosedNoteLine.tsx";
+import { sendUnsentNotes } from "./noteSending.ts";
 import NotePage from "./NotePage.tsx";
 import { made, type FakeEditor } from "./test/fakeEditor.ts";
 
@@ -221,6 +222,72 @@ it("stops editing a fully saved note as soon as the owner removes you", async ()
   expect(hasUnsentNotes()).toBe(false);
 });
 
+for (const [role, says] of [
+  ["view", "You can only view this. Long can let you edit it."],
+  ["out", "Long no longer shares this with you"],
+] as const)
+  it(`says at once that the right is gone while something is typed, and keeps the words to copy: ${role}`, async () => {
+    const { editor, now, news, server } = await open("edit", "one");
+    const e = await editor();
+    await type(e, "one\nmine");
+    now.role = role;
+    await news();
+    await wait(0);
+    expect(screen.getByRole("alert").textContent).toContain(says);
+    expect(e.box.readOnly).toBe(true);
+    expect(e.text()).toBe("one\nmine");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(screen.queryByText(/you can edit/)).toBeNull();
+    // Given back, the words still wait for the person.
+    now.role = "edit";
+    await news();
+    await wait(MEMBER_SAVE_AFTER_MS);
+    expect(server.memberSaves()).toEqual([]);
+    expect(e.box.readOnly).toBe(true);
+    expect(hasUnsentNotes()).toBe(true);
+  });
+
+it("locks a saved note when it is only to be viewed, and opens it again when it may be edited", async () => {
+  const { editor, now, news } = await open("edit", "one");
+  const e = await editor();
+  now.role = "view";
+  await news();
+  await wait(0);
+  expect(e.box.readOnly).toBe(true);
+  expect(screen.getByText(/you can view/)).toBeTruthy();
+  expect(screen.queryByText("Your words are still here to copy.")).toBeNull();
+  now.role = "edit";
+  await news();
+  await wait(0);
+  expect(e.box.readOnly).toBe(false);
+  expect(screen.getByText(/you can edit/)).toBeTruthy();
+});
+
+it("goes on typing when the right could not be asked for", async () => {
+  const { editor, news, server } = await open("edit", "one");
+  const e = await editor();
+  await type(e, "one\nmine");
+  server.state.down = true;
+  await news();
+  await wait(0);
+  expect(e.box.readOnly).toBe(false);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("sends waiting words as soon as the owner's version arrives", async () => {
+  const { server, editor, news } = await open("edit", "one");
+  const e = await editor();
+  server.state.ownerWrites = true;
+  await type(e, "one\nmine");
+  await wait(MEMBER_SAVE_AFTER_MS);
+  expect(screen.getByText("Long is writing now. Your words will go out automatically.")).toBeTruthy();
+  server.personPost("t_1", "zero\none");
+  server.state.ownerWrites = false;
+  await news();
+  await wait(0);
+  expect(server.versions("t_1")).toEqual(["one", "zero\none", "zero\none\nmine"]);
+});
+
 it("throws away the words of a note that is closed to you, with Undo", async () => {
   const { editor, now, services } = await open("edit", "one");
   renderWith(<ClosedNoteLine id="t_1" />, services);
@@ -257,4 +324,73 @@ it("does not call words lost that only wait", async () => {
 it("does not open for who can only view", async () => {
   await open("view", "one");
   expect(await screen.findByText(/You can only view this\. Long can let you edit it\./)).toBeTruthy();
+});
+
+/**
+ * The page goes away while its save is on its way: what the browser keeps then is all the next page has. arrives: the
+ * server still gets that save.
+ */
+async function goneWhileSaving(arrives: boolean) {
+  const it = await open("edit", "one");
+  const e = await it.editor();
+  const { client } = it.services;
+  await type(e, "one\nmine");
+  let kept = "";
+  const asked = () => {
+    kept ||= JSON.stringify({ ...localStorage });
+    if (arrives) return;
+    it.server.state.before = asked;
+    throw new TypeError("network");
+  };
+  it.server.state.before = asked;
+  it.server.state.loseAnswer = arrives;
+  window.dispatchEvent(new Event("pagehide"));
+  await wait(0);
+  it.view.unmount();
+  await wait(0);
+  it.server.state.before = undefined;
+  expect(kept).not.toBe("");
+  localStorage.clear();
+  for (const [k, v] of Object.entries(JSON.parse(kept) as Record<string, string>)) localStorage.setItem(k, v);
+  return { ...it, client };
+}
+
+it("leaves no row for words that arrived as the page went away, and saves them once", async () => {
+  const { server, client, services } = await goneWhileSaving(true);
+  renderWith(<ClosedNoteLine id="t_1" />, services);
+  expect(screen.queryByText(/Not saved/)).toBeNull();
+  await act(() => sendUnsentNotes(client, "home"));
+  expect(server.versions("t_1")).toEqual(["one", "one\nmine"]);
+  expect(hasUnsentNotes()).toBe(false);
+});
+
+it("sends waiting words of a page that is gone once the owner stopped", async () => {
+  const { server, client, services } = await goneWhileSaving(false);
+  renderWith(<ClosedNoteLine id="t_1" />, services);
+  server.state.ownerWrites = true;
+  expect(await sendUnsentNotes(client, "home")).toBe(1);
+  expect(screen.queryByText(/Not saved/)).toBeNull();
+  server.state.ownerWrites = false;
+  expect(await sendUnsentNotes(client, "home")).toBe(0);
+  expect(server.versions("t_1")).toEqual(["one", "one\nmine"]);
+});
+
+it("does not add words again that the owner put back after the page went away", async () => {
+  const { server, client } = await goneWhileSaving(true);
+  server.personPost("t_1", "one");
+  await sendUnsentNotes(client, "home");
+  expect(server.versions("t_1")).toEqual(["one", "one\nmine", "one"]);
+  expect(hasUnsentNotes()).toBe(false);
+});
+
+it("keeps words of a page that is gone when the right is gone too, and never sends them", async () => {
+  const { server, client, now, services } = await goneWhileSaving(false);
+  now.role = "view";
+  await sendUnsentNotes(client, "home");
+  renderWith(<ClosedNoteLine id="t_1" />, services);
+  expect(screen.getByRole("link", { name: "Show my words" })).toBeTruthy();
+  now.role = "edit";
+  await sendUnsentNotes(client, "home");
+  expect(server.versions("t_1")).toEqual(["one"]);
+  expect(hasUnsentNotes()).toBe(true);
 });

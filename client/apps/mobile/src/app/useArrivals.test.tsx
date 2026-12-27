@@ -16,8 +16,9 @@ async function heard(
   others: ReturnType<typeof aSource>[] = [],
   came: object[] = items,
   at = Date.now(),
+  answers: object = {},
 ) {
-  const { client, call } = fakeClient({ shared: { items: came } });
+  const { client, call } = fakeClient({ shared: { items: came }, ...answers });
   const { shell, sources, Wrapper } = shellOf([HOSTED, ...others], { signedIn: [HOSTED.id], client });
   if (registered) Object.assign(shell.store, { getDevice: async () => ({ deviceId: "d1" }) });
   let tell: (id: string, kind: string, e: object) => void = () => undefined;
@@ -25,7 +26,7 @@ async function heard(
   const open = jest.fn();
   await renderHook(() => useArrivals(open), { wrapper: Wrapper });
   await act(async () => {
-    tell(HOSTED.id, kind, { seq: 1, kind, ref: "c1", at });
+    tell(HOSTED.id, kind, { seq: 1, kind, ref: "c1", thread: "c1", at });
     await jest.advanceTimersByTimeAsync(1000);
   });
   return { shell, call, open };
@@ -62,6 +63,21 @@ describe("useArrivals", () => {
     const { shell, call } = await heard("copy.shared", true);
     expect(shell.news).not.toHaveBeenCalled();
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it("says that your own @name invited somebody, also with notifications, and Undo takes it back", async () => {
+    const at = Date.now();
+    const person = { id: "o1", handle: "mai", name: "Mai Tran" };
+    const { shell, call } = await heard("sharing.changed", true, [], items, at, {
+      sharing: { role: "owner", owner: { id: "o_lan" }, people: [{ person, role: "view", state: "invited", at }] },
+      trace: { lines: [{ action: "mention_shared", by_kind: "person", person: { id: "o_lan" }, subject_id: "o1", at }] },
+      "thread-view": { thread: { title: "Plan" } },
+      "share-person-set": {},
+    });
+    expect(shell.news).toHaveBeenCalledWith("Invited Mai Tran to “Plan”", undefined, expect.any(Function));
+    await act(async () => (jest.mocked(shell.news).mock.lastCall?.[2] as () => void)());
+    expect(call).toHaveBeenLastCalledWith("share-person-set", { params: { id: "c1", person: "o1" }, body: { removed: true } });
+    expect(shell.toast).toHaveBeenCalledWith("Invitation revoked");
   });
 
   it("says nothing of other changes", async () => {

@@ -17,8 +17,12 @@ type Querier interface {
 // ExportRows passes every row the owner has in ArchiveTables to emit, a
 // table at a time, then where its artifacts came from. Machines and sessions lose their key hashes.
 func ExportRows(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, emit func(string, account.Row) error) error {
+	columns, err := archiveColumns(ctx, q, d)
+	if err != nil {
+		return err
+	}
 	for _, t := range ArchiveTables {
-		if err := exportTable(ctx, q, d, t, owner, emit); err != nil {
+		if err := t.exportRows(ctx, q, d, columns[t.Name], owner, emit); err != nil {
 			return err
 		}
 	}
@@ -34,11 +38,7 @@ func hasColumn(cols []Column, name string) bool {
 	return false
 }
 
-func exportTable(ctx context.Context, q Querier, d Dialect, t ArchiveTable, owner kernel.OwnerID, emit func(string, account.Row) error) error {
-	all, err := Columns(ctx, q, d, t.Name)
-	if err != nil {
-		return err
-	}
+func (t ArchiveTable) exportRows(ctx context.Context, q Querier, d Dialect, all []Column, owner kernel.OwnerID, emit func(string, account.Row) error) error {
 	cols := t.kept(all)
 	if t.carriesCredit() {
 		cols = append(cols, Column{Name: otherAuthor, Bool: true})

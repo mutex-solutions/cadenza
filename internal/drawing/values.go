@@ -153,7 +153,7 @@ func (s *largeScene) prepare() error {
 		return err
 	}
 	if cost.rootCommas >= MaxShapes {
-		return kernel.Invalid("a drawing needs a list of up to 5,000 shapes")
+		return tooManyShapes(cost.rootCommas + 1)
 	}
 	if err := cost.checkFields(); err != nil {
 		return err

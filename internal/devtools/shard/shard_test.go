@@ -80,7 +80,8 @@ func TestRepositoryWeightsParse(t *testing.T) {
 	}
 }
 
-// The store's own tests are the slowest of all: without a weight they all but double the time of the shard they land in.
+// The slowest packages weigh what they take, in seconds with some room: with the weights they had when they were small,
+// one shard took three times as long as another.
 func TestTheSlowestPackagesAreWeighed(t *testing.T) {
 	raw, err := os.ReadFile("../../../scripts/test-weights.txt")
 	if err != nil {
@@ -90,9 +91,12 @@ func TestTheSlowestPackagesAreWeighed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pkg := range []string{"internal/infrastructure/persistence/sqlstore/sqlite", "internal/infrastructure/persistence/sqlstore", "internal/app"} {
-		if w["github.com/mutex-solutions/cadenza/"+pkg] <= defaultWeight {
-			t.Errorf("scripts/test-weights.txt has no weight for %s", pkg)
+	for pkg, least := range map[string]float64{
+		"internal/adapters/httpapi": 300, "internal/bench/harness": 300, "internal/app": 180, "internal/infrastructure/backup": 150,
+		"internal/infrastructure/persistence/sqlstore/sqlite": 150, "internal/infrastructure/persistence/sqlstore": 150,
+	} {
+		if got := w["github.com/mutex-solutions/cadenza/"+pkg]; got < least {
+			t.Errorf("scripts/test-weights.txt: %s weighs %v, want at least %v", pkg, got, least)
 		}
 	}
 }

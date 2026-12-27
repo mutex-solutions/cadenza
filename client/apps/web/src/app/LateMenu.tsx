@@ -13,7 +13,7 @@ import { S } from "@cadenza/strings";
 import { useFirstScreen, withFirstScreen } from "./firstScreen.ts";
 import { lazy } from "./lazy.ts";
 import { byItself, getServer, onTrouble, untilLoaded } from "./staleChunks.ts";
-import { MenuButton, type MenuParts } from "@cadenza/ui-web";
+import { composing, MenuButton, type MenuParts } from "@cadenza/ui-web";
 
 /** A menu in its own file. */
 export interface MenuFile {
@@ -82,7 +82,7 @@ function Waiting({ button, open, setOpen, ask }: MenuParts & { ask: () => void }
       if (!button.current?.contains(e.target as Node)) setOpen(false);
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (!composing(e) && e.key === "Escape") setOpen(false);
     };
     document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", elsewhere);

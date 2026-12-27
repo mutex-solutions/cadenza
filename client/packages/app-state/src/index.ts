@@ -5,6 +5,7 @@ export {
   WEBP_QUALITY,
   browserImageConverter,
   dropPictureSpace,
+  keepPictureSpace,
   fitWithin,
   pictureSpace,
   withExtension,
@@ -50,7 +51,8 @@ export { artifactsBody, artifactsText, attachable, attachArtifactWords, keptArti
 export type { KeptArtifact } from "./artifact/attachArtifacts.ts";
 export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, queuedOf } from "./artifact/keptFiles.ts";
 export type { AttachedFile, KeptFile, QueuedFile } from "./artifact/keptFiles.ts";
-export { DELETE_TEXT, deleteArtifact, deleteMessage, showDeleted } from "./artifact/remove.ts";
+export { DELETE_TEXT, deleteArtifact, deleteMessage, showDeleted, type Deleted } from "./artifact/remove.ts";
+export { deleteDraft, draftRowText, renameDraft } from "./artifact/draftRow.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
@@ -60,13 +62,13 @@ export { openDraft } from "./artifact/openDraft.ts";
 export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
 export { isGone, sameText } from "./artifact/draftTexts.ts";
+export { drawingPicture, isDrawingFile } from "./artifact/noteFiles.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
 export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { NoteHold } from "./artifact/noteHold.ts";
 export { ownWork } from "./library/ownWork.ts";
 export { whileSignedIn } from "./artifact/whileSignedIn.ts";
-export { NoteWaits } from "./artifact/noteHoldState.ts";
-export type { NoteHoldState, NoteSaved, OldDraft } from "./artifact/noteHoldState.ts";
+export { NoteWaits, type NoteHoldState, type NoteSaved, type OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
 export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
 export type { NoteStrip } from "./artifact/noteWords.ts";
@@ -120,14 +122,13 @@ export {
   sendWords,
   stillThere,
   TakenBackError,
-  unsentWords,
   wordsKey,
   writingOn,
   written,
 } from "./artifact/unsent.ts";
 export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
-export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
+export { askedOn, askedText, barOf, commentsElsewhere, placeOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
 export { followQuestions, stepFrom, type SeenCard } from "./questions/inView.ts";
 export {
@@ -142,6 +143,7 @@ export {
   endSpotTry,
   keepComment,
   keepSpotDraft,
+  leftWords,
   moveSpotDraft,
   onSpots,
   openProposals,
@@ -179,16 +181,16 @@ export {
 } from "./questions/wording.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
-export { artifactCrumbs, artifactMeta, isOwnArtifact, olderPlace } from "./artifact/heading.ts";
-export { copyLine, haveLine, isSavedCopy, watchOriginal } from "./artifact/origin.ts";
-export type { Original } from "./artifact/origin.ts";
+export { keepsPaper } from "./templates/blockLook.ts";
+export { entryName, groupName, partName, plainName, typeName } from "./templates/words.ts";
+export { artifactCrumbs, artifactMeta, isOwnArtifact, isYours, olderPlace } from "./artifact/heading.ts";
+export { copyLine, haveLine, isSavedCopy, watchOriginal, type Original } from "./artifact/origin.ts";
 export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";
 export { olderVersion, putBackWords, putVersionBack, type OlderVersion } from "./artifact/putBack.ts";
 export type { Crumb } from "./artifact/heading.ts";
-export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
+export { prefixLine, wrapSelection, type Edit } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";
 export type { MdBlock, Span } from "./artifact/markdown-preview.ts";
-export type { Edit } from "./artifact/markdown-edit.ts";
 export { cadenzaFile, fileKind, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { AGENTS_EDIT, agentsEditChangedMessage, agentsEditOf, agentsEditTitle } from "./settings/agentsEdit.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
@@ -212,8 +214,7 @@ export { homePasswordControl } from "./settings/homePassword.ts";
 export { newestOnly } from "./newestOnly.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
 export { serverAdminUrl, visibleSettings, type VisibleSettings } from "./settings/visible.ts";
-export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
-export type { Capabilities } from "./sources/capabilities.ts";
+export { capabilitiesOf, signInTitle, type Capabilities } from "./sources/capabilities.ts";
 export {
   changeNotificationSettings,
   KIND_SWITCHES,
@@ -226,13 +227,13 @@ export {
   withQuietHours,
 } from "./notifications/preferences.ts";
 export type { TypedTimes } from "./notifications/preferences.ts";
+export { deviceKind } from "./notifications/deviceKind.ts";
 export { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "./notifications/relay.ts";
 export { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl, sharedOriginal } from "./notifications/relay.ts";
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
 export { BOX_ROWS } from "./library/boxKeys.ts";
-export { waitingWords } from "./library/boxes.ts";
-export type { Waits } from "./library/boxes.ts";
+export { waitingWords, type Waits } from "./library/boxes.ts";
 export {
   ALSO_OPTIONS,
   GROUP_OPTIONS,
@@ -249,7 +250,7 @@ export { buildSections, rowOrder } from "./library/sections.ts";
 export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
 export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
 export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
-export { accessLabel, foundVersion, isOwn, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
+export { accessLabel, foundVersion, isOwn, onlyInvited, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
 export type { RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { endsRecent, stillReading } from "./library/view.ts";
@@ -338,6 +339,7 @@ export {
   closedWords,
   givenLine,
   invitationWords,
+  invitedTo,
   leaveOriginal,
   leaveWords,
   membershipOf,
@@ -351,7 +353,7 @@ export {
 } from "./sharing/originals.ts";
 export { traceDays, traceWords } from "./sharing/trace.ts";
 export { fromLabel, isOriginal, lineParts, nameOf, peopleLine, wrapLine } from "./sharing/theirRow.ts";
-export { comingIn } from "./sharing/cameIn.ts";
+export { comingIn, mentionsChanged } from "./sharing/cameIn.ts";
 export { arrivals, letYourselfIn, removeReceived, type Arrival } from "./sharing/received.ts";
 export {
   agentLinkLine,
@@ -386,7 +388,8 @@ export {
   unanswered,
   unpublishWords,
 } from "./sharing/publicPages.ts";
-export { choicesLine, endsAfter, holdsLine, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export { publishedHint, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
+export { choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";
 export {
@@ -431,6 +434,7 @@ export { FINISH_FIRST, finishFirst, shareAgain } from "./sharing/shareAgain.ts";
 export { dayOf, keptName, knowsNames, madeFrom, NAME_RULE, usedBeforeLine, wasLine } from "./names/names.ts";
 export { NameChoice, type NameChoiceState } from "./names/nameChoice.ts";
 export { NameLine } from "./names/nameLine.ts";
+export { initials } from "./names/initials.ts";
 export { offerLine, PeopleOffers, unchosenPeople } from "./names/offers.ts";
 export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";
 export {
@@ -439,6 +443,7 @@ export {
   copiesSentLine,
   hasEmails,
   latelyGivenTo,
+  accountFirstLine,
   limitLine,
   sendCopies,
   openInviteLine,

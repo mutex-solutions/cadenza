@@ -1,3 +1,4 @@
+import type { PictureSource } from "./types.ts";
 // Live Markdown: lines the caret is not on look finished, the line it is on shows its source. Everything here
 // is a decoration over the text, so the text itself is never touched.
 import { noteEditor } from "@cadenza/strings/noteEditor";
@@ -50,7 +51,7 @@ function fileName(target: string): string {
 }
 
 /** The address the picture on this line is drawn from, or null when it isn't. */
-const drawnPicture = (state: EditorState, { image }: LineInfo): string | null =>
+const drawnPicture = (state: EditorState, { image }: LineInfo): PictureSource | null =>
   (image && state.facet(noteConfig).pictureUrl(fileName(image.src))) || null;
 
 /** Match paired underscores like stars, leaving underscores in handles and every source offset intact. */
@@ -67,7 +68,8 @@ function decorateLine(out: Range<Decoration>[], state: EditorState, from: number
   const cls = lineClass(info);
   const words = hint(state, state.doc.lineAt(from).number);
   if (words) out.push(hinted(words, cls).range(from));
-  else if (cls) out.push(Decoration.line({ class: cls }).range(from));
+  // A checklist item hangs from the side its words start on (look.ts), which only a direction of its own tells CSS.
+  else if (cls) out.push(Decoration.line({ class: cls, attributes: info.task ? { dir: "auto" } : undefined }).range(from));
   // A picture that is drawn stands for its line, until the caret comes to change it.
   if (info.image && !active && drawnPicture(state, info)) {
     const line = state.doc.lineAt(from);

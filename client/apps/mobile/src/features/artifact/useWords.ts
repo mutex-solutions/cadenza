@@ -3,9 +3,9 @@ import {
   arrivedSpots,
   commentsWait,
   keepWhileSending,
+  leftWords,
   settleSpots,
   UnsentMarks,
-  unsentWords,
   writingOn,
   type Membership,
   type Unsent,
@@ -51,7 +51,7 @@ export function useWords(key: string): [Words, (words: Words) => void, (sent: Wo
 export function useUnsent(view: ThreadView | undefined, postId?: string, owner?: Membership["owner"], viewsOnly = false): Unsent[] {
   const store = useWordsStore();
   const read = useCallback(
-    () => (view ? unsentWords(view, store.read, postId, owner, viewsOnly) : undefined),
+    () => (view ? leftWords(view, store.read, postId, owner, viewsOnly) : undefined),
     [view, store, postId, owner, viewsOnly],
   );
   const snapshot = useSyncExternalStore(unsent.subscribe, () => {
@@ -62,7 +62,7 @@ export function useUnsent(view: ThreadView | undefined, postId?: string, owner?:
     for (const key of read()?.arrived ?? []) store.keep(key, {});
     if (view) settleSpots(view, store);
   }, [read, snapshot, view, store]);
-  return read()?.unsent.filter((u) => viewsOnly || u.question.status !== "open") ?? [];
+  return read()?.unsent.filter((u) => viewsOnly || u.question?.status !== "open") ?? [];
 }
 
 /** Whether a version still has questions to answer. A review is closed by the next version, so it holds nobody. */

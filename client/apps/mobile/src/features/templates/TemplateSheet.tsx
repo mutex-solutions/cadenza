@@ -1,0 +1,103 @@
+// A source's recent templates first. Browse searches all groups, never the fields somebody filled.
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { entryName, groupName, plainName, type Source } from "@cadenza/app-state";
+import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
+import { useApp, errorText } from "../../context";
+import { Sheet } from "../../ui/Sheet";
+import { Note } from "../../ui/Note";
+import { Chip } from "../../ui/Chip";
+import { Button } from "../../ui/Button";
+import { OptionCard } from "../../ui/OptionCard";
+import { Field } from "../../ui/Field";
+import { SectionLabel } from "../../ui/SectionLabel";
+import { SourcePicker } from "../sources/SourcePicker";
+import { PageForm } from "./PageForm";
+
+const filters = ["All", "Yours", "Built in", "Templates", "Blocks"];
+
+export function TemplateSheet(props: { places: Source[]; onSource: (id: string) => void; onClose: () => void }) {
+  const { client, sourceId } = useApp();
+  const [catalog, setCatalog] = useState<CatalogList>();
+  const [error, setError] = useState("");
+  const [browse, setBrowse] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [picked, setPicked] = useState<CatalogEntry>();
+  useEffect(() => {
+    let live = true;
+    void client.call("catalog").then(
+      (result) => {
+        if (live) setCatalog(result);
+      },
+      (e: unknown) => {
+        if (live) setError(errorText(e));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [client]);
+  const source = props.places.find((s) => s.id === sourceId)?.name;
+  if (picked) return <PageForm entry={picked} source={source} onBack={() => setPicked(undefined)} onClose={props.onClose} />;
+  const groups = new Map<string, CatalogEntry[]>();
+  for (const item of browse ? (catalog?.items ?? []) : (catalog?.recent ?? [])) {
+    if (browse) {
+      if (!`${entryName(item)} ${item.name} ${item.use_for}`.toLowerCase().includes(query.trim().toLowerCase())) continue;
+      if (
+        filter !== "All" &&
+        filter !== (item.source === "builtin" ? "Built in" : "Yours") &&
+        filter !== (item.kind === "block" ? "Blocks" : "Templates")
+      )
+        continue;
+    }
+    const group = browse ? groupName(item.group) : "Recent";
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)?.push(item);
+  }
+  return (
+    <Sheet
+      visible
+      title={browse ? "Browse" : "From a template"}
+      screen={browse ? "browse" : "recent"}
+      onBack={browse ? () => setBrowse(false) : undefined}
+      onClose={props.onClose}
+    >
+      <SourcePicker label="To" sources={props.places} value={sourceId} onChange={props.onSource} />
+      {browse ? (
+        <>
+          <Field label="Search templates and blocks" value={query} onChangeText={setQuery} />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {filters.map((f) => (
+              <Chip key={f} accessibilityLabel={f} label={f} pressed={filter === f} onPress={() => setFilter(f)} />
+            ))}
+          </View>
+        </>
+      ) : (
+        <Button title="Browse all" onPress={() => setBrowse(true)} />
+      )}
+      {error ? (
+        <Note tone="error">{error}</Note>
+      ) : !catalog ? (
+        <Note>Loading…</Note>
+      ) : !groups.size ? (
+        <Note>{browse ? "No matches" : "Nothing used yet"}</Note>
+      ) : null}
+      {Array.from(groups, ([group, items]) => (
+        <View key={group} style={{ gap: 8 }}>
+          <SectionLabel>{group}</SectionLabel>
+          {items.map((item) => (
+            <OptionCard
+              key={item.kind + item.name}
+              title={entryName(item)}
+              badge={item.kind === "block" ? "Block" : "Template"}
+              hint={item.missing ? `${plainName(item.missing)} is missing` : item.use_for}
+              disabled={!!item.missing}
+              onPress={() => setPicked(item)}
+            />
+          ))}
+        </View>
+      ))}
+    </Sheet>
+  );
+}

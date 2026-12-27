@@ -3,7 +3,7 @@
  * name goes back to what it was, with a line saying why.
  */
 import { useState, type ReactNode } from "react";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { composing, ErrorText, useAction } from "@cadenza/ui-web";
 
 export function NameField({
   value,
@@ -28,7 +28,7 @@ export function NameField({
     setNote("saved");
   });
   const leave = () => {
-    const next = name.trim();
+    const next = name.trim().normalize();
     if (next && next !== value) return void rename.run(next);
     setName(value);
     if (!next && value) setNote("empty");
@@ -39,13 +39,12 @@ export function NameField({
         className="field set-name"
         aria-label={label}
         placeholder={placeholder}
-        maxLength={80}
         value={name}
         onChange={(e) => {
           setName(e.target.value);
           setNote(undefined);
         }}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        onKeyDown={(e) => e.key === "Enter" && !composing(e.nativeEvent) && e.currentTarget.blur()}
         onBlur={leave}
       />
       {children}

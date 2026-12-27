@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { lazy } from "./lazy.ts";
-import { afterFirstScreen, useFirstScreen } from "./firstScreen.ts";
+import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
 import { heardFeatures } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
@@ -17,6 +17,7 @@ const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
 const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
 const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
 // On its own: the pages above come with much that nobody signed in needs.
+const OtherAccount = lazy(() => signin().then((m) => ({ default: m.OtherAccount })));
 const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })), byItself());
 const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
 
@@ -45,7 +46,7 @@ const signedOut = () => import("./signedOut.ts");
 /** The longest the library waits for the screen a new account may see first: nobody is held up at sign-up. */
 const NAME_WAIT_MS = 4000;
 
-type Auth = "checking" | "setup" | "login" | "app" | "name" | "in" | "error";
+type Auth = "checking" | "setup" | "login" | "app" | "other" | "name" | "in" | "error";
 
 /** The screen for their @name when the server asks for it. Whatever goes wrong, or takes too long, leads to the library. */
 const nameScreenFor = (client: Client, role: string | undefined, onDone: () => void) =>
@@ -91,12 +92,12 @@ const whoIsIn = (client: Client): Promise<Output<"me">> =>
  * signed in just now, not when they, rather than somebody else, were signed in here before. A page that only opened
  * keeps the mark of its sign-in; a new sign-in gets its own.
  */
-async function enterAs(services: Services, setRole: (role: string) => void, opened?: boolean): Promise<{ role?: string } | undefined> {
+async function enterAs(services: Services, setMe: (me: Output<"me">) => void, opened?: boolean): Promise<{ role?: string } | undefined> {
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
   const me = await whoIsIn(services.client);
   await enterAccount(services, me.owner_id);
-  setRole(me.role);
+  setMe(me);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
 }
@@ -154,7 +155,7 @@ function useReconnect(
   hear: ReturnType<typeof useServer>["hear"],
   check: () => Promise<void>,
   setUnheard: (value: boolean) => void,
-  setRole: (role: string) => void,
+  setMe: (me: Output<"me">) => void,
 ) {
   const services = useServices();
   // The server is back: the app learns behind the screens what it could not ask as it opened.
@@ -176,7 +177,7 @@ function useReconnect(
         // Reconnecting checks the existing sign-in. Only a full check may start another one.
         if (me.owner_id !== read(ACCOUNT_KEY)) return void check();
         services.sources.setAccount(me.owner_id);
-        setRole(me.role);
+        setMe(me);
         setUnheard(false);
       } catch {
         // The next change tries again.
@@ -188,7 +189,7 @@ function useReconnect(
       live = false;
       stop();
     };
-  }, [check, enabled, hear, services, setRole, setUnheard, turn]);
+  }, [check, enabled, hear, services, setMe, setUnheard, turn]);
 }
 
 function useLiveSources(signedIn: boolean, services: Services) {
@@ -198,7 +199,11 @@ function useLiveSources(signedIn: boolean, services: Services) {
     const group = () => services.library.setGroupBy(groupByPref.get());
     group();
     const stopGrouping = groupByPref.subscribe(group);
-    void sync.start();
+    // Give the rows the connection first. The sign-in check fixed where the stream replays from.
+    let active = true;
+    withFirstScreen(() => {
+      if (active) void sync.start();
+    });
     const stopResting = restWhenHidden(sync);
     // Without another server in the list nothing shows of them: what talks to them can come later.
     const { sources } = services;
@@ -218,6 +223,7 @@ function useLiveSources(signedIn: boolean, services: Services) {
     return () => {
       window.removeEventListener("online", online);
       window.removeEventListener("storage", storage);
+      active = false;
       stopGrouping();
       stopResting();
       unstarted?.();
@@ -232,7 +238,8 @@ function SignedIn() {
   const services = useServices();
   const { client, sync } = services;
   const [auth, setAuth] = useState<Auth>("checking");
-  const [role, setRole] = useState<string>();
+  const [me, setMe] = useState<Output<"me">>();
+  const role = me?.role;
   const [error, setError] = useState<unknown>(null);
   const { hear, version } = useServer();
   /** The app opened while the server was away: what it says of itself is still to be heard. */
@@ -246,7 +253,7 @@ function SignedIn() {
   const resetSession = useCallback(async () => {
     const mine = ++turn.current;
     write(SIGNED_IN, null);
-    setRole(undefined);
+    setMe(undefined);
     setUnheard(false);
     endSearches();
     signedOut().then(
@@ -263,12 +270,17 @@ function SignedIn() {
     if (mine === turn.current) setAuth("login");
   }, [services, sync]);
 
-  const enter = useCallback((opened?: boolean) => enterAs(services, setRole, opened), [services]);
+  const enter = useCallback((opened?: boolean) => enterAs(services, setMe, opened), [services]);
 
   const open = useCallback(
     async (now?: { role?: string }) => {
       const mine = ++turn.current;
-      if (location.pathname.startsWith("/signin")) history.replaceState(null, "", "/");
+      if (location.pathname.startsWith("/signin")) {
+        // Somebody signed in already, here or in another tab, came to the sign-in page on the way to another one.
+        const back = location.search && (await signin()).safeReturn(location.search);
+        if (back) return location.replace(back);
+        history.replaceState(null, "", "/");
+      }
       const screen = now && (await nameScreenFor(client, now.role, () => setAuth("in")));
       if (mine !== turn.current) return;
       setNameScreen(screen);
@@ -281,7 +293,7 @@ function SignedIn() {
     async (e: unknown) => {
       if (e instanceof ApiError && e.unauthorized) return await resetSession();
       if (e instanceof ApiError && e.offline && read(SIGNED_IN)) {
-        setRole(undefined);
+        setMe(undefined);
         setUnheard(true);
         return setAuth("in"); // offline: show the saved copy
       }
@@ -306,6 +318,7 @@ function SignedIn() {
       // An app opened this sign-in in a browser that is signed in already:
       // ask first, since any link can carry an app's challenge.
       if (location.pathname.startsWith("/signin") && appRequest(location.search)) return setAuth("app");
+      if (location.pathname === "/signin" && new URLSearchParams(location.search).has("other")) return setAuth("other");
       await open(now);
     } catch (e) {
       await failed(e);
@@ -319,7 +332,7 @@ function SignedIn() {
     void check();
   }, [check, resetSession, services]);
 
-  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard, setRole);
+  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard, setMe);
 
   useEffect(() => {
     const elsewhere = (e: StorageEvent) =>
@@ -410,17 +423,21 @@ function SignedIn() {
         </Lazy>
       );
     case "app":
+    case "other": {
+      const stay = () => {
+        history.replaceState(null, "", "/");
+        setAuth("in");
+      };
       return (
         <Lazy>
-          <AppConsent
-            go={(u) => location.assign(u)}
-            onCancel={() => {
-              history.replaceState(null, "", "/");
-              setAuth("in");
-            }}
-          />
+          {auth === "app" ? (
+            <AppConsent go={(u) => location.assign(u)} onCancel={stay} />
+          ) : (
+            <OtherAccount onSignOut={session.logout} onStay={stay} />
+          )}
         </Lazy>
       );
+    }
     case "name":
       return <Lazy>{nameScreen}</Lazy>;
     case "login":
@@ -442,7 +459,7 @@ function SignedIn() {
       return (
         <SessionProvider value={session}>
           <KeyProvider>
-            <Lazy>{later && <PasskeyBanner />}</Lazy>
+            <Lazy>{later && me && <PasskeyBanner initial={me} />}</Lazy>
             <Shell />
           </KeyProvider>
         </SessionProvider>

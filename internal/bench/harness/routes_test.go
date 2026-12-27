@@ -138,7 +138,7 @@ func (p readProbe) probeRoutes(t *testing.T, people []sharingAccount, k routeKey
 					target = k.artifact
 				}
 			}
-			path := strings.NewReplacer("{id}", target, "{sha256}", strings.Repeat("a", 64), "{person}", member.id, "{category}", "appearance", "{name}", "progress", "{code}", "missing").Replace(e.Path)
+			path := strings.NewReplacer("{id}", target, "{sha256}", strings.Repeat("a", 64), "{person}", member.id, "{category}", "appearance", "{name}", "progress", "{kind}", "template", "{code}", "missing").Replace(e.Path)
 			if strings.HasSuffix(path, "/wait") || e.Name == "post-answers" {
 				path += "?timeout=0"
 			}

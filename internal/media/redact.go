@@ -148,6 +148,14 @@ var jsonString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 // not valid JSON is returned unchanged. Each string is read alone: of a private
 // key split over several strings, only the one with its BEGIN line is hidden.
 func RedactJSON(data json.RawMessage) json.RawMessage {
+	// With no escapes, each string and every name followed by a colon
+	// is visible verbatim. Avoid decoding every field of an ordinary post.
+	if !bytes.ContainsRune(data, '\\') {
+		raw := string(data)
+		if !slices.ContainsFunc(secretRules, func(r secretRule) bool { return r.may(raw) }) {
+			return data
+		}
+	}
 	if !json.Valid(data) {
 		return data
 	}

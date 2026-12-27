@@ -24,7 +24,9 @@ export function notifyNeedsYou(toaster: Toaster, name: string, n: number): void 
   toaster.show(text);
   try {
     if (document.hidden && typeof Notification === "function" && Notification.permission === "granted") {
-      new Notification("Cadenza", { body: text, tag: `cadenza-source-${name}` });
+      // It says more needs you than before, so it rings although the last one may still be there.
+      const again = { renotify: true };
+      new Notification("Cadenza", { body: text, tag: `cadenza-source-${name}`, ...again });
     }
   } catch {
     /* notifications unavailable */

@@ -88,6 +88,10 @@ type CopyRepo interface {
 	// HoldArtifact keeps the original from being deleted until the
 	// transaction ends; a NotFound error if it is gone.
 	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
+	// HoldPublished is HoldArtifact, and whether agents may still see the
+	// original: Unpublish takes the same lock, so whatever opens a page for them
+	// comes before it, and is found, or after it, and is refused.
+	HoldPublished(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
 	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
 	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
 	// SendTookUp records that the send whose copy would have got the id sendID
@@ -299,6 +303,9 @@ type PeopleRepo interface {
 	CancelShareInvites(ctx context.Context, email string, at time.Time) error
 	// OpenShareInviteTo reports whether an address has an unclaimed, unexpired invite.
 	OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error)
+	// ListOpenShareInvitesTo lists them, the oldest first, without those from
+	// before v0.3.9, which are for whoever has the link.
+	ListOpenShareInvitesTo(ctx context.Context, email string, now time.Time) ([]*sharingdomain.Invite, error)
 	// OpenCopyInviteTo is OpenShareInviteTo for the invites to one copy.
 	OpenCopyInviteTo(ctx context.Context, copyID, email string, now time.Time) (bool, error)
 	// AskedCopyInvite reports whether the owner of copyID gave it to email

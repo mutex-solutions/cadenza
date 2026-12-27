@@ -1,0 +1,739 @@
+.tpl {
+  font: 400 0.875rem/1.5 var(--ui);
+  overflow-wrap: break-word;
+  button,
+  input,
+  textarea,
+  select {
+    color: inherit;
+    font: inherit;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  ul {
+    margin: 0;
+    padding: 0;
+  }
+  ul {
+    list-style: none;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  button.card {
+    text-align: left;
+    padding: 0;
+    border: 0;
+  }
+  .card:hover {
+    outline: 2px solid var(--pencil);
+  }
+  .sample-card {
+    display: grid;
+    place-items: center;
+  }
+
+  & {
+    min-width: 0;
+    padding: 1.25rem 1.5rem 3rem;
+    max-width: 68rem;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+  }
+  .head h1 {
+    font: 700 1.25rem/1.75rem var(--ui);
+    flex: 1;
+    min-width: 8rem;
+  }
+  .back {
+    color: var(--text2);
+    text-decoration: none;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 0.875rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--sheet);
+    box-shadow: inset 0 0 0 1px var(--lineStrong);
+    color: var(--ink);
+    font: 600 0.875rem/1.25rem var(--ui);
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .btn.pri {
+    background: var(--ink);
+    color: var(--onInk);
+    box-shadow: none;
+  }
+  .btn[disabled] {
+    opacity: 0.45;
+  }
+  .link {
+    color: var(--pencilText);
+    font-weight: 600;
+    text-decoration: none;
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+  }
+  h2 {
+    font: 600 0.75rem/1rem var(--ui);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 1.5rem 0 0.625rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h2 span {
+    letter-spacing: 0;
+    text-transform: none;
+    font-weight: 400;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+    gap: 0.75rem;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    background: var(--sheet);
+    border-radius: 0.75rem;
+    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+    color: inherit;
+    text-decoration: none;
+  }
+  .sample-card {
+    width: 100%;
+    height: 6.5rem;
+    overflow: hidden;
+    background: var(--sheet2);
+    border-bottom: 1px solid var(--line);
+    position: relative;
+  }
+  /* Drawn as on a page, then made small, with the card's own margin around it. */
+  .sample-card > iframe,
+  .sample-card > .sk {
+    position: absolute;
+    top: 0.625rem;
+    left: 0.75rem;
+    width: calc((100% - 1.5rem) / 0.6);
+    height: calc((100% - 0.625rem) / 0.6);
+    transform: scale(0.6);
+    transform-origin: 0 0;
+    border-radius: 0;
+    pointer-events: none;
+  }
+  /* What goes on below ends softly. */
+  .sample-card::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 1.25rem;
+    background: linear-gradient(transparent, var(--sheet2));
+  }
+  .card .t {
+    padding: 0.625rem 0.75rem 0.75rem;
+  }
+  .card .n {
+    font-weight: 600;
+  }
+  .card .m {
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+  .tag {
+    display: inline-block;
+    padding: 0 0.375rem;
+    border-radius: 0.25rem;
+    background: var(--sheet3);
+    color: var(--text2);
+    font-size: 0.6875rem;
+    line-height: 1.125rem;
+    font-weight: 600;
+  }
+  .tag.you {
+    background: var(--pencilSoft);
+    color: var(--pencilText);
+  }
+  .tag.wait {
+    background: var(--warnSoft);
+    color: var(--warn);
+  }
+  .search {
+    width: 100%;
+    min-height: 2.75rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--sheet);
+    box-shadow: inset 0 0 0 1px var(--lineStrong);
+    padding: 0 0.75rem;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 0.75rem 0 0.25rem;
+  }
+  .filter-item {
+    flex: none;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: 1.5rem;
+    background: var(--sheet);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--text2);
+    font-weight: 600;
+  }
+  .filter-item[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--onInk);
+    box-shadow: none;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+  .box {
+    background: var(--sheet);
+    border-radius: 0.75rem;
+    box-shadow: inset 0 0 0 1px var(--line);
+    padding: 1rem;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  label {
+    display: block;
+    font-weight: 600;
+    margin: 0.875rem 0 0.25rem;
+  }
+  label small {
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .in,
+  textarea,
+  select {
+    width: 100%;
+    min-height: 2.75rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--sheet);
+    box-shadow: inset 0 0 0 1px var(--lineStrong);
+    padding: 0.5rem 0.75rem;
+  }
+  textarea {
+    min-height: 11rem;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    resize: vertical;
+  }
+  .ok {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--goodSoft);
+    color: var(--good);
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+  }
+  .checks {
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--text2);
+  }
+  .checks li {
+    padding: 0.125rem 0 0.125rem 1.25rem;
+    position: relative;
+  }
+  .checks li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    color: var(--good);
+  }
+  iframe:where(:not(.cz-page iframe)) {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--sheet);
+    height: 13rem;
+  }
+  .closed {
+    display: flex;
+    gap: 0.375rem;
+    align-items: center;
+    color: var(--muted);
+    font-size: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .tabs {
+    display: none;
+    gap: 1px;
+    background: var(--line);
+    border-radius: 0.5rem;
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+  }
+  .tabs button {
+    flex: 1;
+    min-height: 2.75rem;
+    border: 0;
+    background: var(--sheet);
+    font-weight: 600;
+    color: var(--text2);
+  }
+  .tabs button[aria-selected="true"] {
+    background: var(--ink);
+    color: var(--onInk);
+  }
+  .page {
+    font: 400 0.9375rem/1.55 var(--prose);
+  }
+  .page h3 {
+    font: 700 1.375rem/1.75rem var(--prose);
+    margin: 0 0 0.5rem;
+  }
+  .ghost {
+    color: var(--muted);
+  }
+  .slot {
+    border: 1px dashed var(--lineStrong);
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+    margin: 0.625rem 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+  .row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .row .in {
+    flex: 1;
+  }
+  .foot {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    margin-top: 1rem;
+    flex-wrap: wrap;
+  }
+  .list {
+    border-radius: 0.5rem;
+    box-shadow: inset 0 0 0 1px var(--line);
+    padding: 0.75rem;
+    margin-top: 0.25rem;
+  }
+  @media (max-width: 47.9rem) {
+    .filter-item {
+      padding: 0 0.5rem;
+    }
+    & {
+      padding: 0.75rem 0.875rem 3rem;
+    }
+    .sample-card {
+      height: 5rem;
+    }
+    .head .btn.sec {
+      display: none;
+    }
+  }
+}
+
+.tpl fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+}
+.tpl input {
+  max-width: 100%;
+}
+.tpl textarea.in {
+  min-height: 5rem;
+}
+.tpl button.link {
+  border: 0;
+  background: none;
+}
+.tpl .box {
+  min-width: 0;
+}
+.tpl .list .btn {
+  margin-top: 0.5rem;
+}
+
+.tpl .detail {
+  margin-top: 1rem;
+}
+.tpl .box h2:first-child {
+  margin-top: 0;
+}
+.tpl .danger,
+.tpl [role="alert"] {
+  color: var(--bad);
+}
+.tpl details {
+  margin: 1rem 0;
+}
+.tpl summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.75rem 0;
+}
+.tpl pre {
+  overflow: auto;
+  max-height: 20rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 0.8125rem/1.5 var(--mono);
+}
+.tpl .detail .row small {
+  margin: 0;
+}
+.tpl .box > a.link {
+  display: flex;
+}
+.tpl .detail .row {
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tpl-dialog .tpl {
+  padding: 0;
+}
+.tpl-dialog .tpl .card .sample-card {
+  width: 100%;
+}
+.tpl-dialog .tpl .here {
+  width: 100%;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+.tpl-dialog .tpl .part {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0 1rem;
+  border-radius: 0.75rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.tpl .excerpt {
+  width: 100%;
+  padding: 0.75rem;
+  color: var(--text2);
+  font: 0.8125rem/1.4 var(--prose);
+}
+.tpl .excerpt strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.tpl .excerpt i {
+  display: block;
+  background: var(--line);
+  border-radius: 1rem;
+  height: 0.25rem;
+  margin-top: 0.375rem;
+}
+.tpl .excerpt i:last-child {
+  width: 70%;
+}
+.tpl .sample-card iframe {
+  background: var(--bg);
+}
+/* A block here has the ground, the face and the size of text that it has on a page (.cz-body in artifact.css). */
+.tpl .sample-page,
+.tpl .sample-page .cz-root {
+  background: var(--bg);
+  font: 400 1rem/1.65 var(--prose);
+}
+@media (max-width: 40rem) {
+  .tpl .sample-page .cz-root {
+    font-size: 1.0625rem;
+  }
+}
+.tpl .sample-page {
+  margin-top: 0.5rem;
+}
+.tpl .filter-item {
+  font-size: 0.8125rem;
+}
+.tpl .head .back {
+  min-width: 1.5rem;
+}
+.tpl .sample-card {
+  border-radius: 0;
+}
+.tpl .box .row {
+  flex-wrap: wrap;
+}
+
+/* One column when the column of the screen is narrow, however wide the window is beside its sidebar. */
+.tpl {
+  container-type: inline-size;
+}
+@container (max-width: 44rem) {
+  .tpl .grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+    gap: 0.5rem;
+  }
+  .tpl .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tpl .tabs {
+    display: flex;
+  }
+  .tpl .two[data-tab="form"] .pane-page,
+  .tpl .two[data-tab="page"] .pane-form {
+    display: none;
+  }
+}
+
+/* A sample as its page would show it, drawn from its values. */
+.sk {
+  font: 400 0.9375rem/1.45 var(--prose);
+  color: var(--ink);
+  overflow-wrap: break-word;
+
+  section + section {
+    margin-top: 0.875rem;
+  }
+  h4 {
+    margin: 0 0 0.25rem;
+    font: 600 0.8125rem/1.25 var(--prose);
+    color: var(--muted);
+  }
+  p {
+    margin: 0;
+  }
+  p + p {
+    margin-top: 0.25rem;
+  }
+  small {
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  code,
+  .sk-code {
+    font: 0.8125rem/1.5 var(--mono);
+  }
+  .sk-h {
+    font-size: 1.125rem;
+    font-weight: 700;
+    margin-bottom: 0.375rem;
+  }
+  .sk-li,
+  .sk-done,
+  .sk-todo,
+  .sk-pro,
+  .sk-con {
+    position: relative;
+    padding-left: 1.375rem;
+  }
+  :is(.sk-li, .sk-done, .sk-todo, .sk-pro, .sk-con)::before {
+    position: absolute;
+    left: 0.25rem;
+    color: var(--muted);
+    content: "•";
+  }
+  :is(.sk-done, .sk-todo)::before {
+    top: 0.25rem;
+    left: 0;
+    box-sizing: border-box;
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 1px solid var(--muted);
+    border-radius: 0.1875rem;
+    content: "";
+  }
+  .sk-done::before {
+    border-color: var(--good);
+    background: var(--good);
+    box-shadow: inset 0 0 0 2px var(--sheet);
+  }
+  .sk-pro::before {
+    content: "+";
+    color: var(--good);
+  }
+  .sk-con::before {
+    content: "−";
+    color: var(--bad);
+  }
+  .sk-callout {
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--pencilSoft);
+  }
+  .sk-success {
+    background: var(--goodSoft);
+  }
+  .sk-warning {
+    background: var(--warnSoft);
+  }
+  .sk-danger {
+    background: var(--badSoft);
+  }
+  .sk-cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+    gap: 0.5rem;
+  }
+  .sk-box {
+    min-width: 0;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--sheet);
+  }
+  .sk-box strong {
+    display: block;
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+  .sk-box em {
+    font-style: normal;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  em.sk-good,
+  .sk-code .sk-good {
+    color: var(--good);
+  }
+  em.sk-bad,
+  .sk-code .sk-bad {
+    color: var(--bad);
+  }
+  figure {
+    margin: 0;
+  }
+  figcaption {
+    margin-top: 0.25rem;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .sk-pic {
+    display: grid;
+    place-items: center;
+    height: 5rem;
+    border-radius: 0.5rem;
+    background: var(--sheet3);
+  }
+  .sk-pic svg {
+    width: 2rem;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sk-page {
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--sheet);
+  }
+  .sk-page i {
+    display: block;
+    width: 90%;
+    height: 0.5rem;
+    margin-top: 0.625rem;
+    border-radius: 1rem;
+    background: var(--sheet3);
+  }
+  .sk-page i:first-child {
+    width: 45%;
+    height: 0.875rem;
+    margin: 0;
+    background: var(--lineStrong);
+  }
+  .sk-chart {
+    display: block;
+    width: 100%;
+    height: 6.5rem;
+    border-bottom: 1px solid var(--line);
+    fill: var(--pencil);
+  }
+  .sk-chart polyline {
+    fill: none;
+    stroke: var(--pencil);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    padding: 0.3125rem 0.5rem 0.3125rem 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    font-weight: 400;
+  }
+  th {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .sk-code {
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--sheet3);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .sk-flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.75rem;
+  }
+  .sk-flow span {
+    position: relative;
+  }
+  .sk-flow span:not(:last-child)::after {
+    position: absolute;
+    right: -1.375rem;
+    color: var(--muted);
+    content: "→";
+  }
+  .sk-link {
+    color: var(--pencilText);
+  }
+}

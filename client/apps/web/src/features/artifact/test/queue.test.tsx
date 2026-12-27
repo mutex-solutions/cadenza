@@ -1,6 +1,5 @@
 // Answers and comments that wait, and sending them together.
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { SyncState } from "@cadenza/app-transport";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import { questionWords } from "@cadenza/app-state";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -146,8 +145,13 @@ describe("the queue", () => {
     ["an outage goes", 0, 0],
     ["a refusal stays", 409, 1],
   ])("once the connection is back, the line of %s", async (_, status, left) => {
+    let down = true;
     const { services } = openArtifact(view([ask(1), ask(2)]), {
       ...version,
+      "GET /api/v1/events": () => {
+        if (down) throw new TypeError("Failed to fetch");
+        return { body: { events: [], last: 1 } };
+      },
       [`POST ${SEND}`]: () => {
         if (!status) throw new TypeError("Failed to fetch");
         return { status, body: { error: { kind: "conflict", message: "Not now" } } };
@@ -157,10 +161,14 @@ describe("the queue", () => {
     fireEvent.click(button("Send all"));
     const line = status ? "Not now." : questionWords.noConnection;
     expect(await screen.findByText(line)).toBeTruthy();
-    const turns = (connection: SyncState["connection"]) => act(() => services.sync["set"]({ connection }));
-    turns("offline");
+    onTestFinished(() => services.sync.stop());
+    await act(() => services.sync.start());
+    await waitFor(() => expect(services.sync.getState().connection).toBe("offline"));
     expect(screen.getAllByText(line)).toHaveLength(1);
-    turns("live");
+    down = false;
+    services.sync.stop();
+    await act(() => services.sync.start());
+    await waitFor(() => expect(services.sync.getState().connection).toBe("polling"));
     expect(screen.queryAllByText(line)).toHaveLength(left);
     expect(kept("q_1").queued).toBe("1");
   });

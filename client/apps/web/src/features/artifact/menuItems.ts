@@ -1,4 +1,4 @@
-import { leaveWords } from "@cadenza/app-state";
+import { leaveWords, publishedHint } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { MenuItem } from "./ui/Menu.tsx";
 
@@ -74,7 +74,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
     s.own && { label: "Rename", hint: "r", onSelect: () => a.open("rename") },
     s.own && {
       label: s.unpublished ? "Publish again" : "Unpublish",
-      sub: s.unpublished ? "Agents you allowed can read it again" : "Agents see nothing until you publish again",
+      sub: publishedHint(s.unpublished),
       hint: "u",
       onSelect: a.togglePublished,
     },

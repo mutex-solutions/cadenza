@@ -21,6 +21,7 @@ type Repo interface {
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
 	CreateAccount(ctx context.Context, a *Account) error
 	GetAccount(ctx context.Context, id kernel.OwnerID) (*Account, error)
+	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
 	// GetAccountByEmail finds an account by its verified address; pending
 	// addresses never match.
 	GetAccountByEmail(ctx context.Context, email string) (*Account, error)
@@ -123,6 +124,7 @@ type Place func(ctx context.Context) (string, error)
 // Mail is one email. HTML, when set, is the rich version of Text; the mailer
 // sends both parts, and sends Text alone when HTML is empty.
 type Mail struct {
+	ReplyTo string // optional; absent on ordinary notifications
 	To      string
 	Subject string
 	Text    string

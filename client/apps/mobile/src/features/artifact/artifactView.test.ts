@@ -19,6 +19,9 @@ describe("crumbs", () => {
     expect(crumbs(t)).toEqual(["vm0", "Claude Code"]);
     expect(crumbs(t, "Mutex")).toEqual(["Mutex", "vm0", "Claude Code"]);
   });
+  it("puts a page you made from a template under Yours", () => {
+    expect(crumbs({ ...t, kind: "page", machine: "", agent: "" })).toEqual(["Yours"]);
+  });
 });
 
 describe("markersOf", () => {

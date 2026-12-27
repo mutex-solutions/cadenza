@@ -1,5 +1,5 @@
 /** The fields Change has for people and links: the role, until when, for one person, and the link's name. */
-import { MAX_PAGE_NAME, PAGE_ENDS, roleLabel, type PageDays, type ShareChoices, type ShareRole } from "@cadenza/app-state";
+import { PAGE_ENDS, roleLabel, type PageDays, type ShareChoices, type ShareRole } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Segmented, SwitchRow, TextField } from "@cadenza/ui-web";
 
@@ -57,9 +57,7 @@ export function UntilField({
 }
 
 export function LinkNameField({ value, onChange }: { value: string; onChange: (name: string) => void }) {
-  return (
-    <TextField label={W.linkName} value={value} maxLength={MAX_PAGE_NAME} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
-  );
+  return <TextField label={W.linkName} value={value} autoComplete="off" onChange={(e) => onChange(e.target.value)} />;
 }
 
 /** Everything there is to choose for what is still to be given. */

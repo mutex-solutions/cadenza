@@ -1,9 +1,11 @@
 /** People → what an agent may give by writing a name. No row on an older source. */
 import { S } from "@cadenza/strings";
+import { MentionsFailed } from "../sharing/MentionsFailed";
 import { useMentionLevel } from "../sharing/useMentionLevel";
 import { useApp } from "../../context";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
+import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { useAct } from "../sharing/useAct";
@@ -16,8 +18,9 @@ const levels = [
 
 export function MentionSettings() {
   const { client, sync } = useApp();
-  const { level, setLevel } = useMentionLevel(client, sync);
+  const { level, setLevel, allowed, forget, failed, retry } = useMentionLevel(client, sync);
   const act = useAct(() => {});
+  if (failed) return <MentionsFailed onRetry={retry} />;
   if (!levels.some(([v]) => v === level)) return null;
   return (
     <>
@@ -41,11 +44,33 @@ export function MentionSettings() {
           />
         ))}
       </CellGroup>
-      {level !== "off" && (
-        <Note>
-          When your agents write @name, this applies only to people who accepted something from you before. You’ll be asked once for each
-          new person.
-        </Note>
+      {level !== "off" && <Note>{allowed.length ? S.sharing.mentionKnown : S.sharing.mentionFirst}</Note>}
+      {allowed.length > 0 && (
+        <>
+          <SectionLabel>{S.sharing.mentionAllowed}</SectionLabel>
+          <CellGroup>
+            {allowed.map(({ id, handle, name }) => (
+              <Cell
+                key={id}
+                title={name || `@${handle}`}
+                sub={name ? `@${handle}` : undefined}
+                right={
+                  <LinkButton
+                    label={S.sharing.mentionForget}
+                    accessibilityLabel={`Ask again for @${handle}`}
+                    disabled={act.busy}
+                    onPress={() =>
+                      void act.run(async () => {
+                        await client.call("settings-mentions-set", { body: { forget: id } });
+                        forget(id);
+                      })
+                    }
+                  />
+                }
+              />
+            ))}
+          </CellGroup>
+        </>
       )}
       {act.error ? <Note tone="error">{act.error}</Note> : null}
     </>

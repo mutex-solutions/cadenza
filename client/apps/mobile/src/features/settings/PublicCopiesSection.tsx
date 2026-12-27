@@ -164,7 +164,7 @@ export function PublicCopiesSection({
       {anything ? <AgentLinks hosts={hosts} onChanged={load} /> : null}
       {(error || connectError) && !adding && !conn && !renaming ? <Note tone="error">{error || connectError}</Note> : null}
       <Sheet visible={!!renaming} title="Rename" onClose={() => setRenaming(undefined)} testID="rename-host-sheet">
-        <Field label="Name" value={name} onChangeText={setName} autoCorrect={false} maxLength={80} testID="host-name" />
+        <Field label="Name" value={name} onChangeText={setName} autoCorrect={false} testID="host-name" />
         {error ? <Note tone="error">{error}</Note> : null}
         <Button
           title="Save"

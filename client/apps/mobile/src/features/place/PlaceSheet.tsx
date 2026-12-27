@@ -17,18 +17,20 @@ export function PlaceSheet(props: {
   onClose: () => void;
   onPlace: (sourceId: string) => void;
   /** For a note: it can also stay on this phone only. */
+  places?: ReturnType<typeof placesOf>;
   onPhone?: () => void;
 }) {
   const { sources } = useShell();
-  const places = placesOf(sources);
+  const places = props.places ?? placesOf(sources);
   const [picked, setPicked] = useState<string>();
   const [keep, setKeep] = useState(false);
   useEffect(() => {
     setPicked(undefined);
     setKeep(false);
   }, [props.visible]);
-  // One that signed out meanwhile can't take it.
-  const to = places.find((p) => p.id === picked)?.id;
+  const [only, ...others] = places;
+  // The only one there is needs no choosing. One that signed out meanwhile can't take it, and no other is taken instead.
+  const to = picked ? places.find((p) => p.id === picked)?.id : others.length ? undefined : only?.id;
   const once = !!props.onPhone;
   function go() {
     if (!to) return;

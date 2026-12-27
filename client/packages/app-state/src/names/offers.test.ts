@@ -39,7 +39,7 @@ describe("the people a field offers", () => {
     expect(offers.getState().people).toEqual([]);
   });
 
-  it("doesn't ask for an email address, nor offer the one name typed whole", async () => {
+  it("doesn't ask for an email address, but keeps the one name typed whole", async () => {
     const { client, calls } = fakeClient({ "people-find": () => ({ people: [thu] }) });
     const offers = new PeopleOffers(client);
     offers.ask("thu@example.com");
@@ -47,7 +47,7 @@ describe("the people a field offers", () => {
     expect(calls).toEqual([]);
     offers.ask("@Thu.Le");
     await rest();
-    expect(offers.getState().people).toEqual([]);
+    expect(offers.getState().people).toEqual([thu]);
   });
 
   it("stops asking a server without the list, and goes on quietly after another error", async () => {

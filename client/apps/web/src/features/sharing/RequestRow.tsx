@@ -47,7 +47,7 @@ export function RequestRow({
   const was = wasLine(from);
   const warnings = [from.handle ? "" : S.names.noName, looksLikeWarning(from), usedBeforeLine(from)].filter(Boolean);
   return (
-    <li className="share-req">
+    <li className="share-req" aria-labelledby={`req-${item.id}`}>
       <div className="share-who">
         <Icon name="people" size={15} />
         {S.sharing.request}
@@ -57,7 +57,7 @@ export function RequestRow({
         </span>
       </div>
       <p className="share-what">
-        {invited?.title ?? sharedLine(item, title)}
+        <span id={`req-${item.id}`}>{invited?.title ?? sharedLine(item, title)}</span>
         {title === undefined && !invited && (
           <Button variant="link" busy={show.busy} onClick={() => void show.run()}>
             {S.sharing.showTitle}

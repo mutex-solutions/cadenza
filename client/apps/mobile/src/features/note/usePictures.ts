@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { drawingPicture } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { KeptFiles } from "../../lib/kept/files";
 
@@ -13,17 +14,27 @@ export function usePictures(
 ): Record<string, string> {
   const [urls, setUrls] = useState(NONE);
   const images = files.filter((f) => f.type.startsWith("image/"));
-  const key = images.map((f) => `${f.sha256}/${f.name}`).join("\n");
+  const key = files.map((f) => `${f.sha256}/${f.name}`).join("\n");
   useEffect(() => {
     if (!kept || !images.length) return setUrls(NONE);
     let live = true;
-    void Promise.all(images.map(async (f) => [f.name, await kept.picture(f, of).catch(() => undefined)] as const)).then(
-      (all) => live && setUrls(Object.fromEntries(all.flatMap(([name, url]) => (url ? [[name, url]] : [])))),
-    );
+    void Promise.all(images.map(async (f) => [f, await kept.picture(f, of).catch(() => undefined)] as const)).then((all) => {
+      if (!live) return;
+      const loaded = new Map(all);
+      const urls: Record<string, string> = Object.create(null);
+      for (const file of files) {
+        const picture = drawingPicture(files, file);
+        const url = loaded.get(picture ?? file);
+        if (!url) continue;
+        urls[file.name] = url;
+        if (picture) urls[`cadenza-file:${file.sha256}`] = url;
+      }
+      setUrls(urls);
+    });
     return () => {
       live = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- key names the images
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- key names the pictures and drawings
   }, [kept, key, of, version]);
   return urls;
 }

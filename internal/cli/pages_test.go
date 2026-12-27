@@ -135,3 +135,12 @@ func TestHumanPages(t *testing.T) {
 		t.Fatalf("got\n%swant\n%s", b.String(), want)
 	}
 }
+
+func TestBlockNeedsNewServer(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("GET /api/v1/version", spec.Version{Server: "0.3.13"})
+	r := f.run(`{"name":"week-card","html":"Card","sample":{}}`, "add-template", "-")
+	if r.code == 0 || !strings.Contains(r.errOut.String(), "ask your human to update") || f.called("POST /api/v1/templates") != 0 {
+		t.Fatalf("older server: calls %v", f.calls)
+	}
+}

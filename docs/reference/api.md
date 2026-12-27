@@ -53,7 +53,7 @@ An agent session key or a signed-in person.
 | `threads` | `GET /api/v1/threads` | listed | List artifacts. For an agent: the open ones it may continue. | `ThreadListQuery` (query) | `ThreadList` |
 | `templates` | `GET /api/v1/templates` | catalog | List templates. |  | `TemplateList` |
 | `template` | `GET /api/v1/templates/{name}` | catalog | Show one template: its slots, guide and example. |  | `TemplateInfo` |
-| `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. | `MakeTemplateInput` | `MakeTemplateOutput` |
+| `add-template` | `POST /api/v1/templates` | catalog | Add a template or block. | `MakeTemplateInput` | `MakeTemplateOutput` |
 | `upload` | `POST /api/v1/uploads` | upload | Ask which files are new and get signed upload links for them. | `UploadRequest` | `UploadResponse` |
 | `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. | `FileQuery` (query) | `FileURL` |
 | `pictures` | `GET /api/v1/pictures` | upload | Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. |  | `Pictures` |
@@ -74,6 +74,18 @@ A signed-in person: the web and phone apps.
 
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
+| `catalog` | `GET /api/v1/catalog` | owner-only | Browse templates and blocks. | `CatalogQuery` (query) | `CatalogList` |
+| `catalog-item` | `GET /api/v1/catalog/{kind}/{name}` | owner-only | Show versions and uses. | `CatalogItemQuery` (query) | `CatalogItem` |
+| `catalog-use` | `POST /api/v1/catalog/{kind}/{name}/use` | owner-only | Choose a version. | `CatalogUseInput` |  |
+| `catalog-discard` | `POST /api/v1/catalog/{kind}/{name}/discard` | owner-only | Discard the waiting version. |  |  |
+| `catalog-delete` | `DELETE /api/v1/catalog/{kind}/{name}` | owner-only | Remove from the catalog. |  |  |
+| `catalog-restore` | `POST /api/v1/catalog/{kind}/{name}/restore` | owner-only | Undo removal. |  |  |
+| `catalog-check` | `POST /api/v1/catalog/check` | owner-only | Check a pasted definition. | `CatalogPasteInput` | `CatalogCheck` |
+| `catalog-save` | `POST /api/v1/catalog` | owner-only | Save a pasted definition. | `CatalogPasteInput` | `MakeTemplateOutput` |
+| `page-preview` | `POST /api/v1/pages/preview` | owner-only | Preview a filled page. | `PagePreviewInput` | `PagePreview` |
+| `page-new` | `POST /api/v1/artifacts/pages` | owner-only | Create a page. | `PageNewInput` | `PublishOutput` |
+| `page-save` | `POST /api/v1/artifacts/{id}/page` | owner-only | Save a new page version. | `PageSaveInput` | `NoteSaved` |
+| `block-fill` | `POST /api/v1/blocks/{name}/fill` | owner-only | Fill a block for a note. | `BlockFillInput` | `FileRef` |
 | `pair-approve` | `POST /api/v1/pair/approve` | owner-only | Approve a pairing code and name the machine. | `PairApproveInput` | `PairApproveOutput` |
 | `discover-pending` | `GET /api/v1/discover/pending` | admin | Machines waiting for pairing approval on this server. |  | `PendingPairingList` |
 | `trusted-device-requests` | `GET /api/v1/trusted-devices/requests` | admin | Devices waiting for approval (Local mode; empty in Public mode, where a device is found by its code). |  | `PendingDeviceList` |
@@ -123,8 +135,8 @@ A signed-in person: the web and phone apps.
 | `draft-publish` | `POST /api/v1/drafts/{id}/publish` | owner-only | Publish a draft as the canvas's next version; agents read the latest version. With base_version, it is refused when the canvas has another version by now. | `PublishDraftQuery` (query) | `PublishOutput` |
 | `artifact-put-back` | `POST /api/v1/artifacts/{id}/put-back` | shared, edit | Put an earlier version of an artifact back, yours or an agent's: it is added as a new version, and nothing is erased. | `PutBackInput` | `PublishOutput` |
 | `artifact-rename` | `POST /api/v1/artifacts/{id}/rename` | owner-only | Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. | `RenameArtifactInput` |  |
-| `artifact-unpublish` | `POST /api/v1/artifacts/{id}/unpublish` | owner-only | Take back one of your artifacts: agents see nothing of it until you publish it again. |  |  |
-| `artifact-publish` | `POST /api/v1/artifacts/{id}/publish` | owner-only | Publish an unpublished artifact again, as it was. |  |  |
+| `artifact-unpublish` | `POST /api/v1/artifacts/{id}/unpublish` | owner-only | Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages are switched off. Copies you sent and people you share it with stay. | `UnpublishInput` | `UnpublishOutput` |
+| `artifact-publish` | `POST /api/v1/artifacts/{id}/publish` | owner-only | Let agents read an unpublished artifact again. Its public pages stay off, except those named in open. | `PublishAgainInput` | `PublishAgainOutput` |
 | `artifact-export` | `POST /api/v1/artifacts/{id}/export` | owner-only | Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link. | `ExportFileInput` | `ExportFileOutput` |
 | `artifact-file-open` | `POST /api/v1/artifact-files/open` | owner-only | Open an uploaded .cadenza file read-only; from someone new it shows who and what until accepted, and with check it says when you already have it. | `OpenFileInput` | `OpenFileOutput` |
 | `artifact-delete` | `DELETE /api/v1/artifacts/{id}` | owner-only | Delete an artifact, yours or an agent's: gone everywhere at once, its content and files removed for good after 7 days. |  | `DeleteArtifactOutput` |
@@ -248,7 +260,7 @@ A signed-in person: the web and phone apps.
 | `publish-request-decide` | `POST /api/v1/publish-requests/{id}/decide` | owner-only | Allow or deny an agent's publish or send request. An allow names the version shown; 409 when a newer one exists. | `PublishDecisionInput` | `AgentShareOutput` |
 | `publish-request-undo` | `POST /api/v1/publish-requests/{id}/undo` | owner-only | Undo Don't allow: the request waits for your answer again. An allowed one can't be undone; remove its copy instead. |  |  |
 | `share-give` | `POST /api/v1/artifacts/{id}/people` | owner-only | Open one of your artifacts itself to a person, to view or to edit, once they accept. Again with the same role it changes nothing and sends nothing. | `ShareGiveInput` | `ShareGiven` |
-| `shared-leave` | `DELETE /api/v1/shared-artifacts/{id}` | shared, view | Leave an artifact somebody shared with you. Only a new invitation lets you in again. |  |  |
+| `shared-leave` | `DELETE /api/v1/shared-artifacts/{id}` | shared, view | Leave an artifact somebody shared with you. You can accept an open link to it again. |  |  |
 | `share-link-create` | `POST /api/v1/artifacts/{id}/links` | owner-only | Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself. | `ShareLinkInput` | `ShareLink` |
 | `share-link-set` | `POST /api/v1/share-links/{id}` | owner-only | Change a link's name or end, or switch it off or on. People who joined keep access. | `ShareLinkSetInput` | `ShareLink` |
 | `share-link-renew` | `POST /api/v1/share-links/{id}/renew` | owner-only | Reset a link. The old link stops working. No one loses access. A one-person link can be used again if active. | `ShareLinkRenewInput` | `ShareLink` |
@@ -257,9 +269,9 @@ A signed-in person: the web and phone apps.
 | `share-link-look` | `POST /api/v1/share-links/look` | owner-only | What a link leads to before you accept it: who shares it, what kind of thing, and your role; no title. | `ShareLinkTokenInput` | `SharedItem` |
 | `share-link-accept` | `POST /api/v1/share-links/accept` | owner-only | Accept a link: the artifact is in your library and in Shared with you. Accepted again, the answer is the same. | `ShareLinkTokenInput` | `SharedItem` |
 | `settings-mentions` | `GET /api/v1/settings/mentions` | owner-only | Read what your agents may share by mentioning somebody you know. |  | `MentionSettings` |
-| `settings-mentions-set` | `POST /api/v1/settings/mentions` | owner-only | Set what your agents may share by mention: off, view or edit. | `MentionSettings` |  |
+| `settings-mentions-set` | `POST /api/v1/settings/mentions` | owner-only | Set mentions to off, view or edit, or ask again for a person. | `MentionSettingsInput` |  |
 | `mention-questions` | `GET /api/v1/artifacts/{id}/mentions` | owner-only | List mentions waiting for your decision on this artifact. |  | `MentionQuestions` |
-| `mention-decide` | `POST /api/v1/artifacts/{id}/mentions/{person}/decide` | owner-only | Allow or refuse one invitation to view this artifact by mention. | `MentionDecision` |  |
+| `mention-decide` | `POST /api/v1/artifacts/{id}/mentions/{person}/decide` | owner-only | Allow an invitation to view here, with remember also later agent mentions of the person, or refuse here. | `MentionDecision` |  |
 | `sharing` | `GET /api/v1/artifacts/{id}/sharing` | shared, view | Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. |  | `ArtifactSharing` |
 | `member-agents-set` | `POST /api/v1/shared-artifacts/{id}/agents` | shared, view | Let your agents open this shared artifact under your access rules, or keep them out. | `MemberAgentsInput` |  |
 | `note-text` | `GET /api/v1/artifacts/{id}/note` | shared, view | The newest version of a note as Markdown, never its draft. |  | `NoteText` |

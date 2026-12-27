@@ -266,16 +266,23 @@ export function jsCall(
 /** What the host page needs to draw one post. */
 export type HostPost = Pick<PostView, "id" | "title" | "lang" | "summary_html" | "attachments"> & {
   seq?: number;
+  staticBlocks?: boolean;
   drawing?: boolean;
   summary?: string;
   notice?: string;
 };
 
 /** Only the displayed version crosses the bridge. Copies never name a maker. */
-export function hostPosts(post?: (HostPost & Pick<PostView, "made_by" | "summary">) | null, kind?: string, canEdit?: boolean): HostPost[] {
+export function hostPosts(
+  post?: (HostPost & Pick<PostView, "made_by" | "summary">) | null,
+  kind?: string,
+  canEdit?: boolean,
+  staticBlocks = false,
+): HostPost[] {
   if (!post) return [];
   const { id, title, lang, summary_html, attachments } = post;
-  if (kind !== "drawing") return [{ id, title, lang, summary_html, attachments }];
+  if (kind !== "drawing")
+    return [{ id, title, lang, summary_html, attachments, ...(staticBlocks && attachments.length ? { staticBlocks } : {}) }];
   const first = attachments[0]?.file;
   if (first?.type.startsWith("image/")) {
     return [

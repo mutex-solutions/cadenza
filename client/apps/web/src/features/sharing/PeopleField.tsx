@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useRef, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { fullLine, peoplePlaceholder, TELL_PEOPLE, type PeopleList, type PersonBox } from "@cadenza/app-state";
-import { Icon } from "@cadenza/ui-web";
+import { composing, Icon } from "@cadenza/ui-web";
 import { inView, sendButton } from "../../app/inView.ts";
 import type { useOffers } from "../names/useOffers.tsx";
 
@@ -36,7 +36,7 @@ export function PeopleField({
     shown.current = n;
   }, [n, input]);
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing || offers?.onKey(e)) return;
+    if (composing(e.nativeEvent) || offers?.onKey(e)) return;
     // In the empty field Enter is the form's, but not one still held down from adding somebody.
     if (e.key === "Enter" && (state.typed || e.repeat)) {
       e.preventDefault();

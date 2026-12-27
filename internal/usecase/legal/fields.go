@@ -52,6 +52,9 @@ func requireAll(fs []field) error {
 }
 
 func checkEmail(v string) error {
+	if err := kernel.CheckMailAddress(v); err != nil {
+		return err
+	}
 	a, err := mail.ParseAddress(v)
 	if err != nil || a.Address != strings.TrimSpace(v) {
 		return kernel.Invalid("%q is not an email address", v).WithFix("enter an address like you@example.com")

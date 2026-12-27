@@ -7,7 +7,7 @@ import { Html } from "../post/Html.tsx";
 import { useAnswers } from "./answers.ts";
 
 /**
- * Words written for a question that can't be sent any more: why, and the words to copy. When the box they were being
+ * Words written for a question, or a comment, that can't be sent any more: why, and the words to copy. When the box they were being
  * typed in went away, they take its focus, so the next letters don't press the page's keys.
  */
 export function UnsentCard({ unsent }: { unsent: Unsent }) {
@@ -15,7 +15,7 @@ export function UnsentCard({ unsent }: { unsent: Unsent }) {
   const answers = useAnswers();
   const { key, question, text, why } = unsent;
   const box = useRef<HTMLTextAreaElement>(null);
-  const [typedIn] = useState(() => document.activeElement?.closest(".cz-ask form"));
+  const [typedIn] = useState(() => document.activeElement?.closest(question ? ".cz-ask form" : ".cz-write"));
   useEffect(() => {
     if (typedIn && !typedIn.isConnected) box.current?.focus();
   }, [typedIn]);
@@ -29,7 +29,13 @@ export function UnsentCard({ unsent }: { unsent: Unsent }) {
       <div className="cz-ask-who">
         <span>{answerWords.notSent}</span>
       </div>
-      <Html className="cz-ask-q" id={`unsent-q-${key}`} html={askedText(question)} />
+      {question ? (
+        <Html className="cz-ask-q" id={`unsent-q-${key}`} html={askedText(question)} />
+      ) : (
+        <p className="cz-ask-q" id={`unsent-q-${key}`}>
+          {answerWords.yourComment}
+        </p>
+      )}
       <p className="cz-hint" role="status">
         {why}
       </p>

@@ -1,4 +1,4 @@
-import { dropPictureSpace, pictureSpace } from "@cadenza/app-state";
+import { dropPictureSpace, keepPictureSpace } from "@cadenza/app-state";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import { opensPicture, opensVideo } from "@cadenza/viewer";
 
@@ -49,7 +49,7 @@ export async function placeInlineFiles(
   for (const { img, f } of images) {
     if (!f.type.startsWith("image/")) continue;
     img.classList.add("cz-inline-img");
-    for (const [side, px] of Object.entries(pictureSpace(f))) img.setAttribute(side, px);
+    keepPictureSpace(img, f);
   }
   for (const { img, f } of images) {
     const url = await resolve(f.sha256, f.name).catch(() => "");

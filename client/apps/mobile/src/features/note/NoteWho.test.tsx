@@ -23,7 +23,7 @@ it.each(["copies", "access"])("keeps the latest %s when an earlier answer arrive
   await render(
     <NoteWho
       opening={false}
-      people={1}
+      people={{ count: 1 }}
       place={{ ...s.place, client }}
       artifactId="t1"
       onOpen={() => undefined}
@@ -37,4 +37,26 @@ it.each(["copies", "access"])("keeps the latest %s when an earlier answer arrive
   await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent(line));
   await act(async () => release());
   expect(screen.getByTestId("note-who")).toHaveTextContent(line);
+});
+
+it("updates both access lines on a source-wide change of level", async () => {
+  const s = source();
+  let menu: string | undefined;
+  await render(
+    <NoteWho
+      opening={false}
+      people={{ count: 1 }}
+      place={s.place}
+      artifactId="t1"
+      onOpen={() => undefined}
+      onAgents={(value) => {
+        menu = value;
+      }}
+    />,
+  );
+  await waitFor(() => expect(menu).toBe("All your agents can read this"));
+  s.says.access = { ...s.says.access, rule: "follow", readers: 0 };
+  await s.levelChanged();
+  expect(menu).toBe("Agents see the title");
+  expect(screen.getByTestId("note-who")).toHaveTextContent(menu!);
 });

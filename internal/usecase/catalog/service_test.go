@@ -3,6 +3,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -21,12 +22,17 @@ func (upper) Render(md string) string { return "<p>" + strings.ToUpper(md) + "</
 
 func newService(t *testing.T) *catalog.Service {
 	t.Helper()
+	return catalog.NewService(testRepo(t), upper{}, kernel.NewFakeClock(time.Now()))
+}
+
+func testRepo(t *testing.T) catalogdomain.Repo {
+	t.Helper()
 	st, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	return catalog.NewService(st.Catalog(), upper{}, kernel.NewFakeClock(time.Now()))
+	return st.Catalog()
 }
 
 var ctx = context.Background()
@@ -68,7 +74,7 @@ func TestMakeVersionsAndReservedNames(t *testing.T) {
 	if err != nil || out.Version != 1 || !out.Created {
 		t.Fatalf("first make: %+v %v", out, err)
 	}
-	out, err = s.Make(ctx, "o_1", catalogdomain.SourceOwner, json.RawMessage(custom))
+	out, err = s.Make(ctx, "o_1", catalogdomain.SourceOwner, json.RawMessage(strings.Replace(custom, "A database schema change", "Another change", 1)))
 	if err != nil || out.Version != 2 || out.Created {
 		t.Fatalf("second make must add a version: %+v %v", out, err)
 	}
@@ -104,8 +110,8 @@ func TestGetAndLookup(t *testing.T) {
 		t.Fatalf("old versions stay readable: %+v %v", d, err)
 	}
 	info, _ = s.Get(ctx, "o_1", "db-migration")
-	if info.Version != 2 || info.Source != catalogdomain.SourceAgent {
-		t.Fatalf("Get returns the latest: %+v", info)
+	if info.Version != 1 || info.Source != catalogdomain.SourceAgent {
+		t.Fatalf("Get must keep the approved version: %+v", info)
 	}
 }
 
@@ -141,5 +147,148 @@ func TestCheckOptionsAsksAQuestion(t *testing.T) {
 	}
 	if c.Question == nil || len(c.Question.Choices) < 2 || c.Question.Text == "" {
 		t.Fatalf("options must ask a question: %+v", c.Question)
+	}
+}
+
+func TestAgentCannotSelectWaitingTemplate(t *testing.T) {
+	s := newService(t)
+	for _, def := range []string{custom, strings.Replace(custom, "A database schema change", "Another change", 1)} {
+		if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, []byte(def)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Check(ctx, "o_1", "db-migration", 2, []byte(`{"summary":"Hi"}`)); err == nil {
+		t.Fatal("used waiting version")
+	}
+}
+
+type historyCounter struct {
+	catalogdomain.Repo
+	calls int
+}
+
+func (h *historyCounter) Versions(ctx context.Context, owner kernel.OwnerID, kind, name string) ([]catalogdomain.Stored, error) {
+	h.calls++
+	return h.Repo.Versions(ctx, owner, kind, name)
+}
+func TestBrowseReadsActiveOnly(t *testing.T) {
+	db, err := sqlite.OpenWrapped(ctx, ":memory:", migrated.Driver, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	r := &historyCounter{Repo: db.Catalog()}
+	s := catalog.NewService(r, upper{}, kernel.NewFakeClock(time.Unix(100, 0)))
+	for _, definition := range []string{custom, `{"name":"my-card","fields":[],"html":"Card","sample":{}}`} {
+		if _, err = s.Make(ctx, "owner", "agent", []byte(definition)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = s.Browse(ctx, "owner", catalog.Query{}); err != nil {
+		t.Fatal(err)
+	}
+	if r.calls != 0 {
+		t.Fatalf("browse read %d histories", r.calls)
+	}
+}
+
+func TestSampleBudgetIncludesRecent(t *testing.T) {
+	s := newService(t)
+	for i := range 137 {
+		name := fmt.Sprintf("card-%d", i)
+		html := strings.Repeat("a", 8000)
+		if i == 0 {
+			html += strings.Repeat("b", 1000)
+		}
+		raw := fmt.Sprintf(`{"name":%q,"html":%q,"fields":[],"sample":{}}`, name, html)
+		if _, err := s.Make(ctx, "o_1", "agent", []byte(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Used(ctx, "o_1", []string{"card-1", "card-2", "card-3"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.Browse(ctx, "o_1", catalog.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, group := range [][]catalog.Entry{list.Items, list.Recent} {
+		for _, e := range group {
+			if len(e.HTML) > 8192 {
+				t.Errorf("%s: %d sample bytes", e.Name, len(e.HTML))
+			}
+			total += len(e.HTML)
+		}
+	}
+	if total > 1<<20 || total == 0 {
+		t.Errorf("total sample bytes: %d", total)
+	}
+	item, err := s.Item(ctx, "o_1", "block", "card-0")
+	if err != nil || len(item.Entry.HTML) < 9000 {
+		t.Fatalf("missing full sample: %v", err)
+	}
+}
+
+func TestRetryWaitingDefinition(t *testing.T) {
+	s := newService(t)
+	for i, raw := range []string{`{"name":"small-card","html":"A","fields":[],"sample":{}}`, `{"name":"small-card","html":"B","fields":[],"sample":{}}`, `{ "html": "B", "name": "small-card", "sample":{}, "fields":[] }`} {
+		out, err := s.Make(ctx, "o_1", "agent", []byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Version != min(i+1, 2) || out.Waits != (i > 0) {
+			t.Errorf("save %d: %+v", i, out)
+		}
+	}
+}
+
+func TestListsSkipInvalidTemplateText(t *testing.T) {
+	db, err := sqlite.OpenWrapped(ctx, ":memory:", migrated.Driver, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	repo := db.Catalog()
+	svc := catalog.NewService(repo, upper{}, kernel.NewFakeClock(time.Now()))
+	raw := strings.Replace(custom, "A database schema change", strings.Repeat("x", 201), 1)
+	err = repo.Change(ctx, "o_1", func(w catalogdomain.Writer) error {
+		if err := w.CreateTemplate(ctx, &catalogdomain.Stored{Owner: "o_1", Name: "db-migration", Version: 1, Definition: []byte(raw), Source: "agent", CreatedAt: time.Now()}); err != nil {
+			return err
+		}
+		return w.PutHead(ctx, "o_1", catalogdomain.Head{Kind: "template", Name: "db-migration", Use: 1, Created: 1})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.List(ctx, "o_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := svc.Browse(ctx, "o_1", catalog.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Templates) != 19 || len(all.Items) != 37 {
+		t.Errorf("invalid description listed: %d, %d", len(list.Templates), len(all.Items))
+	}
+}
+
+func TestBrowseLeavesBlockSampleForItem(t *testing.T) {
+	s := newService(t)
+	raw := json.RawMessage(`{"name":"sample-card","use_for":"Cards","fields":[],"html":"<b>Sample</b>","sample":{}}`)
+	if _, err := s.Make(ctx, "o_1", "pasted", raw); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.Browse(ctx, "o_1", catalog.Query{Q: "sample-card"})
+	if err != nil || len(list.Items) != 1 || list.Items[0].UseFor != "Cards" {
+		t.Fatal(list, err)
+	}
+	if list.Items[0].HTML != "" {
+		t.Error("list filled a block sample")
+	}
+	item, err := s.Item(ctx, "o_1", "block", "sample-card")
+	if err != nil || !strings.Contains(item.Entry.HTML, "<b>Sample</b>") {
+		t.Fatal(item, err)
 	}
 }

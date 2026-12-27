@@ -391,7 +391,7 @@ func TestOneChangeInThirtyDays(t *testing.T) {
 	f := setup(t)
 	must(t, f.choose(f.bao, "bao.le")) // on 11 November 2026
 	err := f.choose(f.bao, "bao")
-	if reason, _ := reasonOf(err); reason != kernel.ReasonHandleTooSoon || kernelFix(err) != "you can change it again on 11 December 2026" {
+	if reason, _ := reasonOf(err); reason != kernel.ReasonHandleTooSoon || kernelFix(err) != "you can change it again on 11 December 2026 UTC" {
 		t.Fatalf("a second change: %v", err)
 	}
 	must(t, f.choose(f.bao, "bao.le")) // the same one is no change

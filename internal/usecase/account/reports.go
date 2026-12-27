@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -56,12 +57,12 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 	if in.Kind != ReportCopy && in.Kind != ReportAccount {
 		return "", kernel.Invalid("a report is about a copy or an account, not %q", in.Kind)
 	}
-	reporter := kernel.ClipChars(strings.TrimSpace(in.Reporter), maxName)
+	reporter := kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Reporter)), maxName)
 	if reporter == "" {
 		reporter = "a visitor"
 	}
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
-		Title: clip(in.Title, 200), Reason: storedReason(in.Reason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
+		Title: kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Title)), 200), Reason: storedReason(in.Reason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
 		Status: ReportOpen, CreatedAt: s.d.Clock.Now(), ShownAt: in.ShownAt, SeenVersion: in.SeenVersion}
 	first := r.ID
 	err := s.d.Store.InTx(ctx, func(repo Repo) error {

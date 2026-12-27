@@ -189,6 +189,19 @@ func (s *Service) SeenAs(ctx context.Context, viewer kernel.OwnerID) (string, er
 	return cmp.Or(p.Handle, p.Kept), err
 }
 
+// SignedInAs is how viewer's own account is named to them alone: its handle, as
+// SeenAs, and its confirmed email, "" without one.
+func (s *Service) SignedInAs(ctx context.Context, viewer kernel.OwnerID) (handle, email string, err error) {
+	if handle, err = s.SeenAs(ctx, viewer); err != nil {
+		return "", "", err
+	}
+	a, err := s.d.Accounts.Get(ctx, viewer)
+	if err != nil {
+		return "", "", err
+	}
+	return handle, a.Email, nil
+}
+
 // AcceptCopyLink lets viewer in at a copy's link: the copy is in their Shared
 // with you from now on. Accepted again, the answer is the same.
 func (s *Service) AcceptCopyLink(ctx context.Context, viewer kernel.OwnerID, slug, as string) (SharedItem, error) {

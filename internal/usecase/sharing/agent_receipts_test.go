@@ -82,3 +82,66 @@ func TestWorkerKeepsMemberReceiptSeparateFromInvitation(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnerMentionKeepsAgentReceiptAfterRemoval(t *testing.T) {
+	f := setup(t)
+	f.previously(t, f.bao, false)
+	post := f.mentionPost(t, "Welcome @bao")
+	must(t, f.Sharing.ProcessMentions(ctx))
+	c := library.Caller{Account: f.ana}
+	_, err := f.Sharing.SetSharePerson(ctx, c, f.artifact, string(f.bao), sharing.PersonSet{Removed: true})
+	must(t, err)
+	_, err = f.Library.AddReply(ctx, f.ana, library.ReplyInput{PostID: post.PostID, Kind: "note", Text: "Check @bao again"})
+	must(t, err)
+	if qs := f.mentionQuestions(t); len(qs) != 1 {
+		t.Fatal("no owner question")
+	}
+	check := func() {
+		got := f.Sharing.PostMentions(ctx, f.agent, post)
+		if len(got) != 1 || got[0].State != "invited" {
+			t.Errorf("owner question changed the earlier agent receipt: %+v", got)
+		}
+	}
+	check()
+	must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
+	if len(f.mentionQuestions(t)) != 0 {
+		t.Fatal("showed a person who blocked the owner")
+	}
+	must(t, f.Sharing.DecideMention(ctx, c, f.artifact, string(f.bao), true))
+	if len(f.listed(t)) != 0 {
+		t.Fatal("invited after a block")
+	}
+	check()
+}
+
+func TestOwnerMentionReplacesOnlyAnOpenPrompt(t *testing.T) {
+	f := setup(t)
+	c := library.Caller{Account: f.ana}
+	remove := func() {
+		_, err := f.Sharing.SetSharePerson(ctx, c, f.artifact, string(f.bao), sharing.PersonSet{Removed: true})
+		must(t, err)
+	}
+	f.gives(t, "@bao", "view")
+	remove()
+	posts, err := f.Store.Library().ListPosts(ctx, f.ana, f.artifact)
+	must(t, err)
+	write := func(text string) {
+		_, err := f.Library.AddReply(ctx, f.ana, library.ReplyInput{PostID: posts[0].ID, Kind: "note", Text: text})
+		must(t, err)
+		if qs := f.mentionQuestions(t); len(qs) != 1 || qs[0].Excerpt != text {
+			t.Fatalf("expected one current prompt: %+v", qs)
+		}
+	}
+	write("First @bao")
+	write("Again @bao")
+	must(t, f.Sharing.DecideMention(ctx, c, f.artifact, string(f.bao), false))
+	if len(f.mentionQuestions(t)) != 0 || len(f.listed(t)) != 0 {
+		t.Fatal("Not now invited or kept asking")
+	}
+	write("Ask @bao")
+	f.gives(t, "@bao", "view")
+	remove()
+	if len(f.mentionQuestions(t)) != 0 {
+		t.Fatal("direct invitation left a stale prompt")
+	}
+}

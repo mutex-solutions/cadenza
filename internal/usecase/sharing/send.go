@@ -87,7 +87,7 @@ func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, 
 	sent := m.toPerson(to, now)
 	var d delivered
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", m.artifactID, m.snap).Origin, now)
+		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap), m.snap.Lines), s.incoming("", "", m.artifactID, m.snap).Origin, now)
 		if err != nil {
 			return err
 		}
@@ -297,8 +297,9 @@ type delivered struct {
 // news is what a delivery gives an email to say: the token of an invite, or
 // that an account sees something new.
 type news struct {
-	token string
-	shown bool
+	invitedAt time.Time
+	token     string
+	shown     bool
 }
 
 // deliveredTo is where c went, with the email about it from from.
@@ -306,7 +307,7 @@ func (s *Service) deliveredTo(ctx context.Context, r Repo, from sharingdomain.Pr
 	d.person = to.person.Owner
 	switch {
 	case n.token != "":
-		d.mail = s.inviteMail(ctx, from, c, to.email, n.token)
+		d.mail = s.inviteMail(ctx, from, c, to, n.token, n.invitedAt.Add(sharingdomain.InviteTTL))
 	case n.shown:
 		d.mail, err = s.notice(ctx, r, from, c, to)
 	}
@@ -341,7 +342,7 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	}
 	token, shown := "", false
 	if to.byEmail {
-		if token, err = s.invite(ctx, r, c, to); err != nil {
+		if token, err = s.invite(ctx, r, c, to, now); err != nil {
 			return delivered{}, err
 		}
 	}
@@ -354,7 +355,7 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	if err != nil {
 		return delivered{}, err
 	}
-	return s.deliveredTo(ctx, r, from, c, to, news{token: token, shown: shown})
+	return s.deliveredTo(ctx, r, from, c, to, news{token: token, shown: shown, invitedAt: now})
 }
 
 // reach delivers c to p as p's consent says. The caller holds the sender's
@@ -434,10 +435,17 @@ func (s *Service) TakeBackFrom(ctx context.Context, owner kernel.OwnerID, person
 	if err != nil {
 		return err
 	}
+	// Removing a local copy also withdraws mention permission. The owner
+	// may have allowed this person without ever sending them a copy.
+	removed := false
 	for i := range sent {
+		removed = removed || !sent[i].Removed()
 		if err := s.remove(ctx, &sent[i], library.ByPerson(owner)); err != nil {
 			return err
 		}
+	}
+	if !removed {
+		return s.ForgetMentionPermission(ctx, owner, person)
 	}
 	return nil
 }

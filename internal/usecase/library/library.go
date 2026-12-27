@@ -34,6 +34,7 @@ type Actor struct {
 // Post is something an agent showed. It never changes after it is made.
 type Post struct {
 	draftSeq    int64 // only while keeping a draft, for mentions
+	lines       bool  // the text is a note's; set by renewNotes
 	Lang        string
 	ID          string
 	Owner       kernel.OwnerID
@@ -79,6 +80,7 @@ type Attachment struct {
 
 // Reply is something the owner sent, delivered to the thread's agent session.
 type Reply struct {
+	mentions   []string // new words on this save, not account matches
 	ID         string
 	Owner      kernel.OwnerID
 	ThreadID   string

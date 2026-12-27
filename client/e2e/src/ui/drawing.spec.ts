@@ -16,6 +16,7 @@ async function write(page: Page, value: string) {
   await page.keyboard.press("Escape");
 }
 test("drawing loads on demand, stays local, saves Vietnamese and asks after a stale save", async ({ page, empty, browser }) => {
+  await page.clock.install();
   const { url, token } = empty;
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   const outside: string[] = [],
@@ -43,8 +44,10 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   const editor = page.locator(".draw-page");
   await expect.soft(editor.locator(".default-sidebar-trigger")).not.toBeVisible();
   await editor.getByLabel("Title").fill("Hà Nội");
-  await editor.getByText("Save", { exact: true }).click();
+  const save = editor.getByText("Save", { exact: true });
+  await save.press("Enter");
   await expect(editor.getByRole("status")).toHaveText("Saved · version 1");
+  expect.soft(await save.evaluate((el) => el === document.activeElement), "Save keeps focus").toBe(true);
   await editor.getByText("Done").click();
   await expect(page).toHaveURL(/\/a\//);
   const svg = page.waitForResponse((r) => r.url().includes("/blob/") && r.request().resourceType() === "fetch");
@@ -54,13 +57,8 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   await expect(image).toHaveAttribute("src", /^blob:/);
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   expect(await (await svg).text()).toContain(label);
-  expect
-    .soft(
-      await image.evaluate(
-        (img) => img.getBoundingClientRect().width / (img.closest(".cz-attachment")?.getBoundingClientRect().width ?? 1),
-      ),
-    )
-    .toBeGreaterThan(0.95);
+  // A few words stay the size they were written.
+  expect.soft(await image.evaluate((img: HTMLImageElement) => Math.round(img.getBoundingClientRect().width - img.naturalWidth))).toBe(0);
   await image.click();
   await expect(page.locator(".cz-over-plate img")).toHaveAttribute("src", /^blob:/);
   expect.soft(await page.locator(".cz-over-head").textContent()).toContain("Hà Nội · version 1");
@@ -88,8 +86,10 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   await editor.getByText("Save", { exact: true }).click();
   await expect(editor.getByText(/Keep mine as version/)).toBeVisible();
   await checkConflict(page);
-  await editor.getByText("Keep mine as version 3").click();
+  await editor.getByText("Keep mine as version 3").press("Enter");
   await expect(editor.getByRole("status")).toHaveText("Saved · version 3");
+  await page.clock.fastForward(3500);
+  expect.soft(await save.evaluate((el) => el === document.activeElement), "Keep mine returns to Save").toBe(true);
   expect(outside).toEqual([]);
 });
 
@@ -244,4 +244,19 @@ test("first opening offline explains what is missing and recovers", async ({ pag
   await page.context().setOffline(false);
   await retry.click();
   await expect(dialog.locator("canvas").first()).toBeVisible();
+});
+
+test("every tool stays on a phone's screen with very large text", async ({ page, empty }) => {
+  await page.context().addCookies([{ name: sessionCookie, value: empty.token, url: empty.url }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(empty.url);
+  await page.getByRole("button", { name: "Do it later" }).click();
+  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("menuitem", { name: "New drawing" }).click();
+  await expect(page.locator(".App-toolbar--mobile")).toBeVisible();
+  await page.addStyleTag({ content: "html{font-size:200% !important}" });
+  const tools = page.locator(".App-toolbar--mobile :is(label.ToolIcon, button)");
+  expect(await tools.count()).toBeGreaterThan(8);
+  const off = () => tools.evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().right > innerWidth).length);
+  await expect.poll(off).toBe(0);
 });

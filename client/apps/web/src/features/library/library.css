@@ -443,6 +443,14 @@
   text-decoration: none;
   border-radius: 0.25rem;
 }
+.lrow > button.row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .lrow > .row:hover {
   background: var(--sheet2);
 }
@@ -522,7 +530,8 @@
 }
 .lib-more {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
   padding: 1.25rem;
 }
 
@@ -844,14 +853,14 @@
   font-size: 0.8125rem;
 }
 
-/* A row eases in when it first appears; rows already shown don't move again, since React keeps them by id. */
+/* A row eases in when it first appears; rows already shown don't move again, since React keeps them by id. It can be
+   read from the start: on a busy computer the first step of a movement can stay on the screen for seconds. */
 @media (prefers-reduced-motion: no-preference) {
   .lib-list:not(.compact) .lrow {
     animation: lrow-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   @keyframes lrow-in {
     from {
-      opacity: 0;
       transform: translateY(0.375rem);
     }
   }

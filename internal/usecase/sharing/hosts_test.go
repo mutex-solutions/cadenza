@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -78,5 +79,14 @@ func TestSettingsFindOldActiveCopies(t *testing.T) {
 	must(t, err)
 	if len(people.SentTo) != 1 || people.SentTo[0].Handle != "bao" {
 		t.Fatalf("sent to %+v, want Bao", people.SentTo)
+	}
+}
+
+func TestComposedHostName(t *testing.T) {
+	f := setup(t)
+	name := strings.Repeat("e\u0302\u0301", 40)
+	h, err := f.Sharing.AddHost(ctx, f.ana, sharing.ShareHostInput{Name: name, URL: "https://host.example.com", Key: sharingdomain.PrefixHostKey + "k"})
+	if err != nil || h.Name != strings.Repeat("ế", 40) {
+		t.Fatalf("name: %q %v", h.Name, err)
 	}
 }

@@ -33,4 +33,10 @@ describe("gallery", () => {
     expect(el.tabIndex).toBe(0);
     expect(el.getAttribute("aria-label")).toBe("Shots");
   });
+
+  it("names a picture of an added gallery after the block, not by the server's key", () => {
+    const value = [{ file: { sha256: "a", size: 1, type: "image/webp", name: "a.webp" } }];
+    const el = gallery(ctx(), { name: "added_1", block: "gallery", label: "", value });
+    expect(el.querySelector("img")?.alt).toBe("Pictures 1");
+  });
 });

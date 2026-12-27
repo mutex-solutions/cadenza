@@ -37,13 +37,13 @@ import type { PendingUpload } from "./src/features/upload/UploadSheet";
 import { findNotificationSource, isOf, navReducer, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
-import { createSourceStore } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
 import { useSettingsSync } from "./src/app/useSettingsSync";
 import { sourceDisk } from "./src/native/disk";
 import { forgetPlace } from "./src/native/newPlace";
 import { installMarker } from "./src/native/installMarker";
 import { secureStore } from "./src/native/secureStore";
+import { sourceStore } from "./src/native/sourceStore";
 import { S } from "@cadenza/strings";
 import { TEXT_SIZES } from "@cadenza/tokens";
 import { lookFamilies } from "./src/lib/monoFont";
@@ -52,8 +52,6 @@ import { TypeContext } from "./src/ui/Text";
 import { AboveKeyboard } from "./src/ui/AboveKeyboard";
 import { EdgeSwipe } from "./src/ui/EdgeSwipe";
 import { Toast } from "./src/ui/Toast";
-
-const sourceStore = createSourceStore(secureStore);
 
 /** How long a tapped notification waits for sources to say which relay server they use. */
 const RELAY_ASK_MS = 4000;

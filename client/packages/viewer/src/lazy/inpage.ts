@@ -119,6 +119,15 @@ export function themeCss(l: Look, fonts = ""): string {
   return `${fonts}:where(:root){${colors};--cz-font:${l.font};--cz-mono:${l.mono};--cz-size:${l.size}px;--cz-radius:${l.radius}}${FIT}`;
 }
 
+/**
+ * The look a filled block starts from: the font of the page around it, and its colours unless the block keeps its paper.
+ * It weighs nothing, so all that the block's author named wins.
+ */
+export function blockCss(dark: boolean, paper: boolean): string {
+  const colors = paper ? "" : `background:var(--cz-bg);color:var(--cz-text);color-scheme:${dark ? "dark" : "light"};`;
+  return `:where(html){${colors}font:var(--cz-size)/1.5 var(--cz-font);overflow-wrap:anywhere}:where(table){font:inherit;color:inherit}`;
+}
+
 const families = (list: string) => list.split(",").map((name) => name.trim().replace(/^["']|["']$/g, ""));
 
 function dataUrl(view: Window & typeof globalThis, blob: Blob): Promise<string> {
@@ -289,7 +298,7 @@ function follow(a: InPageArgs, is: State, quiet: () => void) {
     if (timer) view?.clearTimeout(timer);
   });
   return {
-    start: (px: number) => void (height = new PageHeight(px)),
+    start: (px: number) => void (height = new PageHeight(px, a.maxHeight)),
     started: () => !!height,
     /** The page scrolls inside its place, so Full screen has something to give. */
     inside: () => !!(height?.fixed || height?.capped || height?.filled),
@@ -338,7 +347,7 @@ export function inPage(a: InPageArgs): InPage {
   let shown = false;
   const is: State = { wide: false, quiet: false, full: false, gone: false };
 
-  const build = () => themeCss(around.look(), around.fonts());
+  const build = () => themeCss(around.look(), around.fonts()) + (a.block ? blockCss(around.look().dark, a.block.paper) : "");
   const draw = () => {
     // Not before the page itself is shown: a button that moves when the page appears under it loses the tap.
     full.hidden = !(shown && (is.full || is.wide || tall.inside()));

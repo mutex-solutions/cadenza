@@ -24,8 +24,8 @@ export function InviteReceipt({ invite, resent }: { invite: InviteOutput | Invit
       </p>
     );
   return (
-    <div className="set-box set-after-note" role="status">
-      <p>
+    <div className="set-box set-after-note">
+      <p role="status">
         {"emailed" in invite
           ? "The invite email failed. You can copy the link. Joining still requires a sign-in email."
           : `Link ${linkReference(invite.id)}, shown only now. Anyone with it can join as a member.`}
@@ -38,6 +38,10 @@ export function InviteReceipt({ invite, resent }: { invite: InviteOutput | Invit
           <span key={presses}>{copied ? "Copied" : "Copy"}</span>
         </Button>
       </div>
+      {/* Beside the address, not around it: a change around it would read out the whole link again. */}
+      <span className="sr-only" aria-live="polite">
+        {copied && <span key={presses}>The link is copied.</span>}
+      </span>
       <ErrorText key={presses} error={copied === false && new Error(`The link is selected. ${copyKeysHint()}`)} />
     </div>
   );

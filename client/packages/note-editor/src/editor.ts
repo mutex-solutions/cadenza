@@ -1,11 +1,12 @@
 // The note editor: CodeMirror 6 with live Markdown, behind the interface in types.ts.
 import { noteEditor } from "@cadenza/strings/noteEditor";
-import { history, historyKeymap, redo, undo } from "@codemirror/commands";
+import { history, historyKeymap, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type ViewUpdate, keymap } from "@codemirror/view";
 import { fromVersion, versionChange } from "./apply.ts";
 import { checklistItem, pictureBlock, tableBlock, taskOn, wrap } from "./blocks.ts";
 import { noteConfig } from "./config.ts";
+import { finishedWords } from "./finishedWords.ts";
 import { noteKeys, tickHere } from "./keys.ts";
 import { liveMarkdown, redraw } from "./live.ts";
 import { look } from "./look.ts";
@@ -89,7 +90,10 @@ class Editor implements NoteEditor {
       keymap.of([...noteKeys, { key: "Mod-f", run: () => (void this.openFind(), true) }, ...moveKeys, ...historyKeymap]),
       EditorView.lineWrapping,
       EditorView.perLineTextDirection.of(true),
+      // The page around it says in CSS how much of its top is covered by bars.
+      EditorView.scrollMargins.of((view) => ({ top: parseFloat(getComputedStyle(view.dom).scrollMarginTop) || 0 })),
       linesPutIn,
+      finishedWords(),
       EditorView.contentAttributes.of({
         "aria-label": noteEditor.label,
         spellcheck: "true",
@@ -119,6 +123,14 @@ class Editor implements NoteEditor {
   private updated(update: ViewUpdate): void {
     if (this.opening) return;
     if (update.docChanged) {
+      if (this.options.onHistory) {
+        const { state, startState } = update;
+        const canUndo = undoDepth(state) > 0;
+        const canRedo = redoDepth(state) > 0;
+        if (canUndo !== Boolean(undoDepth(startState)) || canRedo !== Boolean(redoDepth(startState))) {
+          this.options.onHistory(canUndo, canRedo);
+        }
+      }
       const version = update.transactions.every((tr) => !tr.docChanged || tr.annotation(fromVersion) === true);
       this.options.onChange?.({ fromVersion: version, composing: update.view.composing });
     }
@@ -162,6 +174,7 @@ class Editor implements NoteEditor {
     this.view.dispatch({ changes: all, selection: { anchor: 0 }, annotations: fromVersion.of(true) });
     this.opening = false;
     this.view.setState(this.state(text));
+    this.options.onHistory?.(false, false);
   }
 
   applyVersion(next: string, from: string): Promise<boolean> {
@@ -181,7 +194,12 @@ class Editor implements NoteEditor {
   }
 
   insert(text: string): void {
-    this.view.dispatch(this.view.state.replaceSelection(text), { userEvent: "input", scrollIntoView: true });
+    // A quick Backspace after a paste must not join the deletion to the insertion.
+    this.view.dispatch(this.view.state.replaceSelection(text), {
+      userEvent: "input",
+      annotations: isolateHistory.of("full"),
+      scrollIntoView: true,
+    });
   }
 
   insertPicture(name: string, description = noteEditor.picture): void {

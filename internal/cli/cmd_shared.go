@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -65,10 +66,10 @@ func (c *client) sharedWrite(ctx context.Context, name, id string, in, out any) 
 	return c.call(ctx, name, map[string]string{"id": id}, nil, in, out)
 }
 
-func (c *client) comment(ctx context.Context, id string, in spec.SharedCommentInput) (spec.SharedCommentOutput, error) {
+func (c *client) comment(ctx context.Context, id string, in spec.SharedCommentInput) (any, error) {
 	var out spec.SharedCommentOutput
 	err := c.sharedWrite(ctx, "shared-comment", id, in, &out)
-	return out, err
+	return mcptools.CommentAnswer(out, in.Text), err
 }
 
 func (c *client) saveNote(ctx context.Context, id string, in spec.SharedNoteInput) (spec.NoteSaved, error) {

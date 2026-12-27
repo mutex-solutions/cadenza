@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -26,7 +27,7 @@ func NewService(repo catalogdomain.Repo, render template.Renderer, clock kernel.
 var _ library.Templates = (*Service)(nil)
 
 // Lookup finds a template: built-ins first (their names are reserved), then
-// the owner's custom templates. Version 0 means the latest.
+// the owner's custom templates. Version 0 means the version in use.
 func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string, version int) (template.Definition, string, error) {
 	if d, ok := template.Builtin(name); ok {
 		if version != 0 && version != template.BuiltinVersion {
@@ -34,8 +35,17 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 		}
 		return d, catalogdomain.SourceBuiltin, nil
 	}
+	h, err := s.repo.Head(ctx, owner, "template", name)
 	var st *catalogdomain.Stored
-	var err error
+	if err == nil && h.Deleted != 0 {
+		return template.Definition{}, "", kernel.NotFound("no template named %q", name)
+	}
+	if err == nil && version == 0 {
+		version = h.Use
+	}
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return template.Definition{}, "", err
+	}
 	if version == 0 {
 		st, err = s.repo.LatestTemplate(ctx, owner, name)
 	} else {
@@ -47,9 +57,9 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 	if err != nil {
 		return template.Definition{}, "", err
 	}
-	d, err := template.ParseDefinition(st.Definition)
+	d, err := template.ParseDefinitionWith(st.Definition, s.blocks(ctx, owner))
 	if err != nil {
-		return template.Definition{}, "", kernel.Internal(err, "stored template %s v%d is invalid", name, st.Version)
+		return template.Definition{}, "", err
 	}
 	d.Version = st.Version
 	return d, st.Source, nil
@@ -57,110 +67,140 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 
 // Check validates filled template data and renders it for the apps.
 func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, version int, data json.RawMessage) (library.Checked, error) {
+	if version > 0 {
+		if h, err := s.repo.Head(ctx, owner, "template", name); err == nil && version != h.Use {
+			return library.Checked{}, kernel.Invalid("use the active template version")
+		} else if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return library.Checked{}, err
+		}
+	}
+	return s.check(ctx, owner, name, version, data)
+}
+
+func (s *Service) check(ctx context.Context, owner kernel.OwnerID, name string, version int, data json.RawMessage) (library.Checked, error) {
+	data = media.RedactJSON(data)
 	if name == template.LayoutName {
-		return s.checkLayout(version, data)
+		return s.checkLayout(ctx, owner, version, data)
 	}
 	d, _, err := s.Lookup(ctx, owner, name, version)
+	// The web form sends the value directly. The phone names the slot.
+	if template.Block(name).Valid() && version == 0 {
+		var slots map[string]json.RawMessage
+		_ = json.Unmarshal(data, &slots)
+		if name != "code" || slots["code"] != nil || slots["value"] != nil {
+			if slots["value"] == nil {
+				wrapped, e := json.Marshal(map[string]json.RawMessage{"value": data})
+				if e != nil {
+					return library.Checked{}, kernel.Invalid("check the block value")
+				}
+				data = wrapped
+			}
+			d = blockDefinition(name)
+			err = nil
+		}
+	}
+	if kernel.Is(err, kernel.KindNotFound) {
+		blocks := s.blocks(ctx, owner)
+		if _, v, ok := blocks(name); ok && (version == 0 || version == v) {
+			d = template.SingleBlock(name, v, blocks)
+			err = nil
+		}
+	}
 	if err != nil {
 		return library.Checked{}, err
 	}
-	res, err := d.Validate(data, template.Remote)
+	return s.renderPage(d, data)
+}
+
+func (s *Service) renderPage(d template.Definition, data json.RawMessage) (library.Checked, error) {
+	post, err := d.RenderPost(data, s.render)
 	if err != nil {
 		return library.Checked{}, err
 	}
-	view, err := d.Render(data, s.render)
-	if err != nil {
-		return library.Checked{}, err
-	}
-	out := library.Checked{Version: d.Version, Files: res.Refs, View: view, Review: d.Review, Pages: len(d.Pages) > 0}
-	if text, choices, ok := d.Question(data); ok {
-		out.Question = &library.TemplateQuestion{Text: text, Choices: choices}
+	out := library.Checked{Version: d.Version, HTML: post.HTML, Files: post.Files, View: post.View, Review: d.Review, Pages: len(d.Pages) > 0}
+	if post.Question != "" {
+		out.Question = &library.TemplateQuestion{Text: post.Question, Choices: post.Choices}
 	}
 	return out, nil
 }
 
 // checkLayout validates and renders pages an agent laid out with no template.
-func (s *Service) checkLayout(version int, data json.RawMessage) (library.Checked, error) {
+func (s *Service) checkLayout(ctx context.Context, owner kernel.OwnerID, version int, data json.RawMessage) (library.Checked, error) {
 	if version != 0 && version != template.LayoutVersion {
 		return library.Checked{}, kernel.Invalid("pages have no version %d", version).WithFix("leave the version out")
 	}
-	l, err := template.ParseLayout(data)
+	return s.layoutWith(data, s.blocks(ctx, owner))
+}
+
+func (s *Service) layoutWith(data json.RawMessage, blocks template.BlockLookup) (library.Checked, error) {
+	l, err := template.ParseLayoutWith(data, blocks)
 	if err != nil {
 		return library.Checked{}, err
 	}
-	res, err := l.Validate(template.Remote)
+	post, err := l.RenderPost(s.render)
 	if err != nil {
 		return library.Checked{}, err
 	}
-	view, err := l.Render(s.render)
+	return library.Checked{Version: template.LayoutVersion, HTML: post.HTML, Files: post.Files, View: post.View, Pages: true}, nil
+}
+
+// Refill uses only the versions recorded in a page the owner already has.
+// A newly filled slot still needs an active block.
+func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.Attachment, data json.RawMessage) (library.Checked, error) {
+	pins := map[string]int{}
+	for _, f := range template.ViewFiles(old.View) {
+		if f.Block != nil {
+			pins[f.Block.Name] = f.Block.Version
+		}
+	}
+	if len(pins) == 0 || template.Block(old.Template).Valid() {
+		return s.check(ctx, owner, old.Template, 0, data)
+	}
+	blocks := s.pinnedBlocks(ctx, owner, pins)
+	if old.Template == template.LayoutName {
+		return s.layoutWith(data, blocks)
+	}
+	if v, ok := pins[old.Template]; ok {
+		return s.renderPage(template.SingleBlock(old.Template, v, blocks), data)
+	}
+	if d, ok := template.Builtin(old.Template); ok {
+		return s.renderPage(d, data)
+	}
+	row, err := s.repo.GetTemplate(ctx, owner, old.Template, old.Version)
 	if err != nil {
 		return library.Checked{}, err
 	}
-	return library.Checked{Version: template.LayoutVersion, Files: res.Refs, View: view, Pages: true}, nil
+	d, err := template.ParseDefinitionWith(row.Definition, blocks)
+	if err != nil {
+		return library.Checked{}, err
+	}
+	d.Version = row.Version
+	return s.renderPage(d, data)
 }
 
-// List returns built-ins, then custom templates.
-func (s *Service) List(ctx context.Context, owner kernel.OwnerID) (TemplateList, error) {
-	out := TemplateList{Templates: []TemplateSummary{}}
-	for _, d := range template.Builtins() {
-		out.Templates = append(out.Templates, TemplateSummary{Name: d.Name, Version: template.BuiltinVersion, UseFor: d.UseFor, Source: catalogdomain.SourceBuiltin})
-	}
-	custom, err := s.repo.ListLatestTemplates(ctx, owner)
+// CheckBlockFile checks a new note attachment, not an agent's choice of
+// version. The active version may have changed since the file was filled.
+func (s *Service) CheckBlockFile(ctx context.Context, r catalogdomain.BlockReader, owner kernel.OwnerID, b media.BlockUse) (library.Checked, error) {
+	h, err := r.Head(ctx, owner, "block", b.Name)
 	if err != nil {
-		return out, err
+		return library.Checked{}, err
 	}
-	for _, st := range custom {
-		d, err := template.ParseDefinition(st.Definition)
-		if err != nil {
-			continue // never fail a listing over one bad row
-		}
-		out.Templates = append(out.Templates, TemplateSummary{Name: st.Name, Version: st.Version, UseFor: d.UseFor, Source: st.Source})
+	if b.Version <= 0 || h.Waiting == b.Version || h.Deleted != 0 {
+		return library.Checked{}, kernel.NotFound("choose a saved block version")
 	}
-	return out, nil
-}
-
-// Get returns one template with its definition, guide and example.
-func (s *Service) Get(ctx context.Context, owner kernel.OwnerID, name string) (TemplateInfo, error) {
-	d, source, err := s.Lookup(ctx, owner, name, 0)
+	row, err := r.GetBlock(ctx, owner, b.Name, b.Version)
 	if err != nil {
-		return TemplateInfo{}, err
+		return library.Checked{}, err
 	}
-	def, err := json.Marshal(d)
+	// The first version and owner pastes go straight into use. A later
+	// agent proposal must have been selected, not merely superseded.
+	if row.Source == catalogdomain.SourceAgent && b.Version > 1 && h.Use != b.Version && !row.Selected {
+		return library.Checked{}, kernel.NotFound("choose a saved block version")
+	}
+	block, err := template.StoredBlock(b.Name, row.Definition)
 	if err != nil {
-		return TemplateInfo{}, kernel.Internal(err, "encode template")
+		return library.Checked{}, err
 	}
-	return TemplateInfo{Name: d.Name, Version: d.Version, Source: source, Definition: def, Guide: d.Guide, Example: d.Example}, nil
-}
-
-// Make stores a custom template. It is usable at once, with no approval
-// (Cadenza does not gate agents). An existing name gets a new version.
-func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage) (MakeTemplateOutput, error) {
-	d, err := template.ParseDefinition(raw)
-	if err != nil {
-		return MakeTemplateOutput{}, err
-	}
-	if _, ok := template.Builtin(d.Name); ok {
-		return MakeTemplateOutput{}, kernel.Conflict("%q is a built-in template", d.Name).WithFix("pick another name, e.g. %q", d.Name+"-custom")
-	}
-	var lastErr error
-	for range 3 { // a concurrent Make of the same name can take our version; try again
-		version := 1
-		latest, err := s.repo.LatestTemplate(ctx, owner, d.Name)
-		switch {
-		case err == nil:
-			version = latest.Version + 1
-		case !kernel.Is(err, kernel.KindNotFound):
-			return MakeTemplateOutput{}, err
-		}
-		d.Version = version
-		def, err := json.Marshal(d)
-		if err != nil {
-			return MakeTemplateOutput{}, kernel.Internal(err, "encode template")
-		}
-		lastErr = s.repo.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: d.Name, Version: version, Source: source, Definition: def, CreatedAt: s.clock.Now()})
-		if lastErr == nil {
-			return MakeTemplateOutput{Name: d.Name, Version: version, Created: version == 1}, nil
-		}
-	}
-	return MakeTemplateOutput{}, lastErr
+	blocks := func(name string) (*template.CustomBlock, int, bool) { return &block, b.Version, name == b.Name }
+	return s.renderPage(template.SingleBlock(b.Name, b.Version, blocks), media.RedactJSON(b.Data))
 }

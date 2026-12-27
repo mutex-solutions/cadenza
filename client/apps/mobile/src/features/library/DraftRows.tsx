@@ -7,9 +7,12 @@ import { draftRowWords, shownDrafts } from "../../lib/notes/rows";
 import { PHONE } from "../../lib/notes/store";
 import { sourceHasNotes } from "../../native/notePrefs";
 import { MONO, useTheme } from "../../theme";
+import { onHold } from "../../ui/hold";
 import { Icon } from "../../ui/Icon";
 import { usePhoneNotes } from "../note/usePhoneNotes";
+import { DraftSheets, type Held, type Written } from "./DraftSheets";
 import { useNewDrafts } from "./useNewDrafts";
+import { useOpenOn } from "./useOpenOn";
 
 /** The sources among `ids` (joined by a space) whose canvases save themselves: nothing there is called a draft. */
 function useNoteSources(ids: string): ReadonlySet<string> {
@@ -33,7 +36,7 @@ function useNoteSources(ids: string): ReadonlySet<string> {
 
 /**
  * The rows at the top of the library for writing that is no canvas yet and whose name has the query: the notes only
- * this phone has, and each source's drafts of new canvases. Tap goes on writing.
+ * this phone has, and each source's drafts of new canvases. Tap goes on writing, holding a row opens its menu.
  */
 export function DraftRows(props: {
   now: number;
@@ -56,6 +59,7 @@ export function DraftRows(props: {
     const at = sourceHint(list, s);
     return ` in ${s.name}${at ? ` (${at})` : ""}`;
   };
+  const [held, setHeld] = useOpenOn<Held>((h) => h.place);
   const rows = [
     ...phone.rows.map((r) => ({
       id: `note-${r.key}`,
@@ -65,6 +69,8 @@ export function DraftRows(props: {
       line: r.line,
       lock: r.place === PHONE,
       screen: { name: "canvas" as const, source: r.place, note: r.key },
+      name: r.name,
+      of: { kind: "note", key: r.key, closed: r.closed } as Written,
     })),
     ...drafts.map(({ sourceId, id, title, updatedAt, unsaved }) => {
       const words = draftRowWords({ title }, notes.has(sourceId), place(sourceId));
@@ -75,6 +81,8 @@ export function DraftRows(props: {
         line: unsaved ? "Only on this phone · not saved yet" : `Only you · saved ${shortAgo(updatedAt, props.now)}`,
         lock: true,
         screen: { name: "canvas" as const, source: sourceId, ...(id ? { draft: id } : {}) },
+        name: title.trim(),
+        of: (id && !unsaved ? { kind: "draft", id, updatedAt } : { kind: "unsaved", id }) as Written,
       };
     }),
   ].filter((row) => row.title.toLowerCase().includes(query));
@@ -84,38 +92,46 @@ export function DraftRows(props: {
     onShown?.(any);
     return () => onShown?.(false);
   }, [any, onShown]);
-  if (!any) return null;
+  const open = (row: (typeof rows)[number]) => nav({ type: "push", screen: row.screen });
+  const sheets = <DraftSheets held={held} onShow={setHeld} />;
+  if (!any) return sheets;
   return (
-    <View style={[styles.group, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}>
-      {rows.map((row, i) => (
-        <Pressable
-          key={`${row.screen.source}/${row.id}`}
-          testID={row.id}
-          accessibilityRole="button"
-          accessibilityLabel={row.label}
-          onPress={() => nav({ type: "push", screen: row.screen })}
-          style={({ pressed }) => [
-            styles.row,
-            i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-            pressed && { backgroundColor: colors.sheet2 },
-          ]}
-        >
-          <View style={[styles.pen, { backgroundColor: colors.accentSoft }]}>
-            <Icon name="pen" size={16} color={colors.accentInk} />
-          </View>
-          <View style={styles.text}>
-            <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
-              {row.title}
-            </Text>
-            {row.kind ? <Text style={[styles.small, { color: colors.muted }]}>{row.kind}</Text> : null}
-            <View style={styles.meta}>
-              {row.lock ? <Icon name="lock" size={14} color={colors.muted} /> : null}
-              <Text style={[styles.small, { color: colors.muted }]}>{row.line}</Text>
+    <>
+      <View style={[styles.group, { borderColor: colors.lineStrong, backgroundColor: colors.sheet }]}>
+        {rows.map((row, i) => (
+          <Pressable
+            key={`${row.screen.source}/${row.id}`}
+            testID={row.id}
+            accessibilityRole="button"
+            accessibilityLabel={row.label}
+            onPress={() => open(row)}
+            {...onHold(() =>
+              setHeld({ place: row.screen.source, title: row.title, name: row.name, of: row.of, open: () => open(row), show: "menu" }),
+            )}
+            style={({ pressed }) => [
+              styles.row,
+              i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+              pressed && { backgroundColor: colors.sheet2 },
+            ]}
+          >
+            <View style={[styles.pen, { backgroundColor: colors.accentSoft }]}>
+              <Icon name="pen" size={16} color={colors.accentInk} />
             </View>
-          </View>
-        </Pressable>
-      ))}
-    </View>
+            <View style={styles.text}>
+              <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+                {row.title}
+              </Text>
+              {row.kind ? <Text style={[styles.small, { color: colors.muted }]}>{row.kind}</Text> : null}
+              <View style={styles.meta}>
+                {row.lock ? <Icon name="lock" size={14} color={colors.muted} /> : null}
+                <Text style={[styles.small, { color: colors.muted }]}>{row.line}</Text>
+              </View>
+            </View>
+          </Pressable>
+        ))}
+      </View>
+      {sheets}
+    </>
   );
 }
 

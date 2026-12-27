@@ -32,11 +32,13 @@ export function ArtifactHead(props: {
   onPeople: () => void;
   /** How many can open it, its owner too. */
   count?: number;
+  /** How many were invited to your own and can't open it yet. */
+  invited?: number;
   /** Something about the artifact changed on the server, or may have. */
   onChanged: () => void;
 }) {
   const { colors } = useTheme();
-  const { view, row, tabs, shownId, member, pending, count = 1 } = props;
+  const { view, row, tabs, shownId, member, pending, count = 1, invited = 0 } = props;
   const received = !!member || !!pending;
   const t = view.thread;
   const heading = useTitleFocus(t.id);
@@ -64,8 +66,8 @@ export function ArtifactHead(props: {
       </Text>
       {member ? (
         <MemberLine member={member} onPress={props.onPeople} />
-      ) : !pending && count > 1 ? (
-        <MemberLine count={count} onPress={props.onPeople} />
+      ) : !pending && (count > 1 || invited) ? (
+        <MemberLine count={count} invited={invited} onPress={props.onPeople} />
       ) : null}
       {view.origin ? <OriginLine origin={view.origin} /> : null}
       <StateLines view={view} onRestore={received ? undefined : props.onRestore} />

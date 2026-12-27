@@ -22,6 +22,13 @@ describe("the first load", () => {
     expect(own.map((c) => c.name)).toHaveLength(1);
   });
 
+  it("loads live updates at sign-in, not with the library code", () => {
+    const parts = ["/sync/SyncEngine.ts", "/sync/savedCopy.ts", "/app/live.ts"];
+    const used = (c) => parts.filter((file) => Object.keys(c.modules).some((id) => id.endsWith(file)));
+    expect(startup.flatMap(used)).toEqual([]);
+    expect(later.map(used).filter((files) => files.length)).toEqual([parts]);
+  });
+
   it("leaves out the licences, which have a chunk of their own", () => {
     const has = (c) => c.code.includes("Third-party software and fonts in Cadenza");
     expect(startup.filter(has)).toEqual([]);

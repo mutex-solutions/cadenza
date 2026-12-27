@@ -137,7 +137,7 @@ describe("who made a version and who gets what you write", () => {
       { [`POST ${answer}`]: () => ({ body: { reply: "r_1" } }) },
       { access: access(editors(maker, codex)) },
     );
-    const card = await screen.findByRole("region", { name: "Codex asks" });
+    const card = await screen.findByRole("region", { name: /^Codex asks/ });
     expect(within(card).getByText("Goes to Codex on vm0")).toBeTruthy();
     fireEvent.click(within(card).getByRole("radio", { name: /Retry once/ }));
     fireEvent.click(send(card));
@@ -150,7 +150,7 @@ describe("who made a version and who gets what you write", () => {
       { [`POST ${answer}`]: () => ({ body: { reply: "r_1" } }) },
       { access: access(editors(maker)) },
     );
-    const card = await screen.findByRole("region", { name: "Codex asks" });
+    const card = await screen.findByRole("region", { name: /^Codex asks/ });
     const pick = (await within(card).findByRole("combobox", { name: /Codex on vm0 is gone. Send to:/ })) as HTMLSelectElement;
     expect(pick.value).toBe("");
     const choice = within(card).getByRole("radio", { name: /Retry once/ });
@@ -173,7 +173,7 @@ describe("who made a version and who gets what you write", () => {
         return { status: 409, body: { error: { kind: "conflict", message: "Codex can't edit this" } } };
       },
     });
-    const card = await screen.findByRole("region", { name: "Codex asks" });
+    const card = await screen.findByRole("region", { name: /^Codex asks/ });
     await within(card).findByText("Goes to Codex on vm0");
     fireEvent.click(within(card).getByRole("radio", { name: /Retry once/ }));
     fireEvent.change(within(card).getByRole("textbox"), { target: { value: "but only once" } });
@@ -230,7 +230,7 @@ describe("who made a version and who gets what you write", () => {
 
   it("says nothing about either on an older server", async () => {
     openArtifact(asked());
-    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const card = await screen.findByRole("region", { name: /^Claude Code asks/ });
     expect(card.textContent).not.toMatch(/Goes to|gone/);
     expect(document.querySelector(".cz-by")).toBeNull();
   });

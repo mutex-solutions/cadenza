@@ -1,3 +1,4 @@
+import { templateRoutes } from "../features/templates/routes.ts";
 import { accountsRoutes } from "../features/accounts/routes.ts";
 import { artifactRoutes } from "../features/artifact/routes.tsx";
 import { hostedRoutes } from "../features/hosted/routes.ts";
@@ -14,6 +15,7 @@ import { combine } from "./registry.ts";
  */
 export const { routes: ROUTES, redirects: REDIRECTS } = combine([
   libraryRoutes,
+  templateRoutes,
   artifactRoutes,
   settingsRoutes,
   hostedRoutes,

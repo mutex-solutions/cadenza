@@ -193,3 +193,15 @@ func TestADecisionsNoteIsCountedInCharacters(t *testing.T) {
 		t.Errorf("a note of %d characters: %v", maxDetails, err)
 	}
 }
+
+func TestComposedReporter(t *testing.T) {
+	in := abuse()
+	in.Name = strings.Repeat("e\u0302\u0301", maxShort)
+	r, err := NewReport(in, hosts, monday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Name != strings.Repeat("ế", maxShort) {
+		t.Error("reporter's name not composed")
+	}
+}

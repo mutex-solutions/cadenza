@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 func tokenOf(t *testing.T, link string) string {
@@ -360,5 +361,45 @@ func TestInviteLinksShareEmailLimitAndDefaultQuota(t *testing.T) {
 	must(t, err)
 	if usage.MaxArtifacts != 7 || usage.MaxBytes != 1000 {
 		t.Fatalf("wrong default limits: %+v", usage)
+	}
+}
+
+func TestComposedAccountName(t *testing.T) {
+	e := testkit.New(t)
+	_, _ = e.Public(t)
+	a, err := e.Accounts.Create(ctx, account.NewAccount{Email: "lan@test.dev", Name: strings.Repeat("e\u0302\u0301", 80), Role: account.RoleMember})
+	must(t, err)
+	if a.Name != strings.Repeat("ế", 80) {
+		t.Error("account name clipped before composition")
+	}
+}
+
+func TestComposedReportTitle(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	alex, _ := e.Member(t, "alex@acme.dev", account.RoleMember)
+	_, err := e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: alex, TargetRef: "c_1",
+		Title: strings.Repeat("e\u0302\u0301", 200), Reason: "scam", Reporter: "Thu\u0309y"})
+	must(t, err)
+	list, err := e.Accounts.Reports(ctx, owner)
+	must(t, err)
+	if len(list.Reports) != 1 || list.Reports[0].Reporter != "Thủy" || list.Reports[0].Title != strings.Repeat("ế", 200) {
+		t.Error("report name or title cut before composition")
+	}
+}
+
+func TestInvitationNamesProfileAndServer(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	e.Handle(t, owner, "ana")
+	name := "Ana Tran"
+	_, err := e.Sharing.SetPeople(ctx, owner, sharing.PeopleInput{Name: &name})
+	must(t, err)
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "new@example.com"})
+	must(t, err)
+	mail := e.Mail.Last()
+	want := "Ana Tran (@ana) invited you to Cadenza on cadenza.test"
+	if mail.Subject != want || !strings.Contains(mail.Text, want) {
+		t.Fatalf("invitation: %q", mail.Subject)
 	}
 }

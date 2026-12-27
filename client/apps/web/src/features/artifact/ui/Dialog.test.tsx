@@ -20,6 +20,8 @@ it("closes only the dialog on top with Escape, then the one under it", () => {
     </>
   );
   const { rerender } = render(both(true));
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Attach an artifact" }), { key: "Escape", isComposing: true });
+  expect(over).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole("dialog", { name: "Attach an artifact" }), { key: "Escape" });
   expect([over.mock.calls.length, under.mock.calls.length]).toEqual([1, 0]);
   rerender(both(false));

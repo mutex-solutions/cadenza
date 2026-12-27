@@ -193,6 +193,7 @@ func (s *Service) AnswerAs(ctx context.Context, x Reach, questionID string, in A
 		if err != nil {
 			return err
 		}
+		out.Mentions = rep.mentions
 		out.ReplyID, out.to = rep.ID, rep.SessionID
 		return w.wrote(ctx, r, now)
 	})
@@ -353,13 +354,7 @@ func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id 
 				return err
 			}
 		}
-		by, err := endAgentArchive(ctx, r, t)
-		if err != nil {
-			return err
-		}
-		if by != nil && t.Archived() && in.Status == librarydomain.ThreadActive {
-			t.BringBack(by.Was, now)
-		} else if err := t.SetStatus(in.Status, now); err != nil {
+		if err := setStatusByOwner(ctx, r, t, in.Status, now); err != nil {
 			return err
 		}
 		if err := r.UpdateThread(ctx, t); err != nil {
@@ -385,6 +380,9 @@ func checkReplyFiles(files []media.FileRef) error {
 		return kernel.Invalid("at most %d files per reply", MaxReplyFiles)
 	}
 	for _, f := range files {
+		if f.Block != nil {
+			return kernel.Invalid("attach the filled page without its block record")
+		}
 		if err := f.Validate(); err != nil {
 			return err
 		}
@@ -394,7 +392,8 @@ func checkReplyFiles(files []media.FileRef) error {
 
 // saveReply numbers a reply with its event and stores it, giving access to
 // the artifacts it attaches.
-func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, rep, previous *Reply) error {
+func (s *Service) saveReply(ctx context.Context, rec *recorder, w held, rep, previous *Reply, questionNo int) error {
+	r := rec.repo
 	now := rep.CreatedAt
 	if replyAction(rep) == librarydomain.TraceCommented {
 		if err := s.countUse(ctx, r, w.by, MemberUse{Comments: 1}, now); err != nil {
@@ -412,7 +411,7 @@ func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, 
 	if err := r.CreateReply(ctx, rep); err != nil {
 		return err
 	}
-	if err := traceReply(ctx, r, rec, w, rep); err != nil {
+	if err := traceReply(ctx, r, rec, w, rep, questionNo); err != nil {
 		return err
 	}
 	if err := replyMentions(ctx, r, w.by.actor(), rep, previous); err != nil {

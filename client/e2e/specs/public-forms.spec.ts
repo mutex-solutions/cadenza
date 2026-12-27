@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInOwner, type Owner } from "../src/owner.ts";
+import { sessionCookie, signInOwner, type Owner } from "../src/owner.ts";
 import { startServer, type RunningServer } from "../src/server.ts";
 import { startSmtpSink, type SmtpSink } from "../src/smtp-sink.ts";
 
@@ -74,8 +74,15 @@ test("a share invite's collect and stop forms post", async ({ page, browserName 
   const collect = /(https?:\/\/\S+\/invites\/(?!stop)[^\s?]+)/.exec(mail)![1]!;
   const stop = /(https?:\/\/\S+\/invites\/stop\?token=\S+)/.exec(mail)![1]!;
 
-  // Not signed in: the post gets past the origin and form checks to "sign in first".
+  // Signed out there is no form, only the way to sign in.
   await page.goto(collect);
+  await expect(page.getByRole("link", { name: /^Sign in/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get it" })).toHaveCount(0);
+  // The session ends with the form open: the post gets past the origin and form checks to "sign in first".
+  await page.context().addCookies([{ name: sessionCookie, value: owner.token, url: server.url }]);
+  await page.goto(collect);
+  await expect(page.getByRole("button", { name: "Get it" })).toBeVisible();
+  await page.context().clearCookies({ name: sessionCookie });
   await page.getByRole("button", { name: "Get it" }).click();
   await expect(page.getByRole("heading", { name: "Sign in first" })).toBeVisible();
 

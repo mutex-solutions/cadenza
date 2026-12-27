@@ -2,12 +2,9 @@
 package drawing
 
 import (
-	"fmt"
 	"net/url"
 	"sort"
-	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -41,8 +38,11 @@ func Read(b []byte) (Scene, error) {
 
 func parse(b []byte) (object, []object, error) {
 	var doc object
-	if len(b) > MaxScene || !utf8.Valid(b) {
-		return nil, nil, kernel.Invalid("expected an Excalidraw file up to 2 MB")
+	if len(b) > MaxScene {
+		return nil, nil, tooLarge("this drawing", len(b), MaxScene)
+	}
+	if !utf8.Valid(b) {
+		return nil, nil, kernel.Invalid("expected an Excalidraw file")
 	}
 	if err := decode(b, &doc); err != nil {
 		return nil, nil, err
@@ -51,8 +51,11 @@ func parse(b []byte) (object, []object, error) {
 		return nil, nil, kernel.Invalid("expected an Excalidraw file")
 	}
 	raw, ok := doc["elements"].([]any)
-	if !ok || len(raw) > MaxShapes {
-		return nil, nil, kernel.Invalid("a drawing needs a list of up to 5,000 shapes")
+	if !ok {
+		return nil, nil, kernel.Invalid("a drawing needs a list of shapes")
+	}
+	if len(raw) > MaxShapes {
+		return nil, nil, tooManyShapes(len(raw))
 	}
 	shapes := make([]object, len(raw))
 	ids := map[string]bool{}
@@ -75,12 +78,25 @@ func Check(b []byte, inside []string) error {
 	return s.Check(inside)
 }
 
-// Check verifies that the supplied pictures cover all references.
+// Check is for a scene about to be stored: every shape can be opened, and the
+// supplied pictures cover all references. Read is enough for a stored one,
+// which may be from before these checks.
 func (s Scene) Check(inside []string) error {
+	if err := s.CheckShapes(); err != nil {
+		return err
+	}
+	return s.CheckPictures(inside)
+}
+
+// CheckPictures is Check without the shapes, for a scene stored before.
+func (s Scene) CheckPictures(inside []string) error {
 	doc, els := s.doc, s.elements
 	files, ok := doc["files"].(object)
-	if !ok && doc["files"] != nil || len(files) > MaxImages || len(inside) > MaxImages {
-		return kernel.Invalid("a drawing can hold up to 20 pictures")
+	if !ok && doc["files"] != nil {
+		return kernel.Invalid("expected the drawing's pictures by id")
+	}
+	if n := max(len(files), len(inside)); n > MaxImages {
+		return TooManyPictures(n)
 	}
 	known := map[string]bool{}
 	for _, h := range inside {
@@ -144,46 +160,6 @@ func (s Scene) Words() string {
 	return string(r[:min(len(r), 20000)])
 }
 
-// Short describes the live shapes, with bound labels beside their shapes.
-func (s Scene) Short() string {
-	els := s.active()
-	labels := map[string]string{}
-	for _, e := range els {
-		if id := str(e["containerId"]); id != "" {
-			labels[id] = str(e["text"])
-		}
-	}
-	var out strings.Builder
-	for _, e := range els {
-		if str(e["containerId"]) != "" {
-			continue
-		}
-		id := str(e["id"])
-		fmt.Fprintf(&out, "%s %s ", printableID(id), str(e["type"]))
-		start, _ := e["startBinding"].(object)
-		end, _ := e["endBinding"].(object)
-		if start != nil && end != nil {
-			fmt.Fprintf(&out, "%s -> %s", printableID(str(start["elementId"])), printableID(str(end["elementId"])))
-		} else {
-			fmt.Fprintf(&out, "%g,%g %g×%g", num(e["x"]), num(e["y"]), num(e["width"]), num(e["height"]))
-		}
-		if text := str(e["text"]); text != "" {
-			fmt.Fprintf(&out, " %q", text)
-		} else if labels[id] != "" {
-			fmt.Fprintf(&out, " %q", labels[id])
-		}
-		out.WriteByte('\n')
-	}
-	return out.String()
-}
-
-func printableID(id string) string {
-	if strings.IndexFunc(id, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
-		return strconv.Quote(id)
-	}
-	return id
-}
-
 func checkElement(e object, i int, ids map[string]bool) error {
 	switch str(e["type"]) {
 	case "rectangle", "diamond", "ellipse", "text", "line", "arrow", "freedraw", "image", "frame", "magicframe":
@@ -214,19 +190,4 @@ func checkElement(e object, i int, ids map[string]bool) error {
 func safeLink(link string) bool {
 	u, err := url.Parse(link)
 	return err == nil && (u.Scheme == "mailto" || (u.Scheme == "http" || u.Scheme == "https") && u.Host != "")
-}
-
-// Dimensions returns the unrotated bounds of the shapes for the CLI when
-// the editor has not yet supplied the picture's box.
-func (s Scene) Dimensions() (float64, float64) {
-	var left, top, right, bottom float64
-	for i, e := range s.active() {
-		x, y := num(e["x"]), num(e["y"])
-		if i == 0 {
-			left, right, top, bottom = x, x, y, y
-		}
-		left, top = min(left, x), min(top, y)
-		right, bottom = max(right, x+num(e["width"])), max(bottom, y+num(e["height"]))
-	}
-	return right - left, bottom - top
 }

@@ -86,7 +86,7 @@ func slotsOf(e spec.Endpoint, own map[string]string) []slot {
 		body = string(b)
 	}
 	for _, p := range pathPlace.FindAllString(e.Path, -1) {
-		out = append(out, slot{e.Name + " " + p, p != "{category}" && p != "{name}", func(h *harness, t *testing.T, token, word string) string {
+		out = append(out, slot{e.Name + " " + p, !slices.Contains([]string{"{kind}", "{category}", "{name}"}, p), func(h *harness, t *testing.T, token, word string) string {
 			return h.answerTo(t, e.Method, filled(strings.Replace(e.Path, p, word, 1), own), token, body)
 		}})
 	}
@@ -102,7 +102,13 @@ func slotsOf(e spec.Endpoint, own map[string]string) []slot {
 		for _, at := range slices.Sorted(maps.Keys(all)) {
 			v := all[at]
 			if m, ok := v.(map[string]any); ok {
-				v = over(whole(e.Name, ty, own), m, at)
+				base := whole(e.Name, ty, own)
+				// A valid form creates a searchable page. Use it only to reach the
+				// machine check; otherwise probes would save the test ids as titles.
+				if e.Name == "page-new" && at == ".machine_id" {
+					base = map[string]any{"template": "bug-fix", "data": map[string]string{"symptom": "x", "cause": "y"}, "title": "Trip", "rule": "machine"}
+				}
+				v = over(base, m, at)
 			}
 			var template string
 			if query {
@@ -273,6 +279,11 @@ func leaves(ty reflect.Type, mark string, own map[string]string) map[string]any 
 			for at, v := range leaves(f, mark, own) {
 				m := basic(ty, own)
 				m[name] = v
+				if ty == reflect.TypeFor[media.FileRef]() && name == "block" && strings.HasPrefix(at, ".pictures") {
+					m["type"], m["name"] = media.TypeHTML, "numbers.html"
+					block := v.(map[string]any)
+					block["name"], block["version"], block["data"] = "weekly-numbers", 1, map[string]any{}
+				}
 				out["."+name+at] = m
 			}
 		}
@@ -628,6 +639,24 @@ var notReached = map[string]string{
 	"draft-save.new_id":                          "a new id of the caller's own making: TestTakenIDsAnswerLikeFreeOnes",
 	"report-counter {id}":                        "about a copy that was taken down, by whoever has the report's number",
 	"account-export-status.id":                   "it answers the same while no export runs",
+	"incoming-copy.content.post.attachments[].file.block.pictures[].preview_sha256":        latePreview,
+	"incoming-copy-update.content.post.attachments[].file.block.pictures[].preview_sha256": latePreview,
+}
+
+func init() {
+	// Block pictures are looked up on incoming copies and draft saves. Note edits first require
+	// a matching fill. Other calls take no block or only use the outer file.
+	for _, at := range []string{
+		"add-reply.files[]", "answer.files[]", "artifact-file-open.file", "artifact-upload.files[]", "note-save.files[]",
+		"drawing-new.file", "drawing-new.inside[]", "drawing-new.png", "drawing-new.svg", "drawing-new.svg_dark",
+		"drawing-pictures.png", "drawing-pictures.svg", "drawing-pictures.svg_dark",
+		"drawing-save.file", "drawing-save.inside[]", "drawing-save.png", "drawing-save.svg", "drawing-save.svg_dark",
+		"incoming-upload.files[]", "post.attachments[].file", "send-answers.answers[].files[]", "send-answers.comments[].files[]", "send-answers.review.files[]", "upload.files[]",
+	} {
+		for _, hash := range []string{"sha256", "preview_sha256"} {
+			notReached[at+".block.pictures[]."+hash] = "no independent lookup of block pictures here"
+		}
+	}
 }
 
 const (

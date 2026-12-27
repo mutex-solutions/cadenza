@@ -53,6 +53,7 @@ const (
 const (
 	KindPost    = "post" // an agent's work, from cadenza post
 	KindDrawing = "drawing"
+	KindPage    = "page"
 	KindUpload  = "upload" // one or more files the owner added in one go
 	KindCanvas  = "canvas" // a Markdown page the owner wrote, with files attached
 )

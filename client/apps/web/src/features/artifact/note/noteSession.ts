@@ -16,7 +16,7 @@ import {
 import { NoteFiles } from "@cadenza/app-state/web";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNote, type UnsentNote } from "../../../app/keptNotes.ts";
-import { tabLocks, type KeptNote } from "./noteSending.ts";
+import { isWriting, tabLocks, type KeptNote } from "./noteSending.ts";
 import { editorId, type NoteStart } from "./noteStart.ts";
 
 /** @internal Exported for its tests. */
@@ -121,8 +121,7 @@ export class NoteSession {
     if (this.closed) return;
     this.dirty = true;
     this.render();
-    clearTimeout(this.storeTimer);
-    this.storeTimer = setTimeout(() => this.store(), STORE_AFTER_MS);
+    this.storeTimer ??= setTimeout(() => this.store(), STORE_AFTER_MS);
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.flush().catch(() => undefined), this.hold.owner ? MEMBER_SAVE_AFTER_MS : SAVE_AFTER_MS);
   }
@@ -176,12 +175,38 @@ export class NoteSession {
     return this.run(true);
   }
 
-  /** The server says the note changed: looks, and brings in what is new. */
-  heard(): void {
+  /** The server says the note changed: looks, and brings in what is new. sharing: who may write in it may have changed. */
+  heard(sharing = false): void {
+    if (this.closed) return;
+    if (sharing && this.hold.owner) void this.inTurn(() => this.lookAccess());
+    // The words wait for the owner, and this may be the version they waited for.
+    if (this.dirty && isWriting(this.failed)) void this.flush().catch(() => undefined);
     // Something of mine waits: its save meets the change. What is under way may have been answered before it.
-    if (this.closed || this.dirty || this.news) return;
+    if (this.dirty || this.news) return;
     this.news = true;
     void this.run(false).catch(() => undefined);
+  }
+
+  /** Whether somebody else's note still takes words from here: said at once, not when the next save is refused. */
+  private async lookAccess(): Promise<void> {
+    if (this.closed || this.over || this.needsSave) return;
+    try {
+      await this.hold.checkAccess();
+    } catch (e) {
+      // Not knowing changes nothing: the server decides about every save.
+      if (!(e instanceof NoteClosed)) return;
+      if (this.dirty) this.requireSave(e);
+      else {
+        this.failed = e;
+        if (!this.closed) this.o.paper.setReadOnly(true);
+      }
+      this.store();
+      return this.render();
+    }
+    if (!(this.failed instanceof NoteClosed)) return;
+    this.failed = undefined;
+    if (!this.closed) this.o.paper.setReadOnly(false);
+    this.render();
   }
 
   /** Leaving the page or hiding the tab: the text is kept here, sent, and the server asked to keep a version. */
@@ -269,6 +294,7 @@ export class NoteSession {
   /** Writes the unsaved text to this browser now. */
   store(): void {
     clearTimeout(this.storeTimer);
+    this.storeTimer = undefined;
     if (this.over || this.handedOver || !(this.dirty || this.sending)) return;
     // Without locks the outbox of another tab can close the very text this page is about to replace.
     if (this.hold.owner && !this.needsSave && this.stored && !tabLocks()) {
@@ -280,11 +306,7 @@ export class NoteSession {
       }
     }
     const text = this.current();
-    const kept: KeptNote = {
-      text,
-      state: this.hold.snapshot(text),
-      ...((this.needsSave || (this.sending && this.hold.owner)) && { closed: true }),
-    };
+    const kept: KeptNote = { text, state: this.hold.snapshot(text), ...(this.needsSave && { closed: true }) };
     const { owner } = this.start;
     const { scope } = this.o;
     const entry = { scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) };
@@ -406,6 +428,7 @@ export class NoteSession {
     if (this.dirty) this.store();
     else {
       clearTimeout(this.storeTimer);
+      this.storeTimer = undefined;
       dropUnsentNote(this.o.scope, this.editor, this.stored);
     }
     this.render();

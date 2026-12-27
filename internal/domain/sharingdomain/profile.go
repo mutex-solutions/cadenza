@@ -2,6 +2,7 @@ package sharingdomain
 
 import (
 	"net/mail"
+	"regexp"
 	"strings"
 	"time"
 
@@ -101,6 +102,9 @@ func (p Profile) Label() string {
 
 // NormalEmail checks an address and lowercases it.
 func NormalEmail(s string) (string, error) {
+	if err := kernel.CheckMailAddress(s); err != nil {
+		return "", err
+	}
 	a, err := mail.ParseAddress(strings.TrimSpace(s))
 	if err != nil || a.Name != "" || !strings.Contains(a.Address, ".") {
 		return "", kernel.Invalid("%q is not an email address", s).WithFix("send to an email like mai@example.com, or a @handle")
@@ -125,4 +129,20 @@ func Address(to string) string {
 		return e
 	}
 	return to
+}
+
+// linkLike is text a mail program may turn into a link: an address with a
+// scheme or "www.", a domain, or an email address. A domain can have accents
+// or unseen characters around its dot, and the full stops of Chinese and
+// Japanese count as one.
+var linkLike = regexp.MustCompile(`(?i)://|www\.|@|[\pL\pN][\pM\p{Cf}]*[.\x{3002}\x{FF0E}\x{FF61}]\p{Cf}*[\pL\pN]`)
+
+// MailName is the sender's name as an email to a stranger may show it: none
+// when it could become a link there.
+func (p Profile) MailName() string {
+	name := kernel.CleanName(p.Name)
+	if linkLike.MatchString(name) {
+		return ""
+	}
+	return name
 }

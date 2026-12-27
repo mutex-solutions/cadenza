@@ -140,6 +140,7 @@ func SharedBefore(t *testing.T, db *sql.DB, engine string, open func(t *testing.
 	pagesBefore(t, svc)
 	receivedBefore(t, svc)
 	invitedBefore(t, s, svc)
+	expiredInvite(t, s, svc)
 }
 
 // allRows are the rows of a table as text, sorted. when makes it another
@@ -319,6 +320,38 @@ func invitedBefore(t *testing.T, s Store, svc *sharing.Service) {
 	}
 }
 
+// expiredInvite: whoever has the link of an invite that ran out hears so. A
+// stop link, an invite that was used and a wrong link are no invite at all.
+func expiredInvite(t *testing.T, s Store, svc *sharing.Service) {
+	t.Helper()
+	long := sharedNow.Add(-2 * sharingdomain.InviteTTL)
+	inv, expired := sharingdomain.NewInvite("ana", "late@acme.dev", "c_invited", long)
+	must(t, s.Sharing().CreateShareInvite(ctx, inv))
+	inv, used := sharingdomain.NewInvite("ana", "late@acme.dev", "c_invited", long)
+	inv.ClaimedAt = &long
+	must(t, s.Sharing().CreateShareInvite(ctx, inv))
+	inv, stop := sharingdomain.NewStopLink("ana", "late@acme.dev", "c_invited", long)
+	must(t, s.Sharing().CreateShareInvite(ctx, inv))
+	inv, stopped := sharingdomain.NewInvite("ana", "stopped@acme.dev", "c_invited", long)
+	must(t, s.Sharing().CreateShareInvite(ctx, inv))
+	inv, open := sharingdomain.NewInvite("ana", "late@acme.dev", "c_invited", sharedNow)
+	must(t, s.Sharing().CreateShareInvite(ctx, inv))
+	if err := svc.LookInvite(ctx, open); err != nil {
+		t.Errorf("an open invite: %v", err)
+	}
+	if err := svc.LookInvite(ctx, expired); !kernel.Is(err, kernel.KindNotFound) || !kernel.HasReason(err, kernel.ReasonExpired) {
+		t.Errorf("an invite that ran out: %v", err)
+	}
+	if _, err := svc.ClaimInvite(ctx, "thu", expired); !kernel.Is(err, kernel.KindNotFound) || !kernel.HasReason(err, kernel.ReasonExpired) {
+		t.Errorf("collecting an invite that ran out: %v", err)
+	}
+	for what, token := range map[string]string{"a used one": used, "a stop link": stop, "one to an address that stopped them": stopped, "a wrong link": "cz_in_wrong"} {
+		if err := svc.LookInvite(ctx, token); !kernel.Is(err, kernel.KindNotFound) || kernel.HasReason(err, kernel.ReasonExpired) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
+
 // fakePeople answers what sharing asks about accounts here; the rest is not used.
 type fakePeople struct {
 	sharing.Accounts
@@ -327,6 +360,9 @@ type fakePeople struct {
 
 func (f fakePeople) Get(_ context.Context, id kernel.OwnerID) (*account.Account, error) {
 	return &account.Account{ID: id, Email: f.email[id]}, nil
+}
+func (fakePeople) InvitesStopped(_ context.Context, email string) (bool, error) {
+	return email == "stopped@acme.dev", nil
 }
 func (fakePeople) Suspended(kernel.OwnerID) bool { return false }
 func (fakePeople) Public() bool                  { return true }

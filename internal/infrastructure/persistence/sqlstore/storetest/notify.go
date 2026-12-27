@@ -21,6 +21,7 @@ func testNotifySettings(t *testing.T, s Store) {
 	notifyHeld(t, r)
 	notifyFailures(t, r)
 	notifyBadge(t, r)
+	notifyRetry(t, r)
 }
 
 func notifySettings(t *testing.T, r notifydomain.Repo) {
@@ -239,5 +240,27 @@ func testNotify(t *testing.T, s Store) {
 	must(t, err)
 	if len(log) != 2 || log[0].Status != notifydomain.StatusFailed {
 		t.Fatalf("log newest first: %+v", log)
+	}
+}
+
+func notifyRetry(t *testing.T, r notifydomain.Repo) {
+	e := notifydomain.Entry{ID: "n_retry", Owner: "o_retry", DeviceID: "d_1", ThreadID: "t_1", QuestionID: "q_1", Attempt: 2, Status: notifydomain.StatusFailed, CreatedAt: notifyNow}
+	must(t, r.CreateNotification(ctx, &e))
+	log, err := r.ListNotifications(ctx, e.Owner, 1)
+	must(t, err)
+	if len(log) != 1 || log[0].ID != e.ID || log[0].Status != e.Status {
+		t.Fatalf("retry log: %+v", log)
+	}
+	rows, err := r.PendingQuestionRetries(ctx, notifyNow)
+	must(t, err)
+	if len(rows) != 1 || rows[0].QuestionID != e.QuestionID || rows[0].Attempt != 2 || rows[0].DeviceID != e.DeviceID {
+		t.Fatalf("pending: %+v", rows)
+	}
+	for _, want := range []bool{true, false} {
+		ok, err := r.TakeQuestionRetry(ctx, rows[0].ID)
+		must(t, err)
+		if ok != want {
+			t.Fatalf("claim: %v, want %v", ok, want)
+		}
 	}
 }

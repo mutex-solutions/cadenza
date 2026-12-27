@@ -127,6 +127,6 @@ const PICTURE_ENDING = /(\S\s*)\.(?:png|jpe?g|webp|heic|heif|avif|gif|bmp|tiff?|
  * extension. A picture may still have the extension it had before conversion.
  */
 export function uploadTitle(names: string[]): string {
-  const first = names[0]?.replace(PICTURE_ENDING, "$1") ?? "Upload";
+  const first = names[0]?.normalize().replace(PICTURE_ENDING, "$1") ?? "Upload";
   return names.length > 1 ? `${first} and ${names.length - 1} more` : first;
 }

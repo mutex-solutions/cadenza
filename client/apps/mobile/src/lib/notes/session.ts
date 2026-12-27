@@ -24,7 +24,7 @@ export class NoteSession {
   /** The text the server last confirmed: what is typed differs from it until it is sent. */
   private confirmed: DraftText | undefined;
   private pause: unknown;
-  /** Writes the file of somebody else's note, which is sent later than that. */
+  /** The first edit sets the disk deadline. Later edits postpone only the send. */
   private filing: unknown;
   /** Keeps a version of a phone-only note, or reads one of a source again. */
   private idle: unknown;
@@ -129,11 +129,19 @@ export class NoteSession {
     if (!this.state.loaded || this.closed || this.state.closed || this.state.old) return;
     if (sameNote(text, this.state.text)) return;
     this.set({ text, status: "saving", error: undefined });
-    this.stopPause();
+    this.d.clearTimer(this.pause);
     // Each save of somebody else's note is a version others see, so it waits longer; the phone has the text all the same.
     const theirs = !!this.d.link?.owner;
     this.pause = this.d.setTimer(() => void this.flush().catch(() => undefined), theirs ? MEMBER_SAVE_AFTER_MS : NOTE_PAUSE_MS);
-    if (theirs) this.filing = this.d.setTimer(() => void this.write().catch(() => undefined), NOTE_PAUSE_MS);
+    if (this.filing === undefined) {
+      this.filing = this.d.setTimer(
+        () => {
+          this.filing = undefined;
+          void this.write().catch(() => undefined);
+        },
+        theirs ? NOTE_PAUSE_MS : 1000,
+      );
+    }
     if (this.local) {
       this.d.clearTimer(this.idle);
       this.idle = this.d.setTimer(() => void this.keepLocal(), NOTE_IDLE_MS);
@@ -283,6 +291,7 @@ export class NoteSession {
     this.d.clearTimer(this.pause);
     this.pause = undefined;
     this.d.clearTimer(this.filing);
+    this.filing = undefined;
   }
 
   /** For work nobody waits for: what goes wrong in it is on the screen, not lost. */

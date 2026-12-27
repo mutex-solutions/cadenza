@@ -15,11 +15,12 @@ import { useTitleFocus } from "../../ui/useTitleFocus";
 import { SeenAs } from "../names/SeenAs";
 import { sendAs, useNameLine } from "../names/useNameLine";
 import { ScreenBar } from "../settings/ScreenBar";
-import { doorClosed, doorWords } from "./doorWords";
+import { doorClosed, doorWords, haveWords } from "./doorWords";
 
 /**
  * What a link to somebody's artifact opens: who shares what kind of thing, and Accept. Looking changes nothing and tells
- * nobody. For who is in already it goes on to the artifact at once.
+ * nobody. For who is in already it goes on to the artifact at once,
+ * or says first that the link changes nothing for them.
  */
 export function DoorScreen(props: { origin: string; token: string; onBack: () => void }) {
   const { colors } = useTheme();
@@ -32,14 +33,16 @@ export function DoorScreen(props: { origin: string; token: string; onBack: () =>
   const ask = useRef(newestOnly()).current;
   const line = useNameLine(client);
 
-  const enter = useCallback((id: string) => nav({ type: "open", source: sourceId, id }), [nav, sourceId]);
+  const open = useCallback((id: string) => nav({ type: "open", source: sourceId, id }), [nav, sourceId]);
+  // A link that gives more than you have doesn't raise you: that is said before the artifact opens.
+  const enter = useCallback((it: SharedItem) => (it.link_role ? setItem(it) : open(it.id)), [open]);
   const look = useCallback(() => {
     const newest = ask();
     setFailure(undefined);
     client.call("share-link-look", { body: { token } }).then(
       (it) => {
         if (!newest()) return;
-        if (it.state === "accepted") enter(it.id);
+        if (it.state === "accepted") enter(it);
         else setItem(it);
       },
       (e: unknown) => newest() && setFailure(e),
@@ -59,7 +62,7 @@ export function DoorScreen(props: { origin: string; token: string; onBack: () =>
         const it = await client.call("share-link-accept", { body: { token, ...as } });
         letYourselfIn(client, it);
         sources.library.returned(sourceId, it.id);
-        if (newest()) enter(it.id);
+        if (newest()) enter(it);
       });
     } catch (e) {
       if (newest()) setFailure(e);
@@ -69,8 +72,10 @@ export function DoorScreen(props: { origin: string; token: string; onBack: () =>
   }
 
   const closed = doorClosed(failure);
-  const words = item && !closed ? doorWords(item) : undefined;
-  const title = closed?.title ?? words?.title ?? (failure ? S.door.unreached : "");
+  const have = item?.link_role ? item : undefined;
+  const words = item && !have && !closed ? doorWords(item) : undefined;
+  const says = closed ?? (have && haveWords(have));
+  const title = says?.title ?? words?.title ?? (failure ? S.door.unreached : "");
   const heading = useTitleFocus(title);
   const text = [styles.text, { color: colors.text2 }];
   return (
@@ -82,7 +87,7 @@ export function DoorScreen(props: { origin: string; token: string; onBack: () =>
             {title}
           </Text>
         ) : null}
-        {closed ? <LiveText style={text}>{closed.how}</LiveText> : null}
+        {says ? <LiveText style={text}>{says.how}</LiveText> : null}
         {words ? (
           <>
             <Text style={[styles.from, { color: colors.muted }]}>{words.from}</Text>
@@ -104,7 +109,9 @@ export function DoorScreen(props: { origin: string; token: string; onBack: () =>
               testID="door-report"
             />
           </View>
-        ) : closed ? null : failure ? (
+        ) : closed ? null : have ? (
+          <Button title={S.door.open} kind="primary" onPress={() => open(have.id)} testID="door-open" />
+        ) : failure ? (
           <Button title="Try again" onPress={look} />
         ) : (
           <LiveText style={[styles.text, { color: colors.muted }]}>Loading…</LiveText>

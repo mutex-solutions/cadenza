@@ -52,7 +52,7 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
-	v := version{draftSeq: d.MentionSeq, title: d.Title, body: d.Body, html: RenderWithFiles(s.render, d.Body, d.Files), files: d.Files, at: now}
+	v := version{draftSeq: d.MentionSeq, title: d.Title, body: d.Body, html: NoteHTML(s.render, d.Body, d.Files), files: d.Files, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, created, err := s.draftCanvas(ctx, r, d, in.BaseVersion, now)
@@ -90,6 +90,7 @@ func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOu
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
+	view := s.renderNote(read, now)
 	var out kept
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, d, err := lockNote(ctx, r, read.Owner, read.ID)
@@ -113,7 +114,7 @@ func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOu
 		if t != nil && base != 0 && base != t.Version() {
 			return notFromLatest(t, base)
 		}
-		out, err = s.keepIn(ctx, r, rec, t, d, now)
+		out, err = s.keepIn(ctx, r, rec, t, d, view)
 		return err
 	})
 	return PublishOutput{ArtifactID: out.artifactID, PostID: out.postID, Version: out.version}, err

@@ -2,7 +2,7 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { commands, type KeyId } from "@cadenza/keys";
 import { S } from "@cadenza/strings";
-import { Dialog } from "@cadenza/ui-web";
+import { composing, Dialog } from "@cadenza/ui-web";
 import { setCommandBar } from "../help.ts";
 import { useKeyRunner } from "../keys.tsx";
 import { singleKeysPref } from "../prefs.ts";
@@ -29,6 +29,7 @@ export function CommandBar() {
     if (!keys.run(cmd)) toaster.show(S.keys.commandNothing);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (composing(e.nativeEvent)) return;
     const move = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (move && shown.length) setAt((Math.min(at, shown.length - 1) + move + shown.length) % shown.length);
     else if (e.key === "Enter" && picked) run(picked.id);

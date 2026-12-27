@@ -179,6 +179,7 @@ func (e *exporter) row(table string, r Row) error {
 		}
 		e.table, e.cur = table, w
 	}
+	refs := cleanRowFiles(table, r)
 	b, err := json.Marshal(r)
 	if err != nil {
 		return kernel.Internal(err, "encode %s row", table)
@@ -187,7 +188,7 @@ func (e *exporter) row(table string, r Row) error {
 		return kernel.Internal(err, "write export")
 	}
 	e.man.Tables[table]++
-	for _, f := range rowFiles(table, r) {
+	for _, f := range refs {
 		e.used[f.SHA256] = cmp.Or(e.used[f.SHA256], f.Name)
 	}
 	switch table {

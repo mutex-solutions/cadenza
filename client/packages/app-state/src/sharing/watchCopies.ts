@@ -1,7 +1,8 @@
 // The data in Share, refreshed when this artifact's copies change.
 import type { Client, SyncEngine } from "@cadenza/app-transport";
-import type { SendsLeft, SentCopy, ShareHost, Version } from "@cadenza/app-transport/api";
+import type { ArtifactSharing, SentCopyList, SendsLeft, SentCopy, ShareHost, Version } from "@cadenza/app-transport/api";
 import { askVersion } from "../serverFeatures.ts";
+import { isAdmin } from "../accounts/accounts.ts";
 import { retryDelay } from "../retry.ts";
 
 export interface ShareCopies {
@@ -10,6 +11,10 @@ export interface ShareCopies {
   /** What may still be sent to people here; an older server doesn't say. */
   left?: SendsLeft;
   mode?: string;
+  /** Nobody new gets an account here by signing in: they need one before they can open what is shared. */
+  accountFirst?: boolean;
+  /** You can invite them yourself, under Admin → Users. Asked only where it matters. */
+  admin?: boolean;
   hostedOff?: boolean;
   /** Public pages have a name, an end and a switch, and there can be several. Without: today's Share. */
   pages?: boolean;
@@ -26,9 +31,46 @@ export interface ShareCopiesWatch {
   stop: () => void;
 }
 
+// Local has no send limits. The owner's roster already includes the same copies for this opening.
+async function readCopies(
+  client: Pick<Client, "call">,
+  id: string,
+  about: Promise<Version>,
+  first?: Promise<ArtifactSharing | undefined>,
+): Promise<SentCopyList> {
+  if (first) {
+    const v = await about;
+    if (v.mode === "local" && v.features?.includes("share")) {
+      const roster = await first;
+      if (roster?.role === "owner" && roster.copies) return { copies: roster.copies };
+    }
+  }
+  return client.call("artifact-copies", { params: { id } });
+}
+
+/** Company SSO makes an account at the first sign-in, whatever sign-up says. An older server doesn't say: false. */
+const needsAccountFirst = (v: Version | undefined): boolean =>
+  v?.mode === "public" && v.signup === "invite" && !v.signin_methods?.includes("sso");
+
+interface Source {
+  client: Pick<Client, "call">;
+  id: string;
+  onChange: SyncEngine["onChange"];
+  firstSharing?: Promise<ArtifactSharing | undefined>;
+}
+
+/** Whether you are an admin, asked once and only of a server where new people need an account first. */
+function askAdmin(client: Source["client"]) {
+  let admin: boolean | undefined;
+  return async (about: Version | undefined) => {
+    if (needsAccountFirst(about)) admin ??= await client.call("me").then(isAdmin, () => undefined);
+    return admin;
+  };
+}
+
 /** Loads the Share window's data and follows changes from its own source while open. */
 export function watchShareCopies(
-  { client, id, onChange }: { client: Pick<Client, "call">; id: string; onChange: SyncEngine["onChange"] },
+  { client, id, onChange, firstSharing }: Source,
   { loaded, failed }: { loaded: (data: ShareCopies) => void; failed: (error: unknown) => void },
 ): ShareCopiesWatch {
   let live = true;
@@ -38,20 +80,22 @@ export function watchShareCopies(
   let data: ShareCopies | undefined;
   // What the server can do, from its last answer: a read of it that fails later takes nothing away.
   let known: Version | undefined;
+  const asAdmin = askAdmin(client);
   let later: ReturnType<typeof setTimeout> | undefined;
   let tries = 0;
   let failure: { request: number; error: unknown } | undefined;
   const reload = async () => {
     const request = ++latest;
     try {
-      const [hosts, copies, version] = await Promise.all([
+      const about = askVersion(client).catch((error: unknown) => {
+        if (known) return known;
+        throw error;
+      });
+      const [hosts, copies, version, isOne] = await Promise.all([
         client.call("share-hosts"),
-        client.call("artifact-copies", { params: { id } }),
-        // Without an answer yet it is not known to be an older server, whose Share is another one.
-        askVersion(client).catch((error: unknown) => {
-          if (known) return known;
-          throw error;
-        }),
+        readCopies(client, id, about, request === 1 ? firstSharing : undefined),
+        about,
+        about.then(asAdmin),
       ]);
       answered = Math.max(answered, request);
       if (live && request > shown) {
@@ -62,6 +106,8 @@ export function watchShareCopies(
           copies: copies.copies,
           left: copies.left,
           mode: version?.mode,
+          accountFirst: needsAccountFirst(version),
+          admin: isOne,
           hostedOff: version?.hosted_off,
           pages: !!version?.features?.includes("several-links"),
           give: !!version?.features?.includes("give"),

@@ -1,3 +1,4 @@
+import { composing } from "@cadenza/ui-web";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { KeyId } from "@cadenza/keys";
 import type { KeyHandlers } from "./keyHandlers.ts";
@@ -129,7 +130,7 @@ export function KeyProvider({ children }: { children: ReactNode }) {
         if (!loading) load();
         return;
       }
-      if (e.defaultPrevented || e.isComposing || insidePopup(e.target) || choosing(e) || modalOpen()) {
+      if (e.defaultPrevented || composing(e) || insidePopup(e.target) || choosing(e) || modalOpen()) {
         matcher.reset();
         return;
       }

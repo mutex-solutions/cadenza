@@ -32,17 +32,6 @@ INSERT INTO terms_acceptances (subject, version, accepted_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (subject, version) DO NOTHING
 `
-	case "AcceptedFromOwner":
-		return `-- name: AcceptedFromOwner :one
-SELECT CAST(CASE WHEN EXISTS (
-  SELECT 1 FROM share_people p WHERE p.owner_id = $1 AND p.person_id = $2 AND p.state = 'in'
-    AND p.mention_seq <= $3
-) OR EXISTS (
-  SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
-  WHERE c.owner_id = $1 AND r.person_id = $2 AND r.state = 'accepted'
-    AND r.mention_seq <= $3
-) THEN 1 ELSE 0 END AS BIGINT) AS known
-`
 	case "AcceptedTerms":
 		return `-- name: AcceptedTerms :one
 SELECT version, accepted_at FROM terms_acceptances WHERE subject = $1
@@ -114,9 +103,16 @@ WITH accepted AS (
   UNION ALL
   SELECT r.person_id, r.mention_seq FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
     WHERE c.owner_id = $1 AND r.state = 'accepted'
+    AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
+), eligible AS (
+  SELECT a.person_id, a.mention_seq FROM accepted a WHERE NOT EXISTS (
+    SELECT 1 FROM mention_permissions x WHERE x.owner_id = $1 AND x.person_id = a.person_id
+  )
+  UNION ALL
+  SELECT person_id, mention_seq FROM mention_permissions WHERE owner_id = $1 AND allowed
 ), known AS (
   SELECT p.handle, p.owner_id, MIN(a.mention_seq) AS first_seq
-  FROM accepted a JOIN share_profiles p ON p.owner_id = a.person_id
+  FROM eligible a JOIN share_profiles p ON p.owner_id = a.person_id
   GROUP BY p.handle, p.owner_id
 )
 SELECT m.seq, m.owner_id, m.artifact_id, m.first_place, m.by_kind, m.by_id, m.handle_text, m.excerpt, m.name_seq, m.level_at_save, m.created_at, m.pending, m.already_in, CAST(COALESCE(k.owner_id, '') AS TEXT) AS recipient,
@@ -154,6 +150,11 @@ FROM access_requests x
 WHERE x.owner_id = $1
   AND x.session_id = $2 AND x.status = 'denied' AND x.wants = 'edit'
 `
+	case "AllowMentions":
+		return `-- name: AllowMentions :exec
+INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES ($1, $2, TRUE)
+ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = TRUE
+`
 	case "AnswerBefore":
 		return `-- name: AnswerBefore :one
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id, author_id, author_agent FROM replies WHERE owner_id = $1 AND question_id = $2 AND kind = 'answer'
@@ -164,6 +165,17 @@ ORDER BY seq DESC LIMIT 1
 		return `-- name: AnswerFor :one
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id, author_id, author_agent FROM replies WHERE owner_id = $1 AND question_id = $2 AND kind = 'answer'
 ORDER BY seq DESC LIMIT 1
+`
+	case "AnsweredSincePost":
+		return `-- name: AnsweredSincePost :one
+SELECT CAST(CASE WHEN EXISTS (
+  SELECT 1 FROM replies r
+  WHERE r.thread_id = $1 AND r.seq < $2
+    AND COALESCE(NULLIF(r.author_id, ''), r.owner_id) = $3
+    AND r.kind IN ('answer', 'verdict') AND NOT r.skipped
+    AND r.seq > COALESCE((SELECT MAX(e.seq) FROM events e WHERE e.owner_id = $3
+      AND e.thread_id = $1 AND e.kind = 'post.added' AND e.seq < $2), 0)
+) THEN 1 ELSE 0 END AS BIGINT) AS answered
 `
 	case "AppendEvent":
 		return `-- name: AppendEvent :one
@@ -264,6 +276,10 @@ SELECT DISTINCT r.id FROM replies r JOIN reply_grants g ON g.owner_id = r.owner_
 WHERE r.owner_id = $1 AND r.thread_id = $2 AND r.author_id = $3
 ORDER BY r.id
 `
+	case "BlockVersions":
+		return `-- name: BlockVersions :many
+SELECT version, source, created_at FROM blocks WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
+`
 	case "CancelDeviceRequestsFrom":
 		return `-- name: CancelDeviceRequestsFrom :exec
 UPDATE device_requests SET status = 'cancelled'
@@ -272,6 +288,19 @@ WHERE install_hash = $1 AND status IN ('pending', 'approved')
 	case "CancelShareInvites":
 		return `-- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = $1 WHERE email = $2 AND claimed_at IS NULL AND expires_at > $1
+`
+	case "CatalogHead":
+		return `-- name: CatalogHead :one
+SELECT owner_id, kind, name, use_version, waiting_version, used_at, deleted_at, created_at FROM catalog_heads WHERE owner_id = $1 AND kind = $2 AND name = $3
+`
+	case "CatalogHeads":
+		return `-- name: CatalogHeads :many
+SELECT owner_id, kind, name, use_version, waiting_version, used_at, deleted_at, created_at FROM catalog_heads WHERE owner_id = $1 ORDER BY used_at DESC, name
+`
+	case "CatalogThreads":
+		return `-- name: CatalogThreads :many
+SELECT DISTINCT t.id, t.title FROM threads t JOIN posts p ON p.thread_id=t.id JOIN attachments a ON a.post_id=p.id
+WHERE t.owner_id=$1 AND (a.template=$2 OR a.view LIKE $3 OR a.file LIKE $3) ORDER BY t.title,t.id
 `
 	case "ClaimAccountReport":
 		return `-- name: ClaimAccountReport :execrows
@@ -311,6 +340,11 @@ WHERE owner_id = $1 AND artifact_id = $2 AND deleted_at <= $3
 UPDATE email_code_guards SET failures = 0, lockouts = 0, locked_until = 0
 WHERE email = $1 AND purpose = $2
 `
+	case "ClearOwnerPrompt":
+		return `-- name: ClearOwnerPrompt :exec
+DELETE FROM mention_asks WHERE owner_id = $1 AND artifact_id = $2
+  AND handle_text = $3 AND NOT pending AND by_kind = 'person' AND by_id = owner_id AND excerpt <> ''
+`
 	case "ClearPendingFile":
 		return `-- name: ClearPendingFile :exec
 DELETE FROM pending_file_deletions WHERE sha256 = $1
@@ -328,6 +362,11 @@ WHERE owner_id = $1 AND artifact_id = $2 AND client_id = $3
 		return `-- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = $1, note = $2, closed_at = $3
 WHERE id = $4 AND status = 'open'
+`
+	case "CloseAgentQuestionsAbout":
+		return `-- name: CloseAgentQuestionsAbout :exec
+UPDATE mentions SET state = 'refused', excerpt = ''
+WHERE owner_id = $1 AND person_id = $2 AND by_kind = 'agent' AND state = 'asked'
 `
 	case "CloseArtifactPublishRequests":
 		return `-- name: CloseArtifactPublishRequests :many
@@ -617,6 +656,11 @@ VALUES ($1, $2, $3, $4, $5, $6,
 		return `-- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+	case "CreateBlock":
+		return `-- name: CreateBlock :exec
+INSERT INTO blocks (owner_id, name, version, source, definition, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 	case "CreateCopy":
 		return `-- name: CreateCopy :exec
@@ -993,7 +1037,15 @@ SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', '
 		return `-- name: DropClosedClaimed :execrows
 DELETE FROM notifications
 WHERE notifications.owner_id = $1 AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
-  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
+  AND (
+  -- A held row has no device. For questions its device slot holds the
+  -- question reference, including the first question of a set.
+  (notifications.device_id <> '' AND NOT EXISTS (
+    SELECT 1 FROM questions q WHERE q.id = notifications.device_id AND q.thread_id = notifications.thread_id
+      AND (q.status = 'open' OR (q.ordinal > 0 AND EXISTS (
+        SELECT 1 FROM questions sibling WHERE sibling.post_id = q.post_id AND sibling.session_id = q.session_id
+          AND sibling.ordinal > 0 AND sibling.status = 'open')))))
+  OR (NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
   AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
   AND NOT EXISTS (
     SELECT 1 FROM share_people p
@@ -1002,9 +1054,10 @@ WHERE notifications.owner_id = $1 AND notifications.status = 'summarizing' AND n
     JOIN accounts m ON m.id = p.person_id AND m.suspended_at IS NULL
     WHERE p.artifact_id = notifications.thread_id AND p.person_id = notifications.owner_id
       AND p.owner_id <> p.person_id AND p.state = 'in' AND p.role IN ('view', 'edit')
+      AND (notifications.device_id = '' OR p.role = 'edit')
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
-      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))
+      AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))))
 `
 	case "DropOldHandle":
 		return `-- name: DropOldHandle :exec
@@ -1134,6 +1187,10 @@ DELETE FROM member_usage WHERE owner_id = $1 AND person_id = $2
 		return `-- name: ForgetMention :exec
 DELETE FROM mention_asks WHERE seq = $1
 `
+	case "ForgetMentionPermission":
+		return `-- name: ForgetMentionPermission :exec
+UPDATE mention_permissions SET allowed = FALSE WHERE owner_id = $1 AND person_id = $2
+`
 	case "GetAccessChoices":
 		return `-- name: GetAccessChoices :one
 SELECT level, agents_edit FROM access_levels WHERE owner_id = $1
@@ -1188,6 +1245,10 @@ SELECT owner_id, artifact_id, rule, machine_id, hidden, updated_at FROM artifact
 	case "GetArtifactDraft":
 		return `-- name: GetArtifactDraft :one
 SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version, live, kept_revision, only_owner, mention_seq FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
+`
+	case "GetBlock":
+		return `-- name: GetBlock :one
+SELECT owner_id, name, version, source, definition, created_at FROM blocks WHERE owner_id = $1 AND name = $2 AND version = $3
 `
 	case "GetBlockNames":
 		return `-- name: GetBlockNames :one
@@ -1455,6 +1516,11 @@ SELECT COUNT(*) FROM share_blocks WHERE owner_id = $1 AND person_id = $2
 		return `-- name: IsContact :one
 SELECT COUNT(*) FROM share_contacts WHERE owner_id = $1 AND person_id = $2
 `
+	case "KeepOwnerPrompt":
+		return `-- name: KeepOwnerPrompt :exec
+UPDATE mention_asks SET excerpt = $1
+WHERE seq = $2 AND NOT pending AND by_kind = 'person' AND by_id = owner_id
+`
 	case "KnownOldHandles":
 		return `-- name: KnownOldHandles :many
 SELECT o.id, o.key_hash, o.owner_id, o.handle, o.why, o.ended_at, o.held_until, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
@@ -1705,7 +1771,8 @@ ORDER BY created_at, id
 `
 	case "ListMentions":
 		return `-- name: ListMentions :many
-SELECT owner_id, artifact_id, person_id, first_place, by_kind, by_id, handle_text, excerpt, state, created_at, invited_at FROM mentions WHERE owner_id = $1 AND artifact_id = $2 ORDER BY created_at, person_id
+SELECT m.owner_id, m.artifact_id, m.person_id, m.first_place, m.by_kind, m.by_id, m.handle_text, m.excerpt, m.state, m.created_at, m.invited_at, CAST(COALESCE((SELECT level FROM mention_settings s WHERE s.owner_id = m.owner_id), 'view') AS TEXT) AS agent_level
+FROM mentions m WHERE m.owner_id = $1 AND artifact_id = $2 ORDER BY created_at, person_id
 `
 	case "ListMutes":
 		return `-- name: ListMutes :many
@@ -1736,6 +1803,11 @@ SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted
 	case "ListOpenPublishRequests":
 		return `-- name: ListOpenPublishRequests :many
 SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = $1 AND status IN ('open', 'publishing')
+ORDER BY created_at, id
+`
+	case "ListOpenShareInvitesTo":
+		return `-- name: ListOpenShareInvitesTo :many
+SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE email = $1 AND email_only = 1 AND claimed_at IS NULL AND expires_at > $2
 ORDER BY created_at, id
 `
 	case "ListPageReaders":
@@ -2049,6 +2121,12 @@ SELECT artifact_id FROM artifact_access
 WHERE owner_id = $1 AND rule = 'machine' AND machine_id = $2
 ORDER BY artifact_id
 `
+	case "MarkCatalogUsed":
+		return `-- name: MarkCatalogUsed :exec
+INSERT INTO catalog_heads (owner_id, kind, name, use_version, used_at, created_at)
+VALUES ($1, $2, $3, 1, $4, 0)
+ON CONFLICT (owner_id, kind, name) DO UPDATE SET used_at = excluded.used_at
+`
 	case "MarkDelivered":
 		return `-- name: MarkDelivered :execrows
 UPDATE replies SET delivered_at = $1
@@ -2105,6 +2183,37 @@ SELECT COUNT(*) FROM mention_names WHERE owner_id = $1 AND seq > $2
 SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = $1 AND thread_id = $2
   AND seq < $3 AND NOT question ORDER BY seq DESC LIMIT 1
 `
+	case "MentionSettings":
+		return `-- name: MentionSettings :many
+SELECT CAST(COALESCE(s.level, 'view') AS TEXT) AS level, CAST(COALESCE(a.person_id, '') AS TEXT) AS person_id,
+  -- As in MovedAway, keep the name the viewer knew before a block.
+  CAST(CASE WHEN b.owner_id IS NOT NULL AND (p.changed_at >= b.created_at OR EXISTS (
+      SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
+    THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
+      ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE COALESCE(p.handle, '') END AS TEXT) AS handle,
+  CAST(CASE WHEN b.owner_id IS NOT NULL THEN '' ELSE COALESCE(p.name, '') END AS TEXT) AS name
+FROM mention_clock c LEFT JOIN mention_settings s ON s.owner_id = $1
+LEFT JOIN mention_permissions a ON a.owner_id = $1 AND a.allowed
+LEFT JOIN share_profiles p ON p.owner_id = a.person_id
+LEFT JOIN share_blocks b ON b.owner_id = a.person_id AND b.person_id = a.owner_id
+WHERE c.id = 1 ORDER BY handle, a.person_id
+`
+	case "MentionStanding":
+		return `-- name: MentionStanding :one
+SELECT CAST(COALESCE((
+  SELECT CASE WHEN NOT a.allowed THEN 'ask' WHEN a.mention_seq > $1 THEN 'settled' ELSE 'known' END
+  FROM mention_permissions a
+  WHERE a.owner_id = $2 AND a.person_id = $3
+), CASE WHEN EXISTS (
+  SELECT 1 FROM share_people p WHERE p.owner_id = $2 AND p.person_id = $3 AND p.state = 'in'
+    AND p.mention_seq <= $1
+) OR EXISTS (
+  SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
+  WHERE c.owner_id = $2 AND r.person_id = $3 AND r.state = 'accepted'
+    AND r.mention_seq <= $1
+    AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
+) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing
+`
 	case "MovedAway":
 		return `-- name: MovedAway :many
 SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
@@ -2154,6 +2263,15 @@ SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, w
 		return `-- name: OpenShareInviteTo :one
 SELECT COUNT(*) FROM share_invites WHERE email = $1 AND claimed_at IS NULL AND expires_at > $2
 `
+	case "OwnerPrompts":
+		return `-- name: OwnerPrompts :many
+SELECT a.seq, a.owner_id, a.artifact_id, a.first_place, a.by_kind, a.by_id, a.handle_text, a.excerpt, a.name_seq, a.level_at_save, a.created_at, a.pending, a.already_in, p.owner_id AS person_id FROM mention_asks a
+JOIN share_profiles p ON p.handle = a.handle_text
+JOIN mention_names n ON n.owner_id = p.owner_id AND n.seq <= a.name_seq
+WHERE a.owner_id = $1 AND a.artifact_id = $2
+  AND NOT a.pending AND a.by_kind = 'person' AND a.by_id = a.owner_id AND a.excerpt <> ''
+ORDER BY a.seq
+`
 	case "OwnersWithoutAccount":
 		return `-- name: OwnersWithoutAccount :many
 SELECT o.id, o.created_at FROM owners o LEFT JOIN accounts a ON a.id = o.id WHERE a.id IS NULL ORDER BY o.created_at
@@ -2174,6 +2292,12 @@ WHERE owner_id = $1 AND artifact_id = $2 AND removed_at IS NULL
 	case "PendingMentions":
 		return `-- name: PendingMentions :many
 SELECT seq, owner_id, artifact_id, first_place, by_kind, by_id, handle_text, excerpt, name_seq, level_at_save, created_at, pending, already_in FROM mention_asks WHERE pending ORDER BY seq LIMIT 64
+`
+	case "PendingQuestionRetries":
+		return `-- name: PendingQuestionRetries :many
+SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
+WHERE status = 'retry' AND created_at <= $1
+ORDER BY created_at, id LIMIT 256
 `
 	case "PickedUpReplies":
 		return `-- name: PickedUpReplies :many
@@ -2310,6 +2434,13 @@ DELETE FROM trace WHERE owner_id = $1 AND artifact_id = $2
 		return `-- name: PurgeUnsentMarks :exec
 DELETE FROM unsent_marks WHERE artifact_id = $1 AND owner_id = $2
 `
+	case "PutCatalogHead":
+		return `-- name: PutCatalogHead :exec
+INSERT INTO catalog_heads (owner_id,kind,name,use_version,waiting_version,used_at,deleted_at,created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (owner_id,kind,name) DO UPDATE SET use_version=excluded.use_version,
+waiting_version=excluded.waiting_version,used_at=excluded.used_at,deleted_at=excluded.deleted_at
+`
 	case "PutSharePerson":
 		return `-- name: PutSharePerson :exec
 INSERT INTO share_people (owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_sealed, ends_at, owner_set, created_at, accepted_at)
@@ -2390,6 +2521,13 @@ UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
   OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
   THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'publishing'
+`
+	case "RememberBlockSelection":
+		return `-- name: RememberBlockSelection :exec
+UPDATE blocks SET source = 'agent-selected'
+WHERE blocks.owner_id = $1 AND blocks.name = $2 AND source = 'agent'
+AND version > 1 AND version <> $3
+AND version = (SELECT use_version FROM catalog_heads h WHERE h.owner_id = $1 AND h.kind = 'block' AND h.name = $2)
 `
 	case "RememberExpiredEvents":
 		return `-- name: RememberExpiredEvents :exec
@@ -2693,6 +2831,10 @@ ON CONFLICT (owner_id) DO UPDATE SET level = excluded.level, updated_at = exclud
 
 UPDATE accounts SET pending_email = $1 WHERE id = $2
 `
+	case "SetPostHTML":
+		return `-- name: SetPostHTML :exec
+UPDATE posts SET summary_html = $1 WHERE owner_id = $2 AND id = $3
+`
 	case "SetPublishRequestReason":
 		return `-- name: SetPublishRequestReason :execrows
 UPDATE publish_requests SET reason = $1
@@ -2858,6 +3000,10 @@ RETURNING attempt_hash, link_hash, purpose, email, owner_id, code_hash, binding_
 UPDATE invite_links SET used = used + 1
 WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
 `
+	case "TakeQuestionRetry":
+		return `-- name: TakeQuestionRetry :execrows
+UPDATE notifications SET status = 'failed' WHERE id = $1 AND status = 'retry'
+`
 	case "TakeSigninStep":
 		return `-- name: TakeSigninStep :one
 DELETE FROM signin_steps WHERE id_hash = $1 AND kind = $2
@@ -2866,6 +3012,10 @@ RETURNING id_hash, kind, owner_id, binding_hash, data, created_at, expires_at
 	case "TellByHandle":
 		return `-- name: TellByHandle :exec
 UPDATE shared_pages SET told_at = $1 WHERE copy_id = $2 AND person_id = $3 AND told_at = 0
+`
+	case "TemplateVersions":
+		return `-- name: TemplateVersions :many
+SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
 `
 	case "ThreadSessions":
 		return `-- name: ThreadSessions :many
@@ -3105,6 +3255,11 @@ SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.
     WHERE s.id = r.session_id AND s.owner_id = r.owner_id AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at > $1) AS BIGINT) AS live
 FROM replies r WHERE r.owner_id = $2 AND r.question_id = $3 AND r.kind = 'answer'
 ORDER BY r.seq DESC LIMIT 1
+`
+	case "WithdrawMention":
+		return `-- name: WithdrawMention :exec
+INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES ($1, $2, FALSE)
+ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = FALSE
 `
 	}
 	return ""

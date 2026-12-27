@@ -75,8 +75,8 @@ function messages(show: (t: ToastState | null) => void) {
     if (now?.news) waiting.unshift(now);
     put({ text, undo, ms });
   };
-  const news: Shell["news"] = (text, open) => {
-    const m = { text, open, news: true };
+  const news: Shell["news"] = (text, open, undo) => {
+    const m = { text, open, undo, news: true };
     if (undoing || now?.undo || now?.news || sheetsOpen.any()) waiting.push(m);
     else put(m);
   };

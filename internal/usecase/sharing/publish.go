@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -149,9 +150,10 @@ func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, s
 	if err != nil {
 		return false, err
 	}
+	own := linkbase.WithFiles(ctx, "") // this server follows these links itself
 	srcs := make([]FileSource, 0, len(refs))
 	for _, ref := range refs {
-		u, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256, ref.Name)
+		u, err := s.d.Files.DownloadURL(own, owner, ref.SHA256, ref.Name)
 		if err != nil {
 			return false, err
 		}

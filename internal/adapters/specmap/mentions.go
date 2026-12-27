@@ -9,11 +9,20 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
+// MentionSettingsToSpec maps the owner's mention settings.
+func MentionSettingsToSpec(settings sharing.MentionSettings) spec.MentionSettings {
+	out := spec.MentionSettings{Level: settings.Level}
+	for _, p := range settings.Allowed {
+		out.Allowed = append(out.Allowed, spec.MentionPermission{ID: p.ID, Handle: p.Handle, Name: p.Name})
+	}
+	return out
+}
+
 // MentionQuestionsToSpec keeps the account and the words together.
 func MentionQuestionsToSpec(rows []sharing.MentionQuestion) spec.MentionQuestions {
 	items := make([]spec.MentionQuestion, 0, len(rows))
 	for _, q := range rows {
-		items = append(items, spec.MentionQuestion{Person: PersonToSpec(q.Person), ByKind: q.By.Kind, ByID: q.By.ID, Place: q.Place, Excerpt: q.Excerpt})
+		items = append(items, spec.MentionQuestion{Person: PersonToSpec(q.Person), ByKind: q.By.Kind, ByID: q.By.ID, Place: q.Place, Excerpt: q.Excerpt, Remember: q.Remember, Level: q.Level})
 	}
 	return spec.MentionQuestions{Items: items}
 }

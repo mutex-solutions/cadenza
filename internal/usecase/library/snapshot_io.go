@@ -12,7 +12,9 @@ type Snapshot struct {
 	// are only a question.
 	Number  int
 	Summary string
-	Post    PostView
+	// Lines: the text is a note's, read line by line (NoteHTML).
+	Lines bool
+	Post  PostView
 	// Files are the version's attached files, to copy along.
 	Files []media.FileRef
 	// Own is true when the agent asking may continue the artifact: it made

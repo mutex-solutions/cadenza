@@ -3,8 +3,11 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -96,4 +99,72 @@ func (r *repo) FinishHeld(ctx context.Context, owner kernel.OwnerID) (int, error
 // failed summary is tried again later.
 func (r *repo) UnclaimHeld(ctx context.Context, owner kernel.OwnerID) error {
 	return wrap(r.q.UnclaimHeldNotifications(ctx, string(owner)), "unclaim held notifications")
+}
+
+func (r *repo) AnsweredSincePost(ctx context.Context, owner kernel.OwnerID, threadID string, postSeq int64) (bool, error) {
+	n, err := r.q.AnsweredSincePost(ctx, db.AnsweredSincePostParams{ThreadID: threadID, Recipient: string(owner), PostSeq: postSeq})
+	return n != 0, wrap(err, "check answers before a post")
+}
+
+func (r *repo) PendingQuestionRetries(ctx context.Context, before time.Time) ([]notifydomain.Entry, error) {
+	rows, err := r.q.PendingQuestionRetries(ctx, ms(before))
+	if err != nil {
+		return nil, wrap(err, "list failed questions")
+	}
+	out := make([]notifydomain.Entry, 0, len(rows))
+	for _, row := range rows {
+		_, suffix, _ := strings.Cut(row.ID, ":")
+		count, question, _ := strings.Cut(suffix, ":")
+		attempt, err := strconv.Atoi(count)
+		if err != nil {
+			return nil, wrap(err, "read question attempt")
+		}
+		out = append(out, notifydomain.Entry{ID: row.ID, Owner: kernel.OwnerID(row.OwnerID), DeviceID: row.DeviceID, ThreadID: row.ThreadID, CreatedAt: tm(row.CreatedAt), QuestionID: question, Attempt: attempt})
+	}
+	return out, nil
+}
+
+func (r *repo) TakeQuestionRetry(ctx context.Context, id string) (bool, error) {
+	n, err := r.q.TakeQuestionRetry(ctx, id)
+	return n == 1, wrap(err, "take question retry")
+}
+
+func (r *repo) CreateNotification(ctx context.Context, e *notifydomain.Entry) error {
+	// Held notifications have no device. Keep the question reference in
+	// that slot so even a restarted summary can check this exact question.
+	device := e.DeviceID
+	if e.Status == notifydomain.StatusHeld {
+		device = e.QuestionID
+	}
+	// A failed send is its own durable retry ticket. Keep its reference
+	// and retry number in a private suffix, never in the public log.
+	id, status := e.ID, e.Status
+	if e.Attempt > 0 && status == notifydomain.StatusFailed {
+		id += ":" + strconv.Itoa(e.Attempt) + ":" + e.QuestionID
+		status = "retry"
+	}
+	return wrap(r.q.CreateNotification(ctx, db.CreateNotificationParams{ID: id, OwnerID: string(e.Owner), DeviceID: device,
+		Provider: e.Provider, Title: e.Title, Body: e.Body, ThreadID: e.ThreadID, Status: status, Error: e.Error,
+		CreatedAt: ms(e.CreatedAt), Kind: e.Kind}), "log notification")
+}
+
+func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]notifydomain.Entry, error) {
+	ns, err := r.q.ListNotifications(ctx, db.ListNotificationsParams{OwnerID: string(owner), RowLimit: int64(limit)})
+	if err != nil {
+		return nil, wrap(err, "list notifications")
+	}
+	out := make([]notifydomain.Entry, 0, len(ns))
+	for _, n := range ns {
+		var question string
+		n.ID, _, _ = strings.Cut(n.ID, ":")
+		switch n.Status {
+		case "retry":
+			n.Status = notifydomain.StatusFailed
+		case notifydomain.StatusHeld, notifydomain.StatusSummarizing, notifydomain.StatusDelivered, notifydomain.StatusSummarized:
+			question, n.DeviceID = n.DeviceID, ""
+		}
+		out = append(out, notifydomain.Entry{ID: n.ID, Owner: kernel.OwnerID(n.OwnerID), DeviceID: n.DeviceID, QuestionID: question, Provider: n.Provider,
+			Title: n.Title, Body: n.Body, ThreadID: n.ThreadID, Status: n.Status, Error: n.Error, CreatedAt: tm(n.CreatedAt), Kind: n.Kind})
+	}
+	return out, nil
 }

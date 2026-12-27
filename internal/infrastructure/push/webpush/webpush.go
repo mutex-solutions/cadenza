@@ -26,7 +26,10 @@ const (
 // DefaultTTL is how long a push service keeps an undelivered message.
 const DefaultTTL = 24 * time.Hour
 
-var _ notify.Sender = (*Sender)(nil)
+var (
+	_ notify.Sender         = (*Sender)(nil)
+	_ notify.TokenValidator = (*Sender)(nil)
+)
 
 // Config holds the server's VAPID identity.
 type Config struct {
@@ -47,7 +50,7 @@ type Config struct {
 	// or ProviderUnifiedPush.
 	Provider string
 	// Services are the push services a "webpush" endpoint's host must be
-	// (or be under); nil means DefaultServices. UnifiedPush distributors are
+	// (or be under); nil means the browsers' own. UnifiedPush distributors are
 	// self-hosted anywhere, so "unifiedpush" endpoints are not checked
 	// against it: they only have to be on the public internet.
 	Services []string
@@ -74,9 +77,6 @@ func New(cfg Config) (*Sender, error) {
 	}
 	if cfg.Provider == "" {
 		cfg.Provider = Provider
-	}
-	if cfg.Services == nil {
-		cfg.Services = DefaultServices
 	}
 	return &Sender{cfg: cfg}, nil
 }
@@ -134,6 +134,13 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 	}
 }
 
+// ValidateToken refuses at registration a subscription Send would refuse every
+// time, so nobody is told that notifications are on when none can arrive.
+func (s *Sender) ValidateToken(token json.RawMessage) error {
+	_, err := s.parseToken(token)
+	return err
+}
+
 // parseToken decodes and checks a PushSubscription. The endpoint must be
 // https so the server only posts to real push services over TLS, and for
 // "webpush" one of the known browser push services.
@@ -148,8 +155,8 @@ func (s *Sender) parseToken(token json.RawMessage) (*wp.Subscription, error) {
 		return nil, kernel.Invalid("web push endpoint %q is not an https URL", sub.Endpoint)
 	}
 	if s.cfg.Provider == Provider && !knownService(u.Hostname(), s.cfg.Services) {
-		return nil, kernel.Invalid("web push endpoint host %q is not a known push service", u.Hostname()).
-			WithFix("subscribe from a browser, or add the service's host to CADENZA_WEBPUSH_SERVICES")
+		return nil, kernel.Invalid("this server can't send notifications to this browser: %s is not a known push service", u.Hostname()).
+			WithFix("use Chrome, Firefox, Safari or Edge, or ask whoever runs the server to add that address to CADENZA_WEBPUSH_SERVICES")
 	}
 	if sub.Keys.P256dh == "" || sub.Keys.Auth == "" {
 		return nil, kernel.Invalid("web push token is missing keys.p256dh or keys.auth")

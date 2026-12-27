@@ -257,6 +257,8 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
           var s = document.createElement("div");
           s.className = "cz-host-summary cz-md";
           s.innerHTML = safeHtml(post.summary_html);
+          // A picture is a block here: the end of its own line would add an empty one.
+          s.querySelectorAll("img + br").forEach(function (br) { if (br.previousSibling.nodeName === "IMG") br.remove(); });
           // A kept viewer from an older server may not have this method yet.
           var pictures = [];
           var cleanup = V.prepareMarkdownTables && V.prepareMarkdownTables(s, post.title);
@@ -277,6 +279,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
                 img.setAttribute("data-file", sha);
               }
             }
+            if (file && file.file.block) return;
             if (!file || file.file.type.indexOf("image/") !== 0) { img.remove(); return; }
             if (file.file.width && file.file.height) {
               img.setAttribute("width", file.file.width);
@@ -298,6 +301,8 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         root.appendChild(sec);
         var o = {};
         for (var k in opts) o[k] = opts[k];
+        o.blockRoot = sec.querySelector(".cz-host-summary");
+        o.staticBlocks = !!post.staticBlocks;
         o.pages = pagesOf(post.id, (at || {})[post.id]);
         if (post.drawing) attachments = drawingFor(post, o);
         o.media = openedOn(post.id, comments);

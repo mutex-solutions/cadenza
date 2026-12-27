@@ -4,6 +4,27 @@ import type { NoteRecord } from "./store";
 import { LOOK_AGAIN_MS, NOTE_IDLE_MS } from "./timing";
 import { Away, Closed, diskOf, fakeLink, gate, Gone, open, settle, T, Waits } from "./session.fake";
 
+it.each(["local", "own", "shared"])("keeps a %s note on disk through continuous typing without sending early", async (kind) => {
+  const link = kind === "local" ? undefined : fakeLink();
+  if (link && kind === "shared") link.owner = { handle: "lee", name: "Lee" };
+  const n = open({ link });
+  await n.session.start();
+  for (let i = 1; i <= 30; i++) {
+    n.type(T("Plan", "a".repeat(i)));
+    for (const timer of [...n.timers]) {
+      timer.ms -= 100;
+      if (timer.ms <= 0 && n.timers.includes(timer)) await n.pause(timer.ms);
+    }
+    if (i % 10 === 0) expect((await n.file())?.text.body.length ?? 0).toBeGreaterThan(i - 10);
+  }
+  expect(link?.saved ?? []).toEqual([]);
+  if (link) {
+    await n.session.leave();
+    await settle();
+    expect(link.saved).toEqual([T("Plan", "a".repeat(30))]);
+  }
+});
+
 describe("somebody else's note", () => {
   const theirs = () => Object.assign(fakeLink({ text: T("Plan", "one") }), { artifactId: "art1", owner: { handle: "long", name: "Long" } });
 

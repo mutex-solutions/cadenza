@@ -40,14 +40,41 @@ describe("service worker", () => {
   it("shows the server's notification with its title, body and url", async () => {
     const { handlers, self } = load();
     const e = event({
-      data: { json: () => ({ title: "Claude Code · vm-03", body: "Keep promo visible?", url: "/t/t_81", thread_id: "t_81" }) },
+      data: {
+        json: () => ({ kind: "question", title: "Claude Code · vm-03", body: "Keep promo visible?", url: "/t/t_81", thread_id: "t_81" }),
+      },
     });
     handlers.push(e);
     await Promise.all(e.waits);
     expect(self.registration.showNotification).toHaveBeenCalledWith(
       "Claude Code · vm-03",
-      expect.objectContaining({ body: "Keep promo visible?", tag: "t_81", data: { url: "/t/t_81" } }),
+      expect.objectContaining({ body: "Keep promo visible?", tag: "t_81", data: { url: "/t/t_81", kind: "question" } }),
     );
+  });
+
+  it("rings for a question while an older notification of the same artifact is still there, and keeps one per artifact", async () => {
+    const { handlers, self } = load();
+    // What the browser does: one with a tag that is there takes its place, silently unless renotify says otherwise.
+    const there = new Map();
+    let rang = 0;
+    self.registration.showNotification = vi.fn(async (title, o) => {
+      if (o.renotify && !o.tag) throw new TypeError("renotify needs a tag");
+      if (!there.has(o.tag) || o.renotify) rang++;
+      there.set(o.tag ?? Symbol(), title);
+    });
+    const push = async (msg) => {
+      const e = event({ data: { json: () => msg } });
+      handlers.push(e);
+      await Promise.all(e.waits);
+    };
+    await push({ title: "posted work", url: "/a/t_1", thread_id: "t_1" });
+    await push({ title: "is waiting for your answer", url: "/a/t_1", thread_id: "t_1" });
+    expect(rang).toBe(2);
+    expect([...there.values()]).toEqual(["is waiting for your answer"]);
+    // A test or a summary belongs to no artifact.
+    await push({ title: "Cadenza", url: "/" });
+    await push({ title: "Cadenza", url: "/", thread_id: "" });
+    expect(rang).toBe(4);
   });
 
   it("opens Shared with you for a shared-with-you notification", async () => {

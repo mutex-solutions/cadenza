@@ -168,6 +168,9 @@ func TestSetupLoginAndCookies(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("cookie auth: %d", res.StatusCode)
 	}
+	if got := res.Header.Get("Cadenza-After"); got != itoa(h.Bus.Released()) {
+		t.Fatalf("me: got change number %q, want %d", got, h.Bus.Released())
+	}
 	h.mustCall(t, "POST", "/api/v1/auth/logout", login.Token, nil, nil)
 	if code, _ := h.call(t, "GET", "/api/v1/me", login.Token, nil, nil); code != 401 {
 		t.Fatal("logged-out token still works")

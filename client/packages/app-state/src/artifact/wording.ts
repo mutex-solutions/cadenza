@@ -23,11 +23,13 @@ export const answerWords = {
   /** On a comment about a version that isn't the latest. */
   olderVersion: (n?: number) => `There's a newer version. This goes with ${n ? `version ${n}, ` : ""}the one you were reading.`,
   notSent: "Not sent",
+  yourComment: "Your comment",
   /** Beside words whose send failed or was cut off, once the error itself is gone. */
   notSentYet: "Not sent yet. Your words are still here to send.",
   takenBack: "You took this comment back, so it isn't there. Send it again to add it as a new one.",
   unsent: {
     viewsOnly: "You can only view this now. Your words are still here to copy.",
+    gone: "This is no longer available. Your words are still here to copy.",
     newVersion: "A new version arrived before you sent this. Your words are still here to copy.",
     answered: "This was already answered. Your words are still here to copy.",
     /** Two answered at once, and somebody else's came first. */

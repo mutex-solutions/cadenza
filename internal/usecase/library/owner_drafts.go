@@ -7,6 +7,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Drafts are private to the owner: only these owner calls read them,
@@ -33,21 +35,7 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 		return DraftOutput{}, err
 	}
 	now := s.clock.Now()
-	var to draftSave
-	var late *Draft
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
-		if err := r.LockOwner(ctx, owner); err != nil {
-			return err
-		}
-		var err error
-		// Committed with the refusal: the text a late save would have
-		// covered is a version before its editor hears of it.
-		if late, err = s.keepBeforeLateSave(ctx, r, rec, owner, in, now); late != nil || err != nil {
-			return err
-		}
-		to, err = s.saveDraftIn(ctx, r, rec, owner, in, now)
-		return err
-	})
+	to, late, err := s.saveOrKeep(ctx, owner, in, now)
 	if err != nil {
 		return DraftOutput{}, err
 	}
@@ -62,66 +50,24 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 		ArtifactID: d.ArtifactID, BaseVersion: d.BaseVersion}, nil
 }
 
-// saveDraftIn stores the save inside the transaction.
-func (s *Service) saveDraftIn(ctx context.Context, r Repo, rec *recorder, owner kernel.OwnerID, in DraftInput, now time.Time) (draftSave, error) {
-	to, err := s.draftFor(ctx, r, owner, in, now)
-	if err != nil {
-		return draftSave{}, err
-	}
+// store writes the chosen draft and any displaced text.
+func (to draftSave) store(ctx context.Context, r Repo, rec *recorder, owner kernel.OwnerID, in DraftInput, now time.Time) error {
 	if err := keepFiles(ctx, r, owner, withPreviews(in.Files)); err != nil {
-		return draftSave{}, err
+		return err
 	}
 	if to.aside != nil {
 		if err := createDraft(ctx, r, rec, to.aside, now); err != nil {
-			return draftSave{}, err
+			return err
 		}
 	}
 	if to.created {
-		return to, createDraft(ctx, r, rec, to.draft, now)
+		return createDraft(ctx, r, rec, to.draft, now)
 	}
 	if err := r.UpdateDraft(ctx, to.draft); err != nil {
-		return draftSave{}, err
+		return err
 	}
-	_, err = rec.add(ctx, draftEvent(to.draft, to.draft.ArtifactID, now))
-	return to, err
-}
-
-// keepBeforeLateSave keeps a live draft's text as a version when the save
-// was made from an older revision, or without knowing that the canvas has a
-// draft by now, and returns that draft: the save is refused.
-func (s *Service) keepBeforeLateSave(ctx context.Context, r Repo, rec *recorder, owner kernel.OwnerID, in DraftInput, now time.Time) (*Draft, error) {
-	if in.Revision == nil {
-		return nil, nil
-	}
-	read, err := draftBefore(ctx, r, owner, in)
-	late := func(d *Draft) bool { return d.Dirty() && (in.ID == "" || d.Revision != *in.Revision) }
-	if read == nil || err != nil || !late(read) {
-		return nil, err
-	}
-	t, d, err := lockNote(ctx, r, owner, read.ID)
-	if err != nil || !late(d) {
-		return nil, err
-	}
-	if _, err := s.keepIn(ctx, r, rec, t, d, now); err != nil {
-		return nil, err
-	}
-	return d, nil
-}
-
-// draftBefore is the draft a save may cover: the one it names, or for a first
-// save of an app that knows live drafts the one its canvas has. An older app
-// finds that draft in its list and asks the person. Nil when there is none.
-func draftBefore(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput) (d *Draft, err error) {
-	switch {
-	case in.ID != "":
-		d, err = r.GetDraft(ctx, owner, in.ID)
-	case in.ArtifactID != "" && in.Live:
-		d, err = r.ArtifactDraft(ctx, owner, in.ArtifactID)
-	}
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, nil
-	}
-	return d, err
+	_, err := rec.add(ctx, draftEvent(to.draft, to.draft.ArtifactID, now))
+	return err
 }
 
 // goLive checks a save that makes d a draft the server keeps. On a canvas
@@ -177,6 +123,8 @@ func createDraft(ctx context.Context, r Repo, rec *recorder, d *Draft, now time.
 
 // draftSave is where a save goes.
 type draftSave struct {
+	// Files before the locked draft was updated, for checking kept blocks.
+	previous []media.FileRef
 	// draft already holds the new content.
 	draft   *Draft
 	created bool
@@ -195,10 +143,10 @@ func (to draftSave) moved(in DraftInput) bool {
 // draftFor decides where a save goes. A save that names a revision hears
 // when its draft or canvas is gone. An app that names none can only show an
 // error then and lose the text, so its save starts a new draft.
-func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (draftSave, error) {
+func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, read *Draft, now time.Time) (draftSave, error) {
 	startAnew := func(err error) bool { return in.Revision == nil && kernel.Is(err, kernel.KindNotFound) }
 	if in.ID != "" {
-		if to, err := s.updatedDraft(ctx, r, owner, in, now); !startAnew(err) {
+		if to, err := s.updatedDraft(ctx, r, owner, in, read, now); !startAnew(err) {
 			return to, err
 		}
 	}
@@ -213,7 +161,8 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 		case rest != nil:
 			// An app from before 0.3.7 doesn't list the draft of a canvas
 			// at rest, which holds the canvas's own text.
-			return draftSave{draft: rest}, rest.takeFromOlderApp(in, now)
+			to := draftSave{draft: rest, previous: rest.Files}
+			return to, rest.takeFromOlderApp(in, now)
 		case other != "" && in.Revision != nil:
 			return draftSave{}, draftMovedOn().WithArtifact(artifactID)
 		case other != "" || err != nil:
@@ -284,7 +233,7 @@ func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in *DraftInp
 	if !t.isNote() {
 		return nil, "", kernel.Invalid("%s is not one of your canvases; only canvases have drafts", in.ArtifactID)
 	}
-	if in.BaseTitle != nil && librarydomain.DraftFollowsRename(in.Title, *in.BaseTitle) {
+	if in.BaseTitle != nil && librarydomain.DraftFollowsRename(textform.Compose(in.Title), textform.Compose(*in.BaseTitle)) {
 		in.Title = t.Title
 	}
 	d, err := r.ArtifactDraft(ctx, owner, in.ArtifactID)
@@ -333,19 +282,22 @@ func (d *Draft) takeFromOlderApp(in DraftInput, now time.Time) error {
 	return d.Update(DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}, now)
 }
 
-// updatedDraft is a save into the draft it names.
-func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, now time.Time) (draftSave, error) {
-	// Compare the revision under the same lock as a canvas rename. A save
-	// the server may keep also holds the canvas, as everything does that
-	// adds a version to it.
-	var t *Thread
-	var d *Draft
-	var err error
-	if in.Live {
-		t, d, err = lockNote(ctx, r, owner, in.ID)
-	} else {
-		d, err = r.GetDraftForUpdate(ctx, owner, in.ID)
+// lockForSave locks a live note's canvas before its draft. A private
+// draft only needs the same lock as a rename.
+func (in DraftInput) lockForSave(ctx context.Context, r Repo, owner kernel.OwnerID, read *Draft) (*Thread, *Draft, error) {
+	if !in.Live {
+		d, err := r.GetDraftForUpdate(ctx, owner, in.ID)
+		return nil, d, err
 	}
+	if read != nil {
+		return lockReadNote(ctx, r, read)
+	}
+	return lockNote(ctx, r, owner, in.ID)
+}
+
+// updatedDraft is a save into the draft it names.
+func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in DraftInput, read *Draft, now time.Time) (draftSave, error) {
+	t, d, err := in.lockForSave(ctx, r, owner, read)
 	if err != nil {
 		return draftSave{}, err
 	}
@@ -357,7 +309,7 @@ func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID
 			return draftSave{}, err
 		}
 	}
-	to, c := draftSave{draft: d}, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
+	to, c := draftSave{draft: d, previous: d.Files}, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
 	if in.Revision == nil && !s.unversioned.wrote(d, in.ClientID) && !d.holds(c) {
 		// The new text stays in this draft, so that the app publishes it to
 		// the canvas it shows.

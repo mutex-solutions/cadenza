@@ -9,3 +9,7 @@
   width: auto;
   min-width: 0;
 }
+/* How many, and how many are invited: with large text on a phone it goes on in a second line, never cut. */
+.cz-access-lines .cz-access-people span {
+  white-space: normal;
+}

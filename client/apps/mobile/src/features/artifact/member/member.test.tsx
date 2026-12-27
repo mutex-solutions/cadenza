@@ -213,7 +213,7 @@ describe("somebody else's artifact", () => {
       answers: { sharing: () => mine, "artifact-copies": () => ({ copies: [] }), "share-hosts": () => ({ hosts: [] }) },
       row: own,
     });
-    expect(screen.queryByTestId("artifact-who")).toBeNull();
+    expect(screen.getByTestId("artifact-who")).toHaveAccessibleName("1 invited");
     mine.people = [{ person: thu, role: "view", state: "in" } as never];
     await s.tell({ kind: "sharing.changed", thread: "t1", at: 1, seq: 1 });
     expect(screen.getByTestId("artifact-who")).toHaveAccessibleName(S.member.count(2));
@@ -283,6 +283,21 @@ describe("somebody else's artifact", () => {
     } finally {
       await screen.unmount();
       unsent.keep("src1", "q1", {});
+    }
+  });
+
+  it("shows a comment that was being written to copy when an editor comes back as a viewer", async () => {
+    unsent.keep("src1", "p1.comment", { text: "Ask Vera first" });
+    try {
+      await show({ role: "view" });
+      expect(screen.getByText("Your comment")).toBeTruthy();
+      expect(screen.getByText(/Ask Vera first/)).toBeTruthy();
+      await fireEvent.press(screen.getByText("Discard"));
+      expect(screen.queryByTestId("unsent-card")).toBeNull();
+      expect(unsent.read("src1", "p1.comment").text).toBeUndefined();
+    } finally {
+      await screen.unmount();
+      unsent.keep("src1", "p1.comment", {});
     }
   });
 

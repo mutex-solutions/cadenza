@@ -1,9 +1,12 @@
 import { Icon, MenuButton, useOpeningClick, type MenuParts } from "@cadenza/ui-web";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useKeys } from "../../../app/keys.tsx";
 import { inReadingPane } from "../keys.ts";
 import "./iconButton.css";
 import "./ui.css";
+
+/** What the menu keeps free above the window's lower edge, in px. */
+const EDGE = 12;
 
 export interface MenuItem {
   label: string;
@@ -35,6 +38,18 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
 function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { items: MenuItem[] }) {
   const list = useRef<HTMLDivElement>(null);
   useOpeningClick(open);
+  // It takes all the height under its button, and scrolls only when that isn't enough.
+  // Set on the element itself: kept in state, every opening would draw twice.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const fit = () => {
+      const menu = list.current;
+      if (menu) menu.style.maxHeight = `${window.innerHeight - menu.getBoundingClientRect().top - EDGE}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open]);
   useKeys({
     menu: (e) => {
       if (!inReadingPane(e.target) || !button.current?.isConnected) return false;

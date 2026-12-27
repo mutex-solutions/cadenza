@@ -124,3 +124,28 @@ it("keeps caret motion inside the editor when the checklist state stays the same
     keyboard.restore();
   }
 });
+
+it("shows a drawing by its picture without handing the page its source", async () => {
+  const s = source();
+  s.server.note("t1", "![Map](map.excalidraw)");
+  const sha256 = "a".repeat(64);
+  const name = `drawing-${sha256}.webp`;
+  s.server.notes.get("t1")!.versions[0]!.files = [
+    { sha256, name: "map.excalidraw", type: "application/octet-stream", size: 3 },
+    { sha256: "b".repeat(64), name, type: "image/webp", size: 3 },
+  ];
+  const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client: s.place.client });
+  await render(<NoteScreen at={{ place: HOME.id, artifactId: "t1" }} place={s.place} />, { wrapper: Wrapper });
+  const urls = expect.objectContaining({ "map.excalidraw": "data:image/png;base64,bbbb" });
+  await waitFor(() => expect(notePage.got).toContainEqual({ type: "pictures", urls }));
+});
+
+it("gives the page the note's pictures by their names, and no other file", async () => {
+  const s = source();
+  s.server.note("t1", "![plan](plan.png)");
+  const file = (name: string, type: string, c: string) => ({ sha256: c.repeat(64), name, type, size: 3 });
+  s.server.notes.get("t1")!.versions[0]!.files = [file("plan.png", "image/png", "a"), file("notes.pdf", "application/pdf", "b")];
+  const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client: s.place.client });
+  await render(<NoteScreen at={{ place: HOME.id, artifactId: "t1" }} place={s.place} />, { wrapper: Wrapper });
+  await waitFor(() => expect(notePage.got).toContainEqual({ type: "pictures", urls: { "plan.png": "data:image/png;base64,aaaa" } }));
+});

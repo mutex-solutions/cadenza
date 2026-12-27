@@ -66,8 +66,8 @@ var originalRowGets = map[string]string{
 }
 
 var originalRowNever = map[string]string{
-	"library items": "machine machine_id session_id client_id client_name repo shared_url unpublished access public published_by wants_read wants_publish archived_by shared_with",
-	"shared items":  "version link", // an artifact is always the newest, and opens by its id
+	"library items": "machine machine_id session_id client_id client_name repo shared_url unpublished access public published_by wants_read wants_publish review_mentions archived_by shared_with invited",
+	"shared items":  "version link link_role", // an artifact is always the newest, and opens by its id; link_role is an answer about a link
 }
 
 func TestEveryFieldOfARowAboutAnOriginalIsDecided(t *testing.T) {
@@ -214,7 +214,7 @@ func TestAnInvitationShowsNoTitle(t *testing.T) {
 	w.place(t, w.owner, w.page, bao, librarydomain.RoleEdit, librarydomain.ShareInvited)
 	got := w.answer(t, "GET", sharedWithOriginals, baoToken)
 	row := rowOver(t, got, w.page)
-	if strings.Contains(got, "Plan") || row["title"] != nil || row["updated_at"] != row["created_at"] ||
+	if strings.Contains(got, ownerPlan) || row["title"] != nil || row["updated_at"] != row["created_at"] ||
 		row["state"] != sharingdomain.ShareRequest || row["role"] != spec.RoleEdit || row["what"] != spec.SharedOriginalItem || row["kind"] == "" {
 		t.Errorf("the invitation: %v", row)
 	}

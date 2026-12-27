@@ -137,7 +137,7 @@ describe("a comment", () => {
 
 describe("an answer half written", () => {
   const asks = (extra = {}) => threadView("t1", { questions: [question("q_1", extra)] });
-  const card = () => screen.findByRole("region", { name: "Claude Code asks" });
+  const card = () => screen.findByRole("region", { name: /^Claude Code asks/ });
 
   it("stays on screen when a new version arrives, and goes to its question", async () => {
     const { f, arrives } = open(asks(), { "POST /api/v1/questions/q_1/answer": sent });
@@ -418,7 +418,7 @@ describe("words changed while they are being sent", () => {
     const { f } = open(threadView("t1", { questions: [question("q_1", { choices: undefined })] }), {
       "POST /api/v1/questions/q_1/answer": route,
     });
-    const form = within(await screen.findByRole("region", { name: "Claude Code asks" }));
+    const form = within(await screen.findByRole("region", { name: /^Claude Code asks/ }));
     type(form.getByRole("textbox"), "sent");
     fireEvent.click(form.getByRole("button", { name: /^Send/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
@@ -450,7 +450,7 @@ describe("words whose send was cut off as the page closed", () => {
   it("say that they were not sent, until they are changed", async () => {
     cutOff("q_1", { note: "Monday" });
     open(threadView("t1", { questions: [question("q_1", { choices: undefined })] }));
-    const form = within(await screen.findByRole("region", { name: "Claude Code asks" }));
+    const form = within(await screen.findByRole("region", { name: /^Claude Code asks/ }));
     expect(form.getByRole("status").textContent).toBe("Not sent yet. Your words are still here to send.");
     type(form.getByRole("textbox"), "Tuesday");
     expect(form.queryByRole("status")).toBeNull();
@@ -499,7 +499,7 @@ describe("another tab with the same question", () => {
     });
   const write = async (text: string) => {
     const made = open(asks);
-    type(within(await screen.findByRole("region", { name: "Claude Code asks" })).getByRole("textbox"), text);
+    type(within(await screen.findByRole("region", { name: /^Claude Code asks/ })).getByRole("textbox"), text);
     return made;
   };
 
@@ -570,7 +570,7 @@ describe("the server", () => {
       [`POST ${path}`]: () => ({ body: {} }),
       "POST /api/v1/questions/q_1/answer": sent,
     });
-    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const card = await screen.findByRole("region", { name: /^Claude Code asks/ });
     expect(f.of("POST", path)).toEqual([]);
     fireEvent.click(within(card).getByRole("radio", { name: /Retry once/ }));
     await waitFor(() => expect(f.of("POST", path).map((c) => c.body)).toEqual([{ unsent: true }]));
@@ -591,7 +591,7 @@ describe("the server", () => {
       const { services, f } = open(threadView("t1", { questions: [question("q_stopped")] }), {
         [`POST ${path}`]: () => ({ body: {} }),
       });
-      await screen.findByRole("region", { name: "Claude Code asks" });
+      await screen.findByRole("region", { name: /^Claude Code asks/ });
       cleanup();
       await services.sync.clear();
       words.keep(HOME, "answer", "q_stopped", JSON.stringify({ choice: "Retry once" }));
@@ -612,7 +612,7 @@ describe("the server", () => {
       [`POST ${path}`]: () => ({ body: {} }),
       "POST /api/v1/questions/q_tabs/answer": sent,
     });
-    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const card = await screen.findByRole("region", { name: /^Claude Code asks/ });
     const said = () => f.of("POST", path).map((c) => (c.body as { unsent: boolean }).unsent);
     const heard: unknown[] = [];
     const other = new BroadcastChannel("cadenza.unsent");

@@ -109,6 +109,9 @@ type Action struct {
 // NormalizeEmail lowercases and trims an address; it returns "" for one that
 // is not plausibly an address.
 func NormalizeEmail(s string) string {
+	if kernel.CheckMailAddress(s) != nil {
+		return ""
+	}
 	s = strings.ToLower(strings.TrimSpace(s))
 	at := strings.LastIndexByte(s, '@')
 	if len(s) > maxEmail || at < 1 || at == len(s)-1 || strings.ContainsAny(s, " \t\r\n<>,;\"") ||

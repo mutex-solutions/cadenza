@@ -14,14 +14,36 @@ test("renders the original and updated drawings from the CLI", async ({ app, pag
       const edit = await machine.file(sessions.s1, "edit.json", JSON.stringify({ set: [{ id: shape.id, text: label }] }));
       await agent.json(["draw", thread, "1", edit]);
     }
-    const kept = page.waitForResponse(
-      (r) => r.url().endsWith(`/artifacts/${thread}/drawing/pictures`) && r.request().postDataJSON().version === i + 1,
-    );
+    // Hold the picture back until the pin has been sent on the source alone.
+    let release!: () => void;
+    const keep = new Promise<void>((resolve) => (release = resolve));
+    // Reopening can briefly show the cached first version. Its late picture
+    // must not use the hold intended for the version we are about to pin.
+    const pictures = `**/artifacts/${thread}/drawing/pictures`;
+    await page.route(pictures, async (route) => {
+      if (route.request().postDataJSON().version === i + 1) await keep;
+      await route.continue();
+    });
     await page.goto(`/a/${thread}`);
     const image = page.locator(".cz-pick-area img").first();
     await expect(image).toHaveAttribute("alt", label);
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await page.locator(".cz-comment:visible").click();
+    const point = page.getByRole("button", { name: "Point at a spot" });
+    await expect(point).toBeVisible();
+    await point.click();
+    await image.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Point again" })).toBeVisible();
+    await dialog.getByRole("textbox").fill("Move this");
+    await dialog.getByRole("button", { name: "Send" }).click();
+    await expect(dialog).toBeHidden();
+    const kept = page.waitForResponse(
+      (r) => r.url().endsWith(`/artifacts/${thread}/drawing/pictures`) && r.request().postDataJSON().version === i + 1,
+    );
+    release();
     expect((await kept).ok()).toBe(true);
+    await page.unroute(pictures);
     if (i) {
       expect(await page.getByRole("tab").allTextContents()).toEqual(["Version 1", "Version 2"]);
       await page.setViewportSize({ width: 390, height: 844 });

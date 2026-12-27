@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -197,8 +196,10 @@ type opened struct {
 	Files        []string       `json:"files,omitempty"`
 	// CanEdit: `post --artifact <id>` adds a version. Decisions are what
 	// your human already answered here: history, not a task.
-	CanEdit   *bool           `json:"can_edit,omitempty"`
-	Decisions []spec.Decision `json:"decisions,omitempty"`
+	CanEdit *bool `json:"can_edit,omitempty"`
+	// CanSaveNote is set on a shared note: whether note-save takes its text.
+	CanSaveNote *bool           `json:"can_save_note,omitempty"`
+	Decisions   []spec.Decision `json:"decisions,omitempty"`
 	// DecisionsBefore gives the earlier ones: open --before.
 	DecisionsBefore string `json:"decisions_before,omitempty"`
 	Next            string `json:"next,omitempty"`
@@ -220,7 +221,7 @@ func mayEdit(said *bool, posts []spec.PostView) *bool {
 // the version: one it could not be given in full was not seen.
 func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened, html bool) (opened, error) {
 	c, ct := o.c, res.Content
-	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version, CanEdit: mayEdit(o.canEdit, ct.Posts), Decisions: ct.Decisions, DecisionsBefore: ct.DecisionsBefore, Next: res.Next}
+	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version, CanEdit: mayEdit(o.canEdit, ct.Posts), CanSaveNote: ct.CanSaveNote, Decisions: ct.Decisions, DecisionsBefore: ct.DecisionsBefore, Next: res.Next}
 	if len(ct.Posts) == 0 {
 		return out, nil
 	}
@@ -250,12 +251,13 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 				return out, err
 			}
 			out.Files = append(out.Files, p)
-			if drawingSceneFile(ct.Artifact.Kind, ref) {
+			if ct.Artifact.Kind == spec.KindDrawing && drawing.IsScene(ref) {
 				b, err := os.ReadFile(a.abs(p))
 				if err != nil {
 					return out, err
 				}
-				out.Drawing = describeDrawing(b, ct.Version, ref.Drawing)
+				scene, _ := drawing.Read(b) // the server checked it
+				out.Drawing = scene.Describe(ct.Version, ref.Drawing)
 			}
 		}
 	}
@@ -279,24 +281,4 @@ func (c *client) openedFile(ctx context.Context, artifact spec.ArtifactEntry, ha
 		params["id"] = artifact.ID
 	}
 	return u, c.call(ctx, route, params, nil, nil, &u)
-}
-
-func drawingSceneFile(kind string, ref media.FileRef) bool {
-	return kind == spec.KindDrawing && ref.Size <= drawing.MaxScene && strings.HasSuffix(strings.ToLower(ref.Name), ".excalidraw")
-}
-
-func describeDrawing(b []byte, v int, p *media.DrawingPictures) string {
-	scene, _ := drawing.Read(b)
-	n := scene.Count()
-	kind := "shapes"
-	if n == 1 {
-		kind = "shape"
-	}
-	var w, h float64
-	if p != nil && len(p.Box) == 4 {
-		w, h = p.Box[2], p.Box[3]
-	} else {
-		w, h = scene.Dimensions()
-	}
-	return fmt.Sprintf("drawing · version %d · %d %s · %.0f×%.0f\n%s", v, n, kind, w, h, scene.Short())
 }

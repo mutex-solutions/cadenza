@@ -104,7 +104,7 @@ func (c *client) withQuestions(in *spec.ShowInput, qs []spec.PostQuestion, auto 
 	}
 	in.Questions = mcptools.RedactQuestions(qs)
 	if auto {
-		in.RetryID = retryID(c.sess.ID, "post", *in)
+		in.RetryID = spec.PostRetryID(c.sess.ID, *in)
 	}
 }
 
@@ -182,12 +182,14 @@ func cmdWithdraw(ctx context.Context, a *App, args []string) error {
 }
 
 // waitPost waits until no question the session asked on post id is open, or
-// limit passes unless forever, and prints every answer.
-func (a *App) waitPost(ctx context.Context, c *client, id string, limit time.Duration, forever bool) error {
+// limit passes unless forever, and prints every answer, or with brief those
+// that are new (mcptools.ShownAnswers).
+func (a *App) waitPost(ctx context.Context, c *client, id string, limit time.Duration, forever, brief bool) error {
 	out, err := c.waitAnswers(ctx, id, limit, forever)
 	if err != nil {
 		return a.openFailed(err)
 	}
+	out = mcptools.ShownAnswers(out, brief)
 	if out.Status == spec.AnswersClosed {
 		return a.exit(out, spec.ExitAnswered)
 	}
@@ -202,6 +204,7 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 	retry := pollRetry{delay: waitRetryInitial}
 	gone := 0
 	saved := make(map[string]*pickedUp)
+	var seen spec.PostAnswers // the last state the server gave
 	for {
 		var out spec.PostAnswers
 		last, err := c.pollPost(ctx, id, pollWindow{deadline, !forever, retry.deleted}, &out)
@@ -214,6 +217,7 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 			return out, err
 		}
 		if err == nil {
+			out = lastSeen(&seen, out)
 			if !last && out.Status != spec.AnswersClosed && (forever || time.Now().Before(deadline)) {
 				retry.ok()
 				continue
@@ -231,6 +235,15 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 			return out, rerr
 		}
 	}
+}
+
+// lastSeen is out, or what was read before it when out only says that the
+// call ran into the deadline (stillWaiting).
+func lastSeen(seen *spec.PostAnswers, out spec.PostAnswers) spec.PostAnswers {
+	if out.ThreadID != "" || seen.ThreadID == "" {
+		*seen = out
+	}
+	return *seen
 }
 
 // A post may already have answers while the server waits for the rest.

@@ -1,22 +1,12 @@
 package template
 
-import (
-	"encoding/json"
-	"strings"
-)
+import "strings"
 
-// Question returns the question a post with this template asks: its text
-// and the titles of the choices in the question's choices slot. ok is false
-// when the template asks nothing (no Ask spec) or the data is not
-// valid. File values may be paths or stored references.
-func (d Definition) Question(data json.RawMessage) (text string, choices []string, ok bool) {
+// question reads the question and choice titles from the checked slots.
+func (d Definition) question(vals map[string]any) (text string, choices []string) {
 	q := d.Ask
 	if q == nil {
-		return "", nil, false
-	}
-	c, vals := d.check(data, modeAny)
-	if !c.ok() {
-		return "", nil, false
+		return "", nil
 	}
 	items, _ := vals[q.FromSlot].([]any)
 	for _, it := range items {
@@ -26,7 +16,7 @@ func (d Definition) Question(data json.RawMessage) (text string, choices []strin
 		}
 	}
 	if len(choices) == 0 {
-		return "", nil, false
+		return "", nil
 	}
 	if q.TextSlot != "" {
 		if md, isMD := vals[q.TextSlot].(markdown); isMD {
@@ -39,5 +29,5 @@ func (d Definition) Question(data json.RawMessage) (text string, choices []strin
 	if text == "" {
 		text = DefaultQuestion
 	}
-	return text, choices, true
+	return text, choices
 }
