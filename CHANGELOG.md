@@ -9,7 +9,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 - **A new note is only yours.** Web, Phone: a note, a drawing or a page you make from a template starts as **Only you** and stays so after you leave it. Your agents don't see that it exists. To allow them, press **Only you** under the title. Notes you already have don't change.
 - **You choose how new notes start.** Web, Phone: under **Settings → Notes → New notes**, choose **Only you** or **Agents see the title**. If you chose before, your choice stays. Settings sync carries it to your other devices. While you write, the note says who will see it. Somebody else who signs in on your phone starts with **Only you**.
-- **A sign shows who is let in.** Web, Phone: a person means only you, a person with an agent means agents are allowed. You see it in the library, on the note and in the menus.
+- **A sign shows who is let in.** Web, Phone: a person means only you, a person with an agent means agents are allowed. You see it in the library, on the note, in the menus and beside the choices.
 - **Your phone offers to turn on notifications.** The library asks once if you want one when an agent needs you. **Turn on** does it right there. If you turned them off in an earlier version, you are asked once more.
 - **Your phone says when notifications are blocked.** If Android or iOS doesn't let Cadenza notify you, the library says so once, and **Open settings** leads to the phone's settings. **Notifications** at the top of Settings always shows whether they are on.
 - **Notifications come back after you sign in again.** Phone: if they were on when your sign-in ended, they are on again when you are back. Before, they stayed off without a word.
@@ -27,10 +27,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: a question an agent asks on its own stands on the page once. The line under it says what **Add to queue** and **Skip** do.
 - Web, Phone: on a home server for one person, **Share** says so before you type an address, and what to do to share with others.
 - Web, Phone: a template form says what is wrong with a chart in one place, and the fields stay where they are.
-- Web, Phone: an upload that is **Only you** is hidden from agents too, unless you let them see the titles of new notes. If agents see the title of an upload or drawing, the library says so.
+- Web, Phone: an upload, a drawing or a page from a template that is **Only you** is hidden from agents, whatever you chose for new notes. If agents see the title of an upload or drawing, the library says so.
 - Phone: the first question says what **Skip** and **Add to queue** do, until you have answered one.
 - Phone: under Settings sync, "Notifications" is now called **Notification choices**. It copies your choices to your other devices and doesn't turn notifications on.
 - Phone: the page beside a form shows the picture you just chose.
+- Phone: **Settings → Notifications** says when only the phone's own settings can allow them, with **Open settings** beside it.
 - Phone: all text is in the app's own font.
 
 ### Repairs
@@ -39,6 +40,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: the app notices when Google or Apple gives your phone a new address for notifications, or when the server lost your phone. It registers again the next time you open it.
 - Phone: the switch for notifications no longer says on while the phone's own settings block them. It also says when they arrive without a sound.
 - A notification goes by how your phone is signed in when it is sent: one that has just signed out gets none.
+- Phone: when the phone is full and there is no connection, a note says **Not saved** until one copy worked. Before, it could say "Saved on this phone".
 - Web: a drawing you put into a note shows at once, without its text flashing up first.
 - Web: without a connection, a change on a home server says that nothing was sent.
 - Web: if the answer to **Save version** gets lost, press it again. The page has your change once, and nobody asks you about your own version.
