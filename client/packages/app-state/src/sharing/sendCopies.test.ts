@@ -105,6 +105,13 @@ it("asks again under the same id when the answer was lost, and stops there: nobo
   expect(s.calls[0]!.body.send_id).toBe(first[1]!.body.send_id);
 });
 
+it("doesn't say that a copy may have arrived when it never left the device", async () => {
+  const away = new ApiError("offline", "No connection to the server. Nothing was sent.", 0, undefined, undefined, { neverSent: true });
+  const s = setup("@bao", () => away);
+  expect(await s.send()).toEqual({ sent: [], failed: ["@bao"] });
+  expect(s.list.getState().boxes[0]?.failed).toBe(away.message);
+});
+
 it.each([
   ["signed out", new ApiError("unauthorized", "sign in", 401)],
   ["asked too often", new ApiError("rate_limited", "too many", 429)],

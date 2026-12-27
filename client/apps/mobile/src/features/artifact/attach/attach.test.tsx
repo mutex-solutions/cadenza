@@ -161,6 +161,27 @@ describe("files with an answer", () => {
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
   });
 
+  it("go up by themselves once the connection is back, while the answer waits for Send, and the lines go away", async () => {
+    upload.mockRejectedValue(offline());
+    const s = await answering();
+    await attach("Files", a("plan.pdf"));
+    await screen.findByText("4 B · waits");
+    await fireEvent.press(screen.getByTestId("answer-send"));
+    await screen.findAllByText(/Nothing was sent\. Your words are kept here\./);
+    expect(screen.getByText("1 file waits for a connection")).toBeTruthy();
+    await s.becomes({ connection: "offline" });
+    goesUp();
+    upload.mockClear();
+    await s.becomes({ connection: "polling" });
+    expect(await screen.findByText("4 B · ready")).toBeTruthy();
+    expect(screen.queryByText(/Nothing was sent|waits for a connection/)).toBeNull();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(s.sent("answer")).toEqual([]);
+    await fireEvent.press(screen.getByTestId("answer-send"));
+    await waitFor(() => expect(s.sent("answer")).toHaveLength(1));
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
   it("wait on the phone without a connection, also after the app was closed, and go with the next Send", async () => {
     upload.mockRejectedValue(offline());
     const s = await answering();
@@ -179,8 +200,9 @@ describe("files with an answer", () => {
     upload.mockClear();
     const again = await openArtifact(asking("a"));
     await fireEvent.press(screen.getByTestId("ask-note"));
-    expect(screen.getByText("4 B · waits")).toBeTruthy();
-    expect(upload).not.toHaveBeenCalled();
+    expect(await screen.findByText("4 B · ready")).toBeTruthy();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(again.sent("answer")).toEqual([]);
     await fireEvent.press(screen.getByTestId("answer-send"));
     await waitFor(() =>
       expect(again.sent("answer")).toEqual([{ params: { id: "a" }, body: { choice: "Red", files: [refOf("plan.pdf")] } }]),

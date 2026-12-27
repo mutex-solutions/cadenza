@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore, type ClipboardEve
 import { Attaching, type AttachedFile, type AttachPlace, type PickedFile } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { useServices, type Services } from "../../../app/services.tsx";
+import { useWhenBack } from "../useWhenBack.ts";
 import { subscribeAnswers, useAnswers } from "../cards/answers.ts";
 
 /** What goes up in this tab, by server. It goes on while a dialog is closed or another screen is open. */
@@ -108,6 +109,7 @@ export function useAttached(key: string, onRemove?: () => void): Attached {
   const [refused, setRefused] = useState<string[]>([]);
   const over = useState(false);
   const files = all.list(place);
+  useWhenBack(all.back);
 
   const add = (more: File[], instead?: string) => {
     if (more.length) setRefused(all.add(place, more.map(picked), instead));
