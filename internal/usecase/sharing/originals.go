@@ -266,6 +266,7 @@ type TraceEntry struct {
 	Person      *Person // who, or whose agent
 	Agent       string
 	Action      string
+	Change      string // librarydomain.How*, "" for no more than Action
 	SubjectKind string
 	SubjectID   string
 	Version     int
@@ -326,11 +327,18 @@ func tracePerson(l *library.TraceLine) kernel.OwnerID {
 }
 
 func traceEntry(l *library.TraceLine, people map[kernel.OwnerID]*Person) TraceEntry {
-	e := TraceEntry{Seq: l.Seq, At: kernel.Millis(l.At), ByKind: l.By.Kind, Agent: l.Agent, Action: l.Action,
+	e := TraceEntry{Seq: l.Seq, At: kernel.Millis(l.At), ByKind: l.By.Kind, Agent: l.Agent,
 		SubjectKind: l.SubjectKind, SubjectID: l.SubjectID, Version: l.Version, Question: l.QuestionNo, LinkID: l.LinkID, RoleFrom: l.RoleFrom, RoleTo: l.RoleTo}
+	e.Action, e.Change = librarydomain.ReadTraced(l.Action)
 	e.Person = people[tracePerson(l)]
 	if l.SubjectKind == librarydomain.SubjectPerson {
 		e.About = people[kernel.OwnerID(l.SubjectID)]
+	}
+	if e.Action == librarydomain.TracePageTold && e.About != nil && e.About.Handle != "" {
+		// Telling somebody shows the owner no name, only the handle they typed.
+		about := *e.About
+		about.Name = ""
+		e.About = &about
 	}
 	return e
 }

@@ -68,16 +68,16 @@ func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SentCopy{}, err
 	}
-	name := sent.Name
+	was := *sent
 	set, err := change(sent)
 	if err != nil {
 		return SentCopy{}, err
 	}
-	return s.applyPage(ctx, sent, set, name)
+	return s.applyPage(ctx, was, sent, set)
 }
 
-// applyPage is changePage once sent has the change; name is what it was called.
-func (s *Service) applyPage(ctx context.Context, sent *sharingdomain.Sent, set *IncomingCopySet, name string) (SentCopy, error) {
+// applyPage is changePage once sent has the change; was is how it was before.
+func (s *Service) applyPage(ctx context.Context, was sharingdomain.Sent, sent *sharingdomain.Sent, set *IncomingCopySet) (SentCopy, error) {
 	if set != nil {
 		out, err := s.setOnHost(ctx, sent, *set)
 		if err != nil {
@@ -91,8 +91,8 @@ func (s *Service) applyPage(ctx context.Context, sent *sharingdomain.Sent, set *
 		if err := r.SetSentPage(ctx, sent); err != nil {
 			return err
 		}
-		if set != nil || sent.Name != name {
-			if err := traceSent(ctx, r, sent, sentAct{changedOf(sent), library.ByPerson(sent.Owner)}, sent.UpdatedAt); err != nil {
+		if did := changedOf(&was, sent); did != "" {
+			if err := traceSent(ctx, r, sent, sentAct{did, library.ByPerson(sent.Owner)}, sent.UpdatedAt); err != nil {
 				return err
 			}
 		}

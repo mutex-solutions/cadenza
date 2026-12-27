@@ -221,7 +221,7 @@ func (s *Service) openAgain(ctx context.Context, owner kernel.OwnerID, id string
 	if err != nil {
 		return err
 	}
-	if _, err = s.applyPage(ctx, sent, &IncomingCopySet{On: &on}, sent.Name); err == nil {
+	if _, err = s.applyPage(ctx, *sent, sent, &IncomingCopySet{On: &on}); err == nil {
 		return nil
 	}
 	if undo := s.d.Store.SetSentPage(ctx, &was); undo != nil && !kernel.Is(undo, kernel.KindNotFound) {

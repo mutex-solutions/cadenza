@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -84,6 +85,8 @@ type PageTold struct {
 	To     string `json:"to"`
 	State  string `json:"state"`
 	NoMail bool   `json:"no_mail,omitempty"`
+	// person is who has the handle To, on this server only.
+	person kernel.OwnerID
 }
 
 // SendInput sends a copy to a person, here or through a share host. Version

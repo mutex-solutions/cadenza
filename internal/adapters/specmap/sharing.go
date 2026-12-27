@@ -79,7 +79,9 @@ func PageTellInputFromSpec(v spec.PageTellInput) sharing.PageTellInput {
 }
 
 // PageToldToSpec converts the use case's PageTold to the contract's.
-func PageToldToSpec(v sharing.PageTold) spec.PageTold { return spec.PageTold(v) }
+func PageToldToSpec(v sharing.PageTold) spec.PageTold {
+	return spec.PageTold{To: v.To, State: v.State, NoMail: v.NoMail}
+}
 
 // SendInputFromSpec converts the contract's SendInput to the use case's.
 func SendInputFromSpec(v spec.SendInput) sharing.SendInput {
@@ -125,7 +127,7 @@ func PersonToSpec(v sharing.Person) spec.Person {
 
 // SharedItemToSpec converts the use case's SharedItem to the contract's.
 func SharedItemToSpec(v sharing.SharedItem) spec.SharedItem {
-	return spec.SharedItem{What: v.What, ID: v.ID, From: PersonToSpec(v.From), State: v.State, Kind: v.Kind, Role: v.Role, Title: v.Title, Version: v.Version,
+	return spec.SharedItem{What: v.What, ID: v.ID, From: PersonToSpec(v.From), State: v.State, Kind: v.Kind, Role: v.Role, LinkRole: v.LinkRole, Title: v.Title, Version: v.Version,
 		Link: v.Link, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 

@@ -264,7 +264,7 @@ func TestOpenSharedOverMCP(t *testing.T) {
 		"note-save": {"artifact": v.ArtifactID, "body": "new", "base_version": 1},
 	}
 	for tool, args := range writes {
-		if out, failed := call(t, cs, tool, args); !failed || !strings.Contains(out, "not found") {
+		if out, failed := call(t, cs, tool, args); !failed || !strings.Contains(out, "only people with Can edit") {
 			t.Errorf("view: %s %s", tool, out)
 		}
 	}

@@ -69,6 +69,21 @@ describe("DoorScreen", () => {
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
+  it.each(["look", "accept"])("says that your role stays when the link gives more, found at the %s", async (at) => {
+    const shell = fakeShell();
+    const have = () => ({ ...inIt, link_role: "edit" });
+    const client = fakeClient({ people, "share-link-look": at === "look" ? have : () => offer, "share-link-accept": have });
+    await renderInApp(door(), { shell, client });
+    if (at === "accept") await fireEvent.press(await screen.findByRole("button", { name: "Accept" }));
+    expect(await screen.findByRole("header", { name: "You already have this" })).toBeTruthy();
+    expect(screen.getByText("You can view it. Ask Long to change it.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(shell.nav).not.toHaveBeenCalled();
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: "Open" }));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t_9" });
+  });
+
   it.each([
     ["conflict", 409, "used", "This link was already used"],
     ["not_found", 404, "off", "This link is no longer active"],

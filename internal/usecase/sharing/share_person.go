@@ -309,5 +309,5 @@ func (s *Service) renewBehind(ctx context.Context, r Repo, rec *recorder, owner 
 	if err := r.UpdateShareLink(ctx, l); err != nil {
 		return nil, err
 	}
-	return l, s.linkDone(ctx, r, rec, l, librarydomain.TraceLinkChanged)
+	return l, s.linkDone(ctx, r, rec, l, librarydomain.Traced(librarydomain.TraceLinkChanged, librarydomain.HowReset))
 }

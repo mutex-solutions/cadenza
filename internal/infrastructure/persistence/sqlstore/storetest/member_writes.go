@@ -40,7 +40,7 @@ func testMemberAgentWriteOrClose(t *testing.T, s Store) {
 	caller := invitedSession(t, s)
 	lib := libraryOver(s.Library())
 	for _, action := range []string{"save", "comment"} {
-		for _, end := range []string{"remove", "off"} {
+		for _, end := range []string{"remove", "off", "view"} {
 			t.Run(action+"-"+end, func(t *testing.T) {
 				id := note(t, s, action+end)
 				person := editor(t, s, owner, id, guest)
@@ -63,15 +63,22 @@ func testMemberAgentWriteOrClose(t *testing.T, s Store) {
 					t.Fatalf("ended before taking locks: %v", err)
 				case <-gate.ready:
 				}
-				if end == "off" {
+				switch end {
+				case "off":
 					err = lib.SetMemberAgents(ctx, person, false)
-				} else {
+				case "view":
+					err = s.Sharing().SaveSharePerson(ctx, opened(owner, id, guest))
+				default:
 					err = remove(s, id, guest)
 				}
 				close(gate.resume)
 				writeErr := <-done
 				must(t, err)
-				wantNotFound(t, writeErr)
+				if end != "view" {
+					wantNotFound(t, writeErr)
+				} else if !kernel.Is(writeErr, kernel.KindForbidden) { // it may open it still, so it is told why
+					t.Errorf("made Can view beside the write: %v", writeErr)
+				}
 				posts, err := s.Library().ListPosts(ctx, owner, id)
 				must(t, err)
 				replies, err := s.Library().ListReplies(ctx, owner, id)

@@ -48,7 +48,7 @@ func FirstShareToSpec(v library.FirstShare) spec.FirstShare {
 // TraceToSpec converts the use case's TracePage to the contract's.
 func TraceToSpec(v sharing.TracePage) spec.Trace {
 	return spec.Trace{Next: v.Next, Lines: mapSlice(v.Lines, func(l sharing.TraceEntry) spec.TraceLine {
-		return spec.TraceLine{Seq: l.Seq, At: l.At, ByKind: l.ByKind, Person: (*spec.Person)(l.Person), Agent: l.Agent, Action: l.Action,
+		return spec.TraceLine{Seq: l.Seq, At: l.At, ByKind: l.ByKind, Person: (*spec.Person)(l.Person), Agent: l.Agent, Action: l.Action, Change: l.Change,
 			SubjectKind: l.SubjectKind, SubjectID: l.SubjectID, Version: l.Version, Question: l.Question,
 			About: (*spec.Person)(l.About), LinkID: l.LinkID, RoleFrom: l.RoleFrom, RoleTo: l.RoleTo}
 	})}
