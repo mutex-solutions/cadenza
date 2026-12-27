@@ -1,6 +1,6 @@
 // Several people in one artifact: whose each answer, comment and version is, what each may change, and what goes with
 // an answer.
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Author, LibraryItem, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import type { Routes } from "../../../app/test/helpers.tsx";
@@ -314,6 +314,44 @@ describe("an artifact that goes with an answer", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(2));
     expect(f.of("POST", "/api/v1/questions/q_1/answer")[1]?.body).not.toHaveProperty("artifacts");
+  });
+
+  it("comes off again, and the focus goes to the next one, then to Attach", async () => {
+    words.keep(
+      HOME,
+      "answer",
+      "q_1",
+      JSON.stringify({ artifacts: JSON.stringify(["Price list", "Rules"].map((title) => ({ id: title, title }))) }),
+    );
+    openArtifact(threadView("t1", { questions: [question("q_1")] }), shared("owner"));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Price list" }));
+    const last = screen.getByRole("button", { name: "Remove Rules" });
+    expect(document.activeElement).toBe(last);
+    fireEvent.click(last);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Attach files" }));
+  });
+
+  it("says what a search found", async () => {
+    openArtifact(
+      threadView("t1", { questions: [question("q_1")] }),
+      shared("owner", {
+        "GET /api/v1/library": ({ url }) => ({ body: { items: url.includes("q=zzz") ? [] : items } }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Attach an artifact" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Attach an artifact" }));
+    const said = dialog.getByRole("status");
+    await dialog.findByRole("button", { name: "Price list" });
+    expect(said.textContent).toMatch(/^\d+ artifacts?$/);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.change(dialog.getByRole("searchbox"), { target: { value: "zzz" } });
+      await act(() => vi.advanceTimersByTimeAsync(250));
+      await waitFor(() => expect(said.textContent).toBe("Nothing found"));
+      expect(dialog.getByRole("status")).toBe(said);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   const kept = JSON.stringify([{ id: "t2", title: "Price list" }]);

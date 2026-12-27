@@ -331,9 +331,9 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
 
   useAskAgain(phase, error, setAttempt);
 
-  // A new canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
-  const fresh = phase === "ready" && !artifactId ? live?.editor : undefined;
-  useEffect(() => fresh?.focus(), [fresh]);
+  // A canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
+  const shown = phase === "ready" ? live?.editor : undefined;
+  useEffect(() => shown?.focus(), [shown]);
   useWaysOut(live?.session);
   const owner = live?.session.hold.owner;
   usePictures(view?.files, live?.editor, urls, view?.status === "saved", owner && artifactId);

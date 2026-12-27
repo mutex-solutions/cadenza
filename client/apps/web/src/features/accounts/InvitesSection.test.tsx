@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as clipboard from "../../app/clipboard.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { InvitesSection } from "./InvitesSection.tsx";
 
@@ -309,4 +310,20 @@ it("shows a failed End link in the row that was pressed", async () => {
   const end = await screen.findByRole("button", { name: "End link first" });
   fireEvent.click(end);
   expect((await screen.findByRole("alert")).closest("li")).toBe(end.closest("li"));
+});
+
+it("says that the link is copied, and not the whole link again", async () => {
+  vi.spyOn(clipboard, "copyText").mockResolvedValue(true);
+  const { services } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: settings }),
+    "GET /api/v1/invites": () => ({ body: { invites: [], links: [] } }),
+    "POST /api/v1/invite-links": () => ({ body: { id: "l1", link: "https://example.org/#once" } }),
+  });
+  renderWith(<InvitesSection />, services);
+  fireEvent.click(await screen.findByRole("button", { name: "Make invite link" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Copy" }));
+  const button = await screen.findByRole("button", { name: "Copied" });
+  expect(button.closest("[role=status], [aria-live]")).toBeNull();
+  expect(screen.getByText("https://example.org/#once").closest("[role=status], [aria-live]")).toBeNull();
+  expect(screen.getByText("The link is copied.").closest("[aria-live=polite]")).toBeTruthy();
 });

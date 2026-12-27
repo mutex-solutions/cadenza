@@ -17,7 +17,7 @@ const view = (questions: QuestionView[], extra: Partial<ThreadView> = {}) => thr
 const withQueue = { "GET /api/v1/version": () => ({ body: { features: ["questions"] } }) };
 
 const bar = () => screen.findByRole("group", { name: "Questions" });
-const asking = () => screen.getAllByRole("region", { name: "Claude Code asks" });
+const asking = () => screen.getAllByRole("region", { name: /^Claude Code asks/ });
 const holder = (text: string) => screen.getByText(text).closest(".cz-place");
 const after = (text: string) => holder(text)?.previousElementSibling?.getAttribute("data-slot");
 
@@ -57,9 +57,16 @@ describe("the bar", () => {
     expect(top.textContent).toContain("3 of 3");
   });
 
+  it("goes to a card whose name says the question and its number", async () => {
+    openArtifact(view([ask(1), ask(2, { status: "withdrawn" }), ask(3)]));
+    fireEvent.click(within(await bar()).getByRole("button", { name: "Next open question" }));
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Claude Code asks: Question 3? 2 of 2" }));
+  });
+
   it("isn't there for one question about the whole version, as before", async () => {
     openArtifact(view([ask(1)]));
     await screen.findByText("Question 1?");
+    expect(screen.getByRole("region", { name: "Claude Code asks: Question 1?" })).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Questions" })).toBeNull();
   });
 
@@ -241,7 +248,7 @@ describe("what a card says", () => {
         "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
       },
     );
-    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const card = await screen.findByRole("region", { name: /^Claude Code asks/ });
     expect(card.textContent).toContain("Ship it");
     const send = within(card).getByRole("button", { name: "Send" }) as HTMLButtonElement;
     fireEvent.click(within(card).getByRole("radio", { name: "Change" }));
@@ -262,7 +269,7 @@ describe("what a card says", () => {
     const proposal = ask(1, { choices: undefined, ask_html: "<p>Use this title?</p>", proposal_html: "<p>Ship it</p>" });
     const review = question("q_r", { review: true, choices: undefined, text_html: "<p>Good to ship?</p>" });
     const made = openArtifact(view([proposal, review]), withQueue);
-    const card = await screen.findByRole("region", { name: "Claude Code asks" });
+    const card = await screen.findByRole("region", { name: /^Claude Code asks/ });
     act(() => within(card).getByRole("radio", { name: "Approve" }).focus());
     const press = () => act(() => void fireEvent.keyDown(document.activeElement!, { key: "a" }));
     press();

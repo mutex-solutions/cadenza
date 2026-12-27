@@ -25,7 +25,7 @@ function open(view: ThreadView) {
 
 it("stays on the version with your open questions and shows the new one when you ask", async () => {
   const { arrives } = open(asks());
-  await screen.findByRole("region", { name: "Claude Code asks" });
+  await screen.findByRole("region", { name: /^Claude Code asks/ });
   await arrives({ ...asks(), posts: [p1, p2] });
   expect(version()).toMatch(/^Version 1/);
   expect(screen.getByText(/Version 2 is here/)).toBeTruthy();
@@ -38,7 +38,7 @@ it("stays on the version with your open questions and shows the new one when you
 
 it("doesn't jump away when the last question is answered or taken back", async () => {
   const { arrives } = open(asks());
-  await screen.findByRole("region", { name: "Claude Code asks" });
+  await screen.findByRole("region", { name: /^Claude Code asks/ });
   await arrives({ ...asks(), posts: [p1, p2] });
   await arrives({ ...asks({ status: "withdrawn" }), posts: [p1, p2] });
   expect(version()).toMatch(/^Version 1/);
@@ -103,7 +103,7 @@ it("returns with Back to the version of the question you were at, although a new
   fireEvent.click(await screen.findByRole("radio", { name: /Retry once/ }));
   cleanup();
   open({ ...asks(), posts: [p1, p2] });
-  await screen.findByRole("region", { name: "Claude Code asks" });
+  await screen.findByRole("region", { name: /^Claude Code asks/ });
   expect(version()).toMatch(/^Version 1/);
   expect(screen.getByText(/Version 2 is here/)).toBeTruthy();
 });

@@ -47,6 +47,8 @@ export function ArtifactPicker({
   }, [client, to, q, owner, attempt]);
   const again = useCallback(() => setAttempt((n) => n + 1), []);
   const rows = found?.filter((a) => !taken.includes(a.id));
+  const none = q.trim() ? "Nothing found" : attachArtifactWords.none(owner);
+  const said = rows ? (rows.length ? attachArtifactWords.count(rows.length) : none) : error ? "" : "Loading…";
   return createPortal(
     <Dialog title={attachArtifactWords.action} onClose={onClose}>
       <p className="cz-hint">{attachArtifactWords.from(owner)}</p>
@@ -60,8 +62,10 @@ export function ArtifactPicker({
         onChange={(e) => setQ(e.target.value)}
       />
       <ErrorText error={error} onRetry={again} />
-      {!rows && !error && <p className="cz-hint">Loading…</p>}
-      {rows?.length === 0 && <p className="cz-hint">{q.trim() ? "Nothing found" : attachArtifactWords.none(owner)}</p>}
+      {/* There from the start, so that what a search found is read out. The list itself shows how many. */}
+      <p className={rows?.length || !said ? "sr-only" : "cz-hint"} role="status">
+        {said}
+      </p>
       <ul className="cz-pick-artifact">
         {rows?.map((a) => (
           <li key={a.id}>

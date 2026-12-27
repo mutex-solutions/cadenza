@@ -101,7 +101,7 @@ describe("an agent that can't get your words", () => {
   it("keeps Send off when the agent that asked is gone and even its name is not known", async () => {
     const view = threadView("t1", { questions: [question("q_1", { asked_by: { session_id: "s_old", ended: true } })] });
     const { f } = openArtifact(view, {}, { access: access({ maker: live, editors: [{ ...live, by: "maker" }] }) });
-    const card = await screen.findByRole("region", { name: "An agent asks" });
+    const card = await screen.findByRole("region", { name: /^An agent asks/ });
     await within(card).findByRole("combobox", { name: /That agent is gone. Send to:/ });
     const choice = within(card).getByRole("radio", { name: /Retry once/ });
     fireEvent.click(choice);

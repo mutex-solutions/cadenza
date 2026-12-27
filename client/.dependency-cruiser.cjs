@@ -49,6 +49,7 @@ module.exports = {
           "^packages/app-transport/src/api\\.gen\\.ts$",
           "^packages/app-transport/src/test/fakes\\.ts$",
           "^packages/tokens/src/look\\.ts$",
+          "^packages/tokens/src/color\\.ts$",
           "^packages/strings/src/screens/noteEditor\\.ts$",
           "^packages/app-state/src/web\\.ts$",
           "^packages/app-state/src/sharing/mentionPattern\\.ts$",
