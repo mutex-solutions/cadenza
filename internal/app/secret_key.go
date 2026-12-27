@@ -39,12 +39,19 @@ func readKey(value, path string) ([]byte, error) {
 	return nil, errors.New("CADENZA_SECRET_KEY must be 32 bytes or 64 hexadecimal digits")
 }
 
-// databaseInDataDir reports whether the database and an automatic key share a
-// folder. Otherwise the folder may be emptied while the database stays, and a
-// server that lost its key does not start.
-func (c Config) databaseInDataDir() bool {
+// newDatabaseInDataDir reports whether this start makes a database in the
+// folder of an automatic key. Elsewhere the folder may be emptied while the
+// database stays, and a server that lost its key does not start. A server that
+// already runs gets no key by itself: the backups its owner makes would need a
+// file they don't know of.
+func (c Config) newDatabaseInDataDir() bool {
 	file, ok := strings.CutPrefix(c.Database, "sqlite:")
-	return ok && filepath.Dir(filepath.Clean(file)) == filepath.Clean(c.DataDir)
+	file, _, _ = strings.Cut(file, "?")
+	if !ok || filepath.Dir(filepath.Clean(file)) != filepath.Clean(c.DataDir) {
+		return false
+	}
+	_, err := os.Stat(file)
+	return os.IsNotExist(err)
 }
 
 func (c *Config) loadKey(get func(string) string) error {
@@ -52,7 +59,7 @@ func (c *Config) loadKey(get func(string) string) error {
 	if value == "" && path == "" && get("CADENZA_AUTO_SECRET_KEY") == "1" {
 		path = filepath.Join(c.DataDir, "secret.key")
 		if _, err := os.Stat(path); os.IsNotExist(err) {
-			if c.databaseInDataDir() {
+			if c.newDatabaseInDataDir() {
 				c.autoKey = path
 			}
 			return nil
