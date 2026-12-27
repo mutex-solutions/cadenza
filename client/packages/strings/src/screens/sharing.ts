@@ -9,6 +9,7 @@ export const sharing = {
   block: "Block and report",
   blockCopy:
     "You won't see their shares or receive new ones. Admins get the report and the copy. You can undo the block, but not the report.",
+  mentionNotInvited: (handle: string) => `Your mention didn’t invite @${handle}`,
   mentionRemember: "Allow also lets your agents invite this person on future mentions at the level in Settings → People.",
   mentionFirst: "Your agents can invite people who accepted something from you before. For a new person, you decide first.",
   mentionKnown: "Your agents can invite people you allow or who accepted something from you before. You’re asked once for each new person.",

@@ -668,12 +668,12 @@ describe("ArtifactScreen", () => {
   });
 });
 
-function mentioned(role = "owner", older = false, features = ["share"]) {
+function mentioned(role = "owner", older = false, features = ["share"], own = false) {
   const person = { id: "p2", handle: "mai", name: "Mai Tran", server: "cz.test" };
   const item = {
     person: { ...person, id: "p3", handle: "lan", name: "Lan" },
-    by_kind: "agent",
-    remember: true,
+    by_kind: own ? "owner" : "agent",
+    remember: !own,
     by_id: "s1",
     place: "p1",
     excerpt: "Ask @lan to check.",
@@ -856,4 +856,15 @@ it("keeps code in the answer plain and lights prose in its separate note", async
   const s = { ...setup(aView({ questions: [q], replies: [reply] }), []), client: mentioned().client };
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(within(screen.getByTestId("answered-row")).getAllByText("@mai")).toHaveLength(1);
+});
+
+it("explains an owner mention and offers Invite on the artifact", async () => {
+  const s = mentioned("owner", false, ["share"], true);
+  await show(<ArtifactScreen id="t1" bar={bar} />, s);
+  await screen.findByText(/Ask @lan to check/);
+  expect(screen.queryByText("Your mention didn’t invite @lan")).toBeTruthy();
+  expect(screen.getByText(/You wrote: /)).toBeTruthy();
+  await fireEvent.press(screen.getByText("Invite"));
+  expect(s.client.call).toHaveBeenCalledWith("mention-decide", { params: { id: "t1", person: "p3" }, body: { allow: true } });
+  expect(screen.queryByText(/Ask @lan to check/)).toBeNull();
 });

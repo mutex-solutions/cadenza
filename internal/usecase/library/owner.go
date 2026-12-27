@@ -193,6 +193,7 @@ func (s *Service) AnswerAs(ctx context.Context, x Reach, questionID string, in A
 		if err != nil {
 			return err
 		}
+		out.Mentions = rep.mentions
 		out.ReplyID, out.to = rep.ID, rep.SessionID
 		return w.wrote(ctx, r, now)
 	})

@@ -15,11 +15,11 @@ const person = { id: "o_mai", handle: "mai", name: "Mai Tran", server: "example.
 const path = "/api/v1/artifacts/t1";
 const decide = `${path}/mentions/o_mai/decide`;
 const change = `${path}/people/o_mai`;
-function read(state: string, role = "owner", supported = true, handle = "mai") {
+function read(state: string, role = "owner", supported = true, handle = "mai", own = false) {
   const view = threadView("t1");
   view.posts[0]!.summary_html =
     '<p>Ask <strong>@mai</strong>. @media screen. Not me@mai or @mai/other, @mai@host, @nobody, <a href="/">@mai</a> or <code>@mai</code>.</p>';
-  const question = { person, by_kind: "agent", by_id: "s_3f2abc", excerpt: "Ask @mai.", place: "p_1" };
+  const question = { person, by_kind: own ? "owner" : "agent", by_id: own ? "o_me" : "s_3f2abc", excerpt: "Ask @mai.", place: "p_1" };
   return openArtifact(view, {
     "GET /api/v1/version": () => ({ body: { features: ["share"] } }),
     "GET /api/v1/settings/mentions": () => (supported ? { body: { level: "view" } } : { status: 404 }),
@@ -143,4 +143,14 @@ it("opens the current person's controls from an invitation notice without removi
   } finally {
     history.replaceState(null, "", "/");
   }
+});
+
+it("explains an owner mention and offers Invite on the artifact", async () => {
+  const { f } = read("ask", "owner", true, "mai", true);
+  const card = await screen.findByRole("region", { name: /@mai/ });
+  expect(card.textContent).toContain("Your mention didn’t invite @mai");
+  expect(card.textContent).toContain("You wrote: “Ask @mai.”");
+  fireEvent.click(within(card).getByRole("button", { name: "Invite" }));
+  await waitFor(() => expect(card.isConnected).toBe(false));
+  expect(f.of("POST", decide).map((x) => x.body)).toEqual([{ allow: true }]);
 });

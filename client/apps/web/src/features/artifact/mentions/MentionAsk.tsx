@@ -22,8 +22,17 @@ export function MentionAsk({
   const { person, by_id, by_kind, excerpt } = question;
   const agent = names.sessions.find((s) => s.id === by_id);
   const editor = people?.find((p) => p.person?.id === by_id)?.person;
-  const who = by_kind === "agent" ? (agent ? agentLabel(agent.agent) : "Your agent") : editor ? personLabel(editor) : "An editor";
-  const title = `${who} wants to share this with @${person.handle}`;
+  const own = by_kind === "owner";
+  const who = own
+    ? "You"
+    : by_kind === "agent"
+      ? agent
+        ? agentLabel(agent.agent)
+        : "Your agent"
+      : editor
+        ? personLabel(editor)
+        : "An editor";
+  const title = own ? S.sharing.mentionNotInvited(person.handle) : `${who} wants to share this with @${person.handle}`;
   const decide = useAction(async (allow: boolean) => {
     await client.call("mention-decide", { params: { id, person: person.id }, body: { allow } });
     done();
@@ -48,10 +57,10 @@ export function MentionAsk({
       <ErrorText error={decide.error} />
       <div className="cz-send two">
         <button type="button" className="cz-btn" disabled={decide.busy} onClick={() => void decide.run(false)}>
-          Don't allow
+          {own ? "Not now" : "Don't allow"}
         </button>
         <button type="button" className="cz-btn primary" disabled={decide.busy} onClick={() => void decide.run(true)}>
-          Allow
+          {own ? S.shareOriginal.invite : "Allow"}
         </button>
       </div>
     </section>

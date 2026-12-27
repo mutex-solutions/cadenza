@@ -7,6 +7,7 @@ import { S } from "@cadenza/strings";
 import { Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { ShareDialog } from "../../sharing/index.ts";
+import Mentions from "../mentions/Mentions.tsx";
 import { artifactPath } from "../paths.ts";
 import { useArtifactAccess } from "../useArtifactAccess.ts";
 import { WhoCanReadDialog } from "../WhoCanReadDialog.tsx";
@@ -126,6 +127,7 @@ function Kept({ artifactId, version, title }: Props & { artifactId: string }) {
           <Icon name="chev" size={16} />
         </button>
       )}
+      <Mentions key={artifactId} id={artifactId} names={access.names} hasRoster refresh={load} />
       {showPeople && (
         <ShareDialog
           id={artifactId}

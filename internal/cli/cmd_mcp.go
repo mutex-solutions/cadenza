@@ -160,7 +160,7 @@ func (b *localBackend) Reply(ctx context.Context, id, text string) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	return map[string]bool{"ok": true}, c.call(ctx, "reply", map[string]string{"id": id}, nil, spec.AgentReplyInput{Text: text}, nil)
+	return mcptools.ReplyAnswer(text), c.call(ctx, "reply", map[string]string{"id": id}, nil, spec.AgentReplyInput{Text: text}, nil)
 }
 
 func (b *localBackend) Done(ctx context.Context, threadID, summary string) (any, error) {

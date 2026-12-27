@@ -166,6 +166,9 @@ func (g *giving) lock(ctx context.Context, r Repo) error {
 // giveHandle gives to an account by its handle.
 func (s *Service) giveHandle(ctx context.Context, r Repo, rec *recorder, g giving) (gift, error) {
 	person := g.to.person.Owner
+	if err := r.ClearOwnerPrompt(ctx, g.owner, g.artifactID, g.to.person.Handle); err != nil {
+		return gift{}, err
+	}
 	if blocked, err := r.IsBlocked(ctx, g.owner, person); err != nil {
 		return gift{}, err
 	} else if blocked {

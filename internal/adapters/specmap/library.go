@@ -288,7 +288,12 @@ func ReplyInputFromSpec(v spec.ReplyInput) library.ReplyInput {
 
 // ReplyOutputToSpec converts the use case's ReplyOutput to the contract's.
 func ReplyOutputToSpec(v library.ReplyOutput) spec.ReplyOutput {
-	return spec.ReplyOutput{ReplyID: v.ReplyID, To: mapPtr(v.To, AgentRefToSpec), TakenBack: v.TakenBack}
+	return spec.ReplyOutput{
+		ReplyID: v.ReplyID, To: mapPtr(v.To, AgentRefToSpec), TakenBack: v.TakenBack,
+		Mentions: mapSlice(v.Mentions, func(h string) spec.MentionResult {
+			return spec.MentionResult{Handle: h, State: "pending"}
+		}),
+	}
 }
 
 // ReplyViewToSpec converts the use case's ReplyView to the contract's.

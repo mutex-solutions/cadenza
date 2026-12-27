@@ -16,13 +16,14 @@ type PendingMention struct {
 	Level        string // the most the owner allowed at save time
 }
 
-// Mention is the first match for one account on one artifact.
+// Mention is the first match on an artifact, or a later owner prompt.
 type Mention struct {
 	library.Mention
 	Person    kernel.OwnerID
 	State     string
 	InvitedAt time.Time
-	Remember  bool // Allow would apply to later agent mentions too.
+	PromptSeq int64 // nonzero for a separate confirmation of the owner’s own word
+	Remember  bool  // Allow would apply to later agent mentions too.
 }
 
 // MentionStanding separates earlier, settled words from new invitations.
@@ -35,6 +36,9 @@ type MentionRepo interface {
 	PendingMentions(context.Context) ([]PendingMention, error)
 	ClaimMention(context.Context, int64) (bool, error)
 	MarkMentionMember(context.Context, int64) error
+	KeepOwnerPrompt(context.Context, int64, string) error
+	ClearOwnerPrompt(context.Context, kernel.OwnerID, string, string) error
+	OwnerPrompts(context.Context, kernel.OwnerID, string) ([]Mention, error)
 	ForgetMention(context.Context, int64) error
 	ExpireMentions(context.Context, time.Time) error
 	MentionNameChanged(context.Context, kernel.OwnerID, int64) (bool, error)

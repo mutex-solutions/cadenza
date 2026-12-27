@@ -345,7 +345,7 @@ type MakeTemplateOutput struct {
 	Created bool   `json:"created"` // false when this added a version to an existing name
 }
 
-// MentionResult reports only names the agent wrote. needs_owner does not
+// MentionResult reports only names the caller wrote. needs_owner does not
 // confirm an account or promise that a question reached the owner.
 type MentionResult struct {
 	Handle string `json:"handle"`

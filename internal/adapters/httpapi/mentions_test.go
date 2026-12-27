@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 func TestLibraryMentionsOnlyUntilAnswered(t *testing.T) {
@@ -215,5 +216,81 @@ func TestMentionAskAgainInPeople(t *testing.T) {
 	}
 	if got := post("Next").Mentions; len(got) != 1 || got[0].State != "needs_owner" {
 		t.Fatalf("after undo: %+v", got)
+	}
+}
+
+func TestOwnMentionOffersInvite(t *testing.T) {
+	for _, first := range []string{"removed", "editor"} {
+		t.Run(first, func(t *testing.T) {
+			h := newHarness(t)
+			owner, token := h.Person(t, "ana")
+			guest, other := h.Person(t, "mai")
+			bao, _ := h.Person(t, "bao")
+			chi, _ := h.Person(t, "chi")
+			id, _ := h.sharedNote(t, token, "Trip")
+			ctx := t.Context()
+			posts, err := h.Store.Library().ListPosts(ctx, owner, id)
+			must(t, err)
+			in := spec.ReplyInput{PostID: posts[0].ID, Kind: spec.ReplyNote, Text: "Ask @bao"}
+			if first == "editor" {
+				h.place(t, owner, id, guest, librarydomain.RoleEdit, librarydomain.ShareIn)
+				h.mustCall(t, "POST", "/api/v1/replies", other, in, nil)
+				must(t, h.Sharing.ProcessMentions(ctx))
+			} else {
+				c := library.Caller{Account: owner}
+				_, err = h.Sharing.Give(ctx, c, id, sharing.GiveInput{To: "@bao", Role: "view"})
+				must(t, err)
+				_, err = h.Sharing.SetSharePerson(ctx, c, id, string(bao), sharing.PersonSet{Removed: true})
+				must(t, err)
+			}
+			must(t, h.Sharing.Block(ctx, chi, string(owner), true))
+			in.Text, in.SendID = "Check @bao @chi @nobody @bao `@mai`", "own-mention-1"
+			var receipt struct {
+				Reply    string               `json:"reply"`
+				Mentions []spec.MentionResult `json:"mentions"`
+			}
+			h.mustCall(t, "POST", "/api/v1/replies", token, in, &receipt)
+			if !slices.Equal(receipt.Mentions, []spec.MentionResult{{Handle: "bao", State: "pending"}, {Handle: "chi", State: "pending"}, {Handle: "nobody", State: "pending"}}) {
+				t.Errorf("expected private pending receipts, got %v", receipt.Mentions)
+			}
+			must(t, h.Sharing.ProcessMentions(ctx))
+			retry := receipt
+			retry.Mentions = nil
+			h.mustCall(t, "POST", "/api/v1/replies", token, in, &retry)
+			if len(retry.Mentions) == 0 || !slices.Equal(retry.Mentions, receipt.Mentions) {
+				t.Error("retry lost the private receipt")
+			}
+			path := "/api/v1/artifacts/" + id + "/mentions"
+			var got spec.MentionQuestions
+			h.mustCall(t, "GET", path, token, nil, &got)
+			if len(got.Items) != 1 || got.Items[0].ByKind != "owner" || got.Items[0].Place != receipt.Reply || got.Items[0].Excerpt != in.Text || got.Items[0].Person.ID != string(bao) || got.Items[0].Remember {
+				t.Fatalf("expected just the owner's invitation question, got %+v", got.Items)
+			}
+			if row, err := h.Store.Sharing().GetSharePerson(ctx, id, bao); err == nil && row.State != librarydomain.ShareRemoved {
+				t.Fatal("invited before confirmation")
+			}
+			h.mustCall(t, "POST", path+"/"+string(bao)+"/decide", token, spec.MentionDecision{Allow: true}, nil)
+			row, err := h.Store.Sharing().GetSharePerson(ctx, id, bao)
+			must(t, err)
+			if row.State != "invited" || row.Role != "view" {
+				t.Fatalf("expected view invite, got %+v", row)
+			}
+			h.mustCall(t, "GET", path, token, nil, &got)
+			if len(got.Items) != 0 {
+				t.Fatal("question stayed open")
+			}
+		})
+	}
+}
+
+func TestOwnAnswerMentionReceipt(t *testing.T) {
+	w := newTogether(t)
+	x := w.work(t, false)
+	var out struct {
+		Mentions []spec.MentionResult `json:"mentions"`
+	}
+	w.mustCall(t, "POST", "/api/v1/questions/"+x.question+"/answer", w.anaToken, spec.AnswerInput{Text: "Ask @mai and @mai, not `@bao`"}, &out)
+	if !slices.Equal(out.Mentions, []spec.MentionResult{{Handle: "mai", State: "pending"}}) {
+		t.Fatalf("answer mentions: %v", out.Mentions)
 	}
 }

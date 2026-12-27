@@ -819,3 +819,21 @@ describe("pictures over time", () => {
     ).toEqual(["secret.png"]);
   });
 });
+
+it("offers Invite while writing in a kept note", async () => {
+  const person = { id: "o_mai", name: "Mai", handle: "mai", server: "example.test" };
+  let waiting = false;
+  server = noteServer((call) => {
+    if (call.path === "/api/v1/artifacts/t_1/mentions") {
+      return { body: { items: waiting ? [{ person, by_kind: "owner", excerpt: "Ask @mai" }] : [] } };
+    }
+    return others(call);
+  });
+  server.note("t_1", "Ask @mai");
+  const { news } = await open({ id: "t_1" });
+  waiting = true;
+  await news("sharing.changed");
+  await pause();
+  expect(screen.queryByText("Your mention didn’t invite @mai")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy();
+});

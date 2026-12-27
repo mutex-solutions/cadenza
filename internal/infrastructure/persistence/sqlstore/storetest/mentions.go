@@ -296,6 +296,17 @@ func checkMemberReceipt(t *testing.T, s Store, word library.Mention, earlier int
 			t.Fatalf("could not claim mention %d in order", seq)
 		}
 	}
+	// The earlier word belongs to the owner, not the writer of this post.
+	must(t, r.KeepOwnerPrompt(ctx, earlier, word.Excerpt))
+	prompts, err := r.OwnerPrompts(ctx, owner, word.ArtifactID)
+	must(t, err)
+	if len(prompts) != 1 || prompts[0].Person != guest || prompts[0].Place != word.Place || prompts[0].Excerpt != word.Excerpt {
+		t.Fatalf("owner prompt: %+v", prompts)
+	}
+	must(t, r.ClearOwnerPrompt(ctx, owner, word.ArtifactID, word.Handle))
+	if prompts, err := r.OwnerPrompts(ctx, owner, word.ArtifactID); err != nil || len(prompts) != 0 {
+		t.Fatalf("closed prompt: %+v %v", prompts, err)
+	}
 	must(t, r.MarkMentionMember(ctx, jobs[0].Seq))
 	jobs, err = r.AgentPostMentions(ctx, writer, post)
 	must(t, err)

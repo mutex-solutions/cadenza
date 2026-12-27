@@ -208,7 +208,9 @@ type ReplyInput struct {
 
 // ReplyOutput is the reply the owner just added.
 type ReplyOutput struct {
-	ReplyID string `json:"reply"`
+	// Pending echoes only names written by the owner, never an account match.
+	Mentions []MentionResult `json:"mentions,omitempty"`
+	ReplyID  string          `json:"reply"`
 	// To is the agent session that gets it; absent when nobody does.
 	To *AgentRef `json:"to,omitempty"`
 	// TakenBack: the same send stored this reply earlier and you took it

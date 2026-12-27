@@ -97,7 +97,20 @@ func replyMentions(ctx context.Context, r MentionWriter, by TraceActor, rep, pre
 	if previous != nil {
 		before = []string{previous.Text, previous.Note}
 	}
-	return queueWords(ctx, r, Mention{Owner: rep.Owner, ArtifactID: rep.ThreadID, Place: rep.ID, By: by, At: rep.CreatedAt}, []string{rep.Text, rep.Note}, before)
+	return queueWords(ctx, replyWords{r, rep}, Mention{Owner: rep.Owner, ArtifactID: rep.ThreadID, Place: rep.ID, By: by, At: rep.CreatedAt}, []string{rep.Text, rep.Note}, before)
+}
+
+// Report only the submitted words. Matching remains off the save path.
+type replyWords struct {
+	MentionWriter
+	reply *Reply
+}
+
+func (r replyWords) QueueMention(ctx context.Context, m Mention) error {
+	if m.By.Kind == librarydomain.ActorPerson && m.By.ID == string(m.Owner) {
+		r.reply.mentions = append(r.reply.mentions, m.Handle)
+	}
+	return r.MentionWriter.QueueMention(ctx, m)
 }
 
 func agentMentions(ctx context.Context, r MentionWriter, rep *Reply, a Actor, in replyText) error {
