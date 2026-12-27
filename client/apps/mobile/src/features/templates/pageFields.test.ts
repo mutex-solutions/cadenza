@@ -36,6 +36,21 @@ it("presents structured slots as rows and fetches a repeated custom block once",
   });
 });
 
+it("draws a chart from cells and says what is wrong with them", () => {
+  const field = [{ name: "sales", label: "Sales", type: "chart" }];
+  const cells = (sum: string) => ({
+    sales: {
+      mark: "bar",
+      grid: [
+        ["Month", "Sum"],
+        ["May", sum],
+      ],
+    },
+  });
+  expect(pageData(field, cells("9"))).toMatchObject({ sales: { data: { values: [{ label: "May", value: 9 }] } } });
+  expect(() => pageData(field, cells("many"))).toThrow("Sales: “many” in Sum is not a number.");
+  expect(pageData(field, { sales: { mark: "bar", grid: [["", ""]] } })).toEqual({});
+});
 it("asks for the fields of the block version the template keeps", async () => {
   const call = vi.fn(async (_name: string, { params }: { params: { name: string }; query?: { version: number } }) =>
     params.name === "card"
