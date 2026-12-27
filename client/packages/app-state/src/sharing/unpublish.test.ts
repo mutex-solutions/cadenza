@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { publishedAgainText, setPublished, unpublishedText } from "./unpublish.ts";
+import { publishedAgainText, publishedHint, setPublished, unpublishedLine, unpublishedText } from "./unpublish.ts";
 
 const caller = (answers: Record<string, unknown>) => {
   const call = vi.fn(async (name: string) => answers[name]);
@@ -16,9 +16,10 @@ describe("Unpublish", () => {
   });
 
   it("says who still has it", () => {
-    expect(unpublishedText({ closed: [], people: 1 })).toBe("Unpublished. Not changed: 1 person.");
+    expect(unpublishedText({ closed: [], people: 1 })).toBe("Unpublished. 1 person still has it.");
+    expect(unpublishedText({ closed: [], people: 1, copies: 2 })).toBe("Unpublished. 1 person still has it. 2 sent copies stay.");
     expect(unpublishedText({ closed: [{ id: "a" }], people: 2, copies: 1, links: 1 })).toBe(
-      "Unpublished. Its public page is off. Not changed: 2 people, 1 sent copy and 1 share link.",
+      "Unpublished. Its public page is off. 2 people still have it. 1 sent copy stays. 1 share link still works.",
     );
   });
 
@@ -35,6 +36,11 @@ describe("Unpublish", () => {
 });
 
 describe("Publish again", () => {
+  it("says before the press that public pages stay off, in the menu and on the page", () => {
+    expect(publishedHint(true)).toBe("Agents you allowed can read it again. Public pages stay off");
+    expect(unpublishedLine).toMatch(/Agents can't read it\. Turn public pages on under Share → Publish/);
+  });
+
   it("says that public pages are still off, and where to turn them on", () => {
     expect(publishedAgainText({})).toBe("Published again");
     expect(publishedAgainText({ pages_off: 1 })).toBe(

@@ -75,6 +75,23 @@ describe("watchShareCopies", () => {
     await vi.waitFor(() => expect(loaded).toHaveBeenCalledWith(expect.objectContaining({ accountFirst })));
   });
 
+  it.each([
+    ["owner", true],
+    ["admin", true],
+    ["member", false],
+  ])("knows whether you can invite new people yourself: %s", async (role, admin) => {
+    const loaded = vi.fn();
+    const answers: Record<string, unknown> = {
+      "share-hosts": { hosts: [] },
+      "artifact-copies": { copies: [] },
+      version: { mode: "public", signup: "invite" },
+      me: { role },
+    };
+    const client = { call: (name: string) => Promise.resolve(answers[name]) } as unknown as Pick<Client, "call">;
+    watchShareCopies({ client, id: "t1", onChange: () => () => undefined }, { loaded, failed: vi.fn() });
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalledWith(expect.objectContaining({ admin })));
+  });
+
   it("ignores the initial read if it arrives after the removal and ignores answers after closing", async () => {
     const s = setup();
     const liveLink = { id: "sc1", state: "public", link: "https://team.test/p/old" } as SentCopyList["copies"][number];

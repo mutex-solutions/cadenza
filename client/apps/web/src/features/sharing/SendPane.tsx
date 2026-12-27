@@ -8,7 +8,8 @@ import {
   openInviteLine,
   personCopies,
   sendCopies,
-  sendLine,
+  accountFirstLine,
+  limitLine,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -52,7 +53,7 @@ export function SendPane({
   // An email address can become an invite, so it waits for what the other server does with those.
   const { can, error, retry } = useHostCan(hostId || undefined);
   const invites = !!hostId && hasEmails(sending.people);
-  const limits = [sendLine(sending.people, hostId, data), invites && can && !can.matchEmail && openInviteLine(server)];
+  const limits = [limitLine(sending.people, hostId, data.left), invites && can && !can.matchEmail && openInviteLine(server)];
   const sent = personCopies(copies);
   const link = useCopyLink(what, hostId, sending.line, sending.busy);
   const offer = allowLinks && (hostId ? can?.copyLinks : here.mode === "public");
@@ -69,6 +70,7 @@ export function SendPane({
         choice={pick}
         lately={!hostId && here.mode === "public"}
         limit={limits.filter(Boolean).join(" ")}
+        hint={accountFirstLine(sending.people, hostId, data)}
         disabled={(invites && !can) || link.busy}
         beside={offer && link.button}
       >

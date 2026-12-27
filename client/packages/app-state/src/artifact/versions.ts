@@ -75,7 +75,7 @@ function ownTitle(p: VersionPost): string {
 
 /**
  * What a work version is called next to its number: its own title when that tells it apart (not the artifact's title,
- * not a title other versions share), else the first line of the agent's summary.
+ * not a title other versions share), else the first line of the agent's summary, unless the version beside it says the same.
  */
 function versionTitle(p: VersionPost, taken: ReadonlySet<string>): string {
   const own = ownTitle(p);
@@ -84,7 +84,7 @@ function versionTitle(p: VersionPost, taken: ReadonlySet<string>): string {
 }
 
 /**
- * One tab per post, in order: "Version 2 · Layout options" (just "Version 2" when it has no title of its own), or
+ * One tab per post, in order: "Version 2 · Layout options" (just "Version 2" when nothing tells it from its neighbours), or
  * "? Purple sign" for an open decision and "✓ Purple sign" once answered. One that was put back says which it repeats:
  * "Version 4 · restored from version 1".
  */
@@ -102,12 +102,15 @@ export function versionTabs(
     if (seen.has(own)) taken.add(own);
     seen.add(own);
   }
+  const works = posts.filter((p) => !isDecisionPost(p));
+  const titles = works.map((p) => (kind === "drawing" || p.restored_from ? "" : versionTitle(p, taken)));
   let n = 0;
   const numbers = new Map<number | undefined, number>();
   return posts.map((p) => {
     if (!isDecisionPost(p)) {
       const from = p.restored_from && numbers.get(p.restored_from);
-      const title = from ? `restored from version ${from}` : kind === "drawing" ? "" : versionTitle(p, taken);
+      const own = titles[n] === titles[n - 1] || titles[n] === titles[n + 1] ? "" : titles[n];
+      const title = from ? `restored from version ${from}` : own;
       numbers.set(p.seq, n + 1);
       return { id: p.id, label: title ? `Version ${++n} · ${title}` : `Version ${++n}`, n };
     }

@@ -370,6 +370,10 @@ SELECT COUNT(*) FROM share_invites WHERE sender_id = sqlc.arg(sender_id) AND cre
 -- name: OpenShareInviteTo :one
 SELECT COUNT(*) FROM share_invites WHERE email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);
 
+-- name: ListOpenShareInvitesTo :many
+SELECT * FROM share_invites WHERE email = sqlc.arg(email) AND email_only = 1 AND claimed_at IS NULL AND expires_at > sqlc.arg(now)
+ORDER BY created_at, id;
+
 -- name: OpenCopyInviteTo :one
 SELECT COUNT(*) FROM share_invites
 WHERE copy_id = sqlc.arg(copy_id) AND email = sqlc.arg(email) AND claimed_at IS NULL AND expires_at > sqlc.arg(now);

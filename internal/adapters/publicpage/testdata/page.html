@@ -56,6 +56,9 @@
 {{- if .Link}}
 <p><a{{if .Link.Button}} class="go" rel="noreferrer"{{end}} href="{{.Link.Href}}">{{.Link.Text}}</a></p>
 {{- end}}
+{{- if .Newcomer}}
+<p class="meta">{{.Newcomer}}</p>
+{{- end}}
 {{- if .Or}}
 <p><a class="go no" rel="noreferrer" href="{{.Or.Href}}">{{.Or.Text}}</a></p>
 {{- end}}

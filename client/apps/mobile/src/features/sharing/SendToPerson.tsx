@@ -8,7 +8,8 @@ import {
   readRecipient,
   sendCopies,
   sendLabel,
-  sendLine,
+  accountFirstLine,
+  limitLine,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -45,7 +46,8 @@ export function SendToPerson(props: {
   const [chosen, setHostId] = useState("");
   const via = sendVia(props.here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
-  const limit = sendLine(people, hostId, props.data);
+  const limit = limitLine(people, hostId, props.data.left);
+  const hint = accountFirstLine(people, hostId, props.data);
   const line = useNameLine(client, hostId);
   const name = useNameLineState(line);
   // A server with @names, or one this goes through that keeps one for you: the others say handle, as they always did.
@@ -80,6 +82,7 @@ export function SendToPerson(props: {
           testID="share-send"
         />
         {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
+        {hint ? <LiveText style={[styles.small, { color: colors.muted }]}>{hint}</LiveText> : null}
         <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
         {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} disabled={busy} testID="share-via" /> : null}
         {failed ? (

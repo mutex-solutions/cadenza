@@ -5,7 +5,8 @@ import {
   personCopies,
   sendCopies,
   sendLabel,
-  sendLine,
+  accountFirstLine,
+  limitLine,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -47,6 +48,7 @@ export function SendSection({
   const { people, line, busy, nobody, press, sent, failed } = sending;
   const { offers, field, submit } = useSendOffers(sending, pick ? addressOf(here.url) : undefined);
   const input = useRef<HTMLInputElement>(null);
+  const hint = accountFirstLine(people, hostId, data);
   return (
     <section className="share-sec" aria-labelledby="share-send">
       <h3 id="share-send" className="share-lbl">
@@ -69,7 +71,8 @@ export function SendSection({
         </div>
         {offers.list}
         <p className="share-line" role="status">
-          {sendLine(people, hostId, data)}
+          {limitLine(people, hostId, data.left)}
+          {hint && <small>{hint}</small>}
         </p>
         {/* The open list may have a note of its own; one at a time. */}
         {!(offers.list && field === "known") && (

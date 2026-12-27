@@ -205,7 +205,7 @@ describe("ArtifactBar", () => {
     expect(s.client.call).toHaveBeenCalledWith("artifact-unpublish", { params: { id: "t1" }, body: {} });
     expect(s.props.onChanged).toHaveBeenCalledTimes(1);
     const [msg, undo] = s.shell.toast.mock.calls[0]!;
-    expect(msg).toBe("Unpublished. Its public page on Team is off. Not changed: 1 person.");
+    expect(msg).toBe("Unpublished. Its public page on Team is off. 1 person still has it.");
     undo?.();
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" }, body: { open: ["p1"] } }));
     await waitFor(() => expect(s.props.onChanged).toHaveBeenCalledTimes(2));
@@ -214,7 +214,9 @@ describe("ArtifactBar", () => {
     const s = setup(aView({ thread: aThread({ kind: "canvas", unpublished: true }) }));
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Publish again, Agents you allowed can read it again" }));
+    await fireEvent.press(
+      screen.getByRole("menuitem", { name: "Publish again, Agents you allowed can read it again. Public pages stay off" }),
+    );
     await waitFor(() => expect(s.shell.toast.mock.calls[0]?.[0]).toMatch(/public page is still off: turn it on under Share → Publish/));
     expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" }, body: {} });
   });

@@ -16,6 +16,7 @@ export function PeopleForm({
   tell,
   lately,
   limit,
+  hint,
   wrong,
   verb,
   disabled,
@@ -33,6 +34,8 @@ export function PeopleForm({
   lately: boolean;
   /** Said before sending when not everybody can be reached now. */
   limit?: string;
+  /** Said quietly after it. */
+  hint?: string;
   /** What is said is wrong with the people in the field, who stand in the way of sending. */
   wrong?: boolean;
   /** What the button says instead, when it does more than send. */
@@ -59,6 +62,7 @@ export function PeopleForm({
       {offers.list || (lately && <Lately people={people} input={input} />)}
       <p className="share-line" role="status" data-wrong={wrong ? "" : undefined}>
         {limit}
+        {hint && <small>{hint}</small>}
       </p>
       {children}
       {/* Before the button that makes the name live. */}

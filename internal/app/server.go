@@ -155,6 +155,7 @@ func assemble(p parts) *Server {
 	svc.Accounts.OnCopyRemoved(svc.Sharing.TellRemoved)
 	svc.Accounts.OnHandleImported(svc.Sharing.KeepImported)
 	svc.Signin.OnSSOJoin(svc.Sharing.KeepCompanyName)
+	svc.Signin.OnEmailProved(svc.Sharing.OfferWaiting)
 	svc.Accounts.OnReport(svc.Legal.AccountReported)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", cfg.requestBase(api, local))

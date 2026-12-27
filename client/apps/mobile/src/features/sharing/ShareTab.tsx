@@ -10,7 +10,8 @@ import {
   onePersonRoom,
   outCount,
   sendLabel,
-  sendLine,
+  accountFirstLine,
+  limitLine,
   shareChoicesLine,
   shareLinkState,
   type LinkMaker,
@@ -126,7 +127,8 @@ export function ShareTab(
   const looking = before.isFirst && !before.first;
   const noSend = looking || act.busy || one?.send === false;
   const noCopy = looking || send.busy || one?.copy === false || (!!one && !!went.link && !again);
-  const limit = sendLine(people, "", data);
+  const limit = limitLine(people, "", data.left);
+  const hint = accountFirstLine(people, "", data);
   return (
     <>
       {before.isFirst ? (
@@ -150,6 +152,7 @@ export function ShareTab(
         </Note>
       ) : null}
       {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
+      {hint ? <LiveText style={[styles.small, { color: colors.muted }]}>{hint}</LiveText> : null}
       <CellGroup>
         <Cell
           title={holds.line}

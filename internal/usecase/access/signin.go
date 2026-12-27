@@ -80,6 +80,8 @@ type Signin struct {
 	onSignUp func(ctx context.Context, id kernel.OwnerID) error
 	// onSSOJoin runs once a first SSO sign-in made an account (OnSSOJoin).
 	onSSOJoin func(ctx context.Context, id kernel.OwnerID, username string)
+	// onEmailProved runs once somebody proved their address (OnEmailProved).
+	onEmailProved func(ctx context.Context, id kernel.OwnerID)
 	// ssoJoined counts the accounts first SSO sign-ins made (SSOJoined).
 	ssoJoined atomic.Int64
 }

@@ -90,6 +90,8 @@ class Editor implements NoteEditor {
       keymap.of([...noteKeys, { key: "Mod-f", run: () => (void this.openFind(), true) }, ...moveKeys, ...historyKeymap]),
       EditorView.lineWrapping,
       EditorView.perLineTextDirection.of(true),
+      // The page around it says in CSS how much of its top is covered by bars.
+      EditorView.scrollMargins.of((view) => ({ top: parseFloat(getComputedStyle(view.dom).scrollMarginTop) || 0 })),
       linesPutIn,
       finishedWords(),
       EditorView.contentAttributes.of({

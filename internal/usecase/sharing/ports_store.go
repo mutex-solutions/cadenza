@@ -303,6 +303,9 @@ type PeopleRepo interface {
 	CancelShareInvites(ctx context.Context, email string, at time.Time) error
 	// OpenShareInviteTo reports whether an address has an unclaimed, unexpired invite.
 	OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error)
+	// ListOpenShareInvitesTo lists them, the oldest first, without those from
+	// before v0.3.9, which are for whoever has the link.
+	ListOpenShareInvitesTo(ctx context.Context, email string, now time.Time) ([]*sharingdomain.Invite, error)
 	// OpenCopyInviteTo is OpenShareInviteTo for the invites to one copy.
 	OpenCopyInviteTo(ctx context.Context, copyID, email string, now time.Time) (bool, error)
 	// AskedCopyInvite reports whether the owner of copyID gave it to email

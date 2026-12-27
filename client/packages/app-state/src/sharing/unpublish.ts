@@ -4,7 +4,10 @@ import type { PublishAgainOutput, UnpublishOutput } from "@cadenza/app-transport
 
 /** Under Unpublish and Publish again in the menus. */
 export const publishedHint = (unpublished?: boolean): string =>
-  unpublished ? "Agents you allowed can read it again" : "Hides it from agents and turns off its public pages";
+  unpublished ? "Agents you allowed can read it again. Public pages stay off" : "Hides it from agents and turns off its public pages";
+
+/** On an unpublished artifact, beside Publish again. */
+export const unpublishedLine = "Unpublished. Agents can't read it. Turn public pages on under Share → Publish.";
 
 const count = (n: number | undefined, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
 
@@ -15,14 +18,12 @@ export function unpublishedText(out: Partial<UnpublishOutput> | undefined): stri
   const [page, ...more] = out.closed;
   const where = page?.host ? ` on ${page.host}` : "";
   const off = more.length ? ` Its ${more.length + 1} public pages are off.` : page ? ` Its public page${where} is off.` : "";
-  const stay = [
-    ...count(out.people, "person", "people"),
-    ...count(out.copies, "sent copy", "sent copies"),
-    ...count(out.links, "share link", "share links"),
+  const still = [
+    ...count(out.people, "person still has it", "people still have it"),
+    ...count(out.copies, "sent copy stays", "sent copies stay"),
+    ...count(out.links, "share link still works", "share links still work"),
   ];
-  const last = stay.pop();
-  const who = stay.length ? `${stay.join(", ")} and ${last}` : last;
-  return `Unpublished.${off}${who ? ` Not changed: ${who}.` : ""}`;
+  return [`Unpublished.${off}`, ...still.map((s) => `${s}.`)].join(" ");
 }
 
 /** @internal */
