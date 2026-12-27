@@ -94,23 +94,13 @@ func RowFactsSQL(d sqlstore.Dialect, n, invited int) string {
 	const empty = "CAST('' AS TEXT)"
 	var branches []string
 	var prefix string
-	posts := "p.owner_id = " + owner + " AND p.thread_id IN (" + in + ")"
-	questions := "q.owner_id = " + owner + " AND q.thread_id IN (" + in + ")"
+	posts := "p.owner_id = " + owner + " AND t.id IN (" + in + ")"
+	questions := "q.owner_id = " + owner + " AND t.id IN (" + in + ")"
 	if invited > 0 {
-		offset := 0
-		pairs := make([]string, 0, n+invited)
-		if n > 0 {
-			offset = n + 2
-			for _, id := range list {
-				pairs = append(pairs, "("+owner+", "+id+")")
-			}
-		}
-		for i := range invited {
-			pairs = append(pairs, "("+arg(d, offset+2*i+1)+", "+arg(d, offset+2*i+2)+")")
-		}
-		prefix = "WITH page_keys(owner_id, thread_id) AS (VALUES " + strings.Join(pairs, ", ") + ") "
-		posts = "(p.owner_id, p.thread_id) IN (SELECT * FROM page_keys)"
-		questions = "(q.owner_id, q.thread_id) IN (SELECT * FROM page_keys)"
+		prefix = pageKeysSQL(d, owner, list, invited)
+		const keys = "(t.owner_id, t.id) IN (SELECT * FROM page_keys)"
+		posts = keys + " AND p.owner_id = t.owner_id"
+		questions = keys + " AND q.owner_id = t.owner_id"
 	}
 	if n > 0 {
 		branches = []string{
@@ -147,14 +137,18 @@ GROUP BY sp.artifact_id`,
 		}
 		branches = append(branches, invitedFacts(owner, in, now)...)
 	}
+	// Start with the page IDs, not the history of each artifact. Seek to
+	// the last version once per thread and skip questions when none are open.
 	branches = append(branches,
 		`SELECT 0, p.thread_id, CAST(a.template AS TEXT), CAST(a.file AS TEXT), `+empty+`, `+empty+`,
-CAST(a.idx AS BIGINT), `+empty+` FROM posts p JOIN attachments a ON a.post_id = p.id
-WHERE (`+posts+`)
-AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = p.thread_id)`,
+CAST(a.idx AS BIGINT), `+empty+` FROM threads t
+JOIN posts p ON p.thread_id = t.id AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = t.id)
+JOIN attachments a ON a.post_id = p.id
+WHERE (`+posts+`)`,
 		`SELECT 6, q.thread_id, CAST(COALESCE(s.agent, '') AS TEXT), CASE WHEN q.review THEN 'review' ELSE '' END, `+empty+`, `+empty+`,
-CAST(q.created_at AS BIGINT), CAST(q.id AS TEXT) FROM questions q LEFT JOIN agent_sessions s ON s.id = q.session_id
-WHERE (`+questions+`) AND q.status = '`+librarydomain.QuestionOpen+`'`,
+CAST(q.created_at AS BIGINT), CAST(q.id AS TEXT) FROM threads t JOIN questions q ON q.thread_id = t.id
+LEFT JOIN agent_sessions s ON s.id = q.session_id
+WHERE (`+questions+`) AND t.open_questions > 0 AND q.status = '`+librarydomain.QuestionOpen+`'`,
 	)
 	query := strings.Join(branches, "\nUNION ALL\n")
 	if prefix != "" {
@@ -162,6 +156,23 @@ WHERE (`+questions+`) AND q.status = '`+librarydomain.QuestionOpen+`'`,
 		query = "SELECT * FROM (" + prefix + query + ") facts"
 	}
 	return query + "\nORDER BY 1, 2, 7, 8"
+}
+
+// pageKeysSQL keeps the owner paired with each artifact on a mixed page.
+func pageKeysSQL(d sqlstore.Dialect, owner string, list []string, invited int) string {
+	n := len(list)
+	offset := 0
+	pairs := make([]string, 0, n+invited)
+	if n > 0 {
+		offset = n + 2
+		for _, id := range list {
+			pairs = append(pairs, "("+owner+", "+id+")")
+		}
+	}
+	for i := range invited {
+		pairs = append(pairs, "("+arg(d, offset+2*i+1)+", "+arg(d, offset+2*i+2)+")")
+	}
+	return "WITH page_keys(owner_id, thread_id) AS (VALUES " + strings.Join(pairs, ", ") + ") "
 }
 
 // invitedFacts count who is invited as the owner's list has them: a decline too,
