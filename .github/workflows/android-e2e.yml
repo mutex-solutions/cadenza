@@ -52,32 +52,30 @@ jobs:
           cache-dependency-path: client/pnpm-lock.yaml
 
       # Gradle's dependencies, wrapper and build cache, and the emulator's
-      # system image. Saved by main only; a pull request restores
-      # main's newest.
-      - if: github.ref == 'refs/heads/main'
+      # system image. One per lock file, saved by main, or by a release branch
+      # when main has none; a pull request restores main's.
+      - if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
+          key: gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}
           restore-keys: gradle-e2e-x86_64-
-      - if: github.ref != 'refs/heads/main'
+      - if: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}-
-            gradle-e2e-x86_64-
-      - if: github.ref == 'refs/heads/main'
+          key: gradle-e2e-x86_64-${{ hashFiles('client/pnpm-lock.yaml') }}
+          restore-keys: gradle-e2e-x86_64-
+      - if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.SYSTEM_IMAGE_DIR }}
           key: android-${{ env.SYSTEM_IMAGE }}
-      - if: github.ref != 'refs/heads/main'
+      - if: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.SYSTEM_IMAGE_DIR }}

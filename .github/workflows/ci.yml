@@ -86,12 +86,15 @@ jobs:
           echo "quarantined: ${pattern:-none}"
 
   # Fast checks first: they run in parallel, and the slower jobs wait for them.
+  # Not on a release branch, nor on a pull request to one: there each check runs as its "-beside" job (below), with the
+  # same steps, and nothing waits for it. One run then shows every failure, of the style and of the tests.
   lint-repo:
     name: Lint (sizes, baselines, licences)
     needs: changes
+    if: ${{ !startsWith(github.base_ref || github.ref_name, 'release/v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    steps:
+    steps: &lint-repo-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -110,30 +113,10 @@ jobs:
         run: go run ./cmd/cadenza-check size
       - name: Baselines only shrink
         run: go run ./cmd/cadenza-check baselines -against origin/main
-      # Here and not only with the Go tests: a change to a release workflow alone skips those.
+      # A change to a release workflow alone skips the Go tests, which have these too.
       - name: Release workflows keep their keys apart, check their tag and sign
+        if: needs.changes.outputs.go != 'true'
         run: go test ./internal/app/workflows_*test.go
-      # shellcheck and pwsh come with the ubuntu runner.
-      - name: Installers and the phone check
-        run: |
-          shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
-            scripts/test-signing.sh scripts/test-install-release.sh \
-            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
-          shellcheck scripts/sign-android.sh scripts/sign-ios.sh
-          sh scripts/test-install.sh
-          CADENZA_TEST_AS=darwin sh scripts/test-install.sh
-          pwsh -NoLogo -NoProfile -File scripts/test-install-older.ps1
-          sh scripts/test-install-server.sh
-          sh scripts/test-install-docker.sh
-          pwsh -NoLogo -NoProfile -File scripts/test-install.ps1
-          sh scripts/test-compose-up.sh
-          sh scripts/test-modes-android.sh
-      - name: Phone speed and swipe scripts
-        run: python3 -m unittest scripts/phone_speed_test.py scripts/pictures_test.py
-      - name: Hosted alert rules
-        run: >-
-          docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool
-          prom/prometheus:v3.5.0 test rules alerts_test.yml
       # Dependencies change only with Go or web code. A release branch needs them for the check of the phone app below.
       - if: needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true' || startsWith(github.base_ref || github.ref_name, 'release/v')
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -161,10 +144,10 @@ jobs:
   lint-go:
     name: Lint Go (gofmt, generated files, golangci-lint, vet)
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: ${{ needs.changes.outputs.go == 'true' && !startsWith(github.base_ref || github.ref_name, 'release/v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    steps:
+    steps: &lint-go-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -202,13 +185,13 @@ jobs:
   lint-web:
     name: Lint web (ESLint, imports, duplicates, Prettier, types)
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: ${{ needs.changes.outputs.web == 'true' && !startsWith(github.base_ref || github.ref_name, 'release/v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
         working-directory: client
-    steps:
+    steps: &lint-web-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -223,6 +206,66 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm -r typecheck
+
+  # The same checks on a release branch.
+  lint-repo-beside:
+    name: Lint (sizes, baselines, licences; beside the tests)
+    needs: changes
+    if: ${{ startsWith(github.base_ref || github.ref_name, 'release/v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps: *lint-repo-steps
+
+  lint-go-beside:
+    name: Lint Go (gofmt, generated files, golangci-lint, vet; beside the tests)
+    needs: changes
+    if: ${{ needs.changes.outputs.go == 'true' && startsWith(github.base_ref || github.ref_name, 'release/v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps: *lint-go-steps
+
+  lint-web-beside:
+    name: Lint web (ESLint, imports, duplicates, Prettier, types; beside the tests)
+    needs: changes
+    if: ${{ needs.changes.outputs.web == 'true' && startsWith(github.base_ref || github.ref_name, 'release/v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: client
+    steps: *lint-web-steps
+
+  # Nothing waits for these: they take longer than the checks above.
+  installers:
+    name: Installers, phone scripts and alert rules
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # shellcheck and pwsh come with the ubuntu runner.
+      - name: Installers and the phone check
+        run: |
+          shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
+            scripts/test-signing.sh scripts/test-install-release.sh \
+            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
+          shellcheck scripts/sign-android.sh scripts/sign-ios.sh
+          sh scripts/test-install.sh
+          CADENZA_TEST_AS=darwin sh scripts/test-install.sh
+          pwsh -NoLogo -NoProfile -File scripts/test-install-older.ps1
+          sh scripts/test-install-server.sh
+          sh scripts/test-install-docker.sh
+          pwsh -NoLogo -NoProfile -File scripts/test-install.ps1
+          sh scripts/test-compose-up.sh
+          sh scripts/test-modes-android.sh
+      - name: Phone speed and swipe scripts
+        run: python3 -m unittest scripts/phone_speed_test.py scripts/pictures_test.py
+      - name: Hosted alert rules
+        run: >-
+          docker run --rm -v "$PWD/deploy/hosted/monitoring:/rules:ro" -w /rules --entrypoint promtool
+          prom/prometheus:v3.5.0 test rules alerts_test.yml
 
   # The Markdown in docs/ and the README: every relative link and anchor
   # resolves, pages name only commands, flags and variables the code has, and
@@ -286,7 +329,7 @@ jobs:
   quarantine:
     name: Quarantined tests (allowed to fail)
     needs: [changes, lint-go]
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.flaky != ''
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' && needs.changes.outputs.flaky != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
@@ -427,7 +470,7 @@ jobs:
         run: go test -tags nodynamic -count=1 -v ${FLAKY:+-skip "$FLAKY"} ./internal/e2e
 
   build:
-    name: Cross-compile ${{ matrix.goos }}/${{ matrix.goarch }}
+    name: Cross-compile ${{ matrix.goos }} (amd64, arm64)
     needs: [changes, lint-repo, lint-go]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
@@ -436,7 +479,6 @@ jobs:
       fail-fast: false
       matrix:
         goos: [linux, darwin, windows]
-        goarch: [amd64, arm64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -445,9 +487,10 @@ jobs:
       - name: Build
         env:
           GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "0"
-        run: go build -tags nodynamic ./...
+        run: |
+          GOARCH=amd64 go build -tags nodynamic ./...
+          GOARCH=arm64 go build -tags nodynamic ./...
 
   # The archives as the release packs them, without the web app: whether each
   # holds the licences of what is in it.
@@ -776,7 +819,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint-repo, lint-go, lint-web, docs, go-test, vulncheck, postgres, s3, keycloak, perf, build, archives, docker, web-image, web-pages, web, editor-e2e, web-e2e, mock-ui, android-apk, android-e2e]
+    needs: [changes, lint-repo, lint-go, lint-web, lint-repo-beside, lint-go-beside, lint-web-beside, installers, docs, go-test, vulncheck, postgres, s3, keycloak, perf, build, archives, docker, web-image, web-pages, web, editor-e2e, web-e2e, mock-ui, android-apk, android-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

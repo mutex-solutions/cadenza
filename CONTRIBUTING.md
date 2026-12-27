@@ -224,13 +224,15 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
 - **The phone e2e flow** runs on pull requests that touch the phone app, the packages it uses, or the API
   surface the phone and agents call (`internal/spec`, `internal/adapters/httpapi`, `internal/mcptools`). Other
   server changes are caught by the run on main.
-- **Fail fast.** Lint runs first, in parallel per part; tests wait for it.
+- **Fail fast.** Lint runs first, in parallel per part; tests wait for it. On a release branch, and on a pull request to
+  one, lint runs beside the tests instead, so that one run shows every failure.
 - **Sharded tests.** `go test -race` is split across three runners, balanced by
   [scripts/test-weights.txt](scripts/test-weights.txt) (seconds per package; refresh it when a package gets
-  much slower). The browser tests' two shards are balanced by `PWTEST_SHARD_WEIGHTS` in `ci.yml`.
+  much slower). The browser tests' three shards are balanced by `PWTEST_SHARD_WEIGHTS` in `ci.yml`.
 - **Caches.** Go modules and a build cache per kind of job, golangci-lint, the pnpm store, Gradle, the
-  emulator's system image, the benchmark data sets and the image's Docker layers. Only pushes to main save
-  them; pull requests restore main's.
+  emulator's system image, the benchmark data sets and the image's Docker layers. Pushes to main save
+  them, and a release branch the Go and Android ones it finds missing; pull requests restore main's. Together they
+  have 10 GB, and Gradle's take 3 GB each: they are kept once per lock file, never per commit.
 - **Flaky tests.** A flaky test goes in [scripts/flaky-tests.txt](scripts/flaky-tests.txt) the same day,
   with the date and the link to its issue. Every gating job skips it and the "Quarantined tests" job runs it,
   reporting without failing the build. The PR that fixes it removes the line. The nightly **CI health**
