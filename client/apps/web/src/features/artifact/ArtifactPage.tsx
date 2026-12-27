@@ -1,4 +1,4 @@
-import { Suspense, useContext, useRef, useState, useSyncExternalStore } from "react";
+import { memo, Suspense, useContext, useRef, useState, useSyncExternalStore } from "react";
 import {
   agentLabel,
   archivedLine,
@@ -31,6 +31,7 @@ import { ArtifactLoading } from "./ArtifactLoading.tsx";
 import type { DialogName } from "./menuItems.ts";
 import { OriginLine } from "./OriginLine.tsx";
 import { MemberLine } from "./member/MemberLine.tsx";
+import Mentions from "./mentions/Mentions.tsx";
 import { AccessLines } from "./member/AccessLines.tsx";
 import { ClosedNoteLine } from "./note/ClosedNoteLine.tsx";
 import { FilesOf, useMembership } from "./member/useMembership.ts";
@@ -51,9 +52,11 @@ import { useWriters, WritersContext } from "./writers.ts";
 import { WidthButton } from "./WidthButton.tsx";
 import "./artifact.css";
 
+// Load the roster with the artifact. It watches the column for new prose on version switches.
+const ArtifactMentions = memo(Mentions);
+
 // Opened now and then: they load on use.
 const PeopleList = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.PeopleList })));
-const Mentions = lazy(() => import("./mentions/Mentions.tsx"));
 const LeaveDialog = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.LeaveDialog })));
 
 /** The path without the title, in one line for narrow screens: "Home · vm0 · shop-web". */
@@ -244,18 +247,16 @@ export default function ArtifactPage({ id }: { id: string }) {
           onRefused={notify.changed}
         />
         {!view.origin && !pending && !failed && (
-          <Suspense fallback={null}>
-            <Mentions
-              key={id}
-              id={id}
-              hasRoster={inside !== undefined}
-              column={column}
-              member={member}
-              roster={whose.roster}
-              names={access.names}
-              refresh={askWhose}
-            />
-          </Suspense>
+          <ArtifactMentions
+            key={id}
+            id={id}
+            hasRoster={inside !== undefined}
+            column={column}
+            member={member}
+            roster={whose.roster}
+            names={access.names}
+            refresh={askWhose}
+          />
         )}
         <DrawingActions.Provider value={drawing.tools.actions}>
           <FilesOf.Provider value={filesOf}>
