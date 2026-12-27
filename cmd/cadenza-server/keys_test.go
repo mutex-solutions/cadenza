@@ -141,7 +141,7 @@ func TestKeyBackup(t *testing.T) {
 
 func TestKeyAutomatic(t *testing.T) {
 	dir := t.TempDir()
-	keyDB(t, dir)
+	t.Setenv("CADENZA_DATA_DIR", dir)
 	t.Setenv("CADENZA_AUTO_SECRET_KEY", "1")
 	if err := keyStart(t); err != nil {
 		t.Fatal(err)
@@ -162,6 +162,22 @@ func TestKeyAutomatic(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Error("replaced lost key")
+	}
+}
+
+// The backups of a server that already runs would need a file its owner doesn't
+// know of.
+func TestKeyAutomaticNotForAnExistingServer(t *testing.T) {
+	dir := t.TempDir()
+	keyDB(t, dir)
+	t.Setenv("CADENZA_AUTO_SECRET_KEY", "1")
+	for range 2 {
+		if err := keyStart(t); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "secret.key")); !os.IsNotExist(err) {
+		t.Error("made a key for a server that already had data")
 	}
 }
 
