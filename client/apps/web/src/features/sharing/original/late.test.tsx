@@ -39,7 +39,11 @@ function held() {
 }
 
 const button = (name: string | RegExp) => screen.findByRole<HTMLButtonElement>("button", { name });
-const press = async (name: string | RegExp) => fireEvent.click(await button(name));
+/** As a person does: once it can be pressed. Copy link can't be while the first look for passwords is on its way. */
+const press = async (name: string | RegExp) => {
+  await waitFor(async () => expect((await button(name)).disabled).toBe(false));
+  fireEvent.click(await button(name));
+};
 const inDialog = (name: string) => within(screen.getByRole("dialog", { name }));
 const CHANGE = "Change what they may do and more";
 const toLinks = async () => {
@@ -494,7 +498,7 @@ it("checks again when the last link closes while Share is open", async () => {
   await button("Copy link");
   now.links[0]!.state = "off";
   await changed();
-  expect(screen.queryByText(/No passwords or keys found/)).not.toBeNull();
+  expect(await screen.findByText(/No passwords or keys found/)).toBeTruthy();
 });
 
 it("keeps the one person limit across tabs after a lost reply", async () => {
