@@ -9,34 +9,26 @@ CREATE TABLE mention_permissions (
 );
 CREATE INDEX mention_permissions_person ON mention_permissions(person_id);
 
-CREATE TRIGGER mention_allow AFTER UPDATE OF state ON mentions
-WHEN OLD.state = 'asked' AND NEW.state = 'shared' AND NEW.by_kind = 'agent'
-  AND COALESCE((SELECT level FROM mention_settings WHERE owner_id = NEW.owner_id), 'view') <> 'off' BEGIN
-  UPDATE mentions SET state = 'refused', excerpt = ''
-  WHERE owner_id = NEW.owner_id AND person_id = NEW.person_id AND by_kind = 'agent' AND state = 'asked';
+-- triggers (mentionrules.go makes everything below again on an early 0074)
+-- Removing somebody and taking a copy back are not here: only the use case
+-- knows whether the owner named a person or an address.
+CREATE TRIGGER mention_allow_new AFTER INSERT ON mention_permissions
+WHEN NEW.allowed BEGIN
   UPDATE mention_clock SET seq = seq + 1 WHERE id = 1;
-  INSERT INTO mention_permissions (owner_id, person_id, allowed, mention_seq)
-  VALUES (NEW.owner_id, NEW.person_id, TRUE, (SELECT seq FROM mention_clock WHERE id = 1))
-  ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = TRUE, mention_seq = excluded.mention_seq;
+  UPDATE mention_permissions SET mention_seq = (SELECT seq FROM mention_clock WHERE id = 1)
+  WHERE owner_id = NEW.owner_id AND person_id = NEW.person_id;
 END;
 
-CREATE TRIGGER mention_remove AFTER UPDATE OF state ON share_people
--- Deleting the artifact closes every membership, not a choice about a person.
-WHEN NEW.state = 'removed' AND OLD.state <> NEW.state
-  AND NOT EXISTS (SELECT 1 FROM deleted_artifacts WHERE owner_id = NEW.owner_id AND artifact_id = NEW.artifact_id) BEGIN
-  INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES (NEW.owner_id, NEW.person_id, FALSE)
-  ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = FALSE;
+CREATE TRIGGER mention_allow AFTER UPDATE OF allowed ON mention_permissions
+WHEN NEW.allowed BEGIN
+  UPDATE mention_clock SET seq = seq + 1 WHERE id = 1;
+  UPDATE mention_permissions SET mention_seq = (SELECT seq FROM mention_clock WHERE id = 1)
+  WHERE owner_id = NEW.owner_id AND person_id = NEW.person_id;
 END;
 
 CREATE TRIGGER mention_block AFTER INSERT ON share_blocks
 BEGIN
   INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES (NEW.owner_id, NEW.person_id, FALSE)
-  ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = FALSE;
-END;
-
-CREATE TRIGGER mention_take_back AFTER UPDATE OF removed_at ON sent_copies
-WHEN NEW.removed_at IS NOT NULL AND OLD.removed_at IS NULL AND NEW.host_id = '' AND NEW.recipient_id <> '' BEGIN
-  INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES (NEW.owner_id, NEW.recipient_id, FALSE)
   ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = FALSE;
 END;
 

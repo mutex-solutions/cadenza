@@ -15,6 +15,7 @@ WITH accepted AS (
   UNION ALL
   SELECT r.person_id, r.mention_seq FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
     WHERE c.owner_id = ?1 AND r.state = 'accepted'
+    AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ), eligible AS (
   SELECT a.person_id, a.mention_seq FROM accepted a WHERE NOT EXISTS (
     SELECT 1 FROM mention_permissions x WHERE x.owner_id = ?1 AND x.person_id = a.person_id
@@ -50,7 +51,8 @@ type AgentPostMentionsRow struct {
 }
 
 // An explicit choice takes precedence over prior acceptances.
-// No lookup of a stranger's account on the post path.
+// No lookup of a stranger's account on the post path. As in MentionStanding,
+// a copy sent to an address makes nobody known.
 func (q *Queries) AgentPostMentions(ctx context.Context, arg AgentPostMentionsParams) ([]AgentPostMentionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, agentPostMentions,
 		arg.OwnerID,
@@ -95,6 +97,22 @@ func (q *Queries) AgentPostMentions(ctx context.Context, arg AgentPostMentionsPa
 	return items, nil
 }
 
+const allowMentions = `-- name: AllowMentions :exec
+INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES (?1, ?2, TRUE)
+ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = TRUE
+`
+
+type AllowMentionsParams struct {
+	OwnerID  string
+	PersonID string
+}
+
+// The trigger stamps when: words saved before it are settled.
+func (q *Queries) AllowMentions(ctx context.Context, arg AllowMentionsParams) error {
+	_, err := q.db.ExecContext(ctx, allowMentions, arg.OwnerID, arg.PersonID)
+	return err
+}
+
 const claimMention = `-- name: ClaimMention :execrows
 UPDATE mention_asks SET pending = FALSE, excerpt = ''
 WHERE mention_asks.seq = ?1 AND pending AND NOT EXISTS (
@@ -126,6 +144,21 @@ type ClearOwnerPromptParams struct {
 
 func (q *Queries) ClearOwnerPrompt(ctx context.Context, arg ClearOwnerPromptParams) error {
 	_, err := q.db.ExecContext(ctx, clearOwnerPrompt, arg.OwnerID, arg.ArtifactID, arg.HandleText)
+	return err
+}
+
+const closeAgentQuestionsAbout = `-- name: CloseAgentQuestionsAbout :exec
+UPDATE mentions SET state = 'refused', excerpt = ''
+WHERE owner_id = ?1 AND person_id = ?2 AND by_kind = 'agent' AND state = 'asked'
+`
+
+type CloseAgentQuestionsAboutParams struct {
+	OwnerID  string
+	PersonID string
+}
+
+func (q *Queries) CloseAgentQuestionsAbout(ctx context.Context, arg CloseAgentQuestionsAboutParams) error {
+	_, err := q.db.ExecContext(ctx, closeAgentQuestionsAbout, arg.OwnerID, arg.PersonID)
 	return err
 }
 
@@ -383,6 +416,7 @@ SELECT CAST(COALESCE((
   SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
   WHERE c.owner_id = ?2 AND r.person_id = ?3 AND r.state = 'accepted'
     AND r.mention_seq <= ?1
+    AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing
 `
 
@@ -393,7 +427,9 @@ type MentionStandingParams struct {
 }
 
 // A word still waiting for the worker when the owner allowed the person
-// is settled like an earlier question, not a new invitation.
+// is settled like an earlier question, not a new invitation. A copy sent to an
+// address makes nobody known: its sender never learns who has the address. (A
+// stop link in an email to a @name is a row in share_invites that is no invite.)
 func (q *Queries) MentionStanding(ctx context.Context, arg MentionStandingParams) (string, error) {
 	row := q.db.QueryRowContext(ctx, mentionStanding, arg.SeqAtSave, arg.OwnerID, arg.PersonID)
 	var standing string
@@ -630,5 +666,21 @@ func (q *Queries) StoreMention(ctx context.Context, arg StoreMentionParams) erro
 		arg.CreatedAt,
 		arg.InvitedAt,
 	)
+	return err
+}
+
+const withdrawMention = `-- name: WithdrawMention :exec
+INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES (?1, ?2, FALSE)
+ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = FALSE
+`
+
+type WithdrawMentionParams struct {
+	OwnerID  string
+	PersonID string
+}
+
+// Unlike ForgetMentionPermission this also overrides an earlier acceptance.
+func (q *Queries) WithdrawMention(ctx context.Context, arg WithdrawMentionParams) error {
+	_, err := q.db.ExecContext(ctx, withdrawMention, arg.OwnerID, arg.PersonID)
 	return err
 }

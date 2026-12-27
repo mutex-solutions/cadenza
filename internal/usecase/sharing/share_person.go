@@ -251,6 +251,10 @@ func putOut(ctx context.Context, r Repo, rec *recorder, at *onArtifact, now time
 	if err := r.SetShareState(ctx, at.row, librarydomain.ShareRemoved); err != nil {
 		return err
 	}
+	// Agents ask again before they invite somebody the owner removed by name.
+	if err := r.WithdrawMention(ctx, at.row.Owner, at.row.Person); err != nil {
+		return err
+	}
 	if at.in() {
 		if err := closeMembership(ctx, r, rec, at.row, library.ByPerson(at.row.Owner), now); err != nil {
 			return err

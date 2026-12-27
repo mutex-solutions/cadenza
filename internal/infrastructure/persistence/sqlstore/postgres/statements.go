@@ -103,6 +103,7 @@ WITH accepted AS (
   UNION ALL
   SELECT r.person_id, r.mention_seq FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
     WHERE c.owner_id = $1 AND r.state = 'accepted'
+    AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ), eligible AS (
   SELECT a.person_id, a.mention_seq FROM accepted a WHERE NOT EXISTS (
     SELECT 1 FROM mention_permissions x WHERE x.owner_id = $1 AND x.person_id = a.person_id
@@ -148,6 +149,11 @@ SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
 FROM access_requests x
 WHERE x.owner_id = $1
   AND x.session_id = $2 AND x.status = 'denied' AND x.wants = 'edit'
+`
+	case "AllowMentions":
+		return `-- name: AllowMentions :exec
+INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES ($1, $2, TRUE)
+ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = TRUE
 `
 	case "AnswerBefore":
 		return `-- name: AnswerBefore :one
@@ -339,6 +345,11 @@ WHERE owner_id = $1 AND artifact_id = $2 AND client_id = $3
 		return `-- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = $1, note = $2, closed_at = $3
 WHERE id = $4 AND status = 'open'
+`
+	case "CloseAgentQuestionsAbout":
+		return `-- name: CloseAgentQuestionsAbout :exec
+UPDATE mentions SET state = 'refused', excerpt = ''
+WHERE owner_id = $1 AND person_id = $2 AND by_kind = 'agent' AND state = 'asked'
 `
 	case "CloseArtifactPublishRequests":
 		return `-- name: CloseArtifactPublishRequests :many
@@ -2162,6 +2173,7 @@ SELECT CAST(COALESCE((
   SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
   WHERE c.owner_id = $2 AND r.person_id = $3 AND r.state = 'accepted'
     AND r.mention_seq <= $1
+    AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing
 `
 	case "MovedAway":
@@ -3187,6 +3199,11 @@ SELECT r.id, r.owner_id, r.thread_id, r.post_id, r.question_id, r.session_id, r.
     WHERE s.id = r.session_id AND s.owner_id = r.owner_id AND s.revoked_at IS NULL AND m.removed_at IS NULL AND s.last_used_at > $1) AS BIGINT) AS live
 FROM replies r WHERE r.owner_id = $2 AND r.question_id = $3 AND r.kind = 'answer'
 ORDER BY r.seq DESC LIMIT 1
+`
+	case "WithdrawMention":
+		return `-- name: WithdrawMention :exec
+INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES ($1, $2, FALSE)
+ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = FALSE
 `
 	}
 	return ""

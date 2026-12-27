@@ -31,6 +31,10 @@ func (a *API) mentionHandlers(hs map[string]handler) {
 		if err := decode(r, &in); err != nil {
 			return err
 		}
+		// An app that doesn't say remember told its person of this artifact alone.
+		if in.Allow && !in.Remember {
+			return done(w, s.AllowMentionHere(r.Context(), caller(p), r.PathValue("id"), r.PathValue("person")))
+		}
 		return done(w, s.DecideMention(r.Context(), caller(p), r.PathValue("id"), r.PathValue("person"), in.Allow))
 	}
 }

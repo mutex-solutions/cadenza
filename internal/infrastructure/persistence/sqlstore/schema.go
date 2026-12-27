@@ -98,6 +98,9 @@ func apply(ctx context.Context, db *sql.DB, engine string, m migration) error {
 		return err
 	}
 	if n > 0 {
+		if m.version == mentionRules {
+			return renewMentionRules(ctx, db, engine, m)
+		}
 		return nil
 	}
 	tx, err := db.BeginTx(ctx, nil)

@@ -25,7 +25,7 @@ type MentionQuestion struct {
 	ByID     string `json:"by_id"`
 	Place    string `json:"place"`
 	Excerpt  string `json:"excerpt"`
-	Remember bool   `json:"remember,omitempty"`
+	Remember bool   `json:"remember,omitempty"` // Allow can also remember the person: say so, and answer with remember
 }
 
 // MentionQuestions is for the owner alone.
@@ -33,9 +33,12 @@ type MentionQuestions struct {
 	Items []MentionQuestion `json:"items"`
 }
 
-// MentionDecision allows one invitation to view, or refuses it.
+// MentionDecision allows one invitation to view, or refuses it. Remember, for a
+// question that has it too, also lets the owner's agents invite the person on
+// later mentions; without it an Allow counts for this artifact alone.
 type MentionDecision struct {
-	Allow bool `json:"allow"`
+	Allow    bool `json:"allow"`
+	Remember bool `json:"remember,omitempty"`
 }
 
 func init() {
@@ -47,6 +50,6 @@ func init() {
 		Endpoint{Name: "mention-questions", Method: "GET", Path: "/api/v1/artifacts/{id}/mentions", Auth: AuthOwner, Guard: GuardOwnerOnly,
 			Summary: "List mentions waiting for your decision on this artifact.", Output: MentionQuestions{}},
 		Endpoint{Name: "mention-decide", Method: "POST", Path: "/api/v1/artifacts/{id}/mentions/{person}/decide", Auth: AuthOwner, Guard: GuardOwnerOnly,
-			Summary: "Allow an invitation to view and remember the person for enabled agent mentions, or refuse here.", Input: MentionDecision{}},
+			Summary: "Allow an invitation to view here, with remember also later agent mentions of the person, or refuse here.", Input: MentionDecision{}},
 	)
 }

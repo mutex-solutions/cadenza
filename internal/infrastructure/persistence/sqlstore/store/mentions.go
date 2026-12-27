@@ -136,6 +136,17 @@ func (r *repo) ForgetMentionPermission(ctx context.Context, owner, person kernel
 	return wrap(r.q.ForgetMentionPermission(ctx, db.ForgetMentionPermissionParams{OwnerID: string(owner), PersonID: string(person)}), "forget mention permission")
 }
 
+func (r *repo) WithdrawMention(ctx context.Context, owner, person kernel.OwnerID) error {
+	return wrap(r.q.WithdrawMention(ctx, db.WithdrawMentionParams{OwnerID: string(owner), PersonID: string(person)}), "withdraw mention permission")
+}
+
+func (r *repo) AllowMentions(ctx context.Context, owner, person kernel.OwnerID) error {
+	if err := r.q.CloseAgentQuestionsAbout(ctx, db.CloseAgentQuestionsAboutParams{OwnerID: string(owner), PersonID: string(person)}); err != nil {
+		return wrap(err, "close other questions about a person")
+	}
+	return wrap(r.q.AllowMentions(ctx, db.AllowMentionsParams{OwnerID: string(owner), PersonID: string(person)}), "remember mention permission")
+}
+
 func (r *repo) MentionLevel(ctx context.Context, owner kernel.OwnerID) (string, error) {
 	level, err := r.q.MentionLevel(ctx, string(owner))
 	if errors.Is(err, sql.ErrNoRows) {

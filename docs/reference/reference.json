@@ -3742,7 +3742,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Allow an invitation to view and remember the person for enabled agent mentions, or refuse here.",
+      "summary": "Allow an invitation to view here, with remember also later agent mentions of the person, or refuse here.",
       "input": "MentionDecision"
     },
     {

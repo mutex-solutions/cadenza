@@ -47,6 +47,12 @@ type MentionRepo interface {
 	StoreMention(context.Context, Mention) error
 	MentionSettings(context.Context, kernel.OwnerID) (MentionSettings, error)
 	ForgetMentionPermission(context.Context, kernel.OwnerID, kernel.OwnerID) error
+	// WithdrawMention is for a person the owner took something from by name. It
+	// counts more than what the person accepted.
+	WithdrawMention(context.Context, kernel.OwnerID, kernel.OwnerID) error
+	// AllowMentions remembers a person for the agents' later mentions and closes
+	// their other open questions about them, without inviting.
+	AllowMentions(context.Context, kernel.OwnerID, kernel.OwnerID) error
 	MentionLevel(context.Context, kernel.OwnerID) (string, error)
 	SetMentionLevel(context.Context, kernel.OwnerID, string, time.Time) error
 }

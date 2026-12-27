@@ -13,6 +13,9 @@ import (
 // agent permission. Leave completed decisions and their receipts alone.
 func (w *mentionWork) askOwner(ctx context.Context, r Repo, rec *recorder, rows []Mention, now time.Time) error {
 	m := w.m
+	if w.blocked {
+		return nil
+	}
 	for _, row := range rows {
 		if row.Person == m.Person && row.State == mentionAsked {
 			row.State, row.Excerpt = mentionRefused, ""

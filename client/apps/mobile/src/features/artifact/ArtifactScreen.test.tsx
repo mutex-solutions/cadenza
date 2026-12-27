@@ -709,7 +709,10 @@ it.each([true, false])("answers one mention by account: allow %s", async (allow)
   expect(await screen.findByText(/Ask @lan to check/)).toBeTruthy();
   expect(screen.getByText(/future mentions/)).toBeTruthy();
   await fireEvent.press(screen.getByText(allow ? "Allow" : "Don't allow"));
-  expect(s.client.call).toHaveBeenCalledWith("mention-decide", { params: { id: "t1", person: "p3" }, body: { allow } });
+  expect(s.client.call).toHaveBeenCalledWith("mention-decide", {
+    params: { id: "t1", person: "p3" },
+    body: allow ? { allow, remember: true } : { allow },
+  });
   expect(screen.queryByText(/Ask @lan to check/)).toBeNull();
 });
 it("dismisses a mention allowed on another artifact", async () => {

@@ -47,7 +47,8 @@ func (s *Service) DeleteWithCopies(ctx context.Context, owner kernel.OwnerID, id
 // keepSent records a copy a source now holds; unasked also tells the owner
 // that an agent published it. If the original was deleted while the copy was
 // made, the copy goes too: that delete may have promised that none is left. So
-// it does if an admin took the original down meanwhile.
+// it does if an admin took the original down meanwhile, or the owner
+// unpublished it while an agent published it.
 func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source string, unasked bool) error {
 	record := func(r Repo, rec *recorder) error {
 		if err := r.CreateSent(ctx, sent); err != nil {
@@ -58,13 +59,13 @@ func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source
 		}
 		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.CreatedAt)
 	}
-	why, down := "the artifact was deleted", false
+	why, gone := "the artifact was deleted", false
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
-		if err := r.HoldArtifact(ctx, sent.Owner, sent.ArtifactID); err != nil {
+		var err error
+		if err = r.HoldArtifact(ctx, sent.Owner, sent.ArtifactID); err != nil {
 			return err
 		}
-		var err error
-		if down, err = r.ArtifactDown(ctx, sent.Owner, sent.ArtifactID); err != nil || down {
+		if gone, err = closedMeanwhile(ctx, r, sent, unasked); err != nil || gone {
 			return err
 		}
 		if err := bornPaused(ctx, r, sent, s.d.Clock.Now()); err != nil {
@@ -77,8 +78,8 @@ func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source
 		}
 		return record(r, rec)
 	})
-	if down {
-		why = "an admin closed the artifact to other people"
+	if gone {
+		why = "the artifact was closed to other people"
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}

@@ -198,7 +198,7 @@ func TestMentionAskAgainInPeople(t *testing.T) {
 	if !strings.Contains(h.answer(t, "GET", path, token), `"remember":true`) {
 		t.Error("question does not explain future mentions")
 	}
-	h.mustCall(t, "POST", path+"/"+string(mai)+"/decide", token, spec.MentionDecision{Allow: true}, nil)
+	h.mustCall(t, "POST", path+"/"+string(mai)+"/decide", token, spec.MentionDecision{Allow: true, Remember: true}, nil)
 	const settings = "/api/v1/settings/mentions"
 	if !strings.Contains(h.answer(t, "GET", settings, token), `"handle":"mai"`) {
 		t.Fatal("missing allowed person in Settings")
@@ -292,5 +292,24 @@ func TestOwnAnswerMentionReceipt(t *testing.T) {
 	w.mustCall(t, "POST", "/api/v1/questions/"+x.question+"/answer", w.anaToken, spec.AnswerInput{Text: "Ask @mai and @mai, not `@bao`"}, &out)
 	if !slices.Equal(out.Mentions, []spec.MentionResult{{Handle: "mai", State: "pending"}}) {
 		t.Fatalf("answer mentions: %v", out.Mentions)
+	}
+}
+
+// Apps before v0.3.14 say with Allow that this one artifact is shared. They
+// send the answer alone, and their person agreed to no more than that.
+func TestAnOlderAppsAllowIsForOneArtifact(t *testing.T) {
+	h := newHarness(t)
+	owner, token := h.Person(t, "ana")
+	mai, _ := h.Person(t, "mai")
+	key, _ := h.Session(t, h.machineOf(t, owner, "home"), "writer")
+	in := spec.ShowInput{Title: "Plan", RetryID: "once", Summary: "@mai", Attachments: []spec.Attachment{{Template: "note", Data: []byte(`{"body":"Plan"}`)}}}
+	var post spec.ShowOutput
+	h.mustCall(t, "POST", "/api/v1/posts", key, in, &post)
+	must(t, h.Sharing.ProcessMentions(t.Context()))
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+post.ThreadID+"/mentions/"+string(mai)+"/decide", token, map[string]bool{"allow": true}, nil)
+	in.Title, in.RetryID = "Next", "twice"
+	h.mustCall(t, "POST", "/api/v1/posts", key, in, &post)
+	if len(post.Mentions) != 1 || post.Mentions[0].State != "needs_owner" {
+		t.Errorf("the next artifact was shared without a question: %+v", post.Mentions)
 	}
 }
