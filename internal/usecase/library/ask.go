@@ -48,29 +48,6 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 	return out, err
 }
 
-// nowWaiting marks the open question prev when the agent that asked it says
-// now that it is blocked: the retry id leaves that out, so it isn't asked twice.
-func (s *Service) nowWaiting(ctx context.Context, a Actor, in AskInput, prev *Question) error {
-	if !in.Waiting || prev.Waiting || !prev.Open() {
-		return nil
-	}
-	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		if _, err := r.GetThreadForUpdate(ctx, a.Owner, prev.ThreadID); err != nil {
-			return err
-		}
-		q, err := r.GetQuestion(ctx, a.Owner, prev.ID)
-		if err != nil || !q.Open() || q.Waiting {
-			return err
-		}
-		q.Waiting = true
-		if err := r.UpdateQuestion(ctx, q); err != nil {
-			return err
-		}
-		_, err = rec.add(ctx, s.event(a, eventlogdomain.EventQuestionChanged, q.ThreadID, q.ID, s.clock.Now()))
-		return err
-	})
-}
-
 // askNew asks a question no earlier call asked, with its decision version
 // when it needs one.
 func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, error) {
