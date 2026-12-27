@@ -11,6 +11,8 @@ export const drawing = {
   saving: "Saving…",
   saved: "Saved · version",
   dirty: "Not saved yet",
+  /** A new drawing in the library that only this browser has. */
+  kept: "Drawing · not saved",
   offline: "Offline · kept on this device",
   lost: "Not saved",
   download: "Download your drawing",

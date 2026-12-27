@@ -132,6 +132,13 @@
 .cz-tempo .cz-link {
   margin-left: 0.5rem;
 }
+/* A button on this line stands apart from the words, also where it wraps under them. */
+.cz-tempo:has(> .cz-btn) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
+}
 .cz-inline-img {
   display: block;
   max-width: 100%;
@@ -1420,12 +1427,6 @@ video.cz-inline-img {
 }
 .cz-review-comments {
   margin-bottom: 0.75rem;
-}
-
-/* Fit the vector image and its pin surface to the same column. */
-.draw-picture .cz-image:has(img),
-.draw-picture .cz-image img {
-  width: 100%;
 }
 
 /* Leave the menu reachable beside Edit even with enlarged text. */

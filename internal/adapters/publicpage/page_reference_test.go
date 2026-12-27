@@ -39,7 +39,7 @@ func referencePage(t testing.TB, v view) string {
 	data := map[string]any{
 		"Title": v.Title, "Copy": v.Copy, "By": v.By, "Note": v.Note,
 		"Style":   template.CSS(style), //nolint:gosec // a constant
-		"Summary": trusted(v.Summary), "Post": v.Post, "Placed": v.Placed, "Base": v.Base, "Live": v.Live, "After": v.After,
+		"Summary": trusted(v.Summary), "Post": v.Post, "Placed": v.Placed, "Base": v.Base, "Live": v.Live, "Drawn": v.Drawn, "After": v.After,
 		"Message": v.Message, "Meta": v.Meta, "Form": v.Form, "Link": v.Link, "Or": v.Or, "Library": v.Library, "Stop": v.Stop, "Report": v.Report, "Leave": v.Leave, "Remove": v.Remove,
 	}
 	parts := make([]refPart, 0, len(v.Parts))

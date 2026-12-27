@@ -48,7 +48,7 @@ func Page(m Manifest, c Content) ([]byte, error) {
 		if len(files) > 0 && (files[0].Type == "image/png" || files[0].Type == "image/webp") {
 			b.WriteString(`<img src="files/` + escPath(files[0].SHA256) + `" alt="` + escText(m.Artifact.Title) + `" style="max-width:100%">`)
 		} else {
-			b.WriteString(`<p lang="en">Drawing changed. Open it on the web to see it.</p>`)
+			b.WriteString(`<p lang="en">This file has no picture of the drawing. Open it in Cadenza to see it.</p>`)
 		}
 	}
 	for _, text := range []string{c.Body, c.Text} {

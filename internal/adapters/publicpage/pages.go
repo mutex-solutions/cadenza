@@ -27,7 +27,9 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`--line:#dcdcdf;--surface:#f2f2f3;--link:#4c30db;--pencil:#5b3df5;--good:#1b6e3f;--bad:#b3261e;--warn:#8a5700;--a1:#b4530b;--a3:#2563eb;` +
 	`--mono:ui-monospace,SFMono-Regular,Consolas,monospace}` +
 	`@media (prefers-color-scheme:dark){:root{--bg:#09090b;--sheet:#111114;--ink:#e9e9ee;--text2:#a6a6b0;--muted:#8a8a95;` +
-	`--line:#2e2e33;--surface:#1a1a1e;--link:#b6a8ff;--pencil:#a594ff;--good:#59c48b;--bad:#f2766e;--warn:#e3a84e;--a1:#f0a35e;--a3:#7da7ff}}` +
+	`--line:#2e2e33;--surface:#1a1a1e;--link:#b6a8ff;--pencil:#a594ff;--good:#59c48b;--bad:#f2766e;--warn:#e3a84e;--a1:#f0a35e;--a3:#7da7ff}` +
+	// The dark mode of the drawing editor: only the light picture can be shown here, since a vector file is never served as one.
+	`.drawn img,img.drawn{filter:invert(93%) hue-rotate(180deg);outline-color:#dcdcdf}}` +
 	`body{margin:0;overflow-wrap:break-word;font:1rem/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);` +
 	`--cz-bg:var(--sheet);--cz-page:var(--bg);--cz-surface:var(--surface);--cz-line:var(--line);--cz-text:var(--ink);--cz-muted:var(--muted);` +
 	`--cz-accent:var(--link);--cz-good:var(--good);--cz-bad:var(--bad);--cz-warn:var(--warn);--cz-a1:var(--a1);--cz-a2:var(--good);--cz-a3:var(--a3);--cz-mono:var(--mono)}` +

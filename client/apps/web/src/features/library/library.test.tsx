@@ -2,7 +2,9 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
 import { dropUnsentNote, keepUnsentNote, storedNote } from "../../app/keptNotes.ts";
-import { forgetWords } from "../../app/unsentWords.ts";
+import { words } from "../../app/unsentStore.ts";
+import { forgetWords, unsavedKept } from "../../app/unsentWords.ts";
+import { onKeptDrawing } from "../artifact/drawing/keptRequests.ts";
 import { navigate, usePath } from "../../app/router.tsx";
 import { endSearches } from "../../app/searchAddress.ts";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
@@ -46,6 +48,33 @@ describe("full-page library", () => {
     expect(screen.getByText("Copy from Mai Tran")).toBeTruthy();
     expect(screen.getByRole("link", { name: /^Offer.*Shared with 3/ })).toBeTruthy();
     expect(screen.queryByText("Only you")).toBeNull();
+  });
+
+  it.each([false, true])("lists a new drawing that waits on this device and opens it (otherwise empty: %s)", async (empty) => {
+    const kept = (title: string) =>
+      JSON.stringify({ title, version: 0, retry: "r", changed: Date.now(), scene: { elements: [], files: {} } });
+    words.keep("home", "drawing", "new", kept("Harbour"));
+    words.keep("home", "drawing", "copy/p_1", kept(""));
+    // Not rows of their own: a drawing the library lists already, and one that belongs to a note.
+    words.keep("home", "drawing", "t2", kept("Listed"));
+    words.keep("home", "drawing", "insert/d_1", kept("In a note"));
+    onTestFinished(() => forgetWords());
+    const asked: string[] = [];
+    onTestFinished(onKeptDrawing(({ name }) => asked.push(name)));
+    const { services } = makeServices(empty ? { ...routes, "GET /api/v1/library": () => libPage([]) } : routes);
+    renderWith(<LibraryPage />, services);
+    const row = await screen.findByRole("button", { name: "Harbour, not saved" });
+    expect(row.textContent).toContain("Drawing · not saved");
+    expect(screen.getByRole("button", { name: "Untitled drawing, not saved" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Listed|In a note/ })).toBeNull();
+    expect(screen.queryByText("Nothing here yet.")).toBeNull();
+    fireEvent.click(row);
+    expect(asked).toEqual(["new"]);
+    act(() => {
+      words.drop("home", "drawing", "new");
+      unsavedKept();
+    });
+    expect(screen.queryByRole("button", { name: "Harbour, not saved" })).toBeNull();
   });
 
   it("says beside Only you that somebody was invited, once", async () => {

@@ -443,6 +443,14 @@
   text-decoration: none;
   border-radius: 0.25rem;
 }
+.lrow > button.row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .lrow > .row:hover {
   background: var(--sheet2);
 }

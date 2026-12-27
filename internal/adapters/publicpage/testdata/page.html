@@ -9,7 +9,7 @@
 <style>{{.Style}}</style>
 </head>
 <body>
-<main{{if not .Copy}} class="door"{{end}}>
+<main{{if not .Copy}} class="door"{{else if .Drawn}} class="drawn"{{end}}>
 {{- if .App}}
 <aside class="app"><span>Have the Cadenza app?</span> <a class="open" href="{{.App.Open}}">Open in Cadenza</a>
 {{- if .App.Get}} <a class="get" href="{{.App.Get}}" rel="noopener">Get the app</a>{{end}}</aside>

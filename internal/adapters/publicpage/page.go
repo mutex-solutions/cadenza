@@ -18,6 +18,8 @@ func pageHTML(v view) string {
 		"<title>" + escText(v.Title) + " · Cadenza</title>\n<style>" + style + "</style>\n</head>\n<body>\n<main")
 	if v.Copy == nil {
 		b.WriteString(` class="door"`)
+	} else if v.Drawn {
+		b.WriteString(` class="drawn"`)
 	}
 	b.WriteString(">")
 	if v.App != nil {

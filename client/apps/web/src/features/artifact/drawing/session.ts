@@ -11,7 +11,7 @@ import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
 import { keepPage } from "../../../app/staleChunks.ts";
 import { device, type Draft, type Sent } from "./unsavedDrawings.ts";
-import { portable, readScene, storeScene, type Scene, type Resolve } from "./scene.ts";
+import { portable, readScene, storeScene, unsaveable, type Scene, type Resolve } from "./scene.ts";
 import { loadDrawing } from "./loadDrawing.ts";
 
 export interface Start {
@@ -24,6 +24,10 @@ export interface Start {
   /** A drawing being inserted goes to the open note only on Done. */
   insert?: (file: File) => Promise<void>;
   diagram?: { source: string; post: string };
+  /** What the server has now, which editing begins from: the page may still show this browser's copy. */
+  fresh?: () => Promise<{ version: number; file: FileRef } | undefined>;
+  /** A new drawing that waits on this device, by the name it is kept under. */
+  kept?: string;
   resolve: Resolve;
   audience?: { rule: string; machine_id?: string; hidden?: boolean };
 }
@@ -49,6 +53,8 @@ export class Session {
   error = "";
   busy = false;
   blocked = false;
+  /** The shape to delete before this can be saved: selected on the board each time it is refused. */
+  refused?: { id: string };
   conflict?: { version: number; name?: string };
   store: ReturnType<typeof device>;
   private timer?: ReturnType<typeof setTimeout>;
@@ -65,7 +71,8 @@ export class Session {
         ? start.id
           ? `${start.id}/${start.inline}`
           : start.inline
-        : (start.id ??
+        : (start.kept ??
+            start.id ??
             (start.diagram ? `copy/${start.diagram.post}` : start.file && "sha256" in start.file ? `copy/${start.file.sha256}` : "new")),
     );
     this.draft = {
@@ -84,7 +91,11 @@ export class Session {
       return;
     }
     if (this.start.diagram) this.draft.scene = await (await loadDrawing()).convert(this.start.diagram.source);
-    if (this.start.file) this.draft.scene = await readScene(this.start.file, this.start.resolve);
+    // Out of reach: the remembered version is all there is, and Save asks if there is a newer one.
+    const fresh = await this.start.fresh?.().catch(() => undefined);
+    if (fresh) this.draft.version = fresh.version;
+    const file = fresh?.file ?? this.start.file;
+    if (file) this.draft.scene = await readScene(file, this.start.resolve);
     if (!this.start.id && (this.start.file || this.start.initial || this.start.diagram)) this.change(this.draft.scene);
   }
   change(scene: Scene, title = this.draft.title) {
@@ -92,6 +103,7 @@ export class Session {
     this.draft = { ...this.draft, scene, title, changed: Date.now(), retry: retry() };
     this.dirty = true;
     this.error = "";
+    this.refused = undefined;
     // Strokes are no typing, but a reload must wait for the person just the same.
     keepPage();
     clearTimeout(this.timer);
@@ -117,6 +129,14 @@ export class Session {
     if (!this.store.current() || this.lost || this.blocked || this.conflict) return Promise.resolve(false);
     this.resume = false;
     this.keep();
+    this.refused = undefined;
+    const bad = unsaveable(this.draft.scene);
+    if (bad) {
+      this.refused = { id: bad.id };
+      this.error = bad.words;
+      this.notify();
+      return Promise.resolve(false);
+    }
     if (!navigator.onLine) {
       this.offline = true;
       this.notify();
@@ -199,10 +219,12 @@ export class Session {
       }
       if (!d.id) await this.rename(out.artifact_id, d.title);
       library.changed(out.artifact_id);
-      if (!d.id && this.start.diagram)
+      // A copy of a post's diagram is kept under the post's id, one of a file under its hash.
+      const from = this.start.diagram?.post ?? /^copy\/(?!.{64}$)(.+)$/.exec(this.start.kept ?? "")?.[1];
+      if (!d.id && from)
         await client
           .call("add-reply", {
-            body: { kind: "note", post_id: this.start.diagram.post, text: S.drawing.comment, artifacts: [out.artifact_id] },
+            body: { kind: "note", post_id: from, text: S.drawing.comment, artifacts: [out.artifact_id] },
           })
           .catch(() => this.app.toaster.show(S.drawing.commentFailed));
       return true;

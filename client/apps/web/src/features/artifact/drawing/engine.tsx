@@ -12,7 +12,7 @@ import {
   FONT_FAMILY,
 } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { Services } from "../../../app/services.tsx";
 
@@ -22,15 +22,21 @@ import type { Scene } from "./scene.ts";
 
 export function Canvas({
   theme,
+  paper,
   scene,
   change,
   link,
+  mark,
   rejectPhoto,
 }: {
   theme: "light" | "dark";
+  /** The board's colour, before the editor turns it dark. Saved pictures stay on white. */
+  paper: string;
   scene: Scene;
   change: (s: Scene) => void;
   link: (url: string) => void;
+  /** A shape to select and show. */
+  mark?: { id: string };
   rejectPhoto?: () => void;
 }) {
   const api = useRef<ExcalidrawImperativeAPI | null>(null);
@@ -38,6 +44,15 @@ export function Canvas({
   const view = useRef<AppState | undefined>(undefined);
   const fit = useRef(true);
   const fitting = useRef(false);
+  useEffect(() => {
+    api.current?.updateScene({ appState: { viewBackgroundColor: paper } });
+  }, [paper]);
+  useEffect(() => {
+    const shape = mark && api.current?.getSceneElements().find((e) => e.id === mark.id);
+    if (!shape) return;
+    api.current?.updateScene({ appState: { selectedElementIds: { [shape.id]: true } } });
+    api.current?.scrollToContent(shape);
+  }, [mark]);
   const board = (
     <Excalidraw
       theme={theme}
@@ -47,8 +62,9 @@ export function Canvas({
       initialData={{
         ...scene,
         scrollToContent: true,
-        appState: { currentItemFontFamily: FONT_FAMILY.Nunito, viewBackgroundColor: "#ffffff" },
+        appState: { currentItemFontFamily: FONT_FAMILY.Nunito, viewBackgroundColor: paper },
       }}
+      aiEnabled={false}
       validateEmbeddable={() => false}
       onPaste={(data, event) => {
         if (rejectPhoto && (event?.clipboardData?.files.length || data.elements?.some((e) => e.type === "image"))) {

@@ -13,6 +13,7 @@ import { download } from "./scene.ts";
 import { Session, type Start } from "./session.ts";
 import { useRetryWhenBack } from "../useRetryWhenBack.ts";
 import { lock } from "./unsavedDrawings.ts";
+import { usePaper } from "./paper.ts";
 import { DrawingChoices } from "./DrawingChoices.tsx";
 
 const text = S.drawing;
@@ -28,6 +29,7 @@ export default function DrawingEditor({
   owner?: string;
 }) {
   const theme = useAppTheme();
+  const paper = usePaper();
   const app = useServices();
   const [, notify] = useReducer((n) => n + 1, 0);
   const [s] = useState(() => new Session(app, start, notify));
@@ -254,9 +256,11 @@ export default function DrawingEditor({
               <engine.Canvas
                 rejectPhoto={start.inline ? rejectPhoto : undefined}
                 theme={theme}
+                paper={paper}
                 scene={d.scene}
                 change={(scene) => s.change(scene)}
                 link={link}
+                mark={s.refused}
               />
             </div>
           )}
