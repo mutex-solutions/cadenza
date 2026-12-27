@@ -9,7 +9,7 @@ import { useServices } from "../../../app/services.tsx";
 import { beforeLeaving } from "../../../app/router.tsx";
 import { askBeforeLeaving } from "../editor/unsavedDrafts.ts";
 import { loadDrawing } from "./loadDrawing.ts";
-import { download } from "./scene.ts";
+import { download, DrawingError } from "./scene.ts";
 import { Session, type Start } from "./session.ts";
 import { useRetryWhenBack } from "../useRetryWhenBack.ts";
 import { lock } from "./unsavedDrawings.ts";
@@ -17,6 +17,16 @@ import { usePaper } from "./paper.ts";
 import { DrawingChoices } from "./DrawingChoices.tsx";
 
 const text = S.drawing;
+
+function saveStatus(s: Session) {
+  if (s.lost) return text.lost;
+  if (s.conflict) return text.dirty;
+  if (s.busy) return text.saving;
+  if (s.offline) return text.offline;
+  if (s.dirty || !s.draft.version) return text.dirty;
+  return `${text.saved} ${s.draft.version}`;
+}
+
 export default function DrawingEditor({
   start,
   close,
@@ -67,9 +77,9 @@ export default function DrawingEditor({
       ([e]) => {
         if (live) setEngine(e);
       },
-      () => {
+      (e: unknown) => {
         if (live) {
-          s.error = text.failed;
+          s.error = e instanceof DrawingError ? e.message : text.failed;
           notify();
         }
       },
@@ -146,17 +156,7 @@ export default function DrawingEditor({
     s.error = text.inlinePhoto;
     notify();
   };
-  const status = s.lost
-    ? text.lost
-    : c
-      ? text.dirty
-      : s.busy
-        ? text.saving
-        : s.offline
-          ? text.offline
-          : s.dirty || !d.version
-            ? text.dirty
-            : `${text.saved} ${d.version}`;
+  const status = saveStatus(s);
   return (
     <>
       <div className={c ? "draw-bar draw-deciding" : "draw-bar"}>

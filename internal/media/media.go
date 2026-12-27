@@ -218,10 +218,15 @@ func OverLimit(size, limit int64, kind Kind) string {
 	if what == "" {
 		what = "files"
 	}
+	return Over(size, limit) + " for " + what
+}
+
+// Over is OverLimit for a limit that isn't one for a kind of file.
+func Over(size, limit int64) string {
 	if HumanSize(size) == HumanSize(limit) {
-		return fmt.Sprintf("is just over the %s limit for %s", HumanSize(limit), what)
+		return fmt.Sprintf("is just over the %s limit", HumanSize(limit))
 	}
-	return fmt.Sprintf("is %s, over the %s limit for %s", HumanSize(size), HumanSize(limit), what)
+	return fmt.Sprintf("is %s, over the %s limit", HumanSize(size), HumanSize(limit))
 }
 
 // HumanSize is a size for people: "25 MB", "1.5 KB", "12 B".

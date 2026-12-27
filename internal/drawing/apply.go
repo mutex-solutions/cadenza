@@ -10,13 +10,16 @@ import (
 
 // Apply keeps extension fields on existing shapes. Labels are separate, bound text elements.
 func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
-	doc, els := s.doc, s.elements
+	els := s.elements
 	if len(add)+len(set)+len(remove) > 5000 {
 		return nil, kernel.Invalid("too many changes")
 	}
 	ids, labels, err := indexRemaining(els, remove)
 	if err != nil {
 		return nil, err
+	}
+	if len(add)+len(remove) == 0 && changesNothing(set, ids, labels) {
+		return nil, kernel.Invalid("nothing to change: the drawing already looks like this, so no version was saved")
 	}
 	changed, placed := map[string]bool{}, map[string]bool{}
 	els, err = addShapes(els, add, ids, changed, placed)
@@ -32,8 +35,13 @@ func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.write(mend(els))
+}
+
+// write checks the changed shapes and puts them into the file.
+func (s *Scene) write(els []object) ([]byte, error) {
 	if len(els) > MaxShapes {
-		return nil, kernel.Invalid("too many shapes")
+		return nil, tooManyShapes(len(els))
 	}
 	seen := map[string]bool{}
 	for i, e := range els {
@@ -41,13 +49,13 @@ func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
 			return nil, err
 		}
 	}
-	doc["elements"] = els
-	out, err := json.Marshal(doc)
+	s.doc["elements"] = els
+	out, err := json.Marshal(s.doc)
 	if err != nil {
 		return nil, kernel.Invalid("invalid changes")
 	}
 	if len(out) > MaxScene {
-		return nil, kernel.Invalid("expected an Excalidraw file up to 2 MB")
+		return nil, tooLarge("the changed drawing", len(out), MaxScene)
 	}
 	if _, err := withinBudget(out); err != nil {
 		return nil, err
@@ -126,6 +134,14 @@ func complete(els []object, ids, labels map[string]object, changed map[string]bo
 		}
 		id := str(e["id"])
 		label := labels[id]
+		if text == "" {
+			if label != nil {
+				dropLabel(e, label)
+				delete(labels, id)
+			}
+			delete(e, "text")
+			continue
+		}
 		if label == nil {
 			label = newShape("text")
 			label["containerId"] = id

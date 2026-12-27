@@ -38,8 +38,11 @@ func Read(b []byte) (Scene, error) {
 
 func parse(b []byte) (object, []object, error) {
 	var doc object
-	if len(b) > MaxScene || !utf8.Valid(b) {
-		return nil, nil, kernel.Invalid("expected an Excalidraw file up to 2 MB")
+	if len(b) > MaxScene {
+		return nil, nil, tooLarge("this drawing", len(b), MaxScene)
+	}
+	if !utf8.Valid(b) {
+		return nil, nil, kernel.Invalid("expected an Excalidraw file")
 	}
 	if err := decode(b, &doc); err != nil {
 		return nil, nil, err
@@ -48,8 +51,11 @@ func parse(b []byte) (object, []object, error) {
 		return nil, nil, kernel.Invalid("expected an Excalidraw file")
 	}
 	raw, ok := doc["elements"].([]any)
-	if !ok || len(raw) > MaxShapes {
-		return nil, nil, kernel.Invalid("a drawing needs a list of up to 5,000 shapes")
+	if !ok {
+		return nil, nil, kernel.Invalid("a drawing needs a list of shapes")
+	}
+	if len(raw) > MaxShapes {
+		return nil, nil, tooManyShapes(len(raw))
 	}
 	shapes := make([]object, len(raw))
 	ids := map[string]bool{}
@@ -72,12 +78,25 @@ func Check(b []byte, inside []string) error {
 	return s.Check(inside)
 }
 
-// Check verifies that the supplied pictures cover all references.
+// Check is for a scene about to be stored: every shape can be opened, and the
+// supplied pictures cover all references. Read is enough for a stored one,
+// which may be from before these checks.
 func (s Scene) Check(inside []string) error {
+	if err := s.CheckShapes(); err != nil {
+		return err
+	}
+	return s.CheckPictures(inside)
+}
+
+// CheckPictures is Check without the shapes, for a scene stored before.
+func (s Scene) CheckPictures(inside []string) error {
 	doc, els := s.doc, s.elements
 	files, ok := doc["files"].(object)
-	if !ok && doc["files"] != nil || len(files) > MaxImages || len(inside) > MaxImages {
-		return kernel.Invalid("a drawing can hold up to 20 pictures")
+	if !ok && doc["files"] != nil {
+		return kernel.Invalid("expected the drawing's pictures by id")
+	}
+	if n := max(len(files), len(inside)); n > MaxImages {
+		return TooManyPictures(n)
 	}
 	known := map[string]bool{}
 	for _, h := range inside {

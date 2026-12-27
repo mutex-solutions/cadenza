@@ -119,6 +119,8 @@ func simpleArrow(e, start, end object) bool {
 		}
 	}
 	switch p := e["points"].(type) {
+	case nil: // from before points were checked: a straight one
+		return true
 	case [][2]float64:
 		return true
 	case json.RawMessage:

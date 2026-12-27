@@ -18,7 +18,7 @@ import type { Services } from "../../../app/services.tsx";
 
 import { boardMenu } from "./boardMenu.ts";
 import { placeShape } from "./placeShape.ts";
-import type { Scene } from "./scene.ts";
+import { data, type Scene } from "./scene.ts";
 
 export function Canvas({
   theme,
@@ -121,6 +121,12 @@ export function Canvas({
     </div>
   );
 }
+// The server takes a picture up to 3 MB.
+const SVG_LIMIT = 3 * 1024 * 1024;
+const fits = (svg: string) => new Blob([svg]).size <= SVG_LIMIT;
+/** Hundredths of a pixel don't show, and are most of a large picture. */
+const short = (svg: string) =>
+  svg.replace(/ d="[^"]*"/g, (d) => d.replace(/-?\d+\.\d{3,}(?![\d.]*e)/g, (n) => String(Math.round(Number(n) * 100) / 100)));
 export async function pictures(scene: Scene) {
   const words = scene.elements.flatMap((e) => (e.type === "text" ? [e.text] : [])).join("");
   if (words) await document.fonts.load("20px Nunito", words);
@@ -142,7 +148,27 @@ export async function pictures(scene: Scene) {
     el.querySelector("metadata")?.remove();
     for (const style of el.querySelectorAll("style"))
       style.textContent = style.textContent?.replace(/url\((?!['"]?data:)[^)]*\)/g, "local(sans-serif)") ?? "";
-    return new XMLSerializer().serializeToString(el);
+    const text = short(new XMLSerializer().serializeToString(el));
+    return fits(text) ? text : flat(dark);
+  }
+  // Too much to draw line by line: the same picture as pixels, in the same box.
+  // Dark is one filter over it, as on the editor's own dark SVG: its dark
+  // pixels filter every shape by itself, which takes a minute. A drawing with
+  // photos stays light, or they would turn negative.
+  async function flat(dark: boolean) {
+    const [, , width, height] = box;
+    const filter = dark && !elements.some((e) => e.type === "image") ? ' filter="invert(93%) hue-rotate(180deg)"' : "";
+    for (const side of [2560, 1800, 1200, 800]) {
+      const blob = await exportToBlob({
+        ...opts,
+        mimeType: "image/webp",
+        quality: 0.85,
+        maxWidthOrHeight: Math.min(side, Math.ceil(Math.max(width, height) * 2)),
+      });
+      const text = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"${filter}><image width="${width}" height="${height}" href="${await data(blob)}"/></svg>`;
+      if (fits(text)) return text;
+    }
+    throw Error();
   }
   const light = await svg(false),
     dark = await svg(true);

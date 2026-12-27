@@ -206,6 +206,31 @@ func checkRefs(refs []media.FileRef) error {
 	return nil
 }
 
+// checkImportedDrawing refuses a drawing the editor couldn't open. Its photos
+// came beside it as ordinary files (exportAttachments).
+func (s *Service) checkImportedDrawing(ctx context.Context, in Imported) error {
+	if in.Kind != librarydomain.KindDrawing {
+		return nil
+	}
+	for _, f := range in.Files {
+		if !sceneFile(f) {
+			continue
+		}
+		b, err := s.files.ReadConfirmed(ctx, f, drawing.MaxScene)
+		if err != nil {
+			return err
+		}
+		scene, err := drawing.Read(b)
+		if err != nil {
+			return err
+		}
+		if err = scene.CheckShapes(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Import adds an artifact opened from a .cadenza file as the owner's
 // read-only upload: its text rendered like a canvas, its filled templates
 // and files attached where they were.
@@ -227,6 +252,9 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 		return PublishOutput{}, err
 	}
 	if err := s.files.Confirm(ctx, owner, withPreviews(append(slices.Clone(in.Files), blockFiles...))); err != nil {
+		return PublishOutput{}, err
+	}
+	if err := s.checkImportedDrawing(ctx, in); err != nil {
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()

@@ -63,7 +63,11 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   } else img.addEventListener("click", open);
   whenVisible(ctx, area, () => {
     opener?.prepare();
-    const fail = () => unavailable(ctx, area, "Image");
+    // A drawing says itself what is wrong with it: the file store did answer.
+    const fail = (e?: unknown) =>
+      e instanceof Error && e.name === "DrawingError"
+        ? area.replaceChildren(viewerNote(ctx.doc, e.message, "cz-unavailable"))
+        : unavailable(ctx, area, "Image");
     if (f.preview_sha256) {
       ctx.opts
         .resolveFile(f.preview_sha256)
