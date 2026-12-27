@@ -261,13 +261,15 @@ for (const theme of ["light", "dark"] as const)
   test(`a filled block without colors takes the phone's ${theme} look and its own name, one with its own keeps them`, async ({ page }) => {
     const phone = new Phone(page, SIZES.phone);
     phone.theme = theme;
-    FILES["3".repeat(64)] = "<h2>Week 12</h2><table><tr><td>Sales</td></tr></table>";
-    FILES["4".repeat(64)] = "<style>body{background:#fff0c8;color:#783c00}</style><h2>Mine</h2><p>x</p><table><tr><td>y</td></tr></table>";
+    // Names of its own: the files stay for the tests after it.
+    const sha = (n: number) => `c${n}`.repeat(32);
+    FILES[sha(3)] = "<h2>Week 12</h2><table><tr><td>Sales</td></tr></table>";
+    FILES[sha(4)] = "<style>body{background:#fff0c8;color:#783c00}</style><h2>Mine</h2><p>x</p><table><tr><td>y</td></tr></table>";
     const slot = (n: number, name: string) => ({
       name: `added_${n - 2}`,
       label: "",
       block: "webpage",
-      value: { file: { ...file(n, `${name}.html`, "text/html"), block: { name, version: 1 } } },
+      value: { file: { ...file(n, `${name}.html`, "text/html"), sha256: sha(n), block: { name, version: 1 } } },
     });
     await phone.open([{ data: { template: "t", version: 1, slots: [slot(3, "weekly-numbers"), slot(4, "own-paper")] } }]);
     await expect(phone.web.locator(".cz-page.cz-measuring")).toHaveCount(0);
@@ -535,7 +537,14 @@ test("the page says where the questions on the page shown are", async ({ page })
 
 test("pictures keep their place before they come, and small ones in a gallery aren't drawn larger", async ({ page }) => {
   const phone = new Phone(page, SIZES.phone);
-  const picture = (n: number, width: number, height: number) => ({ ...file(n, `${n}.webp`, "image/webp"), width, height });
+  // Names of its own: other tests give the app files under the plain ones, and these must never be answered.
+  const sha = (n: number) => `b${n}`.repeat(32);
+  const picture = (n: number, width: number, height: number) => ({
+    ...file(n, `${n}.webp`, "image/webp"),
+    sha256: sha(n),
+    width,
+    height,
+  });
   const shots = [
     { file: picture(5, 60, 40), caption: "Small" },
     { file: picture(6, 1600, 800), caption: "Wide" },
@@ -549,7 +558,7 @@ test("pictures keep their place before they come, and small ones in a gallery ar
       { file: picture(4, 1600, 800) },
       { template: "t", version: 1, data: { template: "t", version: 1, slots: [gallery, one] } },
     ],
-    `<p><img src="cadenza-file:${"3".repeat(64)}" alt="In the text"></p>`,
+    `<p><img src="cadenza-file:${sha(3)}" alt="In the text"></p>`,
   );
   const size = async (selector: string) => {
     const { width, height } = await phone.box(selector);
