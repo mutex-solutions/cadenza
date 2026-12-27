@@ -155,7 +155,8 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
   const people = useArtifactPeople(props.id, view);
   const { row, member, count, pending, unsure, askWhose, received, viewsOnly, writers, editors, openPeople, dialog, setDialog } = people;
   const mentions = useMentions({ client, sync }, view ? props.id : undefined, people, askWhose);
-  const req = useArtifactRequests(props.id, view);
+  const agentAsked = mentions.data?.questions.some((q) => q.by_kind === "agent");
+  const req = useArtifactRequests(props.id, view ? (view.posts.at(-1)?.id ?? null) : undefined, agentAsked);
   useMarkRead(props.id, view);
   useUnsentMark(props.id, view);
   useRememberOpened(props.id, view?.thread.title, row);

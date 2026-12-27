@@ -43,6 +43,18 @@ afterEach(() => {
 });
 
 describe("the Share sheet", () => {
+  it.each(["local", "public"])("takes the first copies from sharing unless the %s server can limit sends", async (mode) => {
+    const { f } = open(
+      {
+        "GET /api/v1/artifacts/t_1/sharing": () => ({ body: { role: "owner", owner: mai, links: [], copies: [sent()], people: [] } }),
+      },
+      { mode, features: ["several-links", "give", "share"] },
+    );
+    await publishTab();
+    expect(f.of("GET", "/api/v1/artifacts/t_1/copies")).toHaveLength(mode === "local" ? 0 : 1);
+    if (mode === "local") expect(screen.getByRole("button", { name: /^Public pages/ })).toBeTruthy();
+  });
+
   it("has Send a copy and Publish, no tab Share, and opens on the one used last", async () => {
     open();
     expect((await screen.findAllByRole("radio")).map((r) => r.textContent)).toEqual(["Send a copy", "Publish"]);

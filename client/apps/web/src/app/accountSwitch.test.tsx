@@ -9,7 +9,7 @@ import { shared } from "../features/sharing/fixtures.ts";
 import { App } from "./App.tsx";
 import { afterFirstScreen, firstScreenShows } from "./firstScreen.ts";
 import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
-import { shareDestPref } from "./prefs.ts";
+import { passkeyUsedPref, shareDestPref } from "./prefs.ts";
 import { setSyncChoice } from "./settingsSync.ts";
 import { words } from "./unsentStore.ts";
 import { HOME } from "./unsentWords.ts";
@@ -529,16 +529,18 @@ describe("another tab", () => {
 
   it("signing in leaves this one's page alone when it is signed in already", async () => {
     const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
+    const banner = vi.spyOn(passkeyUsedPref, "subscribe");
     const { f } = start();
     const page = await screen.findByText(/Nothing here yet/);
-    // The app as it opens, then the passkey note. The closed menu does not ask.
+    // Wait until the passkey note has used the sign-in answer. Neither it nor the closed menu asks again.
     const asked = () => f.of("GET", "/api/v1/me").length;
-    await waitFor(() => expect(asked()).toBe(2));
+    await waitFor(() => expect(banner).toHaveBeenCalled());
+    expect(asked()).toBe(1);
     await tell("cadenza.signedIn", null, "1");
     // What follows other tabs has its own file: it has heard of it by now.
     await act(() => import("./signedOut.ts").then(() => new Promise((ok) => setTimeout(ok))));
     expect(screen.getByText(/Nothing here yet/)).toBe(page);
-    expect(asked()).toBe(2);
+    expect(asked()).toBe(1);
     expect(reload).not.toHaveBeenCalled();
   });
 

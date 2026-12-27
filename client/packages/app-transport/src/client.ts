@@ -53,6 +53,8 @@ export interface ClientOptions {
   fetch?: typeof fetch;
   /** Asked as each request is made, before anything is waited for: what sends it, instead of fetch. */
   session?: () => RequestSession;
+  /** The phone takes a change-log position before the first screen reads, under the original session. */
+  beforeRead?: () => Promise<void>;
   /** Called after any 401, e.g. to show the login screen. */
   onUnauthorized?: () => void;
   /** Cookie mode: returns the CSRF value from the cadenza_csrf cookie, which every change must carry. */
@@ -369,6 +371,7 @@ export function createClient(opts: ClientOptions = {}): Client {
     if (shows(name)) headers[SHOWS_HEADER] = "authors";
     if (opts.showsDrawings && acceptsDrawings && (name === "thread-view" || name === "library"))
       headers[SHOWS_HEADER] = shows(name) ? "authors,drawings" : "drawings";
+    if (opts.beforeRead && endpoints[name].method === "GET" && name !== "events" && name !== "version") await opts.beforeRead();
     const csrfValue = await csrf.valueFor(name);
     if (csrfValue) headers[CSRF_HEADER] = csrfValue;
     if (o.unlimited) return exchange(name, sent, headers);

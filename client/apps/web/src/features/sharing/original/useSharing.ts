@@ -15,30 +15,43 @@ export interface Sharing extends Changes {
   reload: () => void;
 }
 
-export function useSharing(id: string): Sharing {
+export function useSharing(id: string) {
   const { client, sync } = useServices();
   const [data, setData] = useState<ArtifactSharing | null>();
   const [error, setError] = useState<unknown>(null);
   const watch = useRef<SharingWatch>(undefined);
   const start = useRef<() => void>(undefined);
+  const first = useRef<Promise<ArtifactSharing | undefined>>(undefined);
   useEffect(() => {
+    let answer!: (data?: ArtifactSharing) => void;
+    first.current = new Promise((done) => {
+      answer = done;
+    });
     let live = true;
     const begin = async () => {
       try {
         const can = await askServerHas(client, "share");
         if (!live || watch.current) return;
-        if (!can) return setData(null);
+        if (!can) {
+          answer();
+          return setData(null);
+        }
       } catch (e) {
+        answer();
         return void (live && setError(e));
       }
       watch.current = watchSharing(
         { client, id, onChange: sync.onChange },
         {
           loaded: (now) => {
+            answer(now);
             setData(now);
             setError(null);
           },
-          failed: setError,
+          failed: (error) => {
+            answer();
+            setError(error);
+          },
         },
       );
     };
@@ -46,6 +59,7 @@ export function useSharing(id: string): Sharing {
     start.current();
     return () => {
       live = false;
+      answer();
       watch.current?.stop();
       watch.current = undefined;
     };
@@ -57,5 +71,5 @@ export function useSharing(id: string): Sharing {
     putPerson: (key, now) => watch.current?.putPerson(key, now),
     dropPerson: (key) => watch.current?.dropPerson(key),
   }));
-  return { data, error, ...does };
+  return { data, error, first, ...does };
 }

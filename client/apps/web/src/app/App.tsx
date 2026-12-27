@@ -91,12 +91,12 @@ const whoIsIn = (client: Client): Promise<Output<"me">> =>
  * signed in just now, not when they, rather than somebody else, were signed in here before. A page that only opened
  * keeps the mark of its sign-in; a new sign-in gets its own.
  */
-async function enterAs(services: Services, setRole: (role: string) => void, opened?: boolean): Promise<{ role?: string } | undefined> {
+async function enterAs(services: Services, setMe: (me: Output<"me">) => void, opened?: boolean): Promise<{ role?: string } | undefined> {
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
   const me = await whoIsIn(services.client);
   await enterAccount(services, me.owner_id);
-  setRole(me.role);
+  setMe(me);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
 }
@@ -154,7 +154,7 @@ function useReconnect(
   hear: ReturnType<typeof useServer>["hear"],
   check: () => Promise<void>,
   setUnheard: (value: boolean) => void,
-  setRole: (role: string) => void,
+  setMe: (me: Output<"me">) => void,
 ) {
   const services = useServices();
   // The server is back: the app learns behind the screens what it could not ask as it opened.
@@ -176,7 +176,7 @@ function useReconnect(
         // Reconnecting checks the existing sign-in. Only a full check may start another one.
         if (me.owner_id !== read(ACCOUNT_KEY)) return void check();
         services.sources.setAccount(me.owner_id);
-        setRole(me.role);
+        setMe(me);
         setUnheard(false);
       } catch {
         // The next change tries again.
@@ -188,7 +188,7 @@ function useReconnect(
       live = false;
       stop();
     };
-  }, [check, enabled, hear, services, setRole, setUnheard, turn]);
+  }, [check, enabled, hear, services, setMe, setUnheard, turn]);
 }
 
 function useLiveSources(signedIn: boolean, services: Services) {
@@ -232,7 +232,8 @@ function SignedIn() {
   const services = useServices();
   const { client, sync } = services;
   const [auth, setAuth] = useState<Auth>("checking");
-  const [role, setRole] = useState<string>();
+  const [me, setMe] = useState<Output<"me">>();
+  const role = me?.role;
   const [error, setError] = useState<unknown>(null);
   const { hear, version } = useServer();
   /** The app opened while the server was away: what it says of itself is still to be heard. */
@@ -246,7 +247,7 @@ function SignedIn() {
   const resetSession = useCallback(async () => {
     const mine = ++turn.current;
     write(SIGNED_IN, null);
-    setRole(undefined);
+    setMe(undefined);
     setUnheard(false);
     endSearches();
     signedOut().then(
@@ -263,7 +264,7 @@ function SignedIn() {
     if (mine === turn.current) setAuth("login");
   }, [services, sync]);
 
-  const enter = useCallback((opened?: boolean) => enterAs(services, setRole, opened), [services]);
+  const enter = useCallback((opened?: boolean) => enterAs(services, setMe, opened), [services]);
 
   const open = useCallback(
     async (now?: { role?: string }) => {
@@ -281,7 +282,7 @@ function SignedIn() {
     async (e: unknown) => {
       if (e instanceof ApiError && e.unauthorized) return await resetSession();
       if (e instanceof ApiError && e.offline && read(SIGNED_IN)) {
-        setRole(undefined);
+        setMe(undefined);
         setUnheard(true);
         return setAuth("in"); // offline: show the saved copy
       }
@@ -319,7 +320,7 @@ function SignedIn() {
     void check();
   }, [check, resetSession, services]);
 
-  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard, setRole);
+  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard, setMe);
 
   useEffect(() => {
     const elsewhere = (e: StorageEvent) =>
@@ -442,7 +443,7 @@ function SignedIn() {
       return (
         <SessionProvider value={session}>
           <KeyProvider>
-            <Lazy>{later && <PasskeyBanner />}</Lazy>
+            <Lazy>{later && me && <PasskeyBanner initial={me} />}</Lazy>
             <Shell />
           </KeyProvider>
         </SessionProvider>

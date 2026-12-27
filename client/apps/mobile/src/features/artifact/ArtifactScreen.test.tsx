@@ -79,13 +79,31 @@ async function show(ui: ReactElement, s: Parameters<typeof renderInApp>[1]) {
 }
 
 describe("ArtifactScreen", () => {
+  it("checks requests once through the first answer, read mark and reply, then follows publish decisions", async () => {
+    const s = setup(undefined, []);
+    const page = () => <ArtifactScreen id="t1" bar={bar} />;
+    const ui = await show(page(), s);
+    const read = async (view: ThreadView) => {
+      s.sync.getState().threads.t1 = view;
+      await ui.rerender(inApp(page(), s));
+    };
+    const first = aView({ thread: aThread({ unread: true }) });
+    await read(first);
+    await read({ ...first, thread: aThread() });
+    await read(aView({ replies: [aReply()] }));
+    const requests = () => s.client.call.mock.calls.filter(([name]) => name === "access-requests" || name === "publish-requests");
+    expect(requests()).toHaveLength(2);
+    await act(async () => s.sync.onChange.mock.calls.forEach(([hear]) => hear({ kind: "publish.decided", thread: "t1", seq: 1, at: 1 })));
+    expect(requests().filter(([name]) => name === "publish-requests")).toHaveLength(2);
+  });
+
   it("does not draw again when the phone confirms every file was saved", async () => {
     let answer!: (names: string[]) => void;
     const ready = new Promise<string[]>((done) => (answer = done));
     const s = setup(aView(), []);
     const trace = renderTrace("ArtifactScreen", () => s.client.call.mock.calls.map(([name]) => name));
     await show(trace.wrap(<ArtifactScreen id="t1" bar={bar} />), { ...s, files: { notKept: () => ready } });
-    trace.step("before file check", 5, ["version", "access-requests", "sessions", "publish-requests"]);
+    trace.step("before file check", 5, ["version", "access-requests", "publish-requests"]);
     await act(async () => answer([]));
     trace.step("all saved", 0);
   });
@@ -112,7 +130,6 @@ describe("ArtifactScreen", () => {
       "open",
       "version",
       "access-requests",
-      "sessions",
       "publish-requests",
       "screen",
       "leaveFullScreen",

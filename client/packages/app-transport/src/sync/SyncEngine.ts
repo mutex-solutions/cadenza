@@ -4,6 +4,7 @@ import { ChangeFeed, deviceChange } from "./changeFeed.ts";
 import { EMPTY, MAX_BACKOFF_MS, MAX_SSE_ERRORS, REST_POLL_MS, syncOptions } from "./defaults.ts";
 import { newestChange, readChanges } from "./eventLog.ts";
 import { listenToStream } from "./eventStream.ts";
+import { FirstReads } from "./firstReads.ts";
 import { readMark } from "./readMark.ts";
 import { RefreshQueue, type RefreshResult } from "./refreshQueue.ts";
 import { CopyKeeper, underWhatShows } from "./savedCopy.ts";
@@ -26,6 +27,7 @@ export class SyncEngine {
   private backoff = 0;
   private retryAt = 0;
   private running = false;
+  readonly firstReads = new FirstReads(() => this.running);
   private starting = false;
   private copy: CopyKeeper;
   /** The last change number whose refreshes all succeeded; this is what the saved copy keeps. */
@@ -40,10 +42,7 @@ export class SyncEngine {
   private gen = 0;
   /** True once this run has followed the server from a known point. */
   private loaded = false;
-  /**
-   * Changes were missed that no event will bring, or a request of this run got no answer, so what a screen asked for then
-   * failed too: the screens have not been told yet.
-   */
+  /** Missed events or a failed request: the screens still need to hear about it. */
   private untold = false;
   private resting = false;
   /** Bumped when polling stops, so a poll still on its way neither reports nor asks again beside what replaced it. */
@@ -106,6 +105,7 @@ export class SyncEngine {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    const after = this.firstReads.take();
     const epoch = ++this.epoch;
     this.starting = true;
     this.loaded = false;
@@ -119,19 +119,21 @@ export class SyncEngine {
       const { order, threads } = underWhatShows(saved, this.order, this.state);
       this.order = order;
       this.checkpoint = saved.cursor;
-      this.set({ ready: true, fromCache: true, inbox: saved.inbox, threads, cursor: saved.cursor });
+      this.set({ ready: true, fromCache: true, inbox: saved.inbox, threads, cursor: saved.cursor || after });
     } else {
       this.checkpoint = 0;
-      this.set({ cursor: 0 });
+      this.set({ cursor: after });
     }
     if (epoch !== this.epoch) return;
     this.starting = false;
+    if (this.state.cursor || this.retryAt > Date.now()) this.firstReads.release();
     this.connect();
   }
 
   /** Stops following changes, flushing any pending save. The saved copy stays. */
   stop(): void {
     this.running = false;
+    this.firstReads.stop();
     this.closeStream();
     this.stopPolling();
     this.queue.cancel();
@@ -284,7 +286,7 @@ export class SyncEngine {
       },
       opened: () => {
         if (gen !== this.gen || !this.running) return;
-        // The first opening of a stream that resumes after a saved number gets the missed changes one by one.
+        // A stream with a starting number gets missed changes one by one.
         this.catchUp(c > 0 && !this.loaded);
       },
       change: (e) => {
@@ -343,6 +345,7 @@ export class SyncEngine {
       if (this.state.cursor === 0) {
         const newest = await newestChange(this.o.client);
         if (!active()) return;
+        const screensWaiting = this.firstReads.release();
         // Until the inbox has loaded, the cursor stays where it was; the checkpoint waits for the open threads too.
         const unchanged =
           !newest &&
@@ -360,7 +363,7 @@ export class SyncEngine {
           this.readThreadsAgain();
           this.set({ cursor: newest });
           // An empty change log has nothing to miss: stay quiet until its first change.
-          if (newest > 0) this.tellScreens();
+          if (newest > 0 && !screensWaiting) this.tellScreens();
         }
       } else {
         const outcome = await readChanges(
@@ -380,6 +383,7 @@ export class SyncEngine {
       }
     } catch (err) {
       if (!active()) return;
+      this.firstReads.release();
       this.fail(err);
       if (err instanceof ApiError && err.unauthorized) return; // the app shows the login screen
       ok = false;
@@ -457,11 +461,7 @@ export class SyncEngine {
     if (this.o.eventSource) this.catchUp(false); // polling finds the newest number itself
   }
 
-  /**
-   * Reads everything again after the stream opened, reopened or could not replay what was missed, and tells the
-   * screens. Each part waits and retries by itself, so neither a change meanwhile nor one failing thread holds up the
-   * rest. The first load of a run tells too: a screen that read before the stream opened missed what came between.
-   */
+  /** Without replay, a screen that read before the stream opened can have missed a change. */
   private catchUp(replays: boolean): void {
     if (!replays) this.untold = true;
     this.readInboxAgain();

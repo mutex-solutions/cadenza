@@ -1,6 +1,6 @@
 // The data in Share, refreshed when this artifact's copies change.
 import type { Client, SyncEngine } from "@cadenza/app-transport";
-import type { SendsLeft, SentCopy, ShareHost, Version } from "@cadenza/app-transport/api";
+import type { ArtifactSharing, SentCopyList, SendsLeft, SentCopy, ShareHost, Version } from "@cadenza/app-transport/api";
 import { askVersion } from "../serverFeatures.ts";
 import { retryDelay } from "../retry.ts";
 
@@ -26,9 +26,33 @@ export interface ShareCopiesWatch {
   stop: () => void;
 }
 
+// Local has no send limits. The owner's roster already includes the same copies for this opening.
+async function readCopies(
+  client: Pick<Client, "call">,
+  id: string,
+  about: Promise<Version>,
+  first?: Promise<ArtifactSharing | undefined>,
+): Promise<SentCopyList> {
+  if (first) {
+    const v = await about;
+    if (v.mode === "local" && v.features?.includes("share")) {
+      const roster = await first;
+      if (roster?.role === "owner" && roster.copies) return { copies: roster.copies };
+    }
+  }
+  return client.call("artifact-copies", { params: { id } });
+}
+
+interface Source {
+  client: Pick<Client, "call">;
+  id: string;
+  onChange: SyncEngine["onChange"];
+  firstSharing?: Promise<ArtifactSharing | undefined>;
+}
+
 /** Loads the Share window's data and follows changes from its own source while open. */
 export function watchShareCopies(
-  { client, id, onChange }: { client: Pick<Client, "call">; id: string; onChange: SyncEngine["onChange"] },
+  { client, id, onChange, firstSharing }: Source,
   { loaded, failed }: { loaded: (data: ShareCopies) => void; failed: (error: unknown) => void },
 ): ShareCopiesWatch {
   let live = true;
@@ -44,14 +68,14 @@ export function watchShareCopies(
   const reload = async () => {
     const request = ++latest;
     try {
+      const about = askVersion(client).catch((error: unknown) => {
+        if (known) return known;
+        throw error;
+      });
       const [hosts, copies, version] = await Promise.all([
         client.call("share-hosts"),
-        client.call("artifact-copies", { params: { id } }),
-        // Without an answer yet it is not known to be an older server, whose Share is another one.
-        askVersion(client).catch((error: unknown) => {
-          if (known) return known;
-          throw error;
-        }),
+        readCopies(client, id, about, request === 1 ? firstSharing : undefined),
+        about,
       ]);
       answered = Math.max(answered, request);
       if (live && request > shown) {
