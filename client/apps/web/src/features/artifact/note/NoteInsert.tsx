@@ -1,4 +1,4 @@
-// Insert at the caret, without making the note lose its selection.
+// Note tools keep the selection in the editor.
 import { useRef } from "react";
 import { S } from "@cadenza/strings";
 import { useOpeningClick } from "@cadenza/ui-web";
@@ -19,11 +19,21 @@ export function NoteInsert({
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const { editor } = note;
+  const step = (command: "undo" | "redo") => {
+    editor?.[command]();
+    editor?.focus();
+  };
   // Checklist becomes Tick, and Tick Untick, under the pointer: the second click of a double click presses neither.
   useOpeningClick(note.task === "open");
   useOpeningClick(note.task === "done");
   return (
     <div className="cz-ed-tools" role="toolbar" aria-label="Insert">
+      <button type="button" disabled={!note.canUndo} onClick={() => step("undo")}>
+        Undo
+      </button>
+      <button type="button" disabled={!note.canRedo} onClick={() => step("redo")}>
+        Redo
+      </button>
       <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
         Picture
       </button>

@@ -35,6 +35,8 @@ export interface NoteEditorOptions {
   /** Only names on this original, never a directory. */
   mentions?: () => { names: Record<string, string>; pattern: RegExp } | undefined;
   onMention?: (handle: string) => void;
+  /** When a command becomes available or runs out of steps. Both start off. */
+  onHistory?: (canUndo: boolean, canRedo: boolean) => void;
   onChange?: (change: NoteChange) => void;
   onSelection?: (selection: NoteSelection) => void;
   onVimMode?: (mode: VimMode) => void;

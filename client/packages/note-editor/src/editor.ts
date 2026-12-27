@@ -1,6 +1,6 @@
 // The note editor: CodeMirror 6 with live Markdown, behind the interface in types.ts.
 import { noteEditor } from "@cadenza/strings/noteEditor";
-import { history, historyKeymap, redo, undo } from "@codemirror/commands";
+import { history, historyKeymap, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type ViewUpdate, keymap } from "@codemirror/view";
 import { fromVersion, versionChange } from "./apply.ts";
@@ -119,6 +119,14 @@ class Editor implements NoteEditor {
   private updated(update: ViewUpdate): void {
     if (this.opening) return;
     if (update.docChanged) {
+      if (this.options.onHistory) {
+        const { state, startState } = update;
+        const canUndo = undoDepth(state) > 0;
+        const canRedo = redoDepth(state) > 0;
+        if (canUndo !== Boolean(undoDepth(startState)) || canRedo !== Boolean(redoDepth(startState))) {
+          this.options.onHistory(canUndo, canRedo);
+        }
+      }
       const version = update.transactions.every((tr) => !tr.docChanged || tr.annotation(fromVersion) === true);
       this.options.onChange?.({ fromVersion: version, composing: update.view.composing });
     }
@@ -162,6 +170,7 @@ class Editor implements NoteEditor {
     this.view.dispatch({ changes: all, selection: { anchor: 0 }, annotations: fromVersion.of(true) });
     this.opening = false;
     this.view.setState(this.state(text));
+    this.options.onHistory?.(false, false);
   }
 
   applyVersion(next: string, from: string): Promise<boolean> {
@@ -181,7 +190,12 @@ class Editor implements NoteEditor {
   }
 
   insert(text: string): void {
-    this.view.dispatch(this.view.state.replaceSelection(text), { userEvent: "input", scrollIntoView: true });
+    // A quick Backspace after a paste must not join the deletion to the insertion.
+    this.view.dispatch(this.view.state.replaceSelection(text), {
+      userEvent: "input",
+      annotations: isolateHistory.of("full"),
+      scrollIntoView: true,
+    });
   }
 
   insertPicture(name: string, description = noteEditor.picture): void {

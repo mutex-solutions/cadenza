@@ -37,6 +37,8 @@ export interface Note {
   editor: NoteEditor | undefined;
   session: NoteSession | undefined;
   vimMode: VimMode;
+  canUndo: boolean;
+  canRedo: boolean;
   task: NoteSelection["task"];
   reload: () => void;
   /** Uploads pictures and puts them at the caret. */
@@ -107,6 +109,7 @@ interface PageParts {
   mod: typeof import("@cadenza/note-editor");
   urls: Map<string, string>;
   show: (view: NoteView, title: string) => void;
+  onHistory: (canUndo: boolean, canRedo: boolean) => void;
   onSelection: (s: NoteSelection) => void;
   onVimMode: (mode: VimMode) => void;
   leave: () => void;
@@ -157,6 +160,7 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     titleLine: !theirs,
     vim: notesVimPref.get(),
     pictureUrl: (name) => urls.get(name) ?? null,
+    onHistory: p.onHistory,
     onChange: (c) => {
       if (!c.fromVersion) late.session?.changed();
     },
@@ -285,6 +289,8 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
   const [attempt, setAttempt] = useState(0);
   const [live, setLive] = useState<Live>();
   const [vimMode, setVimMode] = useState<VimMode>("off");
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   const [task, setTask] = useState<NoteSelection["task"]>(null);
   const [urls] = useState(() => new Map<string, string>());
   const leaveRef = useRef(onLeave);
@@ -305,6 +311,10 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
         mod,
         urls,
         show: (v, t) => on && setShown({ view: v, title: t }),
+        onHistory: (undo, redo) => {
+          setCanUndo(undo);
+          setCanRedo(redo);
+        },
         onSelection: (s) => setTask(s.task),
         onVimMode: setVimMode,
         leave: () => leaveRef.current(),
@@ -325,6 +335,8 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
       on = false;
       news.stop();
       setLive(undefined);
+      setCanUndo(false);
+      setCanRedo(false);
       stop();
     };
   }, [client, scope, artifactId, draftId, attempt, urls, onChange]);
@@ -350,5 +362,20 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     setAttempt((n) => n + 1);
   }, []);
 
-  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, vimMode, task, reload, addPictures };
+  return {
+    phase,
+    error,
+    view,
+    title,
+    owner,
+    host,
+    editor: live?.editor,
+    session: live?.session,
+    vimMode,
+    canUndo,
+    canRedo,
+    task,
+    reload,
+    addPictures,
+  };
 }

@@ -1,4 +1,9 @@
 /* The note page: one column to write on, with the saving state and the version in the top line. */
+.cz-ed-tools button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.6;
+}
 .cz-editor .cz-note-version,
 .cz-editor .cz-note-status {
   max-width: 100%;

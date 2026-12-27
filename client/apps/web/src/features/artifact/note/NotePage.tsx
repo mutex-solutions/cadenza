@@ -15,6 +15,7 @@ import { notesVimPref } from "../../../app/notePrefs.ts";
 import { NoteVersions } from "./NoteVersions.tsx";
 import { useFeature } from "../../../app/useFeature.ts";
 import { EditorWindow } from "../drawing/EditorWindow.tsx";
+import { pastedText } from "./pastedText.ts";
 import { NoteInsert } from "./NoteInsert.tsx";
 import { useNote } from "./useNote.ts";
 
@@ -257,6 +258,15 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           ref={note.host}
           className="cz-note-text"
           hidden={!ready || !!versions}
+          onPasteCapture={(e) => {
+            // Before the editor consumes a missing plain copy as an empty replacement. Leave Find alone.
+            if (!tools || !editor || e.target instanceof HTMLInputElement) return;
+            const text = pastedText(e.clipboardData);
+            if (text === undefined) return;
+            e.preventDefault();
+            if (text) editor.insert(text);
+            else toaster.show("No text to paste.");
+          }}
           onPaste={(e) => dropped(e.clipboardData.files, () => e.preventDefault())}
           onDragOver={(e) => {
             if (drawings && e.dataTransfer.types.includes("Files")) e.preventDefault();
