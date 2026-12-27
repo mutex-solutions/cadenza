@@ -77,6 +77,9 @@ describe("the question", () => {
     expect(leavingWords.lost({ answers: 0, comments: 0, canvases: 1, drawings: 2 }, "Signing out", "browser")).toBe(
       "Not sent yet: text in 1 canvas and 2 drawings. Signing out deletes them from this browser.",
     );
+    expect(leavingWords.lost({ answers: 0, comments: 0, canvases: 0, forms: 1 }, "Signing out", "browser")).toBe(
+      "Not sent yet: 1 filled-in form. Signing out deletes it from this browser.",
+    );
     expect(leavingWords.lost({ answers: 1, comments: 0, canvases: 0 }, "Removing it", "phone")).toBe(
       "Not sent yet: 1 answer. Removing it deletes it from this phone.",
     );

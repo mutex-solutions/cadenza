@@ -17,7 +17,7 @@ async function waitingHere(id: string) {
 /** True also while a page is open that may hold words it has not written down, and when the phone can't tell. */
 export async function somethingWaits(id: string): Promise<boolean> {
   const { waiting, whole } = await waitingHere(id);
-  return !whole || openNotes.any(id) || waiting.answers + waiting.comments + waiting.canvases > 0;
+  return !whole || openNotes.any(id) || waiting.answers + waiting.comments + waiting.canvases + (waiting.forms ?? 0) > 0;
 }
 
 /** What leaving a source deletes from this phone, in words; empty when nothing waits. */

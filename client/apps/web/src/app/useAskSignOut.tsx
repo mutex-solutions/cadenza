@@ -17,8 +17,8 @@ export function lostHere(doing: Doing, source?: string): string {
   // Text of a canvas that saves itself counts like the text of a draft.
   const canvases = sources.reduce((n, s) => n + drafts.count(s) + unsentNotes(s).length, 0);
   const answers = sources.flatMap((s) => allAnswers(s).map(([key, w]) => [`${s}/${key}`, w] as const));
-  const drawings = sources.reduce((n, s) => n + words.all(s, "drawing").length, 0);
-  return leavingWords.lost({ ...countWaiting(answers, canvases), drawings }, doing, "browser");
+  const [drawings, forms] = (["drawing", "form"] as const).map((kind) => sources.reduce((n, s) => n + words.all(s, kind).length, 0));
+  return leavingWords.lost({ ...countWaiting(answers, canvases), drawings, forms }, doing, "browser");
 }
 
 /**

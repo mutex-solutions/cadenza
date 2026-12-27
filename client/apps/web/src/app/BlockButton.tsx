@@ -1,6 +1,6 @@
 // Editing a page and inserting in a note share the same lazy block picker.
 import { Suspense, useEffect, useRef, useState } from "react";
-import type { Target } from "../features/templates/BlockDialog.tsx";
+import type { Target } from "../features/templates/refill.ts";
 import { useFeature } from "./useFeature.ts";
 import { lazy } from "./lazy.ts";
 const BlockDialog = lazy(() => import("../features/templates/BlockDialog.tsx"));
@@ -19,6 +19,7 @@ export function BlockButton(target: Target) {
   const put = (t: Target): Target =>
     "insert" in t
       ? {
+          id: t.id,
           insert: (file, label) => {
             t.insert(file, label);
             inserted.current = t.inserted;

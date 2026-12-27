@@ -8,9 +8,10 @@ export function unsaveableShape(what: string): string {
   return `${what} can't be saved in a drawing. It's selected: delete it, then save again.`;
 }
 
-export function drawingConflict(version: number, writer?: string): string {
+/** Also said of a page whose part somebody writes. */
+export function drawingConflict(version: number, writer?: string, doing: "drawing" | "writing" = "drawing"): string {
   const saved = writer ? `${writer} saved version ${version}` : `Version ${version} was saved`;
-  return `${saved} while you were drawing. Yours isn't saved yet.`;
+  return `${saved} while you were ${doing}. Yours isn't saved yet.`;
 }
 
 export function drawingTime(time: string): string {

@@ -181,6 +181,8 @@ export {
 } from "./questions/wording.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
+export { MARKS, cellsData, cellsOf, cellsProblem, cellText, emptyCells, noCells, pasteCells, readCells } from "./templates/cells.ts";
+export type { Cells } from "./templates/cells.ts";
 export { keepsPaper } from "./templates/blockLook.ts";
 export {
   blockOf,
