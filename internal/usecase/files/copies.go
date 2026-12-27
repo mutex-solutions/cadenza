@@ -14,11 +14,10 @@ type CopyRecord struct {
 }
 
 func (s *Service) copyRecords(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (map[string]CopyRecord, error) {
-	hashes := make([]string, len(refs))
-	for i, ref := range refs {
-		hashes[i] = ref.SHA256
+	if len(refs) == 0 {
+		return nil, nil
 	}
-	return s.repo.CopyRecords(ctx, owner, hashes)
+	return s.repo.CopyRecords(ctx, owner, hashesOf(refs))
 }
 
 // CopyDownloads fills the missing drawing sizes first, then signs in post

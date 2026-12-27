@@ -21,22 +21,8 @@ func TestCopyStatements(t *testing.T) {
 }
 
 func copyStatements(t *testing.T, path string) {
+	p, people, _, _ := statementProbe(t, path)
 	ctx := t.Context()
-	people, _, _ := readAccounts(t, path, 1)
-	counter := sqlcount.New(time.Second)
-	dir := t.TempDir()
-	cfg, err := app.LoadConfig(func(k string) string {
-		return map[string]string{"CADENZA_DATA_DIR": dir, "CADENZA_PUBLIC_URL": exchangeURL, "CADENZA_MODE": "public", "CADENZA_DATABASE": path}[k]
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := app.New(ctx, cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(counter.Wrap))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	p := readProbe{t, s.Handler(), counter}
 	member := people[0].token
 	var host spec.ShareHost
 	p.post(member, "share-hosts/here", nil, &host)
@@ -86,6 +72,13 @@ func copyStatements(t *testing.T, path string) {
 }
 
 func copyDrawing(t *testing.T, p readProbe, token string) string {
+	d := uploadDrawing(t, p, token, "Plan")
+	var made spec.PublishOutput
+	p.post(token, "artifacts/drawings", spec.DrawingNewInput{Title: "Plan", DrawingInput: d}, &made)
+	return made.ArtifactID
+}
+
+func uploadDrawing(t *testing.T, p readProbe, token, text string) spec.DrawingInput {
 	put := func(n, typ, b string) media.FileRef {
 		f := media.FileRef{Name: n, Type: typ, Size: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(b)))}
 		var up spec.UploadResponse
@@ -103,11 +96,33 @@ func copyDrawing(t *testing.T, p readProbe, token string) string {
 		}
 		return f
 	}
-	views := spec.DrawingViews{PNG: put("map.png", media.TypePNG, "picture"), SVG: put("map.svg", media.TypeOctetStream, "<svg/>"), SVGDark: put("dark.svg", media.TypeOctetStream, "<svg><g/></svg>"), Box: []float64{0, 0, 20, 20}}
-	scene := `{"type":"excalidraw","elements":[{"id":"a","type":"text","text":"Plan"}]}`
+	views := spec.DrawingViews{
+		PNG:     put("map.png", media.TypePNG, "picture"+text),
+		SVG:     put("map.svg", media.TypeOctetStream, "<svg>"+text+"</svg>"),
+		SVGDark: put("dark.svg", media.TypeOctetStream, "<svg><g/>"+text+"</svg>"),
+		Box:     []float64{0, 0, 20, 20},
+	}
+	scene := `{"type":"excalidraw","elements":[{"id":"a","type":"text","text":"` + text + `"}]}`
 	ref := put("plan.excalidraw", media.TypeOctetStream, scene)
-	d := spec.DrawingInput{DrawingViews: views, File: ref}
-	var made spec.PublishOutput
-	p.post(token, "artifacts/drawings", spec.DrawingNewInput{Title: "Plan", DrawingInput: d}, &made)
-	return made.ArtifactID
+	return spec.DrawingInput{DrawingViews: views, File: ref}
+}
+
+func statementProbe(t *testing.T, path string) (readProbe, []sharingAccount, string, string) {
+	ctx := t.Context()
+	people, agent, machine := readAccounts(t, path, 1)
+	counter := sqlcount.New(time.Second)
+	dir := t.TempDir()
+	cfg, err := app.LoadConfig(func(k string) string {
+		return map[string]string{"CADENZA_DATA_DIR": dir, "CADENZA_PUBLIC_URL": exchangeURL, "CADENZA_MODE": "public", "CADENZA_DATABASE": path}[k]
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(ctx, cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(counter.Wrap))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	p := readProbe{t, s.Handler(), counter}
+	return p, people, agent, machine
 }

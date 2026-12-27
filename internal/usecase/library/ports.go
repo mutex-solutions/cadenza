@@ -62,6 +62,8 @@ type Repo interface {
 
 	CreateQuestion(ctx context.Context, q *Question) error
 	GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*Question, error)
+	// QuestionSessions maps the owner's known question ids to the sessions that asked.
+	QuestionSessions(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string]string, error)
 	GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Question, error)
 	// CountOpenQuestions is how many questions of one session wait for the owner.
 	CountOpenQuestions(ctx context.Context, owner kernel.OwnerID, sessionID string) (int, error)

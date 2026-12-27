@@ -114,11 +114,18 @@ func (rep *Reply) by() TraceActor {
 func traceReply(ctx context.Context, r Repo, rec *recorder, w held, rep *Reply, questionNo int) error {
 	l := w.t.did(w.by.actor(), replyAction(rep), rep.CreatedAt).About(librarydomain.SubjectReply, rep.ID)
 	if rep.PostID != "" {
-		p, err := r.GetPost(ctx, rep.Owner, rep.PostID)
-		if err != nil {
-			return err
+		v, ok := w.replyVersions[rep.PostID]
+		if !ok {
+			p, err := r.GetPost(ctx, rep.Owner, rep.PostID)
+			if err != nil {
+				return err
+			}
+			v = p.version()
+			if w.replyVersions != nil {
+				w.replyVersions[rep.PostID] = v
+			}
 		}
-		l.Version = p.version()
+		l.Version = v
 	}
 	l.QuestionNo = questionNo
 	return rec.trace(ctx, l)
