@@ -31,14 +31,37 @@ export function fitWithin(width: number, height: number, max: number): { width: 
   return { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)) };
 }
 
-/** The width and height an <img> gets so that its place is kept before it loads; none when nobody said. */
-export function pictureSpace(f: { width?: number; height?: number }): { width?: string; height?: string } {
-  return f.width && f.height ? { width: String(f.width), height: String(f.height) } : {};
+/**
+ * The width and height an <img> gets so that its place is kept before it loads; none when nobody said. The shape says
+ * it once more: Safari gives a picture that has words and no address yet the height of its words.
+ */
+export function pictureSpace(f: { width?: number; height?: number }): {
+  width?: string;
+  height?: string;
+  style?: { aspectRatio: string };
+} {
+  if (!f.width || !f.height) return {};
+  return { width: String(f.width), height: String(f.height), style: { aspectRatio: `${f.width} / ${f.height}` } };
+}
+
+interface Picture {
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+  style: { aspectRatio: string };
+}
+
+/** Gives a picture that is on the page already its place. */
+export function keepPictureSpace(img: Picture, f: { width?: number; height?: number }): void {
+  const { style, ...sides } = pictureSpace(f);
+  if (!style) return;
+  for (const [side, px] of Object.entries(sides)) img.setAttribute(side, px);
+  img.style.aspectRatio = style.aspectRatio;
 }
 
 /** Once the picture is there its own size counts, not the one its entry says. */
-export function dropPictureSpace(img: { removeAttribute(name: string): void }): void {
+export function dropPictureSpace(img: Omit<Picture, "setAttribute">): void {
   for (const side of ["width", "height"]) img.removeAttribute(side);
+  img.style.aspectRatio = "";
 }
 
 /** Swaps a file name's extension, e.g. "IMG_1.HEIC" -> "IMG_1.webp". */

@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.PORT ?? 4311);
 
-// The editor alone in Chromium, at a desktop and a phone size. Build first: `pnpm build`.
+// The editor alone in Chromium, at a desktop and a phone size, and how Firefox hands over words. Build first: `pnpm build`.
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
@@ -14,5 +14,6 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
     { name: "phone", use: { ...devices["Pixel 7"] } },
+    { name: "firefox", testMatch: "words.spec.ts", use: { ...devices["Desktop Firefox"] } },
   ],
 });

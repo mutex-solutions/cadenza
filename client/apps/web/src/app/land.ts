@@ -28,8 +28,10 @@ export function land(...selectors: string[]): void {
     if (at && at !== document.body && at !== from && at !== got) return stop();
     if (got && (!got.isConnected || at !== got)) [got, rank] = [null, selectors.length];
     for (let i = 0; i < rank; i++) {
-      // The screen being left can still be in the page, hidden, while the next one loads: focus doesn't take there.
+      // The screen being left can still be in the page, hidden, while the next one loads: focus doesn't take there,
+      // except in Safari, which gives it to a hidden link and drops it with the old screen.
       const el = [...document.querySelectorAll<HTMLElement>(selectors[i] as string)].find((e) => {
+        if (e.checkVisibility?.() === false) return false;
         e.focus();
         return document.activeElement === e;
       });

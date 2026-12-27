@@ -1,4 +1,4 @@
-import { dropPictureSpace, fileKind, fileSize, pictureSpace } from "@cadenza/app-state";
+import { dropPictureSpace, fileKind, fileSize, keepPictureSpace } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, viewerNote, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
@@ -31,7 +31,8 @@ export function isFileRef(v: unknown): v is FileRef {
 /** An image, preview first when there is one; a tap opens it over the page, or its link where the host has no place for that. One that can't be drawn shows as its file. */
 export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
   const area = h(ctx.doc, "div", { class: "cz-pick-area cz-image" });
-  const img = h(ctx.doc, "img", { attrs: { alt: alt || f.name, loading: "lazy", decoding: "async", ...pictureSpace(f) } });
+  const img = h(ctx.doc, "img", { attrs: { alt: alt || f.name, loading: "lazy", decoding: "async" } });
+  keepPictureSpace(img, f);
   area.appendChild(img);
   let full = "";
   const broken = () => {
@@ -43,6 +44,8 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
     if (full && img.getAttribute("src") === full) broken();
   });
   img.addEventListener("load", () => {
+    // From here on something is drawn, and must not be stretched to what the post says.
+    img.style.aspectRatio = "";
     if (!full || img.getAttribute("src") !== full) return;
     // What the post says of its size only kept its place: the picture itself knows.
     dropPictureSpace(img);

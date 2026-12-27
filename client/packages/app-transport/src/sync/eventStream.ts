@@ -1,6 +1,9 @@
 /** Wiring a server-sent event stream of changes to the sync engine's handlers. */
 import type { Event as ChangeEvent } from "../api.gen.ts";
+import { STREAM_OPEN_MS } from "./defaults.ts";
 import type { EventSourceLike } from "./types.ts";
+
+const CLOSED = 2; // EventSource.CLOSED
 
 export interface StreamHandlers {
   /** Any sign of life from the stream. */
@@ -10,20 +13,33 @@ export interface StreamHandlers {
   change: (e: ChangeEvent) => void;
   /** The server can't replay what was missed. */
   reset: () => void;
-  /** The stream failed; `closedForGood` when it will not retry by itself. */
+  /** The stream failed; `closedForGood` when it will not retry by itself, or got no answer in time. */
   error: (closedForGood: boolean) => void;
 }
 
 /** Attaches the handlers to an open EventSource. Malformed change messages are skipped. */
 export function listenToStream(es: EventSourceLike, h: StreamHandlers): void {
+  // A connection that went away without a word neither opens nor fails, and an EventSource waits for it forever.
+  let opening: ReturnType<typeof setTimeout>;
+  const waitForOpen = () => {
+    clearTimeout(opening);
+    opening = setTimeout(() => {
+      if (es.readyState !== CLOSED) h.error(true);
+    }, STREAM_OPEN_MS);
+  };
+  const alive = () => {
+    clearTimeout(opening);
+    h.alive();
+  };
+  waitForOpen();
   for (const type of ["open", "ready"]) {
     es.addEventListener(type, () => {
-      h.alive();
+      alive();
       h.opened();
     });
   }
   es.addEventListener("change", (m) => {
-    h.alive();
+    alive();
     let e: ChangeEvent;
     try {
       e = JSON.parse(m.data) as ChangeEvent;
@@ -33,5 +49,8 @@ export function listenToStream(es: EventSourceLike, h: StreamHandlers): void {
     h.change(e);
   });
   es.addEventListener("reset", () => h.reset());
-  es.onerror = () => h.error(es.readyState === 2);
+  es.onerror = () => {
+    waitForOpen();
+    h.error(es.readyState === CLOSED);
+  };
 }

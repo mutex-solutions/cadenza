@@ -689,9 +689,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-editor-${{ runner.os }}-${{ steps.pw.outputs.version }}
-      - name: Chromium and its system libraries
-        run: ../../../scripts/ci-browsers.sh chromium
+          key: playwright-editor-firefox-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Chromium, Firefox and their system libraries
+        run: ../../../scripts/ci-browsers.sh chromium firefox
       - name: Browser tests
         run: pnpm e2e
       - name: Traces of failed tests
@@ -739,10 +739,10 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-      - name: Chromium, WebKit and their system libraries
+          key: playwright-firefox-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Chromium, WebKit, Firefox and their system libraries
         working-directory: client/e2e
-        run: ../../scripts/ci-browsers.sh chromium webkit
+        run: ../../scripts/ci-browsers.sh chromium webkit firefox
       - name: Test guide cases (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
         working-directory: client/e2e
         env:

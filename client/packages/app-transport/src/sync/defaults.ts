@@ -2,6 +2,8 @@
 import type { SyncOptions, SyncState } from "./types.ts";
 
 export const MAX_SSE_ERRORS = 3;
+/** A live stream that has not opened after this long never will: its connection may have gone without a word. */
+export const STREAM_OPEN_MS = 10_000;
 export const MAX_BACKOFF_MS = 60_000;
 /** How often an engine at rest asks for changes. */
 export const REST_POLL_MS = 60_000;

@@ -5,6 +5,7 @@ export {
   WEBP_QUALITY,
   browserImageConverter,
   dropPictureSpace,
+  keepPictureSpace,
   fitWithin,
   pictureSpace,
   withExtension,
@@ -213,8 +214,7 @@ export { homePasswordControl } from "./settings/homePassword.ts";
 export { newestOnly } from "./newestOnly.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
 export { serverAdminUrl, visibleSettings, type VisibleSettings } from "./settings/visible.ts";
-export { capabilitiesOf, signInTitle } from "./sources/capabilities.ts";
-export type { Capabilities } from "./sources/capabilities.ts";
+export { capabilitiesOf, signInTitle, type Capabilities } from "./sources/capabilities.ts";
 export {
   changeNotificationSettings,
   KIND_SWITCHES,

@@ -100,6 +100,8 @@ describe("the place of a picture in the text", () => {
   it("is kept before its link comes", () => {
     const { img } = place(() => new Promise(() => undefined));
     expect([img.getAttribute("width"), img.getAttribute("height"), img.className]).toEqual(["300", "200", "cz-inline-img"]);
+    // Safari goes by the shape alone while a picture with words has no address.
+    expect(img.style.aspectRatio).toBe("300 / 200");
   });
 
   it("is the picture's own once it is there, whatever the post said", async () => {
@@ -108,6 +110,7 @@ describe("the place of a picture in the text", () => {
     expect(img.getAttribute("width")).toBe("300");
     img.dispatchEvent(new Event("load"));
     expect(img.hasAttribute("width") || img.hasAttribute("height")).toBe(false);
+    expect(img.style.aspectRatio).toBe("");
   });
 
   it("is given back when there is no link", async () => {

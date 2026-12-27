@@ -56,6 +56,9 @@ export function Canvas({
   const board = (
     <Excalidraw
       theme={theme}
+      // The board takes the keys from the start, unless something in the window already has them.
+      // eslint-disable-next-line jsx-a11y/no-autofocus -- the window opened for the board, and has the focus itself until then
+      autoFocus={document.activeElement?.matches(".draw-page")}
       excalidrawAPI={(ready) => {
         api.current = ready;
       }}

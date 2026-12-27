@@ -72,6 +72,13 @@ input,
 textarea {
   unicode-bidi: plaintext;
 }
+/* Safari on iPhone zooms the page to a focused field with letters under 16px, and stays there. The id in :is() makes
+   this count more than a field's own size; those with larger letters keep them. */
+@media (pointer: coarse) {
+  :is(input, textarea, select, #a):not([type="checkbox"], [type="radio"], .cz-ed-title, .set-code, .excalidraw *) {
+    font-size: max(1rem, 16px);
+  }
+}
 button {
   cursor: pointer;
   background: none;

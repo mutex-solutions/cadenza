@@ -5,6 +5,7 @@ import { createClient } from "../client.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";
+import { STREAM_OPEN_MS } from "./defaults.ts";
 import { FakeES, ev, flush, installSyncTestClock } from "./test/fakeEventSource.ts";
 
 installSyncTestClock();
@@ -142,6 +143,64 @@ describe("SyncEngine with server-sent events", () => {
     await flush(10);
     expect(sync.getState().connection).toBe("polling");
     expect(sync.getState().cursor).toBe(12);
+    sync.stop();
+  });
+
+  it("asks the ordinary way when a stream gets no answer, and the open artifact is current again", async () => {
+    let now = 1;
+    const f = fakeFetch({
+      "GET /api/v1/threads": () => ({ body: { threads: [thread("t1", now)] } }),
+      "GET /api/v1/threads/t1": () => ({ body: threadView("t1", now) }),
+      "GET /api/v1/events": () => ({ body: { events: now === 2 ? [ev(8, "question.asked", "t1")] : [], last: now === 2 ? 8 : 7 } }),
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: (u) => new FakeES(u) });
+    await sync.start();
+    FakeES.last!.emit("ready");
+    FakeES.last!.emit("change", ev(7, "post.added", "t1"), "7");
+    await sync.openThread("t1");
+    await flush();
+    sync.rest();
+    await flush();
+    // The network went away without a word: the new stream neither opens nor fails.
+    now = 2;
+    sync.wake();
+    const silent = FakeES.last!;
+    await flush(STREAM_OPEN_MS + 1000);
+    expect(silent.closed).toBe(true);
+    expect(sync.getState().connection).toBe("polling");
+    expect(sync.getState().threads.t1!.thread.updated_at).toBe(2);
+    sync.stop();
+  });
+
+  it("also gives up on a stream that failed once and gets no answer when it tries again", async () => {
+    const f = fakeFetch({
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: (u) => new FakeES(u) });
+    await sync.start();
+    const es = FakeES.last!;
+    es.emit("ready");
+    await flush(STREAM_OPEN_MS * 3);
+    // Open and quiet is not silent: nothing is given up.
+    expect(es.closed).toBe(false);
+    es.onerror?.({} as never);
+    await flush(STREAM_OPEN_MS + 1000);
+    expect(es.closed).toBe(true);
+    expect(sync.getState().connection).toBe("polling");
+    sync.stop();
+  });
+
+  it("keeps a stream that opens within the time limit", async () => {
+    const f = fakeFetch({ "GET /api/v1/threads": () => ({ body: { threads: [] } }) });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: (u) => new FakeES(u) });
+    await sync.start();
+    const es = FakeES.last!;
+    await flush(STREAM_OPEN_MS - 1000);
+    es.emit("ready");
+    await flush(STREAM_OPEN_MS * 3);
+    expect(es.closed).toBe(false);
+    expect(sync.getState().connection).toBe("live");
     sync.stop();
   });
 });
