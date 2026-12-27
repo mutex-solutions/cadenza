@@ -43,6 +43,7 @@ module.exports = {
           "^packages/tokens/src/look\\.ts$",
           "^packages/strings/src/screens/noteEditor\\.ts$",
           "^packages/app-state/src/web\\.ts$",
+          "^packages/app-state/src/sharing/mentionPattern\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
           "^packages/app-state/src/test/noteServer\\.ts$",
