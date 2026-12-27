@@ -67,6 +67,6 @@ it("offers Drawing only when this server accepts it", async () => {
   const app = makeServices({ "GET /api/v1/version": () => ({ body: { features: ["drawings"] } }) });
   renderWith(<AddMenu />, app.services);
   fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
-  await screen.findByText("Upload files");
-  expect(screen.queryByRole("menuitem", { name: /drawing/i })).toBeTruthy();
+  // The menu opens before the server said what it accepts: the entry comes with that answer.
+  expect(await screen.findByRole("menuitem", { name: /drawing/i })).toBeTruthy();
 });

@@ -27,6 +27,7 @@ type Service struct {
 	perms     Permissions
 	sessions  Sessions
 	quota     Quota
+	newNotes  NewNotes
 	baseURL   string // public URL of the web app, for links in outputs
 	// publicURL is the API's public address, which serves the shared copy pages.
 	publicURL string
@@ -51,8 +52,11 @@ type Deps struct {
 	// Sessions finds the session holding a thread (the access context).
 	Sessions Sessions
 	// Quota refuses a new artifact over the account's limit; nil for none.
-	Quota   Quota
-	BaseURL string
+	Quota Quota
+	// NewNotes says how a new note starts when its app doesn't; nil: it
+	// follows the access level.
+	NewNotes NewNotes
+	BaseURL  string
 	// PublicURL is the API's public address, serving /s/<slug> shared copies.
 	// Empty falls back to BaseURL.
 	PublicURL string
@@ -71,7 +75,7 @@ func NewService(d Deps) *Service {
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &Service{store: d.Store, files: d.Files, templates: d.Templates, render: d.Renderer,
-		clock: d.Clock, pub: d.Publisher, perms: d.Permissions, sessions: d.Sessions, quota: d.Quota,
+		clock: d.Clock, pub: d.Publisher, perms: d.Permissions, sessions: d.Sessions, quota: d.Quota, newNotes: d.NewNotes,
 		baseURL: strings.TrimRight(d.BaseURL, "/"), publicURL: publicURL, log: log}
 }
 

@@ -1,5 +1,6 @@
 // Values by source and key that outlast the app: in memory to read at once, and written behind to the secure store,
 // which device backups leave out. They go when the person leaves the source.
+import { PlainError } from "@cadenza/app-transport";
 import type { SecureStoreLike } from "./session";
 import { signInKey } from "./storeKeys";
 
@@ -73,7 +74,7 @@ export class KeptMap<T> {
   /** Resolves once what the source holds now is in store; fails when the phone couldn't write it. */
   async saved(source: string): Promise<void> {
     await this.writing.get(source);
-    if (this.failed.has(source)) throw new Error("The phone couldn't write");
+    if (this.failed.has(source)) throw new PlainError("Couldn't save on this phone. Free up some space and try again.");
   }
 
   /** Brings back what was kept for a source before the app closed, and keeps it in store from now on. */
@@ -143,7 +144,7 @@ export class KeptMap<T> {
   private async write(source: string): Promise<void> {
     this.waiting.delete(source);
     // Written over, words that could not be read would be lost.
-    if (!(await this.readable(source))) throw new Error("The phone couldn't read");
+    if (!(await this.readable(source))) throw new Error("the phone couldn't read what was kept");
     const by = await this.signIn(source);
     const all = this.all(source);
     if (all.length) await this.shelf?.setItemAsync(this.keyOf(source), JSON.stringify([...(by ? [{ by }] : []), ...all]));

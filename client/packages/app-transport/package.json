@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.gen.ts",
+    "./keysApi": "./src/api.keys.gen.ts",
     "./test/fakes": "./src/test/fakes.ts"
   },
   "scripts": {

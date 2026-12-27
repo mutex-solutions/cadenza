@@ -1,6 +1,6 @@
 // How the web app stays signed in to the other servers it shows. Refresh tokens are kept on this device, access
 // tokens only in memory, and a source's token is only ever sent to that source's own origin.
-import { ApiError, type RequestSession } from "@cadenza/app-transport";
+import { ApiError, type RequestSession, PlainError } from "@cadenza/app-transport";
 import { needsRefresh, refreshTokens, type Tokens } from "../signin/appSignIn.ts";
 import { dropToken, keptTokens, SIGN_IN_PREFIX, TOKEN_PREFIX, type TokenShelf } from "./tokenShelf.ts";
 
@@ -155,11 +155,11 @@ export class SourceTokens {
     const origin = originOf(apiUrl);
     const asked = this.signIn(id);
     const still = () => this.signIn(id) === asked;
-    const over = () => new Error("You signed out, so nothing else will be sent.");
-    const send = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const over = () => new PlainError("You signed out, so nothing else will be sent.");
+    const send: RequestSession["fetch"] = async (input, init, last) => {
       const headers = new Headers(init?.headers);
       headers.delete("Authorization");
-      const go = () => this.fetchFn(input, { ...init, headers, credentials: "omit" });
+      const go = () => this.fetchFn(input, { ...init, ...last?.(), headers, credentials: "omit" });
       // Another origin never gets this source's token, and what was asked signed out goes without one.
       if (asked === undefined || !origin || originOf(requestUrl(input)) !== origin) return go();
       try {
@@ -175,7 +175,7 @@ export class SourceTokens {
       headers.set("Authorization", `Bearer ${token}`);
       return go();
     };
-    return { fetch: send as typeof fetch, still };
+    return { fetch: send, still };
   }
 }
 

@@ -40,6 +40,18 @@ type DrawingPicturesInput struct {
 	Version int `json:"version"`
 }
 
+// DrawExample is a change to a drawing that has the shapes a1 and old1.
+// `cadenza draw --help` shows it.
+const DrawExample = `{"add": [{"id": "b1", "type": "ellipse", "x": 320, "y": 0, "width": 160, "height": 80, "text": "Quay"}, ` +
+	`{"id": "ar1", "type": "arrow", "from": "a1", "to": "b1"}], "set": [{"id": "a1", "x": 10, "text": "Harbour"}], "remove": ["old1"]}`
+
+// DrawExampleShort is a smaller one for the MCP tool: every session pays for
+// the tool list.
+const DrawExampleShort = `{"add":[{"id":"c","type":"arrow","from":"a","to":"b"}],"set":[{"id":"a","x":9}]}`
+
+// DrawTypes are the types a shape can be added with.
+const DrawTypes = "rectangle, ellipse, diamond, text, line, arrow, freedraw, frame"
+
 // DrawInput changes individual shapes in the named version.
 type DrawInput struct {
 	BaseVersion int              `json:"base_version"`

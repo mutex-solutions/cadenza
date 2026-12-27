@@ -3,7 +3,7 @@ import { CODEX, noteServer, type Call } from "@cadenza/app-state/test/notes";
 import { ApiError } from "@cadenza/app-transport";
 import type { ArtifactAccess, Event as ChangeEvent, SentCopy } from "@cadenza/app-transport/api";
 import { ToastView } from "@cadenza/ui-web";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { everythingSeenPref, notesStartPref, notesVimPref } from "../../../app/notePrefs.ts";
 import type { Services } from "../../../app/services.tsx";
@@ -95,7 +95,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  notesStartPref.set("level");
+  notesStartPref.set("owner");
   notesVimPref.set(false);
   everythingSeenPref.set(false);
 });
@@ -161,7 +161,7 @@ describe("a new note", () => {
     await pause();
     expect(screen.getByText("Saved")).toBeTruthy();
     expect(server.saves()).toMatchObject([{ title: "Plan", body: "first words, and more", live: true }]);
-    expect(server.saves()[0]?.only_you).toBeUndefined();
+    expect(server.saves()[0]?.only_you).toBe(true);
   });
 
   it("does not say Saved before anything was written", async () => {
@@ -190,19 +190,8 @@ describe("a new note", () => {
     expect(server.saves()[0]?.only_you).toBe(true);
   });
 
-  it("says once, at level Everything, that agents read along, and Make new notes Only you does it for this one too", async () => {
-    world.level = 4;
-    const { editor } = await open();
-    expect(await screen.findByText(/Your agents can read notes while you write them\./)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Make new notes Only you" }));
-    expect(screen.queryByText(/Your agents can read notes/)).toBeNull();
-    expect(notesStartPref.get()).toBe("owner");
-    await type(editor, "Plan\nwords");
-    await pause();
-    expect(server.saves()[0]?.only_you).toBe(true);
-  });
-
   it("does not say it below Everything, nor again after OK", async () => {
+    notesStartPref.set("level");
     await open();
     await act(() => vi.advanceTimersByTimeAsync(10));
     expect(screen.queryByText(/Your agents can read notes/)).toBeNull();
@@ -810,10 +799,14 @@ describe("the page over time", () => {
 
   it("offers Try again when the versions can't be read", async () => {
     server.note("t_1", "one", "two");
-    await open({ id: "t_1" });
+    const { news } = await open({ id: "t_1" });
     server.state.down = true;
+    // The page asks for its mentions too, and has another Try again for those.
+    await news("sharing.changed");
+    await screen.findByRole("button", { name: "Try again" });
     fireEvent.click(await screen.findByRole("button", { name: /Versions, now/ }));
-    const again = await screen.findByRole("button", { name: "Try again" });
+    const versions = within(await screen.findByRole("region", { name: "Versions" }));
+    const again = await versions.findByRole("button", { name: "Try again" });
     server.state.down = false;
     fireEvent.click(again);
     expect(await screen.findByRole("button", { name: /^v1 · you / })).toBeTruthy();

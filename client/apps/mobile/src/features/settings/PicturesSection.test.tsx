@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AppState } from "react-native";
 import { sharpChoice } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import { shellOf } from "../../test/shellSources";
 import { screenReaderProblems } from "../../test/a11y";
 import { fakeClient, InSource } from "../../test/source";
@@ -39,7 +39,7 @@ describe("PicturesSection", () => {
     const { client } = await show(answers);
     expect(await sharpChoice(client)()).toBe(false);
     await fireEvent.press(await screen.findByRole("tab", { name: "Keep sharp" }));
-    answers.pictures = new Error("offline");
+    answers.pictures = new PlainError("offline");
     expect(await sharpChoice(client)()).toBe(true);
   });
 
@@ -77,7 +77,7 @@ describe("PicturesSection", () => {
   });
 
   it("goes back to the old choice when saving fails", async () => {
-    await show({ pictures: { keep_sharp: true }, "pictures-set": new Error("not saved") });
+    await show({ pictures: { keep_sharp: true }, "pictures-set": new PlainError("not saved") });
     await fireEvent.press(await screen.findByRole("tab", { name: "Smaller files" }));
     expect(await screen.findByText("Not saved.")).toBeTruthy();
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Keep sharp");
@@ -91,7 +91,7 @@ describe("PicturesSection", () => {
   });
 
   it("says so when the choice can't be read", async () => {
-    await show({ pictures: new Error("the server is busy") });
+    await show({ pictures: new PlainError("the server is busy") });
     expect(await screen.findByText("The server is busy.")).toBeTruthy();
   });
 });

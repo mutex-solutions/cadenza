@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
 import { linkToken } from "@cadenza/app-state";
 import { AuthPage, ErrorText } from "@cadenza/ui-web";
@@ -24,7 +25,7 @@ export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDo
     history.replaceState(null, "", "/");
     if (inviteToken && /^[A-Za-z0-9_-]+$/.test(inviteToken)) setInvite(inviteToken);
     if (!token) {
-      setError(new Error("This link has no sign-in code. Ask for a new link."));
+      setError(new PlainError("This link has no sign-in code. Ask for a new link."));
       return;
     }
     if (token.startsWith("cz_join_")) {

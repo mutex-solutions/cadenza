@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import * as Clipboard from "expo-clipboard";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Linking } from "react-native";
+import { Linking, ScrollView } from "react-native";
 import { PRIVACY_URL } from "../../lib/privacy";
 import { aSource, shellOf } from "../../test/shellSources";
 import { screenReaderOn } from "../../test/reader";
@@ -18,6 +18,7 @@ jest.mock("./NotificationsSection", () => {
     NotificationsSection: (p: { title: string }) => <Text>{`${p.title} for ${useApp().sourceId}`}</Text>,
   };
 });
+jest.mock("../../native/notifications", () => ({ systemLimit: async () => null }));
 jest.mock("./NotificationPrefs", () => ({ NotificationPrefs: () => null }));
 jest.mock("./MutedRequestsSection", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -162,11 +163,42 @@ describe("SettingsScreen", () => {
     await render(<SettingsScreen />, { wrapper: Wrapper });
     expect(screen.getByRole("header", { name: "This phone" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "New notes and uploads" })).toBeTruthy();
-    expect(screen.queryByText(/^Notifications/)).toBeNull();
+    // The source's own notifications are on its page; here is only the row that leads there.
+    expect(screen.queryByText(/^Notifications for/)).toBeNull();
     await fireEvent.press(screen.getByTestId(`source-${HOME.id}`));
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: HOME.id } });
     await fireEvent.press(screen.getByTestId(`source-${OTHER.id}`));
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } });
+  });
+
+  it("opens a source's notifications in one press, and comes back to the row", async () => {
+    const { shell, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+    await render(<SettingsScreen />, { wrapper: Wrapper });
+    await fireEvent.press(await screen.findByRole("button", { name: "Notifications, Off" }));
+    expect(jest.mocked(shell.nav).mock.calls.map(([a]) => a)).toEqual([
+      { type: "replace", screen: { name: "settings", at: 0 } },
+      { type: "push", screen: { name: "source-settings", source: HOME.id, at: "notifications" } },
+    ]);
+  });
+
+  it("stays at the notifications while the sections above load, until the person touches the page", async () => {
+    const reader = screenReaderOn();
+    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
+    await render(<SourceSettingsScreen sourceId={HOME.id} at="notifications" />, { wrapper: Wrapper });
+    // The page's title would pull the reader, and the page, back to the top.
+    expect(await reader.focused()).not.toContain("Home");
+    const list = screen.getByTestId("source-settings");
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo" as never).mockImplementation((() => undefined) as never);
+    const section = screen.getByTestId("source-notifications");
+    const movedTo = (y: number) => fireEvent(section, "layout", { nativeEvent: { layout: { x: 0, y, width: 400, height: 300 } } });
+    await movedTo(300);
+    await movedTo(900);
+    expect(scrollTo.mock.calls).toEqual([[{ y: 300, animated: false }], [{ y: 900, animated: false }]]);
+    await fireEvent(list, "touchStart");
+    await movedTo(1200);
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    scrollTo.mockRestore();
+    reader.off();
   });
 
   it("shows a source's own sections on its page, without its name on each", async () => {

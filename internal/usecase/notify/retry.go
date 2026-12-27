@@ -61,19 +61,12 @@ func (s *Service) retryClaimed(ctx context.Context, r notifydomain.Entry) error 
 	if err != nil || !set.Wants(n.kind) || set.QuietAt(s.clock.Now()) {
 		return err
 	}
-	d, err := s.repo.GetDevice(ctx, r.Owner, r.DeviceID)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil
-	}
-	if err != nil || d.DisabledAt != nil {
-		return err
-	}
 	msg := n.message(set.PrivateTitles)
 	msg.question, msg.attempt = r.QuestionID, r.Attempt
 	if msg.Badge, err = s.counter.NeedsYou(ctx, r.Owner); err != nil {
 		return err
 	}
-	_, err = s.sendDevice(ctx, d, msg)
+	_, err = s.sendDevice(ctx, r.Owner, r.DeviceID, msg)
 	return err
 }
 

@@ -63,7 +63,7 @@ export function QuestionBar(props: {
             accessibilityLabel={`${waitingLine(waiting)} to be sent. Show them`}
             onPress={props.onList}
           />
-          <Text style={{ color: colors.muted }}>·</Text>
+          <Text style={{ color: colors.muted, fontFamily: MONO }}>·</Text>
           <LinkButton
             testID="question-send-all"
             label={questionWords.sendAll}
@@ -100,6 +100,6 @@ const styles = StyleSheet.create({
   error: { width: "100%", fontFamily: MONO, fontSize: 13, paddingBottom: 6 },
   paged: { width: "100%" },
   count: { flex: 1, minHeight: 44, justifyContent: "center" },
-  overall: { textAlign: "center", fontSize: 13 },
+  overall: { textAlign: "center", fontFamily: MONO, fontSize: 13 },
   text: { flexShrink: 1, textAlign: "center", fontFamily: MONO, fontSize: 14, fontWeight: "600" },
 });

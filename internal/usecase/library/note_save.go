@@ -188,7 +188,7 @@ func (s *Service) addSaved(ctx context.Context, r Repo, rec *recorder, w held, p
 	if err := rec.addOwnerPost(ctx, w.t, post, withPreviews(refs), w.by.actor()); err != nil {
 		return err
 	}
-	return s.followVersion(ctx, r, rec, w.t, post, post.CreatedAt)
+	return s.followVersion(ctx, r, rec, w.t, post, false)
 }
 
 // noteFiles are the files of a save as it stores them, and which of them, with

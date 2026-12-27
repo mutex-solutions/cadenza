@@ -1,6 +1,6 @@
 // Writing in somebody else's note, on the web and the phone. There is no draft: every save is a version under the
 // name of who wrote it, made from the version it says. So it goes after a longer pause and on leaving.
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import type { Author, ThreadView } from "@cadenza/app-transport/api";
 import { askServerHas } from "../serverFeatures.ts";
 import { whoIsIn } from "../sharing/originals.ts";
@@ -17,7 +17,7 @@ export const MEMBER_SAVE_AFTER_MS = 20_000;
 export const noteWaiting = (owner: NoteOwner) => `${nameOf(owner)} is editing now. Your changes will be sent automatically.`;
 
 /** The note doesn't open any more. The text is not made into a note of one's own: it stays on the device. */
-export class NoteClosed extends Error {
+export class NoteClosed extends PlainError {
   constructor(
     owner: NoteOwner,
     readonly viewOnly = false,

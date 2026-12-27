@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	// The time zone database is built in: a host may have none, or only the
@@ -62,7 +63,7 @@ Usage:
                                          replace this binary with the latest release (signature and checksum checked)
                                          and restart its service; Homebrew and Docker installs get their commands
   cadenza-server update-check            show what the daily update check sends; sends nothing itself
-  cadenza-server version                 print the version
+  cadenza-server version [--schema]      print the version, or the database schemas it has
 
 Console commands use the installer settings in ~/.config/cadenza-server/env
 unless you set CADENZA_DATA_DIR or CADENZA_DATABASE or have a database in ./data.
@@ -85,7 +86,7 @@ func run(args []string) error {
 		args = []string{"serve"}
 	}
 	cmd := args[0]
-	if printsOnly(cmd) {
+	if printsOnly(cmd, args[1:]) {
 		return nil
 	}
 	switch cmd {
@@ -120,10 +121,14 @@ func run(args []string) error {
 }
 
 // printsOnly runs the commands that need no settings and only print.
-func printsOnly(cmd string) bool {
+func printsOnly(cmd string, args []string) bool {
 	switch cmd {
 	case "version", "--version", "-v":
-		fmt.Println("cadenza-server", Version)
+		if schemas, err := databaseSchemas(); err == nil && slices.Equal(args, []string{"--schema"}) {
+			fmt.Println(schemas)
+		} else {
+			fmt.Println("cadenza-server", Version)
+		}
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	case "update-check":
@@ -378,10 +383,18 @@ func runBackup(cfg app.Config, args []string) error {
 		return err
 	}
 	if m.SecretsWrapped {
-		fmt.Fprintln(os.Stderr, "This backup can't be restored without the server key. Keep a copy of the key apart from your backups.")
+		fmt.Fprintln(os.Stderr, keepKey(cfg.KeyPlace()))
 	}
 	return report(map[string]any{"backup": args[0], "secrets_wrapped": m.SecretsWrapped, "key_fingerprint": m.KeyFingerprint, "engine": m.Engine, "schema_version": m.SchemaVersion, "files": m.Files,
 		"storage": m.Storage, "note": storageNote(m.Storage)})
+}
+
+// keepKey is what a backup says about the key it needs, which is at place.
+func keepKey(place string) string {
+	if place != "" {
+		place = ", which is not in it: " + place
+	}
+	return "This backup can't be restored without the server key" + place + "\nKeep a copy of the key in a private place, apart from your backups."
 }
 
 // untilStopped ends its context when the command is told to stop, so that it

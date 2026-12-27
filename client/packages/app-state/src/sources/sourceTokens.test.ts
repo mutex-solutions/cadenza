@@ -241,6 +241,18 @@ describe("another sign-in while a request is on its way", () => {
     expect(n.sent).toEqual([]);
   });
 
+  it("chooses what goes in last once the token was refreshed", async () => {
+    const n = net();
+    const s = shelf();
+    new SourceTokens({ shelf: s, fetch: n.fetch, now: () => 0 }).set("a.example", first);
+    const t = new SourceTokens({ shelf: s, fetch: n.fetch, now: () => 0 });
+    const client = createClient({ baseUrl: A, token: () => t.token("a.example"), session: () => t.session("a.example", A) });
+    const body = { provider: "webpush", token: "t", name: "Before" };
+    await client.call("device-register", { body, last: () => (n.sent.length > 0 ? { name: "After" } : {}) });
+    expect(n.sent.map((c) => c.url.slice(A.length))).toEqual(["/api/v1/auth/app/token", "/api/v1/devices"]);
+    expect(n.sent[1]!.body).toEqual({ ...body, name: "After" });
+  });
+
   it("a request made signed out never takes the token of who signs in next", async () => {
     const n = net();
     const t = new SourceTokens({ shelf: shelf(), fetch: n.fetch, now: () => 0 });

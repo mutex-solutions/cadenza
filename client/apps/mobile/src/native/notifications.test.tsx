@@ -1,10 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
-import { onNotificationTap, onRelayPush } from "./notifications";
+import type { Client } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
+import { NotAllowed } from "../lib/notifyAsk";
+import { memDeviceIds } from "../test/shellSources";
+import { fakeClient } from "../test/source";
+import { canNotify, enableNotifications, onNotificationTap, onRelayPush, systemLimit } from "./notifications";
 
 type Received = { request: { content: { title?: string | null; data?: Record<string, string> } } };
 
 jest.mock("expo-notifications", () => ({
+  AndroidImportance: { NONE: 2, MIN: 3, LOW: 4, DEFAULT: 5, HIGH: 6 },
+  getPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getNotificationChannelAsync: jest.fn(async () => null),
   setNotificationHandler: jest.fn(),
   addNotificationReceivedListener: jest.fn(),
   scheduleNotificationAsync: jest.fn(async () => "n1"),
@@ -13,6 +24,47 @@ jest.mock("expo-notifications", () => ({
   clearLastNotificationResponse: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
+
+/** The tests run as iOS unless they say Android; the name in the sentence is read once. */
+const BLOCKED = { blocked: true, why: "iOS doesn't let Cadenza notify you. Allow notifications in this phone's settings, then come back." };
+
+describe("what the phone's own settings let through", () => {
+  const channel = (importance: number) =>
+    jest
+      .mocked(Notifications.getNotificationChannelAsync)
+      .mockResolvedValue({ importance } as Awaited<ReturnType<typeof Notifications.getNotificationChannelAsync>>);
+  const os = Platform.OS;
+
+  beforeEach(() => {
+    Platform.OS = "android";
+  });
+  afterEach(() => {
+    Platform.OS = os;
+    jest.mocked(Notifications.getNotificationChannelAsync).mockResolvedValue(null);
+  });
+
+  it("is everything, unless the permission or Android's own switch for them is off, or they are silent", async () => {
+    expect(await systemLimit()).toBeNull();
+    channel(6);
+    expect(await systemLimit()).toBeNull();
+    channel(4);
+    expect(await systemLimit()).toEqual({ blocked: false, why: S.notifications.phoneSilences });
+    channel(2);
+    expect(await systemLimit()).toEqual(BLOCKED);
+    channel(6);
+    jest
+      .mocked(Notifications.getPermissionsAsync)
+      .mockResolvedValueOnce({ granted: false } as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>);
+    expect(await systemLimit()).toEqual(BLOCKED);
+  });
+
+  it("stops turning on with the reason when Android's own switch for them is off", async () => {
+    channel(2);
+    const { client, call } = fakeClient({ "push-config": { providers: ["relay"] } });
+    await expect(enableNotifications(client, memDeviceIds())).rejects.toThrow(new NotAllowed(BLOCKED.why));
+    expect(call).not.toHaveBeenCalledWith("device-register", expect.anything());
+  });
+});
 
 describe("relay push display", () => {
   let received: ((n: Received) => void) | undefined;
@@ -42,6 +94,14 @@ describe("relay push display", () => {
     });
     expect(Notifications.setBadgeCountAsync).toHaveBeenCalledWith(2);
     stop();
+  });
+
+  it("does not announce a key request without a source offering keys", () => {
+    const stop = onRelayPush();
+    received?.({ request: { content: { data: { kind: "key", id: "kr_1", badge: "1", server: "srv" } } } });
+    stop();
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect(Notifications.setBadgeCountAsync).not.toHaveBeenCalled();
   });
 
   it("leaves a push that already carries the fixed title to the system", () => {
@@ -129,5 +189,26 @@ describe("notification taps", () => {
     tapped?.(response("m8", "t_8"));
     expect(onData).toHaveBeenCalledTimes(2);
     stop();
+  });
+});
+
+describe("the phone's permission", () => {
+  const server = (providers: string[]): Client => fakeClient({ "push-config": { providers } }).client;
+
+  it("is never asked for by looking, only by turning notifications on", async () => {
+    jest
+      .mocked(Notifications.getPermissionsAsync)
+      .mockResolvedValue({ granted: false } as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>);
+    expect(await systemLimit()).toEqual(BLOCKED);
+    expect(await canNotify(server(["relay"]))).toBe(true);
+    expect(await canNotify(server(["webpush"]))).toBe(false);
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    const on = enableNotifications(server(["relay"]), memDeviceIds());
+    await expect(on).rejects.toBeInstanceOf(NotAllowed);
+    expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't worth a question while the server can't be asked", async () => {
+    expect(await canNotify(fakeClient({ "push-config": new Error("offline") }).client)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 // The portable scene keeps images inside. Only a server version refers to stored pictures.
+import { PlainError } from "@cadenza/app-transport";
 import { drawingLimit, embeddedPage, unsaveableShape } from "@cadenza/app-state/web";
 import type { BinaryFiles, DataURL } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement, FileId } from "@excalidraw/excalidraw/element/types";
@@ -11,7 +12,7 @@ export interface Scene {
   files: BinaryFiles;
 }
 /** A reason in words for the reader. Its name lets the viewer tell it from a file store that doesn't answer. */
-export class DrawingError extends Error {
+export class DrawingError extends PlainError {
   override name = "DrawingError";
 }
 const LIMITS = { shapes: 5000, pictures: 20, bytes: 2 * 1024 * 1024 };

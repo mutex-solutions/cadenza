@@ -27,7 +27,7 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
         <FermataIcon size={15} color={card.open ? colors.accentInk : colors.mutedOnFill} />
         <Text style={[cardStyles.who, { color: card.open ? colors.accentInk : colors.mutedOnFill }]}>{card.head}</Text>
       </View>
-      <RichText style={[cardStyles.question, { color: colors.text }]} html={card.html} />
+      {card.html ? <RichText style={[cardStyles.question, { color: colors.text }]} html={card.html} /> : null}
       {card.proposal ? (
         <RichText
           testID="ask-proposal"
@@ -86,6 +86,7 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
         </LiveText>
       ) : null}
       {card.state ? <LiveText style={[cardStyles.small, { color: colors.mutedOnFill }]}>{card.state}</LiveText> : null}
+      {card.hint ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{card.hint}</Text> : null}
       <CardButtons card={card} onAct={onAct} />
     </View>
   );

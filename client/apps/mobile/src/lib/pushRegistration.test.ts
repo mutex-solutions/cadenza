@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "@cadenza/app-state";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { heardFeatures, readVersion, RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import {
   disablePushRegistration,
   enablePushNotifications,
@@ -9,86 +9,20 @@ import {
   phonePushProblem,
   relayServerOf,
   type DeviceRegistration,
-  type PushRegistrationDeps,
 } from "./pushRegistration";
-
-const T0 = Date.UTC(2026, 11, 16);
-const SERVER = "s".repeat(43);
-const CFG = { providers: ["relay", "webpush"], relay_url: "https://push.mutex.solutions", relay_server: SERVER };
-
-type Answers = Record<string, unknown | ((opts: unknown) => unknown)>;
-interface CallRecord {
-  name: string;
-  opts?: unknown;
-}
-
-function fakeClient(answers: Answers) {
-  const calls: CallRecord[] = [];
-  const call = async (name: string, opts?: unknown) => {
-    calls.push({ name, opts });
-    const answer = answers[name];
-    if (answer instanceof Error) throw answer;
-    return typeof answer === "function" ? (answer as (o: unknown) => unknown)(opts) : answer;
-  };
-  return { client: { call } as unknown as Client, calls };
-}
-
-function memDevices(initial: DeviceRegistration | null) {
-  let saved = initial;
-  const get = vi.fn(async () => saved);
-  const set = vi.fn(async (registration: DeviceRegistration) => {
-    saved = registration;
-  });
-  const clear = vi.fn(async () => {
-    saved = null;
-  });
-  return { devices: { get, set, clear }, get, set, clear, current: () => saved };
-}
-
-function mockFetch(handle = "handle-new", status = 200) {
-  return vi.fn(
-    async (_url: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify(status === 200 ? { handle } : { error: "no" }), { status }),
-  );
-}
-
-function setup(opts: { answers: Answers; saved?: DeviceRegistration | null; now?: number; permission?: boolean; handle?: string }) {
-  const { client, calls } = fakeClient(opts.answers);
-  const mem = memDevices(opts.saved ?? null);
-  const fetchMock = mockFetch(opts.handle);
-  const nativeToken = vi.fn(async () => "native-token");
-  const d: PushRegistrationDeps = {
-    client,
-    devices: mem.devices,
-    now: () => opts.now ?? T0,
-    os: "android",
-    hasExpoProject: false,
-    deviceName: "Pixel 9",
-    fetch: fetchMock as unknown as typeof fetch,
-    askPermission: vi.fn(async () => undefined),
-    hasPermission: vi.fn(async () => opts.permission ?? true),
-    nativeToken,
-  };
-  return { d, mem, calls, fetchMock, nativeToken };
-}
-
-function bodyOf(calls: CallRecord[], name: string): unknown {
-  return (calls.find((c) => c.name === name)?.opts as { body?: unknown } | undefined)?.body;
-}
-
-function paramsOf(calls: CallRecord[], name: string): unknown {
-  return (calls.find((c) => c.name === name)?.opts as { params?: unknown } | undefined)?.params;
-}
-
-const activeDevice = (id: string, provider = "relay") => ({
-  devices: [{ id, provider, name: "Pixel 9", created_at: T0, last_ok_at: T0 }],
-});
-
-const registrationAnswers = () => ({
-  "push-config": CFG,
-  "device-register": { device_id: "d-new" },
-  "device-remove": {},
-});
+import {
+  T0,
+  SERVER,
+  CFG,
+  tokenHash,
+  type Answers,
+  fakeClient,
+  setup,
+  bodyOf,
+  paramsOf,
+  activeDevice,
+  registrationAnswers,
+} from "../test/pushServer";
 
 describe("needsRenewal", () => {
   const fresh: DeviceRegistration = { deviceId: "d", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS };
@@ -104,6 +38,118 @@ describe("needsRenewal", () => {
 });
 
 describe("ensurePushRegistration", () => {
+  it("updates a saved native registration when its server starts offering keys", async () => {
+    const s = setup({
+      saved: { deviceId: "d", route: "fcm" },
+      answers: {
+        devices: activeDevice("d", "fcm"),
+        version: { features: ["agent-keys"] },
+        "push-config": { providers: ["fcm"] },
+        "device-register": { device_id: "d" },
+      },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    heardFeatures(s.d.client, ["agent-keys"]);
+    await ensurePushRegistration(s.d);
+    expect(bodyOf(s.calls, "device-register")).toEqual({ provider: "fcm", token: "native-token", name: "Pixel 9", keys: true });
+  });
+
+  it("takes keys back when the source withdraws them while this phone reads how it sends", async () => {
+    const s = setup({
+      // Without the id of the relay's server, so push-config is read though the handle is not due.
+      saved: { deviceId: "d-old", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS, keys: true },
+      answers: {
+        ...registrationAnswers(),
+        devices: activeDevice("d-old"),
+        version: () => ({ features: withdrawn ? [] : ["agent-keys"] }),
+        "push-config": () => {
+          withdrawn = true;
+          heardFeatures(s.d.client, []);
+          return CFG;
+        },
+      },
+    });
+    let withdrawn = false;
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    heardFeatures(s.d.client, ["agent-keys"]);
+    await ensurePushRegistration(s.d);
+    expect(bodyOf(s.calls, "device-register")).toMatchObject({ provider: "relay" });
+    expect(bodyOf(s.calls, "device-register")).not.toHaveProperty("keys");
+    expect(s.mem.current()).not.toHaveProperty("keys");
+  });
+
+  it("tells the server about keys once, takes it back when they go, and waits while nobody knows", async () => {
+    let features: string[] | Error = ["agent-keys"];
+    const s = setup({
+      saved: { deviceId: "d", route: "fcm" },
+      answers: {
+        devices: activeDevice("d", "fcm"),
+        version: () => {
+          if (features instanceof Error) throw features;
+          return { features };
+        },
+        "push-config": { providers: ["fcm"] },
+        "device-register": { device_id: "d" },
+      },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    const registered = async () => {
+      s.calls.length = 0;
+      await ensurePushRegistration(s.d);
+      return s.calls.filter((c) => c.name === "device-register").map((c) => (c.opts as { body: { keys?: boolean } }).body.keys);
+    };
+    // Never heard: not even asked.
+    expect(await registered()).toEqual([]);
+    expect(s.calls.map((c) => c.name)).toEqual(["devices"]);
+    heardFeatures(s.d.client, ["agent-keys"]);
+    expect(await registered()).toEqual([true]);
+    expect(s.mem.current()?.keys).toBe(true);
+    expect(await registered()).toEqual([]);
+    features = new Error("offline");
+    expect(await registered()).toEqual([]);
+    expect(s.mem.current()?.keys).toBe(true);
+    features = [];
+    expect(await registered()).toEqual([undefined]);
+    expect(s.mem.current()).not.toHaveProperty("keys");
+    expect(await registered()).toEqual([]);
+  });
+
+  it("keeps that it still has to tell when the server refuses the registration", async () => {
+    const s = setup({
+      saved: { deviceId: "d", route: "fcm" },
+      answers: {
+        devices: activeDevice("d", "fcm"),
+        version: { features: ["agent-keys"] },
+        "push-config": { providers: ["fcm"] },
+        "device-register": new Error("offline"),
+      },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    heardFeatures(s.d.client, ["agent-keys"]);
+    await expect(ensurePushRegistration(s.d)).rejects.toThrow("offline");
+    expect(s.mem.current()).toEqual({ deviceId: "d", route: "fcm" });
+  });
+
+  it("still says that it shows requests for keys when its handle is renewed before the source has said anything", async () => {
+    const saved: DeviceRegistration = {
+      deviceId: "d-old",
+      route: "relay",
+      relayServer: SERVER,
+      registeredAt: T0,
+      expiresAt: T0 + 1,
+      keys: true,
+    };
+    const s = setup({
+      saved,
+      answers: { ...registrationAnswers(), devices: activeDevice("d-old"), version: { features: ["agent-keys"] } },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    // The app just started: it renews at once, while it asks the source what it is.
+    await ensurePushRegistration(s.d);
+    expect(bodyOf(s.calls, "device-register")).toMatchObject({ provider: "relay", keys: true });
+    expect(s.mem.current()?.keys).toBe(true);
+  });
+
   it("re-mints a relay handle within the renewal window and replaces the old device", async () => {
     const expiresAt = T0 + RELAY_HANDLE_TTL_MS;
     const saved: DeviceRegistration = { deviceId: "d-old", route: "relay", registeredAt: T0, expiresAt };
@@ -122,6 +168,7 @@ describe("ensurePushRegistration", () => {
       relayServer: SERVER,
       registeredAt: now,
       expiresAt: now + RELAY_HANDLE_TTL_MS,
+      tokenHash,
     });
     expect(s.mem.set).toHaveBeenCalledWith(out);
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
@@ -183,9 +230,128 @@ describe("ensurePushRegistration", () => {
     const s = setup({ saved, answers: { "push-config": CFG } });
 
     expect(await relayServerOf(s.d.client, s.d.devices)).toBe(SERVER);
-    expect(s.mem.set).toHaveBeenCalledWith({ ...saved, relayServer: SERVER });
+    await vi.waitFor(() => expect(s.mem.set).toHaveBeenCalledWith({ ...saved, relayServer: SERVER }));
     expect(s.fetchMock).not.toHaveBeenCalled();
     expect(bodyOf(s.calls, "device-register")).toBeUndefined();
+  });
+
+  it("a tapped notification that asks for the relay's id leaves what the phone registered with meanwhile", async () => {
+    const saved: DeviceRegistration = { deviceId: "d-old", route: "relay", registeredAt: T0, expiresAt: T0 + 1000 };
+    let answer!: (cfg: unknown) => void;
+    let first = true;
+    const s = setup({
+      saved,
+      now: T0 + 5000,
+      answers: {
+        ...registrationAnswers(),
+        devices: activeDevice("d-old"),
+        version: { features: ["agent-keys"] },
+        "push-config": () => {
+          if (!first) return CFG;
+          first = false;
+          return new Promise((done) => (answer = done));
+        },
+      },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    heardFeatures(s.d.client, ["agent-keys"]);
+    const asked = relayServerOf(s.d.client, s.d.devices);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    const registered = await ensurePushRegistration(s.d);
+    expect(registered).toMatchObject({ deviceId: "d-new", keys: true });
+    answer(CFG);
+    expect(await asked).toBe(SERVER);
+    // Runs after what the tap left to write.
+    await ensurePushRegistration({ ...s.d, hasPermission: async () => false });
+    expect(s.mem.current()).toEqual(registered);
+  });
+
+  it.each([false, true])("keeps a renewal when a tap adds the relay id (source renamed: %s)", async (renamed) => {
+    let answer!: (value: { device_id: string }) => void;
+    let sent!: () => void;
+    const pending = new Promise<void>((done) => (sent = done));
+    const s = setup({
+      saved: { deviceId: "d-old", route: "relay" },
+      answers: {
+        ...registrationAnswers(),
+        devices: activeDevice("d-old"),
+        "device-register": () => {
+          sent();
+          return new Promise((done) => (answer = done));
+        },
+      },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://home.example.com" });
+    let writing!: () => void;
+    const write = new Promise<void>((done) => (writing = done));
+    const renewing = ensurePushRegistration({
+      ...s.d,
+      devices: {
+        ...s.d.devices,
+        set: (registration) => {
+          writing();
+          return s.mem.set(registration);
+        },
+      },
+    });
+    await pending;
+    // A rename replaces the client, not the device record. Let the renewal submit its write
+    // while storage is returning the tap's second read, the one used to add the relay id.
+    const client = renamed ? { ...s.d.client } : s.d.client;
+    let first = true;
+    const devices = {
+      ...s.d.devices,
+      get: async () => {
+        const saved = s.mem.current();
+        if (!first) await write;
+        first = false;
+        return saved;
+      },
+    };
+    expect(await relayServerOf(client, devices)).toBe(SERVER);
+    answer({ device_id: "d-new" });
+    const registered = await renewing;
+    expect(registered?.deviceId).toBe("d-new");
+    await ensurePushRegistration({ ...s.d, client, hasPermission: async () => false });
+    expect(s.mem.current()).toEqual(registered);
+  });
+
+  it("a registration that starts while the relay's id is being written is not written over", async () => {
+    const saved: DeviceRegistration = { deviceId: "d-old", route: "relay", registeredAt: T0, expiresAt: T0 + 1000 };
+    const s = setup({ saved, now: T0 + 5000, answers: { ...registrationAnswers(), devices: activeDevice("d-old") } });
+    let reads = 0;
+    let goOn!: () => void;
+    const held = new Promise<void>((done) => (goOn = done));
+    const devices = {
+      ...s.d.devices,
+      get: async () => {
+        const now = s.mem.current();
+        // The second read is the one before the write.
+        if (++reads === 2) await held;
+        return now;
+      },
+    };
+    expect(await relayServerOf(s.d.client, devices)).toBe(SERVER);
+    await vi.waitFor(() => expect(reads).toBe(2));
+    const registering = ensurePushRegistration({ ...s.d, devices });
+    // As far as each gets by itself.
+    const settled = () => new Promise((done) => setTimeout(done, 0));
+    await settled();
+    goOn();
+    const registered = await registering;
+    await settled();
+    expect(registered).toMatchObject({ deviceId: "d-new" });
+    expect(s.mem.current()).toEqual(registered);
+  });
+
+  it("the relay's id reaches a tapped notification while the phone is still registering", async () => {
+    const s = setup({ saved: { deviceId: "d-old", route: "relay" }, answers: registrationAnswers() });
+    let end!: () => void;
+    const registering = enablePushNotifications({ ...s.d, askPermission: () => new Promise((done) => (end = done)) });
+    await vi.waitFor(() => expect(end).toBeDefined());
+    expect(await relayServerOf(s.d.client, s.d.devices)).toBe(SERVER);
+    end();
+    await registering;
   });
 
   it("re-mints when the server reports the device gone after a 410", async () => {
@@ -227,6 +393,7 @@ describe("ensurePushRegistration", () => {
       relayServer: SERVER,
       registeredAt: T0 + 1000,
       expiresAt: T0 + 1000 + RELAY_HANDLE_TTL_MS,
+      tokenHash,
     });
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
@@ -246,6 +413,7 @@ describe("ensurePushRegistration", () => {
       relayServer: SERVER,
       registeredAt: T0,
       expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+      tokenHash,
     });
     expect(s.fetchMock).toHaveBeenCalledTimes(1);
     expect(paramsOf(s.calls, "device-remove")).toEqual({ id: "d-old" });
@@ -286,7 +454,131 @@ describe("ensurePushRegistration", () => {
   });
 });
 
+describe("ensurePushRegistration after the phone's sign-in or token changed", () => {
+  const fresh: DeviceRegistration = {
+    deviceId: "d-old",
+    route: "relay",
+    relayServer: SERVER,
+    registeredAt: T0,
+    expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+  };
+
+  it("registers again, without asking, when the same person signed in again", async () => {
+    const s = setup({ wanted: true, answers: registrationAnswers() });
+
+    expect((await ensurePushRegistration(s.d))?.deviceId).toBe("d-new");
+    expect(s.mem.current()?.deviceId).toBe("d-new");
+    expect(s.d.askPermission).not.toHaveBeenCalled();
+  });
+
+  it("registers nothing where notifications were never on, or while the phone doesn't allow them", async () => {
+    const never = setup({ answers: registrationAnswers() });
+    expect(await ensurePushRegistration(never.d)).toBeNull();
+    const blocked = setup({ wanted: true, permission: false, answers: registrationAnswers() });
+    expect(await ensurePushRegistration(blocked.d)).toBeNull();
+    expect([...never.calls, ...blocked.calls]).toEqual([]);
+  });
+
+  it("registers again when Google or Apple gave the phone a new token, before a push is lost", async () => {
+    const s = setup({ answers: { ...registrationAnswers(), devices: { devices: [] } } });
+    const first = await enablePushNotifications(s.d);
+    s.d.client = fakeClient({
+      ...registrationAnswers(),
+      devices: activeDevice("d-new"),
+      "device-register": { device_id: "d-newer" },
+    }).client;
+
+    expect(await ensurePushRegistration(s.d)).toEqual(first);
+    expect(s.fetchMock).toHaveBeenCalledTimes(1);
+    s.nativeToken.mockResolvedValue("another-token");
+    expect((await ensurePushRegistration(s.d))?.deviceId).toBe("d-newer");
+    expect(JSON.parse(String(s.fetchMock.mock.calls[1]?.[1]?.body))).toMatchObject({ token: "another-token" });
+    expect(JSON.stringify(s.mem.current())).not.toContain("another-token");
+  });
+
+  it("keeps a good registration when the phone can't say its token now", async () => {
+    const s = setup({ saved: { ...fresh, tokenHash: "00000000" }, answers: { devices: activeDevice("d-old") } });
+    s.nativeToken.mockRejectedValue(new Error("SERVICE_NOT_AVAILABLE"));
+
+    expect((await ensurePushRegistration(s.d))?.deviceId).toBe("d-old");
+    expect(s.fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("enablePushNotifications", () => {
+  it("omits keys when a newer read takes back the offer before registration", async () => {
+    let started!: () => void;
+    const asked = new Promise<void>((done) => (started = done));
+    let release!: () => void;
+    const late = new Promise<void>((done) => (release = done));
+    let first = true;
+    const s = setup({
+      answers: {
+        version: async () => {
+          if (!first) return { features: [] };
+          first = false;
+          started();
+          await late;
+          return { features: ["agent-keys"] };
+        },
+        "push-config": { providers: ["fcm"] },
+        "device-register": { device_id: "d" },
+      },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    heardFeatures(s.d.client, ["agent-keys"]);
+    const enabling = enablePushNotifications(s.d);
+    await asked;
+    await readVersion(s.d.client);
+    release();
+    await enabling;
+    expect({ body: bodyOf(s.calls, "device-register"), saved: s.mem.current()?.keys }).toEqual({
+      body: { provider: "fcm", token: "native-token", name: "Pixel 9" },
+      saved: undefined,
+    });
+  });
+
+  it("omits keys when the source takes back its offer while the phone gets its token", async () => {
+    let features = ["agent-keys"];
+    const s = setup({
+      answers: {
+        version: () => ({ features }),
+        "push-config": { providers: ["fcm"] },
+        "device-register": { device_id: "d" },
+      },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    heardFeatures(s.d.client, features);
+    s.nativeToken.mockImplementationOnce(async () => {
+      features = [];
+      heardFeatures(s.d.client, features);
+      return "native-token";
+    });
+    await enablePushNotifications(s.d);
+    expect({ body: bodyOf(s.calls, "device-register"), saved: s.mem.current()?.keys }).toEqual({
+      body: { provider: "fcm", token: "native-token", name: "Pixel 9" },
+      saved: undefined,
+    });
+  });
+
+  it("saves what it sent, also when the source takes keys back before it answers", async () => {
+    const s = setup({
+      answers: {
+        version: { features: ["agent-keys"] },
+        "push-config": { providers: ["fcm"] },
+        "device-register": () => {
+          heardFeatures(s.d.client, []);
+          return { device_id: "d" };
+        },
+      },
+    });
+    Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
+    heardFeatures(s.d.client, ["agent-keys"]);
+    await enablePushNotifications(s.d);
+    expect(bodyOf(s.calls, "device-register")).toHaveProperty("keys", true);
+    expect(s.mem.current()).toHaveProperty("keys", true);
+  });
+
   it("asks for permission and stores the relay handle's minted time and expiry", async () => {
     const s = setup({ answers: registrationAnswers(), handle: "manual-handle" });
 
@@ -298,6 +590,7 @@ describe("enablePushNotifications", () => {
       relayServer: SERVER,
       registeredAt: T0,
       expiresAt: T0 + RELAY_HANDLE_TTL_MS,
+      tokenHash,
     });
     expect(s.mem.set).toHaveBeenCalledWith(out);
     expect(s.d.askPermission).toHaveBeenCalledTimes(1);
@@ -308,13 +601,33 @@ describe("enablePushNotifications", () => {
     });
   });
 
+  it("says that it shows requests for keys only to a source that offers keys now", async () => {
+    const register = async (heard: string[] | undefined, now: unknown, baseUrl = "https://cadenza.example.com") => {
+      const s = setup({ answers: { "push-config": CFG, "device-register": { device_id: "d-new" }, version: now } });
+      Object.assign(s.d.client, { baseUrl });
+      if (heard) heardFeatures(s.d.client, heard);
+      await enablePushNotifications(s.d);
+      return { body: bodyOf(s.calls, "device-register"), asked: s.calls.some((c) => c.name === "version") };
+    };
+    const on = { features: ["agent-keys"] };
+    expect(await register(["agent-keys"], on)).toMatchObject({ body: { keys: true } });
+    // Not named, never asked: the same calls and the same body as ever.
+    for (const heard of [undefined, ["share"]]) {
+      const { body, asked } = await register(heard, on);
+      expect([asked, Object.keys(body as object)]).toEqual([false, ["provider", "token", "name"]]);
+    }
+    expect((await register(["agent-keys"], { features: [] })).body).not.toHaveProperty("keys");
+    expect((await register(["agent-keys"], new Error("404"))).body).not.toHaveProperty("keys");
+    expect((await register(["agent-keys"], on, "http://cadenza.example.com")).body).not.toHaveProperty("keys");
+  });
+
   it("stores a native-token route without an expiry", async () => {
     const s = setup({ answers: { "push-config": { providers: ["expo"] }, "device-register": { device_id: "d-expo" } } });
     s.d.hasExpoProject = true;
 
     const out = await enablePushNotifications(s.d);
 
-    expect(out).toEqual({ deviceId: "d-expo", route: "expo", registeredAt: T0 });
+    expect(out).toEqual({ deviceId: "d-expo", route: "expo", registeredAt: T0, tokenHash });
     expect(s.nativeToken).toHaveBeenCalledWith("expo");
     expect(s.fetchMock).not.toHaveBeenCalled();
   });

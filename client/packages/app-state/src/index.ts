@@ -21,7 +21,9 @@ export {
   grantLabel,
   machineName,
   openRequestsFor,
+  accessSign,
   ruleLabel,
+  spokenAccess,
   sessionName,
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
@@ -58,11 +60,17 @@ export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
 export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts.ts";
-export { DraftConflict, draftConflictWords, DraftMoved } from "./artifact/draftTexts.ts";
+export {
+  DraftConflict,
+  draftConflictWords,
+  DraftMoved,
+  isGone,
+  sameText,
+  type DraftChoice,
+  type DraftText,
+} from "./artifact/draftTexts.ts";
 export { openDraft } from "./artifact/openDraft.ts";
-export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
-export { isGone, sameText } from "./artifact/draftTexts.ts";
 export { drawingPicture, isDrawingFile } from "./artifact/noteFiles.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
 export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
@@ -71,19 +79,19 @@ export { ownWork } from "./library/ownWork.ts";
 export { whileSignedIn } from "./artifact/whileSignedIn.ts";
 export { NoteWaits, type NoteHoldState, type NoteSaved, type OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
-export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine } from "./artifact/noteWords.ts";
-export type { NoteStrip } from "./artifact/noteWords.ts";
+export { accessLine, copyWaitLine, noteStatusWords, noteWords, oldDraftLine, versionLine, type NoteStrip } from "./artifact/noteWords.ts";
 export { MEMBER_SAVE_AFTER_MS, NoteClosed, noteOwner, noteWaiting, type NoteOwner } from "./artifact/memberNote.ts";
 export { onceSeen, type InFront } from "./artifact/onceSeen.ts";
 export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./artifact/cards.ts";
 export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export { watchReaders, type ReadersWatch } from "./artifact/readers.ts";
-export { askServer, askServerHas, askVersion, heardFeatures, heardHas, serverHas, whenServerSays } from "./serverFeatures.ts";
+export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas, whenServerSays } from "./serverFeatures.ts";
+/** @internal Exported for its tests. */
+export { heardFeatures, whenHeard } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
-export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart } from "./artifact/spots.ts";
-export type { PostPart } from "./artifact/spots.ts";
+export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart, type PostPart } from "./artifact/spots.ts";
 export {
   commentButtonName,
   commenting,
@@ -129,57 +137,8 @@ export {
 } from "./artifact/unsent.ts";
 export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
-export { askedOn, askedText, barOf, commentsElsewhere, placeOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
-export type { Asked, AskedSpot, Place } from "./questions/order.ts";
-export { followQuestions, stepFrom, type SeenCard } from "./questions/inView.ts";
-export {
-  answerBody,
-  arrivedSpots,
-  canSend,
-  changeWaiting,
-  commentPart,
-  commentWords,
-  commentsOf,
-  dropComment,
-  endSpotTry,
-  keepComment,
-  keepSpotDraft,
-  leftWords,
-  moveSpotDraft,
-  onSpots,
-  openProposals,
-  queueAnswer,
-  queueApprovals,
-  queueRecommended,
-  recommendedRest,
-  settleSpots,
-  spotDraft,
-  spotOnce,
-  takeOut,
-  undoableApprovals,
-  undoApprovals,
-  waitingAnswer,
-} from "./questions/queue.ts";
-export { begunComments, begunSpot, type BegunComment } from "./questions/queue.ts";
-export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
-export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow, type Pressed, type ReviewDecision } from "./questions/send.ts";
-export {
-  approvedLine,
-  askedLine,
-  commentsElsewhereLine,
-  doneLine,
-  elsewhereLine,
-  namesOf,
-  notSentLine,
-  questionWords,
-  recommendedNote,
-  sendsLine,
-  sentLine,
-  togetherLine,
-  tooMuchLine,
-  waitingLine,
-  withdrawnLine,
-} from "./questions/wording.ts";
+export { askLeaving, heldBack, type MayLeave } from "./mayLeave.ts";
+export * from "./questions/index.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export * from "./templates/index.ts";
@@ -246,8 +205,7 @@ export {
   toggleAlso,
 } from "./library/filters.ts";
 export type { GroupBy, LibraryFilters } from "./library/filters.ts";
-export { buildSections, rowOrder } from "./library/sections.ts";
-export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
+export { buildSections, rowOrder, type OlderSessions, type Section, type SessionBlock } from "./library/sections.ts";
 export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
 export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
 export { accessLabel, foundVersion, isOwn, onlyInvited, publicSign, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
@@ -265,8 +223,7 @@ export {
   sourceFilterTags,
 } from "./library/sourceFilter.ts";
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
-export { libraryRows } from "./library/rows.ts";
-export type { LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
+export { libraryRows, type LibraryRow, type LibraryRowOptions, type SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
 export { noAnswerText } from "./library/starTaps.ts";
@@ -326,6 +283,7 @@ export {
   copiesTitle,
   personCopies,
   personCopy,
+  nobodyToSend,
   sendVia,
   shareRows,
   shareVersions,
@@ -389,7 +347,7 @@ export {
   unpublishWords,
 } from "./sharing/publicPages.ts";
 export { publishedHint, publishedOrNot, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
-export { choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export { aloneRows, choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";
 export {

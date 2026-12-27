@@ -82,23 +82,17 @@ describe("useDiscovery", () => {
     });
     expect(screen.getByTestId("servers").props.children).toBe("home:local");
 
-    await act(async () => {
-      rerender(<Probe native={fake.native} active={false} />);
-    });
+    await rerender(<Probe native={fake.native} active={false} />);
     expect(fake.stop).toHaveBeenCalledTimes(1);
     expect(fake.listenerCount()).toBe(0);
     expect(screen.getByTestId("servers").props.children).toBe("");
     expect(screen.getByTestId("failed").props.children).toBe("ok");
 
-    await act(async () => {
-      rerender(<Probe native={fake.native} active />);
-    });
+    await rerender(<Probe native={fake.native} active />);
     expect(fake.start).toHaveBeenCalledTimes(2);
     expect(fake.listenerCount()).toBe(2);
 
-    await act(async () => {
-      unmount();
-    });
+    await unmount();
     expect(fake.stop).toHaveBeenCalledTimes(2);
     expect(fake.listenerCount()).toBe(0);
     expect(fake.removes).toHaveLength(4);
@@ -117,9 +111,7 @@ describe("useDiscovery", () => {
     expect(screen.getByTestId("failed").props.children).toBe("failed");
     expect(warn).toHaveBeenCalledWith("LAN discovery failed", { message: "multicast entitlement missing" });
 
-    await act(async () => {
-      rerender(<Probe native={fake.native} active={false} />);
-    });
+    await rerender(<Probe native={fake.native} active={false} />);
     expect(screen.getByTestId("failed").props.children).toBe("ok");
   });
 
@@ -128,7 +120,7 @@ describe("useDiscovery", () => {
     const first = await render(<Probe native={fake.native} active={false} />);
     expect(fake.start).not.toHaveBeenCalled();
     expect(fake.addListener).not.toHaveBeenCalled();
-    first.unmount();
+    await first.unmount();
 
     await render(<Probe native={null} active />);
     expect(screen.getByTestId("servers").props.children).toBe("");

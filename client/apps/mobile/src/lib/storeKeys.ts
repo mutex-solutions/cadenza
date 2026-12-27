@@ -41,6 +41,8 @@ export const STORE_KEYS = {
   /** Notes: Vim keys on ("1"), and that a keyboard with real keys was used on this phone ("1"). */
   notesVim: "cadenza.notes.vim",
   hardwareKeyboard: "cadenza.notes.hardware-keyboard",
+  /** "1" once a question was answered or skipped here: its card no longer says what Add to queue and Skip do. */
+  answeredBefore: "cadenza.answered-before",
   /** This install's own random id: a server it asks to connect again knows the request it made before. */
   install: "cadenza.install",
   /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
@@ -65,6 +67,9 @@ export const signInKey = (sourceId: string) => `cadenza.sign-in.${keyPart(source
 
 /** One source's push registration (device id and route). */
 export const deviceKey = (sourceId: string) => `cadenza.device.${keyPart(sourceId)}`;
+
+/** What the person last answered about notifications from one source on this phone (lib/notifyAsk.ts); none: nothing yet. */
+export const notifyKey = (sourceId: string) => `cadenza.notify.${keyPart(sourceId)}`;
 
 /** One source's Settings → Sharing → Keep new public copies up to date ("1") or not. */
 export const syncNewCopiesKey = (sourceId: string) => `cadenza.sync.new-copies.${keyPart(sourceId)}`;
@@ -96,6 +101,7 @@ export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   accountKey,
   signInKey,
   deviceKey,
+  notifyKey,
   syncNewCopiesKey,
   shareDestKey,
   ...WORDS_KEYS,

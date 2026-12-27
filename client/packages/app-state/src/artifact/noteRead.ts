@@ -1,5 +1,5 @@
 // Reading the text a note has now, for the hold: its draft when that holds more than the latest version, else that.
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import type { NoteDraft, ThreadView } from "@cadenza/app-transport/api";
 import { isGone, latestOf, type DraftText } from "./draftTexts.ts";
 import { NoteClosed, type NoteOwner } from "./memberNote.ts";
@@ -39,7 +39,8 @@ export async function readNote(
     // An invited person sees only versions and cannot rename the note.
     if (member) return { theirs: latest.text, version: latest.version, view };
     const { draft } = view;
-    const now: NoteNow = { theirs: withoutBorrowedTitle(latest.text, base), draft, version: latest.version, view };
+    const theirs = withoutBorrowedTitle(latest.text, base, latest.by?.kind === "owner", view.titled);
+    const now: NoteNow = { theirs, draft, version: latest.version, view };
     if (!draft || (draft.live && !draft.dirty) || isHere(now)) return now;
     const d = await client.call("draft", { params: { id: draft.id } }).catch((e: unknown) => {
       if (tries < TRIES && isGone(e)) return undefined;
@@ -51,7 +52,7 @@ export async function readNote(
       if (draft.live) return { ...now, theirs: text };
       return { ...now, old: { id: d.id, revision: d.revision, updatedAt: d.updated_at, text } };
     }
-    if (tries >= TRIES) throw new Error("This note is being changed right now. Try again in a moment.");
+    if (tries >= TRIES) throw new PlainError("This note is being changed right now. Try again in a moment.");
   }
 }
 

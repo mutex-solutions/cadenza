@@ -171,7 +171,8 @@ it("switches to the Page tab and previews without creating", async () => {
     "POST /api/v1/pages/preview": () => ({ body: { view: { slots: [{ name: "preview", block: "text", value: "Preview result" }] } } }),
   });
   const page = await screen.findByRole("tab", { name: "Page" }, { timeout: 1800 });
-  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Report" } });
+  // The fields load after the page around them.
+  fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Report" } });
   fireEvent.click(page);
   expect(page.getAttribute("aria-selected")).toBe("true");
   expect(await screen.findByText("Preview result")).toBeTruthy();
@@ -261,6 +262,15 @@ it("says which block version a template keeps, and saves it again for the newer 
   expect(await screen.findByText("Uses Weekly numbers version 1. Version 2 is in use now.", {}, { timeout: 1700 })).toBeTruthy();
   fireEvent.click(screen.getByText("Use the newer blocks"));
   await waitFor(() => expect(f.of("POST", "/api/v1/catalog")).toHaveLength(1));
+});
+it("doesn't call the blocks in use newer after going back to an earlier one", async () => {
+  const body = keeps["GET /api/v1/catalog/template/day-report"]().body;
+  show("/item/template/day-report", [], true, {
+    "GET /api/v1/catalog/template/day-report": () => ({ body: { ...body, blocks: [{ name: "weekly-numbers", version: 2, in_use: 1 }] } }),
+  });
+  expect(await screen.findByText("Uses Weekly numbers version 2. Version 1 is in use now.", {}, { timeout: 1700 })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Use the blocks in use now" })).toBeTruthy();
+  expect(screen.queryByText("Use the newer blocks")).toBeNull();
 });
 it("draws a template's sample with the block version it keeps", async () => {
   const look = (words: string) => ({ ...definition, html: `<p>${words} {{title}}</p>` });
@@ -416,6 +426,9 @@ it("uses server tones and nests a custom slot under its name", async () => {
   await waitFor(() =>
     expect(f.calls.find((c) => c.url.endsWith("/artifacts/pages"))?.body).toMatchObject({
       title: "My plan",
+      // A new page starts as a new note does.
+      rule: "owner",
+      hidden: true,
       data: { warning: { tone: "warning", text: "Review" }, report: { title: "This week" } },
     }),
   );
@@ -459,7 +472,11 @@ it("edits a filled block with the fields it used and leaves additions to the ser
   fireEvent.change(input, { target: { value: "Tuesday" } });
   fireEvent.click(screen.getByText("Save version"));
   await waitFor(() =>
-    expect(f.calls.at(-1)?.body).toEqual({ base_version: 1, data: { intro: "*Hello*", numbers: { old_name: "Tuesday" } } }),
+    expect(f.calls.at(-1)?.body).toEqual({
+      save_id: expect.any(String),
+      base_version: 1,
+      data: { intro: "*Hello*", numbers: { old_name: "Tuesday" } },
+    }),
   );
 });
 

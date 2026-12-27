@@ -30,8 +30,11 @@ const ask = (over: Partial<HostQuestion> = {}): HostQuestion => ({
 });
 
 let sent: Sent[] = [];
+/** On the phone each page has a window of its own: here the one before stops listening and measuring. */
+let endPage = () => {};
 /** The host page with a viewer whose posts have the parts "goal" and "risks"; an older viewer has no places. */
 function boot(older = false, viewer: object = {}): Bridge {
+  endPage();
   const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.body.innerHTML = '<main id="posts"></main>';
@@ -45,7 +48,17 @@ function boot(older = false, viewer: object = {}): Bridge {
       return { destroy: () => undefined, ...(older ? {} : { placeAfter }), ...viewer };
     },
   };
+  const listen = vi.spyOn(window, "addEventListener");
+  const every = vi.spyOn(globalThis, "setInterval");
   new Function(script)();
+  const heard = listen.mock.calls.slice();
+  const timers = every.mock.results.map((r) => r.value as ReturnType<typeof setInterval>);
+  listen.mockRestore();
+  every.mockRestore();
+  endPage = () => {
+    for (const [kind, f] of heard) window.removeEventListener(kind, f);
+    for (const t of timers) clearInterval(t);
+  };
   return w.__cz as Bridge;
 }
 const card = (id = "q1") => document.querySelector<HTMLElement>(`[data-q="${id}"]`);
@@ -86,6 +99,12 @@ describe("a question at its part", () => {
     cz.questions("p1", list);
     vi.restoreAllMocks();
     expect(messages("places")).toEqual([{ type: "places", list: [{ id: "q1", top: 100, bottom: 300 }], k: "k" }]);
+  });
+
+  it("says what the buttons do right above them", () => {
+    cz.questions("p1", [ask({ hint: "Skip tells the agent." })]);
+    expect(card()?.lastElementChild?.previousElementSibling?.textContent).toBe("Skip tells the agent.");
+    expect(card()?.lastElementChild?.textContent).toBe("Add to queueSend");
   });
 
   it("tells the app each tap, and nothing a script clicks", () => {

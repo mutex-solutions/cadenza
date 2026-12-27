@@ -3,7 +3,9 @@ package files
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -19,12 +21,21 @@ type Dropper struct {
 	pins [shaStripeCount]int
 	// imports counts the imports that held LockFiles and ended.
 	imports atomic.Uint64
+	clock   kernel.Clock
+	started time.Time
+	// late is, for each file this process marked, until when a delete sent
+	// earlier may still be carried out (hash -> time.Time).
+	late sync.Map
 }
 
 // NewDropper returns a dropper over a file repo and blob store.
 func NewDropper(repo Repo, blobs BlobStore) *Dropper {
-	return &Dropper{repo: repo, blobs: blobs}
+	d := &Dropper{repo: repo, blobs: blobs}
+	d.useClock(kernel.SystemClock{})
+	return d
 }
+
+func (d *Dropper) useClock(c kernel.Clock) { d.clock, d.started = c, c.Now() }
 
 // Lock locks sha's stripe and returns its unlock.
 func (d *Dropper) Lock(sha string) func() { return d.locks.lock(sha) }
@@ -81,7 +92,9 @@ func (d *Dropper) DropEach(ctx context.Context, sha256s []string, tried func(sha
 	}
 	for _, sha := range pending {
 		var dropErr error
-		if !named[sha] {
+		if named[sha] {
+			dropErr = d.keepNamed(ctx, sha)
+		} else {
 			dropErr = d.dropIfUnused(ctx, sha, imports)
 		}
 		if !next(sha, dropErr) {
@@ -111,8 +124,24 @@ func (d *Dropper) markUnused(ctx context.Context, sha string) (bool, error) {
 	if err != nil || n > 0 {
 		return false, err
 	}
-	err = d.repo.MarkDeletion(ctx, sha)
+	err = d.mark(ctx, sha)
 	return err == nil, err
+}
+
+// keepNamed takes back the mark of a file that something stored names, so
+// that after a restart nobody waits for a delete that was never sent. The mark
+// stays while a delete sent earlier may still be carried out, and for a file
+// in use again (see dropIfUnused). Once nothing names the file any more, it is
+// a leftover like any other (Leftovers).
+func (d *Dropper) keepNamed(ctx context.Context, sha string) error {
+	defer d.locks.lock(sha)()
+	if until, err := d.lateUntil(ctx, sha); err != nil || d.clock.Now().Before(until) {
+		return err
+	}
+	if n, err := d.repo.FileHolders(ctx, sha); err != nil || n > 0 {
+		return err
+	}
+	return d.unmark(ctx, sha)
 }
 
 // dropIfUnused holds sha's lock so no upload or import records the bytes
@@ -136,15 +165,91 @@ func (d *Dropper) dropIfUnused(ctx context.Context, sha string, imports uint64) 
 }
 
 // delete deletes the file's bytes, marked as pending until storage confirms
-// it. The caller holds sha's lock.
+// it and no delete sent before can be carried out any more. The caller holds
+// sha's lock.
 func (d *Dropper) delete(ctx context.Context, sha string) error {
-	if err := d.repo.MarkDeletion(ctx, sha); err != nil {
+	if err := d.mark(ctx, sha); err != nil {
 		return err
 	}
 	if err := d.blobs.Delete(ctx, sha); err != nil {
+		if after := d.mayLand(err); after > 0 {
+			d.late.Store(sha, d.clock.Now().Add(after))
+		}
 		return err
 	}
-	return d.repo.ClearDeletion(ctx, sha)
+	if until, err := d.lateUntil(ctx, sha); err != nil || d.clock.Now().Before(until) {
+		return err // the next sweep deletes it again and clears the mark
+	}
+	return d.unmark(ctx, sha)
+}
+
+func (d *Dropper) unmark(ctx context.Context, sha string) error {
+	if err := d.repo.ClearDeletion(ctx, sha); err != nil {
+		return err
+	}
+	d.late.Delete(sha)
+	return nil
+}
+
+func (d *Dropper) mark(ctx context.Context, sha string) error {
+	until, err := d.lateUntil(ctx, sha)
+	if err != nil {
+		return err
+	}
+	if err := d.repo.MarkDeletion(ctx, sha); err != nil {
+		return err
+	}
+	d.late.Store(sha, until)
+	return nil
+}
+
+func (d *Dropper) mayLand(err error) time.Duration {
+	if l, ok := d.blobs.(LateDeleter); ok {
+		return l.DeleteMayLand(err)
+	}
+	return 0
+}
+
+// lateUntil is until when a delete of sha sent earlier may still be carried
+// out. When the process that left a mark sent its delete isn't known, only
+// that it was before this one started.
+func (d *Dropper) lateUntil(ctx context.Context, sha string) (time.Time, error) {
+	if until, ok := d.late.Load(sha); ok {
+		return until.(time.Time), nil
+	}
+	until := d.started.Add(d.mayLand(nil))
+	if !d.clock.Now().Before(until) {
+		return time.Time{}, nil
+	}
+	if marked, err := d.repo.DeletionPending(ctx, sha); err != nil || !marked {
+		return time.Time{}, err
+	}
+	return until, nil
+}
+
+// Settled refuses files for now that a delete sent earlier may still take away
+// after they are stored again. A file somebody has on record was settled then.
+// The caller holds the files' locks (Lock or LockFiles) until they are recorded.
+func (d *Dropper) Settled(ctx context.Context, sha256s ...string) error {
+	for _, sha := range sha256s {
+		until, err := d.lateUntil(ctx, sha)
+		if err != nil {
+			return err
+		}
+		left := until.Sub(d.clock.Now())
+		if left <= 0 {
+			continue
+		}
+		if n, err := d.repo.FileHolders(ctx, sha); err != nil || n > 0 {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		return kernel.Unavailable("file storage can't take file %s yet", sha[:12]).
+			WithFix("try again in %d minutes", int(left/time.Minute)+1)
+	}
+	return nil
 }
 
 // hasBytes reports whether the bytes of a file on record are there. The record

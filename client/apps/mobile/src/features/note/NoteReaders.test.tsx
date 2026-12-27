@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { NOTE_PAUSE_MS } from "../../lib/notes/timing";
 import { noteMocks } from "../../test/noteMocks";
 import { notePage } from "../../test/notePage";
 import { HOME, source } from "../../test/noteSource";
+import { InSource } from "../../test/source";
 import { shellOf } from "../../test/shellSources";
 import { NoteScreen, type NotePlace } from "./NoteScreen";
 
@@ -18,6 +20,12 @@ jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
 async function show(at: Parameters<typeof NoteScreen>[0]["at"], place: NotePlace) {
   const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client: place.client });
   await render(<NoteScreen at={at} place={place} />, { wrapper: Wrapper });
+}
+
+/** The person types and stops. */
+async function write(text: string) {
+  await act(async () => notePage.type(text));
+  await act(async () => jest.advanceTimersByTimeAsync(NOTE_PAUSE_MS));
 }
 
 describe("Note readers", () => {
@@ -95,5 +103,35 @@ describe("Note readers", () => {
     await show({ place: HOME.id, artifactId: "t_1" }, s.place);
     await fireEvent.press(await screen.findByText("Review mentions"));
     expect(screen.getByText(/Ask @mai/)).toBeTruthy();
+  });
+
+  it("starts a new note as Only you, says nothing of agents reading along, and tells the server", async () => {
+    const s = source(4);
+    await show({ place: HOME.id }, s.place);
+    await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+    await write("Plan");
+    await waitFor(() => expect(s.server.saves()).toHaveLength(1));
+    expect(s.server.saves()[0]?.only_you).toBe(true);
+    expect(screen.queryByTestId("note-notice")).toBeNull();
+  });
+
+  it("lets the person allow agents in one press, before the note had a version", async () => {
+    const s = source();
+    // As CanvasPage shows it: inside its source, which the access sheet asks.
+    const shell = shellOf([HOME], { signedIn: [HOME.id], client: s.place.client });
+    await render(
+      <InSource client={s.place.client} sourceId={HOME.id}>
+        <NoteScreen at={{ place: HOME.id }} place={s.place} />
+      </InSource>,
+      { wrapper: shell.Wrapper },
+    );
+    await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+    await fireEvent.press(screen.getByRole("button", { name: "Only you" }));
+    await waitFor(() => expect(shell.shell.toast).toHaveBeenCalledWith("Write something first, then choose who can read it."));
+    expect(screen.queryByTestId("access-sheet")).toBeNull();
+    await write("Plan");
+    await fireEvent.press(screen.getByRole("button", { name: "Only you" }));
+    expect(await screen.findByTestId("access-sheet")).toBeTruthy();
+    expect(s.server.versions("t_1")).toHaveLength(1);
   });
 });

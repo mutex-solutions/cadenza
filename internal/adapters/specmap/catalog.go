@@ -14,7 +14,7 @@ func MakeTemplateOutputToSpec(v catalog.MakeTemplateOutput) spec.MakeTemplateOut
 func TemplateInfoToSpec(v catalog.TemplateInfo) spec.TemplateInfo {
 	return spec.TemplateInfo{
 		Kind: v.Kind, Group: v.Group, Name: v.Name, Version: v.Version, Source: v.Source,
-		Definition: v.Definition, Guide: v.Guide, Example: v.Example,
+		Definition: v.Definition, Guide: v.Guide, Example: v.Example, Waiting: v.Waiting,
 		Blocks: mapSlice(v.Blocks, func(b catalog.TemplateBlock) spec.TemplateBlock { return spec.TemplateBlock(b) }),
 	}
 }

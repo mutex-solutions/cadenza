@@ -13,7 +13,8 @@ const (
 	KindDevice   = "device"   // a new sign-in to your account
 	KindSummary  = "summary"  // what arrived during quiet hours, when they end
 	KindTest     = "test"     // Settings → Send a test notification
+	KindKey      = "key"      // an agent's program asks to use a key; nothing sends it yet
 )
 
 // Kinds are every kind a notification can have.
-var Kinds = []string{KindQuestion, KindReview, KindRequest, KindPublish, KindShared, KindTakedown, KindDevice, KindSummary, KindTest}
+var Kinds = []string{KindQuestion, KindReview, KindRequest, KindPublish, KindShared, KindTakedown, KindDevice, KindSummary, KindTest, KindKey}

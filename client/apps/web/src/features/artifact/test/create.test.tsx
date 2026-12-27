@@ -85,7 +85,8 @@ describe("uploads", () => {
     const body = f.of("POST", "/api/v1/artifacts/uploads")[0]?.body as { title: string; rule: string; hidden: boolean };
     expect(body.title).toBe("Launch plan");
     expect(body.rule).toBe("owner");
-    expect(body.hidden).toBe(false);
+    // Agents do not see its title either.
+    expect(body.hidden).toBe(true);
     expect(f.of("POST", "/api/v1/artifacts/t_10/access")).toHaveLength(0);
   });
 
@@ -429,7 +430,7 @@ describe("the canvas editor", () => {
     renderWith(<CanvasEditor />, services);
     expect(await screen.findByDisplayValue("Keep")).toBeTruthy();
     down = false;
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
     services.toaster.dismiss();
   });

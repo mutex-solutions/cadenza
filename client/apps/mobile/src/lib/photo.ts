@@ -1,5 +1,5 @@
 import { MAX_IMAGE_SIDE, PREVIEW_SIDE, WEBP_QUALITY, fitWithin, withExtension } from "@cadenza/app-state";
-import type { UploadItem } from "@cadenza/app-transport";
+import { PlainError, type UploadItem } from "@cadenza/app-transport";
 
 /** A picked photo: a local file URI and its size. */
 export interface PickedPhoto {
@@ -84,12 +84,12 @@ export async function preparePhotoFile(
   deps: PhotoDeps,
   sharp: KeepSharp,
 ): Promise<UploadItem> {
-  if (!deps.measure) throw new Error("This phone can't read images.");
+  if (!deps.measure) throw new PlainError("This phone can't read images.");
   let size: { width: number; height: number };
   try {
     size = await deps.measure(f.uri);
   } catch {
-    throw new Error(`${f.name} couldn't be read as an image, so it wasn't uploaded.`);
+    throw new PlainError(`${f.name} couldn't be read as an image, so it wasn't uploaded.`);
   }
   return preparePhoto({ uri: f.uri, width: size.width, height: size.height, fileName: f.name, mimeType: f.type }, 0, deps, sharp);
 }

@@ -1,10 +1,10 @@
 import { renderTrace } from "../../test/renderTrace";
-import { describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import type { ReactElement } from "react";
 import { AppState, BackHandler, StyleSheet } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import {
   aQuestion,
@@ -25,6 +25,7 @@ import { screenReaderOn } from "../../test/reader";
 import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
 import { pageSays as viewerSays } from "../../test/openArtifact";
 import { ArtifactScreen } from "./ArtifactScreen";
+import { settle } from "./useSettled";
 import { screenReaderProblems } from "../../test/a11y";
 import { libItem } from "../../test/library";
 
@@ -32,6 +33,7 @@ jest.mock("../../../modules/cadenza-sideways", () => ({
   SidewaysArea: jest.requireActual<typeof import("react-native")>("react-native").View,
 }));
 const mockInject = jest.fn((_: string) => undefined);
+beforeEach(() => void mockInject.mockClear());
 jest.mock("react-native-webview", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -78,6 +80,11 @@ async function show(ui: ReactElement, s: Parameters<typeof renderInApp>[1]) {
   return out;
 }
 
+const usual = settle.ms;
+afterEach(() => void (settle.ms = usual));
+/** For counting draws: a button that can be pressed after a second draws once more, which is only the time that passed. */
+const noTimePasses = () => void (settle.ms = 60_000);
+
 describe("ArtifactScreen", () => {
   it("checks requests once through the first answer, read mark and reply, then follows publish decisions", async () => {
     const s = setup(undefined, []);
@@ -98,6 +105,7 @@ describe("ArtifactScreen", () => {
   });
 
   it("does not draw again when the phone confirms every file was saved", async () => {
+    noTimePasses();
     let answer!: (names: string[]) => void;
     const ready = new Promise<string[]>((done) => (answer = done));
     const s = setup(aView(), []);
@@ -109,6 +117,7 @@ describe("ArtifactScreen", () => {
   });
 
   it("scrolls a long illustrated artifact and leaves it without another request", async () => {
+    noTimePasses();
     const view = aView();
     view.posts[0]!.summary_html = "<p>Paragraph</p>".repeat(500);
     view.posts[0]!.attachments = Array.from({ length: 20 }, (_, index) => ({
@@ -161,7 +170,7 @@ describe("ArtifactScreen", () => {
   });
   it("shows an error when opening fails", async () => {
     const s = setup(undefined, []);
-    s.sync.openThread.mockRejectedValueOnce(new Error("Not found"));
+    s.sync.openThread.mockRejectedValueOnce(new PlainError("Not found"));
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findByText("Not found.")).toBeTruthy();
   });

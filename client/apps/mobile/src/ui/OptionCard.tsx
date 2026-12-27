@@ -7,7 +7,7 @@ import type { IconName } from "./icons";
 /** A large choice with an icon tile, for Add, the Welcome's options and the servers found on the network. */
 export function OptionCard(props: {
   title: string;
-  hint: string;
+  hint?: string;
   onPress: () => void;
   /** The icon in the tile; none leaves the tile out. */
   icon?: IconName;
@@ -48,7 +48,7 @@ export function OptionCard(props: {
           <Text style={[styles.title, { color: colors.text }]}>{props.title}</Text>
           {props.badge ? <Text style={[styles.badge, { color: colors.muted, borderColor: colors.line }]}>{props.badge}</Text> : null}
         </View>
-        <Text style={[styles.hint, { color: colors.text2 }]}>{props.hint}</Text>
+        {props.hint ? <Text style={[styles.hint, { color: colors.text2 }]}>{props.hint}</Text> : null}
       </View>
       {props.busy ? <ActivityIndicator color={colors.muted} /> : <Icon name="chev" size={18} color={colors.lineStrong} />}
     </Pressable>

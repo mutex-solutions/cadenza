@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -55,10 +54,10 @@ func TestReferenceCoversTheCode(t *testing.T) {
 	for _, k := range kernel.Kinds {
 		want["errors"] = append(want["errors"], "| `"+string(k)+"` |")
 	}
-	for _, v := range app.EnvVars {
+	for _, v := range shownServerVars() {
 		want["configuration"] = append(want["configuration"], "| `"+v.Name+"` |")
 	}
-	for _, v := range spec.CLIEnv {
+	for _, v := range shownCLIVars() {
 		want["configuration"] = append(want["configuration"], "| `"+v.Name+"` |")
 	}
 	pages := map[string]string{"cli": cli, "mcp": MCPReference(), "api": APIReference(), "templates": TemplatesReference(),

@@ -7,6 +7,7 @@ import {
   sendLabel,
   accountFirstLine,
   limitLine,
+  nobodyToSend,
   sendVia,
   viaChoice,
   type ShareCopies,
@@ -54,39 +55,43 @@ export function SendSection({
       <h3 id="share-send" className="share-lbl">
         Send a copy
       </h3>
-      <form className="cz-dest" onSubmit={(e) => void submit(e)}>
-        {/* Before the button that makes the name live. */}
-        <SeenAs line={line} kind="send" host={hostId} here={addressOf(here.url)} />
-        <div className="cz-send-row">
-          <PeopleField people={people} label={S.names.recipient} input={input} offers={offers} />
-          <button
-            type="submit"
-            className="btn pri"
-            disabled={busy || nobody}
-            // The keyboard stays in the form when the button goes grey.
-            onClick={(e) => !e.detail && input.current?.focus()}
-          >
-            {busy ? "Sending…" : sendLabel(people.count())}
-          </button>
-        </div>
-        {offers.list}
-        <p className="share-line" role="status">
-          {limitLine(people, hostId, data.left)}
-          {hint && <small>{hint}</small>}
-        </p>
-        {/* The open list may have a note of its own; one at a time. */}
-        {!(offers.list && field === "known") && (
-          <p className="share-line">
-            <small>They get a read-only copy. Someone new gets a request first.</small>
+      {nobodyToSend(here, hosts) ? (
+        <p className="dlg-hint">{S.shareOriginal.alone(here.name)}</p>
+      ) : (
+        <form className="cz-dest" onSubmit={(e) => void submit(e)}>
+          {/* Before the button that makes the name live. */}
+          <SeenAs line={line} kind="send" host={hostId} here={addressOf(here.url)} />
+          <div className="cz-send-row">
+            <PeopleField people={people} label={S.names.recipient} input={input} offers={offers} />
+            <button
+              type="submit"
+              className="btn pri"
+              disabled={busy || nobody}
+              // The keyboard stays in the form when the button goes grey.
+              onClick={(e) => !e.detail && input.current?.focus()}
+            >
+              {busy ? "Sending…" : sendLabel(people.count())}
+            </button>
+          </div>
+          {offers.list}
+          <p className="share-line" role="status">
+            {limitLine(people, hostId, data.left)}
+            {hint && <small>{hint}</small>}
           </p>
-        )}
-        {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} disabled={busy} />}
-        <span className="sr-only" role="status">
-          {sent}
-        </span>
-        {/* A new one for each press, so the same refusal comes into view again. */}
-        <ErrorText key={press} error={failed} />
-      </form>
+          {/* The open list may have a note of its own; one at a time. */}
+          {!(offers.list && field === "known") && (
+            <p className="share-line">
+              <small>They get a read-only copy. Someone new gets a request first.</small>
+            </p>
+          )}
+          {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} disabled={busy} />}
+          <span className="sr-only" role="status">
+            {sent}
+          </span>
+          {/* A new one for each press, so the same refusal comes into view again. */}
+          <ErrorText key={press} error={failed} />
+        </form>
+      )}
       {personCopies(copies).length > 0 && (
         <ul className="share-list" aria-label="Copies people have">
           {personCopies(copies).map((c) => (

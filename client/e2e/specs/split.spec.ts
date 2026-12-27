@@ -29,6 +29,7 @@ let cdp: CDPSession;
 let authenticatorId = "";
 
 test.describe.configure({ mode: "serial" });
+test.skip(({ browserName }) => browserName !== "chromium", "only Chromium lends a test a passkey (DevTools' virtual authenticator)");
 
 test.beforeAll(async ({ browser }) => {
   stack = await startSplit();
@@ -119,7 +120,7 @@ test("signs in with the password; the session cookie is the API host's alone", a
   await page.getByRole("button", { name: "Sign in with the password" }).click();
   // The owner's first sign-in: their @name is asked for once.
   await expect(page.getByRole("heading", { level: 1, name: "Your @name" })).toBeVisible();
-  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
   await expect(page.getByText("Split checkout").first()).toBeVisible();
   expect(await sessionHosts(context)).toEqual(["api.cadenza.localhost"]);
   expect(await page.evaluate(() => document.cookie)).toBe("");

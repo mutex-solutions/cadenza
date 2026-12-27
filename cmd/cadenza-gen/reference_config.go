@@ -17,14 +17,14 @@ func ConfigurationReference() string {
 	b.WriteString("**Mode** says where a setting matters: in either mode, or only in Public mode " +
 		"([Modes](" + siteURL + "concepts/modes/)).\n")
 	var groups []string
-	for _, v := range app.EnvVars {
+	for _, v := range shownServerVars() {
 		if !slices.Contains(groups, v.Group) {
 			groups = append(groups, v.Group)
 		}
 	}
 	for _, g := range groups {
 		var rows [][]string
-		for _, v := range app.EnvVars {
+		for _, v := range shownServerVars() {
 			if v.Group == g {
 				rows = append(rows, []string{code(v.Name), shownDefault(v), v.Mode, v.About})
 			}
@@ -32,9 +32,9 @@ func ConfigurationReference() string {
 		b.WriteString("\n## " + g + "\n\n" + table([]string{"Variable", "Default", "Mode", "What it does"}, rows))
 	}
 	b.WriteString("\n## Agent CLI\n\nThe `cadenza` CLI reads these on the machines where agents work.\n\n")
-	rows := make([][]string, len(spec.CLIEnv))
-	for i, v := range spec.CLIEnv {
-		rows[i] = []string{code(v.Name), v.About}
+	var rows [][]string
+	for _, v := range shownCLIVars() {
+		rows = append(rows, []string{code(v.Name), v.About})
 	}
 	b.WriteString(table([]string{"Variable", "What it does"}, rows))
 	return page("Configuration", "Every CADENZA_* environment variable the server and the CLI read, with defaults, generated from the code.", b.String())
@@ -50,4 +50,15 @@ func shownDefault(v app.EnvVar) string {
 	default:
 		return ""
 	}
+}
+
+// shownServerVars are the server's variables without the hidden ones, which
+// switch on unfinished work.
+func shownServerVars() []app.EnvVar {
+	return slices.DeleteFunc(slices.Clone(app.EnvVars), func(v app.EnvVar) bool { return v.Hidden })
+}
+
+// shownCLIVars are the CLI's variables without the hidden ones.
+func shownCLIVars() []spec.EnvVar {
+	return slices.DeleteFunc(slices.Clone(spec.CLIEnv), func(v spec.EnvVar) bool { return v.Hidden })
 }

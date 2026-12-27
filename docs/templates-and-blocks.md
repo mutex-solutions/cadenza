@@ -17,6 +17,10 @@ summary, a table of test results and a list of next steps. You can also use the 
 If you leave the form before you create the page, what you filled in waits on this device. Open the same template
 to go on, or choose **Start empty**.
 
+On the web, two tabs with the same template each keep their own words, as long as the server's address starts with
+`https://` or is `localhost`. A picture that is still uploading when you go back is in the form when you open it again.
+Reload the tab during an upload and you have to choose the picture again.
+
 You need a connection to preview and create a page. If **From a template** is missing, check that you're signed
 in to a server running v0.3.14 or later.
 
@@ -30,6 +34,8 @@ done. Parts added later and pages an agent laid out by itself don't have this bu
 
 If someone saved a newer version while you were editing, choose **Keep mine as version 3** (or the number shown),
 **Use version 2** or **Look at version 2**. Keeping yours changes only the part you edited.
+
+If the connection drops while you save, choose **Save version** again. The page gets your change once.
 
 ## Add a block on the web
 
@@ -58,6 +64,7 @@ Give the request to your agent. When the new version is ready, compare the two s
 
 Pages you already made keep the version you filled in. A template also keeps the version of each block it was made
 with. When a block has a newer one, the template's page says so: choose **Use the newer blocks** to switch.
+After you go back to an earlier version of a block, the button says **Use the blocks in use now**.
 
 To go back to an earlier version of a block or template, open it and choose one under **Other versions**.
 

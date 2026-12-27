@@ -2,15 +2,20 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AppState, BackHandler, StyleSheet, type ViewStyle } from "react-native";
+import { askLeaving, readVersion } from "@cadenza/app-state";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { renderTrace } from "../test/renderTrace";
 import App from "../../App";
 import { fakeClient, fakeSync } from "../test/artifact";
 import { unsent } from "../lib/unsent";
+import { disablePushRegistration } from "../lib/pushRegistration";
+import { devicesOf } from "../lib/sourceStore";
+import { sourceStore } from "../native/sourceStore";
 import type { Shell } from "./shell";
 import type { IncomingHandlers } from "./useIncoming";
 
-const mockShell: { nav?: Shell["nav"] } = {};
+const mockShell: { nav?: Shell["nav"]; notify?: Shell["notify"] } = {};
+const mockNotify = { can: false };
 const mockIncoming: { handlers?: Pick<IncomingHandlers, "onNotification"> } = {};
 const mockHooks: { on?: { waits(id: string): Promise<boolean>; kept(name: string): void; removed(id: string, elsewhere?: string): void } } =
   {};
@@ -36,6 +41,7 @@ jest.mock(
 jest.mock("../native/secureStore", () => ({
   secureStore: { getItemAsync: async () => null, setItemAsync: async () => undefined, deleteItemAsync: async () => undefined },
 }));
+jest.mock("../native/notifications", () => ({ systemLimit: async () => null, canNotify: async () => mockNotify.can }));
 jest.mock("../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickPhotos: jest.fn(), pickMedia: jest.fn() }));
 jest.mock("../features/settings/SettingsScreen", () => ({
@@ -72,7 +78,7 @@ jest.mock("./useWelcomeChoice", () => ({ useWelcomeChoice: () => [false, () => u
 jest.mock("./useLinkOpener", () => ({ useLinkOpener: () => ({ open: () => undefined }) }));
 jest.mock("./Home", () => ({
   Home: () => {
-    mockShell.nav = jest.requireActual<typeof import("./shell")>("./shell").useShell().nav;
+    Object.assign(mockShell, jest.requireActual<typeof import("./shell")>("./shell").useShell());
     if (mockBroken.home) throw new Error("no title");
     return jest.requireActual<typeof import("react")>("react").createElement("Home", { testID: "home" });
   },
@@ -107,6 +113,14 @@ it("opens the shell once and stays quiet when it returns to the foreground", asy
   }
 });
 
+it("gives the library the question about notifications", async () => {
+  mockNotify.can = true;
+  await render(<App />);
+  await act(async () => undefined);
+  expect(mockShell.notify?.card).toEqual({ kind: "ask", source: "home" });
+  mockNotify.can = false;
+});
+
 it("has nothing lying over the canvas's Heading button, and can be swiped back", async () => {
   await render(<App />);
   await act(async () => mockShell.nav?.({ type: "push", screen: { name: "canvas", source: "home" } }));
@@ -120,6 +134,228 @@ it("leads back to the library from the Settings a notification opened", async ()
   expect(screen.queryByTestId("home")).toBeNull();
   await act(async () => mockShell.nav?.({ type: "pop" }));
   expect(screen.getByTestId("home")).toBeTruthy();
+});
+
+it("leaves a screen with words that are nowhere else only once it lets go, by Back as by a notification", async () => {
+  type OnBack = Parameters<typeof BackHandler.addEventListener>[1];
+  const backs: OnBack[] = [];
+  const spy = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, f) => {
+    backs.push(f);
+    return { remove: () => void backs.splice(backs.indexOf(f), 1) };
+  });
+  await render(<App />);
+  await act(async () => mockShell.nav?.({ type: "push", screen: { name: "licences" } }));
+  let answer = (_: boolean) => {};
+  const stop = askLeaving(() => new Promise((done) => (answer = done)));
+  const licences = () => screen.queryByRole("header", { name: "Open-source licences" });
+  await act(async () => void backs.at(-1)?.({} as Parameters<OnBack>[0]));
+  expect(licences()).toBeTruthy();
+  await act(async () => answer(false));
+  expect(licences()).toBeTruthy();
+  await act(async () => mockShell.nav?.({ type: "open", source: "home", id: "t1" }));
+  expect(licences()).toBeTruthy();
+  await act(async () => answer(true));
+  expect(licences()).toBeNull();
+  stop();
+  spy.mockRestore();
+});
+
+it("opens nothing for a request for a key where the source doesn't offer keys", async () => {
+  await render(<App />);
+  await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: "https://home.test" }));
+  expect(mockSources.conns.home.client.call).toHaveBeenCalledWith("version");
+  expect(screen.getByTestId("home")).toBeTruthy();
+  expect(screen.queryByTestId("agent-keys")).toBeNull();
+});
+
+it("ignores a key notification after signing out even if the server still offers keys", async () => {
+  const home = mockSources.conns.home;
+  const previous = home.client;
+  home.client = fakeClient({ version: () => ({ features: ["agent-keys"] }) });
+  home.signedIn = false;
+  try {
+    await render(<App />);
+    await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: home.source.url }));
+    expect(screen.queryByTestId("agent-keys") !== null).toBe(false);
+    expect(screen.getByTestId("home")).toBeTruthy();
+  } finally {
+    home.client = previous;
+    home.signedIn = true;
+  }
+});
+
+it("asks a source nothing about a key once its person has signed out of it", async () => {
+  const before = mockSources.conns.home;
+  const client = fakeClient({ version: () => ({ features: ["agent-keys"] }) });
+  try {
+    mockSources.conns.home = { ...before, signedIn: false, client };
+    await render(<App />);
+    jest.mocked(client.call).mockClear();
+    await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: before.source.url }));
+    expect(client.call).not.toHaveBeenCalledWith("version");
+    expect(screen.queryByTestId("agent-keys")).toBeNull();
+  } finally {
+    mockSources.conns.home = before;
+  }
+});
+
+it.each<[string, { signedIn: boolean }]>([
+  ["signs out", { signedIn: false }],
+  ["signs in again, maybe as somebody else,", { signedIn: true }],
+])("opens no key screen when the person %s while the source is asked", async (_what, now) => {
+  const before = mockSources.conns.home;
+  let answer: (v: unknown) => void = () => undefined;
+  const yes = { features: ["agent-keys"] };
+  try {
+    mockSources.conns.home = { ...before, client: fakeClient({ version: () => new Promise((done) => (answer = done)) }) };
+    await render(<App />);
+    await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: before.source.url }));
+    mockSources.conns.home = { ...before, ...now, client: fakeClient({ version: () => yes }) };
+    await act(async () => mockHooks.on?.kept?.("Home"));
+    // Even a screen that immediately closes would still unmount the library.
+    const home = screen.getByTestId("home");
+    await act(async () => answer(yes));
+    expect(screen.queryByTestId("agent-keys")).toBeNull();
+    expect(screen.getByTestId("home") === home).toBe(true);
+  } finally {
+    mockSources.conns.home = before;
+  }
+});
+
+it("keeps the library mounted when a newer read withdraws keys while a tap waits", async () => {
+  const before = mockSources.conns.home;
+  let release!: () => void;
+  const late = new Promise<void>((done) => (release = done));
+  let first = true;
+  const client = fakeClient({
+    version: async () => {
+      if (!first) return { features: [] };
+      first = false;
+      await late;
+      return { features: ["agent-keys"] };
+    },
+  });
+  try {
+    mockSources.conns.home = { ...before, client };
+    await render(<App />);
+    expect(first).toBe(true);
+    const home = screen.getByTestId("home");
+    await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: before.source.url }));
+    expect(first).toBe(false);
+    await act(async () => {
+      await readVersion(client);
+      release();
+    });
+    expect(screen.queryByTestId("agent-keys")).toBeNull();
+    expect(screen.getByTestId("home") === home).toBe(true);
+  } finally {
+    mockSources.conns.home = before;
+  }
+});
+
+it("ignores a key tap if the sign-in changed while finding its relay source", async () => {
+  const before = mockSources.conns.home;
+  let finish!: () => void;
+  const read = new Promise<void>((done) => (finish = done));
+  const saved = jest.spyOn(sourceStore, "getDevice").mockImplementationOnce(async () => {
+    await read;
+    return { deviceId: "d", relayServer: "relay" };
+  });
+  try {
+    await render(<App />);
+    await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", server: "relay" }));
+    expect(saved).toHaveBeenCalledWith("home");
+    mockSources.conns.home = { ...before, client: fakeClient({ version: () => ({ features: ["agent-keys"] }) }) };
+    await act(async () => mockHooks.on?.kept?.("Home"));
+    jest.mocked(before.client.call).mockClear();
+    await act(async () => finish());
+    expect(screen.queryAllByTestId("agent-keys")).toHaveLength(0);
+    // Nor is the source asked for a sign-in that is over.
+    expect(before.client.call).not.toHaveBeenCalledWith("version");
+  } finally {
+    saved.mockRestore();
+    mockSources.conns.home = before;
+  }
+});
+
+it("adds the relay's id after a tap only once an earlier client of the source is done with the registration", async () => {
+  const before = mockSources.conns.home;
+  const relay = "s".repeat(43);
+  const saved = jest.spyOn(sourceStore, "getDevice").mockImplementation(async () => ({ deviceId: "d", route: "relay" }));
+  const written = jest.spyOn(sourceStore, "setDevice").mockImplementation(async () => undefined);
+  let finish!: () => void;
+  const busy = new Promise<null>((done) => (finish = () => done(null)));
+  try {
+    const earlier = disablePushRegistration({ client: before.client, devices: { ...devicesOf(sourceStore, "home"), get: () => busy } });
+    mockSources.conns.home = { ...before, client: fakeClient({ "push-config": () => ({ providers: ["relay"], relay_server: relay }) }) };
+    await render(<App />);
+    await act(async () => mockIncoming.handlers?.onNotification({ server: relay }));
+    expect(mockSources.conns.home.client.call).toHaveBeenCalledWith("push-config");
+    expect(written).not.toHaveBeenCalled();
+    await act(async () => {
+      finish();
+      await earlier;
+    });
+    expect(written).toHaveBeenCalledWith("home", { deviceId: "d", route: "relay", relayServer: relay });
+  } finally {
+    saved.mockRestore();
+    written.mockRestore();
+    mockSources.conns.home = before;
+  }
+});
+
+it("closes an open key screen when the person signs out, though the server still says yes", async () => {
+  const before = mockSources.conns.home;
+  try {
+    mockSources.conns.home = { ...before, client: fakeClient({ version: () => ({ features: ["agent-keys"] }) }) };
+    await render(<App />);
+    await act(async () =>
+      mockShell.nav?.({ type: "push", screen: { name: "agent-keys", source: "home", client: mockSources.conns.home.client } }),
+    );
+    expect(await screen.findByTestId("agent-keys")).toBeTruthy();
+    mockSources.conns.home = { ...mockSources.conns.home, signedIn: false };
+    await act(async () => mockHooks.on?.kept?.("Home"));
+    expect(screen.queryByTestId("agent-keys")).toBeNull();
+    expect(screen.getByTestId("home")).toBeTruthy();
+  } finally {
+    mockSources.conns.home = before;
+  }
+});
+
+it("closes an open key request when another sign-in replaces the first one", async () => {
+  const before = mockSources.conns.home;
+  const signedIn = () => ({ ...before, client: fakeClient({ version: () => ({ features: ["agent-keys"] }) }) });
+  try {
+    mockSources.conns.home = signedIn();
+    await render(<App />);
+    await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: before.source.url }));
+    await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: before.source.url }));
+    expect(screen.getByTestId("agent-keys")).toBeTruthy();
+    mockSources.conns.home = signedIn();
+    await act(async () => mockHooks.on?.kept?.("Home"));
+    expect(screen.queryAllByTestId("agent-keys")).toHaveLength(0);
+    expect(screen.getByTestId("home")).toBeTruthy();
+  } finally {
+    mockSources.conns.home = before;
+  }
+});
+
+it("closes a mounted key screen when the same source no longer offers keys on tap", async () => {
+  const home = mockSources.conns.home;
+  const previous = home.client;
+  let features = ["agent-keys"];
+  home.client = fakeClient({ version: () => ({ features }) });
+  const tap = () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: home.source.url });
+  try {
+    await render(<App />);
+    await act(async () => tap());
+    expect(screen.getByTestId("agent-keys")).toBeTruthy();
+    features = [];
+    await act(async () => tap());
+    expect(screen.queryAllByTestId("agent-keys").length).toBe(0);
+  } finally {
+    home.client = previous;
+  }
 });
 
 it("opens the open-source licences, and Back leaves them", async () => {

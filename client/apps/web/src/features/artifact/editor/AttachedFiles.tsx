@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useRef } from "react";
 import { attachFiles, fileSize, notAdded, uploadProblem } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
@@ -23,7 +24,7 @@ export function AttachedFiles({
       throw notAdded(e, good);
     });
     onChange(attachFiles(files, refs));
-    if (bad) throw new Error(bad);
+    if (bad) throw new PlainError(bad);
   });
 
   return (

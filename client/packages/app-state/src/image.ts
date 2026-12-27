@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 /** Longest side of a stored image, in pixels (server limit). */
 export const MAX_IMAGE_SIDE = 2560;
 /** Longest side of the small preview stored next to each image. */
@@ -90,9 +91,9 @@ const browserDeps: BrowserImageDeps = {
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext("2d");
-      if (!ctx) return reject(new Error("This browser can't draw images."));
+      if (!ctx) return reject(new PlainError("This browser can't draw images."));
       ctx.drawImage(src as unknown as CanvasImageSource, 0, 0, width, height);
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not convert the photo."))), type, quality);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new PlainError("Could not convert the photo."))), type, quality);
     }),
 };
 

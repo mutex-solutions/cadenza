@@ -16,11 +16,13 @@ import {
   rowNewLabel,
   rowLine,
   shortAgo,
+  spokenAccess,
   lineParts,
   wrapLine,
   type RowItem,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import { AccessSign } from "../../app/AccessSign.tsx";
 import { Icon } from "@cadenza/ui-web";
 import { foundPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -143,7 +145,13 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
     () => (item.kind === "drawing" || item.kind === "canvas") && drawingWaits(source?.id ?? HOME, item.id),
   );
   const newLabel = useSyncExternalStore(recent.subscribe, () => rowNewLabel(item, recent.getState().entries, source?.id ?? ""));
-  const label = [rowLabel(item, agentInHeading, now, what), done && S.library.done, unsaved && "not saved", newLabel]
+  const label = [
+    rowLabel(item, agentInHeading, now, what),
+    done && S.library.done,
+    !need && !verdict && spokenAccess(access),
+    unsaved && "not saved",
+    newLabel,
+  ]
     .filter(Boolean)
     .join(", ");
   const body = (
@@ -178,7 +186,7 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
         ) : (
           access && (
             <span className="acc">
-              <Icon name={item.access?.mode === "all" ? "people" : "lock"} size={14} />
+              <AccessSign words={access} size={14} />
               <span>{access}</span>
             </span>
           )

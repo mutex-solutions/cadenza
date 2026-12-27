@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { countWaiting, RecentStore } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import { pickFiles } from "../native/files";
 import { unsent } from "../lib/unsent";
 import { ASK_AGAIN, placeOfSource } from "../lib/newPlace";
@@ -52,7 +52,9 @@ jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({}
 jest.mock("../native/files", () => ({ pickFiles: jest.fn() }));
 jest.mock("../native/photos", () => ({ pickMedia: jest.fn() }));
 jest.mock("../native/newPlace", () => ({ savedPlace: jest.fn(async () => ""), placeAnswered: jest.fn(async () => undefined) }));
-jest.mock("../native/notePrefs", () => ({ notePrefs: { flag: jest.fn(async () => false), setFlag: jest.fn() } }));
+jest.mock("../native/notePrefs", () => ({
+  notePrefs: { flag: jest.fn(async () => false), setFlag: jest.fn(), start: jest.fn(async () => "owner") },
+}));
 jest.mock("../lib/fold", () => ({ sidebarFor: () => mockLayout }));
 function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
   const { Text, TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -269,9 +271,16 @@ describe("Home", () => {
     jest.mocked(pickFiles).mockResolvedValueOnce([]);
     await act(() => last("Create").onFiles());
     expect(setUpload).toHaveBeenCalledTimes(3);
-    jest.mocked(pickMedia).mockRejectedValueOnce(new Error("Camera is off for Cadenza"));
+    jest.mocked(pickMedia).mockRejectedValueOnce(new PlainError("Camera is off for Cadenza"));
     await act(() => last("Create").onCamera());
-    expect(shell.toast).toHaveBeenCalledWith("Camera is off for Cadenza");
+    expect(shell.toast).toHaveBeenCalledWith("Camera is off for Cadenza.");
+    const log = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const raw = new Error("Calling the 'launchCameraAsync' function has failed\n→ Caused by: Missing camera permission");
+    jest.mocked(pickMedia).mockRejectedValueOnce(raw);
+    await act(() => last("Create").onCamera());
+    expect(shell.toast).toHaveBeenLastCalledWith("Couldn't add photos or videos. Try again.");
+    expect(log).toHaveBeenCalledWith(expect.any(String), raw);
+    log.mockRestore();
   });
 
   it("opens what you uploaded, which shows in the library at once", async () => {
@@ -478,7 +487,12 @@ describe("New from a template", () => {
     await fireEvent.changeText(screen.getByLabelText("URL"), "https://example.org");
     await fireEvent.press(screen.getByText("Create"));
     expect(call).toHaveBeenCalledWith("page-new", {
-      body: expect.objectContaining({ title: "News", data: { title: "News", sources: [{ title: "Read", url: "https://example.org" }] } }),
+      body: expect.objectContaining({
+        title: "News",
+        rule: "owner",
+        hidden: true,
+        data: { title: "News", sources: [{ title: "Read", url: "https://example.org" }] },
+      }),
     });
   });
   it("asks for a required choice before sending a preview or creating", async () => {
@@ -530,7 +544,7 @@ describe("New from a template", () => {
     const { call } = await add(["templates"], [entry]);
     const answer = call.getMockImplementation()!;
     call.mockImplementation((name, ...rest) =>
-      name === "page-new" ? Promise.reject(new Error("The answer was lost.")) : answer(name, ...rest),
+      name === "page-new" ? Promise.reject(new PlainError("The answer was lost.")) : answer(name, ...rest),
     );
     const ids = () =>
       call.mock.calls.flatMap(([name, input]) => (name === "page-new" ? [(input as { body: { retry_id: string } }).body.retry_id] : []));
@@ -560,7 +574,7 @@ describe("New from a template", () => {
     await fireEvent.press(screen.getByText("Paste cells"));
     expect(screen.getByLabelText("Row 1, Sum").props.value).toBe("5");
     await fireEvent.changeText(screen.getByLabelText("Column 2"), "");
-    expect(screen.getByText("Name column 2.")).toBeTruthy();
+    expect(screen.getAllByText(/Name column 2\./)).toHaveLength(1);
     await fireEvent.changeText(screen.getByLabelText("Column 2"), "Total");
     await fireEvent.press(screen.getByText("Add row"));
     await fireEvent.changeText(screen.getByLabelText("Row 2, Name"), "Bob");
@@ -600,7 +614,7 @@ describe("New from a template", () => {
     expect(screen.getByLabelText("Total").props.value).toBe("0");
     await fireEvent.press(screen.getByText("Create"));
     expect(call).toHaveBeenCalledWith("page-new", {
-      body: { template: "weekly", data, title: "My week", rule: "owner", retry_id: expect.any(String) },
+      body: { template: "weekly", data, title: "My week", rule: "owner", hidden: true, retry_id: expect.any(String) },
     });
     expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: HOME.id, id: "t_new" });
   });

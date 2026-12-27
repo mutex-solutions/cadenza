@@ -44,6 +44,7 @@ export function WhoCanReadDialog({
     await client.call("artifact-access-set", { params: { id: access.artifact_id }, body: merged });
     onChanged();
   });
+  const line = artifact.kind === "canvas" ? accessLine(access) : "";
   const firstMachine = names.machines[0]?.id;
 
   return (
@@ -54,8 +55,8 @@ export function WhoCanReadDialog({
         </p>
       )}
       <p className="cz-hint">
-        Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same computer"}</b> (Settings → Agent access). Anything
-        else needs your OK.
+        {access.hidden ? "Without asking agents read:" : "Agents see what exists. Without asking they read:"}{" "}
+        <b>{LEVEL_NAMES[level] ?? "Same computer"}</b> (Settings → Agent access). Anything else needs your OK.
       </p>
       <AlsoLinks about="artifact" className="cz-hint" />
       <div className="cz-radios" role="radiogroup" aria-label="Agent access">
@@ -64,7 +65,7 @@ export function WhoCanReadDialog({
             key={r.rule}
             checked={access.rule === r.rule}
             label={r.label(level)}
-            sub={access.rule === r.rule && artifact.kind === "canvas" ? accessLine(access) : r.sub}
+            sub={access.rule === r.rule && line && line !== r.label(level) ? line : r.sub}
             disabled={set.busy || (r.rule === "machine" && !firstMachine)}
             onPick={() =>
               void set.run({ rule: r.rule, machine_id: r.rule === "machine" ? (access.machine_id ?? firstMachine) : undefined })

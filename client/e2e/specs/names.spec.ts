@@ -36,7 +36,7 @@ peopleTest("a new account sees its @name once, and Continue makes it live", asyn
 
 peopleTest("Not now leads to the library, and no reload or other browser asks again", async ({ page, cadenza, browser }) => {
   await signUp(page, sink(cadenza), "an@acme.dev");
-  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
   await expect(library(page)).toBeVisible();
   await page.reload();
   await expect(library(page)).toBeVisible();
@@ -172,7 +172,7 @@ peopleTest("the screen works with the keyboard alone", async ({ page, cadenza })
   await page.keyboard.press("Tab");
   await expect(go(page)).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Not now" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Not now", exact: true })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
@@ -198,7 +198,7 @@ peopleTest("somebody an admin invited sees the screen after the emailed link", a
 peopleTest("somebody new sees the screen also in a browser where somebody else is signed in", async ({ page, cadenza }) => {
   const { owner, people } = cadenza;
   await signUp(page, people!.sink, "one.before@acme.dev");
-  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
   await expect(library(page)).toBeVisible();
   const { link } = await owner.client.call("invite-create", { body: { email: "one.after@acme.dev", role: "member" } });
   const before = people!.sink.mail.length;
@@ -393,6 +393,11 @@ test("Share on a server for one person says the @name on the server it goes thro
   cadenza,
 }) => {
   const there = new URL(cadenza.seed.host!.server.url).host;
+  // A name the server made up from nothing is not offered; this one comes from the email.
+  await page.route("**/api/v1/share-hosts/*/handle", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), suggested_from: "email" } });
+  });
   await app.open("u1");
   await app.moreMenu("Share");
   const dialog = app.share;

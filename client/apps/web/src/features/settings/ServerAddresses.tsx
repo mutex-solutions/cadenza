@@ -1,5 +1,6 @@
 // Local mode: where phones can find this server and which address the QR code opens.
 import { useEffect, useState } from "react";
+import { askVersion } from "@cadenza/app-state";
 import type { Version } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 
@@ -16,7 +17,7 @@ export function ServerAddresses() {
   const [pick, setPick] = useState(0);
   useEffect(() => {
     let live = true;
-    client.call("version").then(
+    askVersion(client).then(
       (v) => live && setServer(v),
       () => live && setServer(undefined),
     );

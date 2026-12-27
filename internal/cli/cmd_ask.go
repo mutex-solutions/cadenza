@@ -53,7 +53,10 @@ func cmdAsk(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	if in.RetryID == "" {
-		in.RetryID = retryID(c.sess.ID, "ask", in)
+		// Saying that you are blocked is no other question.
+		same := in
+		same.Waiting = false
+		in.RetryID = retryID(c.sess.ID, "ask", same)
 	}
 	var out spec.AskOutput
 	if err := c.call(ctx, "ask", nil, nil, in, &out); err != nil {
@@ -248,7 +251,7 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	}
 	out, err := c.waitAnswer(ctx, f.pos[0], limit, forever)
 	if err != nil {
-		return a.openFailed(err)
+		return a.openFailed(c.askedUnnamed(err, f.pos[0]))
 	}
 	switch out.Status {
 	case spec.QuestionAnswered:

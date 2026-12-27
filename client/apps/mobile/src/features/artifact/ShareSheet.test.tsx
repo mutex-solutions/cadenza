@@ -181,8 +181,14 @@ describe("ShareSheet", () => {
     );
   });
 
+  it("says on a home server that nobody else is there, before an address is typed", async () => {
+    await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, setup([]));
+    expect(await screen.findByText(/^Home is for one person: you\./)).toBeTruthy();
+    expect(screen.queryByTestId("share-to")).toBeNull();
+  });
+
   it("sends to a person in its own section", async () => {
-    const s = setup([]);
+    const s = setup([], [], { mode: "public" });
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
     expect(await screen.findByRole("header", { name: "Send a copy" })).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("share-to"), "@mai");

@@ -30,6 +30,9 @@ func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, err
 		return AskOutput{}, err
 	}
 	if prev != nil {
+		if err := s.nowWaiting(ctx, a, in, prev); err != nil {
+			return AskOutput{}, err
+		}
 		return s.askedBefore(ctx, prev)
 	}
 	in.RetryID = retryID

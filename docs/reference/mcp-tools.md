@@ -51,7 +51,7 @@ To link two pages, pass this as `data` without a template:
 
 ## ask
 
-Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer.
+Ask the owner a question. Returns the question id at once; use wait to get the answer.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -84,11 +84,11 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 | Argument | Type | Required | What it is |
 |---|---|---|---|
-| `ids` | array of string | yes | question ids or post id |
+| `ids` | array of string | yes |  |
 
 ## wait
 
-Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Marks answers as picked up. Includes up to four pictures; other files by link or path.
+Wait for an answer to a question. Each call waits at most 45 s; call again to keep waiting. Marks answers as picked up. Up to four pictures; other files by link or path.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -100,7 +100,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## inbox
 
-Everything the owner sent since the last acknowledged check: what to do next, then each reply. Marks replies as picked up and versions as read. No preview. Includes up to four pictures; other files by link or path.
+Everything the owner sent since the last acknowledged check: what to do next, then each reply. Marks replies as picked up and versions as read. No preview. Up to four pictures; other files by link or path.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -108,7 +108,7 @@ No arguments.
 
 ## reply
 
-Answer one of the owner's comments, e.g. "fixed in round 2".
+Answer one of the owner's comments.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -119,7 +119,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## files
 
-Get the files of a reply sent to this session again: links stop working after a few minutes. Includes up to four pictures; other files by link or path.
+Get the files of a reply sent to this session again: links last a few minutes. Up to four pictures; other files by link or path.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -182,7 +182,11 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## draw
 
-Add, set or remove shapes using the ids and version from open.
+Change a drawing; ids and version from open. Example:
+
+```json
+{"add":[{"id":"c","type":"arrow","from":"a","to":"b"}],"set":[{"id":"a","x":9}]}
+```
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -208,7 +212,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## artifacts
 
-List artifacts. For an agent: the open ones it may continue.
+List artifacts; for an agent, the open ones it may continue.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -224,7 +228,7 @@ No arguments.
 
 ## open
 
-Read published content if allowed. For shared artifacts, read the notice first. Opening your work marks the version as read. Set edit to ask your human for permission to add versions. If you can't read it yet: Ask your human to read or edit an artifact. For shared artifacts, ask only to read. Repeats merge into one. Status waiting: call open again later.
+Read published content if allowed. For shared artifacts, read the notice first. Opening your work marks the version as read. Set edit to ask your human to let you add versions. If you can't read it yet, this asks them; for shared artifacts, only to read. Status waiting: call open again later.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -262,7 +266,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## templates
 
-List templates. With a name: Show one template: its slots, guide and example.
+List templates. With a name: its slots, guide and example.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -272,7 +276,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## add-template
 
-Add a template or block.
+Add a template or block. A changed template waits until your human chooses it.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

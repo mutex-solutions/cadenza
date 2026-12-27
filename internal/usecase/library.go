@@ -52,6 +52,6 @@ type LibraryPorts struct {
 // NewLibrary builds the library context.
 func NewLibrary(s Settings, p LibraryPorts) *library.Service {
 	return library.NewService(library.Deps{Store: p.Store, Files: p.Files, Templates: p.Templates, Renderer: p.Renderer,
-		Clock: p.Clock, Publisher: p.Bus, Permissions: p.Permissions, Sessions: p.Sessions, Quota: p.Accounts,
+		Clock: p.Clock, Publisher: p.Bus, Permissions: p.Permissions, Sessions: p.Sessions, Quota: p.Accounts, NewNotes: p.Accounts,
 		BaseURL: s.WebURL, PublicURL: s.PublicURL, Log: p.Log})
 }

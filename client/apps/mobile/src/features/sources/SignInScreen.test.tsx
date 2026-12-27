@@ -4,7 +4,7 @@ import { AppState, BackHandler } from "react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { useDiscovery } from "../../native/discovery";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import { connectionLine } from "@cadenza/app-state";
 import { fakeClient } from "../../test/source";
 import { SignInScreen } from "./SignInScreen";
@@ -137,8 +137,24 @@ describe("SignInScreen: Welcome", () => {
     mockFake.current = fakeClient({ version: new Error("Network request failed") });
     await render(<SignInScreen welcome onDone={noop} />);
     await fireEvent.press(screen.getByTestId("welcome-hosted"));
-    expect(await screen.findByText("Network request failed.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't reach this server. Check the address and try again.")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
+  });
+});
+
+describe("SignInScreen: the phone fails", () => {
+  it("says so in plain words when the phone can't keep the sign-in, not in the system's", async () => {
+    const log = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const raw = new Error("Calling the 'getValueWithKeyAsync' function has failed\n→ Caused by: A required entitlement is not present.");
+    mockFake.current = fakeClient(PUBLIC);
+    browser.mockResolvedValue(APP_TOKEN);
+    await render(<SignInScreen welcome onDone={() => Promise.reject(raw)} />);
+    await fireEvent.press(screen.getByTestId("welcome-hosted"));
+    await fireEvent.press(await screen.findByTestId("signin-browser"));
+    expect(await screen.findByText("Couldn't sign in. Try again.")).toBeTruthy();
+    expect(screen.queryByText(/getValueWithKeyAsync|entitlement/)).toBeNull();
+    expect(log).toHaveBeenCalledWith(expect.any(String), raw);
+    log.mockRestore();
   });
 });
 
@@ -398,7 +414,7 @@ describe("SignInScreen: the next step", () => {
     expect(screen.getByTestId("login")).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText("Password"), "hunter2");
 
-    mockFake.current = fakeClient({ ...PUBLIC_PASSWORD, login: new Error("Wrong password") });
+    mockFake.current = fakeClient({ ...PUBLIC_PASSWORD, login: new PlainError("Wrong password") });
     await fireEvent.press(screen.getByTestId("login"));
     expect(await screen.findByText("Wrong password.")).toBeTruthy();
 
@@ -525,7 +541,7 @@ describe("SignInScreen: answers that come too late", () => {
     mockFake.current = fakeClient({ ...PENDING_LOCAL, "trusted-device-poll": { status: "approved", token: "tok", device_id: "d9" } });
     const onDone = jest
       .fn(async (_u: string, _t: unknown) => undefined)
-      .mockRejectedValueOnce(new Error("That server is already a source under another name"));
+      .mockRejectedValueOnce(new PlainError("That server is already a source under another name"));
     await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
     await connectWith("http://192.168.1.5:8080");
     expect(await screen.findByText("That server is already a source under another name.")).toBeTruthy();
@@ -579,7 +595,7 @@ describe("SignInScreen: an emailed code", () => {
   it("shows a wrong code, offers Resend after its countdown, and another address", async () => {
     jest.useFakeTimers();
     let n = 0;
-    const onDone = await toCode({ "app-token": new Error("wrong code"), "email-link": () => ({ ...SENT, attempt: `att${++n}` }) });
+    const onDone = await toCode({ "app-token": new PlainError("wrong code"), "email-link": () => ({ ...SENT, attempt: `att${++n}` }) });
     await fireEvent.changeText(screen.getByLabelText("Code"), "000000");
     await fireEvent.press(screen.getByTestId("code-signin"));
     expect(await screen.findByText("Wrong code.")).toBeTruthy();

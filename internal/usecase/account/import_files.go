@@ -71,7 +71,11 @@ func errZipHash(sha string) error {
 
 // Keep the bytes through commit, but release them before cleaning up a failed import.
 func (s *Service) storeImport(ctx context.Context, owner kernel.OwnerID, tables []Table, blobs map[string]*zip.File) ([]string, error) {
-	defer s.d.Sweeper.LockFiles(blobHashes(blobs))()
+	hashes := blobHashes(blobs)
+	defer s.d.Sweeper.LockFiles(hashes)()
+	if err := s.d.Sweeper.Settled(ctx, hashes...); err != nil {
+		return nil, err
+	}
 	written, err := s.putFiles(ctx, blobs)
 	if err != nil {
 		return written, err

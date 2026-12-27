@@ -109,6 +109,18 @@ func (s *Service) MergeSynced(ctx context.Context, owner kernel.OwnerID, categor
 	return doc, nil
 }
 
+// NewNotesFollowLevel reports whether the owner chose in a synced app that new
+// notes follow the access level ("notes_start"). A value sent with time 0 is
+// an app's default, which nobody chose.
+func (s *Service) NewNotesFollowLevel(ctx context.Context, owner kernel.OwnerID) (bool, error) {
+	doc, err := s.Synced(ctx, owner, "notes")
+	if err != nil {
+		return false, err
+	}
+	start := doc["notes_start"]
+	return start.T > 0 && string(start.V) == `"level"`, nil
+}
+
 // ClearSynced deletes everything synced through this source ("Stop
 // everywhere").
 func (s *Service) ClearSynced(ctx context.Context, owner kernel.OwnerID) error {

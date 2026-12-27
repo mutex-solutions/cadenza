@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -23,7 +24,8 @@ const BeforeRestoreSuffix = ".before-restore"
 // distinct SHA-256 hashes its files table references. VACUUM INTO reads
 // inside one transaction, so the copy is consistent even while a server
 // writes; it takes no writer claim and changes nothing, not even the schema
-// of an older database.
+// of an older database. A database a later version updated is refused before
+// it is copied.
 func Snapshot(ctx context.Context, path, dst string, fingerprint ...*string) (int64, []string, error) {
 	if _, err := os.Stat(path); err != nil {
 		return 0, nil, fmt.Errorf("open the database: %w", err)
@@ -33,6 +35,11 @@ func Snapshot(ctx context.Context, path, dst string, fingerprint ...*string) (in
 		return 0, nil, fmt.Errorf("open the database: %w", err)
 	}
 	defer db.Close()
+	if v, err := sqlstore.SchemaVersion(ctx, db); err != nil {
+		return 0, nil, err
+	} else if err := sqlstore.RefuseLater("sqlite", v); err != nil {
+		return 0, nil, err
+	}
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
 		return 0, nil, fmt.Errorf("copy the database: %w", err)
 	}
@@ -146,8 +153,8 @@ func Restore(ctx context.Context, src, path string, want int64, force bool, file
 	if err := copyFile(src, tmp); err != nil {
 		return kept, err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		return kept, errors.Join(fmt.Errorf("put the database in place: %w", err), os.Remove(tmp))
+	if err := putInPlace(ctx, tmp, path); err != nil {
+		return kept, errors.Join(err, os.Remove(tmp))
 	}
 	st, err := openWrapped(ctx, path, nil, nil, lock)
 	lockOwned = false // openWrapped owns the lock now, even if it failed
@@ -161,6 +168,33 @@ func Restore(ctx context.Context, src, path string, want int64, force bool, file
 		err = files()
 	}
 	return kept, errors.Join(err, st.Close())
+}
+
+// putInPlace makes the copy tmp the database at path. It closes the requests
+// for a key first, so that none is ever open in a restored database.
+func putInPlace(ctx context.Context, tmp, path string) error {
+	if err := closeKeyRequests(ctx, tmp); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return fmt.Errorf("put the database in place: %w", err)
+	}
+	return nil
+}
+
+// closeKeyRequests closes the open requests for a key in the database copy at
+// path, unless it is from before there were any.
+func closeKeyRequests(ctx context.Context, path string) (err error) {
+	d, err := sql.Open("sqlite", fileURI(path, "_pragma=busy_timeout(5000)"))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, d.Close()) }()
+	var tables int
+	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'key_requests'`).Scan(&tables); err != nil || tables == 0 {
+		return err
+	}
+	return store.CloseRestoredKeyRequests(ctx, d)
 }
 
 // keepOld moves the database at path, with its -wal and -shm, aside to

@@ -1,4 +1,5 @@
-// A new drawing for the note. It goes in on Done; without an answer it waits in this browser, and the note says so.
+// A new drawing for the note. It goes in on Done; without an answer it waits in this browser, and the note says so. A
+// changed one whose place in the text is gone waits in the same way.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { S } from "@cadenza/strings";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -6,17 +7,8 @@ import { useServices } from "../../../app/services.tsx";
 import { words } from "../../../app/unsentStore.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { EditorWindow } from "../drawing/EditorWindow.tsx";
-import { inNote, onKeptDrawings } from "../drawing/keptInNote.ts";
-import { lock } from "../drawing/unsavedDrawings.ts";
+import { inNote, onKeptDrawings, withoutPlace } from "../drawing/keptInNote.ts";
 import type { Note } from "./useNote.ts";
-
-/** Holds a kept drawing's place among the tabs: the way to give it back, or nothing while another tab has it. */
-function claim(name: string): Promise<(() => void) | undefined> {
-  if (!navigator.locks) return Promise.resolve(() => undefined);
-  return new Promise((got) => {
-    const free = lock(name, false, (held) => got(held ? free : undefined));
-  });
-}
 
 export function useNoteDrawing(note: Note, artifactId: string | undefined, writable: boolean) {
   const app = useServices();
@@ -26,7 +18,12 @@ export function useNoteDrawing(note: Note, artifactId: string | undefined, writa
   const ids = useMemo(() => new Set<string>(), [session]); // eslint-disable-line react-hooks/exhaustive-deps -- a new note begins anew
   for (const id of [artifactId, view?.draftId, session?.hold.snapshot().newId]) if (id) ids.add(id);
   const isKept = (key: string) => words.read(source, "drawing", key) !== null;
-  const kept = useSyncExternalStore(onKeptDrawings, () => [...ids].map(inNote).find(isKept));
+  const added = useSyncExternalStore(onKeptDrawings, () => [...ids].map(inNote).find(isKept));
+  const { editor, phase } = note;
+  const takenOut = useSyncExternalStore(onKeptDrawings, () =>
+    phase === "ready" && editor && view && artifactId ? withoutPlace(source, artifactId, view.files, editor.text()) : undefined,
+  );
+  const kept = added ?? takenOut;
 
   /** The one time the drawing may go in now. Whoever closes the window or the page takes it back. */
   const turn = useRef<object>(undefined);
@@ -45,8 +42,7 @@ export function useNoteDrawing(note: Note, artifactId: string | undefined, writa
     turn.current = undefined;
     setShown(undefined);
   };
-  const open = () => {
-    const key = kept ?? [...ids].map(inNote)[0];
+  const show = (key = added ?? [...ids].map(inNote)[0]) => {
     if (!key) return;
     const insert = begin();
     setShown({ key, insert: (file) => insert(file).then(close) });
@@ -54,17 +50,9 @@ export function useNoteDrawing(note: Note, artifactId: string | undefined, writa
 
   const start = { title: S.library.newDrawing, resolve: app.resolveFile };
   const putIn = useAction(async (key: string) => {
-    const { Session } = await import("../drawing/session.ts");
-    const s = new Session(app, { ...start, inline: key, insert: begin(() => isKept(key)) }, () => undefined);
-    const free = await claim(s.store.name);
-    if (!free) throw new Error(S.drawing.busy);
-    try {
-      await s.open();
-      if (!(await s.save(true))) throw new Error(s.error || (s.offline ? S.drawing.offline : S.drawing.lost));
-      note.editor?.focus();
-    } finally {
-      free();
-    }
+    const { putKept } = await import("../drawing/putKept.ts");
+    await putKept(app, { ...start, inline: key, insert: begin(() => isKept(key)) });
+    note.editor?.focus();
   });
 
   const window: ReactNode = shown && (
@@ -72,17 +60,17 @@ export function useNoteDrawing(note: Note, artifactId: string | undefined, writa
   );
   const strip: ReactNode = kept && !shown && (
     <div className="cz-note-strip" role="group" aria-label={S.drawing.notInNoteLabel}>
-      <span role="status">{S.drawing.notInNote}</span>
+      <span role="status">{added ? S.drawing.notInNote : S.drawing.takenOut}</span>
       {writable && (
         <button type="button" className="cz-link" disabled={putIn.busy} onClick={() => void putIn.run(kept)}>
           {S.drawing.putIn}
         </button>
       )}
-      <button type="button" className="cz-link" disabled={putIn.busy} onClick={open}>
+      <button type="button" className="cz-link" disabled={putIn.busy} onClick={() => show(kept)}>
         {S.drawing.open}
       </button>
       <ErrorText error={putIn.error} />
     </div>
   );
-  return { open, waits: !!kept, window, strip };
+  return { open: () => show(), waits: !!kept, window, strip };
 }

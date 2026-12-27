@@ -290,35 +290,23 @@ describe("a save that is refused", () => {
   });
 });
 
-describe("a note without a title", () => {
-  it("opens without one: the name the server took from its first line is not shown as a title", async () => {
-    const { server, hold } = world();
-    const h = hold();
-    await h.save(note("## Aaa first line\nmore", ""));
-    await h.keep();
-    expect(server.notes.get("t_1")?.versions[0]?.title).toBe("Aaa first line");
-    const elsewhere = hold({ artifactId: "t_1" });
-    expect((await elsewhere.open()).text).toEqual(note("## Aaa first line\nmore", ""));
-  });
-
-  it("gets none from an agent's version that kept the borrowed name", async () => {
-    const { server, hold } = world();
-    const h = hold();
-    await h.save(note("milk\neggs", ""));
-    await h.keep();
-    server.agentPost("t_1", "bread\nmilk\neggs");
-    expect((await h.refresh(note("milk\neggs", ""))).text).toEqual(note("bread\nmilk\neggs", ""));
-  });
-
-  it("keeps a title that is really its own, also one that says the same as the first line", async () => {
-    const { server, hold } = world();
-    const h = hold();
-    await h.save(note("Plan\nmore", "Plan"));
-    await h.keep();
-    server.agentPost("t_1", "Plan\nmore\nagent");
-    expect((await h.refresh(note("Plan\nmore", "Plan"))).text.title).toBe("Plan");
-    server.note("t_2", "text");
-    expect((await hold({ artifactId: "t_2" }).open()).text.title).toBe("T");
+describe("a save without an answer", () => {
+  it("is no longer looked for once the editor went on from a newer text", async () => {
+    const { server, client, open } = world();
+    const h = await open("one");
+    // It never arrived, and meanwhile the other tab wrote.
+    const state = h.sending(note("one"));
+    const other = new NoteHold(client, { artifactId: "t_1" });
+    await other.open();
+    await other.save(note("one two"));
+    const here = NoteHold.from(client, state);
+    const { text } = await here.save(note("one"));
+    expect(text.body).toBe("one two");
+    await here.show({ text: () => note("one"), apply: () => Promise.resolve(true) });
+    // The other tab takes its word back: its text only looks like the save of before.
+    await other.save(note("one"));
+    expect((await here.refresh(text)).text.body).toBe("one");
+    expect(server.text("t_1")).toBe("one");
   });
 });
 
@@ -582,6 +570,17 @@ describe("text never becomes readable for more than the person chose", () => {
     await h.keep();
     expect(server.notes.get("t_2")?.hidden).toBe(true);
     expect(h.artifactId).toBe("t_2");
+  });
+
+  it("tells the server which of the two was chosen, and nothing when a text kept by an older app does not know", async () => {
+    for (const onlyYou of [true, false, undefined]) {
+      const server = noteServer();
+      const h = new NoteHold(createClient({ fetch: server.fetch }), { onlyYou });
+      const kept = h.snapshot();
+      expect(kept.onlyYou).toBe(onlyYou);
+      await h.save(note("first"));
+      expect(server.saves()[0]?.only_you).toBe(onlyYou);
+    }
   });
 
   it("does not say a new note became Only you when its first save is already on its way", async () => {

@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useCallback, useEffect, useState } from "react";
 import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
@@ -60,7 +61,7 @@ export function NotificationsSection({ say }: { say: Say }) {
   const test = useAction(async () => {
     // With no device to send to, say what to do first instead of asking the server for nothing.
     if (!loadError && devices.length === 0) {
-      throw new Error("No device has notifications on yet. Turn them on first, in this browser or in the phone app.");
+      throw new PlainError("No device has notifications on yet. Turn them on first, in this browser or in the phone app.");
     }
     // What the test did shows beside each device, also when none got it.
     await client.call("notification-test").finally(load);

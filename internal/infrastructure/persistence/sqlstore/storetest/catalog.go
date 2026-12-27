@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
@@ -65,6 +66,69 @@ func testCatalog(t *testing.T, s Store) {
 		t.Fatalf("ListLatestTemplates: %+v", all)
 	}
 	testStartTemplate(t, c)
+	testTemplateBlocks(t, c)
+}
+
+func testTemplateBlocks(t *testing.T, c catalogdomain.Repo) {
+	definition := json.RawMessage(`{"slots":[{"name":"a","block":"day-card"},{"name":"b","block":"week-card"}]}`)
+	first := &catalogdomain.Stored{Owner: owner, Name: "week-report", Version: 1, Source: "agent", Definition: definition, CreatedAt: t0, Blocks: map[string]int{"day-card": 2, "week-card": 13}}
+	second := &catalogdomain.Stored{Owner: owner, Name: "week-report", Version: 2, Source: "owner", Definition: definition, CreatedAt: t0}
+	must(t, c.Change(ctx, owner, func(w catalogdomain.Writer) error {
+		if _, err := w.StartTemplate(ctx, first); err != nil {
+			return err
+		}
+		if err := w.CreateTemplate(ctx, second); err != nil {
+			return err
+		}
+		for _, block := range []string{"day-card", "card"} {
+			rows, err := w.TemplatesWithout(ctx, owner, block)
+			if err != nil {
+				return err
+			}
+			if want := block == "day-card"; want != (len(rows) == 1 && rows[0].Name == "week-report" && rows[0].Version == 2) {
+				t.Errorf("templates that don't say their %s: %+v", block, rows)
+			}
+		}
+		second.Blocks = map[string]int{"day-card": 1}
+		return w.KeepBlocks(ctx, second)
+	}))
+	for _, want := range []*catalogdomain.Stored{first, second} {
+		got, err := c.GetTemplate(ctx, owner, want.Name, want.Version)
+		must(t, err)
+		if !reflect.DeepEqual(got.Blocks, want.Blocks) || got.Source != want.Source || string(got.Definition) != string(want.Definition) {
+			t.Errorf("version %d: %+v, want %+v", want.Version, got, want)
+		}
+	}
+	must(t, c.Change(ctx, owner, func(w catalogdomain.Writer) error {
+		for block, want := range map[string]int{"day-card": 0, "week-card": 1} {
+			rows, err := w.TemplatesWithout(ctx, owner, block)
+			if err != nil {
+				return err
+			}
+			if len(rows) != want {
+				t.Errorf("templates that still don't say their %s: %+v", block, rows)
+			}
+		}
+		return nil
+	}))
+}
+
+// testArchiveImportsTemplatesWithoutBlocks: an export of an older server
+// doesn't say which block versions a template was made with.
+func testArchiveImportsTemplatesWithoutBlocks(t *testing.T, s Store) {
+	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "day-report", Version: 1, Source: "agent",
+		Definition: json.RawMessage(`{"slots":[{"name":"a","block":"day-card"}]}`), CreatedAt: t0, Blocks: map[string]int{"day-card": 1}}))
+	rows := export(t, s, owner)
+	if _, ok := rows["templates"][0]["blocks"]; !ok || rows["templates"][0]["source"] != "agent" {
+		t.Fatalf("the export doesn't carry the blocks apart from the source: %v", rows["templates"][0])
+	}
+	delete(rows["templates"][0], "blocks")
+	must(t, s.Archive().ImportRows(ctx, mover, nil, tablesOf(rows)))
+	got, err := s.Catalog().GetTemplate(ctx, mover, "day-report", 1)
+	must(t, err)
+	if got.Source != "agent" || len(got.Blocks) != 0 {
+		t.Fatalf("imported %+v", got)
+	}
 }
 
 func testStartTemplate(t *testing.T, c catalogdomain.Repo) {

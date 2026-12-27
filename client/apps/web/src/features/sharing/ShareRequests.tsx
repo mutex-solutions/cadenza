@@ -9,11 +9,14 @@ import { RequestRow } from "./RequestRow.tsx";
 import { keepRequests, lastRequests, showsRequests, type Requests } from "./requestsWait.ts";
 import "./sharing.css";
 
-export function ShareRequests({ known = false }: { /** They were asked for just now: the answer is kept. */ known?: boolean }) {
+export function ShareRequests({
+  known = false,
+}: {
+  /** They were asked for just now: the answer is kept. No more once something changed before this listened. */ known?: boolean;
+}) {
   const { client, onChange, toaster } = useServices();
   const [now, setNow] = useState<Requests | undefined>(() => lastRequests(client));
   const [ask] = useState(newestOnly);
-  const [asked] = useState(known);
   const failed = useCallback((e: unknown) => setNow((was) => ({ items: was?.items ?? [], error: e })), []);
   /** `quiet`: not asked for by you, so when it fails the requests known before stay as they are. */
   const load = useCallback(
@@ -33,11 +36,11 @@ export function ShareRequests({ known = false }: { /** They were asked for just 
     keepRequests(client, now);
   }, [client, now]);
   useEffect(() => {
-    if (!asked) load(true);
+    if (!known) load(true);
     return onChange((e) => {
       if (!e || shareEvent(e.kind)) load(true);
     });
-  }, [load, onChange, asked]);
+  }, [load, onChange, known]);
   const answered = (item: SharedItem, decision: string) => {
     load();
     const undo = () => {

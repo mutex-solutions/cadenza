@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
@@ -117,7 +118,7 @@ describe("MachinesSection", () => {
   });
 
   it("keeps the CLI on Keep it, and says why a removal failed", async () => {
-    const { client, call } = fakeClient({ machines: { machines: [machine] }, "machine-remove": new Error("Offline") });
+    const { client, call } = fakeClient({ machines: { machines: [machine] }, "machine-remove": new PlainError("Offline") });
     const { Wrapper, shell } = shellOf([]);
     await render(
       <Wrapper>

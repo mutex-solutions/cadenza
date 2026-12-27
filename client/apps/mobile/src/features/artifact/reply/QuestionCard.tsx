@@ -4,7 +4,7 @@ import { Text } from "../../../ui/Text";
 import { askedText, questionWords, recipient, wordsKey } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
-import type { Colors } from "../../../theme";
+import { MONO, SANS, type Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Field } from "../../../ui/Field";
 import { Message } from "../../../ui/Message";
@@ -47,8 +47,10 @@ export function QuestionCard(props: {
 
   return (
     <View style={[styles.card, { borderColor: colors.accent }]}>
-      <Text style={{ color: colors.muted, fontSize: 12 }}>{q.waiting ? "The agent is waiting for this" : "Question"}</Text>
-      <Text style={{ color: colors.text, fontSize: 16, marginVertical: 6 }}>{htmlToText(askedText(q))}</Text>
+      <Text style={{ color: colors.muted, fontFamily: MONO, fontSize: 12 }}>
+        {q.waiting ? "The agent is waiting for this" : "Question"}
+      </Text>
+      <Text style={{ color: colors.text, fontFamily: SANS, fontSize: 16, marginVertical: 6 }}>{htmlToText(askedText(q))}</Text>
       <View style={styles.wrap}>
         {(q.choices ?? []).map((c) => (
           <Pressable
@@ -67,6 +69,7 @@ export function QuestionCard(props: {
             <Text
               style={{
                 color: choice === c ? colors.accentText : colors.accent,
+                fontFamily: MONO,
               }}
             >
               {c}
@@ -88,7 +91,7 @@ export function QuestionCard(props: {
       </AttachRow>
       <RecipientLine {...to.line} />
       {error ? <Message kind="error">{error}</Message> : null}
-      {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
+      {hint ? <Text style={{ color: colors.text2, fontFamily: MONO }}>{hint}</Text> : null}
       <View style={styles.row}>
         <Button
           title="Send answer"

@@ -1,3 +1,4 @@
+import { errorLine } from "@cadenza/app-transport";
 import { grantRemovedMessage, groupGrants, levelTitle, type SettingsState, type SettingsStore } from "@cadenza/app-state";
 import type { Grant } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -23,10 +24,7 @@ export function PermissionsDialog({
   const groups = groupGrants(state.grants, state);
   const remove = useAction(async (grant: Grant, title: string) => {
     const still = await store.removeGrant(grant.id);
-    say(
-      grantRemovedMessage(title, still),
-      () => void store.restoreGrant(grant).catch((e: unknown) => say(e instanceof Error ? e.message : String(e))),
-    );
+    say(grantRemovedMessage(title, still), () => void store.restoreGrant(grant).catch((e: unknown) => say(errorLine(e))));
   });
   return (
     <Dialog title={afterNarrowing ? "Still readable" : "Access you gave"} onClose={onClose}>

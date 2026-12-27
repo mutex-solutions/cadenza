@@ -172,6 +172,13 @@ describe("Admin → Invites", () => {
   });
 });
 
+/** Once it can be pressed: until the server's answers are in, a press does nothing. */
+async function createLink() {
+  const create = () => screen.getByRole("button", { name: "Create invite link" }) as HTMLButtonElement;
+  await waitFor(() => expect(create().disabled).toBe(false));
+  fireEvent.click(create());
+}
+
 it("makes a member link without email and ends it", async () => {
   let ended = false;
   const { services } = makeServices({
@@ -189,7 +196,7 @@ it("makes a member link without email and ends it", async () => {
     },
   });
   renderWith(<InvitesSection />, services);
-  fireEvent.click(await screen.findByRole("button", { name: "Create invite link" }));
+  await createLink();
   expect(await screen.findByText("https://example.org/#once")).toBeTruthy();
   expect(screen.getByText(/Joined: Bo/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "End link l1" }));
@@ -209,7 +216,7 @@ it("makes a member link for several people for thirty days", async () => {
   renderWith(<InvitesSection owner />, services);
   fireEvent.change(await screen.findByLabelText("People"), { target: { value: "4" } });
   fireEvent.change(screen.getByLabelText("Expires in"), { target: { value: "30" } });
-  fireEvent.click(screen.getByRole("button", { name: "Create invite link" }));
+  await createLink();
   expect(await screen.findByText("https://example.org/#group")).toBeTruthy();
 });
 
@@ -224,7 +231,7 @@ it("distinguishes two unused links made minutes apart on the receipt and in the 
     [`DELETE /api/v1/invite-links/${second.id}`]: () => ({ body: {} }),
   });
   renderWith(<InvitesSection />, services);
-  fireEvent.click(await screen.findByRole("button", { name: "Create invite link" }));
+  await createLink();
   const receipt = await screen.findByRole("status");
   expect(receipt.textContent).toContain("Link jklmnopq");
   expect(receipt.textContent).toContain("shown only now. Anyone with it can join as a member.");
@@ -320,7 +327,7 @@ it("says that the link is copied, and not the whole link again", async () => {
     "POST /api/v1/invite-links": () => ({ body: { id: "l1", link: "https://example.org/#once" } }),
   });
   renderWith(<InvitesSection />, services);
-  fireEvent.click(await screen.findByRole("button", { name: "Create invite link" }));
+  await createLink();
   fireEvent.click(await screen.findByRole("button", { name: "Copy" }));
   const button = await screen.findByRole("button", { name: "Copied" });
   expect(button.closest("[role=status], [aria-live]")).toBeNull();

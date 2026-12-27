@@ -68,6 +68,10 @@ func fieldProblem(s *jsonschema.Schema, v any, path string) string {
 		return objectProblem(s, v, path)
 	case s.Items != nil:
 		return arrayProblem(s, v, path)
+	case s.Type == "object":
+		if _, ok := v.(map[string]any); !ok {
+			return notAnObject(v, path)
+		}
 	case s.Type == "string":
 		if _, ok := v.(string); !ok {
 			return path + " must be a string"
@@ -85,10 +89,17 @@ func fieldProblem(s *jsonschema.Schema, v any, path string) string {
 	return ""
 }
 
+func notAnObject(v any, path string) string {
+	if _, ok := v.(string); ok {
+		return path + ` must be an object, not text: write {"key": …} without quotes around it`
+	}
+	return path + " must be an object"
+}
+
 func objectProblem(s *jsonschema.Schema, v any, path string) string {
 	obj, ok := v.(map[string]any)
 	if !ok {
-		return path + " must be an object"
+		return notAnObject(v, path)
 	}
 	for key, value := range obj {
 		name := key

@@ -9,6 +9,12 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const askedInOnePlace = {
+  selector: "CallExpression[callee.property.name='call'][arguments.0.value='version']",
+  message: "Ask a server what it is with readVersion or askVersion of @cadenza/app-state.",
+};
+const keysDecidedInOnePlace = "Whether a source offers keys: ask with askKeys, then read keysKnown (@cadenza/app-state/keys/switch).";
+
 export default tseslint.config(
   {
     ignores: [
@@ -66,10 +72,71 @@ export default tseslint.config(
     },
   },
   {
+    // People read only our own words: errorLine shows a PlainError or the server's error as it is, and of any other a
+    // plain sentence. An error only for us starts in lower case.
+    files: ["apps/{web,mobile}/src/**/*.{ts,tsx}", "packages/{app-state,app-transport,ui-web}/src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/test/**", "**/*.fake.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "NewExpression[callee.name='Error']:not([arguments.0.value=/^[a-z]/], [arguments.0.quasis.0.value.raw=/^[a-z]/])",
+          message: "Throw a PlainError with a sentence people can read, or start the text in lower case when it is only for us.",
+        },
+        {
+          selector:
+            "ConditionalExpression[test.operator='instanceof'][test.right.name='Error'] > MemberExpression[property.name='message']",
+          message: "Show an error with errorLine: the raw text of the phone or the browser is not for people.",
+        },
+        {
+          selector: "LogicalExpression[left.operator='instanceof'][left.right.name='Error'] > MemberExpression[property.name='message']",
+          message: "Show an error with errorLine: the raw text of the phone or the browser is not for people.",
+        },
+      ],
+    },
+  },
+  {
     // Tests may assert that a query found something with `!`: a wrong guess
     // fails the test, which is the point.
     files: ["**/*.test.{ts,tsx}", "**/test/**", "**/e2e/**"],
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
+  },
+  {
+    // An answer that comes late must not undo a newer one, and a failure counts too: one place sees to both.
+    files: ["apps/**/*.{ts,tsx}", "packages/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/test/**", "packages/app-state/src/serverFeatures.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        askedInOnePlace,
+        // The answer to one question may be older than what is known: nobody looks for keys in it.
+        { selector: "CallExpression[callee.property.name] > Literal.arguments[value='agent-keys']", message: keysDecidedInOnePlace },
+        { selector: "ArrayExpression > Literal[value='agent-keys']", message: keysDecidedInOnePlace },
+        { selector: "ImportSpecifier[imported.name=/^(whenHeard|lastHeard|lastAnswer)$/]", message: keysDecidedInOnePlace },
+      ],
+    },
+  },
+  {
+    // They load with the screens about keys and nowhere else.
+    files: ["apps/**/*.{ts,tsx}", "packages/**/*.{ts,tsx}", "services/**/*.ts", "tools/**/*.ts"],
+    ignores: ["packages/key-card/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(@hpke/|@noble/|mlkem($|/))",
+              message: "Only @cadenza/key-card checks and seals requests for a key.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["packages/app-state/src/keys/switch.ts"],
+    rules: { "no-restricted-syntax": ["error", askedInOnePlace] },
   },
   {
     // Playwright fixtures pass values on with a function named `use`, and a

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { moveDraft, type DraftHold, type DraftText } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import { useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
 import { unsavedCanvases } from "./unsavedCanvases";
@@ -28,7 +28,7 @@ export function useMoving(hold: DraftHold, owner: ReturnType<typeof unsavedCanva
         const out = await moveDraft({
           hold,
           text: () => {
-            if (!unsavedCanvases.isHere(owner)) throw new Error("Someone else is signed in now");
+            if (!unsavedCanvases.isHere(owner)) throw new PlainError("Someone else is signed in now");
             return latest.current;
           },
           settle: settled,

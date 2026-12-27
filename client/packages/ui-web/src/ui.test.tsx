@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -361,7 +362,7 @@ describe("Confirm", () => {
 
   it("stays open with the error when the action fails", async () => {
     const onConfirm = vi.fn(async () => {
-      throw new Error("nope");
+      throw new PlainError("nope");
     });
     render(<ConfirmDemo onConfirm={onConfirm} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
@@ -393,7 +394,7 @@ describe("Confirm", () => {
 
   it("can be cancelled again once a failed action has finished", async () => {
     const onConfirm = vi.fn(async () => {
-      throw new Error("nope");
+      throw new PlainError("nope");
     });
     render(<ConfirmDemo onConfirm={onConfirm} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
@@ -408,7 +409,7 @@ describe("Confirm", () => {
 describe("ErrorText", () => {
   it("shows a retry button when given one", () => {
     const retry = vi.fn();
-    render(<ErrorText error={new Error("down")} onRetry={retry} />);
+    render(<ErrorText error={new PlainError("down")} onRetry={retry} />);
     expect(screen.getByRole("alert").textContent).toContain("Down.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
@@ -426,17 +427,17 @@ describe("ErrorText", () => {
       );
       const { rerender, unmount } = render(dialog(null));
       expect(scroll).not.toHaveBeenCalled();
-      rerender(dialog(new Error("down")));
+      rerender(dialog(new PlainError("down")));
       expect(scroll).toHaveBeenCalledTimes(1);
       expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
       // Read again in the background and failed again: whoever scrolled away stays there.
-      rerender(dialog(new Error("down")));
+      rerender(dialog(new PlainError("down")));
       expect(scroll).toHaveBeenCalledTimes(1);
       rerender(dialog(null));
-      rerender(dialog(new Error("down")));
+      rerender(dialog(new PlainError("down")));
       expect(scroll).toHaveBeenCalledTimes(2);
       unmount();
-      render(<ErrorText error={new Error("down")} />);
+      render(<ErrorText error={new PlainError("down")} />);
       expect(scroll).toHaveBeenCalledTimes(2);
     } finally {
       vi.restoreAllMocks();
@@ -574,5 +575,17 @@ describe("Toaster", () => {
     t.hold(false);
     vi.advanceTimersByTime(TOAST_UNDO_MS + 1);
     expect(t.getState()).toBeNull();
+  });
+});
+
+describe("ErrorText", () => {
+  it("never shows a browser's own text, and keeps Try again", () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const again = vi.fn();
+    render(<ErrorText error={new DOMException("The quota has been exceeded.", "QuotaExceededError")} onRetry={again} />);
+    expect(screen.getByRole("alert").textContent).toBe("Something went wrong. Try again.Try again");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(again).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 });

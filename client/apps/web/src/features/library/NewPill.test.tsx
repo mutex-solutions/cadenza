@@ -1,8 +1,9 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { foldedPref } from "../../app/prefs.ts";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
+import { loadLate } from "./lazy.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
@@ -15,6 +16,8 @@ function setup(items: LibraryItem[]) {
   return { server, services, reload: () => act(() => services.library.reload()) };
 }
 
+// It loads once the first screen shows, which the sidebar alone never says: it would wait the four seconds for a server that is away.
+beforeAll(async () => void (await loadLate()));
 beforeEach(() => {
   history.replaceState(null, "", "/");
   localStorage.clear();

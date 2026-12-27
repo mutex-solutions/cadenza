@@ -24,6 +24,16 @@ type Device struct {
 	// BadgeOthers is what needs the owner on the phone's other sources, as
 	// the phone last told this one; a push's badge adds it.
 	BadgeOthers int
+	// Keys is whether the app on it can show a request to use a key.
+	Keys bool
+}
+
+// Registration is what a device says of itself each time it registers. All of
+// it replaces what the device said before.
+type Registration struct {
+	Name   string
+	SignIn string // Device.SignIn
+	Keys   bool   // Device.Keys
 }
 
 // Entry is one logged send (every send is logged), or one
@@ -64,8 +74,8 @@ type Repo interface {
 	CreateDevice(ctx context.Context, d *Device) error
 	GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (*Device, error)
 	GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provider string, token json.RawMessage) (*Device, error)
-	// EnableDevice turns a device on again, registered from signIn.
-	EnableDevice(ctx context.Context, owner kernel.OwnerID, id, name, signIn string) error
+	// EnableDevice turns a device on again, as it registered now.
+	EnableDevice(ctx context.Context, owner kernel.OwnerID, id string, as Registration) error
 	// DisableDevice turns a device off; one that is off keeps its time.
 	DisableDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
 	// DisableSignInDevice is DisableDevice while the device is still

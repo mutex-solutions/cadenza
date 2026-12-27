@@ -244,9 +244,10 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	out := sse{w: w, rc: http.NewResponseController(w)}
-	// Send the headers now: a client resuming with nothing to catch up on would
+	// Send a first line now: a client resuming with nothing to catch up on would
 	// otherwise not see the stream open until the next change or heartbeat.
-	if err := out.rc.Flush(); err != nil {
+	// The headers alone are not enough: Firefox opens a stream at its first byte.
+	if err := out.ping(); err != nil {
 		return nil
 	}
 	ctx, stop := a.StreamContext(r.Context())

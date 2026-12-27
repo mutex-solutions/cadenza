@@ -226,7 +226,7 @@ export function PostCard({
         for (const img of el.querySelectorAll("img")) {
           const ref = img.dataset.file ?? img.getAttribute("src");
           if (ref !== file.name && ref !== `cadenza-file:${file.sha256}`) continue;
-          marks.push(inlineEdit(img, file, actions, resolveFile, app.source?.id));
+          marks.push(inlineEdit(img, file, actions, resolveFile, app));
         }
       return [{ ...file, type: "image/png" }];
     });

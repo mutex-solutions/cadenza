@@ -4,11 +4,13 @@ import { S } from "@cadenza/strings";
 import { ErrorText, Icon } from "@cadenza/ui-web";
 import type { RouteProps } from "../../app/registry.ts";
 import { Link, navigate } from "../../app/router.tsx";
+import { useServices } from "../../app/services.tsx";
 import { useSession } from "../../app/session.tsx";
 import { BackBar } from "../../app/shell/BackBar.tsx";
 import { useSettingsLayout } from "../../app/useSettingsLayout.ts";
 import AccountUsage from "../../app/AccountUsage.tsx";
 import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
+import { useKeyScreens } from "../keys/useKeyScreens.ts";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 import { SourcesSettings } from "../sources/SourcesSettings.tsx";
@@ -41,7 +43,8 @@ import "./settings.css";
  * the code filled in.
  */
 export default function SettingsPage({ params }: RouteProps) {
-  const key = (params["*"] || "").split("/")[0];
+  const [key, part] = (params["*"] || "").split("/");
+  const { client } = useServices();
   const { logout, accountDeleted } = useSession();
   const { store, state } = useSettings();
   const { me } = useMe();
@@ -60,7 +63,15 @@ export default function SettingsPage({ params }: RouteProps) {
   const mode = version?.mode ?? "";
   const name = st.homeName;
   const pictures = !!version?.features?.includes("pictures");
-  const groups = settingsGroups({ name, mode, notifications: !!show?.notifications, pictures, sources: st.enabled });
+  const keys = useKeyScreens(client, show ? client.baseUrl || location.origin : undefined);
+  const groups = settingsGroups({
+    name,
+    mode,
+    notifications: !!show?.notifications,
+    pictures,
+    sources: st.enabled,
+    keys: keys.screens ?? undefined,
+  });
   const picked = pickSection(groups, key || (pairing ? "clients" : ""));
   const shown = picked ?? (narrow ? null : (groups[0]?.sections[0] ?? null));
   const others = st.enabled ? st.sources.map(({ source }) => ({ id: source.id, name: source.name, url: source.url })) : [];
@@ -71,7 +82,7 @@ export default function SettingsPage({ params }: RouteProps) {
   }, [canonical]);
   const pane = useKeepPlace(show ? shown?.key : undefined);
 
-  if (key && !picked && show)
+  if (key && !picked && show && !(key === "agent-keys" && keys.loading))
     return (
       <div className="lib-msg">
         <p role="heading" aria-level={1}>
@@ -121,6 +132,8 @@ export default function SettingsPage({ params }: RouteProps) {
         return <PeopleSection />;
       case "notifications":
         return <NotificationsSection say={notice.say} />;
+      case "agent-keys":
+        return keys.screens && <keys.screens.KeySettings key={part} part={part} />;
       case "server":
       case "account": {
         const details = (

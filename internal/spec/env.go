@@ -5,6 +5,8 @@ package spec
 type EnvVar struct {
 	Name  string
 	About string // Markdown, one or two sentences
+	// Hidden keeps a switch for unfinished work out of the reference.
+	Hidden bool
 }
 
 // CLIEnv is every CADENZA_* variable the CLI reads. A test in internal/cli
@@ -17,4 +19,5 @@ var CLIEnv = []EnvVar{
 	{Name: "CADENZA_CONFIG_DIR", About: "Where the CLI keeps its pairings and keys. Defaults to `$XDG_CONFIG_HOME/cadenza`, else `~/.config/cadenza`."},
 	{Name: "CADENZA_OUTPUT", About: "`json` makes every command print JSON, as `--json` does. Agents and scripts use it; people leave it unset for readable output."},
 	{Name: "CADENZA_NO_GUIDE_REFRESH", About: "`1` keeps a command from refreshing the installed agent guides. `cadenza upgrade` sets it while it checks a new binary."},
+	{Name: "CADENZA_AGENT_KEYS", Hidden: true, About: "`on` shows the unfinished commands for keys, where the server has them too."},
 }

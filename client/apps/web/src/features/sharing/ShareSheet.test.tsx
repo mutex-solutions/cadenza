@@ -58,6 +58,14 @@ describe("the Share sheet", () => {
     if (mode === "local") expect(screen.getByRole("button", { name: /^Public pages/ })).toBeTruthy();
   });
 
+  it("on a home server with nowhere to send says so before anybody is typed, with what to do", async () => {
+    const connected = { hosts: [] as unknown[] };
+    open({ "GET /api/v1/share-hosts": () => ({ body: connected }) }, { features: ["several-links", "give", "share"] });
+    expect(await screen.findByText(/^Home is for one person: you\. To share with others, connect a server they can reach/)).toBeTruthy();
+    expect(screen.queryByLabelText("Email or @name")).toBeNull();
+    expect(screen.getByRole("button", { name: "Connect Cadenza Hosted" })).toBeTruthy();
+  });
+
   it("never opens on Publish by itself, also after you published last", async () => {
     const chosen = async () => (await screen.findByRole("radio", { checked: true })).textContent;
     const publishes = () => screen.queryByRole("button", { name: "Publish and copy link" });

@@ -1,6 +1,7 @@
 // One open note page's saving: what was typed goes to this browser's storage at once and to the server after a short
 // pause, the server's other text comes into the editor around the caret, and leaving asks the server to keep a version.
 // No React and no editor code in here: the page hands in how to read and change the editor.
+import { PlainError } from "@cadenza/app-transport";
 import {
   isGone,
   MEMBER_SAVE_AFTER_MS,
@@ -139,7 +140,7 @@ export class NoteSession {
     return !this.over && !this.kept && (this.dirty || this.sending);
   }
 
-  private requireSave(error = new Error("Your text is still here to copy. Save to share it again.")): void {
+  private requireSave(error = new PlainError("Your text is still here to copy. Save to share it again.")): void {
     this.needsSave = true;
     this.failed = error;
     if (!this.closed) this.o.paper.setReadOnly(true);
@@ -224,7 +225,7 @@ export class NoteSession {
    */
   async saved(): Promise<{ text: DraftText; version?: number }> {
     await this.flush();
-    if (this.dirty) throw new Error("What you typed isn't saved yet.");
+    if (this.dirty) throw new PlainError("What you typed isn't saved yet.");
     await this.leave();
     return { text: this.current(), version: this.hold.ownVersion };
   }
@@ -376,7 +377,7 @@ export class NoteSession {
     }
     if (wasDirty && this.hold.owner && !this.kept) {
       this.sending = false;
-      this.failed = new Error("This browser is out of storage, so the note can't be saved.");
+      this.failed = new PlainError("This browser is out of storage, so the note can't be saved.");
       this.retrySoon();
       this.render();
       throw this.failed;
@@ -445,7 +446,7 @@ export class NoteSession {
     if (!shown) {
       // Until it is in the editor, the note isn't saved as it looks here.
       this.dirty = true;
-      this.failed ??= new Error("Couldn't show what changed elsewhere yet.");
+      this.failed ??= new PlainError("Couldn't show what changed elsewhere yet.");
       this.retrySoon();
       return;
     }

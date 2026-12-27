@@ -1,4 +1,5 @@
 // A single set of commands for the artifact menu, links and keys.
+import { errorLine } from "@cadenza/app-transport";
 import { useContext, useEffect, type RefObject } from "react";
 import { noAnswerText, setPublished } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -111,7 +112,7 @@ function useMenuActions(state: MenuState, { setDialog, show, notify, download }:
       void setPublished(client, id, !!state.unpublished).then(
         (said) => notify.done(said.text, said.undo, said.ms),
         (e: unknown) => {
-          show(e instanceof Error ? e.message : String(e));
+          show(errorLine(e));
           notify.changed(); // agents are out also when a page could not be closed
         },
       );
@@ -127,7 +128,7 @@ function useMenuActions(state: MenuState, { setDialog, show, notify, download }:
             library.archived(id, was);
           });
         },
-        (e: unknown) => show(e instanceof Error ? e.message : String(e)),
+        (e: unknown) => show(errorLine(e)),
       );
     },
   };

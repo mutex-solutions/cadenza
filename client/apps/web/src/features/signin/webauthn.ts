@@ -1,5 +1,5 @@
 import { appRequest } from "@cadenza/app-state/web";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 
 /** The JSON forms of WebAuthn (Level 3); not in every TypeScript DOM lib yet. */
 interface JSONCredentialStatics {
@@ -13,7 +13,7 @@ interface JSONCredential {
 function statics(): JSONCredentialStatics {
   const pkc = (globalThis as { PublicKeyCredential?: Partial<JSONCredentialStatics> }).PublicKeyCredential;
   if (!pkc?.parseRequestOptionsFromJSON || !pkc.parseCreationOptionsFromJSON || !navigator.credentials) {
-    throw new Error("This browser can't use passkeys. Sign in another way, or update the browser.");
+    throw new PlainError("This browser can't use passkeys. Sign in another way, or update the browser.");
   }
   return pkc as JSONCredentialStatics;
 }
@@ -25,10 +25,10 @@ async function prompt(ask: () => Promise<unknown>, refused: string, taken = refu
   } catch (e) {
     // The browser's own text for these is a sentence of specification with a link in it.
     const name = (e as { name?: string } | null)?.name;
-    if (name === "NotAllowedError" || name === "AbortError") throw new Error(refused, { cause: e });
-    if (name === "InvalidStateError") throw new Error(taken, { cause: e });
-    if (name === "SecurityError") throw new Error("Passkeys don't work at this address. Sign in another way.", { cause: e });
-    throw e;
+    if (name === "NotAllowedError" || name === "AbortError") throw new PlainError(refused, { cause: e });
+    if (name === "InvalidStateError") throw new PlainError(taken, { cause: e });
+    if (name === "SecurityError") throw new PlainError("Passkeys don't work at this address. Sign in another way.", { cause: e });
+    throw new PlainError("The passkey didn't work. Try again, or sign in another way.", { cause: e });
   }
 }
 
@@ -39,7 +39,7 @@ export async function getPasskey(options: unknown): Promise<unknown> {
     () => navigator.credentials.get({ publicKey }),
     "No passkey was used. This device may not have one for this server, or the prompt was closed. Try again, or sign in another way.",
   );
-  if (!cred) throw new Error("No passkey was chosen.");
+  if (!cred) throw new PlainError("No passkey was chosen.");
   return cred.toJSON();
 }
 
@@ -51,7 +51,7 @@ export async function createPasskey(options: unknown): Promise<unknown> {
     "No passkey was made: the prompt was closed or timed out. Try again.",
     "This device already has a passkey for this account.",
   );
-  if (!cred) throw new Error("No passkey was made.");
+  if (!cred) throw new PlainError("No passkey was made.");
   return cred.toJSON();
 }
 

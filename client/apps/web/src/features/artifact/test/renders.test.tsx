@@ -6,18 +6,23 @@ import { KeyProvider } from "../../../app/keys.tsx";
 import { Shell } from "../../../app/shell/Shell.tsx";
 import { libItem, libPage, makeServices, threadView } from "../../../app/test/helpers.tsx";
 import { renderCounts } from "../../../app/test/renderCounts.tsx";
+import { settle } from "../../sharing/useSettled.ts";
 import * as menus from "../menuItems.ts";
 import { access, machines } from "./setup.tsx";
 import "../../../app/test/screens.ts";
 
 vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
+const settleMs = settle.ms;
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+  settle.ms = settleMs;
 });
 
 async function mountReader(starBelowPage = false) {
   history.replaceState(null, "", "/a/t1");
+  // Share redraws once the page has stood still for this long, which on a busy machine is in the middle of a count.
+  settle.ms = 60_000;
   const items = [libItem("t1", { starred: starBelowPage }), libItem("t2")];
   const made = makeServices({
     "GET /api/v1/library": ({ url }) => {

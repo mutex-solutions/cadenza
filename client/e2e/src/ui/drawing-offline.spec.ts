@@ -15,7 +15,7 @@ const api = ({ url, token }: World) => createClient({ baseUrl: url, token: () =>
 async function signIn(page: Page, { url, token }: World) {
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   await page.goto(url);
-  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
 }
 
 async function newDrawing(page: Page) {

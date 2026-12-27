@@ -3,6 +3,7 @@ package drawing
 
 import (
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -161,27 +162,25 @@ func (s Scene) Words() string {
 }
 
 func checkElement(e object, i int, ids map[string]bool) error {
-	switch str(e["type"]) {
-	case "rectangle", "diamond", "ellipse", "text", "line", "arrow", "freedraw", "image", "frame", "magicframe":
-	default:
-		return kernel.Invalid("unknown shape at %d", i+1)
+	if !slices.Contains(shapeTypes, str(e["type"])) {
+		return unknownType(e, i)
 	}
 	for _, key := range []string{"x", "y", "width", "height", "angle", "fontSize"} {
 		if v, ok := e[key]; ok {
 			if _, number := v.(float64); !number {
-				return kernel.Invalid("expected a number for %s", key)
+				return kernel.Invalid("shape %s: %q must be a number", shapeName(e, i), key).WithFix("write it without quotes, such as \"%s\": 40", key)
 			}
 		}
 	}
 	if id := str(e["id"]); id != "" {
 		if ids[id] {
-			return kernel.Invalid("duplicate shape id")
+			return kernel.Invalid("two shapes have the id %s", quoted(id)).WithFix("give each shape its own id")
 		}
 		ids[id] = true
 	}
 	if link := e["link"]; link != nil && link != "" {
 		if !safeLink(str(link)) {
-			return kernel.Invalid("use an http, https or mailto link")
+			return kernel.Invalid("shape %s has a link that is not allowed", shapeName(e, i)).WithFix("use an http, https or mailto link")
 		}
 	}
 	return nil

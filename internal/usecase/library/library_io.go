@@ -149,7 +149,7 @@ type RowAccess struct {
 	Machine    string `json:"machine,omitempty"`
 	Grants     int    `json:"grants"`
 	FirstGrant string `json:"first_grant,omitempty"`
-	// TitleOnly distinguishes a listed note from a hidden one when no agent reads the text.
+	// TitleOnly tells your own listed work from what is hidden, when no agent reads it.
 	TitleOnly *bool `json:"title_only,omitempty"`
 }
 

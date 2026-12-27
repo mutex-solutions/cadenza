@@ -37,7 +37,16 @@ export function SeenAs({
           </button>
         </p>
       )}
-      {s.open && <NameInput label={S.names.seen[kind]} state={s} focus onType={(t) => line.type(t)} onPick={(n) => line.pick(n)} />}
+      {s.open && (
+        <NameInput
+          label={S.names.seen[kind]}
+          state={s}
+          hint={s.asks && !s.typed && S.names.choose}
+          focus={!s.asks}
+          onType={(t) => line.type(t)}
+          onPick={(n) => line.pick(n)}
+        />
+      )}
       {s.look && (
         <p className="seen-look" role="alert">
           {s.look}

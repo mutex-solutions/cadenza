@@ -1,6 +1,6 @@
 /** What turns picked files into uploads: loaded with the first one, so the first page doesn't carry it. */
 import { browserImageConverter, pngSize, sharpChoice, sharpPng, withExtension, type ImageConverter } from "@cadenza/app-state";
-import { uploadFiles, type Client, type UploadItem } from "@cadenza/app-transport";
+import { uploadFiles, type Client, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 
 /**
@@ -59,7 +59,7 @@ export async function toUploadItems(files: File[], converter: ImageConverter, cl
         out.push({ data, name: withExtension(f.name || "photo", ext), type, preview, width, height });
         continue;
       }
-      if (png) throw new Error(`${f.name} couldn't be read as an image, so it wasn't uploaded.`);
+      if (png) throw new PlainError(`${f.name} couldn't be read as an image, so it wasn't uploaded.`);
     }
     out.push({ data: f, name: f.name || "file", type: storedType(f) });
   }

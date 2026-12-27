@@ -1,3 +1,4 @@
+import { errorLine, PlainError } from "@cadenza/app-transport";
 import { useCallback, useEffect, useState } from "react";
 import { dayLabel } from "@cadenza/app-state/web";
 import { MemberLinks } from "./MemberLinks.tsx";
@@ -57,10 +58,7 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
       try {
         setSent({ invite: await client.call("invite-create", { body: { email: i.email, role: i.role } }), resent: true });
       } catch (e) {
-        throw new Error(
-          `The old invite to ${i.email} is revoked, but a new one couldn't be made: ${e instanceof Error ? e.message : String(e)}`,
-          { cause: e },
-        );
+        throw new PlainError(`The old invite to ${i.email} is revoked, but a new one couldn't be made: ${errorLine(e)}`, { cause: e });
       }
     } finally {
       load();

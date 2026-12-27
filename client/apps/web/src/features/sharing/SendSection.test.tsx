@@ -16,6 +16,13 @@ const type = (value: string) => fireEvent.change(screen.getByLabelText("Email or
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("SendSection", () => {
+  it("on a home server with nowhere to send says so instead of asking for an address", () => {
+    const { services } = makeServices(route);
+    renderWith(<SendSection id="t_1" here={{ ...here, mode: "local" }} data={{ hosts: [], copies: [] }} onDone={vi.fn()} />, services);
+    expect(screen.getByText(/^Home is for one person: you\./)).toBeTruthy();
+    expect(screen.queryByLabelText("Email or @name")).toBeNull();
+  });
+
   it.each(["hello world", "a@", "@bad!"])("marks %s with the reason, without sending", async (value) => {
     const { services, f } = makeServices(route);
     show(services);

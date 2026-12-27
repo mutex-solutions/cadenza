@@ -28,6 +28,7 @@ import type { Writers } from "../writers";
 import { ALL, useAnswering, type QuestionSheet } from "./useAnswering";
 import { useAsked } from "./useAsked";
 import { useInView } from "./useInView";
+import { useQueueHint } from "./useQueueHint";
 
 /** How long the bar says "All answered" before it goes. */
 const DONE_MS = 4000;
@@ -162,6 +163,7 @@ export function useQuestions(o: QuestionOptions) {
   const { goesOf, commentGoes, agentOf } = goesIn(view, postId, agent, editors.access, store);
   const answering = useAnswering({ ...at, setCurrent: pick }, { ...o, goesOf, commentGoes, agentOf, reload: editors.reload });
   const bar = barOf(asked, named, comments.length, o.page);
+  const hint = useQueueHint(asked);
   const barShown = useBar(bar, asked, postId);
 
   const many = asked.filter((a) => a.state !== "withdrawn");
@@ -172,8 +174,10 @@ export function useQuestions(o: QuestionOptions) {
       goes: goesOf(a),
       position: many.length > 1 && many.includes(a) ? `${many.indexOf(a) + 1} of ${many.length}` : "",
       posts: view?.posts ?? [],
+      ...(asked.length === 1 ? { title: view?.thread.title } : {}),
       together: !!answering.together,
       canQueue: answering.canQueue,
+      explain: hint.on === a.q.id,
       goingUp: answering.goesUp(a.q.id),
       busy: answering.busy === a.q.id || (a.state === "waiting" && answering.busy === ALL),
       error: answering.errors[a.q.id],
@@ -190,6 +194,10 @@ export function useQuestions(o: QuestionOptions) {
   return {
     ...at,
     ...answering,
+    act: (...[id, what, ...more]: Parameters<typeof answering.act>) => {
+      hint.acted(what);
+      answering.act(id, what, ...more);
+    },
     bar: barShown,
     counts: bar.counts,
     agentOf,

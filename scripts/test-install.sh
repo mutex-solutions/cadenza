@@ -263,6 +263,73 @@ cd "$t/here"
 DIR=./bin run || { cat "$t/out"; fail "a relative install folder"; }
 has "$t/out" "export PATH=\"$t/here/bin:"
 
+# 19. --uninstall takes the guide out of the agents, deletes the program and
+# installs nothing; the pairings stay until --purge.
+cd "$t"
+conf="$home/.config/cadenza"
+paired() {
+  rm -rf "$t/gone" "$conf" "$t/cli.log"
+  mkdir -p "$t/gone" "$conf/keys" "$conf/sessions"
+  printf '#!/bin/sh\necho "$*" >>"%s"\n[ ! -e "%s" ]\n' "$t/cli.log" "$t/setup-fails" >"$t/gone/cadenza"
+  chmod +x "$t/gone/cadenza"
+  touch "$conf/config.json" "$conf/machine.key" "$conf/keys/a.key" "$conf/cadenza.md" "$conf/config.lock"
+  printf '{\n  "installs": [\n    {\n      "agent": "codex",\n      "dir": "/work/my app",\n      "version": "0.3.0"\n    }\n  ]\n}\n' >"$conf/installed.json"
+}
+remove() {
+  env -i PATH="${as:+$as:}/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/gone" CADENZA_VERSION=v9.9.9 ${CONF:+CADENZA_CONFIG_DIR="$CONF"} \
+    CADENZA_RELEASE_URL="file://$t/release-9.9.9" sh "$t/install.sh" "$@" </dev/null >"$t/out" 2>&1
+}
+paired
+remove --uninstall || { cat "$t/out"; fail "--uninstall"; }
+[ ! -e "$t/gone/cadenza" ] || fail "--uninstall left the program"
+lacks "$t/out" "Downloading"
+[ "$(cat "$t/cli.log" 2>/dev/null)" = "setup --remove" ] || fail "--uninstall did not take the guide out"
+has "$t/out" "The guide stays in the projects you added it to: /work/my app"
+has "$t/out" "Kept your pairings in $conf"
+[ -f "$conf/keys/a.key" ] || fail "--uninstall deleted a pairing"
+remove --uninstall || { cat "$t/out"; fail "--uninstall again"; }
+has "$t/out" "No cadenza in $t/gone."
+paired
+echo mine >"$conf/notes.txt"
+remove --uninstall --purge || { cat "$t/out"; fail "--uninstall --purge"; }
+[ "$(ls -A "$conf")" = notes.txt ] || fail "--purge left $(ls -A "$conf")"
+has "$t/out" "In it is what is not the CLI's: notes.txt"
+has "$t/out" "Settings → Clients"
+paired
+remove --uninstall --purge || fail "--purge of only the CLI's files"
+[ ! -e "$conf" ] || fail "--purge left $conf"
+# The home folder is never the CLI's own, however it is written, and a folder that can't be found stops it.
+rm -f "$t/home-link"
+ln -s "$home" "$t/home-link"
+ln -s "$t/no-disk" "$t/lost"
+for spelled in "$home" "$home/." "$home//" "$home/../$(basename "$home")" "$t/home-link"; do
+  paired
+  mkdir -p "$home/keys"
+  echo mine >"$home/keys/mine"
+  CONF="$spelled" remove --uninstall --purge || { cat "$t/out"; fail "--purge with the settings in the home folder, written $spelled"; }
+  [ -e "$home/keys/mine" ] || fail "--purge deleted from the home folder, written $spelled"
+  has "$t/out" "Your pairings in $spelled stay"
+done
+rm -rf "$home/keys"
+paired
+if CONF="$t/lost" remove --uninstall --purge; then fail "--purge went on without knowing the folder"; fi
+has "$t/out" "can't tell which folder $t/lost is, so nothing was deleted"
+[ -x "$t/gone/cadenza" ] || fail "--purge without knowing the folder removed the program"
+# Without the guide out it stops, so nothing is left without its program.
+paired
+touch "$t/setup-fails"
+if remove --uninstall --purge; then fail "--uninstall went on when the guide stayed"; fi
+{ [ -x "$t/gone/cadenza" ] && [ -f "$conf/machine.key" ]; } || fail "a stopped --uninstall removed something"
+rm "$t/setup-fails"
+# Homebrew removes its own, and a word it doesn't know installs nothing.
+if env -i PATH="$t/opt/homebrew/bin:${as:+$as:}/usr/bin:/bin" HOME="$home" sh "$t/install.sh" --uninstall </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
+has "$t/out" "brew uninstall cadenza"
+for wrong in --remove --purge; do
+  rm -rf "$t/gone"
+  if remove "$wrong"; then fail "$wrong alone must fail"; fi
+  [ ! -e "$t/gone/cadenza" ] || fail "$wrong installed cadenza"
+done
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails install.sh test(s) failed" >&2
   exit 1

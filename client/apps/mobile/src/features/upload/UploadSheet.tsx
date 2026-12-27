@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { fileKind, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
-import { ApiError, uploadFiles, type UploadItem } from "@cadenza/app-transport";
+import { ApiError, uploadFiles, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -17,6 +17,7 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { placesOf, startPlace } from "../../lib/newPlace";
+import { notePrefs } from "../../native/notePrefs";
 import { placeAnswered, useSavedPlace } from "../../native/newPlace";
 import { PlaceChoice } from "../place/PlaceChoice";
 import { AlsoLinks } from "../sharing/AlsoLinks";
@@ -184,10 +185,11 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
 
   async function done() {
     if (!conn || !to) return;
-    const audience: UploadAudience =
-      typeof who === "string" ? { rule: who, hidden: false } : { rule: "machine", machine_id: who.machine, hidden: false };
     setBusy(true);
     setError("");
+    // "Only you" is just that, unless new things may show agents their title.
+    const hidden = who === "owner" && (await notePrefs.start()) === "owner";
+    const audience: UploadAudience = typeof who === "string" ? { rule: who, hidden } : { rule: "machine", machine_id: who.machine, hidden };
     try {
       const after = await send(conn.client, to);
       const went = after.filter((r) => r.sent);
@@ -206,7 +208,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
         try {
           await conn.client.call("artifact-access-set", { params: { id: out.artifact_id }, body: audience });
         } catch {
-          throw new Error("Uploaded, but who can read it was not applied. Try again.");
+          throw new PlainError("Uploaded, but who can read it was not applied. Try again.");
         }
       }
       if (asks) void placeAnswered(to, keep);

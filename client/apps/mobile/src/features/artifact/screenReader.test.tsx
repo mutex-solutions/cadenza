@@ -3,7 +3,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Platform } from "react-native";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import { colorsFor } from "../../lib/palette";
 import { aQuestion, aReply, aView, anAccessRequest, fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { openArtifact } from "../../test/openArtifact";
@@ -22,7 +22,7 @@ jest.mock("react-native-webview", () => {
 jest.mock("../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
 
 const { colors } = colorsFor("light", null);
-const fails = () => Promise.reject(new Error("Server down"));
+const fails = () => Promise.reject(new PlainError("Server down"));
 const isSaid = async (text: string | RegExp) => expect((await screen.findByText(text)).props.accessibilityLiveRegion).toBe("polite");
 
 const answered = aQuestion({ id: "q1", post_id: "p1", status: "answered", waiting: false });
@@ -40,7 +40,7 @@ describe("an error is said when it appears", () => {
     await act(async () => refuse());
   };
   it("when an artifact doesn't open", async () => {
-    await screenWith(new Error("Not allowed"));
+    await screenWith(new PlainError("Not allowed"));
     await isSaid("Not allowed.");
   });
   it("when its source is out of reach and it isn't saved", async () => {

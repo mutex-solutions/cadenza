@@ -71,7 +71,7 @@ func (r *repo) UpdateQuestion(ctx context.Context, q *library.Question) error {
 		return wrap(err, "lock thread")
 	}
 	n, err := r.q.UpdateQuestion(ctx, db.UpdateQuestionParams{OwnerID: string(q.Owner), ID: q.ID, Status: q.Status,
-		ReplacedBy: q.ReplacedBy, ClosedAt: nullMS(q.ClosedAt)})
+		ReplacedBy: q.ReplacedBy, ClosedAt: nullMS(q.ClosedAt), Waiting: q.Waiting})
 	return updated(n, err, "question", q.ID)
 }
 

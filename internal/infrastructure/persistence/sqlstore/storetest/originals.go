@@ -432,6 +432,7 @@ func testOriginalAgent(t *testing.T, s Store) {
 				t.Fatalf("on %v: %+v", on, rows)
 			}
 		}
+		wantOriginalOrOwn(t, s, w.thread, on)
 	}
 	for _, kind := range []string{permissiondomain.RuleOwnerOnly, permissiondomain.RuleMachine, permissiondomain.RuleAllAgents} {
 		rule, err := permissiondomain.NewRule(kind, "home")

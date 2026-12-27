@@ -1,5 +1,6 @@
-import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion } from "../src/canvas.ts";
+import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion, writeCanvas } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
+import { pasteItem } from "../src/clipboard.ts";
 
 // The note page around the text: focus, the address after the first save, who can read it, and pictures.
 
@@ -25,8 +26,24 @@ test("on a phone a wide table does not cut off the text around it", async ({ cad
   expect(right).toBeLessThanOrEqual(390);
 });
 
+test("a new note is Only you, stays so with a version, and says when agents are allowed in one press", async ({ cadenza, page }) => {
+  const { client } = cadenza.owner;
+  await page.goto("/new");
+  await writeCanvas(page, "Known to me alone");
+  await page.locator("button.cz-note-access").click();
+  const dialog = page.getByRole("dialog", { name: "Agent access" });
+  await expect(dialog.getByRole("radio", { name: "Only you No agent reads it unless you allow it below" })).toBeChecked();
+  await expect(dialog).not.toContainText("Agents see what exists");
+  const mine = (await client.call("library", {})).items.find((i) => i.title === "Known to me alone");
+  const { readers, hidden } = await client.call("artifact-access", { params: { id: mine?.id ?? "" } });
+  expect({ readers, hidden }).toEqual({ readers: 0, hidden: true });
+  await dialog.getByRole("radio", { name: /^All my agents/ }).click();
+  await expect(page.locator(".cz-note-access").first()).toContainText("All your agents can read this");
+});
+
 test("a new canvas does not say Only you once an agent can read it", async ({ cadenza, page }) => {
   const { client } = cadenza.owner;
+  await page.addInitScript(() => localStorage.setItem("cadenza.notes.start", "level"));
   await page.goto("/new");
   await expect(canvasText(page)).toBeVisible();
   await canvasText(page).focus();
@@ -48,15 +65,10 @@ test("a picture pasted into a canvas goes into its text and is not uploaded a se
   await page.goto(`/a/${id}/edit`);
   await canvasText(page).click();
   await page.keyboard.press("ControlOrMeta+End");
-  await canvasText(page).evaluate((el) => {
-    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-    const data = new DataTransfer();
-    data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "seen.png", { type: "image/png" }));
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  });
+  await pasteItem(page, "image/png", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
   await expect(canvasText(page).getByRole("img", { name: "Picture" })).toBeVisible();
   await expectSaved(page);
-  await expect.poll(() => canvasBody(cadenza.owner.client, id)).toContain("seen.webp");
+  await expect.poll(() => canvasBody(cadenza.owner.client, id)).toMatch(/!\[[^\]]*\]\([^)]*\.webp\)/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 

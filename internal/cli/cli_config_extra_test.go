@@ -485,6 +485,9 @@ func TestStatusWithoutASessionKeySaysWhenRemoved(t *testing.T) {
 			w.env["CLAUDE_CODE_SESSION_ID"] = session
 			w.stderr.Reset()
 			out, code := w.run("status")
+			if session != "" && want == spec.ExitOK && !strings.Contains(out, "usage shows here after this session's first post") {
+				t.Errorf("status doesn't say when usage shows: %s", out)
+			}
 			if said := out + w.stderr.String(); code != want || strings.Contains(said, "this machine was removed") != (want != 0) {
 				t.Fatalf("session %q: exit %d, want %d: %s", session, code, want, said)
 			}

@@ -61,6 +61,12 @@ ON CONFLICT (owner_id, person_id) DO NOTHING
 		return `-- name: AddInviteStop :exec
 INSERT INTO invite_stops (email, created_at) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING
 `
+	case "AddKeyRequest":
+		return `-- name: AddKeyRequest :exec
+INSERT INTO key_requests (id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, warned)
+VALUES ($1, $2, $3, $4, $5, $6,
+  $7, $8, $9, $10, $11, $12)
+`
 	case "AddMemberUsage":
 		return `-- name: AddMemberUsage :one
 INSERT INTO member_usage (owner_id, person_id, day, bytes, versions)
@@ -428,6 +434,12 @@ UPDATE share_links SET deleted_at = $1 WHERE id = $2 AND sent_to_sealed <> '' AN
 UPDATE mentions SET state = 'refused', excerpt = ''
 WHERE owner_id = $1 AND artifact_id = $2 AND state = 'asked'
 `
+	case "CloseOpenKeyRequests":
+		return `-- name: CloseOpenKeyRequests :execrows
+UPDATE key_requests SET last_report_missing = (state IN ('live', 'stopping')), state = 'closed', result = $1, sealed = NULL,
+  closed_at = $2
+WHERE state <> 'closed'
+`
 	case "CloseQuestion":
 		return `-- name: CloseQuestion :execrows
 UPDATE questions SET status = $1, replaced_by = $2, closed_at = $3
@@ -661,9 +673,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7,
 `
 	case "CreateDevice":
 		return `-- name: CreateDevice :exec
-INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref)
+INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, keys)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9)
+  $7, $8, $9, $10)
 `
 	case "CreateDeviceRequest":
 		return `-- name: CreateDeviceRequest :exec
@@ -852,8 +864,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 	case "CreateTemplate":
 		return `-- name: CreateTemplate :exec
-INSERT INTO templates (owner_id, name, version, source, definition, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO templates (owner_id, name, version, source, definition, created_at, blocks)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 	case "CreateThread":
 		return `-- name: CreateThread :exec
@@ -885,6 +897,10 @@ DELETE FROM grants WHERE owner_id = $1 AND artifact_id = $2
 	case "DeleteArtifactStars":
 		return `-- name: DeleteArtifactStars :exec
 DELETE FROM stars WHERE artifact_id = $1
+`
+	case "DeleteClosedKeyRequests":
+		return `-- name: DeleteClosedKeyRequests :exec
+DELETE FROM key_requests WHERE state = 'closed' AND closed_at < $1
 `
 	case "DeleteDeviceRequestsBefore":
 		return `-- name: DeleteDeviceRequestsBefore :exec
@@ -1076,8 +1092,8 @@ UPDATE copies SET content = '{}' WHERE id = $1 AND removed_at IS NOT NULL
 	case "EnableDevice":
 		return `-- name: EnableDevice :exec
 
-UPDATE devices SET name = $1, signin_ref = $2, disabled_at = NULL
-WHERE owner_id = $3 AND id = $4
+UPDATE devices SET name = $1, signin_ref = $2, keys = $3, disabled_at = NULL
+WHERE owner_id = $4 AND id = $5
 `
 	case "EndAgentArchive":
 		return `-- name: EndAgentArchive :exec
@@ -1269,11 +1285,11 @@ SELECT owner_id, artifact_id, kind, deleted_at, snapshot FROM deleted_artifacts 
 `
 	case "GetDevice":
 		return `-- name: GetDevice :one
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others, keys FROM devices WHERE owner_id = $1 AND id = $2
 `
 	case "GetDeviceByToken":
 		return `-- name: GetDeviceByToken :one
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = $1 AND provider = $2 AND token = $3
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others, keys FROM devices WHERE owner_id = $1 AND provider = $2 AND token = $3
 `
 	case "GetDeviceRequest":
 		return `-- name: GetDeviceRequest :one
@@ -1298,6 +1314,18 @@ SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted
 	case "GetKeepSharp":
 		return `-- name: GetKeepSharp :one
 SELECT sharp FROM picture_settings WHERE owner_id = $1
+`
+	case "GetKeyHelper":
+		return `-- name: GetKeyHelper :one
+SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered, retry_at, created_at, changed_at FROM key_helpers WHERE owner_id = $1 AND machine_id = $2
+`
+	case "GetKeyRequest":
+		return `-- name: GetKeyRequest :one
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = $1 AND id = $2
+`
+	case "GetKeyRequestOfHelper":
+		return `-- name: GetKeyRequestOfHelper :one
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE id = $1
 `
 	case "GetLevel":
 		return `-- name: GetLevel :one
@@ -1436,7 +1464,7 @@ SELECT created_at FROM stars WHERE owner_id = $1 AND artifact_id = $2
 `
 	case "GetTemplate":
 		return `-- name: GetTemplate :one
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = $1 AND name = $2 AND version = $3
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 AND version = $3
 `
 	case "GetThread":
 		return `-- name: GetThread :one
@@ -1587,7 +1615,7 @@ SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, r
 `
 	case "LatestTemplate":
 		return `-- name: LatestTemplate :one
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC LIMIT 1
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC LIMIT 1
 `
 	case "LibraryPlaces":
 		return `-- name: LibraryPlaces :many
@@ -1612,7 +1640,7 @@ SELECT id, email, name, role, created_at, suspended_at, role_from_sso, pending_e
 `
 	case "ListActiveDevices":
 		return `-- name: ListActiveDevices :many
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = $1 AND disabled_at IS NULL ORDER BY created_at
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others, keys FROM devices WHERE owner_id = $1 AND disabled_at IS NULL ORDER BY created_at
 `
 	case "ListActiveSent":
 		return `-- name: ListActiveSent :many
@@ -1672,6 +1700,10 @@ SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS na
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = $1 ORDER BY b.created_at, b.person_id
+`
+	case "ListComputersWithOpenKeyRequests":
+		return `-- name: ListComputersWithOpenKeyRequests :many
+SELECT DISTINCT owner_id, machine_id FROM key_requests WHERE state <> 'closed' ORDER BY owner_id, machine_id
 `
 	case "ListContacts":
 		return `-- name: ListContacts :many
@@ -1737,9 +1769,17 @@ SELECT l.id, l.people, l.used, l.ended, l.expires_at, l.invited_by, CAST(COALESC
 FROM invite_links l LEFT JOIN invite_joins j ON l.id = j.link_id
 ORDER BY l.created_at DESC, l.id, j.place
 `
+	case "ListKeyHelpers":
+		return `-- name: ListKeyHelpers :many
+SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered, retry_at, created_at, changed_at FROM key_helpers WHERE owner_id = $1 ORDER BY created_at, machine_id
+`
+	case "ListKeyRequests":
+		return `-- name: ListKeyRequests :many
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = $1 ORDER BY asked_at DESC, id
+`
 	case "ListLatestTemplates":
 		return `-- name: ListLatestTemplates :many
-SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at FROM templates t
+SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at, t.blocks FROM templates t
 WHERE t.owner_id = $1
   AND t.version = (SELECT MAX(t2.version) FROM templates t2 WHERE t2.owner_id = t.owner_id AND t2.name = t.name)
 ORDER BY t.name
@@ -1799,6 +1839,11 @@ LIMIT 500
 	case "ListOpenInvites":
 		return `-- name: ListOpenInvites :many
 SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted_by, closed_at FROM invites WHERE closed_at IS NULL AND expires_at > $1 ORDER BY created_at DESC, id
+`
+	case "ListOpenKeyRequests":
+		return `-- name: ListOpenKeyRequests :many
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = $1 AND machine_id = $2 AND state <> 'closed'
+ORDER BY asked_at, id
 `
 	case "ListOpenPublishRequests":
 		return `-- name: ListOpenPublishRequests :many
@@ -2671,6 +2716,25 @@ INSERT INTO files (owner_id, sha256, size, type, name, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (owner_id, sha256) DO NOTHING
 `
+	case "SaveKeyHelper":
+		return `-- name: SaveKeyHelper :exec
+
+INSERT INTO key_helpers (owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered,
+  retry_at, created_at, changed_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+  $7, $8, $9, $10, $11, $12,
+  $13, $14)
+ON CONFLICT (owner_id, machine_id) DO UPDATE SET helper_id = excluded.helper_id, verify_key = excluded.verify_key,
+  statement = excluded.statement, signature = excluded.signature, state = excluded.state, round = excluded.round, warned = excluded.warned,
+  approved_by = excluded.approved_by, unanswered = excluded.unanswered, retry_at = excluded.retry_at, changed_at = excluded.changed_at
+`
+	case "SaveKeyRequest":
+		return `-- name: SaveKeyRequest :execrows
+UPDATE key_requests SET state = $1, result = $2, warned = $3, answered_by = $4,
+  uses = $5, status = $6, last_report_missing = $7, sealed = $8,
+  closed_at = $9
+WHERE owner_id = $10 AND id = $11 AND state <> 'closed'
+`
 	case "SaveNotifySettings":
 		return `-- name: SaveNotifySettings :exec
 INSERT INTO notify_settings (owner_id, settings, updated_at) VALUES ($1, $2, $3)
@@ -2875,6 +2939,11 @@ INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING
 UPDATE share_people SET accepted_at = CASE WHEN state = 'in' THEN 0 ELSE accepted_at END, state = $1
 WHERE owner_id = $2 AND artifact_id = $3 AND person_id = $4
 `
+	case "SetTemplateBlocks":
+		return `-- name: SetTemplateBlocks :exec
+UPDATE templates SET blocks = $1
+WHERE owner_id = $2 AND name = $3 AND version = $4
+`
 	case "ShareInviteByHash":
 		return `-- name: ShareInviteByHash :one
 SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE token_hash = $1
@@ -3022,7 +3091,12 @@ UPDATE shared_pages SET told_at = $1 WHERE copy_id = $2 AND person_id = $3 AND t
 `
 	case "TemplateVersions":
 		return `-- name: TemplateVersions :many
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
+`
+	case "TemplatesWithoutBlock":
+		return `-- name: TemplatesWithoutBlock :many
+SELECT name, version FROM templates
+WHERE owner_id = $1 AND definition LIKE $2 AND blocks NOT LIKE $3 ORDER BY name, version
 `
 	case "ThreadSessions":
 		return `-- name: ThreadSessions :many
@@ -3144,8 +3218,8 @@ WHERE owner_id = $3 AND id = $4 AND status = 'open'
 `
 	case "UpdateQuestion":
 		return `-- name: UpdateQuestion :execrows
-UPDATE questions SET status = $1, replaced_by = $2, closed_at = $3
-WHERE owner_id = $4 AND id = $5
+UPDATE questions SET status = $1, replaced_by = $2, closed_at = $3, waiting = $4
+WHERE owner_id = $5 AND id = $6
 `
 	case "UpdateRecipient":
 		return `-- name: UpdateRecipient :exec

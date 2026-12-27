@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import {
   accessLabel,
+  accessSign,
+  spokenAccess,
   publicSign,
   agentLabel,
   archivedLine,
@@ -79,7 +81,7 @@ export const ItemRow = memo(function ItemRow(props: {
     rowAccessibleLabel({ ...item, title: item.title || "Untitled" }, status, props.now),
     given,
     props.sourceName,
-    access,
+    spokenAccess(access),
     open && !pubBy ? "public" : "",
     pubBy ? `published by ${agentLabel(pubBy.agent)}` : "",
     props.newLabel,
@@ -140,7 +142,7 @@ export const ItemRow = memo(function ItemRow(props: {
             {given ? <GivenLine line={given} when={when} /> : null}
             {access ? (
               <View style={styles.flag} testID="row-access">
-                <Icon name={row.access?.mode === "all" ? "users" : "lock"} size={14} color={colors.muted} />
+                <Icon name={accessSign(access).icon} size={14} color={colors.muted} />
                 <Text style={[styles.when, { color: colors.muted }]}>{access}</Text>
               </View>
             ) : null}

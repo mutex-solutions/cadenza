@@ -1,5 +1,5 @@
 import { exchangeCode, readSignInReturn } from "@cadenza/app-state";
-import { createClient } from "@cadenza/app-transport";
+import { createClient, PlainError } from "@cadenza/app-transport";
 import { enterSource } from "../../app/unsentStore.ts";
 import type { SourceRegistry } from "./registry.ts";
 import type { Pending } from "./sourceModel.ts";
@@ -26,23 +26,23 @@ function parsePending(raw: unknown, now: number): Pending | null {
  */
 export async function finishSignIn(r: SourceRegistry, returnUrl: string, deviceName: string, account: string): Promise<string> {
   const pending = parsePending(r.takePending(), r.now());
-  if (!pending) throw new Error("That sign-in has expired. Add the server again.");
-  if (!r.getState().enabled) throw new Error("This server doesn't let its web app add other servers.");
+  if (!pending) throw new PlainError("That sign-in has expired. Add the server again.");
+  if (!r.getState().enabled) throw new PlainError("This server doesn't let its web app add other servers.");
   r.setAccount(account);
   if (!account || pending.account !== account)
-    throw new Error("You signed in to this server as someone else since. Sign in to the source again.");
+    throw new PlainError("You signed in to this server as someone else since. Sign in to the source again.");
   const back = readSignInReturn(returnUrl, pending.state);
-  if (!back.ok) throw new Error(back.error);
+  if (!back.ok) throw new PlainError(back.error);
   const s = r.source(pending.id);
-  if (!s || s.url !== pending.url) throw new Error("That server isn't in your list any more.");
+  if (!s || s.url !== pending.url) throw new PlainError("That server isn't in your list any more.");
   // The code and verifier go to the source itself, never on to wherever a redirect points.
   const direct: typeof fetch = (input, init) => r.fetch(input, { ...init, redirect: "error" });
   const tokens = await exchangeCode(direct, s.url, back.code, pending.verifier, deviceName);
   const as = createClient({ baseUrl: s.url, token: () => tokens.access, fetch: direct });
   const me = await as.call("me").catch(() => undefined);
   // Anything may have changed while the code was redeemed: keep the tokens only if nothing did.
-  if (!r.current(account)) throw new Error("This server's settings changed. Sign in to the source again.");
-  if (!r.listed(s.id, s.url)) throw new Error("That server was removed.");
+  if (!r.current(account)) throw new PlainError("This server's settings changed. Sign in to the source again.");
+  if (!r.listed(s.id, s.url)) throw new PlainError("That server was removed.");
   // Before the sign-in counts: nobody finds what someone else wrote there.
   enterSource(s.id, me?.owner_id);
   r.tokens.set(s.id, tokens);

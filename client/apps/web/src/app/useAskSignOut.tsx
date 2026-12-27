@@ -1,4 +1,5 @@
 // The question before a sign-out deletes words that were not sent from this browser. Nothing waits: no question.
+import { PlainError } from "@cadenza/app-transport";
 import { useState, type ReactNode } from "react";
 import { countWaiting, leavingWords } from "@cadenza/app-state";
 import { Confirm } from "@cadenza/ui-web";
@@ -34,7 +35,7 @@ export function useLost(doing: Doing, source?: string) {
   };
   const check = () => {
     const now = look();
-    if (now && now !== lost) throw new Error(leavingWords.changed);
+    if (now && now !== lost) throw new PlainError(leavingWords.changed);
   };
   return { lost, look, check };
 }

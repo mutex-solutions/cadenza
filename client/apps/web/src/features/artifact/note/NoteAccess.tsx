@@ -5,6 +5,7 @@ import { accessLine, copyWaitLine, newestOnly, noteWords, pageState, watchCount 
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, useAction } from "@cadenza/ui-web";
+import { AccessSign } from "../../../app/AccessSign.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { ShareDialog } from "../../sharing/index.ts";
 import Mentions from "../mentions/Mentions.tsx";
@@ -25,11 +26,17 @@ interface Props {
 }
 
 export function NoteAccess(props: Props) {
-  return props.artifactId ? <Kept {...props} artifactId={props.artifactId} /> : <New {...props} />;
+  /** Pressed before the note had a version: the dialog opens once it has one. */
+  const [asked, setAsked] = useState(false);
+  return props.artifactId ? (
+    <Kept {...props} artifactId={props.artifactId} asked={asked} />
+  ) : (
+    <New {...props} onAsk={() => setAsked(true)} />
+  );
 }
 
 /** A note nobody else has yet. */
-function New({ session, onDelete }: Props) {
+function New({ session, onDelete, onAsk }: Props & { onAsk: () => void }) {
   const { client, toaster } = useServices();
   const start = notesStartPref.use();
   const seen = everythingSeenPref.use();
@@ -50,11 +57,21 @@ function New({ session, onDelete }: Props) {
     if (session && !session.hold.startOnlyYou(true))
       toaster.show("This note already follows your access level. New ones start as Only you.");
   };
+  // Access belongs to an artifact, and the note is one from its first version on.
+  const change = useAction(async () => {
+    if (!session) return;
+    await session.leave();
+    if (session.hold.artifactId) return onAsk();
+    toaster.show("Write something first, then choose who can read it.");
+  });
   return (
     <>
       <p className="cz-note-access">
-        <Icon name="lock" size={16} />
-        <span>{noteWords.onlyYou}</span>
+        <button type="button" className="cz-note-access" aria-haspopup="dialog" disabled={change.busy} onClick={() => void change.run()}>
+          <AccessSign words={noteWords.onlyYou} size={16} />
+          <span>{noteWords.onlyYou}</span>
+          <Icon name="chev" size={16} />
+        </button>
         {onDelete && (
           <button type="button" className="cz-link" onClick={onDelete}>
             Delete
@@ -80,11 +97,11 @@ function New({ session, onDelete }: Props) {
 const OPEN = new Set(["active", "unconfirmed"]);
 
 /** A note with a version: its access, and its public page when it has one. */
-function Kept({ artifactId, version, title }: Props & { artifactId: string }) {
+function Kept({ artifactId, version, title, asked }: Props & { artifactId: string; asked: boolean }) {
   const { client, onChange, source } = useServices();
   const access = useArtifactAccess(artifactId);
   const [copies, setCopies] = useState<SentCopy[]>([]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(asked);
   const [showPeople, setShowPeople] = useState(false);
   const [{ people, invited }, setPeople] = useState({ people: 1, invited: 0 });
   useEffect(
@@ -119,7 +136,7 @@ function Kept({ artifactId, version, title }: Props & { artifactId: string }) {
   return (
     <>
       <button type="button" className="cz-note-access" disabled={!access.access} onClick={() => setOpen(true)}>
-        <Icon name={link ? "globe" : "lock"} size={16} />
+        {link ? <Icon name="globe" size={16} /> : readers && <AccessSign words={readers} size={16} />}
         <span>{people > 1 && readers === S.library.onlyYou ? S.member.readBy(readers, true) + readers : (readers ?? "…")}</span>
         <Icon name="chev" size={16} />
       </button>

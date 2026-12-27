@@ -136,7 +136,12 @@ it("numbers a second drawing made from the same thing", async () => {
   await screen.findByRole("button", { name: "Draw" });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/drawings")).toHaveLength(1));
-  expect(f.of("POST", "/api/v1/artifacts/drawings")[0]?.body).toMatchObject({ title: "Copy rules (drawing 3)" });
+  expect(f.of("POST", "/api/v1/artifacts/drawings")[0]?.body).toMatchObject({
+    title: "Copy rules (drawing 3)",
+    // A new drawing starts as a new note does.
+    rule: "owner",
+    hidden: true,
+  });
 });
 
 it("shows a drawing opened from a file as its picture, without what is inside it", async () => {

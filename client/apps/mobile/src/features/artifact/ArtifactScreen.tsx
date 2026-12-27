@@ -1,6 +1,16 @@
 import { useMemo, useRef, useState, type ContextType, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { accessLabel, type AddressPlace, agentLabel, artifactCards, heardHas, invitedTo, keepComment, postPages } from "@cadenza/app-state";
+import {
+  accessLabel,
+  type AddressPlace,
+  agentLabel,
+  artifactCards,
+  heardHas,
+  invitedTo,
+  keepComment,
+  postPages,
+  withoutAskedPart,
+} from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { MentionCard } from "../sharing/MentionCard";
 import { MentionQuestions } from "../sharing/MentionQuestions";
@@ -140,6 +150,16 @@ function useThreadState(id: string) {
   return { view, unavailable, offline: syncState.connection === "offline" };
 }
 
+/** The version's pages as the screen draws them: a question on its card isn't said again as a part. */
+function usePosts(shown: Parameters<typeof hostPosts>[0], view: ThreadView | undefined, viewsOnly: boolean) {
+  const { questions, replies } = view ?? {};
+  const drawn = useMemo(() => shown && withoutAskedPart(shown, questions ?? [], replies ?? []), [shown, questions, replies]);
+  return useMemo(
+    () => hostPosts(drawn, view?.thread.kind, !viewsOnly, !!view?.origin),
+    [drawn, view?.thread.kind, viewsOnly, view?.origin],
+  );
+}
+
 /**
  * One artifact: its header, round tabs, what the agent asks, then the chosen round in the locked-down viewer.
  * One scroll view holds all of it, so only the question bar stays in sight. A web page or picture in full screen hides
@@ -198,10 +218,7 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
     seek: toQuestion.seek,
     screen: { topAt, pageAt, going: toQuestion.going },
   });
-  const posts = useMemo(
-    () => hostPosts(shown, view?.thread.kind, !viewsOnly, !!view?.origin),
-    [shown, view?.thread.kind, viewsOnly, view?.origin],
-  );
+  const posts = usePosts(shown, view, viewsOnly);
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
   const blocks = useBlockComments(view, shown, comment, setComment, setPicking, { viewsOnly, shared: !!member || (count ?? 1) > 1 });
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);

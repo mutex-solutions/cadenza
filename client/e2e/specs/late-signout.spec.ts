@@ -46,7 +46,7 @@ for (const [where, start] of Object.entries(servers))
       await tab.getByRole("button", { name: "Sign in with the password" }).click();
       const inside = { name: "Skip to content" };
       // A public server asks for the @name once, at the first sign-in.
-      const later = tab.getByRole("button", { name: "Not now" });
+      const later = tab.getByRole("button", { name: "Not now", exact: true });
       await expect(tab.getByRole("link", inside).or(later).first()).toBeAttached({ timeout: 15_000 });
       if (await later.isVisible()) await later.click();
       await expect(tab.getByRole("link", inside)).toBeAttached({ timeout: 15_000 });

@@ -2,6 +2,7 @@ package drawing
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -65,7 +66,7 @@ func (s *Scene) write(els []object) ([]byte, error) {
 }
 
 func addShapes(els, add []object, ids map[string]object, changed, placed map[string]bool) ([]object, error) {
-	for _, a := range add {
+	for i, a := range add {
 		if err := checkFields(str(a["id"]), a, nil); err != nil {
 			return nil, err
 		}
@@ -74,8 +75,11 @@ func addShapes(els, add []object, ids map[string]object, changed, placed map[str
 			e[k] = v
 		}
 		id := str(e["id"])
-		if id == "" || ids[id] != nil {
-			return nil, kernel.Invalid("give each shape its own id")
+		if err := newID(a, i, id, ids); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(shapeTypes, str(e["type"])) {
+			return nil, unknownType(e, i)
 		}
 		ids[id] = e
 		changed[id], placed[id] = true, true
@@ -170,7 +174,7 @@ func indexRemaining(els []object, remove []string) (map[string]object, map[strin
 	removed := map[string]bool{}
 	for _, id := range remove {
 		if id == "" || ids[id] == nil {
-			return nil, nil, kernel.Invalid("unknown shape")
+			return nil, nil, notThere("remove", id, ids)
 		}
 		removed[id] = true
 		ids[id]["isDeleted"] = true
@@ -206,7 +210,7 @@ func updateShapes(set []object, ids map[string]object, of changedShapes) error {
 		id := str(a["id"])
 		e := ids[id]
 		if id == "" || e == nil {
-			return kernel.Invalid("unknown shape")
+			return notThere("set", id, ids)
 		}
 		if err := checkFields(id, a, e); err != nil {
 			return err

@@ -212,8 +212,12 @@ describe("Expo's web streams, left out of the phone app", () => {
     const [read, id] = [fs.readFileSync, load.resolve("./metro/worker.js")];
     const { transformer } = load("./metro.config.js");
     let added = "";
-    fs.readFileSync = (file, ...rest) =>
-      file === path.join(app, "metro", rule) ? Buffer.concat([read(file), Buffer.from(added)]) : read(file, ...rest);
+    // As text when it is asked for as text: Node reads a rule with it that no test before has loaded.
+    fs.readFileSync = (file, ...rest) => {
+      const now = read(file, ...rest);
+      if (file !== path.join(app, "metro", rule)) return now;
+      return typeof now === "string" ? now + added : Buffer.concat([now, Buffer.from(added)]);
+    };
     const kept = load.cache[id];
     delete load.cache[id];
     try {

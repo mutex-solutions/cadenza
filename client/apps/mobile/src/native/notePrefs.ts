@@ -1,7 +1,7 @@
 // What this phone remembers about notes. Settings sync carries how new ones start and the notice seen, nothing else.
 import { useEffect, useState } from "react";
 import { askServerHas, serverHas } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import { STORE_KEYS, notesFeatureKey } from "../lib/storeKeys";
 import { secureStore } from "./secureStore";
 
@@ -11,14 +11,31 @@ const read = (key: string) => secureStore.getItemAsync(key).catch(() => null);
 /** A choice that can't be written holds nothing up: it is as before after a restart. */
 const quiet = (p: Promise<void>) => p.catch(() => undefined);
 
+/** Whether settings sync carries a choice of how notes start. */
+async function syncedStart(): Promise<boolean> {
+  try {
+    const kept = JSON.parse((await read(STORE_KEYS.settingsSyncStamps)) ?? "{}") as { notes?: { notes_start?: number } };
+    return !!kept.notes?.notes_start;
+  } catch {
+    return false;
+  }
+}
+
 export const notePrefs = {
   flag: async (name: Flag): Promise<boolean> => (await read(STORE_KEYS[name])) === "1",
   setFlag(name: Flag, on: boolean): Promise<void> {
     const KEY = STORE_KEYS[name];
     return quiet(on ? secureStore.setItemAsync(KEY, "1") : secureStore.deleteItemAsync(STORE_KEYS[name]));
   },
-  /** Whether a new note starts for the person only ("owner") or follows their access level. */
-  start: async (): Promise<"level" | "owner"> => ((await read(STORE_KEYS.notesStart)) === "owner" ? "owner" : "level"),
+  /** How the person chose that new notes start; undefined when nobody did. */
+  async chosenStart(): Promise<"level" | "owner" | undefined> {
+    const start = await read(STORE_KEYS.notesStart);
+    if (start === "owner" || start === "level") return start;
+    // Before 0.3.16 "level" was the default, and a choice of it that came by sync left only its stamp.
+    return (await syncedStart()) ? "level" : undefined;
+  },
+  /** "owner": a new note is Only you and hidden from agents until the person allows it. "level": it follows the access level, so agents see its title. */
+  start: async (): Promise<"level" | "owner"> => (await notePrefs.chosenStart()) ?? "owner",
   setStart: (start: "level" | "owner"): Promise<void> => quiet(secureStore.setItemAsync(STORE_KEYS.notesStart, start)),
   /** Whether the source was ever heard to save canvases by itself. */
   hasNotes: async (sourceId: string): Promise<boolean> => (await read(notesFeatureKey(sourceId))) === "1",
@@ -41,7 +58,7 @@ export async function sourceHasNotes(sourceId: string, client: Pick<Client, "cal
 }
 
 /** The source runs a version that would take a note for a draft and publish it: it is sent none. */
-export class TooOldForNotes extends Error {
+export class TooOldForNotes extends PlainError {
   constructor(sourceName: string) {
     super(`${sourceName} runs a version older than 0.3.7, which doesn't support notes.`);
     this.name = "TooOldForNotes";

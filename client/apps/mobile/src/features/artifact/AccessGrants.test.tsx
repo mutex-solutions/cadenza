@@ -1,5 +1,6 @@
 /** Can edit and Can view in the access sheet, and what Remove leaves behind. */
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { screenReaderProblems } from "../../test/a11y";
@@ -44,11 +45,11 @@ function setup(
       return {};
     },
     access: () => {
-      if (opts.noLevel) throw new Error("Offline");
+      if (opts.noLevel) throw new PlainError("Offline");
       return { level: opts.level ?? 1 };
     },
     "grant-edit": (o) => {
-      if (opts.failEdit) throw new Error("Offline");
+      if (opts.failEdit) throw new PlainError("Offline");
       grants = grants.map((g) => ({ ...g, ...(o as { body: object }).body }));
       return {};
     },

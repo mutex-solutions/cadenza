@@ -29,6 +29,12 @@ export function drawingPicture(files: readonly FileRef[], scene: FileRef): FileR
   return files.find((f) => f.type.startsWith("image/") && (f.name === `${stem}.png` || f.name === `${stem}.webp`));
 }
 
+/** Whether body has a place for the drawing of this name, by the name or by what files has under it. */
+export function drawingPlaced(name: string, files: readonly FileRef[], body: string): boolean {
+  const now = targets(body);
+  return now.has(name) || files.some((f) => f.name === name && now.has(`cadenza-file:${f.sha256}`));
+}
+
 /** The files of one open note, over time. */
 export class NoteFiles {
   /** Files the text has named since the note was opened. */

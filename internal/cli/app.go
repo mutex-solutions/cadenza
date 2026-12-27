@@ -57,6 +57,7 @@ type App struct {
 	// args are the command's arguments: an error that starts with one keeps
 	// it as it was typed.
 	args []string
+	keys keySwitch
 }
 
 // NewApp returns an App wired to the real process environment.
@@ -135,6 +136,7 @@ func (a *App) deprecated(old, now string) {
 func (a *App) Run(args []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	a.keys.on = false // an earlier run's yes was for that command only
 	if len(args) == 0 {
 		a.usage()
 		return 0
@@ -145,6 +147,9 @@ func (a *App) Run(args []string) int {
 	if args = globalsLast(args); len(args) == 0 {
 		a.usage()
 		return 0
+	}
+	if code, done := a.keyCommand(ctx, args); done {
+		return code
 	}
 	// Help never dispatches a command, so no command or guide refresh runs.
 	if code, done := a.helpCommand(args); done {
@@ -164,7 +169,15 @@ func (a *App) Run(args []string) int {
 		a.refreshGuides()
 	}
 	a.args = args[1:]
-	err := cmd.run(ctx, a, args[1:])
+	if cmd.Agent {
+		a.warnUnnamed(cmd.Name, args[1:])
+	}
+	return a.exitCode(cmd.run(ctx, a, args[1:]))
+}
+
+// exitCode is the process exit code after a command; it prints an error that
+// has not been printed yet.
+func (a *App) exitCode(err error) int {
 	if err == nil {
 		return 0
 	}

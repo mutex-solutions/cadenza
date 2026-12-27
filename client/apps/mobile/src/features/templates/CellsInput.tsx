@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { MARKS, cellsProblem, cellText, noCells, pasteCells, plainName, readCells, type Cells } from "@cadenza/app-state";
+import { MARKS, cellText, noCells, pasteCells, plainName, readCells, type Cells } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
@@ -14,7 +14,8 @@ import { SectionLabel } from "../../ui/SectionLabel";
 const words = S.templates;
 const STEP = 20;
 
-export function CellsInput({ cells, max, change }: { cells: Cells; max?: number; change: (cells: Cells) => void }) {
+/** What is wrong with the cells is said at Create (PageForm), which stays in sight. */
+export function CellsInput({ cells, change }: { cells: Cells; change: (cells: Cells) => void }) {
   const { grid, mark } = cells;
   const [shown, show] = useState(STEP);
   const [nothing, setNothing] = useState(false);
@@ -36,7 +37,6 @@ export function CellsInput({ cells, max, change }: { cells: Cells; max?: number;
     if (text.trim()) put(noCells(cells) ? readCells(text) : pasteCells(grid, grid.length, 0, readCells(text)));
   }
   const rows = grid.length - 1;
-  const problem = noCells(cells) ? undefined : cellsProblem(cells, max);
   return (
     <View style={{ gap: 8 }}>
       <Note>{mark ? words.chartHint : words.cellsHint}</Note>
@@ -60,7 +60,6 @@ export function CellsInput({ cells, max, change }: { cells: Cells; max?: number;
         </View>
       ))}
       {rows > shown ? <Button title={words.moreRows(rows - shown)} onPress={() => show(shown + STEP)} /> : null}
-      {problem ? <Note>{problem}</Note> : null}
       <Button
         title={words.addRow.slice(2)}
         onPress={() => {

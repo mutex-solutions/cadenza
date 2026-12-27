@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import type { InviteLinkOutput, InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText } from "@cadenza/ui-web";
 import { useRef } from "react";
@@ -42,7 +43,7 @@ export function InviteReceipt({ invite, resent }: { invite: InviteOutput | Invit
       <span className="sr-only" aria-live="polite">
         {copied && <span key={presses}>The link is copied.</span>}
       </span>
-      <ErrorText key={presses} error={copied === false && new Error(`The link is selected. ${copyKeysHint()}`)} />
+      <ErrorText key={presses} error={copied === false && new PlainError(`The link is selected. ${copyKeysHint()}`)} />
     </div>
   );
 }

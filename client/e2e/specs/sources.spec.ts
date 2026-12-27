@@ -220,7 +220,8 @@ guideCase(
     await app.open("u1");
     await app.moreMenu("Share");
     await app.share.getByRole("radio", { name: "Send a copy" }).click();
-    await expect(app.share.getByText("From Home.", { exact: true })).toBeVisible();
+    // Home is Local with no server connected to send through: it says so, by its name, instead of "From Home.".
+    await expect(app.share.getByText(/^Home is for one person: you\. /)).toBeVisible();
   },
   sourcesTest,
 );

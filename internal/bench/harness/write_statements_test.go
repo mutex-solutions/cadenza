@@ -47,7 +47,11 @@ func writeStatements(t *testing.T, path string) {
 	// Upload four distinct files per version; repeating a scene is a no-op.
 	var made spec.PublishOutput
 	run("drawing-new", member, "artifacts/drawings",
-		spec.DrawingNewInput{Title: "Plan", DrawingInput: uploadDrawing(t, p, member, "Plan")}, &made, budget{31, 33})
+		spec.DrawingNewInput{Title: "Plan", Rule: "follow", DrawingInput: uploadDrawing(t, p, member, "Plan")}, &made, budget{31, 33})
+	// An app that names no audience: how new notes start is read, and the private rule kept.
+	var private spec.PublishOutput
+	run("drawing-new-private", member, "artifacts/drawings",
+		spec.DrawingNewInput{Title: "Mine", DrawingInput: uploadDrawing(t, p, member, "Mine")}, &private, budget{33, 35})
 	var saved spec.NoteSaved
 	run("drawing-save", member, "artifacts/"+made.ArtifactID+"/drawing",
 		spec.DrawingSaveInput{BaseVersion: 1, DrawingInput: uploadDrawing(t, p, member, "Done")}, &saved, budget{38, 39})

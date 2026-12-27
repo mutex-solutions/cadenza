@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { linkToken } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { forgetWords } from "../../app/unsentWords.ts";
@@ -30,7 +30,7 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
     history.replaceState(null, "", location.pathname);
     if (hashToken) sessionStorage.setItem(TOKEN_STORAGE, hashToken);
     if (!token) {
-      setError(new Error("This verification link has no code. Ask for a new one from Settings."));
+      setError(new PlainError("This verification link has no code. Ask for a new one from Settings."));
       return;
     }
     tokenRef.current = token;

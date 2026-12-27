@@ -1,6 +1,6 @@
 // The texts a canvas editor chooses between: what a draft and a version hold, when two are the same, what a refusal
 // means, and what the person is told.
-import type { ApiError } from "@cadenza/app-transport";
+import { PlainError, type ApiError } from "@cadenza/app-transport";
 import type { FileRef, ThreadView } from "@cadenza/app-transport/api";
 import { agentOn, type AgentRef } from "./editing.ts";
 import { readersLine } from "./wording.ts";
@@ -67,7 +67,7 @@ export function added({ by, version, maybe }: NewerVersion): string {
 }
 
 /** Another text is there, and nothing was written over it: the person chooses. The message says which text. */
-export class DraftConflict extends Error {
+export class DraftConflict extends PlainError {
   constructor(what: string = draftConflictWords.what) {
     super(what);
     this.name = "DraftConflict";
@@ -78,7 +78,7 @@ export class DraftConflict extends Error {
  * The draft was gone, or its canvas too, so the text was saved as a new draft. Nothing was published: the person hears
  * what publishing does now and who can read it, and presses Publish again. The editor calls told once this is on the screen.
  */
-export class DraftMoved extends Error {
+export class DraftMoved extends PlainError {
   constructor(canvas: string | undefined, readers: number | undefined) {
     const now = canvas
       ? "Your text is saved as a new draft of this note. Check the latest version, then press Publish again to add yours."

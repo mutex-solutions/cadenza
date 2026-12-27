@@ -118,7 +118,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	d, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
 	switch {
 	case err == nil:
-		return DeviceOutput{DeviceID: d.ID}, s.repo.EnableDevice(ctx, owner, d.ID, name, signIn)
+		return DeviceOutput{DeviceID: d.ID}, s.repo.EnableDevice(ctx, owner, d.ID, notifydomain.Registration{Name: name, SignIn: signIn, Keys: in.Keys})
 	case !kernel.Is(err, kernel.KindNotFound):
 		return DeviceOutput{}, err
 	}
@@ -140,7 +140,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 			WithFix("remove a device in Settings → Notifications first")
 	}
 	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: old.lastOK,
-		SignIn: signIn}
+		SignIn: signIn, Keys: in.Keys}
 	if err := s.repo.CreateDevice(ctx, d); err != nil || old.others == 0 {
 		return DeviceOutput{DeviceID: d.ID}, err
 	}
@@ -249,14 +249,23 @@ type sendOutcome struct {
 // logging each send and disabling devices their provider says are gone.
 func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message) (sendOutcome, error) {
 	devices, err := s.repo.ListActiveDevices(ctx, owner)
-	if err != nil || len(devices) == 0 {
+	if err != nil {
 		return sendOutcome{}, err
 	}
+	return s.sendTo(ctx, owner, devices, msg)
+}
+
+// sendTo is sendAll for some of the owner's active devices.
+func (s *Service) sendTo(ctx context.Context, owner kernel.OwnerID, devices []notifydomain.Device, msg Message) (sendOutcome, error) {
+	if len(devices) == 0 {
+		return sendOutcome{}, nil
+	}
+	var err error
 	if msg.Badge, err = s.counter.NeedsYou(ctx, owner); err != nil {
 		return sendOutcome{}, err
 	}
 	// Eight sends in flight give even the last of twenty devices a turn
-	// within HandleTimeout. Each device checks access when its turn starts.
+	// within HandleTimeout. Each device is read and checked when its turn starts.
 	slots := make(chan struct{}, 8)
 	results := make([]oneSend, len(devices))
 	errs := make([]error, len(devices))
@@ -265,7 +274,7 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			results[i], errs[i] = s.sendDevice(ctx, &devices[i], msg)
+			results[i], errs[i] = s.sendDevice(ctx, owner, devices[i].ID, msg)
 		})
 	}
 	wg.Wait()
@@ -284,8 +293,10 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 	return out, errors.Join(errs...)
 }
 
-func (s *Service) sendDevice(ctx context.Context, d *notifydomain.Device, msg Message) (oneSend, error) {
-	if live, err := s.stillSignedIn(ctx, d); err != nil || !live {
+// sendDevice sends msg to a device as it is registered now.
+func (s *Service) sendDevice(ctx context.Context, owner kernel.OwnerID, id string, msg Message) (oneSend, error) {
+	d, err := s.currentDevice(ctx, owner, id)
+	if err != nil || d == nil || msg.Kind == notifydomain.KindKey && !showsKeysFor(d, msg.allowed) {
 		return oneSend{}, err
 	}
 	if msg.shared {

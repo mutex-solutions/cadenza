@@ -107,7 +107,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
                 <p key={b.name}>{words.keepsBlock(plainName(b.name), b.version, b.in_use)}</p>
               ))}
               <button className="btn" disabled={busy} onClick={() => void act("update")}>
-                {words.update}
+                {words.update(item.blocks.some((b) => b.in_use < b.version))}
               </button>
             </div>
           )}

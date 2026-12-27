@@ -32,7 +32,7 @@ async function openList() {
 }
 
 describe("what Add to queue and Skip do", () => {
-  const line = "Queue for later. Skip tells the agent.";
+  const line = "Add to queue saves your answer to send later. Skip tells the agent you won't answer.";
 
   it("is said under the first question, and no more once you used one", async () => {
     answeredBeforePref.set(false);

@@ -1,5 +1,5 @@
 // One source's library as the phone's store holds it, and as the screen gets it.
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import type { LibraryCounts, LibraryItem, Machine } from "@cadenza/app-transport/api";
 import { timeAgo } from "../format.ts";
 import { HOSTED_URL, sourceId } from "../sources/address.ts";
@@ -84,10 +84,6 @@ export function sourceLibrary(conn: SourceConnection, l: Loaded, now: number): S
   };
 }
 
-export function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /** What stays of a source that gave no library: `loaded` when that changes, `error` when the person must read why. */
 export function whenFailed(had: Loaded | undefined, err: unknown): { loaded?: Loaded; error?: string } {
   const base: Loaded = had ?? { view: EMPTY_VIEW, machines: [], signedIn: true, reachable: true, query: "" };
@@ -96,5 +92,5 @@ export function whenFailed(had: Loaded | undefined, err: unknown): { loaded?: Lo
   }
   if (err instanceof ApiError && err.offline) return { loaded: { ...base, reachable: false } };
   // Rows kept from an earlier run are not today's: they show as saved until the server gives the library.
-  return { ...(base.fromKept && { loaded: { ...base, reachable: false } }), error: errorText(err) };
+  return { ...(base.fromKept && { loaded: { ...base, reachable: false } }), error: errorLine(err) };
 }

@@ -2,11 +2,11 @@
 // again as it was, before anything newer: the server then knows it, and it is neither a second drawing nor a conflict.
 import { editorId as retry } from "../note/noteStart.ts";
 import { saveInline } from "./inline.ts";
-import { ApiError } from "@cadenza/app-transport";
+import { errorLine, ApiError } from "@cadenza/app-transport";
 import { agentLabel, versionOnScreen } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { Services } from "../../../app/services.tsx";
-import { notesStartPref } from "../../../app/notePrefs.ts";
+import { newNoteAudience } from "../../../app/notePrefs.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
 import { mayTry } from "@cadenza/app-state/web";
@@ -35,8 +35,9 @@ export interface Start {
 }
 
 /** The board changes its shapes in place. */
-const snapshot = ({ id, title, version, retry, scene }: Draft): Sent => ({
+const snapshot = ({ id, title, version, retry, scene, from }: Draft): Sent => ({
   id,
+  from,
   title,
   version,
   retry,
@@ -107,11 +108,12 @@ export class Session {
     if (fresh) this.draft.version = fresh.version;
     const file = fresh?.file ?? this.start.file;
     if (file) this.draft.scene = await readScene(file, this.start.resolve);
+    if (this.start.inline && file && "sha256" in file) this.draft.from = file.sha256;
     if (!this.start.id && (this.start.file || this.start.initial || this.start.diagram)) this.change(this.draft.scene);
   }
   change(scene: Scene, title = this.draft.title) {
     if (this.blocked || this.lost || this.resume) return;
-    this.draft = { ...this.draft, scene, title, changed: Date.now(), retry: retry() };
+    this.draft = { ...this.draft, scene, title, changed: Date.now(), retry: retry(), waits: undefined };
     this.dirty = true;
     this.error = "";
     this.refused = undefined;
@@ -134,6 +136,12 @@ export class Session {
   get safe(): boolean {
     return this.store.read()?.retry === this.draft.retry;
   }
+  /** Whether closing the editor now would lose strokes: not saved, and this device can't keep them. Tries to first. */
+  loses(): boolean {
+    if (!this.dirty || this.blocked || !this.store.current() || this.takenOver) return false;
+    this.keep();
+    return !this.safe;
+  }
   /** Somebody went on from the kept drawing after this editor closed: what is kept is theirs. */
   private get takenOver(): boolean {
     const kept = this.left && this.store.read();
@@ -148,6 +156,7 @@ export class Session {
     if (this.sending) return this.sending.then((ok) => ok && this.save(explicit));
     if (!this.store.current() || this.lost || this.blocked || this.conflict) return Promise.resolve(false);
     this.resume = false;
+    this.draft = { ...this.draft, waits: undefined };
     this.keep();
     this.refused = undefined;
     const bad = unsaveable(this.draft.scene);
@@ -181,8 +190,10 @@ export class Session {
   }
   private async sendAll() {
     const { sent, scene } = this.draft;
-    if (!sent) return this.send(snapshot(this.draft));
-    if (!(await this.send({ ...sent, scene: sent.scene ?? scene }))) return false;
+    // What goes into an open note is only here yet: the newest is all of it.
+    if (!sent || this.start.insert) return this.send(snapshot(this.draft));
+    // It may have arrived and been undone since: over a newer version it asks.
+    if (!(await this.send({ ...sent, from: undefined, scene: sent.scene ?? scene }))) return false;
     return !this.dirty || this.send(snapshot(this.draft));
   }
   private async saveDrawing(d: Sent, sending: () => void) {
@@ -200,7 +211,7 @@ export class Session {
             ...data,
             title: d.title.trim() || S.drawing.untitled,
             retry_id: d.retry,
-            ...(this.start.audience ?? (notesStartPref.get() === "owner" ? { rule: "owner", hidden: true } : {})),
+            ...(this.start.audience ?? newNoteAudience()),
           },
         });
     return out;
@@ -213,7 +224,7 @@ export class Session {
       await this.app.client.call("artifact-rename", { params: { id }, body: { title } });
     } catch (e) {
       this.draft = { ...this.draft, title: sent };
-      this.app.toaster.show((e instanceof Error && e.message) || S.drawing.lost);
+      this.app.toaster.show(errorLine(e, S.drawing.lost));
     }
   }
   private async send(d: Sent): Promise<boolean> {
@@ -233,10 +244,10 @@ export class Session {
         this.store.clear();
         return true;
       }
-      const out =
+      const out: { artifact_id: string; version: number; from?: string } =
         this.start.inline && d.id ? await saveInline(this.app, d, this.start.inline, sending) : await this.saveDrawing(d, sending);
       this.dirty = this.draft.retry !== d.retry;
-      this.draft = { ...this.draft, id: out.artifact_id, version: out.version, sent: undefined };
+      this.draft = { ...this.draft, id: out.artifact_id, version: out.version, from: out.from, sent: undefined };
       this.offline = false;
       if (!this.blocked && !this.takenOver && this.store.current()) {
         if (!d.id) {
@@ -274,8 +285,12 @@ export class Session {
         } catch {
           this.error = S.drawing.lost;
         }
+      } else if (e instanceof ApiError && e.reason === "writing") {
+        this.offline = false;
+        this.draft = { ...this.draft, waits: true };
+        this.keep();
       } else if (e instanceof ApiError && e.offline) this.offline = true;
-      else this.error = (e instanceof Error && e.message) || S.drawing.lost;
+      else this.error = errorLine(e, S.drawing.lost);
       return false;
     }
   }

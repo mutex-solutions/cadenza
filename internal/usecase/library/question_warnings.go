@@ -8,10 +8,30 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // What an agent is told about its questions when it posts or asks. It is
 // read from what is stored, so a retry after a lost answer says the same.
+
+// undrawn says in one warning which diagrams and charts of p can't be drawn,
+// and what to do.
+func undrawn(p *Post) []string {
+	var said strings.Builder
+	for _, a := range p.Attachments {
+		for _, w := range template.Undrawn(a.View) {
+			said.WriteString(w)
+			if !strings.HasSuffix(w, "?") {
+				said.WriteString(".")
+			}
+			said.WriteString(" ")
+		}
+	}
+	if said.Len() == 0 {
+		return nil
+	}
+	return []string{said.String() + "Your human may not see it drawn: correct it and post a new version to artifact " + p.ThreadID}
+}
 
 // maxNamedQuestions is how many ids a warning lists.
 const maxNamedQuestions = 10
@@ -50,6 +70,17 @@ func (s *Service) asked(ctx context.Context, r Repo, a Actor, p *Post, out *Show
 	}
 	out.Warnings = append(out.Warnings, stillWaiting(a, p, posts, elsewhere)...)
 	return nil
+}
+
+// nobodyAsked warns that post p shows a decision without a question to answer:
+// it reads like one, but only a question reaches the owner as one.
+func nobodyAsked(p *Post, out *ShowOutput) {
+	if out.QuestionID != "" || len(out.QuestionIDs) > 0 ||
+		!slices.ContainsFunc(p.Attachments, func(a Attachment) bool { return a.Template == DecisionTemplate }) {
+		return
+	}
+	out.Warnings = append(out.Warnings, fmt.Sprintf("nobody was asked: the decision template only shows a decision. "+
+		"To get an answer, run `cadenza ask \"…\" --about %s`; next time run only `cadenza ask`, which posts the decision too", p.ID))
 }
 
 // posted is a post stored in this transaction: its artifact as it was before

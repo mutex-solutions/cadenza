@@ -1,5 +1,6 @@
 /** Styles shared by the reply panel's cards. */
 import { StyleSheet } from "react-native";
+import { MONO } from "../../../theme";
 
 export const replyStyles = StyleSheet.create({
   card: {
@@ -10,7 +11,7 @@ export const replyStyles = StyleSheet.create({
     gap: 4,
   },
   /** Every line has a size of its own: without one the app's Text size leaves it small. */
-  said: { fontSize: 14, lineHeight: 20 },
+  said: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 6 },
   chip: {
     borderWidth: 1,

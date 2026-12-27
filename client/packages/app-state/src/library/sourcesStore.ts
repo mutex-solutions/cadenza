@@ -1,6 +1,6 @@
 // The merged library of every source; it keeps what it had when a source can't be reached.
 import type { LibraryItem, LibraryQuery } from "@cadenza/app-transport/api";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import { askLibrary } from "./askLibrary.ts";
 import { BOX_ROWS, boxKey } from "./boxKeys.ts";
 import { boxPart, boxTotal } from "./boxes.ts";
@@ -11,7 +11,7 @@ import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from ".
 import { OwnChanges } from "./ownChanges.ts";
 import { whilePulling } from "./pullWait.ts";
 import type { SourceLibrary } from "./rows.ts";
-import { errorText, sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
+import { sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
 import { diskRows, savedRows } from "./savedRows.ts";
 import type { SourcesLibraryState, SourcesLibraryStoreOptions } from "./sourcesState.ts";
 import { StarTaps, type StarEnd } from "./starTaps.ts";
@@ -295,7 +295,7 @@ export class SourcesLibraryStore {
     if (failed && !now.replaced) this.own.refused(id, artifactId);
     if (now.settled) this.own.starred(id, artifactId);
     if (now.replaced) return "replaced";
-    if (failed) this.set({ error: errorText(failed.failed) });
+    if (failed) this.set({ error: errorLine(failed.failed) });
     return failed ?? "taken";
   }
 

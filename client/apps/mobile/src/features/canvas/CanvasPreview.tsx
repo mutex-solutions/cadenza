@@ -44,7 +44,7 @@ function PreviewFile({ block: { file, alt } }: { block: Extract<MdBlock, { kind:
   if (!uri)
     return (
       <View style={picture && box}>
-        <Text style={{ color: colors.muted }}>{file.name}</Text>
+        <Text style={{ color: colors.muted, fontFamily: MONO }}>{file.name}</Text>
       </View>
     );
   if (picture) {

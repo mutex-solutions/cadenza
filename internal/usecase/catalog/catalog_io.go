@@ -64,4 +64,6 @@ type Check struct {
 	Problems   []string        `json:"problems,omitempty"`
 	Warnings   []string        `json:"warnings,omitempty"`
 	Definition json.RawMessage `json:"definition,omitempty"`
+
+	blocks map[string]int // the versions of the owner's blocks a template uses
 }

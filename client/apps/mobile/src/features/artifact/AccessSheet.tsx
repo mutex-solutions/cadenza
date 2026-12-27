@@ -107,6 +107,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
 
   const reload = () => load(props.id ?? "");
   const a = access;
+  const line = a && (props.artifact ?? row)?.kind === "canvas" ? accessLine(a) : "";
   const failed = error || (a ? "" : loadError);
   return (
     <Sheet visible={props.id !== null} title={S.menu.whoCanRead} onClose={props.onClose} testID="access-sheet">
@@ -120,7 +121,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
               key={r.rule}
               kind="radio"
               label={r.label}
-              hint={a.rule === r.rule && (props.artifact ?? row)?.kind === "canvas" ? accessLine(a) : r.hint}
+              hint={a.rule === r.rule && line && line !== r.label ? line : r.hint}
               checked={a.rule === r.rule}
               onPress={() => void set(r.rule)}
             />

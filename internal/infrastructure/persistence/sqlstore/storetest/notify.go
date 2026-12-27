@@ -163,7 +163,7 @@ func notifyBadge(t *testing.T, r notifydomain.Repo) {
 	if err := r.SetDeviceBadgeOthers(ctx, "o_2", "d_badge", 9); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another owner's device badge: %v", err)
 	}
-	must(t, r.EnableDevice(ctx, "o_1", d.ID, "Pixel", ""))
+	must(t, r.EnableDevice(ctx, "o_1", d.ID, notifydomain.Registration{Name: "Pixel"}))
 	if ds, _ := r.ListActiveDevices(ctx, "o_1"); len(ds) != 1 || ds[0].BadgeOthers != 7 {
 		t.Fatalf("device badge: %+v", ds)
 	}
@@ -171,6 +171,27 @@ func notifyBadge(t *testing.T, r notifydomain.Repo) {
 	if err := r.SetDeviceBadgeOthers(ctx, "o_1", "d_badge", 1); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("a disabled device takes no badge: %v", err)
 	}
+}
+
+// testDeviceKeys: whether an app shows requests for keys is what its owner's
+// device said last, on a new device and on one that registers again.
+func testDeviceKeys(t *testing.T, n notifydomain.Repo) {
+	t.Helper()
+	const who = kernel.OwnerID("o_keys")
+	must(t, n.CreateDevice(ctx, &notifydomain.Device{ID: "d_keys", Owner: who, Provider: "relay", Token: json.RawMessage(`"k"`), CreatedAt: t0, LastOKAt: t0, Keys: true}))
+	expect := func(step string, want bool) {
+		t.Helper()
+		if g, err := n.GetDevice(ctx, who, "d_keys"); err != nil || g.Keys != want {
+			t.Fatalf("%s: %+v, %v, want keys %v", step, g, err, want)
+		}
+	}
+	expect("new", true)
+	must(t, n.EnableDevice(ctx, who, "d_keys", notifydomain.Registration{Name: "Pixel"}))
+	expect("registered again without it", false)
+	must(t, n.EnableDevice(ctx, owner, "d_keys", notifydomain.Registration{Keys: true}))
+	expect("another owner's registration", false)
+	must(t, n.EnableDevice(ctx, who, "d_keys", notifydomain.Registration{Name: "Pixel", Keys: true}))
+	expect("and with it", true)
 }
 
 // testDeviceChanges changes device d_1: each change writes only its own
@@ -184,13 +205,13 @@ func testDeviceChanges(t *testing.T, n notifydomain.Repo) {
 		must(t, err)
 		return g
 	}
-	must(t, n.EnableDevice(ctx, stranger, "d_1", "taken over", "d_theirs"))
+	must(t, n.EnableDevice(ctx, stranger, "d_1", notifydomain.Registration{Name: "taken over", SignIn: "d_theirs"}))
 	must(t, n.DisableDevice(ctx, stranger, "d_1", off))
 	must(t, n.MarkDeviceReached(ctx, stranger, "d_1", off))
 	if g := device(); g.Name != "Pixel" || g.SignIn != "" || g.DisabledAt != nil || !g.LastOKAt.Equal(t0) {
 		t.Fatalf("an update for another owner changed the device: %+v", g)
 	}
-	must(t, n.EnableDevice(ctx, owner, "d_1", "Pixel 6a", "d_browser"))
+	must(t, n.EnableDevice(ctx, owner, "d_1", notifydomain.Registration{Name: "Pixel 6a", SignIn: "d_browser"}))
 	must(t, n.MarkDeviceReached(ctx, owner, "d_1", off))
 	must(t, n.DisableSignInDevice(ctx, owner, "d_1", "d_before", off))
 	if g := device(); g.Name != "Pixel 6a" || g.SignIn != "d_browser" || g.DisabledAt != nil || !g.LastOKAt.Equal(off) {
@@ -218,6 +239,7 @@ func testNotify(t *testing.T, s Store) {
 		t.Fatalf("device: %+v", got)
 	}
 	testDeviceChanges(t, n)
+	testDeviceKeys(t, n)
 	last, err := n.LastSentForThread(ctx, owner, "t_1", "")
 	must(t, err)
 	if !last.IsZero() {

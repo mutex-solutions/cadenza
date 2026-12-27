@@ -19,6 +19,8 @@ export const names = {
   recipient: "Email or @name",
   recipientPlace: "@name or email",
   tell: "Tell people: email or @name",
+  /** Under the empty field, when the server knew nothing to make a name from. */
+  choose: "Choose the @name people here see when you share. For example your first name.",
   seen: {
     send: "They will see you as",
     accept: "The others there will see you as",

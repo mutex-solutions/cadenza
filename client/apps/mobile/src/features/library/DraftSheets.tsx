@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useState } from "react";
 import { deleteDraft, draftRowText, renameDraft, showDeleted, type Deleted, type DraftText } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
@@ -85,10 +86,10 @@ function useWritten() {
   /** A draft of the source, with the copy of it this phone has from when it was open. */
   async function removeDraft(place: string, row: { id: string; title: string; updated_at: number }): Promise<Deleted> {
     const conn = sources.conns[place];
-    if (!conn) throw new Error("This source is no longer on this phone.");
+    if (!conn) throw new PlainError("This source is no longer on this phone.");
     const { store, open } = noteAt(place);
     const copy = await store.find({ draftId: row.id });
-    if (copy && (copy.unsent || open(copy.key) || store.busy(copy.key))) throw new Error(noteBusy);
+    if (copy && (copy.unsent || open(copy.key) || store.busy(copy.key))) throw new PlainError(noteBusy);
     const deleted = await deleteDraft(conn.client, row, randomBytes);
     if (copy) await store.removeKept(copy);
     await conn.drafts.gone(row.id);
@@ -100,7 +101,7 @@ function useWritten() {
       if (of.kind === "note") return removeNote(place, of.key, title);
       if (of.kind === "draft") return removeDraft(place, { id: of.id, title, updated_at: of.updatedAt });
       const conn = sources.conns[place];
-      if (!conn) throw new Error("This source is no longer on this phone.");
+      if (!conn) throw new PlainError("This source is no longer on this phone.");
       const deleted = await deleteUnsavedCanvas(place, conn.client, of.id, title);
       if (of.id) await conn.drafts.gone(of.id);
       return deleted;
@@ -109,7 +110,7 @@ function useWritten() {
     async rename({ of, place, name: before }: Held, name: string): Promise<() => Promise<unknown>> {
       if (of.kind === "note") return renameNote(of.key, name, { ...noteAt(place), now: Date.now });
       const client = sources.conns[place]?.client;
-      if (!client || of.kind !== "draft") throw new Error("This source is no longer on this phone.");
+      if (!client || of.kind !== "draft") throw new PlainError("This source is no longer on this phone.");
       const named = await renameDraft(client, { id: of.id, title: before, updated_at: of.updatedAt }, name);
       return () => renameDraft(client, named, before);
     },
@@ -188,7 +189,7 @@ export function DraftSheets(props: { held: Held | null; onShow: (held: Held | nu
         onClose={close}
         onMove={async (source, onlyYou) => {
           if (!note) return;
-          if (openNotes.has(PHONE, note.key) || notes.of(PHONE).busy(note.key)) throw new Error(noteBusy);
+          if (openNotes.has(PHONE, note.key) || notes.of(PHONE).busy(note.key)) throw new PlainError(noteBusy);
           const said = await moveNote(note.key, { place: source, onlyYou });
           close();
           toast(said);

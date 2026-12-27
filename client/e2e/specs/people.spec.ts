@@ -299,7 +299,8 @@ guideCase(
     await app.settings("web-sources");
     await app.button("Show the welcome again").click();
     const welcome = app.dialog("Welcome to Cadenza");
-    for (const start of [/^Pair a CLI/, /^Connect Cadenza Hosted/, "Add another source"]) {
+    // This server's computers are paired already, which the welcome says once it has their list.
+    for (const start of [/^Pair another CLI/, /^Connect Cadenza Hosted/, "Add another source"]) {
       await expect(welcome.getByRole("button", { name: start })).toBeVisible();
     }
   },

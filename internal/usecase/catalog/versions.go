@@ -122,13 +122,15 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 		out.Warnings = addressWarnings(b.HTML + " " + b.CSS + " " + b.Script)
 		out.Definition = raw
 	} else {
-		d, err := template.ParseDefinitionWith(raw, s.blocks(ctx, owner))
+		blocks := s.blocks(ctx, owner)
+		d, err := template.ParseDefinitionWith(raw, blocks)
 		if err != nil {
 			return out, err
 		}
 		e.Kind, e.Name, e.UseFor = "template", d.Name, d.UseFor
 		e.HTML = sampleHTML(d)
 		out.Definition, _ = json.Marshal(d)
+		out.blocks = versionsOf(d, blocks)
 	}
 	if _, ok := template.Builtin(e.Name); ok || template.Block(e.Name).Valid() || e.Name == "block" {
 		return out, kernel.Conflict("%q is a built-in name", e.Name)
@@ -178,7 +180,7 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 		if err != nil {
 			return err
 		}
-		row := &catalogdomain.Stored{Owner: owner, Name: e.Name, Source: source, CreatedAt: now, Definition: check.Definition, Version: 1}
+		row := &catalogdomain.Stored{Owner: owner, Name: e.Name, Source: source, CreatedAt: now, Definition: check.Definition, Version: 1, Blocks: check.blocks}
 		if e.Kind == "template" && h.Use == 0 {
 			started, err := w.StartTemplate(ctx, row)
 			if err != nil {
@@ -199,14 +201,10 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 		}
 		row.Version = version
 		row.CreatedAt = notBefore(now, h.Deleted)
-		create := w.CreateTemplate
-		if e.Kind == "block" {
-			create = w.CreateBlock
-		}
-		if err = create(ctx, row); err != nil {
+		wait := version > 1 && source == catalogdomain.SourceAgent || h.Deleted != 0
+		if err = addVersion(ctx, w, h, row, wait); err != nil {
 			return err
 		}
-		wait := version > 1 && source == catalogdomain.SourceAgent || h.Deleted != 0
 		if wait {
 			h.Waiting = version
 		} else {
@@ -216,6 +214,20 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 		return w.PutHead(ctx, owner, h)
 	})
 	return out, err
+}
+
+// addVersion saves one more version of the entry h. One that doesn't wait takes
+// over from the version in use.
+func addVersion(ctx context.Context, w catalogdomain.Writer, h catalogdomain.Head, row *catalogdomain.Stored, waits bool) error {
+	if h.Kind != "block" {
+		return w.CreateTemplate(ctx, row)
+	}
+	if row.Version > 1 && !waits {
+		if err := keepLooks(ctx, w, row.Owner, h); err != nil {
+			return err
+		}
+	}
+	return w.CreateBlock(ctx, row)
 }
 
 func builtin(kind, name string) bool {
@@ -271,6 +283,11 @@ func choose(ctx context.Context, w catalogdomain.Writer, owner kernel.OwnerID, h
 	}
 	if !slices.ContainsFunc(rows, func(r catalogdomain.Stored) bool { return r.Version == version }) {
 		return h, kernel.NotFound("no such version")
+	}
+	if h.Kind == "block" && version != h.Use {
+		if err := keepLooks(ctx, w, owner, h); err != nil {
+			return h, err
+		}
 	}
 	if version == h.Waiting {
 		h.Waiting = 0

@@ -1,0 +1,900 @@
+{
+  "about": "What the parts of the unfinished keys for agents say to each other. Every value is made up; no real key is here. A word after $ stands for a value: the same word is the same value all through one talk or story. The words that end in _newer are messages of a later version, those that end in _broken are not written as they must be; both are signed. A step with \"from\" isn't made by the one client whose turn it looks like: \"other\" is another device or helper, meanwhile, and \"nobody\" is a call no client makes, to show what the server refuses.",
+  "talks": [
+    {
+      "name": "a key, from asking to the end",
+      "given": "The helper is paired, its server is asked by a stand-in, and the person sends the key.",
+      "steps": [
+        { "on": "program", "send": { "op": "hello" }, "get": { "ok": true, "paired": true, "helper": "$helper", "admin": "no" } },
+        {
+          "on": "program",
+          "send": {
+            "op": "ask",
+            "profile": "npm",
+            "says_agent": "Claude Code",
+            "says_task": "Release shop-app",
+            "says_why": "read private packages"
+          },
+          "get": { "ok": true, "id": "$id", "request": "$request", "sig": "$request_sig" }
+        },
+        { "on": "other", "send": { "op": "open", "id": "$id" }, "get": { "ok": false, "why": "closed" } },
+        { "on": "other", "send": { "op": "ask", "profile": "npm" }, "get": { "ok": false, "why": "busy" } },
+        {
+          "on": "program",
+          "send": { "op": "wait", "id": "$id" },
+          "get": { "ok": true, "pass": "$pass", "issuer": "$issuer", "deadline": "$deadline", "admin": "no" }
+        },
+        { "on": "adapter", "send": { "op": "open", "id": "$id" }, "get": { "ok": true } },
+        { "on": "other", "send": { "op": "end", "id": "$id" }, "get": { "ok": false, "why": "closed" } },
+        { "on": "program", "send": { "op": "end", "id": "$id" }, "get": { "ok": true, "why": "exit" } },
+        { "on": "program", "send": { "op": "end", "id": "$id" }, "get": { "ok": false, "why": "closed" } },
+        { "on": "late", "send": { "op": "open", "id": "$id" }, "get": { "ok": false, "why": "closed" } }
+      ]
+    },
+    {
+      "name": "pairing",
+      "given": "The helper belongs to nobody yet.",
+      "steps": [
+        { "on": "cli", "send": { "op": "hello" }, "get": { "ok": true, "helper": "$helper", "admin": "no" } },
+        { "on": "cli", "send": { "op": "ask", "profile": "npm" }, "get": { "ok": false, "why": "not_paired" } },
+        {
+          "on": "cli",
+          "send": { "op": "pair", "server": "http://cadenza.example", "account": "$account", "machine": "$machine" },
+          "get": { "ok": false, "why": "not_https" }
+        },
+        {
+          "on": "cli",
+          "send": { "op": "pair", "server": "$server", "account": "$account", "machine": "$machine" },
+          "get": { "ok": true, "statement": "$pair", "sig": "$pair_sig" }
+        },
+        {
+          "on": "cli",
+          "send": { "op": "pair", "server": "$server", "account": "$account", "machine": "$machine" },
+          "get": { "ok": true, "statement": "$pair_again", "sig": "$pair_again_sig" }
+        },
+        {
+          "on": "cli",
+          "send": { "op": "pair", "server": "https://other.example", "account": "$account", "machine": "$machine" },
+          "get": { "ok": false, "why": "paired" }
+        },
+        { "on": "cli", "send": { "op": "hello" }, "get": { "ok": true, "paired": true, "helper": "$helper", "admin": "no" } }
+      ]
+    },
+    {
+      "name": "a pairing that can't be kept",
+      "given": "The helper belongs to nobody yet and its disk is full.",
+      "steps": [
+        {
+          "on": "cli",
+          "send": { "op": "pair", "server": "$server", "account": "$account", "machine": "$machine" },
+          "get": { "ok": false, "why": "failed" }
+        },
+        { "on": "cli", "send": { "op": "hello" }, "get": { "ok": true, "helper": "$helper", "admin": "no" } }
+      ]
+    },
+    {
+      "name": "a warning that can't be kept",
+      "given": "The helper is paired and its disk is full.",
+      "steps": [{ "on": "program", "send": { "op": "ask", "profile": "npm" }, "get": { "ok": false, "why": "admin" } }]
+    },
+    {
+      "name": "refused",
+      "given": "The helper is paired and the person refuses.",
+      "steps": [
+        {
+          "on": "program",
+          "send": { "op": "ask", "profile": "npm" },
+          "get": { "ok": true, "id": "$id_short", "request": "$request_short", "sig": "$request_short_sig" }
+        },
+        { "on": "program", "send": { "op": "wait", "id": "$id_short" }, "get": { "ok": false, "why": "refused" } },
+        { "on": "program", "send": { "op": "end", "id": "$id_short" }, "get": { "ok": true, "why": "refused" } }
+      ]
+    },
+    {
+      "name": "agents turn out to be administrators",
+      "given": "The helper is paired. Agents are no administrators when it asks, and are when the key arrives.",
+      "steps": [
+        {
+          "on": "program",
+          "send": { "op": "ask", "profile": "npm" },
+          "get": { "ok": true, "id": "$id_short", "request": "$request_short", "sig": "$request_short_sig" }
+        },
+        { "on": "program", "send": { "op": "wait", "id": "$id_short" }, "get": { "ok": false, "why": "admin" } },
+        { "on": "program", "send": { "op": "end", "id": "$id_short" }, "get": { "ok": true, "why": "admin" } }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "name": "a key, from pairing to the end",
+      "given": "A computer of the account with a session, and its owner signed in. No helper yet. The owner compared the words before allowing it.",
+      "statements": {
+        "check_waiting": { "op": "check" },
+        "check_sent": { "op": "check" },
+        "check_live": { "op": "check", "uses": 1, "status": 200 },
+        "end": { "op": "end", "uses": 3, "status": 200, "reason": "exit" }
+      },
+      "steps": [
+        {
+          "route": "key-context",
+          "who": "session",
+          "method": "GET",
+          "path": "/api/v1/key-context",
+          "status": 200,
+          "get": { "server": "$server", "account": "$account", "machine": "$machine" }
+        },
+        {
+          "route": "key-helper-pair",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-helpers",
+          "send": { "statement": "$pair", "sig": "$pair_sig" },
+          "status": 200,
+          "get": { "state": "pending", "warned": "no" }
+        },
+        {
+          "route": "key-helpers",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-helpers",
+          "status": 200,
+          "get": {
+            "helpers": [
+              {
+                "machine": "$machine",
+                "name": "$name",
+                "state": "pending",
+                "round": 1,
+                "warned": "no",
+                "statement": "$pair",
+                "sig": "$pair_sig"
+              }
+            ]
+          }
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request_2", "sig": "$request_2_sig" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "not_paired"
+        },
+        {
+          "route": "key-helper-approve",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-helpers/$machine/approve",
+          "send": { "helper": "$helper", "round": 1, "warn": "no" },
+          "status": 200,
+          "get": { "state": "approved", "warned": "no" }
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request", "sig": "$request_sig" },
+          "status": 200,
+          "get": { "state": "waiting", "warned": "no" }
+        },
+        {
+          "route": "key-requests",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-requests",
+          "status": 200,
+          "get": {
+            "requests": [
+              {
+                "id": "$id",
+                "machine": "$machine",
+                "warned": "no",
+                "request": "$request",
+                "sig": "$request_sig",
+                "state": "waiting",
+                "result": "",
+                "uses": 0,
+                "status": 0,
+                "mine": false,
+                "last_report_missing": false
+              }
+            ]
+          }
+        },
+        {
+          "route": "key-request",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-requests/$id",
+          "status": 200,
+          "get": {
+            "id": "$id",
+            "machine": "$machine",
+            "warned": "no",
+            "request": "$request",
+            "sig": "$request_sig",
+            "state": "waiting",
+            "result": "",
+            "uses": 0,
+            "status": 0,
+            "mine": false,
+            "last_report_missing": false
+          }
+        },
+        {
+          "route": "key-helpers",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-helpers",
+          "status": 200,
+          "get": {
+            "helpers": [
+              {
+                "machine": "$machine",
+                "name": "$name",
+                "state": "approved",
+                "round": 1,
+                "warned": "no",
+                "statement": "$pair",
+                "sig": "$pair_sig"
+              }
+            ]
+          }
+        },
+        {
+          "route": "key-helper-approve",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-helpers/$machine/approve",
+          "send": { "helper": "$helper", "round": 1, "warn": "no" },
+          "status": 200,
+          "get": { "state": "approved", "warned": "no" }
+        },
+        {
+          "route": "key-request",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-requests/$id",
+          "status": 200,
+          "get": {
+            "id": "$id",
+            "machine": "$machine",
+            "warned": "no",
+            "request": "$request",
+            "sig": "$request_sig",
+            "state": "waiting",
+            "result": "",
+            "uses": 0,
+            "status": 0,
+            "mine": false,
+            "last_report_missing": false
+          }
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_waiting", "sig": "$check_waiting_sig" },
+          "status": 200,
+          "get": { "state": "waiting", "result": "" }
+        },
+        {
+          "route": "key-answer",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/answer",
+          "send": { "sealed": "$sealed", "seen_warn": "no" },
+          "status": 200,
+          "get": { "state": "sent" }
+        },
+        {
+          "route": "key-answer",
+          "who": "owner",
+          "from": "other",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/answer",
+          "send": { "sealed": "$sealed_2", "seen_warn": "no" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "just_answered"
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_sent", "sig": "$check_sent_sig" },
+          "status": 200,
+          "get": { "state": "live", "result": "", "sealed": "$sealed" }
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_live", "sig": "$check_live_sig" },
+          "status": 200,
+          "get": { "state": "live", "result": "" }
+        },
+        {
+          "route": "key-end",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/end",
+          "send": { "statement": "$end", "sig": "$end_sig" },
+          "status": 200,
+          "get": { "state": "closed", "result": "exit" }
+        },
+        {
+          "route": "key-request",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-requests/$id",
+          "status": 200,
+          "get": {
+            "id": "$id",
+            "machine": "$machine",
+            "warned": "no",
+            "request": "$request",
+            "sig": "$request_sig",
+            "state": "closed",
+            "result": "exit",
+            "uses": 3,
+            "status": 200,
+            "mine": true,
+            "last_report_missing": false
+          }
+        },
+        {
+          "route": "key-stop",
+          "who": "owner",
+          "from": "other",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/stop",
+          "status": 409,
+          "kind": "conflict",
+          "reason": "closed"
+        }
+      ]
+    },
+    {
+      "name": "refused",
+      "given": "The owner allowed the computer. Nothing was asked yet. What a card calls as it opens is left out here; the first story has it.",
+      "allowed": true,
+      "statements": { "check_closed": { "op": "check" } },
+      "steps": [
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request", "sig": "$request_sig" },
+          "status": 200,
+          "get": { "state": "waiting", "warned": "no" }
+        },
+        {
+          "route": "key-refuse",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/refuse",
+          "status": 200,
+          "get": { "state": "closed" }
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_closed", "sig": "$check_closed_sig" },
+          "status": 200,
+          "get": { "state": "closed", "result": "refused" }
+        },
+        {
+          "route": "key-answer",
+          "who": "owner",
+          "from": "other",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/answer",
+          "send": { "sealed": "$sealed", "seen_warn": "no" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "closed"
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request_2", "sig": "$request_2_sig" },
+          "status": 429,
+          "kind": "rate_limited",
+          "reason": "too_many"
+        }
+      ]
+    },
+    {
+      "name": "stopped during use",
+      "given": "The owner allowed the computer. Nothing was asked yet. What a card calls as it opens is left out here; the first story has it.",
+      "allowed": true,
+      "statements": {
+        "check_sent": { "op": "check" },
+        "check_stopping": { "op": "check", "uses": 1, "status": 200 },
+        "end": { "op": "end", "uses": 1, "status": 200, "reason": "stop" }
+      },
+      "steps": [
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request", "sig": "$request_sig" },
+          "status": 200,
+          "get": { "state": "waiting", "warned": "no" }
+        },
+        {
+          "route": "key-answer",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/answer",
+          "send": { "sealed": "$sealed", "seen_warn": "no" },
+          "status": 200,
+          "get": { "state": "sent" }
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_sent", "sig": "$check_sent_sig" },
+          "status": 200,
+          "get": { "state": "live", "result": "", "sealed": "$sealed" }
+        },
+        {
+          "route": "key-stop",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/stop",
+          "status": 200,
+          "get": { "state": "stopping" }
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_stopping", "sig": "$check_stopping_sig" },
+          "status": 200,
+          "get": { "state": "stopping", "result": "" }
+        },
+        {
+          "route": "key-end",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/end",
+          "send": { "statement": "$end", "sig": "$end_sig" },
+          "status": 200,
+          "get": { "state": "closed", "result": "stop" }
+        }
+      ]
+    },
+    {
+      "name": "a warning that grows before the key is sent",
+      "given": "The owner allowed the computer. Nothing was asked yet. What a card calls as it opens is left out here; the first story has it. While the card is open, the owner says on another device that the computer could not be checked.",
+      "allowed": true,
+      "statements": { "check_sent": { "op": "check" } },
+      "steps": [
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request", "sig": "$request_sig" },
+          "status": 200,
+          "get": { "state": "waiting", "warned": "no" }
+        },
+        {
+          "route": "key-answer",
+          "who": "owner",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/answer",
+          "send": { "sealed": "$sealed" },
+          "status": 400,
+          "kind": "invalid"
+        },
+        {
+          "route": "key-helper-approve",
+          "who": "owner",
+          "from": "other",
+          "method": "POST",
+          "path": "/api/v1/key-helpers/$machine/approve",
+          "send": { "helper": "$helper", "round": 1, "warn": "unknown" },
+          "status": 200,
+          "get": { "state": "approved", "warned": "unknown" }
+        },
+        {
+          "route": "key-answer",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/answer",
+          "send": { "sealed": "$sealed", "seen_warn": "no" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "stale"
+        },
+        {
+          "route": "key-request",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-requests/$id",
+          "status": 200,
+          "get": {
+            "id": "$id",
+            "machine": "$machine",
+            "warned": "unknown",
+            "request": "$request",
+            "sig": "$request_sig",
+            "state": "waiting",
+            "result": "",
+            "uses": 0,
+            "status": 0,
+            "mine": false,
+            "last_report_missing": false
+          }
+        },
+        {
+          "route": "key-answer",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/answer",
+          "send": { "sealed": "$sealed_2", "seen_warn": "unknown" },
+          "status": 200,
+          "get": { "state": "sent" }
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_sent", "sig": "$check_sent_sig" },
+          "status": 200,
+          "get": { "state": "live", "result": "", "sealed": "$sealed_2" }
+        }
+      ]
+    },
+    {
+      "name": "blocked, allowed again, removed and paired again",
+      "given": "The owner allowed the computer and looks at the list of computers.",
+      "allowed": true,
+      "steps": [
+        {
+          "route": "key-helper-block",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-helpers/$machine/block",
+          "send": { "helper": "$helper" },
+          "status": 200,
+          "get": { "state": "blocked" }
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request", "sig": "$request_sig" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "blocked"
+        },
+        {
+          "route": "key-helper-approve",
+          "who": "owner",
+          "from": "other",
+          "method": "POST",
+          "path": "/api/v1/key-helpers/$machine/approve",
+          "send": { "helper": "$helper", "round": 1, "warn": "no" },
+          "status": 409,
+          "kind": "conflict"
+        },
+        {
+          "route": "key-helpers",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-helpers",
+          "status": 200,
+          "get": {
+            "helpers": [
+              {
+                "machine": "$machine",
+                "name": "$name",
+                "state": "blocked",
+                "round": 2,
+                "warned": "no",
+                "statement": "$pair",
+                "sig": "$pair_sig"
+              }
+            ]
+          }
+        },
+        {
+          "route": "key-helper-approve",
+          "who": "owner",
+          "method": "POST",
+          "path": "/api/v1/key-helpers/$machine/approve",
+          "send": { "helper": "$helper", "round": 2, "warn": "no", "unblock": true },
+          "status": 200,
+          "get": { "state": "approved", "warned": "no" }
+        },
+        {
+          "route": "key-helper-remove",
+          "who": "owner",
+          "method": "DELETE",
+          "path": "/api/v1/key-helpers/$machine",
+          "status": 200,
+          "get": { "state": "removed" }
+        },
+        {
+          "route": "key-helper-approve",
+          "who": "owner",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-helpers/$machine/approve",
+          "send": { "helper": "$helper", "round": 3, "warn": "no" },
+          "status": 409,
+          "kind": "conflict"
+        },
+        {
+          "route": "key-helper-pair",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-helpers",
+          "send": { "statement": "$pair", "sig": "$pair_sig" },
+          "status": 200,
+          "get": { "state": "pending", "warned": "no" }
+        },
+        {
+          "route": "key-helpers",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-helpers",
+          "status": 200,
+          "get": {
+            "helpers": [
+              {
+                "machine": "$machine",
+                "name": "$name",
+                "state": "pending",
+                "round": 3,
+                "warned": "no",
+                "statement": "$pair",
+                "sig": "$pair_sig"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "what is not signed, or not there",
+      "given": "The owner allowed the computer. Nothing was asked yet.",
+      "allowed": true,
+      "statements": { "check": { "op": "check" }, "end": { "op": "end", "reason": "exit" } },
+      "steps": [
+        {
+          "route": "key-helper-pair",
+          "who": "session",
+          "from": "other",
+          "method": "POST",
+          "path": "/api/v1/key-helpers",
+          "send": { "statement": "$other_pair", "sig": "$other_pair_sig" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "paired"
+        },
+        {
+          "route": "key-helper-pair",
+          "who": "session",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-helpers",
+          "send": { "statement": "$pair", "sig": "$other_pair_sig" },
+          "status": 403,
+          "kind": "forbidden",
+          "reason": "bad_signature"
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request", "sig": "$request_2_sig" },
+          "status": 403,
+          "kind": "forbidden",
+          "reason": "bad_signature"
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check", "sig": "$check_sig" },
+          "status": 404,
+          "kind": "not_found"
+        },
+        {
+          "route": "key-end",
+          "who": "helper",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/end",
+          "send": { "statement": "$end", "sig": "$end_sig" },
+          "status": 404,
+          "kind": "not_found"
+        },
+        {
+          "route": "key-request",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-requests/$id",
+          "status": 404,
+          "kind": "not_found"
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request", "sig": "$request_sig" },
+          "status": 200,
+          "get": { "state": "waiting", "warned": "no" }
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check", "sig": "$end_sig" },
+          "status": 403,
+          "kind": "forbidden",
+          "reason": "bad_signature"
+        }
+      ]
+    },
+    {
+      "name": "messages the server cannot read",
+      "given": "The owner allowed the computer. Nothing was asked yet.",
+      "allowed": true,
+      "statements": { "check_waiting": { "op": "check" } },
+      "steps": [
+        {
+          "route": "key-helper-pair",
+          "who": "session",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-helpers",
+          "send": { "statement": "$pair_newer", "sig": "$pair_newer_sig" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "needs_update"
+        },
+        {
+          "route": "key-helper-pair",
+          "who": "session",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-helpers",
+          "send": { "statement": "$pair_broken", "sig": "$pair_broken_sig" },
+          "status": 400,
+          "kind": "invalid"
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request_newer", "sig": "$request_newer_sig" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "needs_update"
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request_broken", "sig": "$request_broken_sig" },
+          "status": 400,
+          "kind": "invalid"
+        },
+        {
+          "route": "key-ask",
+          "who": "session",
+          "method": "POST",
+          "path": "/api/v1/key-requests",
+          "send": { "request": "$request", "sig": "$request_sig" },
+          "status": 200,
+          "get": { "state": "waiting", "warned": "no" }
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_newer", "sig": "$check_newer_sig" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "needs_update"
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_broken", "sig": "$check_broken_sig" },
+          "status": 400,
+          "kind": "invalid"
+        },
+        {
+          "route": "key-end",
+          "who": "helper",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/end",
+          "send": { "statement": "$check_newer", "sig": "$check_newer_sig" },
+          "status": 409,
+          "kind": "conflict",
+          "reason": "needs_update"
+        },
+        {
+          "route": "key-end",
+          "who": "helper",
+          "from": "nobody",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/end",
+          "send": { "statement": "$check_broken", "sig": "$check_broken_sig" },
+          "status": 400,
+          "kind": "invalid"
+        },
+        {
+          "route": "key-check",
+          "who": "helper",
+          "method": "POST",
+          "path": "/api/v1/key-requests/$id/check",
+          "send": { "statement": "$check_waiting", "sig": "$check_waiting_sig" },
+          "status": 200,
+          "get": { "state": "waiting", "result": "" }
+        },
+        {
+          "route": "key-request",
+          "who": "owner",
+          "method": "GET",
+          "path": "/api/v1/key-requests/$id",
+          "status": 200,
+          "get": {
+            "id": "$id",
+            "machine": "$machine",
+            "warned": "no",
+            "request": "$request",
+            "sig": "$request_sig",
+            "state": "waiting",
+            "result": "",
+            "uses": 0,
+            "status": 0,
+            "mine": false,
+            "last_report_missing": false
+          }
+        }
+      ]
+    }
+  ]
+}

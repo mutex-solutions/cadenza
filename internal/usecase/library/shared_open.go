@@ -96,7 +96,7 @@ func memberView(v ThreadView, marks Marks, opens map[string]bool, canEdit bool) 
 			return ThreadView{}, err
 		}
 	}
-	v.Draft, v.ArchivedBy, v.Origin = nil, nil, nil
+	v.Draft, v.Titled, v.ArchivedBy, v.Origin = nil, nil, nil, nil
 	v.Thread.Machine, v.Thread.Unpublished = "", false
 	v.Thread.Unread = lastWord(v) > kernel.Millis(marks.ReadAt)
 	for i := range v.Posts {

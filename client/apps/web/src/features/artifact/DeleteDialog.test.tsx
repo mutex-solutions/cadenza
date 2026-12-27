@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith, thread } from "../../app/test/helpers.tsx";
@@ -41,7 +42,7 @@ describe("DeleteDialog", () => {
   });
 
   it("removes the copies too when asked, and keeps the choice when it fails", async () => {
-    const onDelete = vi.fn(() => Promise.reject(new Error("the link was not removed")));
+    const onDelete = vi.fn(() => Promise.reject(new PlainError("the link was not removed")));
     show(onDelete);
     await waitFor(() => expect(copies().disabled).toBe(false));
     fireEvent.click(copies());

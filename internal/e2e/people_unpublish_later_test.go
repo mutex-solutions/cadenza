@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -62,5 +63,26 @@ func TestUnpublishClosesAUsedLinkForOnePerson(t *testing.T) {
 		w.long.ok("POST", at+"/unpublish", nil)
 		w.mai.gets("left, then unpublished", http.StatusNotFound, "off", "POST", "/api/v1/share-links/accept", token)
 		w.mai.out("after Unpublish", id)
+	})
+}
+
+// Nor does the link in an emailed invitation let back in who came by it and
+// left. Undo opens it again.
+func TestUnpublishClosesAUsedInvitation(t *testing.T) {
+	onEachTown(t, func(t *testing.T, w *town) {
+		owner, guest := w.join("oanh", "Oanh"), w.join("lan", "Lan")
+		id := owner.note("Trip")
+		at := "/api/v1/artifacts/" + id
+		owner.ok("POST", at+"/people", obj{"to": "lan@acme.dev", "role": "view"})
+		page, _ := w.mail.find(t, "lan@acme.dev", inviteLink)
+		token := obj{"token": page[strings.LastIndex(page, "/")+1:]}
+		guest.ok("POST", "/api/v1/share-links/accept", token)
+		guest.ok("DELETE", "/api/v1/shared-artifacts/"+id, nil)
+		closed := owner.ok("POST", at+"/unpublish", nil)["closed_links"]
+		guest.gets("left, then unpublished", http.StatusNotFound, "off", "POST", "/api/v1/share-links/accept", token)
+		guest.out("after Unpublish", id)
+		owner.ok("POST", at+"/publish", obj{"open": closed})
+		guest.ok("POST", "/api/v1/share-links/accept", token)
+		guest.opens(id)
 	})
 }

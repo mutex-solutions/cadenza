@@ -5,7 +5,7 @@ export { typedAddress } from "./links/typedAddress.ts";
 export { drawableCells } from "./templates/drawableCells.ts";
 export { newId } from "./artifact/newId.ts";
 export { forgetAgentPublishing } from "./sharing/agentPublishing.ts";
-export { NoteFiles } from "./artifact/noteFiles.ts";
+export { drawingPlaced, NoteFiles } from "./artifact/noteFiles.ts";
 export { needsYouNews } from "./library/needsYouNews.ts";
 export { LibraryStore } from "./library/store.ts";
 export type { LibraryState } from "./library/store.ts";

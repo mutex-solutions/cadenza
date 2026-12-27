@@ -297,7 +297,7 @@ it("says the tools are loading and offers a retry on failure", async () => {
   const request = vi.fn(async (_name: string, _opts: unknown, enter: (held: object) => void) => enter({}));
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
   try {
-    let refuse!: (error: Error) => void;
+    let refuse: ((error: Error) => void) | undefined;
     vi.mocked(loadDrawing).mockImplementationOnce(
       () =>
         new Promise((_, reject) => {
@@ -310,7 +310,9 @@ it("says the tools are loading and offers a retry on failure", async () => {
     await screen.findByRole("dialog", { name: "Drawing" });
     expect(screen.queryByText("Getting the drawing tools…")).toBeTruthy();
     expect(screen.queryByText("Only the first time on this device.")).toBeTruthy();
-    await act(async () => refuse(Error()));
+    // The window shows before it asks for the tools.
+    await waitFor(() => expect(refuse).toBeDefined());
+    await act(async () => refuse?.(Error()));
     fireEvent.click(await screen.findByText("Try again"));
     await screen.findByText("Draw");
     expect(request).toHaveBeenCalledTimes(1);
@@ -592,7 +594,7 @@ it("goes on in a note after a save that was stored but not answered", async () =
 
 it("says at a note's drawing that changes wait on this device", async () => {
   const { services } = await editInNote(() => ({ body: {} }));
-  const mark = () => screen.getByText("Not saved yet", { selector: ".draw-unsaved" });
+  const mark = () => screen.getByText("Not saved yet", { selector: ".draw-unsaved" }).parentElement!;
   expect(mark().hidden).toBe(true);
   const call = services.client.call;
   services.client.call = ((name: "note-text", ...args: never[]) => {

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
 import { expectRing, focused, path, press } from "../src/keyboard.ts";
+import { allowClipboard } from "../src/clipboard.ts";
 
 // The library, its lists and the jumps between screens, by keyboard only: once a page has loaded, nothing here
 // touches the mouse.
@@ -99,7 +100,7 @@ test("s and * star the row, and focus stays on it", async ({ app, page }) => {
 });
 
 test("y copies the row's link, . opens its menu and S its Share", async ({ app, page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   const id = app.id("a5");
   await app.gotoLibrary();
   await find(page, "Refunds by country", id);

@@ -1,6 +1,6 @@
 // Brings attached files up, one by one, while the words they belong to are still being written. The list lives with the
 // words (keptFiles.ts); here is only what this run of the app knows: how far each is, why one failed, and its bytes.
-import { ApiError, errorLine, heldBack } from "@cadenza/app-transport";
+import { ApiError, errorLine, heldBack, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { attachWords } from "./attachWords.ts";
 import { filesText, isUp, keptFiles, MAX_FILES, refsOf, type AttachedFile, type FileState, type KeptFile } from "./keptFiles.ts";
@@ -161,7 +161,7 @@ export class Attaching<S> {
   async again(files: readonly KeptFile[]): Promise<Map<string, KeptFile>> {
     const old = files.filter((f) => !isUp(f)).map((file) => ({ file, source: this.live.get(file.id)?.source ?? this.how.restore?.(file) }));
     const lost = old.filter((f) => f.source === undefined).map((f) => f.file.name);
-    if (lost.length) throw new Error(attachWords.late(lost));
+    if (lost.length) throw new PlainError(attachWords.late(lost));
     const { signal } = new AbortController();
     const up = old.map(async ({ file, source }) => {
       const at = Date.now();
@@ -178,8 +178,8 @@ export class Attaching<S> {
     const left = this.list(place).filter((f) => f.state !== "ready");
     const gone = left.filter((f) => f.state === "gone");
     const names = (of: readonly KeptFile[]) => of.map((f) => f.name);
-    if (gone.length) throw new Error(gone.every((f) => f.ref) ? attachWords.late(names(gone)) : attachWords.lost(names(gone)));
-    for (const f of left) throw heldBack(this.live.get(f.id)?.error) ?? new Error(attachWords.lost([f.name]));
+    if (gone.length) throw new PlainError(gone.every((f) => f.ref) ? attachWords.late(names(gone)) : attachWords.lost(names(gone)));
+    for (const f of left) throw heldBack(this.live.get(f.id)?.error) ?? new PlainError(attachWords.lost([f.name]));
     return refsOf({ files: place.read() });
   }
 

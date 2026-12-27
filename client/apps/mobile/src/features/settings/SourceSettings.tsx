@@ -1,7 +1,10 @@
 import { AccountUsage } from "../../ui/AccountUsage";
 import { pictureWords } from "@cadenza/app-state";
+import type { ComponentProps } from "react";
+import { View, type LayoutChangeEvent } from "react-native";
 import { S } from "@cadenza/strings";
 import { useApp } from "../../context";
+import { KeysRow } from "../keys/KeysRow";
 import { AccessSection } from "./AccessSection";
 import { AccountEmailSection } from "./AccountEmailSection";
 import { HomePassword } from "./HomePassword";
@@ -18,8 +21,14 @@ import { ServerSection } from "./ServerSection";
 import { SettingsErrors } from "./settingsErrors";
 import { useServerInfo } from "./useServerInfo";
 
+/** For a page that opens at its notifications. */
+export interface NotificationsPlace {
+  titleRef: ComponentProps<typeof NotificationsSection>["titleRef"];
+  onLayout: (e: LayoutChangeEvent) => void;
+}
+
 /** One signed-in source's sections, only those its user, server and mode can use (all until the server answers). */
-export function SourceSettings(props: { name: string; many: boolean; hasClient: boolean }) {
+export function SourceSettings(props: { name: string; many: boolean; hasClient: boolean; notifications?: NotificationsPlace }) {
   const info = useServerInfo();
   const app = useApp();
   const { client, serverUrl } = app;
@@ -47,9 +56,12 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
         />
       ) : null}
       {/* Always here: without push it says to ask the server's owner, and the server still keeps your choices. */}
-      <NotificationsSection title={named("Notifications")} />
+      <View testID="source-notifications" onLayout={props.notifications?.onLayout}>
+        <NotificationsSection title={named("Notifications")} titleRef={props.notifications?.titleRef} />
+      </View>
       <NotificationPrefs />
       <AccessSection title={named("Agent access")} />
+      {info ? <KeysRow /> : null}
       {info?.caps.mode === "public" ? <PeopleSection title={named("People")} /> : null}
       <MutedRequestsSection title={named(S.settings.mutedRequests)} />
       <PicturesSection title={named(pictureWords.title)} />

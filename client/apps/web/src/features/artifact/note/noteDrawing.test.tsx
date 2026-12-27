@@ -88,6 +88,66 @@ it("finds a drawing kept under the note's draft once the note has its own id, an
   expect(JSON.stringify(words.all("home", "note"))).toContain(".excalidraw");
 });
 
+it("shows the drawing itself from the moment it is in the text, not its Markdown", async () => {
+  keep(await leftNote());
+  // The server gives no picture yet.
+  const { editor } = await open({ id: "t_1" }, { resolveFile: () => new Promise(() => {}) });
+  const insert = editor.insertPicture;
+  const seen: unknown[] = [];
+  editor.insertPicture = (name, description) => {
+    seen.push(editor.options.pictureUrl?.(name));
+    insert(name, description);
+  };
+  fireEvent.click(await screen.findByRole("button", { name: "Put it in" }));
+  await waitFor(() => expect(strip()).toBeNull());
+  expect(seen).toEqual([expect.stringMatching(/^data:/)]);
+});
+
+/** A changed drawing of t_1 that waits here. The save before the last strokes had no answer. */
+const keepChanged = () => {
+  const scene = (id: string) => ({ elements: [{ id, type: "rectangle" }], files: {} });
+  const draft = { id: "t_1", title: "Trip", version: 1, from: "old", retry: "r2", scene: scene("newest"), waits: true };
+  words.keep(
+    "home",
+    "drawing",
+    "t_1/map.excalidraw",
+    JSON.stringify({ ...draft, sent: { ...draft, retry: "r1", scene: scene("before") } }),
+  );
+};
+
+it("offers a changed drawing whose place was removed, and puts its newest strokes in at the caret", async () => {
+  await leftNote();
+  keepChanged();
+  const went: string[] = [];
+  const { editor } = await open(
+    { id: "t_1" },
+    {
+      upload: async (files) => {
+        for (const f of files) if (f.name.endsWith(".excalidraw")) went.push(await f.text());
+        return upload(files);
+      },
+    },
+  );
+  await screen.findByRole("group", { name: "Drawing not saved" }, { timeout: 2000 });
+  expect(strip()!.textContent).toContain("A drawing you changed was taken out of this note.");
+  fireEvent.click(screen.getByRole("button", { name: "Put it in" }));
+  await waitFor(() => expect(strip()).toBeNull());
+  expect(inText(editor)).toBe(1);
+  expect(went).toHaveLength(1);
+  expect(went[0]).toContain('"newest"');
+  expect(kept()).toEqual([]);
+});
+
+it("doesn't offer a changed drawing that still has its place", async () => {
+  await leftNote();
+  keepChanged();
+  const { editor } = await open({ id: "t_1" });
+  await screen.findByRole("group", { name: "Drawing not saved" }, { timeout: 2000 });
+  await act(() => editor.type("Trip\nThe station.\n![Map](map.excalidraw)"));
+  await waitFor(() => expect(strip()).toBeNull());
+  expect(kept()).toEqual(["t_1/map.excalidraw"]);
+});
+
 it("puts nothing in twice when two pages of the note try at once", async () => {
   keep(await leftNote());
   let answer = () => {};

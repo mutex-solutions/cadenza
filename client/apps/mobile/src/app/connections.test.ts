@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HOSTED_URL, RecentStore, artifactOpened } from "@cadenza/app-state";
+import { HOSTED_URL, RecentStore, artifactOpened, heardFeatures, whenHeard } from "@cadenza/app-state";
+import { keysKnown } from "@cadenza/app-state/keys/switch";
+import { enablePushNotifications } from "../lib/pushRegistration";
 import { fakeDisk } from "../test/disk";
 import { connect, type ConnectDeps } from "./connections";
 
@@ -45,6 +47,22 @@ describe("connect", () => {
     await conn.client.call("version");
     expect(urls[0]).toMatch(/^https:\/\/home\.example\.com\/api\/v1\//);
   });
+});
+
+it("tells the screens what a source says when a change asks first whether it is back", async () => {
+  vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+  const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
+  try {
+    await conn.sync.start();
+    await vi.waitFor(() => expect(conn.sync.getState().connection).toBe("offline"));
+    const heard = vi.fn();
+    whenHeard(conn.client, heard);
+    vi.stubGlobal("fetch", async () => Response.json({ features: ["share"] }));
+    await conn.client.call("star", { params: { id: "a1" } });
+    expect(heard.mock.calls).toEqual([[["share"]]]);
+  } finally {
+    conn.sync.stop();
+  }
 });
 
 describe("an artifact others write in", () => {
@@ -325,6 +343,54 @@ describe("a change made while the source is known to be away", () => {
       });
       await expect(conn.client.call("answer", { params: { id: "q1" }, body: { choice: "yes" } })).rejects.toMatchObject({
         fix: "Your words are kept here.",
+      });
+    } finally {
+      conn.sync.stop();
+    }
+  });
+
+  it("omits keys when the last check before sending a device registration takes them back", async () => {
+    const net = network();
+    net.down = true;
+    const conn = connect(source, deps());
+    try {
+      await noticed(conn);
+      heardFeatures(conn.client, ["agent-keys"]);
+      let checks = 0;
+      const sent: unknown[] = [];
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/version")) return Response.json({ features: ++checks === 1 ? ["agent-keys"] : [] });
+        if (path.endsWith("/devices") && init?.method === "POST") {
+          sent.push({ offered: keysKnown(conn.client, source.url), body: JSON.parse(String(init.body)) });
+          return Response.json({ device_id: "d" });
+        }
+        return Response.json({ providers: ["fcm"] });
+      });
+      const save = vi.fn(async () => undefined);
+      const registered = await enablePushNotifications({
+        client: conn.client,
+        devices: {
+          get: async () => null,
+          set: save,
+          clear: async () => undefined,
+          forget: async () => undefined,
+          wanted: async () => false,
+          queue: {},
+        },
+        now: () => 1,
+        os: "android",
+        hasExpoProject: false,
+        deviceName: "Phone",
+        fetch,
+        askPermission: async () => undefined,
+        hasPermission: async () => true,
+        nativeToken: async () => "token",
+      });
+      expect(save).toHaveBeenCalledWith(registered);
+      expect({ sent, saved: registered.keys }).toEqual({
+        sent: [{ offered: false, body: { provider: "fcm", token: "token", name: "Phone" } }],
+        saved: undefined,
       });
     } finally {
       conn.sync.stop();

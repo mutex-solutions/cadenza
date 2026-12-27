@@ -1,5 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { Machine, type Session } from "./agent.ts";
+import { keepFromCrashing } from "./firefox.ts";
 import type { Cadenza } from "./fixtures.ts";
 import { sessionCookie } from "./owner.ts";
 import { exampleData } from "./seed.ts";
@@ -19,6 +20,7 @@ export interface TwoPeople {
 
 async function pageOf(browser: Browser, url: string, person: Person): Promise<Page> {
   const context = await browser.newContext({ baseURL: url, viewport: { width: 1280, height: 800 } });
+  await keepFromCrashing(context);
   await context.addCookies([{ name: sessionCookie, value: person.token, url }]);
   return context.newPage();
 }

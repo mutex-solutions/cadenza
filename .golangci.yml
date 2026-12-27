@@ -105,14 +105,49 @@ linters:
             - $gostd
             - github.com/mutex-solutions/cadenza/internal/kernel
             - github.com/mutex-solutions/cadenza/internal/media
+            - github.com/mutex-solutions/cadenza/internal/pkg/keywire
+        keywire:
+          # The messages about keys that the CLI, the key helper and the
+          # server share: no I/O and nothing of any of them.
+          list-mode: strict
+          files: ["**/internal/pkg/keywire/**", "!$test"]
+          allow: [$gostd]
+        keyhelper:
+          # The key helper runs under an account of its own: it links neither
+          # the server nor the CLI, and its parts know each other only
+          # through the root package.
+          list-mode: strict
+          files: ["**/internal/keyhelper/**", "**/cmd/cadenza-keyhelper/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/mutex-solutions/cadenza/internal/kernel
+            - github.com/mutex-solutions/cadenza/internal/pkg
+            - github.com/mutex-solutions/cadenza/internal/keyhelper$
+        keyhelper-apart:
+          # The other way round: no other program links the helper. They talk
+          # to it through its socket and the server, in keywire's messages.
+          files: ["!**/internal/keyhelper/**", "!**/cmd/cadenza-keyhelper/**", "!$test"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/keyhelper
+              desc: only cmd/cadenza-keyhelper links the key helper; the messages both sides share are in internal/pkg/keywire
         domain:
           # Entities and their rules: no I/O, no other layer, no SDK.
           list-mode: strict
-          files: ["**/internal/domain/**", "!$test"]
+          files: ["**/internal/domain/**", "!**/internal/domain/keydomain/**", "!$test"]
           allow:
             - $gostd
             - github.com/mutex-solutions/cadenza/internal/kernel
             - github.com/mutex-solutions/cadenza/internal/domain
+        keydomain:
+          # As the domain, and the messages about keys: the warnings and their
+          # order are the same rule for the helper, the CLI and the server.
+          list-mode: strict
+          files: ["**/internal/domain/keydomain/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/mutex-solutions/cadenza/internal/kernel
+            - github.com/mutex-solutions/cadenza/internal/domain
+            - github.com/mutex-solutions/cadenza/internal/pkg/keywire
         usecase:
           # Use cases see the domain, the pure rules and each other's
           # services, and take and return their own types: the adapters map

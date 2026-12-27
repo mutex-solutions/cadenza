@@ -52,7 +52,7 @@ export function PageInputs(props: {
                 {!group && rows.length < (max || 100) ? <Button title={`Add ${label}`} onPress={() => set([...rows, {}])} /> : null}
               </>
             ) : cells ? (
-              <CellsInput cells={isCells(value) ? value : emptyCells(type)} max={max} change={set} />
+              <CellsInput cells={isCells(value) ? value : emptyCells(type)} change={set} />
             ) : type === "check" ? (
               <Checkbox label={label} checked={value === "yes"} onChange={(checked) => set(checked ? "yes" : "no")} />
             ) : choice ? (
