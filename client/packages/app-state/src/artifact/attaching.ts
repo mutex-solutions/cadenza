@@ -1,6 +1,6 @@
 // Brings attached files up, one by one, while the words they belong to are still being written. The list lives with the
 // words (keptFiles.ts); here is only what this run of the app knows: how far each is, why one failed, and its bytes.
-import { ApiError, errorLine } from "@cadenza/app-transport";
+import { ApiError, errorLine, heldBack } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { attachWords } from "./attachWords.ts";
 import { filesText, isUp, keptFiles, MAX_FILES, refsOf, type AttachedFile, type FileState, type KeptFile } from "./keptFiles.ts";
@@ -40,6 +40,8 @@ interface Live<S> {
   state: Exclude<FileState, "gone">;
   part: number;
   error?: unknown;
+  /** The connection came back while it was going up: a failure may be of the one before. */
+  again?: boolean;
   stop: AbortController;
   run: Promise<void>;
 }
@@ -118,6 +120,18 @@ export class Attaching<S> {
     if (file && live && live.state !== "up" && !isRefusal(live) && !isUp(file)) this.start(place, file, live.source);
   }
 
+  /**
+   * The connection is back: what waited for it goes up by itself, once. The words still wait for Send. A file
+   * the server let go of after a day goes up with the send itself (again, settle).
+   */
+  readonly back = (): void => {
+    for (const [id, live] of this.live) {
+      const file = keptFiles(live.place.read()).find((f) => f.id === id);
+      if (live.state === "up") live.again = true;
+      else if (file && live.state === "waits" && !file.ref) this.start(live.place, file, live.source);
+    }
+  };
+
   remove(place: AttachPlace, id: string): void {
     const files = keptFiles(place.read());
     this.free(files.filter((f) => f.id === id));
@@ -165,7 +179,7 @@ export class Attaching<S> {
     const gone = left.filter((f) => f.state === "gone");
     const names = (of: readonly KeptFile[]) => of.map((f) => f.name);
     if (gone.length) throw new Error(gone.every((f) => f.ref) ? attachWords.late(names(gone)) : attachWords.lost(names(gone)));
-    for (const f of left) throw this.live.get(f.id)?.error ?? new Error(attachWords.lost([f.name]));
+    for (const f of left) throw heldBack(this.live.get(f.id)?.error) ?? new Error(attachWords.lost([f.name]));
     return refsOf({ files: place.read() });
   }
 
@@ -213,7 +227,12 @@ export class Attaching<S> {
       live.part = 1;
       place.keep(filesText(files.map((f) => (f.id === file.id ? { ...f, ref, at } : f))), false);
     } catch (e) {
-      live.state = e instanceof ApiError && e.offline ? "waits" : "failed";
+      const away = e instanceof ApiError && e.offline;
+      if (away && live.again && !signal.aborted) {
+        live.again = false;
+        return await this.bringUp(file, live);
+      }
+      live.state = away ? "waits" : "failed";
       live.error = e;
     } finally {
       if (signal.aborted) this.how.drop?.(file);

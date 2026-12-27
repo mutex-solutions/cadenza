@@ -28,6 +28,8 @@ export class ApiError extends Error {
   readonly free: readonly string[];
   /** A "not signed in" to a request from before the sign-in there is now: it says nothing about that one. */
   earlier = false;
+  /** Nothing left the device: there was no way to the server when it was asked for. */
+  readonly neverSent: boolean;
 
   constructor(
     kind: string,
@@ -35,7 +37,7 @@ export class ApiError extends Error {
     status: number,
     fix?: string,
     artifactId?: string,
-    more: { retryAfter?: number; reason?: string; free?: readonly string[] } = {},
+    more: { retryAfter?: number; reason?: string; free?: readonly string[]; neverSent?: boolean } = {},
   ) {
     super(withoutIds(message));
     this.name = "ApiError";
@@ -46,6 +48,7 @@ export class ApiError extends Error {
     this.retryAfter = more.retryAfter;
     this.reason = more.reason;
     this.free = more.free ?? [];
+    this.neverSent = more.neverSent ?? false;
   }
 
   /** True when too many tries were made for now; retryAfter says how long to wait. */
@@ -69,3 +72,15 @@ export const unanswered = () =>
 
 /** The error of a call that got no answer: the connection failed, or took too long. */
 export const unreachable = () => new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);
+
+const KEPT = "Your words are kept here.";
+
+/** The error of a change that never left the device. words: it carries something you wrote, which stays in its form. */
+export const notSent = (words: boolean) =>
+  new ApiError("offline", "No connection to the server. Nothing was sent.", 0, words ? KEPT : undefined, undefined, { neverSent: true });
+
+/** Why words didn't go when their files couldn't: whatever became of the files, the words never left. */
+export function heldBack(e: unknown): unknown {
+  if (!(e instanceof ApiError) || !e.offline) return e;
+  return new ApiError(e.kind, e.message, 0, e.neverSent ? KEPT : `Nothing was sent. ${KEPT}`, undefined, { neverSent: true });
+}

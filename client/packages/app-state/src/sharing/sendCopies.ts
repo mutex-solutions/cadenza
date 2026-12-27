@@ -32,7 +32,7 @@ function endsAll(e: unknown): boolean {
 }
 
 /** No answer from the server, or none from the one the copy goes through: it may have gone out. */
-const uncertain = (e: unknown): boolean => e instanceof ApiError && (e.offline || e.kind === "unavailable");
+const uncertain = (e: unknown): boolean => e instanceof ApiError && !e.neverSent && (e.offline || e.kind === "unavailable");
 
 /** Whether a refusal says what became of an earlier try too. Any other one may come before the server looks for that copy. */
 const settles = (e: unknown): boolean => e instanceof ApiError && (e.kind === "not_found" || e.kind === "invalid");

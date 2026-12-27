@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import type { NoteEditor } from "@cadenza/note-editor";
-import { isDrawingFile, NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
+import { isDrawingFile, notAdded, NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
@@ -88,7 +88,11 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   useEffect(() => void editor?.setVim(vim), [editor, vim]);
 
   const drawings = useFeature("drawings");
-  const pictures = useAction((files: File[]) => note.addPictures(files));
+  const pictures = useAction((files: File[]) =>
+    note.addPictures(files).catch((e: unknown) => {
+      throw notAdded(e, files);
+    }),
+  );
   const old = useAction(async (use: boolean) => {
     await (use ? session?.useOld() : session?.discardOld());
     setOldShown(false);

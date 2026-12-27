@@ -166,14 +166,35 @@ describe("files attached to an answer", () => {
     expect(await screen.findByText("4 B · waits")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     fireEvent.click(send());
-    expect((await within(await card()).findByRole("alert")).textContent).toMatch(/may have gone through/);
+    expect((await within(await card()).findByRole("alert")).textContent).toMatch(/Nothing was sent\. Your words are kept here\./);
     expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
-    // Back online nothing goes by itself.
     gone = false;
     expect(screen.getByText("4 B · waits")).toBeTruthy();
     fireEvent.click(send());
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
     expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]!.body).toMatchObject({ files: [{ name: "plan.pdf" }] });
+  });
+
+  it("go up by themselves once the connection is back, while the answer waits for Send, and the lines go away", async () => {
+    let gone = true;
+    const { f } = openArtifact(asked(), { [UPLOAD]: () => (gone ? away() : { body: { uploads: [] } }), ...answered });
+    await attachIn(await form(), pdf("a.pdf"), pdf("b.pdf"));
+    await waitFor(() => expect(screen.getAllByText("4 B · waits")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
+    fireEvent.click(send());
+    await within(await card()).findByRole("alert");
+    expect(screen.getByText("2 files wait for a connection")).toBeTruthy();
+    const before = f.of("POST", "/api/v1/uploads").length;
+    gone = false;
+    act(() => void window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(screen.getAllByText("4 B · ready")).toHaveLength(2));
+    expect(within(await card()).queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/wait for a connection/)).toBeNull();
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(before + 2);
+    expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);
+    fireEvent.click(send());
+    await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(1));
+    expect(f.of("POST", "/api/v1/uploads")).toHaveLength(before + 2);
   });
 
   it("survive a reload when they were up, and are named to add again when not", async () => {

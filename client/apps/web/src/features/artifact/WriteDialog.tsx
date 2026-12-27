@@ -18,6 +18,7 @@ import { Attachments } from "./attach/Attachments.tsx";
 import { useAttached } from "./attach/useAttached.ts";
 import { subscribeAnswers, useAnswers } from "./cards/answers.ts";
 import { Dialog } from "./ui/Dialog.tsx";
+import { useNotSentGone } from "./useWhenBack.ts";
 
 /** What else goes with the words: the ids of the artifacts attached to them. */
 export type WithWords = ReturnType<typeof artifactsBody>;
@@ -124,6 +125,7 @@ export function WriteDialog({
     if (waits) attached.queued();
     else attached.sent();
   });
+  useNotSentGone(send.setError);
   // Files go alone too, but what points at a part needs words.
   const enough = optional || !!text.trim() || (attached.files.length > 0 && !part && !pointed);
   const ok = enough && !send.busy && !disabled && !held && !attached.files.some((f) => f.state === "up");

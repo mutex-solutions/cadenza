@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { attachFiles, noteStatusWords, sharpChoice, uploadProblem } from "@cadenza/app-state";
+import { attachFiles, notAdded, noteStatusWords, sharpChoice, uploadProblem } from "@cadenza/app-state";
 import { uploadFiles, type Client, type SyncEngine, type UploadItem } from "@cadenza/app-transport";
 import type { NoteSelection } from "@cadenza/note-editor/phone";
 import { S } from "@cadenza/strings";
@@ -99,6 +99,8 @@ function useAttachments(place: NotePlace | undefined, n: ReturnType<typeof useNo
         if (current !== n.session.current || current.state.closed) return;
         n.setFiles(attachFiles(current.state.text.files, refs));
         for (const r of refs) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
+      } catch (e) {
+        throw notAdded(e, ok);
       } finally {
         setAttaching((c) => c - ok.length);
       }

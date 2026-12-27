@@ -3,7 +3,7 @@ import { AppState, Keyboard } from "react-native";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
 import { askServerHas, MEMBER_SAVE_AFTER_MS, NoteHold } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { createClient, uploadFiles } from "@cadenza/app-transport";
+import { ApiError, createClient, uploadFiles } from "@cadenza/app-transport";
 import type { SourceConn } from "../../app/connections";
 import { colorsFor } from "../../lib/palette";
 import { phoneNoteRows } from "../../lib/notes/rows";
@@ -237,10 +237,11 @@ describe("NoteScreen", () => {
 
     const photo = { name: "new.png", type: "image/png", data: { size: 10 } as Blob };
     const ref = { name: photo.name, type: photo.type, size: 10, sha256: "a".repeat(64) };
-    async function pick(withPdf: boolean) {
+    async function pick(withPdf: boolean, fails?: Error) {
       jest.mocked(pickFiles).mockResolvedValue([]);
       jest.mocked(readFiles).mockResolvedValue(withPdf ? [{ ...photo, name: "plan.pdf", type: "application/pdf" }, photo] : [photo]);
       jest.mocked(uploadFiles).mockReset().mockResolvedValue([ref]);
+      if (fails) jest.mocked(uploadFiles).mockRejectedValue(fails);
       await later(1000);
       await tap(screen.getByTestId("note-attach"));
       await later(1000);
@@ -253,6 +254,12 @@ describe("NoteScreen", () => {
       expect(screen.getByText(/only pictures/i)).toBeTruthy();
       await later(MEMBER_SAVE_AFTER_MS);
       expect(s.server.memberSaves()[0]).toMatchObject({ body: "mine", files: [ref] });
+    });
+    it("says that a picture wasn't added when there was no connection", async () => {
+      await theirs();
+      await pick(false, new ApiError("offline", "The server didn't answer, so this may have gone through.", 0));
+      expect(screen.getByText(/^The picture wasn't added: there was no connection to the server/)).toBeTruthy();
+      expect(screen.queryByText(/may have gone through/)).toBeNull();
     });
     it("shows a fresh picture even when the shared note cannot serve it yet", async () => {
       const s = await theirs();

@@ -1,5 +1,5 @@
 import { endpoints, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
-import { ApiError, unanswered, unreachable } from "./apiError.ts";
+import { ApiError, notSent, unanswered, unreachable } from "./apiError.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 
 export { ApiError };
@@ -69,6 +69,11 @@ export interface ClientOptions {
   showsAuthors?: "always" | "asked";
   /** Other origins may not accept the header until their server supports drawings. */
   showsDrawings?: boolean;
+  /**
+   * Whether the device is sure that it has no way to the server. A change that fails while it is, from before it was
+   * asked for until after it failed, never left. In doubt it says no: then the change may have gone through.
+   */
+  noWay?: () => boolean;
 }
 
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
@@ -100,13 +105,23 @@ function limitFor(name: EndpointName): number {
   return endpoints[name].method === "GET" ? READ_LIMIT_MS : CHANGE_LIMIT_MS;
 }
 
-/** The calls that send something and change nothing. */
-const ONLY_LOOKS: ReadonlySet<EndpointName> = new Set<EndpointName>(["catalog-check", "page-preview"]);
+/** The calls that send something and change nothing anybody sees: a file that went up belongs to nothing yet. */
+const ONLY_LOOKS: ReadonlySet<EndpointName> = new Set<EndpointName>(["catalog-check", "page-preview", "upload"]);
 const onlyReads = (name: EndpointName) => endpoints[name].method === "GET" || ONLY_LOOKS.has(name);
+/** Whether a call that got lost may have changed something: a read or a sign-in is just tried again. */
+const changes = (name: EndpointName) => !onlyReads(name) && endpoints[name].auth !== "none";
 
-/** What to say when a call was sent and no answer came: a change may have been made, a read or a sign-in is just tried again. */
+/** What to say when a call was sent and no answer came. */
 function noAnswer(name: EndpointName): ApiError {
-  return onlyReads(name) || endpoints[name].auth === "none" ? unreachable() : unanswered();
+  return changes(name) ? unanswered() : unreachable();
+}
+
+/** The calls that carry what you wrote, from a form that keeps it. */
+const WITH_WORDS: ReadonlySet<EndpointName> = new Set<EndpointName>(["answer", "send-answers", "add-reply"]);
+
+/** What to say of a call that never left the device. */
+export function neverLeft(name: EndpointName): ApiError {
+  return changes(name) ? notSent(WITH_WORDS.has(name)) : unreachable();
 }
 
 const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
@@ -392,6 +407,7 @@ export function createClient(opts: ClientOptions = {}): Client {
   /** Sends one request and reads its answer. */
   async function exchange<N extends EndpointName>(name: N, o: SentParts, headers: Record<string, string>): Promise<Output<N>> {
     const body = o.body;
+    const cut = !!opts.noWay?.();
     let res: globalThis.Response;
     try {
       res = await o.fetch(url(name, o.params, o.query), {
@@ -403,7 +419,8 @@ export function createClient(opts: ClientOptions = {}): Client {
         credentials: credentialsFor(baseUrl, opts.token),
       });
     } catch (err) {
-      throw isAbort(err) ? err : noAnswer(name);
+      if (isAbort(err)) throw err;
+      throw cut && opts.noWay?.() ? neverLeft(name) : noAnswer(name);
     }
     if (startsOrEndsSession(name)) csrf.changed(res.ok);
     if (!res.ok) {

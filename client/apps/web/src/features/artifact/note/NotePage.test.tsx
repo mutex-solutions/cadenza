@@ -1,5 +1,6 @@
 import { putBackWords } from "@cadenza/app-state";
 import { CODEX, noteServer, type Call } from "@cadenza/app-state/test/notes";
+import { ApiError } from "@cadenza/app-transport";
 import type { ArtifactAccess, Event as ChangeEvent, SentCopy } from "@cadenza/app-transport/api";
 import { ToastView } from "@cadenza/ui-web";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
@@ -483,6 +484,17 @@ describe("the buttons over the text", () => {
     // A second file of the same name gets a name of its own.
     fireEvent.change(await screen.findByLabelText("Choose pictures"), { target: { files: [file] } });
     await waitFor(() => expect(editor.box.value).toContain("![Picture](shot-2.png)"));
+  });
+
+  it("says that a picture wasn't added when there was no connection, and keeps the words", async () => {
+    const lost = new ApiError("offline", "The server didn't answer, so this may have gone through. Check before you try again.", 0);
+    const { editor } = await open({}, { upload: () => Promise.reject(lost) });
+    await type(editor, "Plan\nwords");
+    const file = new File(["x"], "shot.png", { type: "image/png" });
+    fireEvent.change(await screen.findByLabelText("Choose pictures"), { target: { files: [file] } });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^The picture wasn't added: there was no connection to the server/);
+    expect(screen.queryByText(/may have gone through/)).toBeNull();
+    expect(editor.box.value).toBe("Plan\nwords");
   });
 
   it("a double click on Checklist starts the item and does not tick it", async () => {

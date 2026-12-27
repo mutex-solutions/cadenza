@@ -228,6 +228,45 @@ describe("createClient", () => {
     });
   });
 
+  describe("a change without a connection", () => {
+    const failing = (noWay: () => boolean, f: typeof fetch = () => Promise.reject(new TypeError("Failed to fetch"))) =>
+      createClient({ fetch: f, noWay });
+
+    it("says that nothing was sent, and that the words are kept when it carries some", async () => {
+      const c = failing(() => true);
+      const star = { offline: true, neverSent: true, message: "No connection to the server. Nothing was sent.", fix: undefined };
+      await expect(c.call("star", { params: { id: "t1" } })).rejects.toMatchObject(star);
+      await expect(c.call("answer", { params: { id: "q1" }, body: { choice: "yes" } })).rejects.toMatchObject({
+        ...star,
+        fix: "Your words are kept here.",
+      });
+      await expect(c.call("threads")).rejects.toMatchObject({ neverSent: false, message: expect.stringContaining("Can't reach") });
+    });
+
+    it("may have gone through when the connection went after it left, or came back meanwhile", async () => {
+      for (const says of [
+        [false, true],
+        [true, false],
+      ]) {
+        const c = failing(() => says.shift()!);
+        await expect(c.call("star", { params: { id: "t1" } })).rejects.toMatchObject({
+          neverSent: false,
+          message: expect.stringContaining("may have gone through"),
+        });
+      }
+    });
+
+    it("may have gone through when something answered it all the same", async () => {
+      const c = failing(
+        () => true,
+        async () => new Response("<h1>Bad gateway</h1>", { status: 502 }),
+      );
+      await expect(c.call("star", { params: { id: "t1" } })).rejects.toMatchObject({
+        message: expect.stringContaining("may have gone through"),
+      });
+    });
+  });
+
   it("doesn't say so of a page preview or a paste check, which change nothing", async () => {
     const preview = (c: ReturnType<typeof createClient>) => c.call("page-preview", { body: { template: "brief", data: {} } });
     const check = (c: ReturnType<typeof createClient>) => c.call("catalog-check", { body: { text: "{}" } });

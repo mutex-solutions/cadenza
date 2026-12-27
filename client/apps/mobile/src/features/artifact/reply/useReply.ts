@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Client } from "@cadenza/app-transport";
 import { answerWords, artifactsBody, holdsWords, onDevice, sameWords, sendWords, TakenBackError, type Words } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { errorText, useApp } from "../../../context";
+import { useSendError } from "../../../app/useWhenBack";
+import { useApp } from "../../../context";
 import { wordsPlace } from "../attach/attaching";
 import { useAttached } from "../attach/useAttached";
 import { useWords, useWordsStore } from "../useWords";
@@ -18,7 +19,7 @@ export function useReply(onSent: () => void, key: string, field: "note" | "text"
   const [words, keep, whileSending] = useWords(key);
   const text = words[field] ?? "";
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useSendError();
   const attached = useAttached(
     useMemo(() => wordsPlace(store, key), [store, key]),
     () => setError(""),
@@ -32,7 +33,7 @@ export function useReply(onSent: () => void, key: string, field: "note" | "text"
     left.current.arrived = true;
     left.current = undefined;
     setError("");
-  }, [words]);
+  }, [words, setError]);
 
   async function run(
     action: (client: Client, files: FileRef[], text: string, once: OnceKept, more: { artifacts?: string[] }) => Promise<void>,
@@ -63,7 +64,7 @@ export function useReply(onSent: () => void, key: string, field: "note" | "text"
       attached.sent();
       onSent();
     } catch (err) {
-      if (!going.arrived) setError(errorText(err));
+      if (!going.arrived) setError(err);
     } finally {
       setBusy(false);
     }
@@ -75,7 +76,7 @@ export function useReply(onSent: () => void, key: string, field: "note" | "text"
       await action(client);
       onSent();
     } catch (err) {
-      setError(errorText(err));
+      setError(err);
     } finally {
       setBusy(false);
     }

@@ -1,5 +1,5 @@
 import { fileLink, ownWork, type RecentStore, type Source } from "@cadenza/app-state";
-import { ApiError, createClient, SyncEngine, type Client } from "@cadenza/app-transport";
+import { ApiError, createClient, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
 import { endpoints, type Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
@@ -58,7 +58,7 @@ function askingFirst(client: Client, offline: () => boolean): Client {
     const { method, auth } = endpoints[name];
     if (method !== "GET" && auth !== "none" && name !== "logout" && offline()) {
       await client.call("version").catch((e: unknown) => {
-        if (e instanceof ApiError && e.offline) throw e;
+        if (e instanceof ApiError && e.offline) throw neverLeft(name);
       });
     }
     return client.call(name, ...args);

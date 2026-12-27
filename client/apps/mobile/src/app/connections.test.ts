@@ -318,7 +318,14 @@ describe("a change made while the source is known to be away", () => {
     const conn = connect(source, deps());
     try {
       await noticed(conn);
-      await expect(star(conn)).rejects.toMatchObject({ offline: true, message: "Can't reach the Cadenza server. Check your connection." });
+      await expect(star(conn)).rejects.toMatchObject({
+        offline: true,
+        neverSent: true,
+        message: "No connection to the server. Nothing was sent.",
+      });
+      await expect(conn.client.call("answer", { params: { id: "q1" }, body: { choice: "yes" } })).rejects.toMatchObject({
+        fix: "Your words are kept here.",
+      });
     } finally {
       conn.sync.stop();
     }
