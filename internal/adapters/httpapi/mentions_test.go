@@ -195,8 +195,10 @@ func TestMentionAskAgainInPeople(t *testing.T) {
 	}
 	id := post("First").ThreadID
 	path := "/api/v1/artifacts/" + id + "/mentions"
-	if !strings.Contains(h.answer(t, "GET", path, token), `"remember":true`) {
-		t.Error("question does not explain future mentions")
+	var questions spec.MentionQuestions
+	h.mustCall(t, "GET", path, token, nil, &questions)
+	if len(questions.Items) != 1 || !questions.Items[0].Remember || questions.Items[0].Level != "view" {
+		t.Error("question does not explain that later mentions give view access")
 	}
 	h.mustCall(t, "POST", path+"/"+string(mai)+"/decide", token, spec.MentionDecision{Allow: true, Remember: true}, nil)
 	const settings = "/api/v1/settings/mentions"
@@ -263,7 +265,7 @@ func TestOwnMentionOffersInvite(t *testing.T) {
 			path := "/api/v1/artifacts/" + id + "/mentions"
 			var got spec.MentionQuestions
 			h.mustCall(t, "GET", path, token, nil, &got)
-			if len(got.Items) != 1 || got.Items[0].ByKind != "owner" || got.Items[0].Place != receipt.Reply || got.Items[0].Excerpt != in.Text || got.Items[0].Person.ID != string(bao) || got.Items[0].Remember {
+			if len(got.Items) != 1 || got.Items[0].ByKind != "owner" || got.Items[0].Place != receipt.Reply || got.Items[0].Excerpt != "Check @bao @chi @nobody @bao @mai" || got.Items[0].Person.ID != string(bao) || got.Items[0].Remember {
 				t.Fatalf("expected just the owner's invitation question, got %+v", got.Items)
 			}
 			if row, err := h.Store.Sharing().GetSharePerson(ctx, id, bao); err == nil && row.State != librarydomain.ShareRemoved {

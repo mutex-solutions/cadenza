@@ -674,6 +674,7 @@ function mentioned(role = "owner", older = false, features = ["share"], own = fa
     person: { ...person, id: "p3", handle: "lan", name: "Lan" },
     by_kind: own ? "owner" : "agent",
     remember: !own,
+    level: own ? undefined : "edit",
     by_id: "s1",
     place: "p1",
     excerpt: "Ask @lan to check.",
@@ -690,7 +691,7 @@ function mentioned(role = "owner", older = false, features = ["share"], own = fa
     }),
     "settings-mentions": () => {
       if (older) throw new ApiError("not_found", "Not found", 404);
-      return { level: "view" };
+      return { level: "edit" };
     },
     "mention-questions": () => {
       if (older) throw new ApiError("not_found", "Not found", 404);
@@ -707,13 +708,31 @@ it.each([true, false])("answers one mention by account: allow %s", async (allow)
   const s = mentioned();
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(await screen.findByText(/Ask @lan to check/)).toBeTruthy();
-  expect(screen.getByText(/future mentions/)).toBeTruthy();
+  expect(screen.getByText(/later mentions of this person, then with Can edit/)).toBeTruthy();
   await fireEvent.press(screen.getByText(allow ? "Allow" : "Don't allow"));
   expect(s.client.call).toHaveBeenCalledWith("mention-decide", {
     params: { id: "t1", person: "p3" },
     body: allow ? { allow, remember: true } : { allow },
   });
   expect(screen.queryByText(/Ask @lan to check/)).toBeNull();
+});
+it("says when the questions could not be read, and reads them again", async () => {
+  const s = mentioned();
+  const call = s.client.call.getMockImplementation()!;
+  let offline = true;
+  s.client.call.mockImplementation(async (name, opts) => {
+    if (offline && name === "mention-questions") throw new ApiError("offline", "Offline", 0);
+    return call(name, opts);
+  });
+  await show(<ArtifactScreen id="t1" bar={bar} />, s);
+  expect(await screen.findByText("Couldn't load mentions.")).toBeTruthy();
+  offline = false;
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText(/Ask @lan to check/)).toBeTruthy();
+  expect(screen.queryByText("Couldn't load mentions.")).toBeNull();
+  offline = true;
+  await act(async () => s.sync.onChange.mock.calls.forEach(([hear]) => hear()));
+  expect(screen.getByText(/Ask @lan to check/)).toBeTruthy();
 });
 it("dismisses a mention allowed on another artifact", async () => {
   const s = mentioned();

@@ -22,8 +22,9 @@ type Mention struct {
 	Person    kernel.OwnerID
 	State     string
 	InvitedAt time.Time
-	PromptSeq int64 // nonzero for a separate confirmation of the owner’s own word
-	Remember  bool  // Allow would apply to later agent mentions too.
+	PromptSeq int64  // nonzero for a separate confirmation of the owner’s own word
+	Remember  bool   // Allow would apply to later agent mentions too.
+	Level     string // what those later mentions give: the owner's setting now
 }
 
 // MentionStanding separates earlier, settled words from new invitations.

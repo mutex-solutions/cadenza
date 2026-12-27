@@ -47,7 +47,7 @@ func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c 
 	}
 	return s.sharedMail(from, c, to.email, rest+fmt.Sprintf("%s/invites/%s\n\n"+first+
 		"The invitation expires on %s.\n\nStop all invites to this address: %s/invites/stop?token=%s\n",
-		s.d.BaseURL, token, expires.UTC().Format("2 January 2006"), s.d.BaseURL, token))
+		s.d.BaseURL, token, expires.UTC().Format("2 January 2006 UTC"), s.d.BaseURL, token))
 }
 
 // notice is the email to somebody with an account who was just sent c, nil

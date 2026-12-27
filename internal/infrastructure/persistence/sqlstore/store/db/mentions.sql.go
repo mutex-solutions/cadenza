@@ -367,7 +367,8 @@ SELECT CAST(COALESCE(s.level, 'view') AS TEXT) AS level, CAST(COALESCE(a.person_
   CAST(CASE WHEN b.owner_id IS NOT NULL AND (p.changed_at >= b.created_at OR EXISTS (
       SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
     THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-      ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE COALESCE(p.handle, '') END AS TEXT) AS handle
+      ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE COALESCE(p.handle, '') END AS TEXT) AS handle,
+  CAST(CASE WHEN b.owner_id IS NOT NULL THEN '' ELSE COALESCE(p.name, '') END AS TEXT) AS name
 FROM mention_clock c LEFT JOIN mention_settings s ON s.owner_id = ?1
 LEFT JOIN mention_permissions a ON a.owner_id = ?1 AND a.allowed
 LEFT JOIN share_profiles p ON p.owner_id = a.person_id
@@ -379,6 +380,7 @@ type MentionSettingsRow struct {
 	Level    string
 	PersonID string
 	Handle   string
+	Name     string
 }
 
 func (q *Queries) MentionSettings(ctx context.Context, ownerID string) ([]MentionSettingsRow, error) {
@@ -390,7 +392,12 @@ func (q *Queries) MentionSettings(ctx context.Context, ownerID string) ([]Mentio
 	items := []MentionSettingsRow{}
 	for rows.Next() {
 		var i MentionSettingsRow
-		if err := rows.Scan(&i.Level, &i.PersonID, &i.Handle); err != nil {
+		if err := rows.Scan(
+			&i.Level,
+			&i.PersonID,
+			&i.Handle,
+			&i.Name,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

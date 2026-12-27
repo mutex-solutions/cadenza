@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // The owner's own artifacts: an upload or a canvas is a thread
@@ -20,10 +21,10 @@ func NewOwnerArtifact(owner kernel.OwnerID, kind, title string, now time.Time) (
 	if kind != librarydomain.KindDrawing && kind != librarydomain.KindUpload && kind != librarydomain.KindCanvas {
 		return nil, kernel.Invalid("unknown kind %q", kind).WithFix("use %q or %q", librarydomain.KindUpload, librarydomain.KindCanvas)
 	}
-	if err := checkText("title", title, true, MaxTitle); err != nil {
+	if err := checkText("title", textform.Compose(title), true, MaxTitle); err != nil {
 		return nil, err
 	}
-	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: permissiondomain.AuthorOwner, Kind: kind, Title: kernel.CleanTitle(title),
+	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: permissiondomain.AuthorOwner, Kind: kind, Title: textform.Title(title),
 		Status: librarydomain.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now, ReadAt: now}, nil
 }
 
@@ -49,14 +50,14 @@ func (t *Thread) PublishVersion(title string, now time.Time) (int, error) {
 	if err := t.mustBeOwnerMade("published"); err != nil {
 		return 0, err
 	}
-	if err := checkText("title", title, true, MaxTitle); err != nil {
+	if err := checkText("title", textform.Compose(title), true, MaxTitle); err != nil {
 		return 0, err
 	}
 	seq, err := t.AddPost(now)
 	if err != nil {
 		return 0, err
 	}
-	t.Title, t.Unpublished, t.ReadAt = kernel.CleanTitle(title), false, now
+	t.Title, t.Unpublished, t.ReadAt = textform.Title(title), false, now
 	return seq, nil
 }
 
@@ -82,10 +83,10 @@ func (t *Thread) Rename(title string, now time.Time) error {
 	if err := t.mustBeOwnerMade("renamed"); err != nil {
 		return err
 	}
-	if err := checkText("title", title, true, MaxTitle); err != nil {
+	if err := checkText("title", textform.Compose(title), true, MaxTitle); err != nil {
 		return err
 	}
-	t.Title = kernel.CleanTitle(title)
+	t.Title = textform.Title(title)
 	t.touchByOwner(now)
 	return nil
 }

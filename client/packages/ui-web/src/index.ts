@@ -21,6 +21,6 @@ export { SwitchRow } from "./SwitchRow.tsx";
 export { TextField } from "./TextField.tsx";
 export { Toaster } from "./toaster.ts";
 export { ToastView } from "./ToastView.tsx";
-export { focusables, trapTab } from "./focus.ts";
+export { composing, focusables, trapTab } from "./focus.ts";
 export { useAction } from "./useAction.ts";
 export { useOpeningClick } from "./useOpeningClick.ts";

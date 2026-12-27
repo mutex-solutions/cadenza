@@ -13,6 +13,20 @@ function type(field: HTMLInputElement, text: string) {
 }
 
 describe("NameField", () => {
+  it("saves a full name with its marks composed", async () => {
+    const { field, save } = setup();
+    expect(field.hasAttribute("maxlength")).toBe(false);
+    type(field, "ế".repeat(80).normalize("NFD"));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("ế".repeat(80)));
+  });
+
+  it("keeps focus through composition", () => {
+    const { field } = setup();
+    field.focus();
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(document.activeElement).toBe(field);
+  });
+
   it("saves the trimmed name when you leave the field and says it was saved", async () => {
     const { save, field } = setup();
     type(field, "  Team  ");

@@ -12,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Copy is a frozen version held on this server: a public copy another
@@ -66,11 +67,12 @@ func (c *CopyContent) prepare() error {
 	if err := artifactlang.Check(c.Post.Lang); err != nil {
 		return err
 	}
+	c.Title = textform.Compose(c.Title)
 	if err := kernel.CheckChars("title", c.Title, library.MaxTitle); err != nil {
 		return err
 	}
 	c.Title = kernel.CleanTitle(c.Title)
-	c.Post.Title = kernel.CleanTitle(c.Post.Title)
+	c.Post.Title = textform.Title(c.Post.Title)
 	if c.Version < 1 {
 		return kernel.Invalid("a copy holds a published version (1 or more), not %d", c.Version)
 	}

@@ -48,7 +48,9 @@ it.each([true, false])("asks before inviting and sends allow=%s once", async (al
   const { f } = read("ask");
   const card = await screen.findByRole("region", { name: /wants to share this with @mai/ });
   expect(card.textContent).toContain("Ask @mai.");
-  expect(card.textContent).toContain("Can view");
+  // The line breaks before the dot, not inside "Can view".
+  expect(card.textContent).toContain("Mai Tran · example.test ·\u00a0Can\u00a0view");
+  expect(card.textContent).toContain("they can view everything here, including older versions");
   expect(screen.queryByRole("button", { name: "@mai" })).toBeNull();
   expect(f.of("POST", decide)).toHaveLength(0);
   fireEvent.click(within(card).getByRole("button", { name: allow ? "Allow" : "Don't allow" }));
@@ -58,7 +60,7 @@ it.each([true, false])("asks before inviting and sends allow=%s once", async (al
 it("says that an Allow is remembered only where the card told so", async () => {
   const { f } = read("ask", "owner", true, "mai", false, true);
   const card = await screen.findByRole("region", { name: /wants to share this with @mai/ });
-  expect(card.textContent).toContain("future mentions");
+  expect(card.textContent).toContain("Allow also covers later mentions of this person. Undo it in Settings → People.");
   fireEvent.click(within(card).getByRole("button", { name: "Allow" }));
   await waitFor(() => expect(card.isConnected).toBe(false));
   expect(f.of("POST", decide).map((x) => x.body)).toEqual([{ allow: true, remember: true }]);

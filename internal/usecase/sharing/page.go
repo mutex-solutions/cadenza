@@ -9,6 +9,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -266,7 +267,7 @@ func errPageDown() error {
 }
 
 func pageName(name string) (string, error) {
-	name = strings.TrimSpace(name)
+	name = textform.Compose(strings.TrimSpace(name))
 	return name, kernel.CheckChars("name", name, sharingdomain.MaxPageName)
 }
 

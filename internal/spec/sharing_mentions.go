@@ -10,6 +10,7 @@ type MentionSettings struct {
 type MentionPermission struct {
 	ID     string `json:"id"`
 	Handle string `json:"handle"`
+	Name   string `json:"name,omitempty"`
 }
 
 // MentionSettingsInput changes the level or asks again for one person.
@@ -24,8 +25,9 @@ type MentionQuestion struct {
 	ByKind   string `json:"by_kind"` // agent, person (an editor), or owner (confirm an invitation here only)
 	ByID     string `json:"by_id"`
 	Place    string `json:"place"`
-	Excerpt  string `json:"excerpt"`
+	Excerpt  string `json:"excerpt"`            // one line of plain words, with … where the text goes on
 	Remember bool   `json:"remember,omitempty"` // Allow can also remember the person: say so, and answer with remember
+	Level    string `json:"level,omitempty"`    // with remember: view or edit, what later mentions give
 }
 
 // MentionQuestions is for the owner alone.

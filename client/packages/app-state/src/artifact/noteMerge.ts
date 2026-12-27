@@ -131,11 +131,12 @@ export function mergeLines(base: string, mine: string, theirs: string, keepTheir
  */
 export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs = false): NoteMerge {
   const body = mergeLines(base.body, mine.body, theirs.body, keepTheirs);
-  const titleClash = mine.title !== base.title && theirs.title !== base.title && mine.title !== theirs.title;
+  const changed = mine.title.normalize() !== base.title.normalize();
+  const titleClash = changed && theirs.title.normalize() !== base.title.normalize() && mine.title.normalize() !== theirs.title.normalize();
   const theirTitle = keepTheirs && titleClash && theirs.title ? `${theirs.title}\n` : "";
   return {
     text: {
-      title: mine.title !== base.title ? mine.title : theirs.title,
+      title: changed ? mine.title : theirs.title,
       body: theirTitle + body.text,
       files: mergeFiles(base.files, mine.files, theirs.files),
     },

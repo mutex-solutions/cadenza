@@ -8,6 +8,7 @@ interface Answer {
   level?: string;
   allowed?: MentionPermission[];
   failed?: boolean;
+  ask?: () => Promise<void>;
 }
 
 export function useMentionLevel(client?: Client, sync?: SyncEngine) {
@@ -25,7 +26,7 @@ export function useMentionLevel(client?: Client, sync?: SyncEngine) {
       } catch (error) {
         if (mine !== request) return;
         const missing = error instanceof ApiError && error.status === 404;
-        set({ client, failed: !missing });
+        set({ client, failed: !missing, ask });
         if (!missing) return;
       }
       stop();
@@ -44,6 +45,7 @@ export function useMentionLevel(client?: Client, sync?: SyncEngine) {
   return {
     level: current?.level,
     failed: current?.failed,
+    retry: () => void current?.ask?.(),
     unsupported: !!current && !current.level && !current.failed,
     allowed: current?.allowed ?? [],
     setLevel: (level: string) => client && set({ client, level, allowed: level === "off" ? [] : current?.allowed }),

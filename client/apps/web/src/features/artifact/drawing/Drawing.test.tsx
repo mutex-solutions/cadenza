@@ -73,6 +73,7 @@ it("shows unsaved changes and saves once on Ctrl+S", async () => {
   const { f } = await edit();
   fireEvent.click(screen.getByText("Draw"));
   expect(screen.getByText("Not saved yet")).toBeTruthy();
+  expect(fireEvent.keyDown(window, { key: "s", ctrlKey: true, isComposing: true })).toBe(true);
   fireEvent.keyDown(window, { key: "s", ctrlKey: true });
   await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(1));
   await screen.findByText("Saved · version 2");

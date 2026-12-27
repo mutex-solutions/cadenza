@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -15,7 +16,8 @@ type MentionSettings struct {
 	Allowed []MentionPermission
 }
 
-type MentionPermission struct{ ID, Handle string }
+// MentionPermission is one of them. Name is empty while they block the owner.
+type MentionPermission struct{ ID, Handle, Name string }
 
 func (s *Service) MentionSettings(ctx context.Context, owner kernel.OwnerID) (MentionSettings, error) {
 	return s.d.Store.MentionSettings(ctx, owner)
@@ -57,6 +59,7 @@ type MentionQuestion struct {
 	By             library.TraceActor
 	Place, Excerpt string
 	Remember       bool
+	Level          string // set with Remember: what later mentions give
 }
 
 func (s *Service) ownerMentions(ctx context.Context, c library.Caller, id string) ([]Mention, error) {
@@ -101,7 +104,11 @@ func (s *Service) MentionQuestions(ctx context.Context, c library.Caller, id str
 		if m.PromptSeq != 0 {
 			by.Kind = "owner"
 		}
-		out = append(out, MentionQuestion{Person: v.person(w.to.person), By: by, Place: m.Place, Excerpt: m.Excerpt, Remember: m.Remember})
+		q := MentionQuestion{Person: v.person(w.to.person), By: by, Place: m.Place, Excerpt: mention.Quote(m.Excerpt, m.Handle), Remember: m.Remember}
+		if m.Remember {
+			q.Level = m.Level
+		}
+		out = append(out, q)
 	}
 	return out, nil
 }

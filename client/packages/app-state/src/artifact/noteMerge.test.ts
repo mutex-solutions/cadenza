@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DraftText } from "./draftTexts.ts";
+import { sameText, type DraftText } from "./draftTexts.ts";
 import { mergeLines, mergeNote } from "./noteMerge.ts";
 
 const file = (name: string, sha256 = name) => ({ name, sha256, size: 1, type: "image/png" });
@@ -172,4 +172,11 @@ describe("lines both sides added at one place", () => {
     expect(mergeLines("a", "a\n\nmine", "a\n\ntheirs").text).toBe("a\n\nmine\n\ntheirs");
     expect(mergeLines("a", "a\n\nsame\n\nmine", "a\n\nsame\n\ntheirs").text).toBe("a\n\nsame\n\nmine\n\ntheirs");
   });
+});
+
+it("does not treat composing a title as a competing rename", () => {
+  const base = note("Hòa", "text");
+  const mine = note("Hòa".normalize("NFD"), "text");
+  expect(sameText(base, mine)).toBe(true);
+  expect(mergeNote(base, mine, note("New", "text")).text.title).toBe("New");
 });

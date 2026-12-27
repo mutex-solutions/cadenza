@@ -46,6 +46,9 @@ function missed(client: Client, id: string, error: unknown) {
   return (old?: Heard) => (transient && old?.client === client && old.id === id ? old : { client, id });
 }
 
+/** Through an outage the questions stay; only an older server has none. */
+const hasNone = (error: unknown) => error instanceof ApiError && error.status === 404;
+
 function needsProbe(client: Client) {
   return heardHas(client, "member-agents") || heardHas(client, "give") || heardHas(client, "mentions");
 }
@@ -97,6 +100,7 @@ function useMentionRoster(client: Client | undefined, sync: SyncEngine | undefin
 
 export function useMentions(source: Source | undefined, id: string | undefined, initial: Roster, refresh: () => void) {
   const [read, set] = useState<Read>();
+  const [unread, miss] = useState<Pick<Read, "id" | "client" | "ask">>();
   const [selected, select] = useState<{ handle: string; person: string; id: string; client: Client }>();
   const client = source?.client,
     sync = source?.sync;
@@ -126,9 +130,12 @@ export function useMentions(source: Source | undefined, id: string | undefined, 
         if (request === mine) {
           waiting = questions ?? [];
           set(questions ? { client, id, owner, questions, ask } : undefined);
+          miss(undefined);
         }
-      } catch {
-        if (request === mine) set(undefined);
+      } catch (error) {
+        if (request !== mine) return;
+        if (hasNone(error)) set(undefined);
+        miss(hasNone(error) ? undefined : { client, id, ask });
       }
     };
     void ask();
@@ -159,6 +166,7 @@ export function useMentions(source: Source | undefined, id: string | undefined, 
     failed: extra.failed,
     lit,
     data,
+    unread: owner && !data && unread && unread.client === client && unread.id === id ? () => void unread.ask() : undefined,
     person,
     roster,
     refresh: reload,

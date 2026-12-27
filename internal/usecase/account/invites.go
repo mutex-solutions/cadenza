@@ -29,6 +29,9 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 		return InviteOutput{}, kernel.Conflict("Local mode has no other accounts").
 			WithFix("switch the server to Public in Settings → Server admin → Server")
 	}
+	if err := kernel.CheckMailAddress(in.Email); err != nil {
+		return InviteOutput{}, err
+	}
 	email := NormalizeEmail(in.Email)
 	if email == "" {
 		return InviteOutput{}, kernel.Invalid("%q is not an email address", in.Email)

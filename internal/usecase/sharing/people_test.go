@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -85,5 +86,17 @@ func TestPeopleListsWhoYouSentTo(t *testing.T) {
 	must(t, err)
 	if len(p.SentTo) != 0 {
 		t.Fatalf("a send by email shows the handle behind it: %+v", p.SentTo)
+	}
+}
+
+func TestComposedProfileName(t *testing.T) {
+	f := setup(t)
+	name := strings.Repeat("e\u0302\u0301", 80)
+	_, err := f.Sharing.SetPeople(ctx, f.chi, sharing.PeopleInput{Name: &name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := f.people(t, f.chi); p.Name != strings.Repeat("ế", 80) {
+		t.Error("stored name is not composed")
 	}
 }

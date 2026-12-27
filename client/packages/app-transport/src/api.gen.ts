@@ -1245,6 +1245,7 @@ export interface MentionDecision {
 export interface MentionPermission {
   id: string;
   handle: string;
+  name?: string;
 }
 
 export interface MentionQuestion {
@@ -1254,6 +1255,7 @@ export interface MentionQuestion {
   place: string;
   excerpt: string;
   remember?: boolean;
+  level?: string;
 }
 
 export interface MentionQuestions {

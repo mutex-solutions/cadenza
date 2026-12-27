@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -94,7 +95,7 @@ func (s *Service) SetPeople(ctx context.Context, owner kernel.OwnerID, in People
 		}
 	}
 	err := s.changeProfile(ctx, owner, func(r Repo, p *sharingdomain.Profile) error {
-		if err := p.Apply(sharingdomain.ProfileChange{Name: in.Name, Email: in.Email, WhoCanSend: in.WhoCanSend, Seen: in.HandleSeen}); err != nil || handle == "" {
+		if err := p.Apply(sharingdomain.ProfileChange{Name: textform.Name(in.Name), Email: in.Email, WhoCanSend: in.WhoCanSend, Seen: in.HandleSeen}); err != nil || handle == "" {
 			return err
 		}
 		if in.HandleFirst != nil && *in.HandleFirst && p.Handle != "" {

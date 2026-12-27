@@ -107,7 +107,7 @@ func (r *repo) ListMentions(ctx context.Context, owner kernel.OwnerID, id string
 	}
 	out := make([]sharing.Mention, 0, len(rows))
 	for _, m := range rows {
-		out = append(out, sharing.Mention{Remember: m.ByKind == librarydomain.ActorAgent && m.AgentLevel != "off", Person: kernel.OwnerID(m.PersonID), State: m.State, InvitedAt: tmOrZero(m.InvitedAt),
+		out = append(out, sharing.Mention{Remember: m.ByKind == librarydomain.ActorAgent && m.AgentLevel != "off", Person: kernel.OwnerID(m.PersonID), State: m.State, Level: m.AgentLevel, InvitedAt: tmOrZero(m.InvitedAt),
 			Mention: library.Mention{Owner: owner, ArtifactID: id, Place: m.FirstPlace,
 				By: mentionAuthor(m.ByKind, m.ByID, m.OwnerID), Handle: m.HandleText, Excerpt: m.Excerpt, At: tm(m.CreatedAt)}})
 	}
@@ -126,7 +126,7 @@ func (r *repo) MentionSettings(ctx context.Context, owner kernel.OwnerID) (shari
 	for _, row := range rows {
 		out.Level = row.Level
 		if row.PersonID != "" {
-			out.Allowed = append(out.Allowed, sharing.MentionPermission{ID: row.PersonID, Handle: row.Handle})
+			out.Allowed = append(out.Allowed, sharing.MentionPermission{ID: row.PersonID, Handle: row.Handle, Name: kernel.CleanName(row.Name)})
 		}
 	}
 	return out, wrap(err, "read mention permissions")

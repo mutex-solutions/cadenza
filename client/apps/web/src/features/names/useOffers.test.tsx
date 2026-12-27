@@ -195,3 +195,11 @@ it("shows somebody without a display name by the @name, once", async () => {
   await show("known", [], () => ({ body: { people: [{ id: "o9", handle: "pham.hong.nhung", name: "", known: true }] } }));
   expect(names()[0]?.match(/@pham\.hong\.nhung/g)).toHaveLength(1);
 });
+
+it("keeps the one exact match visible until chosen", async () => {
+  const { type } = await show("known", [], () => ({ body: { people: [thu] } }));
+  await type("@thu.le");
+  expect(names()).toEqual(["TLThu Lê@thu.le"]);
+  fireEvent.click(screen.getByRole("option"));
+  expect(names()).toEqual([]);
+});

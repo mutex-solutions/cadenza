@@ -28,7 +28,7 @@ func Words(s string) []string {
 
 // Index is what the search index holds for s, separated by spaces: its words
 // and, after an accented one, the same word without accents. So a query word
-// with accents finds only the exact word, and one without finds both. Where a
+// with accents keeps its tone, and one without finds both. Where a
 // script writes no spaces between words, it holds every two neighbouring
 // letters instead, and the last letter alone.
 func Index(s string) string { return strings.Join(IndexParts(s, math.MaxInt), "") }
@@ -82,11 +82,18 @@ func Pieces(word string) []string {
 func Has(index, word string) bool {
 	pieces := Pieces(word)
 	for _, p := range pieces {
-		if !strings.HasPrefix(index, p) && !strings.Contains(index, " "+p) {
+		if starts(index, p) {
+			continue
+		}
+		if other := OtherTonePosition(p); other == "" || !starts(index, other) {
 			return false
 		}
 	}
 	return len(pieces) > 0
+}
+
+func starts(index, p string) bool {
+	return strings.HasPrefix(index, p) || strings.Contains(index, " "+p)
 }
 
 // Name is the text a word is looked for in when it may match any part of a
@@ -94,7 +101,13 @@ func Has(index, word string) bool {
 func Name(s string) string {
 	s = Lower(s)
 	if p := plain(s); p != s {
-		return s + "\n" + p
+		out := s + "\n" + p
+		for _, w := range Words(s) {
+			if other := OtherTonePosition(w); other != "" {
+				out += "\n" + other
+			}
+		}
+		return out
 	}
 	return s
 }

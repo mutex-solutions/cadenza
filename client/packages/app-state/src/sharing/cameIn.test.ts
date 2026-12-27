@@ -24,13 +24,13 @@ const event = (ref: string, x: Partial<ChangeEvent> = {}): ChangeEvent => ({
   ...x,
 });
 
-async function hear(people: SharedWith[], events: ChangeEvent[], source = "", lines: object[] = []) {
+async function hear(people: SharedWith[], events: ChangeEvent[], source = "", lines: object[] = [], title = "Offer") {
   const answers: Record<string, unknown> = {
     sharing: { role: "owner", owner: { id: "lan" }, people },
     trace: { lines },
     "share-person-set": {},
   };
-  const call = vi.fn(async (name: string, _: object) => answers[name] ?? { thread: { title: "Offer" } });
+  const call = vi.fn(async (name: string, _: object) => answers[name] ?? { thread: { title } });
   const said: Arrival[] = [];
   const on = comingIn(
     { call } as unknown as Client,
@@ -121,4 +121,10 @@ it("only rechecks another artifact for the person an agent asked about", () => {
   expect(mentionsChanged(shared, "t2", [q])).toBe(true);
   expect(mentionsChanged(shared, "t2", [{ ...q, by_kind: "person" }])).toBe(false);
   expect(mentionsChanged(event("mention-shared:lan"), "t2", [q])).toBe(false);
+});
+
+it("shortens a long title at a word, never the person or the source", async () => {
+  const title = "Kế hoạch ra mắt trang thanh toán mùa xuân 2027: bản nháp thứ ba cho cả nhóm";
+  const { said } = await hear([someone("khoa")], [event("mention-shared:khoa")], "Home", [], title);
+  expect(said[0]).toMatchObject({ text: "Your agent shared “Kế hoạch ra mắt trang thanh toán mùa…” with Khoa on Home", title });
 });

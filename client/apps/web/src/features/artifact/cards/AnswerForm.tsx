@@ -18,7 +18,7 @@ import {
 } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
 import type { QuestionView, ReplyOutput } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { composing, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { computerOf, GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import { Attachments } from "../attach/Attachments.tsx";
@@ -189,7 +189,7 @@ export function AnswerForm({
           value={words.note ?? ""}
           onChange={(e) => change({ note: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) trySend();
+            if (e.key === "Enter" && !composing(e.nativeEvent) && (e.ctrlKey || e.metaKey)) trySend();
           }}
         />
       )}
@@ -202,7 +202,7 @@ export function AnswerForm({
           value={words.why ?? ""}
           onChange={(e) => change({ why: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) trySend();
+            if (e.key === "Enter" && !composing(e.nativeEvent) && (e.ctrlKey || e.metaKey)) trySend();
           }}
         />
       )}

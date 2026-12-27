@@ -10,10 +10,10 @@ const UNTITLED = "Untitled canvas";
 function borrowedTitle({ body, files }: DraftText): string {
   for (const line of body.split("\n")) {
     const words = line.trim().replace(/^#+/, "").trim();
-    if (words) return [...words].slice(0, MAX_TITLE).join("");
+    if (words) return [...words.normalize()].slice(0, MAX_TITLE).join("");
   }
   const file = files[0]?.name;
-  return file ? [...file].slice(0, MAX_TITLE).join("") : UNTITLED;
+  return file ? [...file.normalize()].slice(0, MAX_TITLE).join("") : UNTITLED;
 }
 
 /**
@@ -21,6 +21,6 @@ function borrowedTitle({ body, files }: DraftText): string {
  * neither has a version named after it or after its own first line.
  */
 export function withoutBorrowedTitle(text: DraftText, base: DraftText): DraftText {
-  if (base.title || (text.title !== borrowedTitle(text) && text.title !== borrowedTitle(base))) return text;
+  if (base.title || (text.title.normalize() !== borrowedTitle(text) && text.title.normalize() !== borrowedTitle(base))) return text;
   return { ...text, title: "" };
 }

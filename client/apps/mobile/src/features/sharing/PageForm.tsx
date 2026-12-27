@@ -1,7 +1,7 @@
 /** What is chosen for a public page: when it ends, Keep up to date and its name. */
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { MAX_PAGE_NAME, OLD_HOST, PAGE_ENDS, type PageDays } from "@cadenza/app-state";
+import { OLD_HOST, PAGE_ENDS, type PageDays } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../theme";
 import { CellGroup } from "../../ui/CellGroup";
 import { Field } from "../../ui/Field";
@@ -78,13 +78,7 @@ export function PageForm(props: {
       )}
       {/* A field brings room under it; the sheet spaces its parts itself. */}
       <View style={styles.name}>
-        <Field
-          label="Name, only you see it"
-          value={value.name}
-          onChangeText={(name) => onChange({ ...value, name })}
-          maxLength={MAX_PAGE_NAME}
-          testID="page-name"
-        />
+        <Field label="Name, only you see it" value={value.name} onChangeText={(name) => onChange({ ...value, name })} testID="page-name" />
       </View>
     </>
   );

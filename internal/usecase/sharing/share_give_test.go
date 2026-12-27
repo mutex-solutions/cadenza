@@ -286,6 +286,9 @@ func TestAnEmailInvitationIsForItsAddress(t *testing.T) {
 		t.Errorf("the owner reads %+v", with)
 	}
 	mail := f.lastMail(t)
+	if !strings.Contains(mail, " UTC.") {
+		t.Error("missing UTC on the invitation expiry")
+	}
 	if !strings.Contains(mail, "You can view and edit it after you accept.") || !strings.Contains(mail, "Stop all invites to this address:") {
 		t.Error("missing edit permission or stop instructions")
 	}

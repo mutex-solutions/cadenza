@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -410,7 +411,9 @@ func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (PairPoll
 // maxName is how many characters the name of a machine, device or passkey keeps.
 const maxName = 64
 
-func clipName(name string) string { return kernel.ClipChars(strings.TrimSpace(name), maxName) }
+func clipName(name string) string {
+	return kernel.ClipChars(textform.Compose(strings.TrimSpace(name)), maxName)
+}
 
 // clip keeps the first n bytes of s, for ids and paths.
 func clip(s string, n int) string {

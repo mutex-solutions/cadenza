@@ -12,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
@@ -108,7 +109,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 			return DeviceOutput{}, err
 		}
 	}
-	name := kernel.ClipChars(strings.TrimSpace(in.Name), 64)
+	name := kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Name)), 64)
 	now := s.clock.Now()
 	d, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
 	switch {

@@ -120,12 +120,12 @@ export function sameBodyAndFiles(a: DraftText, b: DraftText): boolean {
 }
 
 export function sameText(a: DraftText, b: DraftText): boolean {
-  return a.title === b.title && sameBodyAndFiles(a, b);
+  return a.title.normalize() === b.title.normalize() && sameBodyAndFiles(a, b);
 }
 
 /** @internal Exported for its tests. Only the remote title may differ from a text this editor knows. */
 export function canTakeTitle(seen: DraftText, remote: DraftText, sent: string, live: string): boolean {
-  return sent === seen.title && live === seen.title && sameBodyAndFiles(seen, remote);
+  return sent.normalize() === seen.title.normalize() && live.normalize() === seen.title.normalize() && sameBodyAndFiles(seen, remote);
 }
 
 export function latestOf(v: ThreadView): NewerVersion {

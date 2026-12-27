@@ -209,3 +209,15 @@ func TestIndexPartsKeepWordsWhole(t *testing.T) {
 		t.Errorf("nothing to index gives %q", got)
 	}
 }
+
+func TestVietnameseTonePosition(t *testing.T) {
+	for _, pair := range [][2]string{{"HÒA", "hoa\u0300"}, {"thủy", "THUY\u0309"}, {"khỏe", "khoẻ"}, {"ủy", "uỷ"}, {"hóa", "hoá"}, {"họa", "hoạ"}, {"hũy", "huỹ"}} {
+		a, b := pair[0], pair[1]
+		if !HasWords(a, Words(b)) || !HasWords(b, Words(a)) {
+			t.Errorf("%s missed %s", a, b)
+		}
+	}
+	if HasWords("hóa", Words("hoà")) || HasWords("hòa", Words("hoá")) || HasWords("poésie", Words("póe")) {
+		t.Error("changed another tone or language")
+	}
+}

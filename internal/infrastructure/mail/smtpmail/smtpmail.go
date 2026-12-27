@@ -60,6 +60,9 @@ func New(cfg Config) (*Mailer, error) {
 	if strings.TrimSpace(cfg.From) == "" || strings.ContainsAny(cfg.From, "\r\n") {
 		return nil, kernel.Invalid("smtp: the sender (From) is required")
 	}
+	if _, err := mailbox(cfg.From); err != nil {
+		return nil, err
+	}
 	port := u.Port()
 	if port == "" {
 		port = map[string]string{"smtp": "587", "smtps": "465"}[u.Scheme]
@@ -105,6 +108,14 @@ func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
 func (m *Mailer) Counts() (sent, failed int64) { return m.sent.Load(), m.failed.Load() }
 
 func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
+	if _, err := mailbox(mail.To); err != nil {
+		return err
+	}
+	if mail.ReplyTo != "" {
+		if _, err := mailbox(mail.ReplyTo); err != nil {
+			return err
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
 	c, err := m.dial(ctx)
@@ -187,7 +198,7 @@ func (m *Mailer) deliver(c *smtp.Client, mail account.Mail) error {
 	if err := c.Mail(Address(m.from)); err != nil {
 		return unavailable("the mail server refused the sender", err)
 	}
-	if err := c.Rcpt(mail.To); err != nil {
+	if err := c.Rcpt(Address(mail.To)); err != nil {
 		return unavailable("the mail server refused the address", err)
 	}
 	w, err := c.Data()

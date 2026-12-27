@@ -8,6 +8,16 @@ import { personLabel } from "./wording.ts";
 
 const MENTION = "mention-shared:";
 
+/** A long title would push the person and the action off a small screen: a notice shows its first words. */
+const TITLE = 40;
+function shortTitle(title: string): string {
+  const letters = Array.from(title);
+  if (letters.length <= TITLE) return title;
+  const cut = letters.slice(0, TITLE).join("");
+  const whole = letters[TITLE] === " " ? cut : cut.slice(0, cut.lastIndexOf(" ") + 1) || cut;
+  return `${whole.trimEnd()}…`;
+}
+
 /** An invitation on another artifact can settle a question here. Only
  * recheck for a person we are asking about, never infer a decision. */
 export function mentionsChanged(e: ChangeEvent, id: string, waiting: MentionQuestion[]): boolean {
@@ -68,7 +78,7 @@ export function comingIn(client: Pick<Client, "call">, show: (a: Arrival) => voi
     const now = people.filter((p) => p.person && p.state === "in" && !p.closed && p.at === came.get(p.person.id) && !said.includes(p));
     if (!now.length && !said.length) return;
     const { thread } = await client.call("thread-view", { params: { id }, query: { view: "summary" } });
-    const title = thread.title || "Untitled";
+    const title = shortTitle(thread.title || "Untitled");
     const on = source() && ` on ${source()}`;
     const [first] = now;
     if (first?.person) {

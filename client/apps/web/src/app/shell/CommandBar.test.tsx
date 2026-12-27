@@ -54,6 +54,17 @@ const names = (bar: HTMLElement) =>
     .map((o) => o.firstChild?.textContent);
 
 describe("the command bar", () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])("leaves Enter to the input method: %o", (ime) => {
+    const share = vi.fn();
+    show({ share });
+    const field = within(open()).getByRole("combobox");
+    fireEvent.change(field, { target: { value: "share" } });
+    fireEvent.keyDown(field, { key: "Enter", ...ime });
+    expect(share).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+
   it("opens with : and lists what this screen takes, each with its keys", () => {
     show({ share: vi.fn(), star: vi.fn(), "list-next": vi.fn() });
     const bar = open();

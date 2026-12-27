@@ -390,7 +390,7 @@ export {
   unpublishWords,
 } from "./sharing/publicPages.ts";
 export { publishedHint, setPublished } from "./sharing/unpublish.ts";
-export { choicesLine, endsAfter, holdsLine, MAX_PAGE_NAME, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export { choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";
 export {
@@ -435,6 +435,7 @@ export { FINISH_FIRST, finishFirst, shareAgain } from "./sharing/shareAgain.ts";
 export { dayOf, keptName, knowsNames, madeFrom, NAME_RULE, usedBeforeLine, wasLine } from "./names/names.ts";
 export { NameChoice, type NameChoiceState } from "./names/nameChoice.ts";
 export { NameLine } from "./names/nameLine.ts";
+export { initials } from "./names/initials.ts";
 export { offerLine, PeopleOffers, unchosenPeople } from "./names/offers.ts";
 export { readRecipient, validEmail, validHandle } from "./sharing/recipient.ts";
 export {

@@ -466,7 +466,7 @@ func (s *Service) givenMail(ctx context.Context, r Repo, from sharingdomain.Prof
 			sign, first = "Sign in", accountFirst
 		}
 		return s.sharedMail(from, nil, g.to.email, may+"\n\n"+sign+" with this email to see it: "+s.d.BaseURL+"/invites/"+token+"\n\n"+first+
-			"The invitation expires on "+g.ends.UTC().Format("2 January 2006")+".\n\nStop all invites to this address: "+
+			"The invitation expires on "+g.ends.UTC().Format("2 January 2006 UTC")+".\n\nStop all invites to this address: "+
 			s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
 	}
 	stop, token := sharingdomain.NewStopLink(g.owner, g.to.email, g.artifactID, g.now)

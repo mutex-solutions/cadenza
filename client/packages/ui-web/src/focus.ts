@@ -36,3 +36,8 @@ export function moveFocus(items: HTMLElement[], step: number): HTMLElement | und
   next?.focus();
   return next;
 }
+
+/** Some browsers clear isComposing before the key that confirms the word. */
+export function composing(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
