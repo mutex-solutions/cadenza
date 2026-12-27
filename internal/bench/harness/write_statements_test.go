@@ -66,9 +66,10 @@ func writeStatements(t *testing.T, path string) {
 	}
 
 	var post spec.ShowOutput
-	p.post(agent, "posts", spec.ShowInput{NewThread: true, Title: "Plan", RetryID: "questions",
+	in := spec.ShowInput{NewThread: true, Title: "Plan", RetryID: "cli-0123456789abcdef01234567",
 		Attachments: []spec.Attachment{{Template: "note", Data: json.RawMessage(`{"body":"Plan"}`)}},
-		Questions:   []spec.PostQuestion{{Text: "When?"}, {Text: "Who?"}}}, &post)
+		Questions:   []spec.PostQuestion{{Text: "When?"}, {Text: "Who?"}}}
+	p.post(agent, "posts", in, &post)
 	if len(post.QuestionIDs) != 2 {
 		t.Fatalf("got %d questions, want two", len(post.QuestionIDs))
 	}
@@ -79,5 +80,29 @@ func writeStatements(t *testing.T, path string) {
 	}}, &sent, budget{35, 36})
 	if len(sent.Replies) != 2 || sent.Open != 0 {
 		t.Fatal(sent)
+	}
+
+	checkPostReplay(t, p, agent, in, post.PostID)
+}
+
+func checkPostReplay(t *testing.T, p readProbe, agent string, in spec.ShowInput, postID string) {
+	// An older CLI used a different session name. Its ID comes last,
+	// after the current and legacy remote IDs, but costs one lookup in all.
+	original := p.h
+	p.h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(spec.HeaderMCPRetry, "auto-0123456789abcdef01234567")
+		original.ServeHTTP(w, r)
+	})
+	var replay spec.ShowOutput
+	p.counter.StartTrace()
+	p.post(agent, "posts", in, &replay)
+	var reads int
+	for _, st := range p.counter.EndTrace() {
+		if strings.HasPrefix(statementName(st.SQL), "GetPostByRetry") {
+			reads += st.Count
+		}
+	}
+	if replay.PostID != postID || reads != 1 {
+		t.Errorf("replayed original post: %t, retry lookups: %d, want one", replay.PostID == postID, reads)
 	}
 }
