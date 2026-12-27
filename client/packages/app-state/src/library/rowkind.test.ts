@@ -113,6 +113,10 @@ describe("access line", () => {
     const shared = item({ access: { mode: "only_you", grants: 0 }, shared_with: 3 });
     expect(accessLabel(shared)).toBe("");
     expect(accessLabel(shared, "agents")).toBe("Only you");
+    const invited = item({ access: { mode: "only_you", grants: 0 }, invited: 1 });
+    expect(accessLabel(invited)).toBe("Only you · 1 invited");
+    expect(accessLabel(invited, "agents")).toBe("Only you");
+    expect(accessLabel({ ...invited, shared_with: 3 })).toBe("");
   });
 });
 

@@ -39,7 +39,11 @@ const click = (name: string | RegExp) => fireEvent.click(button(name));
 const press = (name: string | RegExp) => act(async () => click(name));
 const shown = (name: string | RegExp) => screen.queryByRole("button", { name }) !== null;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
-const tell = () => screen.findByRole("combobox", { name: "Tell people: email or @name" });
+const publishTab = async () => fireEvent.click(await screen.findByRole("radio", { name: "Publish" }));
+const tell = async () => {
+  if (!screen.queryByRole("dialog", { name: "Change" })) await publishTab();
+  return screen.findByRole("combobox", { name: "Tell people: email or @name" });
+};
 const send = () => screen.findByRole("combobox", { name: "Email or @name" });
 const change = () => click("Change the end and more");
 const choose = async (name: string) => {
@@ -49,7 +53,7 @@ const choose = async (name: string) => {
 };
 
 beforeEach(() => {
-  shareTabPref.set("publish");
+  shareTabPref.set("copy");
   clipboard.mockClear();
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: clipboard } });
 });
@@ -125,6 +129,7 @@ describe("the end of a page", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       open({}, { copies: [sent({ version: 4, ends_at: Date.now() + 60_000 })] });
+      await publishTab();
       expect(await screen.findByText("Version 4 is public")).toBeTruthy();
       await act(() => vi.advanceTimersByTimeAsync(60_001));
       expect(screen.queryByText("Version 4 is public")).toBeNull();
@@ -229,6 +234,7 @@ describe("telling people", () => {
 
   it("has each @name looked at again when the page will be on another server", async () => {
     open({}, { mode: "public" });
+    await tell();
     fireEvent.click(await screen.findByRole("button", { name: "Add @mai" }));
     change();
     type(screen.getByRole("combobox", { name: "Where it lives" }), "h1");

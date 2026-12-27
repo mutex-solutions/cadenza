@@ -1,4 +1,7 @@
 const count = (n: number) => `Shared with ${n - 1}`;
+const invited = (n: number) => `${n} invited`;
+/** Who can open it beside you, and who was asked: "Shared with 2 · 1 invited"; "" for nobody. */
+const others = (n: number, asked: number) => [n > 1 && count(n), asked && invited(asked)].filter(Boolean).join(" · ");
 
 /** An artifact with other people in it: yours, or somebody else's opened to you as itself. */
 export const member = {
@@ -21,8 +24,11 @@ export const member = {
   agents: "Agents:",
   /** The server count includes the owner; the label counts only others. */
   count,
-  /** The two in one line, "Agents: Only you · Shared with 3". With nobody in, only who reads it: "Only you". */
-  withPeople: (readers: string, n = 1) => (n > 1 ? `${readers === "Only you" ? `Agents: ${readers}` : readers} · ${count(n)}` : readers),
+  invited,
+  others,
+  /** The two in one line, "Agents: Only you · Shared with 3". With nobody in, who reads it and who was asked: "Only you · 1 invited". */
+  withPeople: (readers: string, n = 1, asked = 0) =>
+    [n > 1 && readers === "Only you" ? `Agents: ${readers}` : readers, others(n, asked)].filter(Boolean).join(" · "),
   /** Words in somebody else's note that it doesn't take any more: on its page, and as a row of the library. */
   notSaved: "Not saved",
   showWords: "Show my words",

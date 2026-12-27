@@ -1,9 +1,12 @@
 import { Icon, MenuButton, useOpeningClick, type MenuParts } from "@cadenza/ui-web";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useKeys } from "../../../app/keys.tsx";
 import { inReadingPane } from "../keys.ts";
 import "./iconButton.css";
 import "./ui.css";
+
+/** What the menu keeps free above the window's lower edge, in px. */
+const EDGE = 12;
 
 export interface MenuItem {
   label: string;
@@ -34,7 +37,16 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
 /** What a menu's button opens; nothing while it is closed. Beside the button, in a .cz-menu-wrap. */
 function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { items: MenuItem[] }) {
   const list = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<number>();
   useOpeningClick(open);
+  // It takes all the height under its button, and scrolls only when that isn't enough.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const fit = () => list.current && setRoom(window.innerHeight - list.current.getBoundingClientRect().top - EDGE);
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open]);
   useKeys({
     menu: (e) => {
       if (!inReadingPane(e.target) || !button.current?.isConnected) return false;
@@ -82,7 +94,7 @@ function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { ite
 
   if (!open) return null;
   return (
-    <div className="cz-menu" role="menu" id={id} aria-label={label} ref={list} onKeyDown={onKey} tabIndex={-1}>
+    <div className="cz-menu" role="menu" id={id} aria-label={label} ref={list} onKeyDown={onKey} tabIndex={-1} style={{ maxHeight: room }}>
       {items.map((item) => (
         <button
           key={item.label}

@@ -1,6 +1,6 @@
 /** The message when someone you always accept shares something with you, or can open what you shared. Loaded with the first. */
 import { arrivals, comingIn, linkOpened, type Arrival, type RecentStore } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { errorLine, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import type { Toaster } from "@cadenza/ui-web";
 import { artifactPath } from "../../app/router.tsx";
@@ -30,7 +30,15 @@ export function arrived(client: Client, e: ChangeEvent, { toaster, recent, sourc
   if (!hear) {
     const pathOf = (artifact: string) => `${id ? `/sources/${encodeURIComponent(id)}` : ""}${artifactPath(artifact)}`;
     const show = (a: Arrival) => {
-      const { artifact, mention } = a;
+      const { artifact, mention, undo } = a;
+      if (undo) {
+        const back = () =>
+          void undo().then(
+            (done) => toaster.show(done),
+            (e: unknown) => toaster.show(errorLine(e)),
+          );
+        return toaster.news(a.text, undefined, undefined, back);
+      }
       if (artifact && mention) {
         const to = `${pathOf(artifact)}?person=${encodeURIComponent(mention.id)}`;
         return toaster.news(a.text, () => go(to), mention.action);
@@ -50,7 +58,7 @@ export function arrived(client: Client, e: ChangeEvent, { toaster, recent, sourc
     const skip = (a: Arrival) => innerWidth <= 640 || innerHeight <= 480 || onScreen(a);
     const [came, joined] = [
       arrivals(client, (a) => (onScreen(a) ? undefined : show(a)), source),
-      comingIn(client, (a) => (!a.mention && skip(a)) || show(a), source),
+      comingIn(client, (a) => (!a.mention && !a.undo && skip(a)) || show(a), source),
     ];
     hear = (event) => (event.kind === "sharing.changed" ? joined(event) : came(event));
     heard.set(client, hear);

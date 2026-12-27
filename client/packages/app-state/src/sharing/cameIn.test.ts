@@ -24,8 +24,13 @@ const event = (ref: string, x: Partial<ChangeEvent> = {}): ChangeEvent => ({
   ...x,
 });
 
-async function hear(people: SharedWith[], events: ChangeEvent[], source = "") {
-  const call = vi.fn(async (name: string) => (name === "sharing" ? { role: "owner", people } : { thread: { title: "Offer" } }));
+async function hear(people: SharedWith[], events: ChangeEvent[], source = "", lines: object[] = []) {
+  const answers: Record<string, unknown> = {
+    sharing: { role: "owner", owner: { id: "lan" }, people },
+    trace: { lines },
+    "share-person-set": {},
+  };
+  const call = vi.fn(async (name: string, _: object) => answers[name] ?? { thread: { title: "Offer" } });
   const said: Arrival[] = [];
   const on = comingIn(
     { call } as unknown as Client,
@@ -67,6 +72,41 @@ it("keeps the removal action when an automatic acceptance arrives with the menti
   expect(said).toEqual([
     { text: "Your agent shared “Offer” with Khoa on Home", artifact: "t1", title: "Offer", mention: { id: "khoa", action: "Remove" } },
   ]);
+});
+
+const byName = (id: string, x: object = {}) => ({
+  action: "mention_shared",
+  by_kind: "person",
+  person: { id: "lan" },
+  subject_id: id,
+  at: NOW,
+  ...x,
+});
+
+it("tells you that your own @name in a text invited somebody, and Undo takes it back", async () => {
+  const { said, call } = await hear([someone("khoa", { state: "invited" })], [event("t1")], "Home", [byName("khoa")]);
+  expect(said.map((a) => a.text)).toEqual(["Invited Khoa to “Offer” on Home"]);
+  expect(await said[0]?.undo?.()).toBe("Invitation revoked");
+  expect(call).toHaveBeenLastCalledWith("share-person-set", { params: { id: "t1", person: "khoa" }, body: { removed: true } });
+});
+
+it("says it once of somebody who always accepts from you, and once for several names", async () => {
+  const always = await hear([someone("khoa")], [event("t1"), event("khoa")], "", [byName("khoa")]);
+  expect(always.said.map((a) => a.text)).toEqual(["Shared “Offer” with Khoa"]);
+  const people = [someone("khoa", { state: "invited" }), someone("bao", { state: "invited", at: NOW + 3 })];
+  const lines = [byName("khoa"), byName("bao", { at: NOW + 3 })];
+  const two = await hear(people, [event("t1"), event("t1", { at: NOW + 3 })], "", lines);
+  expect(two.said.map((a) => a.text)).toEqual(["Invited 2 people to “Offer”"]);
+  expect(await two.said[0]?.undo?.()).toBe("Removed 2 people");
+  expect(two.call.mock.calls.filter(([name]) => name === "share-person-set")).toHaveLength(2);
+});
+
+it.each([
+  ["you invited them in Share", [{ ...byName("khoa"), action: "person_invited" }]],
+  ["somebody else wrote the name", [byName("khoa", { person: { id: "bao" } })]],
+  ["it was another time", [byName("khoa", { at: NOW - 9 })]],
+])("says nothing of an invitation when %s", async (_, lines) => {
+  expect((await hear([someone("khoa", { state: "invited" })], [event("t1")], "", lines)).said).toEqual([]);
 });
 
 it("only rechecks another artifact for the person an agent asked about", () => {

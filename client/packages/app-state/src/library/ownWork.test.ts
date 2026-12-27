@@ -36,6 +36,19 @@ describe("what this device wrote", () => {
     expect(mine).not.toHaveBeenCalled();
   });
 
+  it("names what you accepted yourself, not what you declined or blocked", async () => {
+    const mine = vi.fn();
+    for (const [name, state] of [
+      ["shared-decide", "accepted"],
+      ["shared-decide", "declined"],
+      ["share-link-accept", "accepted"],
+    ] as const) {
+      const { client } = ownWork(answering({ [name]: { id: `${name} ${state}`, state } }), mine);
+      await (client.call as (name: string, o: object) => Promise<unknown>)(name, { ...params, body: {} });
+    }
+    expect(mine.mock.calls).toEqual([["shared-decide accepted"], ["share-link-accept accepted"]]);
+  });
+
   it("knows a note the server keeps by itself by the draft saved here, and no other", async () => {
     const mine = vi.fn();
     const { client, own } = ownWork(answering({ "draft-save": { id: "d1", revision: 1 } }), mine);

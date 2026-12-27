@@ -127,6 +127,7 @@ type RowExtras struct {
 	ArchivedBy    *ArchivedBy   `json:"archived_by,omitempty"`
 	AskedBy       string        `json:"asked_by,omitempty"`
 	SharedWith    int           `json:"shared_with,omitempty"`
+	Invited       int           `json:"invited,omitempty"`
 }
 
 // RowFiles sums up an upload's files, or the files an agent posted as they

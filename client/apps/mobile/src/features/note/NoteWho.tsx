@@ -2,7 +2,7 @@
 // and for a link that follows the note, when it takes the new text.
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { accessLine, copyWaitLine, newestOnly, noteWords, pageState } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, invitedTo, newestOnly, noteWords, pageState } from "@cadenza/app-state";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { ArtifactAccess, SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -60,7 +60,8 @@ function useWho({ client, sync }: Place, artifactId: string) {
 
 interface Readers {
   onAgents: (line: string | undefined) => void;
-  people?: number;
+  /** How many can open it, and the list that also has who is only invited. */
+  people: { count?: number; roster?: Parameters<typeof invitedTo>[0] };
   failed?: boolean;
   onOpen: () => void;
 }
@@ -84,8 +85,8 @@ function Kept({ people, failed, onAgents, place, artifactId, onOpen }: Readers &
   const update = useAct(loadLink);
   const wait = link?.sync === "auto" ? copyWaitLine(link) : undefined;
   const accessText = access || link ? accessLine(access, { publicLink: !!link }) : undefined;
-  let label = accessText ? S.member.withPeople(accessText, people) : "…";
-  if (accessText === noteWords.onlyYou && people === undefined) label = unknownReaders(failed);
+  let label = accessText ? S.member.withPeople(accessText, people.count, invitedTo(people.roster)) : "…";
+  if (accessText === noteWords.onlyYou && people.count === undefined) label = unknownReaders(failed);
   return (
     <View style={styles.kept}>
       <LinkButton label={label} onPress={onOpen} testID="note-who" />

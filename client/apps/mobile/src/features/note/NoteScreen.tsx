@@ -255,7 +255,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           <Text style={[styles.metaText, { color: colors.muted }]}>·</Text>
           <NoteWho
             onAgents={setAgentAccess}
-            people={mentions.count}
+            people={mentions}
             opening={!!props.at.artifactId && !state?.artifactId}
             failed={mentions.failed || failed}
             place={place}

@@ -13,6 +13,8 @@ export interface Arrival {
   artifact?: string;
   /** The owner's shortcut to review and undo an agent's share. */
   mention?: { id: string; action: string };
+  /** Your own words in the text invited somebody: takes the invitation back, and says what to show then. */
+  undo?: () => Promise<string>;
   title?: string;
 }
 

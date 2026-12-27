@@ -69,7 +69,15 @@ describe("Note readers", () => {
     s.server.note("t_1", "Talk to @mai");
     await show({ place: HOME.id, artifactId: "t_1" }, s.place);
     await waitFor(() => expect(notePage.got).toContainEqual(expect.objectContaining({ type: "mentions", names: { mai: "in" } })));
-    expect(screen.getByTestId("note-who")).toHaveTextContent("Agents: Only you · Shared with 1");
+    expect(screen.getByTestId("note-who")).toHaveTextContent("Agents: Only you · Shared with 1 · 1 invited");
+  });
+  it("says that somebody was invited while only you can open it", async () => {
+    const s = source(2, ["editing", "notes", "mentions"]);
+    s.says.access = { ...s.says.access, hidden: true, readers: 0 };
+    s.says.people = [{ person: { id: "p2", name: "Mai Tran", handle: "mai", server: "home.test" }, state: "invited", role: "view" }];
+    s.server.note("t_1", "Talk to @mai");
+    await show({ place: HOME.id, artifactId: "t_1" }, s.place);
+    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent("Only you · 1 invited"));
   });
   it("gives the editor only the shared names to light for mentions", async () => {
     const s = source(4, ["editing", "notes", "mentions"]);

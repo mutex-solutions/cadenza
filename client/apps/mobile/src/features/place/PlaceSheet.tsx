@@ -27,8 +27,9 @@ export function PlaceSheet(props: {
     setPicked(undefined);
     setKeep(false);
   }, [props.visible]);
-  // One that signed out meanwhile can't take it.
-  const to = places.find((p) => p.id === picked)?.id;
+  const [only, ...others] = places;
+  // The only one there is needs no choosing. One that signed out meanwhile can't take it, and no other is taken instead.
+  const to = picked ? places.find((p) => p.id === picked)?.id : others.length ? undefined : only?.id;
   const once = !!props.onPhone;
   function go() {
     if (!to) return;
