@@ -1,23 +1,26 @@
 // A source's recent templates first. Browse searches all groups, never the fields somebody filled.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { entryName, groupName, plainName, type Source } from "@cadenza/app-state";
+import { entryName, groupName, type Source } from "@cadenza/app-state";
 import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
 import { useApp, errorText } from "../../context";
 import { Sheet } from "../../ui/Sheet";
 import { Note } from "../../ui/Note";
 import { Chip } from "../../ui/Chip";
 import { Button } from "../../ui/Button";
-import { OptionCard } from "../../ui/OptionCard";
 import { Field } from "../../ui/Field";
 import { SectionLabel } from "../../ui/SectionLabel";
+import { useLargeText } from "../../ui/useLargeText";
 import { SourcePicker } from "../sources/SourcePicker";
 import { PageForm } from "./PageForm";
+import { TemplateCard } from "./TemplateCard";
 
 const filters = ["All", "Yours", "Built in", "Templates", "Blocks"];
 
 export function TemplateSheet(props: { places: Source[]; onSource: (id: string) => void; onClose: () => void }) {
   const { client, sourceId } = useApp();
+  // Two cards beside each other have no room for large words.
+  const wide = useLargeText();
   const [catalog, setCatalog] = useState<CatalogList>();
   const [error, setError] = useState("");
   const [browse, setBrowse] = useState(false);
@@ -86,16 +89,11 @@ export function TemplateSheet(props: { places: Source[]; onSource: (id: string) 
       {Array.from(groups, ([group, items]) => (
         <View key={group} style={{ gap: 8 }}>
           <SectionLabel>{group}</SectionLabel>
-          {items.map((item) => (
-            <OptionCard
-              key={item.kind + item.name}
-              title={entryName(item)}
-              badge={item.kind === "block" ? "Block" : "Template"}
-              hint={item.missing ? `${plainName(item.missing)} is missing` : item.use_for}
-              disabled={!!item.missing}
-              onPress={() => setPicked(item)}
-            />
-          ))}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 }}>
+            {items.map((item) => (
+              <TemplateCard key={item.kind + item.name} entry={item} wide={wide} onPick={setPicked} />
+            ))}
+          </View>
         </View>
       ))}
     </Sheet>

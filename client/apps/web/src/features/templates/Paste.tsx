@@ -5,12 +5,11 @@ import { S } from "@cadenza/strings";
 import { Link, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { Sample } from "./Sample.tsx";
-import { entryName, plainName } from "@cadenza/app-state";
+import { entryName, isRow, plainName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { errorLine } from "@cadenza/app-transport";
 import { itemPath, problemsOf, wireName } from "./catalog.ts";
 import type { Definition } from "./fields.ts";
-import { isRow } from "./sketch.ts";
 const words = S.templates;
 /** Whether the text is a whole definition, right or wrong, and not a sentence or a part of one. */
 function isObject(text: string): boolean {

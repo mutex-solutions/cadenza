@@ -1,10 +1,11 @@
 // How a template or block looks when it is filled: on a card, on its own page and before a pasted one is saved.
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogEntry } from "@cadenza/app-transport/api";
+import { isBuiltinBlock, partsOfEntry } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 import type { Definition } from "./fields.ts";
 import { CardFrame, Frame } from "./Frame.tsx";
-import { isBuiltinBlock, partsOf, partsOfEntry } from "./sketch.ts";
+import { partsOf } from "./sketch.ts";
 import { Sketch } from "./Sketch.tsx";
 import { useSeen } from "./useSeen.ts";
 
