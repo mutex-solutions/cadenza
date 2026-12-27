@@ -32,9 +32,12 @@ for (const settings of [true, false]) {
       const link = page.locator("main a[href='/settings/account']");
       expect(await link.evaluate((a) => a.getClientRects().length)).toBe(1);
       await page.addStyleTag({ content: "html { font-size: 100% !important }" });
-      await button.focus();
-      await page.keyboard.press("Tab");
-      await expect(link).toBeFocused();
+      // The new text size draws the filters again, and the first focus can land on the button that goes.
+      await expect(async () => {
+        await button.focus();
+        await page.keyboard.press("Tab");
+        await expect(link).toBeFocused({ timeout: 500 });
+      }).toPass({ timeout: 5_000 });
       const filterBottom = await button.evaluate((b) => b.getBoundingClientRect().bottom);
       const ring = await link.evaluate((a) => {
         const box = a.getBoundingClientRect();
