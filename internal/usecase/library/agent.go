@@ -46,7 +46,11 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 			return s.showOutput(ctx, a, prev, in.Title)
 		}
 	}
-	return out, err
+	if err != nil {
+		return ShowOutput{}, err
+	}
+	nobodyAsked(plan.post, &out)
+	return out, nil
 }
 
 // planPost checks attachments and questions after the caller checks the post fields.
@@ -144,7 +148,7 @@ func (s *Service) storePost(ctx context.Context, r Repo, rec *recorder, to place
 	if err := pl.savePost(ctx, r); err != nil || to.created || !to.t.OwnerMade() {
 		return err
 	}
-	return s.followVersion(ctx, r, rec, to.t, pl.post, pl.post.CreatedAt)
+	return s.followVersion(ctx, r, rec, to.t, pl.post, false)
 }
 
 // placed is the thread a post or question goes to.
@@ -210,7 +214,7 @@ func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to
 	if err := s.recordPost(ctx, r, rec, a, t, post); err != nil {
 		return ShowOutput{}, err
 	}
-	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: keptName(post, pl.in.Title)}
+	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: append(keptName(post, pl.in.Title), undrawn(post)...)}
 	asked, sent, err := s.postQuestions(ctx, r, rec, a, t, pl)
 	if err != nil {
 		return ShowOutput{}, err
@@ -333,16 +337,26 @@ func (c *checked) withReview(asked bool) error {
 	return nil
 }
 
-// showOutput is what the call that made p with the title sent returned, for a retry.
+// showOutput is what the call that made p with the title sent returned, for a
+// retry. A session that may no longer read the artifact gets the bare receipt:
+// that p is stored, where, and as which version.
 func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string) (ShowOutput, error) {
-	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version(), Warnings: keptName(p, sent)}
+	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version()}
+	if reads, err := s.stillReads(ctx, a, p.ThreadID); err != nil || !reads {
+		return out, err
+	}
+	out.Warnings = append(keptName(p, sent), undrawn(p)...)
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
 		out.QuestionID, out.QuestionStatus = q.ID, q.closedStatus()
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return out, err
 	}
-	return out, s.asked(ctx, s.store, a, p, &out)
+	if err := s.asked(ctx, s.store, a, p, &out); err != nil {
+		return out, err
+	}
+	nobodyAsked(p, &out)
+	return out, nil
 }
 
 // previewRef is the stored preview of an image. Its size is not in the post,

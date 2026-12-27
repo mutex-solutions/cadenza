@@ -351,7 +351,8 @@ async function recover(browser: Browser, server: RunningServer, recovery: string
   await third.close();
 }
 
-test("a lost passkey on a Public server: what the docs say, step by step", async ({ browser }) => {
+test("a lost passkey on a Public server: what the docs say, step by step", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium lends a test a passkey (DevTools' virtual authenticator)");
   test.setTimeout(90_000);
   const server = await startServer({ CADENZA_MODE: "", CADENZA_WEB_SOURCES: "off" }, "localhost");
   try {

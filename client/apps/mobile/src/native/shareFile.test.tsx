@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { Directory, File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { downloadToShare, openLocalFile, pickFolder, saveInto, shareFile } from "./shareFile";
@@ -31,6 +31,12 @@ jest.mock("expo-file-system", () => {
   return { File: FakeFile, Directory: FakeDirectory, Paths: { cache: { uri: "file:///cache" } } };
 });
 jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(async () => undefined) }));
+
+beforeEach(() => {
+  deleted.length = 0;
+  mockCopied.length = 0;
+  jest.clearAllMocks();
+});
 
 describe("sharing a file from a link", () => {
   it("downloads the file and shares its local copy, not the link", async () => {
@@ -71,7 +77,7 @@ describe("opening a file that is on the phone", () => {
   it("shows it in the system's viewer under its name", async () => {
     await openLocalFile("file:///cache/open/notes.pdf", "notes.pdf", "application/pdf");
     expect(mockPreview).toHaveBeenCalledWith("file:///cache/open/notes.pdf", { title: "notes.pdf", mimeType: "application/pdf" });
-    expect(Sharing.shareAsync).toHaveBeenCalledTimes(1);
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
   });
 
   it("offers it to other apps when the system can't show it", async () => {
@@ -96,11 +102,11 @@ describe("saving a file in a folder of the phone", () => {
     expect(mockCopied).toEqual(["file:///cache/a.png > content://pictures/a.png"]);
   });
 
-  it("takes going back for no folder, and passes on every other failure", async () => {
+  it("takes going back for no folder, and says every other failure in plain words", async () => {
     pick().mockRejectedValueOnce(new Error("File picking was cancelled by the user"));
     expect(await pickFolder()).toBeUndefined();
     pick().mockRejectedValueOnce(new Error("No activity"));
-    await expect(pickFolder()).rejects.toThrow("No activity");
+    await expect(pickFolder()).rejects.toThrow("Couldn't open your folders. Try again.");
   });
 });
 

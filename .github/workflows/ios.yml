@@ -1,10 +1,17 @@
 name: iOS
 
-# Builds the phone app for the iOS simulator from the same code as Android,
-# without signing, to prove the app still compiles for iOS: the native project
-# Expo generates, the share extension, the Universal Links and Keychain
-# settings. It runs nightly, on demand and before a release
-# (.github/workflows/macos.yml). Signed TestFlight builds are made by
+# Builds the phone app for the iOS simulator from the same code as Android (the
+# native project Expo generates, the share extension, the Universal Links and
+# Keychain settings) and uses it there: it starts, signs in to a real server
+# with a password, and opens an artifact with a question and a note
+# (scripts/ios-e2e.sh, client/apps/mobile/e2e/ios/). A crash or an error the
+# app logs fails the run. Pictures and logs are kept for a few days.
+#
+# Not tested here: a real iPhone, push, the camera, sharing into the app,
+# Universal Links, updates over the air.
+#
+# It runs nightly, on demand and before a release (.github/workflows/macos.yml)
+# and reads no secret. Signed TestFlight builds are made by
 # .github/workflows/ios-testflight.yml.
 on:
   workflow_call:
@@ -15,11 +22,11 @@ permissions:
 
 jobs:
   simulator:
-    name: Build for the iOS simulator
+    name: Build and use the app in the iOS simulator
     # Our own Macs (a new VM for each job) while the variable CI_OWN_MACS is "on", else GitHub's.
     # iOS 27 SDK: App Store Connect requires it from April 2027 (90725).
     runs-on: ${{ fromJSON(vars.CI_OWN_MACS == 'on' && '{"group":"macos","labels":["self-hosted","macOS"]}' || '"xcode-27"') }}
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -32,8 +39,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: client/.nvmrc
-          cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
+          # No pnpm cache: installing without one takes 25 seconds here, saving one took almost three minutes.
+
+      - uses: ./.github/actions/setup-go
+
+      # Maestro runs on it.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
 
       - name: Install
         working-directory: client
@@ -50,16 +64,37 @@ jobs:
         working-directory: client/apps/mobile
         env:
           CI: "1"
+          CADENZA_UPDATES: "off" # the app runs the code of this commit, never an update from the air
         run: npx expo prebuild --platform ios
 
       - name: The app shows the licences of the pods in it
         working-directory: client/apps/mobile
         run: node licences/pods.mjs ios/Podfile.lock
 
-      - name: Build (simulator, unsigned)
-        working-directory: client/apps/mobile/ios
+      # Signed for this machine only, which takes no key: the Keychain, where the app keeps the sign-in, wants a signed
+      # app's entitlements. Beside the build: the test server, Maestro and the simulator, whose first start takes minutes.
+      - name: Build the app, and get the test ready beside it
+        shell: bash
         run: |
-          set -o pipefail
-          xcodebuild -workspace Cadenza.xcworkspace -scheme Cadenza -configuration Release \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tail -n 200
+          scripts/ios-e2e.sh prepare "$RUNNER_TEMP/ios" &
+          ready=$!
+          built=0
+          xcodebuild -workspace client/apps/mobile/ios/Cadenza.xcworkspace -scheme Cadenza -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
+            COMPILER_INDEX_STORE_ENABLE=NO build | tail -n 200 || built=$?
+          wait "$ready"
+          exit "$built"
+
+      - name: Start the app, sign in, open a question and a note
+        timeout-minutes: 15
+        run: scripts/ios-e2e.sh run "$RUNNER_TEMP/ios" "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Cadenza.app"
+
+      - name: Keep the pictures and logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-simulator
+          path: ${{ runner.temp }}/ios/keep
+          if-no-files-found: ignore
+          retention-days: 5

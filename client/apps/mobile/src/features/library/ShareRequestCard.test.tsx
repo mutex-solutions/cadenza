@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { colorsFor } from "../../lib/palette";
@@ -90,13 +90,13 @@ describe("ShareRequestCard", () => {
 
   it("says a failed answer on an iPhone, which has no live regions", async () => {
     const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockClear();
-    await render(<ShareRequestCard item={item} actions={actions({ decide: () => Promise.reject(new Error("server down")) })} />);
+    await render(<ShareRequestCard item={item} actions={actions({ decide: () => Promise.reject(new PlainError("server down")) })} />);
     await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
     await screen.findByText("Server down.");
     expect(say.mock.calls.map((c) => c[0])).toEqual(["Server down."]);
   });
   it("shows a failed answer and flags a look-alike sender", async () => {
-    const a = actions({ decide: jest.fn(async () => Promise.reject(new Error("server down"))) });
+    const a = actions({ decide: jest.fn(async () => Promise.reject(new PlainError("server down"))) });
     await render(<ShareRequestCard item={{ ...item, from: { ...item.from, looks_like: "alex.le" } }} actions={a} sourceName="Work" />);
     expect(screen.getByText(/Looks like @alex.le/)).toBeTruthy();
     expect(screen.getByText(/Work/)).toBeTruthy();

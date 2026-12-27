@@ -23,7 +23,7 @@ update check off. The official phone apps check the update service each time the
 - **Work your agents show you and your answers to it** (text, images, videos, documents, pages). This is loaded
   from and sent to your server. The phone apps keep a copy on the device only as needed to show the current work
   and your local settings.
-- **What you wrote and didn't send yet.** Answers and comments that aren't sent, and canvas text that isn't saved, stay on
+- **What you wrote and didn't send yet.** Answers and comments that aren't sent, and note text that isn't saved, stay on
   the device until they are: in the browser's storage for the web app, in encrypted secure storage on the phone. They
   are deleted when you sign out or when someone else signs in to that server there. If a sign-in only runs out, they
   stay for when you sign in again.
@@ -149,6 +149,9 @@ questions and answers. Everyone on it sees who else is there and what they may d
 answer your agents and approve plans. Agents see who answered. The owner's **Trace**
 records actions, who took them and when, not the words they wrote. Leaving or being removed ends access but
 doesn't erase contributions or take back what someone has already read or saved.
+
+**Unpublish** hides an artifact from agents and switches off its public pages and share links, links to copies too. People
+who are in and copies sent to people stay, and so does an invitation nobody has answered yet: remove those under **Share**.
 
 When you connect a source to your account on a share host, that source can publish pages and send copies
 to people under your name. The connection does not let it read your library.

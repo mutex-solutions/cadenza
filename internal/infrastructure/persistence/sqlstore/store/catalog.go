@@ -31,14 +31,14 @@ func (r *repo) StartTemplate(ctx context.Context, t *catalogdomain.Stored) (bool
 		// Only Postgres supports a write inside a CTE. Check the history and
 		// write both rows in one round trip under the account lock.
 		const start = `WITH first_version AS (
-  INSERT INTO templates (owner_id, name, version, source, definition, created_at)
-  SELECT $1, $2, 1, $3, $4, $5
+  INSERT INTO templates (owner_id, name, version, source, definition, created_at, blocks)
+  SELECT $1, $2, 1, $3, $4, $5, $6
   WHERE NOT EXISTS (SELECT 1 FROM templates WHERE owner_id = $1 AND name = $2)
   RETURNING owner_id, name, version, created_at
 )
 INSERT INTO catalog_heads (owner_id, kind, name, use_version, created_at)
 SELECT owner_id, 'template', name, version, created_at FROM first_version`
-		res, err := r.write.ExecContext(ctx, start, string(t.Owner), t.Name, t.Source, string(t.Definition), ms(t.CreatedAt))
+		res, err := r.write.ExecContext(ctx, start, string(t.Owner), t.Name, t.Source, string(t.Definition), ms(t.CreatedAt), templateBlocks(t))
 		if err != nil {
 			return false, wrap(err, "start template")
 		}
@@ -125,7 +125,8 @@ func (r *repo) GetBlock(ctx context.Context, owner kernel.OwnerID, name string, 
 	if err != nil {
 		return nil, notFound(err, "block")
 	}
-	v := blockSource(toStored(db.Template(row)))
+	v := blockSource(catalogdomain.Stored{Owner: kernel.OwnerID(row.OwnerID), Name: row.Name, Version: int(row.Version), Source: row.Source,
+		Definition: raw(row.Definition), CreatedAt: tm(row.CreatedAt)})
 	return &v, nil
 }
 

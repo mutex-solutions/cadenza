@@ -1,5 +1,5 @@
 /** The links that let people into an artifact itself: what each does now, its words, and one link for each press. */
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import type { ShareLink, ShareLinkSetInput, SharedWith } from "@cadenza/app-transport/api";
 import { dayText, unbroken } from "../format.ts";
 import { newId } from "../artifact/newId.ts";
@@ -222,8 +222,8 @@ export async function linkAddress(client: Caller, id: string, shown?: string): P
 }
 
 function activeAddress(link: ShareLink, shown?: string): ShareLink {
-  if (shareLinkState(link) !== "active" || !link.address) throw new Error("This link is no longer active.");
-  if (shown && shown !== link.address) throw new Error("The link changed. Open it again.");
+  if (shareLinkState(link) !== "active" || !link.address) throw new PlainError("This link is no longer active.");
+  if (shown && shown !== link.address) throw new PlainError("The link changed. Open it again.");
   return link;
 }
 

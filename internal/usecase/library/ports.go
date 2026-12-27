@@ -68,7 +68,7 @@ type Repo interface {
 	GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Question, error)
 	// CountOpenQuestions is how many questions of one session wait for the owner.
 	CountOpenQuestions(ctx context.Context, owner kernel.OwnerID, sessionID string) (int, error)
-	// UpdateQuestion writes the question's status as given; the caller holds
+	// UpdateQuestion writes the question's status and Waiting as given; the caller holds
 	// the thread's row lock and read the question under it.
 	UpdateQuestion(ctx context.Context, q *Question) error
 	// CloseQuestion closes a question (answered, dismissed or replaced) only
@@ -371,6 +371,13 @@ type TemplateQuestion struct {
 	// NameVersion asks "Approve “<title>” (version N)?" for the post's own
 	// title and number, so the record says what was approved.
 	NameVersion bool
+}
+
+// NewNotes is the owner's setting for how new notes start.
+type NewNotes interface {
+	// NewNotesFollowLevel reports whether the owner chose that new notes follow
+	// their access level. Without a choice they are for the owner only.
+	NewNotesFollowLevel(ctx context.Context, owner kernel.OwnerID) (bool, error)
 }
 
 // Quota gives the account's limits for artifacts and shared contributions.

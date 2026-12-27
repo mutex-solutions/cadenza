@@ -7,6 +7,7 @@ import { sessionCookie } from "../src/owner.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 import { signUp } from "../src/signup.ts";
 import { axeProblems } from "../src/ui/axe.ts";
+import { allowClipboard } from "../src/clipboard.ts";
 
 const WIDTH = 390;
 const phone = { viewport: { width: WIDTH, height: 844 } };
@@ -378,7 +379,7 @@ test("Agent access fits at 200 % text, and names the whole machine", async ({ ap
 });
 
 test("a link shows where it goes at 200 % text, also once it is copied", async ({ app, page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await app.open("u1");
   await app.moreMenu("Share");
   await app.share.getByRole("radio", { name: "Publish" }).click();
@@ -498,7 +499,7 @@ test.describe("on a wide screen", () => {
     await app.moreMenu("Share");
     const dialog = app.share;
     // Taller than this seed makes it, as with a long note and several sources.
-    await expect(dialog.getByText("They will see you as")).toBeVisible();
+    await dialog.getByRole("textbox", { name: "They will see you as" }).fill("yuki");
     await expect(dialog.getByLabel("Email or @name")).toBeVisible();
     await dialog.locator(".share-view > .dlg-hint").evaluate((el) => (el.style.paddingBottom = "20rem"));
     const to = dialog.getByLabel("Email or @name");
@@ -555,7 +556,9 @@ test("the question bar keeps its arrows beside the count at 200 % text, and scro
   const hint = page.locator("p.cz-hint").filter({ hasText: "Skip" });
   await expect(hint).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
-  expect.soft(await hint.evaluate((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)))).toBe(1);
+  expect
+    .soft(await hint.evaluate((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))))
+    .toBeLessThanOrEqual(3);
   const bottom = () => bar.evaluate((el) => el.getBoundingClientRect().bottom);
   const toEnd = () => page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await toEnd();

@@ -4,6 +4,7 @@ import { makeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest as test, type Cadenza } from "../src/fixtures.ts";
 import type { App } from "../src/app.ts";
 import { axeProblems } from "../src/ui/axe.ts";
+import { allowClipboard } from "../src/clipboard.ts";
 
 /** Share, open on a canvas of its own: a person gets one copy of each. */
 async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
@@ -23,7 +24,7 @@ async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
 
 /** Pastes as the browser does it. */
 async function paste(page: Page, text: string) {
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(page.context());
   await page.evaluate((t) => navigator.clipboard.writeText(t), text);
   await page.keyboard.press("ControlOrMeta+v");
 }

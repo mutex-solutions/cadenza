@@ -37,6 +37,7 @@ describe("Settings → Pictures", () => {
     const { client } = open({ "GET /api/v1/pictures": () => answer(), "POST /api/v1/pictures": (c) => ({ body: c.body }) });
     const shot = () => new File([pngBytes(pngChunk("IHDR"), pngChunk("IDAT"), pngChunk("IEND"))], "a.png", { type: "image/png" });
     expect((await toUploadItems([shot()], fakeConverter, client))[0]!.type).toBe("image/webp");
+    await screen.findByText(/Small text can get blurry/);
     fireEvent.click(await choice("Keep sharp"));
     await screen.findByText("New PNG pictures stay sharp");
     answer = () => ({ status: 503, body: { error: { kind: "unavailable", message: "busy" } } });

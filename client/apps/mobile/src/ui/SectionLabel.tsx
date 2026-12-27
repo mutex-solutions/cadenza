@@ -1,4 +1,5 @@
-import { StyleSheet } from "react-native";
+import type { ComponentRef, Ref } from "react";
+import { StyleSheet, type Text as NativeText } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
@@ -7,10 +8,18 @@ import { MONO, useTheme } from "../theme";
  * spaces its parts, it sits tight on its group; a sub label names a group
  * inside a section.
  */
-export function SectionLabel(props: { children: string; first?: boolean; inSheet?: boolean; sub?: boolean }) {
+export function SectionLabel(props: {
+  children: string;
+  first?: boolean;
+  inSheet?: boolean;
+  sub?: boolean;
+  /** For a page that opens here: where a screen reader starts. */
+  ref?: Ref<ComponentRef<typeof NativeText>>;
+}) {
   const { colors } = useTheme();
   return (
     <Text
+      ref={props.ref}
       accessibilityRole="header"
       style={[styles.lbl, props.first && styles.first, props.inSheet && styles.sheet, props.sub && styles.sub, { color: colors.muted }]}
     >

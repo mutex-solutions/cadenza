@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   copiesTitle,
   finishFirst,
+  nobodyToSend,
   pagePlace,
   pageTitle,
   personCopies,
@@ -17,6 +18,7 @@ import { SaysLost } from "./original/ActionError.tsx";
 import { isOriginal, originalPlace, type OriginalAt } from "./original/originalPlace.tsx";
 import { SharePane, useShareDraft } from "./original/SharePane.tsx";
 import type { Sharing } from "./original/useSharing.ts";
+import { Alone } from "./Alone.tsx";
 import { PagesView } from "./PagesView.tsx";
 import { PageView } from "./PageView.tsx";
 import { PersonCopyCard } from "./PersonCopyCard.tsx";
@@ -200,7 +202,13 @@ export function ShareSheet({
                   onLook={onClose}
                 />
               )}
-              {lets ? !own && notice : <p className="dlg-hint">{S.shareOriginal.local(here.name)}</p>}
+              {lets ? (
+                !own && notice
+              ) : nobodyToSend(here, data.hosts) ? (
+                <Alone here={here} hosts={data.hosts} onConnected={what.reload} />
+              ) : (
+                <p className="dlg-hint">{S.shareOriginal.local(here.name)}</p>
+              )}
             </SaysLost>
           ) : tab === "copy" ? (
             <>

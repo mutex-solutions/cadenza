@@ -27,6 +27,33 @@ describe("createClient", () => {
     expect(f.calls.at(-1)?.headers["X-Cadenza-CSRF"]).toBe("value2");
   });
 
+  it("puts what is chosen last into the body as the request leaves", async () => {
+    let csrf = "";
+    const f = fakeFetch({
+      "GET https://api.example.com/api/v1/me": () => {
+        csrf = "value";
+        return { body: { owner_id: "o_1", csrf } };
+      },
+      "POST https://api.example.com/api/v1/devices": () => ({ body: { device_id: "d" } }),
+    });
+    const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch, csrf: () => undefined });
+    const body = { provider: "fcm", token: "t", name: "Phone" };
+    // The CSRF value is asked for first: by then there is another answer.
+    await c.call("device-register", { body, last: () => (csrf ? { name: "Later" } : {}) });
+    expect(f.calls.map((x) => x.body)).toEqual([undefined, { ...body, name: "Later" }]);
+  });
+
+  it("sends nothing when what is chosen last says no, and fails with its error", async () => {
+    const f = fakeFetch({});
+    const c = createClient({ fetch: f.fetch });
+    const no = new Error("not any more");
+    const last = () => {
+      throw no;
+    };
+    await expect(c.call("device-register", { body: { provider: "fcm", token: "t", name: "Phone" }, last })).rejects.toBe(no);
+    expect(f.calls).toEqual([]);
+  });
+
   it("GETs with cookies (web mode) and parses JSON", async () => {
     const f = fakeFetch({ "GET /api/v1/threads": () => ({ body: { threads: [] } }) });
     const c = createClient({ fetch: f.fetch });

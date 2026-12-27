@@ -20,6 +20,7 @@ func (a *API) notifyRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
+			in.Keys = in.Keys && a.keys // a server without them stores nothing about them
 			out, err := a.d.Notify.Register(r.Context(), p.Owner, p.SignIn(), specmap.DeviceInputFromSpec(in))
 			if err != nil {
 				return err

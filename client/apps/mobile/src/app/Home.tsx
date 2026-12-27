@@ -83,7 +83,7 @@ export function Home(props: {
     const link = webUrl({ kind: "artifact", origin: new URL(s.url).origin, id });
     void Clipboard.setStringAsync(link).then(
       () => toast(S.toast.copied),
-      (e: unknown) => toast(errorText(e)),
+      (e: unknown) => toast(errorText(e, "Couldn't copy the link. Try again.")),
     );
   };
   const templateSources = useTemplateSources(sources, sheet === "create");
@@ -107,7 +107,7 @@ export function Home(props: {
   const addMedia = (from: "camera" | "library") =>
     void pickMedia(from).then(
       (m) => (m.files.length || m.photos.length) && props.setUpload(m),
-      (e: Error) => toast(e.message),
+      (e: unknown) => toast(errorText(e, "Couldn't add photos or videos. Try again.")),
     );
   const library = (sidebar: boolean) => (
     <LibraryScreen
@@ -193,7 +193,7 @@ export function Home(props: {
         onFiles={() =>
           void pickFiles().then(
             (files) => files.length && props.setUpload({ files }),
-            (e: Error) => toast(e.message),
+            (e: unknown) => toast(errorText(e, "Couldn't add the files. Try again.")),
           )
         }
         onLink={() => setSheet("link")}

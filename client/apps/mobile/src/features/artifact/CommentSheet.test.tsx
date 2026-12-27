@@ -1,5 +1,6 @@
 import { renderTrace } from "../../test/renderTrace";
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { aReply, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
@@ -78,7 +79,7 @@ describe("CommentSheet", () => {
   });
 
   it("empties the box of a comment on a part that turns out to have arrived, so Add to queue can't send it twice", async () => {
-    const client = fakeClient({ "add-reply": () => Promise.reject(new Error("offline")) });
+    const client = fakeClient({ "add-reply": () => Promise.reject(new PlainError("offline")) });
     const target = { postId: "p1", spot: { attachment: 0, block: "Summary" } };
     let arrive: (v: ThreadView) => void = () => undefined;
     function Live() {
@@ -116,7 +117,7 @@ describe("CommentSheet", () => {
     await renderInApp(<CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={jest.fn()} />, { client });
     await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
     await act(() => unsent.saved("src1"));
-    write = () => Promise.reject(new Error("full"));
+    write = () => Promise.reject(new PlainError("full"));
     await fireEvent.press(screen.getByTestId("comment-send"));
     expect(await screen.findByText(/out of storage/)).toBeTruthy();
     expect(client.call).not.toHaveBeenCalled();
@@ -167,7 +168,7 @@ describe("CommentSheet", () => {
 
   it("sends a comment again under the same id after its answer was lost, and the next one under its own", async () => {
     let lost = true;
-    const client = fakeClient({ "add-reply": () => (lost ? Promise.reject(new Error("offline")) : { reply: "r1" }) });
+    const client = fakeClient({ "add-reply": () => (lost ? Promise.reject(new PlainError("offline")) : { reply: "r1" }) });
     const target = { postId: "p1", spot: { attachment: 0, block: "Summary" } };
     await renderInApp(<CommentSheet target={target} agent="Claude Code" onClose={jest.fn()} onSent={jest.fn()} />, { client });
     const ids: string[] = [];

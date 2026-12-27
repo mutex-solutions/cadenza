@@ -36,7 +36,11 @@ function open(routes: Routes = {}, { copies = [] as SentCopy[], mode = "local" }
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const click = (name: string | RegExp) => fireEvent.click(button(name));
-const press = (name: string | RegExp) => act(async () => click(name));
+/** As a person does: once the button can be pressed. What the server answers is drawn later: wait for that too. */
+const press = async (name: string | RegExp) => {
+  await waitFor(() => expect((button(name) as HTMLButtonElement).disabled).toBe(false));
+  await act(async () => click(name));
+};
 const shown = (name: string | RegExp) => screen.queryByRole("button", { name }) !== null;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const publishTab = async () => fireEvent.click(await screen.findByRole("radio", { name: "Publish" }));
@@ -98,12 +102,13 @@ describe("the end of a page", () => {
     await choose("7 days");
     fireEvent.click(screen.getByRole("switch", { name: "Keep up to date" }));
     await press("Done");
-    expect(page.ends_at).toBeGreaterThan(0);
+    await waitFor(() => expect(page.ends_at).toBeGreaterThan(0));
+    await screen.findByRole("alert");
     await choose("Never");
     fireEvent.click(screen.getByRole("switch", { name: "Keep up to date" }));
     await press("Done");
-    expect(page.ends_at).toBe(0);
-    expect(screen.queryByRole("dialog", { name: "Change" })).toBeNull();
+    await waitFor(() => expect(page.ends_at).toBe(0));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Change" })).toBeNull());
   });
 
   it("is sent again when it isn't known whether it was saved", async () => {
@@ -119,10 +124,11 @@ describe("the end of a page", () => {
     change();
     await choose("7 days");
     await press("Done");
+    await screen.findByRole("alert");
     lost = false;
     await choose("Never");
     await press("Done");
-    expect(f.of("POST", "/api/v1/copies/sc1").at(-1)?.body).toEqual({ ends_at: 0 });
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1").at(-1)?.body).toEqual({ ends_at: 0 }));
   });
 
   it("takes the page out of what is public at that moment", async () => {
@@ -169,8 +175,9 @@ describe("another page meanwhile", () => {
     await choose("7 days");
     s.copies.push(sent({ id: "b", name: "B", created_at: 2 }));
     await s.changed();
-    expect(screen.getByText("“B”")).toBeTruthy();
+    expect(await screen.findByText("“B”")).toBeTruthy();
     await press("Done");
+    await waitFor(() => expect(s.f.of("POST", "/api/v1/copies/a")).toHaveLength(1));
     expect(s.f.of("POST", "/api/v1/copies/b")).toHaveLength(0);
     expect(s.f.of("POST", "/api/v1/copies/a")[0]?.body).toEqual({ ends_at: expect.any(Number) });
   });
@@ -181,7 +188,7 @@ describe("another page meanwhile", () => {
     change();
     s.copies.length = 0;
     await s.changed();
-    expect(screen.queryByRole("dialog", { name: "Change" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Change" })).toBeNull());
   });
 
   it("is finished first when it is as unconfirmed and has the same name", async () => {
@@ -196,10 +203,10 @@ describe("another page meanwhile", () => {
     click(/version 2/);
     copies[1] = sent({ id: "p2", version: 2, created_at: 2 });
     await press("Try again");
-    expect(s.f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toMatchObject({ version: 2 });
+    await waitFor(() => expect(s.f.of("POST", "/api/v1/artifacts/t_1/copies")[0]?.body).toMatchObject({ version: 2 }));
     click("Back");
     click(/version 1/);
-    expect(shown("Try again")).toBe(true);
+    await waitFor(() => expect(shown("Try again")).toBe(true));
   });
 });
 
@@ -221,7 +228,7 @@ describe("telling people", () => {
     expect((button("Publish and copy link") as HTMLButtonElement).disabled).toBe(true);
     type(field, "@bao");
     await act(async () => gate.resolve({ body: sent() }));
-    expect(f.of("POST", "/api/v1/copies/sc1/tell").map((c) => c.body)).toEqual([{ to: "@mai" }]);
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/tell").map((c) => c.body)).toEqual([{ to: "@mai" }]));
     expect((field as HTMLInputElement).value).toBe("@bao");
   });
 
@@ -239,7 +246,9 @@ describe("telling people", () => {
     change();
     type(screen.getByRole("combobox", { name: "Where it lives" }), "h1");
     await press("Done");
-    expect(button("Change @mai").parentElement?.textContent).toBe("@maiOn Mutex this could be someone else. Press to check.");
+    expect((await screen.findByRole("button", { name: "Change @mai" })).parentElement?.textContent).toBe(
+      "@maiOn Mutex this could be someone else. Press to check.",
+    );
     expect((button("Publish and send") as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -337,7 +346,7 @@ describe("sending a copy", () => {
     type(field, "mai@example.com");
     expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => gate.resolve(can({ match_email: false })));
-    expect(screen.getByText(/^Mutex is an older server: anyone with the invite link/)).toBeTruthy();
+    expect(await screen.findByText(/^Mutex is an older server: anyone with the invite link/)).toBeTruthy();
     expect((button("Send") as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -352,7 +361,7 @@ describe("sending a copy", () => {
     open({ "POST /api/v1/artifacts/t_1/send": () => ({ body: { ...sent({ audience: "person" }), no_mail: true } }) }, { mode: "public" });
     type(await send(), "@mai");
     await press("Send");
-    expect(screen.getByText("Sent to @mai. No email sent: this server doesn't send email")).toBeTruthy();
+    expect(await screen.findByText("Sent to @mai. No email sent: this server doesn't send email")).toBeTruthy();
   });
 
   it("has each @name looked at again when it goes through another server", async () => {
@@ -378,7 +387,7 @@ describe("late and lost answers", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Reset link/ }));
     const ask = within(screen.getByRole("dialog", { name: "Reset this link?" }));
     await act(async () => fireEvent.click(ask.getByRole("button", { name: "Reset link" })));
-    expect((screen.getByRole("textbox", { name: "Link" }) as HTMLInputElement).value).toBe("https://mutex.test/p/new");
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "Link" }) as HTMLInputElement).value).toBe("https://mutex.test/p/new"));
     click("Back");
     await press(/^Copy the link of/);
     expect(clipboard).toHaveBeenCalledWith("https://mutex.test/p/new");
@@ -438,6 +447,7 @@ describe("late and lost answers", () => {
     await tell();
     down = true;
     await press("Publish and copy link");
+    await screen.findAllByText(/No connection/);
     expect(screen.getAllByText(/No connection/)).toHaveLength(1);
   });
 });

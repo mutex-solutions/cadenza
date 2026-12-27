@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fakeClient, renderInApp } from "../../test/artifact";
 import { CreateLink } from "./CreateLink";
@@ -32,7 +33,7 @@ describe("CreateLink", () => {
   it("says why when it can't", async () => {
     const client = fakeClient({
       "copy-publish": () => {
-        throw new Error("Work is unreachable");
+        throw new PlainError("Work is unreachable");
       },
     });
     const onDone = jest.fn();

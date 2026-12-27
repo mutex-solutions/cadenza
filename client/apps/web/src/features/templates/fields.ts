@@ -1,7 +1,7 @@
 // The definition describes inputs. The sample is never a starting value.
 import type { Client } from "@cadenza/app-transport";
 import type { CatalogItem } from "@cadenza/app-transport/api";
-import { cellsData, cellsOf, cellsProblem, noCells, type Cells } from "@cadenza/app-state";
+import { cellsData, cellsOf, cellsProblem, noCells, plainName, type Cells } from "@cadenza/app-state";
 import { drawableCells } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 export interface Field {
@@ -200,4 +200,20 @@ export function dataFor(fields: Field[], values: Values): Values {
     }
   }
   return data;
+}
+/** What was filled in as text to copy: a line for each answer, under the name of its field. */
+export function asLines(fields: Field[], values: Values): string {
+  return fields
+    .flatMap((f) => {
+      const v = values[f.name];
+      if (empty(f, v) || v === null || v === false) return [];
+      const name = f.label || plainName(f.name);
+      if (f.type === "record") return [asLines(f.fields ?? [], v as Values)];
+      if (f.type === "list") return (v as Values[]).map((row) => asLines(f.fields ?? [], row));
+      if (GRIDS.includes(f.type)) return [`${name}:\n${(v as Cells).grid.map((row) => row.join("\t")).join("\n")}`];
+      if (FILES.includes(f.type)) return [`${name}: ${(v as { name?: string }).name ?? ""}`];
+      return [`${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`];
+    })
+    .filter(Boolean)
+    .join("\n");
 }

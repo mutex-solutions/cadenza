@@ -1,6 +1,6 @@
 // Moving a canvas that was never published to another source while it is being written: the text and its files are
 // saved there first, and only then is the draft here dropped, so there is never a moment without a copy.
-import { uploadFiles, type Client } from "@cadenza/app-transport";
+import { uploadFiles, type Client, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { DRAFT_REQUEST_WAIT_MS, DraftHold } from "./drafts.ts";
 import type { DraftText } from "./draftTexts.ts";
@@ -38,7 +38,7 @@ export async function moveDraft(m: MoveDraft): Promise<Moved> {
   return { id: there.id, left: !(await dropped(m)) };
 }
 
-const closed = () => new Error("The editor was closed.");
+const closed = () => new PlainError("The editor was closed.");
 
 function isEmpty(t: DraftText): boolean {
   return !t.title.trim() && !t.body.trim() && t.files.length === 0;
@@ -77,7 +77,7 @@ const NO_ANSWER = "The server didn't respond. Your text is still here.";
 async function answered<T>(work: Promise<T>, signal?: AbortSignal, ms = DRAFT_REQUEST_WAIT_MS, late = NO_ANSWER): Promise<T> {
   let stop = () => {};
   const given = new Promise<never>((_, reject) => {
-    const timer = setTimeout(() => reject(new Error(late)), ms);
+    const timer = setTimeout(() => reject(new PlainError(late)), ms);
     const abort = () => reject(closed());
     signal?.addEventListener("abort", abort);
     stop = () => {
@@ -113,7 +113,7 @@ async function copy(m: MoveDraft, f: FileRef, signal: AbortSignal): Promise<File
   const read = async (sha256: string): Promise<Blob> => {
     const { url } = await m.from.call("file-url", { params: { sha256 }, signal });
     const res = await doFetch(url);
-    if (!res.ok) throw new Error(`Couldn't read ${f.name}. Try again.`);
+    if (!res.ok) throw new PlainError(`Couldn't read ${f.name}. Try again.`);
     return res.blob();
   };
   const data = await read(f.sha256);
@@ -122,7 +122,7 @@ async function copy(m: MoveDraft, f: FileRef, signal: AbortSignal): Promise<File
   const [ref] = await uploadFiles(m.to, [item], { fetch: doFetch });
   // Half a file can come with a good answer.
   if (ref?.sha256 !== f.sha256 || (ref.preview_sha256 ?? "") !== (f.preview_sha256 ?? ""))
-    throw new Error(`${f.name} didn't arrive whole. Try again.`);
+    throw new PlainError(`${f.name} didn't arrive whole. Try again.`);
   return ref;
 }
 

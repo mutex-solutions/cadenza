@@ -4,6 +4,7 @@ import { forgetFirstScreen } from "../firstScreen.ts";
 import { loadKeys } from "../keys.tsx";
 // Here from the start, as in a browser that has other servers; sources.late.test.ts is about before it has loaded.
 import "../../features/sources/registry.ts";
+import { navigate } from "../router.tsx";
 import { forgetWords } from "../unsentWords.ts";
 
 // Screens load on demand (lazy chunks); the first load in a busy parallel
@@ -22,7 +23,11 @@ afterEach(() => {
   try {
     localStorage.clear();
     sessionStorage.clear();
-    history.replaceState(null, "");
+    // Also not that it was reached with Back: that lets a search in the address win over the one in the library.
+    navigate("/?next", { replace: true });
+    history.replaceState(null, "", "/");
+    // The settings read once are read again, as when another tab clears the storage: none stays as a test set it.
+    window.dispatchEvent(new StorageEvent("storage", { key: null }));
   } catch {
     /* node environment */
   }

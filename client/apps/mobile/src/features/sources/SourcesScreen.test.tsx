@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { DraftHold, HOSTED_URL } from "@cadenza/app-state";
-import { createClient } from "@cadenza/app-transport";
+import { createClient, PlainError } from "@cadenza/app-transport";
 import { unsent } from "../../lib/unsent";
 import { noteMocks } from "../../test/noteMocks";
 import { aSource, shellOf } from "../../test/shellSources";
@@ -206,7 +206,7 @@ describe("SourcesScreen", () => {
     expect(screen.getByText("Home is cz.local:8080. Nothing on it changes.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Keep it" }));
     expect(sources.remove).not.toHaveBeenCalled();
-    sources.remove.mockRejectedValueOnce(new Error("Storage is locked"));
+    sources.remove.mockRejectedValueOnce(new PlainError("Storage is locked"));
     await fireEvent.press(screen.getByRole("button", { name: "Remove Home" }));
     await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(await screen.findByText("Storage is locked.")).toBeTruthy();

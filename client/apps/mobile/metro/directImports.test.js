@@ -27,17 +27,27 @@ describe("imports pointed at the files that hold the names", () => {
     }
   });
 
-  it("leave no import of the index in the app's own code, only types, and move no line", () => {
-    let changed = 0;
-    for (const [file, code] of Object.entries(FILES)) {
-      const made = direct(code, path.join(import.meta.dirname, file), known);
-      const left = made.split("\n").filter((line) => line.includes(`from "${PACKAGE}"`) && !line.startsWith("import type {"));
-      const inType = /^import type \{[^{}]*\} from "@cadenza\/app-state";$/gm;
-      expect(left.length, file).toBe([...made.matchAll(inType)].filter(([whole]) => whole.includes("\n")).length);
-      expect(made.split("\n").length, file).toBe(code.split("\n").length);
-      if (made !== code) changed += 1;
-    }
-    expect(changed).toBeGreaterThan(100);
+  // Reading all of it as code takes over a second, more on a busy machine: some files at a time, each a test of its own.
+  const all = Object.entries(FILES);
+  const some = Array.from({ length: Math.ceil(all.length / 40) }, (_, i) => all.slice(i * 40, (i + 1) * 40));
+  const takesNames = (code) => /^import \{[^{}]*\} from "@cadenza\/app-state";$/m.test(code);
+
+  it.each(some.map((files, i) => [i + 1, files]))(
+    "leave no import of the index in the app's own code, only types, and move no line (part %i)",
+    (_, files) => {
+      for (const [file, code] of files) {
+        const made = direct(code, path.join(import.meta.dirname, file), known);
+        const left = made.split("\n").filter((line) => line.includes(`from "${PACKAGE}"`) && !line.startsWith("import type {"));
+        const inType = /^import type \{[^{}]*\} from "@cadenza\/app-state";$/gm;
+        expect(left.length, file).toBe([...made.matchAll(inType)].filter(([whole]) => whole.includes("\n")).length);
+        expect(made.split("\n").length, file).toBe(code.split("\n").length);
+        expect(made !== code, file).toBe(takesNames(code));
+      }
+    },
+  );
+
+  it("are in more than a hundred of the app's files", () => {
+    expect(all.filter(([, code]) => takesNames(code)).length).toBeGreaterThan(100);
   });
 
   it("keep a name's own name here, leave out types and join names of one file", () => {

@@ -1,5 +1,6 @@
 import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { whenHeard } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { atLeast, checkText, ServerSection } from "./ServerSection.tsx";
 
@@ -32,6 +33,17 @@ describe("ServerSection", () => {
     expect(screen.getByText("Invite only")).toBeTruthy();
     expect(screen.getByText("Fair use limits").closest("li")?.textContent).toContain("Off");
     expect(screen.getByText("5,000 artifacts, no file limit")).toBeTruthy();
+  });
+
+  it("tells the other sections what the server says it can do", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/version": () => ({ body: { server: "0.2.7", mode: "public", features: ["share"] } }),
+      "GET /api/v1/admin/status": () => ({ body: status }),
+    });
+    const heard = vi.fn();
+    whenHeard(services.client, heard);
+    renderWith(<ServerSection onModeChange={() => undefined} />, services);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith(["share"]));
   });
 
   it("asks for health only from servers that have it", () => {

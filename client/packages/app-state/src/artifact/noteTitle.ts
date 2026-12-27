@@ -18,10 +18,14 @@ function borrowedTitle({ body, files }: DraftText): string {
 }
 
 /**
- * The text of a version as the person wrote it. base is the text the editor had before: when that one has no title,
- * neither has a version named after it or after its own first line.
+ * The text of a version as the person wrote it. titled is whether somebody wrote its title. A server before 0.3.16
+ * doesn't say, and the words have to tell: base is the text the editor had before. When that one has no title, neither
+ * has a version named after its own first line, nor one of somebody else that kept the name from base. A version of the
+ * owner is named anew each time: any other title on it is one they wrote.
  */
-export function withoutBorrowedTitle(text: DraftText, base: DraftText): DraftText {
-  if (base.title || (text.title.normalize() !== borrowedTitle(text) && text.title.normalize() !== borrowedTitle(base))) return text;
+export function withoutBorrowedTitle(text: DraftText, base: DraftText, byOwner: boolean, titled?: boolean): DraftText {
+  if (titled !== undefined) return titled ? text : { ...text, title: "" };
+  const title = text.title.normalize();
+  if (base.title || (title !== borrowedTitle(text) && (byOwner || title !== borrowedTitle(base)))) return text;
   return { ...text, title: "" };
 }

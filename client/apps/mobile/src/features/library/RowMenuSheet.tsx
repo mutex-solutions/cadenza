@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
-import { accessLabel, isOriginal, isOwnArtifact, leaveWords, publishedHint, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
+import { accessLabel, accessSign, isOriginal, isOwnArtifact, leaveWords, publishedHint, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MenuSheet } from "../../ui/MenuSheet";
 
@@ -54,7 +54,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
                   ? S.menu.nothingToShare
                   : { icon: "share", testID: "row-share", label: "Share", run: () => actions.share?.(x) }),
               !shared && {
-                icon: "lock",
+                icon: accessSign(accessLabel(x, "agents")).icon,
                 label: S.menu.whoCanRead,
                 hint: accessLabel(x, "agents") || undefined,
                 run: () => actions.access(x),

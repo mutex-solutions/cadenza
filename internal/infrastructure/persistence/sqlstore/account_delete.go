@@ -296,7 +296,9 @@ func ownerTables() []string {
 		rest = append(rest, name)
 	}
 	slices.Sort(rest)
-	return append(out, rest...)
+	// Requests to use a key hang off the computer's program that made them.
+	rest = slices.DeleteFunc(rest, func(name string) bool { return name == "key_helpers" })
+	return append(append(out, rest...), "key_helpers")
 }
 
 func splitColumn(tc string) (table, col string) {

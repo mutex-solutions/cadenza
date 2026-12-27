@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { doneLine, placeOf, questionWords, shownIn, type Asked, type AskedSpot } from "@cadenza/app-state";
+import { doneLine, placeOf, questionWords, shownIn, titleAsks, type Asked, type AskedSpot } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { AnsweredCard } from "../cards/AnsweredCard.tsx";
 import { AskCard } from "../cards/AskCard.tsx";
@@ -22,11 +22,13 @@ export interface SpotProps {
   posts: PostView[];
   notify: Notify;
   onList: () => void;
+  /** The artifact's title, on the page above. */
+  title?: string;
   /** Somebody else's, which you can only view: nothing here is yours to answer. */
   viewsOnly?: boolean;
 }
 
-function Card({ item, questions, agent, access, posts, notify, viewsOnly }: Omit<SpotProps, "onList"> & { item: Asked }) {
+function Card({ item, questions, agent, access, posts, notify, title, viewsOnly }: Omit<SpotProps, "onList"> & { item: Asked }) {
   const { q, state } = item;
   const asker = askedBy(q.asked_by, access, agent);
   if (viewsOnly && (state === "open" || state === "waiting")) return <ReadCard q={q} posts={posts} />;
@@ -41,6 +43,7 @@ function Card({ item, questions, agent, access, posts, notify, viewsOnly }: Omit
         canQueue={questions.canQueue}
         explain={!singleFile && first?.q.id === q.id}
         place={placeOf(questions.asked, q.id)}
+        titled={questions.asked.length === 1 && titleAsks(q, title)}
       />
     );
   }

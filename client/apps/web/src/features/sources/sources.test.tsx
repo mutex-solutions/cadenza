@@ -5,6 +5,7 @@ import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecen
 import LibraryPage from "../library/LibraryPage.tsx";
 import { Sidebar } from "../library/Sidebar.tsx";
 import { libItem, libPage, makeServices, press, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
+import "../../app/test/screens.ts";
 import { ServicesProvider, useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
 import { App } from "../../app/App.tsx";
@@ -127,6 +128,8 @@ describe("several sources in the library", () => {
     const home = await screen.findByRole("region", { name: "Home" });
     await within(work).findByText("Online");
     const lists = () => f.calls.filter((c) => c.url.includes("/library")).length;
+    // Once connected, the list there is asked for a last time, a moment later: that one is not what this counts.
+    await waitFor(() => expect(lists()).toBe(4));
     const asked = lists();
     const sync = () => services.sources.scope("work.example")?.sync;
     gone = ["work"];
@@ -707,6 +710,35 @@ describe("Welcome to Cadenza", () => {
     const welcome = await screen.findByRole("dialog", { name: "Welcome to Cadenza" });
     fireEvent.click(within(welcome).getByRole("button", { name: /Pair a CLI/ }));
     expect(location.pathname + location.search).toBe("/settings/clients?pair");
+    expect(welcomePref.get()).toBe("done");
+    services.sources.stop();
+  });
+
+  it("on your own server says what to do while the installer pairs, and that the CLI is paired once it is", async () => {
+    welcomePref.set("new");
+    let machines: unknown[] = [];
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/machines": () => ({ body: { machines } }),
+    });
+    const told = new Set<Parameters<typeof services.onChange>[0]>();
+    const onChange: typeof services.onChange = (hear) => {
+      told.add(hear);
+      return () => told.delete(hear);
+    };
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, { ...services, onChange });
+    const welcome = within(await screen.findByRole("dialog", { name: "Welcome to Cadenza" }));
+    expect(welcome.getByText(/installer in your terminal pairing this computer\? Then choose Not now/)).toBeTruthy();
+    machines = [{ id: "m_1", name: "vm-03", last_seen_at: Date.now() }];
+    act(() => told.forEach((hear) => hear({ seq: 1, kind: "machine.changed", at: 1 })));
+    expect(await welcome.findByText(/^Your CLI is paired/)).toBeTruthy();
+    expect(welcome.getByRole("button", { name: /Pair another CLI/ })).toBeTruthy();
+    fireEvent.click(welcome.getByRole("button", { name: "Done" }));
     expect(welcomePref.get()).toBe("done");
     services.sources.stop();
   });

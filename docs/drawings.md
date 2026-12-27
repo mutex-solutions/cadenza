@@ -33,6 +33,11 @@ A drawing in a note can't hold pictures: make a separate drawing for those.
 If the connection drops when you choose **Done**, the drawing is kept on this device. The note and the library say
 so. Open the note and choose **Put it in** to add the drawing at the cursor.
 
+While you write in the note on another device, or somebody else writes in it, a changed drawing can't be saved into
+it. **Done** closes the board and keeps the drawing on this device. Beside the drawing the note says that it waits:
+choose **Put it in** a few minutes after the writing stopped. The new words stay as they are.
+If the drawing was taken out of the note meanwhile, the note says so: open it, and **Put it in** adds yours at the cursor.
+
 ## Two people
 
 Share a drawing like any artifact. Somebody with **Can edit** saves versions under their name. Two people do not
@@ -81,6 +86,7 @@ ar1 arrow a1 -> b1
 
 **Change one.** `cadenza draw ID VERSION changes.json` adds, sets or removes shapes and saves the next version.
 `VERSION` is the version from `open`. When the drawing changed since then, nothing is saved: open it again.
+When no answer comes, the agent sends the same change on the same version again and gets the version it made.
 
 ```json
 {

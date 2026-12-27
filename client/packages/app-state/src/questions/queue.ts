@@ -1,5 +1,6 @@
 // The answers and comments that wait until you press Send all. They are the words an app keeps for a question anyway,
 // marked as queued, so they live, survive and go exactly like a half-written answer.
+import { PlainError } from "@cadenza/app-transport";
 import type { FileRef, PostView, QuestionView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { placeName, saidOn, type CommentPlace } from "../artifact/commenting.ts";
 import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
@@ -66,7 +67,7 @@ export function canSend(q: QuestionView, words: Words): boolean {
 
 /** Puts an answer in the queue. */
 export function queueAnswer(store: WordsStore, q: QuestionView, words: Words): void {
-  if (words.artifacts || store.read(wordsKey.answer(q.id)).artifacts) throw new Error(attachArtifactWords.notQueued);
+  if (words.artifacts || store.read(wordsKey.answer(q.id)).artifacts) throw new PlainError(attachArtifactWords.notQueued);
   store.keep(wordsKey.answer(q.id), {
     choice: words.choice,
     note: words.note,

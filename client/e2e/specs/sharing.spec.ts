@@ -1,5 +1,6 @@
 import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, guideCase } from "../src/fixtures.ts";
+import { allowClipboard } from "../src/clipboard.ts";
 
 // Test guide group "Sharing".
 
@@ -36,7 +37,7 @@ guideCase("sh-copy", "Public copy", ["artifact", "canvas", "sharing"], async ({ 
 });
 
 guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"], async ({ app, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await app.open("a5");
   await app.moreMenu("Share");
   await app.share.getByRole("radio", { name: "Publish" }).click();

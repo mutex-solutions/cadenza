@@ -192,9 +192,9 @@ func (q *Queries) CountHeldNotifications(ctx context.Context, ownerID string) (i
 }
 
 const createDevice = `-- name: CreateDevice :exec
-INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref)
+INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, keys)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9)
+  ?7, ?8, ?9, ?10)
 `
 
 type CreateDeviceParams struct {
@@ -207,6 +207,7 @@ type CreateDeviceParams struct {
 	LastOkAt   int64
 	DisabledAt sql.NullInt64
 	SigninRef  string
+	Keys       bool
 }
 
 func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) error {
@@ -220,6 +221,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 		arg.LastOkAt,
 		arg.DisabledAt,
 		arg.SigninRef,
+		arg.Keys,
 	)
 	return err
 }
@@ -262,8 +264,8 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 }
 
 const createTemplate = `-- name: CreateTemplate :exec
-INSERT INTO templates (owner_id, name, version, source, definition, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+INSERT INTO templates (owner_id, name, version, source, definition, created_at, blocks)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
 `
 
 type CreateTemplateParams struct {
@@ -273,6 +275,7 @@ type CreateTemplateParams struct {
 	Source     string
 	Definition string
 	CreatedAt  int64
+	Blocks     string
 }
 
 func (q *Queries) CreateTemplate(ctx context.Context, arg CreateTemplateParams) error {
@@ -283,6 +286,7 @@ func (q *Queries) CreateTemplate(ctx context.Context, arg CreateTemplateParams) 
 		arg.Source,
 		arg.Definition,
 		arg.CreatedAt,
+		arg.Blocks,
 	)
 	return err
 }
@@ -407,13 +411,14 @@ func (q *Queries) DropClosedClaimed(ctx context.Context, ownerID string) (int64,
 
 const enableDevice = `-- name: EnableDevice :exec
 
-UPDATE devices SET name = ?1, signin_ref = ?2, disabled_at = NULL
-WHERE owner_id = ?3 AND id = ?4
+UPDATE devices SET name = ?1, signin_ref = ?2, keys = ?3, disabled_at = NULL
+WHERE owner_id = ?4 AND id = ?5
 `
 
 type EnableDeviceParams struct {
 	Name      string
 	SigninRef string
+	Keys      bool
 	OwnerID   string
 	ID        string
 }
@@ -424,6 +429,7 @@ func (q *Queries) EnableDevice(ctx context.Context, arg EnableDeviceParams) erro
 	_, err := q.db.ExecContext(ctx, enableDevice,
 		arg.Name,
 		arg.SigninRef,
+		arg.Keys,
 		arg.OwnerID,
 		arg.ID,
 	)
@@ -468,7 +474,7 @@ func (q *Queries) FinishHeldNotifications(ctx context.Context, ownerID string) (
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others, keys FROM devices WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetDeviceParams struct {
@@ -490,12 +496,13 @@ func (q *Queries) GetDevice(ctx context.Context, arg GetDeviceParams) (Device, e
 		&i.DisabledAt,
 		&i.SigninRef,
 		&i.BadgeOthers,
+		&i.Keys,
 	)
 	return i, err
 }
 
 const getDeviceByToken = `-- name: GetDeviceByToken :one
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = ?1 AND provider = ?2 AND token = ?3
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others, keys FROM devices WHERE owner_id = ?1 AND provider = ?2 AND token = ?3
 `
 
 type GetDeviceByTokenParams struct {
@@ -518,6 +525,7 @@ func (q *Queries) GetDeviceByToken(ctx context.Context, arg GetDeviceByTokenPara
 		&i.DisabledAt,
 		&i.SigninRef,
 		&i.BadgeOthers,
+		&i.Keys,
 	)
 	return i, err
 }
@@ -568,7 +576,7 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
 }
 
 const getTemplate = `-- name: GetTemplate :one
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = ?1 AND name = ?2 AND version = ?3
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = ?1 AND name = ?2 AND version = ?3
 `
 
 type GetTemplateParams struct {
@@ -587,6 +595,7 @@ func (q *Queries) GetTemplate(ctx context.Context, arg GetTemplateParams) (Templ
 		&i.Source,
 		&i.Definition,
 		&i.CreatedAt,
+		&i.Blocks,
 	)
 	return i, err
 }
@@ -685,7 +694,7 @@ func (q *Queries) LatestEventSeq(ctx context.Context, ownerID string) (int64, er
 }
 
 const latestTemplate = `-- name: LatestTemplate :one
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = ?1 AND name = ?2 ORDER BY version DESC LIMIT 1
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = ?1 AND name = ?2 ORDER BY version DESC LIMIT 1
 `
 
 type LatestTemplateParams struct {
@@ -703,12 +712,13 @@ func (q *Queries) LatestTemplate(ctx context.Context, arg LatestTemplateParams) 
 		&i.Source,
 		&i.Definition,
 		&i.CreatedAt,
+		&i.Blocks,
 	)
 	return i, err
 }
 
 const listActiveDevices = `-- name: ListActiveDevices :many
-SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others FROM devices WHERE owner_id = ?1 AND disabled_at IS NULL ORDER BY created_at
+SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, badge_others, keys FROM devices WHERE owner_id = ?1 AND disabled_at IS NULL ORDER BY created_at
 `
 
 func (q *Queries) ListActiveDevices(ctx context.Context, ownerID string) ([]Device, error) {
@@ -731,6 +741,7 @@ func (q *Queries) ListActiveDevices(ctx context.Context, ownerID string) ([]Devi
 			&i.DisabledAt,
 			&i.SigninRef,
 			&i.BadgeOthers,
+			&i.Keys,
 		); err != nil {
 			return nil, err
 		}
@@ -854,7 +865,7 @@ func (q *Queries) ListHeldOwners(ctx context.Context) ([]string, error) {
 }
 
 const listLatestTemplates = `-- name: ListLatestTemplates :many
-SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at FROM templates t
+SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at, t.blocks FROM templates t
 WHERE t.owner_id = ?1
   AND t.version = (SELECT MAX(t2.version) FROM templates t2 WHERE t2.owner_id = t.owner_id AND t2.name = t.name)
 ORDER BY t.name
@@ -876,6 +887,7 @@ func (q *Queries) ListLatestTemplates(ctx context.Context, ownerID string) ([]Te
 			&i.Source,
 			&i.Definition,
 			&i.CreatedAt,
+			&i.Blocks,
 		); err != nil {
 			return nil, err
 		}

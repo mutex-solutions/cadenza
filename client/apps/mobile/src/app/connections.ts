@@ -1,6 +1,6 @@
-import { fileLink, ownWork, type RecentStore, type Source } from "@cadenza/app-state";
-import { ApiError, createClient, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
-import { endpoints, type Event as ChangeEvent } from "@cadenza/app-transport/api";
+import { fileLink, ownWork, readVersion, type RecentStore, type Source } from "@cadenza/app-state";
+import { ApiError, createClient, endpointOf, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
+import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
 import { diskKV, type Disk } from "../lib/kept/disk";
@@ -52,14 +52,14 @@ export interface ConnectDeps {
 /**
  * A client that sends no change to a source known to be away before the source answers a question: without an answer
  * nothing was sent, and the error says so, not that the change may have gone through. Signing out is always tried.
- * confirmed: the source took a change, so it can be reached.
+ * question: asks through the client the screens have. confirmed: the source took a change, so it can be reached.
  */
-function askingFirst(client: Client, offline: () => boolean, confirmed: () => void): Client {
+function askingFirst(client: Client, offline: () => boolean, question: () => Promise<unknown>, confirmed: () => void): Client {
   const call: Client["call"] = async (name, ...args) => {
-    const { method, auth } = endpoints[name];
+    const { method, auth } = endpointOf(name);
     if (method === "GET" || auth === "none" || name === "logout") return client.call(name, ...args);
     if (offline()) {
-      await client.call("version").catch((e: unknown) => {
+      await question().catch((e: unknown) => {
         if (e instanceof ApiError && e.offline) throw neverLeft(name);
       });
     }
@@ -92,7 +92,12 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   });
   const offline = () => sync.getState().connection === "offline";
   const { client, own } = ownWork(
-    askingFirst(direct, offline, () => sync.answered()),
+    askingFirst(
+      direct,
+      offline,
+      () => readVersion(client),
+      () => sync.answered(),
+    ),
     (id) => d.onOwn(source.id, id),
   );
   const disk = d.disk(source.id);

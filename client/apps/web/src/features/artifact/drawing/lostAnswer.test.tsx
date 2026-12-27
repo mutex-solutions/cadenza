@@ -1,18 +1,24 @@
 // A save that was stored but not answered, and what happened elsewhere before this browser came back.
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { KeyProvider } from "../../../app/keys.tsx";
-import { libItem, libPage, makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import { navigate } from "../../../app/router.tsx";
+import { fullStorage, libItem, libPage, makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { words } from "../../../app/unsentStore.ts";
 import { lostHere } from "../../../app/useAskSignOut.tsx";
+import { loadLate } from "../../library/lazy.tsx";
 import LibraryPage from "../../library/LibraryPage.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
 import { access, ownView } from "../test/setup.tsx";
 import { UploadHost } from "../upload/UploadHost.tsx";
 import { EditorWindow } from "./EditorWindow.tsx";
+// Loaded with the file: their first load is not what a test here waits for.
+import "./DrawingEditor.tsx";
+import "./KeptDrawing.tsx";
 
 const board = vi.hoisted(() => ({ shapes: [] as string[] }));
+beforeAll(async () => void (await loadLate()));
 beforeEach(() => localStorage.clear());
 vi.mock("./loadDrawing.ts", () => ({
   loadDrawing: async () => ({
@@ -196,4 +202,29 @@ it("lists a new drawing whose first save was not answered, counts it at sign-out
   expect(screen.queryByRole("button", { name: "Tram map, not saved", hidden: true })).toBeNull();
   expect(await screen.findByRole("link", { name: /^Tram map/, hidden: true })).toBeTruthy();
   expect(lostHere("Signing out")).toBe("");
+});
+
+it("keeps a drawing open that neither the server nor this browser has, until the person chooses", async () => {
+  const { open } = server(["old"]);
+  const { services } = open();
+  services.upload = () => Promise.reject(new TypeError("Failed to fetch"));
+  showPage(services);
+  history.replaceState(null, "", "/a/t1");
+  await edit();
+  fullStorage();
+  draw("old", "a");
+  const leaves = [() => press("Done"), () => navigate("/settings")];
+  for (const go of leaves) {
+    act(go);
+    await screen.findByRole("dialog", { name: "Your changes aren't saved" });
+    expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
+    expect(location.pathname).toBe("/a/t1");
+    press("Close");
+    expect(screen.getByRole("button", { name: "Draw" })).toBeTruthy();
+  }
+  act(() => navigate("/settings"));
+  await screen.findByRole("dialog", { name: "Your changes aren't saved" });
+  press("Leave without them");
+  await waitFor(() => expect(location.pathname).toBe("/settings"));
+  vi.unstubAllGlobals();
 });

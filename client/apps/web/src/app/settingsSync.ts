@@ -22,7 +22,7 @@ import {
 } from "@cadenza/app-state";
 import type { Look } from "@cadenza/tokens";
 import { currentLook, onLookChange, setLook } from "../theme/look.ts";
-import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
+import { everythingSeenPref, keepNotesStart, NOTES_STAMPS, notesStartPref } from "./notePrefs.ts";
 import { followSetting, readingOtherTab } from "./otherTabs.ts";
 import { textSizePref } from "./prefs.ts";
 
@@ -33,7 +33,6 @@ const NOTIFY_STAMPS = "cadenza.settings-sync.notifications";
 // Notification choices live on the server and change in Settings → Notifications; what the last sync saw tells
 // which of them changed since.
 const NOTIFY_SEEN = "cadenza.settings-sync.notifications.seen";
-const NOTES_STAMPS = "cadenza.settings-sync.notes";
 
 function load(key: string): string | null {
   try {
@@ -151,6 +150,7 @@ async function syncNotes(client: Client) {
   try {
     if (apply.notes_start === "owner" || apply.notes_start === "level") notesStartPref.set(apply.notes_start);
     if (typeof apply.everything_seen === "boolean") everythingSeenPref.set(apply.everything_seen);
+    keepNotesStart(next);
   } finally {
     applying = false;
   }
@@ -191,7 +191,9 @@ export async function join(home: Client, via: Client, mode: JoinMode): Promise<v
   const now = Date.now();
   for (const [category, local] of await localValues(home, via)) {
     const key = { appearance: STAMPS, notifications: NOTIFY_STAMPS, notes: NOTES_STAMPS }[category];
-    save(key, JSON.stringify(joinStamps(mode, local, await fetchSynced(via, category), stamps(key), now)));
+    const joined = joinStamps(mode, local, await fetchSynced(via, category), stamps(key), now);
+    if (category === "notes") keepNotesStart(joined);
+    save(key, JSON.stringify(joined));
     if (category === "notifications") save(NOTIFY_SEEN, JSON.stringify(local));
   }
   setSyncChoice({ ...choice, on: true, joined: true });

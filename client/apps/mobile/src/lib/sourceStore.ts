@@ -1,9 +1,10 @@
 import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
+import { parseNotifyAnswer, type NotifyAnswer, type NotifyKept } from "./notifyAsk";
 import type { PushRoute } from "./push";
-import type { DeviceRegistration } from "./pushRegistration";
+import type { DeviceRegistration, DeviceRegistrations } from "./pushRegistration";
 import type { SecureStoreLike } from "./session";
-import { STORE_KEYS, accountKey, deviceKey, shareDestKey, signInKey, syncNewCopiesKey, tokenKey, WORDS_KEYS } from "./storeKeys";
+import { STORE_KEYS, accountKey, deviceKey, notifyKey, shareDestKey, signInKey, syncNewCopiesKey, tokenKey, WORDS_KEYS } from "./storeKeys";
 
 /**
  * How the phone is signed in to one source: a browser sign-in's rotating
@@ -75,11 +76,17 @@ function parseDevice(text: string | null): DeviceRegistration | null {
     if (typeof saved.relayServer === "string" && saved.relayServer) registration.relayServer = saved.relayServer;
     if (typeof saved.registeredAt === "number" && Number.isFinite(saved.registeredAt)) registration.registeredAt = saved.registeredAt;
     if (typeof saved.expiresAt === "number" && Number.isFinite(saved.expiresAt)) registration.expiresAt = saved.expiresAt;
+    if (typeof saved.tokenHash === "string" && saved.tokenHash) registration.tokenHash = saved.tokenHash;
+    if (saved.keys === true) registration.keys = true;
+    if (saved.earlier === true) registration.earlier = true;
     return registration;
   } catch {
     return null;
   }
 }
+
+/** Kept in place of a registration whose sign-in ended: notifications were on. Older apps read it as no registration. */
+const WANTED = JSON.stringify({ deviceId: "", wanted: true });
 
 /** The sign-outs no server has heard of yet, kept beside the sources. */
 function owedList(store: SecureStoreLike) {
@@ -126,6 +133,12 @@ function tokenWrites(store: SecureStoreLike) {
 
 /** From here on what is kept for the source is another person's, or the same one's after a sign-out. */
 const newSignIn = (store: SecureStoreLike, id: string) => store.setItemAsync(signInKey(id), Math.random().toString(36).slice(2));
+
+/** The same person signed in without signing out first: the server ends this registration with the sign-in it came from. */
+async function ofEarlierSignIn(store: SecureStoreLike, id: string): Promise<void> {
+  const device = parseDevice(await store.getItemAsync(deviceKey(id)));
+  if (device) await store.setItemAsync(deviceKey(id), JSON.stringify({ ...device, earlier: true } satisfies DeviceRegistration));
+}
 
 /** The same person's sign-in goes on under its id; after a sign-out, or an older version, it gets one. */
 async function hasSignIn(store: SecureStoreLike, id: string): Promise<void> {
@@ -184,12 +197,41 @@ async function readSources(
   return { sources, tokens };
 }
 
+/** Notifications from each source on this phone: its registration and the person's answer. What they mean together: notifyState. */
+function notifyRecords(store: SecureStoreLike) {
+  return {
+    getDevice: (id: string) => store.getItemAsync(deviceKey(id)).then(parseDevice),
+    /** Whether notifications were on here when this person's sign-in ended. */
+    wantsDevice: (id: string) => store.getItemAsync(deviceKey(id)).then((d) => d === WANTED),
+    async setDevice(id: string, registration: DeviceRegistration): Promise<void> {
+      await store.setItemAsync(deviceKey(id), JSON.stringify(registration));
+      // On again: an earlier Not now or Off is over.
+      await store.deleteItemAsync(notifyKey(id)).catch(() => undefined);
+    },
+    /** The person turned notifications off, here or by removing this phone elsewhere. */
+    async clearDevice(id: string): Promise<void> {
+      await store.setItemAsync(notifyKey(id), "off" satisfies NotifyAnswer).catch(() => undefined);
+      await store.deleteItemAsync(deviceKey(id));
+    },
+    /** The registration is no longer good and nobody can say why: not taken for the person's own Off. */
+    forgetDevice: (id: string) => store.deleteItemAsync(deviceKey(id)),
+    async notifyKept(id: string): Promise<NotifyKept> {
+      const [device, answer] = await Promise.all([store.getItemAsync(deviceKey(id)), store.getItemAsync(notifyKey(id))]);
+      return { record: device === WANTED ? "wanted" : parseDevice(device) ? "registered" : null, answer: parseNotifyAnswer(answer) };
+    },
+    setNotifyAnswer: (id: string, answer: NotifyAnswer | null) =>
+      answer ? store.setItemAsync(notifyKey(id), answer) : store.deleteItemAsync(notifyKey(id)),
+  };
+}
+
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
 export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
   const leftListeners = new Set<OnLeft>();
   const left = (id: string, ended = false) => Promise.all([...leftListeners].map((f) => f(id, ended)));
 
   const { setToken, dropToken } = tokenWrites(store);
+  const turns = new Map<string, number>();
+  const nextTurn = (id: string) => turns.set(id, (turns.get(id) ?? 0) + 1);
 
   const read = () => readSources(store, now, setToken);
   let ahead: Promise<SavedSources> | undefined;
@@ -210,8 +252,12 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     setToken,
     /** Signs this phone out of one source; the source stays in the list. ended: the server ended the sign-in, not the person. */
     async signOut(id: string, ended = false): Promise<void> {
-      const keys = [deviceKey(id), ...(ended ? [] : [signInKey(id)])];
-      await allDone([left(id, ended), dropToken(id), ...keys.map((k) => store.deleteItemAsync(k))]);
+      nextTurn(id);
+      // The server stops the pushes with the sign-in. That they were on is kept for the same person's return.
+      const device = store
+        .getItemAsync(deviceKey(id))
+        .then((d) => (parseDevice(d) ? store.setItemAsync(deviceKey(id), WANTED) : undefined));
+      await allDone([left(id, ended), dropToken(id), device, ...(ended ? [] : [store.deleteItemAsync(signInKey(id))])]);
     },
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
@@ -219,8 +265,12 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
      * Rejects, with the last person still named, when the phone can't delete what they wrote: then nobody may sign in.
      */
     async signedInAs(id: string, account: string, listed: boolean): Promise<boolean> {
+      nextTurn(id);
       const last = await store.getItemAsync(accountKey(id));
-      if (account ? last === account : !last && !listed) return hasSignIn(store, id).then(() => false);
+      if (account ? last === account : !last && !listed) {
+        await Promise.all([hasSignIn(store, id), ofEarlierSignIn(store, id)]);
+        return false;
+      }
       const someoneElse = !!last || listed;
       // Before the new account is named: closed halfway, the app must not find these words under it.
       if (someoneElse) await left(id);
@@ -231,7 +281,8 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       // Otherwise the last person's name would stay on what this one writes.
       else await store.deleteItemAsync(accountKey(id));
       if (!someoneElse) return false;
-      await Promise.all([shareDestKey(id), syncNewCopiesKey(id)].map((k) => store.deleteItemAsync(k)));
+      const theirs = [shareDestKey(id), syncNewCopiesKey(id), deviceKey(id), notifyKey(id)];
+      await Promise.all(theirs.map((k) => store.deleteItemAsync(k)));
       // The last person sent new things here: the next one is asked.
       if ((await store.getItemAsync(STORE_KEYS.newPlace)) === placeOfSource(id)) await store.deleteItemAsync(STORE_KEYS.newPlace);
       return true;
@@ -245,9 +296,37 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       return () => void leftListeners.delete(f);
     },
     ...owedList(store),
-    getDevice: (id: string) => store.getItemAsync(deviceKey(id)).then(parseDevice),
-    setDevice: (id: string, registration: DeviceRegistration) => store.setItemAsync(deviceKey(id), JSON.stringify(registration)),
-    clearDevice: (id: string) => store.deleteItemAsync(deviceKey(id)),
+    ...notifyRecords(store),
+    /** Changes with every sign-in and sign-out of a source. */
+    signInOf: (id: string) => turns.get(id) ?? 0,
   };
 }
 export type SourceStore = ReturnType<typeof createSourceStore>;
+
+/** What stands for each source's push registration in a store. */
+const registrations = new WeakMap<object, Map<string, object>>();
+
+export type DeviceStore = Pick<SourceStore, "getDevice" | "setDevice" | "clearDevice" | "forgetDevice" | "wantsDevice" | "signInOf">;
+
+/**
+ * A source's push registration, for the sign-in it has now: what is written after that one ended is dropped, or it would
+ * be the next person's. Everyone who asks for the same source shares its queue, whatever client they have.
+ */
+export function devicesOf(store: DeviceStore, id: string): DeviceRegistrations {
+  const all = registrations.get(store) ?? new Map<string, object>();
+  registrations.set(store, all);
+  const queue = all.get(id) ?? {};
+  all.set(id, queue);
+  const signIn = store.signInOf(id);
+  const ifStill = async (write: () => Promise<void>) => {
+    if (store.signInOf(id) === signIn) await write();
+  };
+  return {
+    get: () => store.getDevice(id),
+    set: (registration) => ifStill(() => store.setDevice(id, registration)),
+    clear: () => ifStill(() => store.clearDevice(id)),
+    forget: () => ifStill(() => store.forgetDevice(id)),
+    wanted: () => store.wantsDevice(id),
+    queue,
+  };
+}

@@ -101,14 +101,36 @@ describe("the line before a first share", () => {
     const line = new NameLine(fakeClient({ people: () => now }).client);
     await line.load();
     await line.ready();
-    now = own({ suggested: "reader.4821", suggested_from: "nothing", handle_taken: "mai.tran" });
-    expect(await line.refused(changed("reader.4821"), "", "mai.tran")).toBe(true);
+    now = own({ suggested: "mai.t", handle_taken: "mai.tran" });
+    expect(await line.refused(changed("mai.t"), "", "mai.tran")).toBe(true);
     expect(line.getState()).toMatchObject({
-      name: "reader.4821",
+      name: "mai.t",
       open: false,
       look: "@mai.tran is not yours any more. Check the name others will see, then press again.",
     });
-    expect(await line.ready()).toEqual({ as: "reader.4821" });
+    expect(await line.ready()).toEqual({ as: "mai.t" });
+  });
+
+  it("asks for a name instead of showing one that was made up, and sends nothing without it", async () => {
+    const line = new NameLine(fakeClient({ people: () => own({ email: "", suggested: "reader.8339", suggested_from: "nothing" }) }).client);
+    await line.load();
+    expect(line.getState()).toMatchObject({ asks: true, open: true, typed: "" });
+    expect(await line.ready()).toBeUndefined();
+    expect(line.getState().look).toBe("Choose your @name, then press again.");
+    line.type("mai");
+    expect(await line.ready()).toEqual({ as: "mai" });
+    line.sent("", "mai");
+    expect(line.getState()).toMatchObject({ asks: false, open: false, name: "" });
+  });
+
+  it("asks the same for a made-up name on the source it goes through, and keeps what was typed when it is read again", async () => {
+    const kept = { suggested: "reader.8339", suggested_from: "nothing", server: "work.test" };
+    const line = new NameLine(fakeClient({ "share-host-handle": () => kept }).client);
+    await line.load("h1");
+    expect(line.getState()).toMatchObject({ asks: true, open: true, typed: "", server: "work.test" });
+    line.type("mai");
+    await line.load("h1");
+    expect(line.getState().typed).toBe("mai");
   });
 
   it("says who you are when another tab chose meanwhile", async () => {

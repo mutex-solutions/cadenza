@@ -21,6 +21,8 @@ export interface NameLineState extends NameRefusal {
   readonly busy: boolean;
   /** Whom the people field offers here: "everybody", "known", or "" when this server has no such list. */
   readonly field: string;
+  /** The name kept for you was made up, like "reader.8339": the field is open and empty, and you choose one first. */
+  readonly asks: boolean;
 }
 
 type Caller = Pick<Client, "call">;
@@ -42,10 +44,24 @@ interface Own {
   live: string;
   server: string;
   field: string;
+  madeUp?: boolean;
 }
 
-const NO_LINE: NameLineState = { ...NO_REFUSAL, name: "", server: "", open: false, typed: "", look: "", busy: false, field: "" };
+const NO_LINE: NameLineState = {
+  ...NO_REFUSAL,
+  name: "",
+  server: "",
+  open: false,
+  typed: "",
+  look: "",
+  busy: false,
+  field: "",
+  asks: false,
+};
 const LOOK = "Check the name others will see, then press again.";
+const CHOOSE = "Choose your @name, then press again.";
+/** What the server says a kept name was made from when it knew nothing of you, as on a home server that became Public. */
+const MADE_UP = "nothing";
 
 export class NameLine {
   private state: NameLineState = NO_LINE;
@@ -101,17 +117,21 @@ export class NameLine {
   private async ask(host: string): Promise<Own> {
     if (host) {
       const h = await this.client.call("share-host-handle", { params: { id: host } });
-      return { kept: keptName(h), live: h.handle ?? "", server: h.server, field: "" };
+      return { kept: keptName(h), live: h.handle ?? "", server: h.server, field: "", madeUp: h.suggested_from === MADE_UP };
     }
     const p = await readPeople(this.client);
     if (!knowsNames(p)) return { kept: "", live: "", server: "", field: "" };
-    return { kept: keptName(p), live: p.handle, server: "", field: p.people_field ?? "" };
+    return { kept: keptName(p), live: p.handle, server: "", field: p.people_field ?? "", madeUp: p.suggested_from === MADE_UP };
   }
 
   private show(own: Own): void {
     this.own = own;
     // What is being typed stays while the line is still there.
-    this.set(own.kept ? { name: own.kept, server: own.server, field: own.field } : { ...NO_LINE, look: this.state.look, field: own.field });
+    const asks = !!own.kept && !!own.madeUp;
+    if (asks && !this.state.open) this.set({ ...NO_REFUSAL, open: true, typed: "" });
+    this.set(
+      own.kept ? { name: own.kept, server: own.server, field: own.field, asks } : { ...NO_LINE, look: this.state.look, field: own.field },
+    );
   }
 
   change(): void {
@@ -138,9 +158,10 @@ export class NameLine {
       // The first read failed: once more, for the name must be seen before it goes out.
       if (!this.own && pending === this.reading) await this.load(this.host);
       if (!this.own) throw this.failed;
-      if (this.state.name) return void this.set({ look: LOOK });
+      if (this.state.name) return void this.set({ look: this.state.asks ? CHOOSE : LOOK });
     }
     if (this.state.open) {
+      if (this.state.asks && !typedName(this.state.typed)) return void this.set({ look: CHOOSE });
       const wrong = letterProblem(this.state.typed);
       if (wrong) return void this.set(wrong);
     }
@@ -163,7 +184,8 @@ export class NameLine {
     const live = (this.own as Own | undefined)?.live;
     if (!this.own || live)
       this.set({ ...NO_LINE, field: this.state.field, look: live ? `You're @${live} here now. Press again.` : "Press again." });
-    else if (e.reason === "handle_changed") this.set({ ...NO_REFUSAL, open: false, look: `@${as} is not yours any more. ${LOOK}` });
+    else if (e.reason === "handle_changed")
+      this.set({ ...NO_REFUSAL, open: this.state.asks, typed: "", look: `@${as} is not yours any more. ${LOOK}` });
     else this.set({ ...nameRefusal(e, as), open: true, typed: as });
     return true;
   }

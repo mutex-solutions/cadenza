@@ -49,6 +49,8 @@ pnpm format <files>   # Prettier --write
   with named re-exports, never `export *`. Inside a package or feature, import the file directly.
 - A short leading comment says what a module is for; inline comments only for
   a non-obvious why. No `utils`/`helpers`/`common` files.
+- An error for a person is a `PlainError` (what couldn't be done, and what to do) and is shown with `errorLine` or
+  `ErrorText`. Work of the phone or the browser goes through `orSay`. The raw text of any other error goes to the log.
 
 ## Traps
 

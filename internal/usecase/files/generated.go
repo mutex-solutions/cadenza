@@ -46,6 +46,9 @@ func (s *Service) WriteGenerated(ctx context.Context, owner kernel.OwnerID, ref 
 	if found && ok {
 		return store(func(context.Context, Recorder) error { return nil })
 	}
+	if err := s.dropper.Settled(ctx, ref.SHA256); err != nil {
+		return err
+	}
 	if s.quota != nil {
 		defer s.quotaLocks.lockAll([]string{string(owner)})()
 		if err = s.quota.AllowBytes(ctx, owner, ref.Size); err != nil {

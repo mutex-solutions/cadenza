@@ -68,6 +68,7 @@ type Server struct {
 	// banner, when set, gets the startup addresses and QR code (the
 	// terminal of `cadenza-server serve`).
 	banner io.Writer
+	keys   keyJobs
 	// setupToken is the first-run token, shown in the banner until setup.
 	setupToken string
 	// serve is listenAndServe, or what a test puts in its place.
@@ -80,6 +81,7 @@ type Option func(*options)
 type options struct {
 	exporter   sdk.SpanExporter
 	wrapDriver sqlstore.DriverWrapper
+	keys       keyParts
 }
 
 // WithDriverWrapper wraps the database driver, so the benchmarks can count
@@ -112,6 +114,7 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 		return nil, errors.Join(err, stopTraces(ctx, provider))
 	}
 	s.requests.Work = monitor
+	s.connectKeys(o.keys)
 	s.closeTraces = func() error { return stopTraces(ctx, provider) }
 	if err := cfg.SaveListen(); err != nil {
 		s.Close()
@@ -279,6 +282,9 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.prepareUpdateCheck(ctx); err != nil {
 		return fmt.Errorf("the update check is off, but the database can't store that its schedule ended: %w", err)
 	}
+	if err := s.reconcileKeys(ctx); err != nil {
+		return err
+	}
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	requests := &requestDrain{handler: s.handler}
@@ -306,6 +312,9 @@ func (s *Server) Run(ctx context.Context) error {
 	listening := make(chan struct{})
 	start(func(ctx context.Context) { s.checkForUpdates(ctx, listening) })
 	start(s.keepCanvases)
+	if s.purgesKeys() {
+		start(s.keys.Purge)
+	}
 	if s.discovery != nil {
 		start(s.discovery.Run)
 	}

@@ -46,8 +46,9 @@ func (s *Service) threadView(ctx context.Context, owner kernel.OwnerID, id strin
 	// view has it beside the draft's older revision, and a save made from that
 	// is refused. The other way round it would cover a version not shown.
 	var draft *NoteDraft
+	var titled *bool
 	if row.OwnerMade() && row.Kind == librarydomain.KindCanvas {
-		if draft, err = s.noteDraft(ctx, owner, id); err != nil {
+		if draft, titled, err = s.noteDraft(ctx, owner, id); err != nil {
 			return ThreadView{}, err
 		}
 	}
@@ -66,7 +67,7 @@ func (s *Service) threadView(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return ThreadView{}, err
 	}
-	v := ThreadView{Thread: row.Summary(), Draft: draft, Questions: []QuestionView{}, Replies: []ReplyView{}}
+	v := ThreadView{Thread: row.Summary(), Draft: draft, Titled: titled, Questions: []QuestionView{}, Replies: []ReplyView{}}
 	if v.ArchivedBy, err = s.archivedBy(ctx, &row.Thread); err != nil {
 		return ThreadView{}, err
 	}

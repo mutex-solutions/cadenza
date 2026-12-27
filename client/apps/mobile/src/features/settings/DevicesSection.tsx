@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, spellCode, trustedLine } from "@cadenza/app-state";
+import { askVersion, byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, spellCode, trustedLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { goneIsDone } from "@cadenza/app-transport";
 import type { PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
@@ -38,7 +38,7 @@ export function DevicesSection() {
 
   useEffect(() => {
     let live = true;
-    void client.call("version").then(
+    void askVersion(client).then(
       (v) => live && setLocal(v.mode === "local"),
       () => undefined,
     );

@@ -177,6 +177,23 @@ func onlyVersions(h hand, t *Thread, what string) error {
 		WithFix("post the new text with --artifact %s; ask in an artifact of your own", t.ID)
 }
 
+// stillReads reports whether a may read the thread of something it sent
+// before. A repeated call then answers in full; else only that it was stored.
+func (s *Service) stillReads(ctx context.Context, a Actor, id string) (bool, error) {
+	t, err := getThread(ctx, s.store, a, id)
+	if err != nil || t == nil {
+		return false, err
+	}
+	if t.owns(a) {
+		return true, nil
+	}
+	p, err := s.policy(ctx, a, id)
+	if err != nil {
+		return false, err
+	}
+	return decide(p, t) == permissiondomain.Read, nil
+}
+
 // within checks that a question, reply or post the agent named is in a
 // thread it may continue. Unseen is "not found", as for a missing one.
 func within(g *gate, a Actor, t *Thread, what, id string) error {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { S } from "@cadenza/strings";
 import { drawingPicture, isDrawingFile, retryDelay, type NoteOwner } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { NoteEditor, NoteSelection, PictureSource, VimMode } from "@cadenza/note-editor";
 import { draftsChanged } from "../../../app/drafts.ts";
@@ -251,48 +251,66 @@ function useWaysOut(session: NoteSession | undefined): void {
     const back = () => void session.flush().catch(() => undefined);
     const going = () => void session.leave();
     const hidden = () => (document.visibilityState === "hidden" ? going() : back());
-    const asks = (e: BeforeUnloadEvent) => {
-      if (session.wouldLose()) e.preventDefault();
-    };
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", going);
-    window.addEventListener("beforeunload", asks);
     window.addEventListener("online", back);
     return () => {
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", going);
-      window.removeEventListener("beforeunload", asks);
       window.removeEventListener("online", back);
     };
   }, [session]);
 }
 
 /** Uploads pictures, attaches them under names of their own, and puts them at the caret. */
-async function putPictures({ editor, session }: Live, picked: File[], upload: Services["upload"], wanted = () => true): Promise<void> {
+async function putPictures(
+  { editor, session }: Live,
+  urls: Sources,
+  picked: File[],
+  upload: Services["upload"],
+  wanted = () => true,
+): Promise<void> {
   const previews: FileRef[] = [];
+  const shown = new Map<FileRef, HTMLImageElement>();
   const refs: FileRef[] = [];
   if (picked.some(isDrawingFile)) {
     const { importInline } = await import("../drawing/inline.ts");
     for (const source of picked) {
       if (!isDrawingFile(source)) refs.push(...(await upload([source])));
       else {
-        const { file, preview } = await importInline(source, upload);
-        refs.push(file);
-        previews.push(preview);
+        const drawing = await importInline(source, upload);
+        refs.push(drawing.file);
+        previews.push(drawing.preview);
+        shown.set(drawing.file, drawing.shown);
       }
     }
   } else refs.push(...(await upload(picked)));
-  if (!wanted()) throw new Error(S.drawing.lost);
-  attach(refs, session, editor, undefined, previews);
+  if (!wanted()) throw new PlainError(S.drawing.lost);
+  attach(refs, session, editor, undefined, previews, (ref, name) => {
+    const url = shown.get(ref)?.src;
+    if (!url) return;
+    // Under the names usePictures looks for, which then asks for no other.
+    const { sha256 } = drawingPicture(previews, ref) ?? ref;
+    for (const key of [`${sha256} ${name}`, name, `cadenza-file:${ref.sha256}`]) urls.set(key, url);
+  });
 }
 
-function attach(refs: FileRef[], session: NoteSession, editor: NoteEditor, description?: string, previews: FileRef[] = []) {
+function attach(
+  refs: FileRef[],
+  session: NoteSession,
+  editor: NoteEditor,
+  description?: string,
+  previews: FileRef[] = [],
+  /** Hears what each is called here, before it is in the text. */
+  named: (ref: FileRef, name: string) => void = () => undefined,
+) {
   // Asked for now: another picture may have come in while this one went up.
   const files = [...session.attached()];
   const taken = new Set(files.map((f) => f.name));
   const inserts = refs.map((ref) => {
     const name = freeName(ref.name, taken);
     taken.add(name);
+    named(ref, name);
     return { ...ref, name };
   });
   files.push(...inserts);
@@ -349,15 +367,15 @@ function useLoading() {
   return { phase, setPhase, error, setError, attempt, reload };
 }
 
-function useInserts(live: Live | undefined, upload: Services["upload"]) {
+function useInserts(live: Live | undefined, urls: Sources, upload: Services["upload"]) {
   const addBlock = (file: FileRef, label: string) => {
     if (live) attach([file], live.session, live.editor, label);
   };
   const addPictures = useCallback(
     async (picked: File[], wanted?: () => boolean) => {
-      if (live && picked.length) await putPictures(live, picked, upload, wanted);
+      if (live && picked.length) await putPictures(live, urls, picked, upload, wanted);
     },
-    [live, upload],
+    [live, urls, upload],
   );
   return { addBlock, addPictures };
 }
@@ -379,7 +397,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     let stop = () => undefined as void;
     const news = listen(onChange);
     const begin = async () => {
-      const onlyYou = !artifactId && !draftId && notesStartPref.get() === "owner";
+      const onlyYou = artifactId || draftId ? undefined : notesStartPref.get() === "owner";
       const [start, mod] = await Promise.all([startNote(client, scope, { artifactId, draftId, onlyYou }), loadEditor()]);
       if (!on || !host.current) return start.release();
       const page = makePage({
@@ -420,6 +438,6 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
   const owner = live?.session.hold.owner;
   usePictures(view?.files, live?.editor, urls, view?.status === "saved", owner && artifactId);
 
-  const inserts = useInserts(live, upload);
+  const inserts = useInserts(live, urls, upload);
   return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, ...says, reload, ...inserts };
 }

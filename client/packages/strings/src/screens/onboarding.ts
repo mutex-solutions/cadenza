@@ -16,7 +16,7 @@ export const onboarding = {
   whereAddress:
     "Use the same Wi-Fi as the server. For the address or QR code, open Settings → Clients → Approve a phone or browser in the web app, or check the server terminal.",
   retry: "Search again",
-  retryHint: "Search this Wi-Fi for Cadenza servers again.",
+  searching: "Searching…",
   address: "Type the address",
   orAddress: "Or type the address",
   addressPlaceholder: "192.168.1.20:24817",

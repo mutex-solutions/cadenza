@@ -490,7 +490,7 @@ it("a server at home starts on Send a copy, also when Share was the last tab, an
   open({}, { "GET /api/v1/version": () => version("local") });
   expect((await screen.findByRole("radio", { name: "Send a copy" })).getAttribute("aria-checked")).toBe("true");
   fireEvent.click(screen.getByRole("radio", { name: "Share" }));
-  expect(await screen.findByText(/is private/)).toBeTruthy();
+  expect(await screen.findByText(/^Home is for one person: you\./)).toBeTruthy();
 });
 
 it("checks again when the last link closes while Share is open", async () => {

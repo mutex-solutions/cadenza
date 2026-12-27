@@ -18,6 +18,8 @@ type EnvVar struct {
 	Group string
 	// About says what the variable does, in Markdown.
 	About string
+	// Hidden keeps a switch for unfinished work out of the reference.
+	Hidden bool
 }
 
 // Where a setting matters.
@@ -248,6 +250,8 @@ var EnvVars = []EnvVar{
 		About: "`text` or `json` (one object per line, for log shippers)."},
 	{Name: "CADENZA_LOG_LEVEL", Default: "info", Mode: InAnyMode, Group: GroupOps,
 		About: "`debug`, `info`, `warn` or `error`."},
+	{Name: agentKeysVar, Default: "off", Mode: InAnyMode, Group: GroupServer, Hidden: true,
+		About: "`on` or `off`. Unfinished: whether people can let an agent's program use a key. Needs an `https://` public address."},
 }
 
 // envDefault is the variable's default from EnvVars.

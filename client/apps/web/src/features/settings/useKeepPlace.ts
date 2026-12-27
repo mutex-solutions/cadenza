@@ -8,15 +8,22 @@ let left: { path: string; y: number; height: number } | undefined;
 export function useKeepPlace(section: string | undefined) {
   const pane = useRef<HTMLDivElement>(null);
   const step = useStep();
+  /** The address whose section was on the screen before the server said what it can do. */
+  const shownAt = useRef<string>(undefined);
   useLayoutEffect(() => {
     const el = pane.current;
-    if (!section || !el) return;
+    if (!section || !el) {
+      shownAt.current = el ? location.pathname : undefined;
+      return;
+    }
     const at = step && left?.path === location.pathname ? left : undefined;
     left = undefined;
     // What is above the row loads again and pushes it to where it was: until then the pane keeps its height.
     el.style.minHeight = at ? `${at.height}px` : "";
     el.style.overflowAnchor = at ? "none" : "";
-    window.scrollTo?.(0, at?.y ?? 0);
+    // A section somebody can already read stays where they scrolled it.
+    if (at || shownAt.current !== location.pathname) window.scrollTo?.(0, at?.y ?? 0);
+    shownAt.current = undefined;
   }, [section, step]);
   useEffect(
     () =>

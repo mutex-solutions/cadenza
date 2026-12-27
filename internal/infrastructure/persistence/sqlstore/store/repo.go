@@ -308,12 +308,12 @@ func raw(s string) json.RawMessage {
 
 func toStored(t db.Template) catalogdomain.Stored {
 	return catalogdomain.Stored{Owner: kernel.OwnerID(t.OwnerID), Name: t.Name, Version: int(t.Version), Source: t.Source,
-		Definition: raw(t.Definition), CreatedAt: tm(t.CreatedAt)}
+		Definition: raw(t.Definition), CreatedAt: tm(t.CreatedAt), Blocks: readTemplateBlocks(t.Blocks)}
 }
 
 func (r *repo) CreateTemplate(ctx context.Context, t *catalogdomain.Stored) error {
 	return wrap(r.q.CreateTemplate(ctx, db.CreateTemplateParams{OwnerID: string(t.Owner), Name: t.Name, Version: int64(t.Version),
-		Source: t.Source, Definition: string(t.Definition), CreatedAt: ms(t.CreatedAt)}), "create template")
+		Source: t.Source, Definition: string(t.Definition), CreatedAt: ms(t.CreatedAt), Blocks: templateBlocks(t)}), "create template")
 }
 
 func (r *repo) GetTemplate(ctx context.Context, owner kernel.OwnerID, name string, version int) (*catalogdomain.Stored, error) {
@@ -354,12 +354,12 @@ func (r *repo) openDevice(d db.Device) (*notifydomain.Device, error) {
 	}
 	return &notifydomain.Device{ID: d.ID, Owner: kernel.OwnerID(d.OwnerID), Provider: d.Provider, Token: raw(d.Token), Name: d.Name,
 		CreatedAt: tm(d.CreatedAt), LastOKAt: tm(d.LastOkAt), DisabledAt: nullTime(d.DisabledAt), SignIn: d.SigninRef,
-		BadgeOthers: int(d.BadgeOthers)}, nil
+		BadgeOthers: int(d.BadgeOthers), Keys: d.Keys}, nil
 }
 
 func (r *repo) CreateDevice(ctx context.Context, d *notifydomain.Device) error {
 	return wrap(r.q.CreateDevice(ctx, db.CreateDeviceParams{ID: d.ID, OwnerID: string(d.Owner), Provider: d.Provider,
-		Token: r.vault.Seal("devices:"+d.ID, string(d.Token)), Name: d.Name, CreatedAt: ms(d.CreatedAt), LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt), SigninRef: d.SignIn}), "create device")
+		Token: r.vault.Seal("devices:"+d.ID, string(d.Token)), Name: d.Name, CreatedAt: ms(d.CreatedAt), LastOkAt: ms(d.LastOKAt), DisabledAt: nullMS(d.DisabledAt), SigninRef: d.SignIn, Keys: d.Keys}), "create device")
 }
 
 func (r *repo) GetDevice(ctx context.Context, owner kernel.OwnerID, id string) (*notifydomain.Device, error) {
@@ -385,8 +385,8 @@ func (r *repo) GetDeviceByToken(ctx context.Context, owner kernel.OwnerID, provi
 	return r.openDevice(d)
 }
 
-func (r *repo) EnableDevice(ctx context.Context, owner kernel.OwnerID, id, name, signIn string) error {
-	return wrap(r.q.EnableDevice(ctx, db.EnableDeviceParams{OwnerID: string(owner), ID: id, Name: name, SigninRef: signIn}), "enable device")
+func (r *repo) EnableDevice(ctx context.Context, owner kernel.OwnerID, id string, as notifydomain.Registration) error {
+	return wrap(r.q.EnableDevice(ctx, db.EnableDeviceParams{OwnerID: string(owner), ID: id, Name: as.Name, SigninRef: as.SignIn, Keys: as.Keys}), "enable device")
 }
 
 func (r *repo) DisableDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {

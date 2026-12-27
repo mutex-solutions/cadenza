@@ -1,5 +1,5 @@
 // Putting an earlier version back: it is added as a new version, and nothing is erased.
-import type { ApiError, Client } from "@cadenza/app-transport";
+import { PlainError, type ApiError, type Client } from "@cadenza/app-transport";
 import type { PublishOutput, ThreadView } from "@cadenza/app-transport/api";
 import { versionTabs, workVersion } from "./versions.ts";
 
@@ -39,6 +39,6 @@ export async function putVersionBack(client: Pick<Client, "call">, v: OlderVersi
   } catch (e) {
     // Only that refusal names the artifact. One with a reason has words of its own: "Long is writing in this note now".
     const { kind, artifactId, reason } = e as Partial<ApiError>;
-    throw kind === "conflict" && artifactId && !reason ? new Error(putBackWords.newer) : e;
+    throw kind === "conflict" && artifactId && !reason ? new PlainError(putBackWords.newer) : e;
   }
 }

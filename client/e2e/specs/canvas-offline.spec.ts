@@ -50,7 +50,7 @@ test("one new canvas opened offline in two tabs opens in both, and both keep the
   const { client } = cadenza.owner;
   const two = await context.newPage();
   await page.goto("/");
-  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
   await page.goto("/new");
   await writeCanvas(page, "Two tabs\none");
   await expect.poll(() => page.url()).toContain("/new/");

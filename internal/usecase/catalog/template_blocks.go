@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
@@ -11,8 +12,10 @@ import (
 )
 
 // A template keeps the block versions it was made with until it is saved
-// again. No row names them: they follow from when each version was added,
-// which ones the owner chose, and what the template's example fits.
+// again. Its row names them. Rows of v0.3.14 and v0.3.15 don't: for them they
+// follow from when each version was added, which ones the owner chose, and what
+// the template's example fits. That answer could change with the owner's next
+// choice, so keepLooks writes it down just before.
 
 // anyBlock lets a stored template be read without its blocks.
 func anyBlock(name string) (*template.CustomBlock, int, bool) {
@@ -43,8 +46,8 @@ func madeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.O
 	})
 }
 
-// blockMadeWith prefers the version in use if it is as old as the template,
-// then the newest that was once in use before the template was saved, then the
+// blockMadeWith is the version the template names. Without one it prefers the
+// version in use if that is as old as the template, then the newest that was once in use before the template was saved, then the
 // one in use now, then any other that was in use. The example must fit it.
 func blockMadeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, row *catalogdomain.Stored, h catalogdomain.Head) (*template.CustomBlock, int, bool) {
 	read := func(version int) (b *template.CustomBlock, before, fits bool) {
@@ -64,6 +67,11 @@ func blockMadeWith(ctx context.Context, r catalogdomain.CatalogReader, owner ker
 		})
 		return &block, !stored.CreatedAt.After(row.CreatedAt), err == nil
 	}
+	if version := row.Blocks[h.Name]; version > 0 {
+		if b, _, fits := read(version); fits {
+			return b, version, true
+		}
+	}
 	inUse, before, fits := read(h.Use)
 	if before && fits {
 		return inUse, h.Use, true
@@ -82,6 +90,48 @@ func blockMadeWith(ctx context.Context, r catalogdomain.CatalogReader, owner ker
 		}
 	}
 	return inUse, h.Use, inUse != nil
+}
+
+// keepLooks writes down which version of a block the templates from before
+// v0.3.16 show, while it is still the one in use that h names.
+func keepLooks(ctx context.Context, w catalogdomain.Writer, owner kernel.OwnerID, h catalogdomain.Head) error {
+	rows, err := w.TemplatesWithout(ctx, owner, h.Name)
+	if err != nil {
+		return err
+	}
+	for _, found := range rows {
+		row, err := w.GetTemplate(ctx, owner, found.Name, found.Version)
+		if err != nil {
+			return err
+		}
+		d, err := template.ParseDefinitionWith(row.Definition, anyBlock)
+		if err != nil || !slices.Contains(customBlocks(d), h.Name) {
+			continue
+		}
+		_, version, ok := blockMadeWith(ctx, w, owner, row, h)
+		if !ok {
+			continue
+		}
+		if row.Blocks == nil {
+			row.Blocks = map[string]int{}
+		}
+		row.Blocks[h.Name] = version
+		if err := w.KeepBlocks(ctx, row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// versionsOf are the versions of the owner's blocks a definition was checked with.
+func versionsOf(d template.Definition, blocks template.BlockLookup) map[string]int {
+	versions := map[string]int{}
+	for _, name := range customBlocks(d) {
+		if _, version, ok := blocks(name); ok {
+			versions[name] = version
+		}
+	}
+	return versions
 }
 
 // earlierVersions splits the versions that were once in use into those from

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { signinButtons } from "@cadenza/app-state";
+import { readVersion, signinButtons } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
 import type { Output } from "@cadenza/app-transport";
 import type { SigninMethods } from "@cadenza/app-transport/api";
@@ -50,7 +50,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
   const returnTo = safeReturn(location.search);
   useEffect(() => {
     client.call("signin-methods").then(setMethods, setLoadError);
-    client.call("version").then(
+    readVersion(client).then(
       (v) => {
         const open = v.signup === "open";
         setLocal(v.mode === "local");

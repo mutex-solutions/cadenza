@@ -45,6 +45,9 @@ test("answers wait in the queue and reach the agent together", async ({ app, pag
   await bar.getByRole("button", { name: "Next open question" }).click();
   await page.locator("#requests").getByRole("button", { name: "Skip" }).click();
   await expect(bar).toContainText("2 left");
+  // Pressing Skip scrolls as far as each engine likes, and the bar names what is on screen.
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(bar).toContainText("2 of 4");
   await bar.getByRole("button", { name: "Next open question" }).click();
   const placed = page.locator(".cz-place");
   await expect(placed).toContainText("Refund in the old system?");

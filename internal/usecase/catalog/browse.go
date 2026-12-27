@@ -50,8 +50,38 @@ func (s *Service) List(ctx context.Context, owner kernel.OwnerID) (TemplateList,
 	return out, nil
 }
 
-// Get returns the active definition, or the author guide for block.
+// Get returns the active definition, or the author guide for block. It names
+// the version that waits, also when the owner deleted the ones before it.
 func (s *Service) Get(ctx context.Context, owner kernel.OwnerID, name string) (TemplateInfo, error) {
+	info, err := s.active(ctx, owner, name)
+	if info.Source == "builtin" || err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return info, err
+	}
+	for _, kind := range []string{"template", "block"} {
+		h, herr := s.repo.Head(ctx, owner, kind, name)
+		if kernel.Is(herr, kernel.KindNotFound) {
+			continue
+		}
+		if herr != nil {
+			return TemplateInfo{}, herr
+		}
+		if err == nil {
+			info.Waiting = h.Waiting
+			return info, nil
+		}
+		again, aerr := proposedAgain(ctx, s.repo, owner, h)
+		if aerr != nil {
+			return TemplateInfo{}, aerr
+		}
+		if again {
+			return TemplateInfo{}, kernel.NotFound("%s %q waits as version %d until your human chooses it in Templates; until then posts can't use it", kind, name, h.Waiting).
+				WithFix("tell your human if a post needs it, or use another template")
+		}
+	}
+	return info, err
+}
+
+func (s *Service) active(ctx context.Context, owner kernel.OwnerID, name string) (TemplateInfo, error) {
 	if name == "block" {
 		info := TemplateInfo{Name: name, Kind: "block", Source: "builtin", Version: 1, Guide: `Use add-template with name, fields, html and sample. Fields: text, long, date, number, choice, link, picture or list of fields. Put {{field}} in text, {{#rows}}...{{/rows}} for a list, {{^field}}...{{/field}} when empty. Optional css and script. Read JSON from cz-data. No network.`, Example: json.RawMessage(`{"name":"week-card","fields":[{"name":"title","type":"text"}],"html":"<b>{{title}}</b>","sample":{"title":"Week"}}`)}
 		info.Definition, _ = json.Marshal(map[string]any{"guide": info.Guide, "example": info.Example})

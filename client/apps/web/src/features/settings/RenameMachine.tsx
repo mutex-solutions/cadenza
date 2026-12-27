@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useState, type FormEvent } from "react";
 import type { SettingsStore } from "@cadenza/app-state";
 import type { Machine } from "@cadenza/app-transport/api";
@@ -8,7 +9,7 @@ export function RenameMachine({ machine: m, store, say }: { machine: Machine; st
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(m.name);
   const rename = useAction(async () => {
-    if (!name.trim()) throw new Error("Type a name first.");
+    if (!name.trim()) throw new PlainError("Type a name first.");
     await store.renameMachine(m.id, name);
     setEditing(false);
     say(`Renamed to ${name.trim()}`);

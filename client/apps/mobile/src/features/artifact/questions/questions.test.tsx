@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { Linking, ScrollView } from "react-native";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { ReadingPlace } from "../../../lib/readingPlace";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import type { HostQuestion, QuestionAct } from "../../../lib/hostQuestions";
@@ -68,6 +68,20 @@ beforeEach(() => void mockInject.mockReset());
 afterEach(() => void (settle.ms = usual));
 
 describe("questions at the top", () => {
+  it("say what the artifact is named after once: not on the card, nor as its first part", async () => {
+    const slot = (name: string, html: string) => ({ name, block: "text", label: name, value: { html } });
+    const data = { template: "decision", slots: [slot("what", "<p>Use Dark?</p>"), slot("why", "<p>For the demo.</p>")] };
+    const post = { ...p1, attachments: [{ index: 0, template: "decision", data }] };
+    const view = asking([ask("a", { text_html: "<p>Use Dark?</p>" })], { posts: [post] });
+    await openArtifact({ ...view, thread: { ...view.thread, title: "Use Dark?" } });
+    expect(within(screen.getByTestId("ask-card")).queryByText("Use Dark?")).toBeNull();
+    expect(screen.getByTestId("artifact-title")).toHaveTextContent("Use Dark?");
+    await pageSays({ type: "ready" });
+    const render = mockInject.mock.calls.map(([js]) => js).findLast((js) => js.includes("For the demo."));
+    expect(render).toBeTruthy();
+    expect(render).not.toContain('"what"');
+  });
+
   it("shows one at a time, with arrows between the open ones and what is left", async () => {
     await openArtifact(asking([ask("a"), ask("b"), ask("c")]));
     expect(screen.getAllByTestId("ask-card")).toHaveLength(1);
@@ -277,7 +291,11 @@ describe("your own words", () => {
   it("say in the list what Add to queue and Skip do, while a question is open", async () => {
     await openArtifact(asking([ask("a"), ask("b")]), {}, ["questions"]);
     await press("question-list");
-    expect(within(screen.getByTestId("question-sheet")).getByText("Queue for later. Skip tells the agent.")).toBeTruthy();
+    expect(
+      within(screen.getByTestId("question-sheet")).getByText(
+        "Add to queue saves your answer to send later. Skip tells the agent you won't answer.",
+      ),
+    ).toBeTruthy();
   });
 
   it("can't change while they are on their way, and sending closes only its own sheet", async () => {
@@ -296,7 +314,7 @@ describe("your own words", () => {
   it("stay when sending fails, and the sheet says why", async () => {
     await openArtifact(asking([ask("a")]), {
       answer: () => {
-        throw new Error("No connection");
+        throw new PlainError("No connection");
       },
     });
     await press("ask-note");
@@ -584,7 +602,7 @@ describe("the queue", () => {
   });
 
   it("says quietly that there is no connection and the answers are kept", async () => {
-    await openArtifact(three(), { version: () => Promise.reject(new Error("offline")) });
+    await openArtifact(three(), { version: () => Promise.reject(new PlainError("offline")) });
     await queueFirst();
     expect(bar().getByText("No connection. Your answers are saved on this device.")).toBeTruthy();
     expect(bar().queryByRole("alert")).toBeNull();
@@ -737,7 +755,7 @@ describe("a review", () => {
   });
 
   it.each([
-    ["can't be asked", () => Promise.reject(new Error("offline")), "No connection. Your answers are saved on this device."],
+    ["can't be asked", () => Promise.reject(new PlainError("offline")), "No connection. Your answers are saved on this device."],
     ["takes one thing at a time", () => ({ server: "0.3.3", features: [] }), /one by one/],
   ])("holds a decision back while comments wait and the server %s", async (_, version, says) => {
     unsent.keep("src1", "p1.comments", { list: JSON.stringify([{ id: "c1", text: "Shorter" }]) });

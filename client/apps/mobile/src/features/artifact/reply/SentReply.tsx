@@ -19,7 +19,7 @@ import {
 } from "@cadenza/app-state";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { htmlToText } from "../../../lib/text";
-import type { Colors } from "../../../theme";
+import { MONO, type Colors } from "../../../theme";
 import { SentFiles } from "../member/SentFiles";
 import { useLitText } from "../../sharing/useLitText";
 import { WritersContext } from "../writers";
@@ -97,7 +97,7 @@ export function SentReply(props: {
         <Text style={[styles.said, { color: colors.muted }]}>{countFiles(r.files.length)}</Text>
       ) : null}
       {r.agent_reply ? <Text style={[styles.said, { color: colors.good, marginTop: 6 }]}>Agent: {light(r.agent_reply)}</Text> : null}
-      <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
+      <Text style={{ color: colors.muted, fontFamily: MONO, fontSize: 12, marginTop: 4 }}>
         {[r.correction ? answerWords.correction : "", picked, props.corrected ? answerWords.correctedBy(who(props.corrected)) : ""]
           .filter(Boolean)
           .join(" · ")}

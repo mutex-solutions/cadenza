@@ -166,7 +166,7 @@ test("one notice at a time: the passkey waits until the one about agents is answ
 test("the passkey notice is reached with Tab, and a dialog lies over it", async ({ page, app }) => {
   (await askPasskey(page))();
   await openLibrary(page);
-  const later = passkey(page).getByRole("button", { name: "Not now" });
+  const later = passkey(page).getByRole("button", { name: "Not now", exact: true });
   await expect(later).toBeVisible();
   await expect(async () => {
     await page.keyboard.press("Tab");

@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import { lazy } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
-import { heardFeatures } from "@cadenza/app-state";
+import { readVersion } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, csrfFromCookies, type Client, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -136,9 +136,8 @@ function useServer() {
   const [version, setVersion] = useState<Output<"version">>();
   const hear = useCallback(
     async (current: () => boolean = () => true) => {
-      const v = await client.call("version");
+      const v = await readVersion(client);
       if (!current()) return v;
-      heardFeatures(client, v.features);
       setVersion(v);
       await sources.ready();
       if (current()) sources.setEnabled(v.web_sources ?? false, v.mode, v.hosted_off ?? false);

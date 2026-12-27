@@ -6,6 +6,7 @@ import { S } from "@cadenza/strings";
 import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
 import { navigate, PathBase, renameHere } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
+import { useAskLeaving } from "../../../app/useAskLeaving.tsx";
 import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
 import { artifactPath, editPath, NEW_CANVAS_PATH } from "../paths.ts";
 import "../artifact.css";
@@ -68,6 +69,12 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
     }
   }, [base, id, note.error, note.phase, toaster]);
   const { view, session, editor, owner } = note;
+  const leaving = useAskLeaving({
+    loses: () => session?.wouldLose() ?? false,
+    again: () => session?.leave(),
+    why: S.leaving.browser,
+    text: () => editor?.text() ?? "",
+  });
   const closed = view?.error instanceof NoteClosed ? view.error : undefined;
   // Closed to you altogether, the reason below says all there is.
   const whose = owner && ((!closed && !view?.needsSave) || closed?.viewOnly) && topLine({ owner, role: closed ? "view" : "edit" });
@@ -244,6 +251,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             }}
           />
         )}
+        {leaving.question}
         {drawing.window}
         {ready && !waits && !versions && drawing.strip}
         {tools && (

@@ -112,8 +112,8 @@ DELETE FROM upload_grants
 WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND upload_id = sqlc.arg(upload_id);
 
 -- name: CreateTemplate :exec
-INSERT INTO templates (owner_id, name, version, source, definition, created_at)
-VALUES (sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(version), sqlc.arg(source), sqlc.arg(definition), sqlc.arg(created_at));
+INSERT INTO templates (owner_id, name, version, source, definition, created_at, blocks)
+VALUES (sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(version), sqlc.arg(source), sqlc.arg(definition), sqlc.arg(created_at), sqlc.arg(blocks));
 
 -- name: GetTemplate :one
 SELECT * FROM templates WHERE owner_id = sqlc.arg(owner_id) AND name = sqlc.arg(name) AND version = sqlc.arg(version);
@@ -128,9 +128,9 @@ WHERE t.owner_id = sqlc.arg(owner_id)
 ORDER BY t.name;
 
 -- name: CreateDevice :exec
-INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref)
+INSERT INTO devices (id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at, signin_ref, keys)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(provider), sqlc.arg(token), sqlc.arg(name), sqlc.arg(created_at),
-  sqlc.arg(last_ok_at), sqlc.narg(disabled_at), sqlc.arg(signin_ref));
+  sqlc.arg(last_ok_at), sqlc.narg(disabled_at), sqlc.arg(signin_ref), sqlc.arg(keys));
 
 -- name: GetDevice :one
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -142,7 +142,7 @@ SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND provider = sqlc.ar
 -- the device before it was removed can't turn it on again.
 
 -- name: EnableDevice :exec
-UPDATE devices SET name = sqlc.arg(name), signin_ref = sqlc.arg(signin_ref), disabled_at = NULL
+UPDATE devices SET name = sqlc.arg(name), signin_ref = sqlc.arg(signin_ref), keys = sqlc.arg(keys), disabled_at = NULL
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: DisableDevice :exec

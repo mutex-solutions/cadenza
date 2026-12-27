@@ -6,7 +6,7 @@ import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.t
 import { forgetRequests } from "../features/sharing/requestsWait.ts";
 import { fileResolver } from "./files.ts";
 import { ACCOUNT_KEY, write } from "./kept.ts";
-import { everythingSeenPref } from "./notePrefs.ts";
+import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
 import { foldedPref, shareDestPref, syncNewCopiesPref } from "./prefs.ts";
 import type { Services } from "./services.tsx";
 import { forgetSync } from "./settingsSync.ts";
@@ -18,8 +18,9 @@ export async function forgetAccount(services: Services): Promise<void> {
   recent.show(false);
   recent.clear();
   forgetUnsavedDrafts();
-  // The next person hasn't seen that agents can read along. "Only you" for new notes stays: it only keeps more private.
+  // The next person hasn't seen that agents can read along, nor chosen that they see new notes.
   everythingSeenPref.set(false);
+  notesStartPref.set("owner");
   forgetSync();
   forgetPictures(client);
   forgetRequests(client);

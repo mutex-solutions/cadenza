@@ -1,4 +1,4 @@
-import type { UploadItem } from "@cadenza/app-transport";
+import { PlainError, type UploadItem } from "@cadenza/app-transport";
 import { storedType, type PendingFile } from "../features/upload/uploads";
 import { cameraTitle, isPng, photoName, preparePhoto, preparePhotoFile, type KeepSharp, type PhotoDeps } from "./photo";
 
@@ -99,6 +99,6 @@ export function mediaTitle(source: "library" | "camera", assets: PickedMedia[], 
 export async function readPending(f: PendingFile, deps: PhotoDeps, sharp: KeepSharp): Promise<UploadItem> {
   if (f.photo) return preparePhotoFile(f, deps, sharp);
   const data = await deps.readBlob(f.uri).catch(() => undefined);
-  if (!data || data.size < (f.size ?? 1)) throw new Error(`${f.name} couldn't be read, so it wasn't uploaded. Try adding it again.`);
+  if (!data || data.size < (f.size ?? 1)) throw new PlainError(`${f.name} couldn't be read, so it wasn't uploaded. Try adding it again.`);
   return { data, name: f.name, type: f.type };
 }

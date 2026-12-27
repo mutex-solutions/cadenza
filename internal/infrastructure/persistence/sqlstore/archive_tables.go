@@ -71,6 +71,8 @@ var NotArchived = map[string]string{
 	"web_sessions":           "devices sign in again",
 	"devices":                "devices are not exported",
 	"notifications":          "a log of what was sent to devices",
+	"key_helpers":            "programs that use keys belong to their computers, which pair again",
+	"key_requests":           "requests to use a key are signed for this server",
 	"notify_settings":        "notification choices are made again on the new server, with its devices",
 	"notified_events":        "which events already notified; the event log is not exported either",
 	"pairings":               "CLIs pair again",

@@ -114,6 +114,9 @@ type PageNewInput struct {
 
 // PageSaveInput either replaces the data or adds a block, never both.
 type PageSaveInput struct {
+	// SaveID is one id for each form somebody saves from, sent with every try:
+	// a try whose answer was lost is then found, not taken for someone else's.
+	SaveID      string          `json:"save_id,omitempty"`
 	BaseVersion int             `json:"base_version"`
 	Data        json.RawMessage `json:"data,omitempty"`
 	Add         *PageAdd        `json:"add,omitempty"`

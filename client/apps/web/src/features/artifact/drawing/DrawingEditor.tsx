@@ -4,11 +4,9 @@ import { LinkDialog } from "./LinkDialog.tsx";
 import { ToolsStatus } from "./ToolsStatus.tsx";
 import { composing, Icon } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
-import { mayTry } from "@cadenza/app-state/web";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useServices } from "../../../app/services.tsx";
-import { beforeLeaving } from "../../../app/router.tsx";
-import { askBeforeLeaving } from "../editor/unsavedDrafts.ts";
+import { useAskLeaving } from "../../../app/useAskLeaving.tsx";
 import { loadDrawing } from "./loadDrawing.ts";
 import { download, DrawingError } from "./scene.ts";
 import { Session, type Start } from "./session.ts";
@@ -16,6 +14,7 @@ import { useRetryWhenBack } from "../useRetryWhenBack.ts";
 import { lock } from "./unsavedDrawings.ts";
 import { usePaper } from "./paper.ts";
 import { useBoardFocus } from "./useBoardFocus.ts";
+import { useLeaving } from "./useLeaving.ts";
 import { DrawingChoices } from "./DrawingChoices.tsx";
 
 const text = S.drawing;
@@ -24,6 +23,7 @@ function saveStatus(s: Session) {
   if (s.lost) return text.lost;
   if (s.conflict) return text.dirty;
   if (s.busy) return s.slow ? text.slow : text.saving;
+  if (s.draft.waits) return text.waits;
   if (s.offline) return text.offline;
   if (s.dirty || !s.draft.version) return text.dirty;
   return `${text.saved} ${s.draft.version}`;
@@ -91,53 +91,7 @@ export default function DrawingEditor({
       live = false;
     };
   }, [s, held, attempt, engine]);
-  const gone = useRef(false);
-  useEffect(() => {
-    const leave = () => {
-      s.stop();
-      if (!s.resume && !s.start.insert) void s.save(true);
-    };
-    const off = beforeLeaving(leave);
-    const key = (e: KeyboardEvent) => {
-      if (!composing(e) && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        void s.save(true);
-      }
-    };
-    const online = () => {
-      s.offline = !mayTry(navigator.onLine, false, app.client.baseUrl, location.href);
-      notify();
-    };
-    const warn = (e: BeforeUnloadEvent) => {
-      if (s.dirty) {
-        s.keep();
-        askBeforeLeaving(e);
-      }
-    };
-    gone.current = s.left = false;
-    window.addEventListener("keydown", key, true);
-    const keep = () => s.keep();
-    window.addEventListener("blur", keep);
-    window.addEventListener("popstate", leave, true);
-    window.addEventListener("online", online);
-    window.addEventListener("offline", online);
-    window.addEventListener("beforeunload", warn);
-    window.addEventListener("pagehide", leave);
-    return () => {
-      off();
-      s.stop();
-      // Only once the last stroke is kept.
-      gone.current = s.left = true;
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("blur", keep);
-      window.removeEventListener("popstate", leave, true);
-      window.removeEventListener("online", online);
-      window.removeEventListener("offline", online);
-      window.removeEventListener("beforeunload", warn);
-      window.removeEventListener("pagehide", leave);
-    };
-  }, [s, app.client.baseUrl]);
+  const gone = useLeaving(s, notify);
   // Done pressed again while a save hangs closes the editor: the first press must not close, and go somewhere, once more.
   const leave: typeof close = (...to) => {
     if (gone.current) return;
@@ -145,6 +99,12 @@ export default function DrawingEditor({
     close(...to);
   };
   const { draft: d, conflict: c } = s;
+  const leaving = useAskLeaving({
+    loses: () => s.loses(),
+    again: () => (s.start.insert || s.resume ? undefined : s.save(true)),
+    why: S.leaving.drawing,
+    download: () => download(s.draft.scene),
+  });
   const { board, toBoard } = useBoardFocus(s.resume);
   const save = useRef<HTMLButtonElement>(null);
   const deciding = useRef(false);
@@ -153,6 +113,9 @@ export default function DrawingEditor({
     if (deciding.current && !c) save.current?.focus();
     deciding.current = !!c;
   }, [c]);
+  const orAsk = async () => {
+    if (await leaving.ask()) leave(s.draft.id);
+  };
   const done = async (share = false) => {
     if (s.lost || s.blocked || s.resume) {
       leave(d.id);
@@ -161,11 +124,26 @@ export default function DrawingEditor({
     if (s.slow) {
       s.keep();
       if (s.safe) leave(d.id);
+      else await orAsk();
       return;
     }
     if ((await s.save(true)) && !s.dirty) leave(s.draft.id, share);
-    else if (!share && s.offline && !s.error && s.safe) leave(s.draft.id);
+    else if (!share && (s.offline || s.draft.waits) && !s.error && s.safe) leave(s.draft.id);
+    else await orAsk();
   };
+  // The board has Escape for itself. Only while the note can't take the drawing does it leave, like Done.
+  useEffect(() => {
+    if (!s.draft.waits || url) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || composing(e) || (e.target as Element).closest?.("input, textarea, [role=menu]")) return;
+      if (document.querySelector(".draw-page :is(.dropdown-menu, .popover, .Modal)")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void done();
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  });
   const discard = () => {
     s.dirty = false;
     s.store.clear();
@@ -178,6 +156,7 @@ export default function DrawingEditor({
   const status = saveStatus(s);
   return (
     <>
+      {leaving.question}
       <div className={c ? "draw-bar draw-deciding" : "draw-bar"}>
         <button className="cz-link draw-back" aria-label="Back" disabled={!!c} onClick={() => void done()}>
           <Icon name="back" size={24} />

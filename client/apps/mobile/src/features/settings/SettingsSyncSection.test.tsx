@@ -87,7 +87,10 @@ describe("SettingsSyncSection", () => {
     await show(shell);
     expect(screen.getByText(/Syncs through Home/)).toBeTruthy();
     expect(screen.getByText("Appearance")).toBeTruthy();
-    expect(screen.getByText("Notifications")).toBeTruthy();
+    // It only copies the choices: a switch called "Notifications" was taken for the real one.
+    expect(screen.queryByText("Notifications")).toBeNull();
+    expect(screen.getByText("Notification choices")).toBeTruthy();
+    expect(screen.getByText(/It doesn't turn notifications on/)).toBeTruthy();
     expect(screen.getByText("List of sources")).toBeTruthy();
     expect(screen.getByText(/Who can read a new note\. Needs a server on 0\.3\.7 or newer\./)).toBeTruthy();
     await fireEvent(screen.getByTestId("sync-notifications"), "onChange", false);

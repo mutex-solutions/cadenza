@@ -26,6 +26,7 @@ it.each(["signed out", "online", "offline"])("removes a source from this phone: 
   const store = {
     load: async () => ({ sources: [HOME], tokens }),
     getDevice: async () => null,
+    signInOf: () => 0,
     saveSources: jest.fn(async () => undefined),
     signOut: jest.fn(async () => undefined),
     changeOwedSignOuts: async (change: (list: OwedSignOut[]) => OwedSignOut[]) => void (owed = change(owed)),
@@ -65,7 +66,11 @@ it.each([
     if (u === version) return Response.json({ mode: "public", min_app_version: min });
     throw new TypeError("no network");
   });
-  const store = { load: async () => ({ sources: [source], tokens: {} }), getDevice: async () => null } as unknown as SourceStore;
+  const store = {
+    load: async () => ({ sources: [source], tokens: {} }),
+    getDevice: async () => null,
+    signInOf: () => 0,
+  } as unknown as SourceStore;
   const disk = fakeDisk();
   const diskOf = () => disk;
   const { result } = await renderHook(() => useSources(store, diskOf));
@@ -88,7 +93,11 @@ it("gives the library a source's word without making the list anew", async () =>
     throw new TypeError("no network");
   });
   const tokens = { [HOME.id]: { kind: "password", token: "home-token" } };
-  const store = { load: async () => ({ sources: [HOME], tokens }), getDevice: async () => null } as unknown as SourceStore;
+  const store = {
+    load: async () => ({ sources: [HOME], tokens }),
+    getDevice: async () => null,
+    signInOf: () => 0,
+  } as unknown as SourceStore;
   const disk = fakeDisk();
   const diskOf = () => disk;
   const { result } = await renderHook(() => useSources(store, diskOf));
@@ -129,7 +138,11 @@ it.each([false, true])("tells followers only if a first poll failed and changes 
     throw new TypeError("no network");
   });
   const tokens = { [HOME.id]: { kind: "password", token: "home-token" } };
-  const store = { load: async () => ({ sources: [HOME], tokens }), getDevice: async () => null } as unknown as SourceStore;
+  const store = {
+    load: async () => ({ sources: [HOME], tokens }),
+    getDevice: async () => null,
+    signInOf: () => 0,
+  } as unknown as SourceStore;
   const disk = fakeDisk();
   const diskOf = () => disk;
   const { result } = await renderHook(() => useSources(store, diskOf));
@@ -159,6 +172,7 @@ it.each(["online", "offline"])("signs out of a source and keeps it in the list: 
   const store = {
     load: async () => ({ sources: [HOME], tokens: { [HOME.id]: { kind: "password", token: "home-token" } } }),
     getDevice: async () => null,
+    signInOf: () => 0,
     signOut: jest.fn(async () => undefined),
     changeOwedSignOuts: async (change: (list: OwedSignOut[]) => OwedSignOut[]) => void (owed = change(owed)),
   } as unknown as SourceStore;

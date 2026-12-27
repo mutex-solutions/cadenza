@@ -68,7 +68,7 @@ func fillAccount(t *testing.T, s Store) string {
 		return w.PutHead(ctx, owner, catalogdomain.Head{Kind: "block", Name: "card", Use: 1, Created: t0.UnixMilli()})
 	}))
 	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
-		Definition: []byte(`{"name":"mine"}`), CreatedAt: t0}))
+		Definition: []byte(`{"name":"mine"}`), CreatedAt: t0, Blocks: map[string]int{"card": 1}}))
 	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",
 		CreatedAt: t0, UpdatedAt: t0}))
 	must(t, r.SetRetention(ctx, owner, 30, t0))
@@ -129,6 +129,9 @@ func RoundTrip(t *testing.T, from, to Store) {
 		}
 	}
 	wantEditing(t, after)
+	if mine := after["templates"][0]; mine["source"] != "custom" || mine["blocks"] != `{"card":1}` {
+		t.Errorf("the template after the round trip: source %v, blocks %v", mine["source"], mine["blocks"])
+	}
 	origins := after[account.OriginsTable]
 	if len(origins) != 1 || origins[0]["origin"] != fileOrigin {
 		t.Fatalf("where the artifact came from, after the round trip: %v", origins)
@@ -252,6 +255,7 @@ func archiveTests() map[string]func(*testing.T, Store) {
 		"ArchiveSameServer":      testArchiveSameServer,
 		"ArchiveImportSettings":  testArchiveImportSetsSettings,
 		"ArchiveImportOldAgents": testArchiveImportsFromBeforeAgentArchives,
+		"ArchiveImportOldBlocks": testArchiveImportsTemplatesWithoutBlocks,
 	}
 }
 

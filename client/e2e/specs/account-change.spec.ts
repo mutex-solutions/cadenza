@@ -37,7 +37,7 @@ peopleTest("words that weren't saved never reach the account of who signs in nex
   expect(await tab.evaluate(() => JSON.stringify(Object.entries(localStorage)))).not.toContain("Ann's private words");
   // The server is back only now: before, the editor could still save the words for Ann, and none would be left to leak.
   await editor.unroute("**/api/v1/drafts");
-  await tab.getByRole("button", { name: "Not now" }).click();
+  await tab.getByRole("button", { name: "Not now", exact: true }).click();
   await expect(tab.getByRole("link", { name: "Skip to content" })).toBeAttached({ timeout: 15_000 });
   await reloaded;
   await expect(canvasText(editor)).toBeVisible();

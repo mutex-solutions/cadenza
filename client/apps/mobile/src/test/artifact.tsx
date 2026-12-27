@@ -106,7 +106,14 @@ export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
     },
     viewer: { get: async () => opts.viewerJs, part: async () => undefined },
     drafts: { gone: opts.draftGone ?? (async () => undefined) },
-    devices: { get: async () => null, set: async () => undefined, clear: async () => undefined },
+    devices: {
+      get: async () => null,
+      set: async () => undefined,
+      clear: async () => undefined,
+      forget: async () => undefined,
+      wanted: async () => false,
+      queue: {},
+    },
     nav: jest.fn(),
   };
   return (
@@ -123,7 +130,8 @@ export async function renderInApp(ui: ReactElement, opts: AppParts = {}) {
   return render(inApp(ui, opts));
 }
 
-const NOW = Date.now();
+/** Asked for each: a file that runs for over a minute on a busy machine still makes something of "just now". */
+const now = () => Date.now();
 
 export function aThread(over: Partial<ThreadSummary> = {}): ThreadSummary {
   return {
@@ -134,24 +142,32 @@ export function aThread(over: Partial<ThreadSummary> = {}): ThreadSummary {
     agent: "claude-code",
     posts: 1,
     open_questions: 0,
-    updated_at: NOW,
+    updated_at: now(),
     kind: "agent",
     ...over,
   };
 }
 
 export function aQuestion(over: Partial<QuestionView> = {}): QuestionView {
-  return { id: "q1", text_html: "<p>Which colour?</p>", choices: ["Red", "Blue"], waiting: true, status: "open", created_at: NOW, ...over };
+  return {
+    id: "q1",
+    text_html: "<p>Which colour?</p>",
+    choices: ["Red", "Blue"],
+    waiting: true,
+    status: "open",
+    created_at: now(),
+    ...over,
+  };
 }
 
 export function aReply(over: Partial<ReplyView> = {}): ReplyView {
-  return { id: "r1", kind: "note", thread: "t1", post: "p1", text: "Looks good", delivered: false, created_at: NOW, ...over };
+  return { id: "r1", kind: "note", thread: "t1", post: "p1", text: "Looks good", delivered: false, created_at: now(), ...over };
 }
 
 export function aView(over: Partial<ThreadView> = {}): ThreadView {
   return {
     thread: aThread(),
-    posts: [{ id: "p1", seq: 1, title: "First draft", summary_html: "<p>The first cut</p>", attachments: [], created_at: NOW }],
+    posts: [{ id: "p1", seq: 1, title: "First draft", summary_html: "<p>The first cut</p>", attachments: [], created_at: now() }],
     questions: [],
     replies: [],
     ...over,
@@ -167,8 +183,8 @@ export function anAccessRequest(over: Partial<AccessRequest> = {}): AccessReques
     reason: "I need the spec to write tests",
     wants: "read",
     status: "open",
-    created_at: NOW,
-    expires_at: NOW + 3_600_000,
+    created_at: now(),
+    expires_at: now() + 3_600_000,
     ...over,
   };
 }
@@ -180,8 +196,8 @@ export function aSession(over: Partial<Session> = {}): Session {
     machine: "laptop",
     agent: "claude-code",
     repo: "cadenza",
-    created_at: NOW,
-    last_used_at: NOW,
+    created_at: now(),
+    last_used_at: now(),
     ...over,
   };
 }

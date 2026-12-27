@@ -26,6 +26,10 @@ func settingAccount(key string) string {
 // asks; the id and the switch stay as they were in the backup.
 const UpdateCheckSchedule = "update_check_wait"
 
+// KeyRequestsRestored is how a request for a key ended that was open in the
+// backup a database was restored from.
+const KeyRequestsRestored = "restored"
+
 // ForgetUpdateSchedule is the statement a restore runs, on both engines.
 const ForgetUpdateSchedule = "DELETE FROM settings WHERE key = '" + UpdateCheckSchedule + "'"
 

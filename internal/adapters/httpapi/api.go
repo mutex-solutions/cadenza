@@ -99,13 +99,16 @@ func (a *API) SetChecks(c Checks) { a.checks = c }
 
 // API is the HTTP handler for /v1.
 type API struct {
-	d       Deps
-	checks  Checks
-	mux     *http.ServeMux
-	limiter *limiter
-	streams atomic.Int64  // open /api/v1/stream connections
-	open    openCalls     // the calls each account holds open
-	recheck time.Duration // how often an open stream checks its sign-in again
+	d      Deps
+	checks Checks
+	keys   bool // the calls about keys for agents are mounted
+	// keyHelper checks a call signed by the helper of a request for a key.
+	keyHelper func(r *http.Request, e spec.Endpoint) (*accessdomain.Principal, error)
+	mux       *http.ServeMux
+	limiter   *limiter
+	streams   atomic.Int64  // open /api/v1/stream connections
+	open      openCalls     // the calls each account holds open
+	recheck   time.Duration // how often an open stream checks its sign-in again
 	// shareRecheck is how long a held share request waits before it reads its
 	// state again: a no reaches the agent once Undo is over.
 	shareRecheck time.Duration
@@ -239,10 +242,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 				return
 			}
 		}
-		p, err := a.authenticate(r, e.Auth)
-		if err == nil {
-			err = checkEndpointGuard(e, p)
-		}
+		p, err := a.admit(r, e)
 		if err == nil {
 			err = a.agentLimit(r, p)
 		}
@@ -270,9 +270,10 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	})
 }
 
-// publicLimit counts an unauthenticated POST against its client address's minute.
+// publicLimit counts a POST without a sign-in against its client address's
+// minute, before anything in it is read.
 func (a *API) publicLimit(e spec.Endpoint, r *http.Request) error {
-	if e.Auth != spec.AuthNone || r.Method != http.MethodPost {
+	if (e.Auth != spec.AuthNone && e.Auth != spec.AuthKeyHelper) || r.Method != http.MethodPost {
 		return nil
 	}
 	return a.limiter.check(ipkey.Key(clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name))
@@ -342,6 +343,10 @@ func attemptsPerMinute(endpoint string) int {
 		return 60
 	case "report", "report-counter":
 		return reportsPerMinute
+	case "key-check": // a helper asks every second while a key is in use: 50 at once behind one address
+		return 3000
+	case "key-end": // sent again after 1, 2 and 4 seconds, then every 30
+		return 600
 	}
 	return 10
 }

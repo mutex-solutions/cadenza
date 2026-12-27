@@ -37,6 +37,7 @@ func checkStalledImportCleanup(t *testing.T, count int) {
 	owner, _ := e.Owner(t)
 	stalled := stalledImportStore(t, e, hashes)
 	dropper := files.NewDropper(e.Store.Files(), stalled.store)
+	files.NewService(e.Store.Files(), stalled.store, e.Clock).UseDropper(dropper)
 	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: e.Store.Settings(), Archive: e.Store.Archive(),
 		Blobs: stalled.store, Sweeper: dropper, Renderer: testkit.Markdown{}, Clock: e.Clock})
 	must(t, svc.Load(ctx))
@@ -58,6 +59,7 @@ func checkStalledImportCleanup(t *testing.T, count int) {
 		t.Fatalf("pending deletions after a stalled DELETE = %v, want %v", pending, hashes)
 	}
 	stalled.recovered.Store(true)
+	e.Clock.Advance(time.Hour) // the stalled DELETE can't be carried out any more
 	must(t, dropper.DropUnused(ctx, pending))
 	pending, err = e.Store.Library().PendingFiles(ctx, "", 10)
 	must(t, err)

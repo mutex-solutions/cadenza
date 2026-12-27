@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"reflect"
 	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
@@ -166,7 +168,8 @@ func (s *Service) FillBlock(ctx context.Context, owner kernel.OwnerID, name stri
 	return refs[0], nil
 }
 
-// NewPage creates a filled page with the same access choices as uploads.
+// NewPage creates a filled page with the same access choices as uploads; one
+// without a choice starts as a new note does.
 func (s *Service) NewPage(ctx context.Context, owner kernel.OwnerID, up UploadArtifactInput, name string, data json.RawMessage) (PublishOutput, error) {
 	at, err := s.page(ctx, owner, name, data, nil)
 	if err != nil {
@@ -176,7 +179,7 @@ func (s *Service) NewPage(ctx context.Context, owner kernel.OwnerID, up UploadAr
 	if up.Title == "" {
 		up.Title = name
 	}
-	out, err := s.upload(ctx, owner, up, nil, &at)
+	out, err := s.upload(ctx, owner, s.asNewNote(ctx, owner, up), nil, &at)
 	if err == nil {
 		s.used(ctx, owner, name, at.View)
 	}
@@ -185,6 +188,9 @@ func (s *Service) NewPage(ctx context.Context, owner kernel.OwnerID, up UploadAr
 
 // PageChange names the version being edited and the new data or addition.
 type PageChange struct {
+	// SaveID names one form somebody saves from, however often they press Save:
+	// a version it made before is not somebody else's.
+	SaveID      string
 	BaseVersion int
 	Data        json.RawMessage
 	Block       string
@@ -192,8 +198,26 @@ type PageChange struct {
 	Add         bool
 }
 
-// SavePage appends a version by the owner, including on an agent's page.
+// errPageNewer refuses a change that was made from an older version.
+var errPageNewer = kernel.Conflict("a newer version is ready")
+
+// SavePage appends a version by the owner, including on an agent's page. A
+// save sent again under its id, because the answer to the first was lost,
+// answers with the version the first one made. With other words by now, it is
+// saved in place of what that version changed.
 func (s *Service) SavePage(ctx context.Context, owner kernel.OwnerID, id string, in PageChange) (NoteSaved, error) {
+	if in.SaveID != "" && !sendIDForm.MatchString(in.SaveID) {
+		return NoteSaved{}, kernel.Invalid("save_id must be 8 to 64 letters, digits, underscores or hyphens")
+	}
+	out, err := s.savePage(ctx, owner, id, in)
+	if in.SaveID != "" && errors.Is(err, errPageNewer) {
+		// The first try can have been stored while this one was made ready.
+		out, err = s.savePage(ctx, owner, id, in)
+	}
+	return out, err
+}
+
+func (s *Service) savePage(ctx context.Context, owner kernel.OwnerID, id string, in PageChange) (NoteSaved, error) {
 	var out NoteSaved
 	t, err := s.store.GetThread(ctx, owner, id)
 	if err != nil {
@@ -206,11 +230,42 @@ func (s *Service) SavePage(ctx context.Context, owner kernel.OwnerID, id string,
 	if err != nil {
 		return out, err
 	}
-	if in.BaseVersion != old.Seq {
-		return out, kernel.Conflict("a newer version is ready")
+	latest := old.Seq
+	var before pageTries
+	if in.BaseVersion != latest {
+		if before, err = s.triesSince(ctx, owner, id, in); err != nil {
+			return out, err
+		}
+		old = before.base
 	}
+	at, view, err := s.changed(ctx, owner, old, in)
+	if err != nil {
+		return out, err
+	}
+	if before.made != nil {
+		if sameView(before.made.Attachments[0].View, view) {
+			return NoteSaved{ArtifactID: id, PostID: before.made.ID, Version: before.made.Seq}, nil
+		}
+		if before.others {
+			return out, errPageNewer
+		}
+	}
+	if !in.Add {
+		old.Attachments[0] = at
+	}
+	old.Attachments[0].View = view
+	out, err = s.commitPage(ctx, owner, id, in.SaveID, latest, old)
+	if err == nil {
+		s.used(ctx, owner, at.Template, at.View)
+	}
+	return out, err
+}
+
+// changed fills the block or the template with in's data, and returns the view
+// of the whole page with it.
+func (s *Service) changed(ctx context.Context, owner kernel.OwnerID, old *Post, in PageChange) (at Attachment, view json.RawMessage, err error) {
 	if len(old.Attachments) == 0 || old.Attachments[0].Template == "" {
-		return out, kernel.Invalid("choose a page")
+		return at, nil, kernel.Invalid("choose a page")
 	}
 	previous := &old.Attachments[0]
 	name := previous.Template
@@ -218,26 +273,61 @@ func (s *Service) SavePage(ctx context.Context, owner kernel.OwnerID, id string,
 		name = in.Block
 		previous = nil
 	}
-	at, err := s.page(ctx, owner, name, in.Data, previous)
-	if err != nil {
-		return out, err
+	if at, err = s.page(ctx, owner, name, in.Data, previous); err != nil {
+		return at, nil, err
 	}
-	view, err := template.EditView(old.Attachments[0].View, at.View, in.Add, in.At)
-	if err != nil {
-		return out, err
-	}
-	if !in.Add {
-		old.Attachments[0] = at
-	}
-	old.Attachments[0].View = view
-	out, err = s.commitPage(ctx, owner, id, in.BaseVersion, old)
-	if err == nil {
-		s.used(ctx, owner, name, at.View)
-	}
-	return out, err
+	view, err = template.EditView(old.Attachments[0].View, at.View, in.Add, in.At)
+	return at, view, err
 }
 
-func (s *Service) commitPage(ctx context.Context, owner kernel.OwnerID, id string, base int, old *Post) (NoteSaved, error) {
+// pageTries is what one form saved since the version it was opened on.
+type pageTries struct {
+	base *Post // the version it was opened on
+	made *Post // the last one it made
+	// others says that somebody or something else made a version since, too.
+	others bool
+}
+
+// triesSince refuses a change of an older version, unless a save under the
+// same id made a version since.
+func (s *Service) triesSince(ctx context.Context, owner kernel.OwnerID, id string, in PageChange) (pageTries, error) {
+	var tries pageTries
+	if in.SaveID == "" {
+		return tries, errPageNewer
+	}
+	posts, err := s.store.ListPosts(ctx, owner, id)
+	if err != nil {
+		return tries, err
+	}
+	for i := range posts {
+		switch p := &posts[i]; {
+		case p.Seq == in.BaseVersion:
+			tries.base = p
+		case p.Seq < in.BaseVersion:
+		case p.RetryID == pageSaveKey(p.ID, in.SaveID) && len(p.Attachments) > 0:
+			tries.made = p
+		default:
+			tries.others = true
+		}
+	}
+	if tries.base == nil || tries.made == nil {
+		return tries, errPageNewer
+	}
+	return tries, nil
+}
+
+// pageSaveKey is the retry id of a version saved under saveID. It names the
+// version too: one form can make several.
+func pageSaveKey(postID, saveID string) string { return "page:" + postID + ":" + saveID }
+
+// sameView compares what two views hold: a database can store the same one
+// with other spaces.
+func sameView(a, b json.RawMessage) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
+}
+
+func (s *Service) commitPage(ctx context.Context, owner kernel.OwnerID, id, saveID string, latest int, old *Post) (NoteSaved, error) {
 	var out NoteSaved
 	refs := withPreviews(postFiles(*old))
 	x := own(owner, id)
@@ -246,8 +336,8 @@ func (s *Service) commitPage(ctx context.Context, owner kernel.OwnerID, id strin
 		if err != nil {
 			return err
 		}
-		if w.t.Version() != base {
-			return kernel.Conflict("a newer version is ready")
+		if w.t.Version() != latest {
+			return errPageNewer
 		}
 		now := s.clock.Now()
 		if err := ownerAtRest(ctx, r, w, now); err != nil {
@@ -264,11 +354,14 @@ func (s *Service) commitPage(ctx context.Context, owner kernel.OwnerID, id strin
 			return err
 		}
 		post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: w.t.Title, Author: x.author(), Lang: old.Lang, Summary: old.Summary, SummaryHTML: old.SummaryHTML, Attachments: old.Attachments, CreatedAt: now}
+		if saveID != "" {
+			post.RetryID = pageSaveKey(post.ID, saveID)
+		}
 		if err = rec.addOwnerPost(ctx, w.t, post, refs, ByPerson(owner)); err != nil {
 			return err
 		}
 		out = NoteSaved{ArtifactID: id, PostID: post.ID, Version: seq}
-		return s.followVersion(ctx, r, rec, w.t, post, now)
+		return s.followVersion(ctx, r, rec, w.t, post, false)
 	})
 	return out, err
 }

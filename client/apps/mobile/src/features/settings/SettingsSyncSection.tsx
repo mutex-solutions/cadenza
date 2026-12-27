@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { timeAgo, type JoinMode, type SyncCategory } from "@cadenza/app-state";
@@ -13,11 +14,15 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { SwitchCell } from "../../ui/SwitchCell";
 import { Text } from "../../ui/Text";
-import { useTheme } from "../../theme";
+import { MONO, useTheme } from "../../theme";
 
 const WHAT: { category: SyncCategory; title: string; sub: string }[] = [
   { category: "appearance", title: "Appearance", sub: "Theme, style, colours, font and text size." },
-  { category: "notifications", title: "Notifications", sub: "Which kinds notify you, private titles and quiet hours." },
+  {
+    category: "notifications",
+    title: "Notification choices",
+    sub: "Only copies which kinds notify you, private titles and quiet hours. It doesn't turn notifications on.",
+  },
   { category: "notes", title: "Notes", sub: "Who can read a new note. Needs a server on 0.3.7 or newer." },
   { category: "sources", title: "List of sources", sub: "Addresses and names. Each phone signs in to each source itself." },
 ];
@@ -94,7 +99,7 @@ export function SettingsSyncSection() {
     run(async () => {
       // Checked again now: the source picked, or nothing.
       const target = Object.values(sources.conns).find((c) => c.signedIn && c.source.url === choice.through);
-      if (!target) throw new Error(`Sign in to ${pausedName || "the source"} again to delete its synced settings.`);
+      if (!target) throw new PlainError(`Sign in to ${pausedName || "the source"} again to delete its synced settings.`);
       await target.client.call("synced-settings-clear");
       sync.setChoice({ ...choice, on: false, joined: false });
       setConfirming(false);
@@ -234,6 +239,6 @@ export function SettingsSyncSection() {
 }
 
 const styles = StyleSheet.create({
-  message: { fontSize: 15, lineHeight: 21, marginBottom: 16 },
+  message: { fontFamily: MONO, fontSize: 15, lineHeight: 21, marginBottom: 16 },
   actions: { gap: 10 },
 });

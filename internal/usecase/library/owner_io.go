@@ -19,6 +19,10 @@ type ThreadView struct {
 	ArchivedBy *ArchivedBy `json:"archived_by,omitempty"`
 	// Draft is set on a canvas that has a draft.
 	Draft *NoteDraft `json:"draft,omitempty"`
+	// Titled is told to the owner of a canvas whose latest version is the text
+	// now: false when nobody wrote its title and the server took it from the
+	// text. Left out when that isn't known, as before 0.3.16.
+	Titled *bool `json:"titled,omitempty"`
 }
 
 // ArchivedBy is the agent (its id) that archived an artifact, and when (Unix ms).

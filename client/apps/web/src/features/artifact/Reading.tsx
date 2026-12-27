@@ -1,6 +1,6 @@
 import { Suspense, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { newerLine, spotsOf } from "@cadenza/app-state";
+import { newerLine, spotsOf, withoutAskedPart } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import type { PostViewer } from "@cadenza/viewer";
 import { useKeys } from "../../app/keys.tsx";
@@ -63,9 +63,20 @@ export function Reading({
   const comments = useBlockComments({ view, post, viewer, place, onPlace, access, agent, notify, viewsOnly, shared });
   const [listed, setListed] = useState(false);
   const spots = useMemo(() => spotsOf(questions.asked), [questions.asked]);
+  const drawnPosts = useMemo(() => view.posts.map((p) => withoutAskedPart(p, view.questions, view.replies)), [view]);
   const go = (dir: 1 | -1) => (e: KeyboardEvent) => inReadingPane(e.target) && questions.step(dir);
   useKeys(keys && !listed && !viewsOnly ? { "question-next": go(1), "question-prev": go(-1) } : {});
-  const spot = { questions, agent, access, posts: view.posts, notify, onList: () => setListed(true), received, viewsOnly };
+  const spot = {
+    questions,
+    agent,
+    access,
+    posts: view.posts,
+    notify,
+    onList: () => setListed(true),
+    received,
+    title: view.thread.title,
+    viewsOnly,
+  };
   return (
     <>
       <div className="cz-qtop">
@@ -99,7 +110,7 @@ export function Reading({
       <ArtifactBody
         staticBlocks={!!view.origin}
         title={view.thread.title}
-        posts={view.posts}
+        posts={drawnPosts}
         replies={view.replies}
         round={round}
         onRound={onRound}

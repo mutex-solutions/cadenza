@@ -17,6 +17,17 @@ const config: KnipConfig = {
   ignoreIssues: {
     // Generated from the spec: it mirrors the whole API, used here or not.
     "packages/app-transport/src/api.gen.ts": ["exports", "types"],
+    // Generated too: the calls about keys for agents. No app makes them yet.
+    "packages/app-transport/src/api.keys.gen.ts": ["exports", "types"],
+    // Keys for agents are unfinished and switched off. Until their screens are
+    // written these stand unused; remove the lines then.
+    "packages/key-card/src/*.ts": ["exports", "types", "files"],
+    "packages/app-state/src/keys/*.ts": ["exports", "types", "files"],
+    "apps/*/src/features/keys/{KeyCard,KeyReceipt,PairHelper}.tsx": ["exports", "files"],
+    "apps/*/src/features/keys/slots.ts": ["types"],
+    // The phone reaches it by require (features/keys/switch.ts), which knip
+    // doesn't read the names of.
+    "apps/mobile/src/features/keys/KeySettings.tsx": ["exports"],
     // The viewer's public API: viewer.js exposes it as the CadenzaViewer
     // global, which the phone's WebView page calls outside this graph.
     "packages/viewer/src/core.ts": ["exports", "types"],
@@ -61,6 +72,14 @@ const config: KnipConfig = {
       includeEntryExports: true,
       entry: ["src/**/*.test.{ts,tsx}"],
       project: ["src/**/*.{ts,tsx,css}!", "!src/**/*.gen.ts", ...notTestSupport],
+    },
+    // The libraries that check and seal a request for a key. No file imports them
+    // until those parts are written; remove the line then.
+    "packages/key-card": {
+      includeEntryExports: true,
+      entry: ["src/**/*.test.{ts,tsx}"],
+      project: ["src/**/*.{ts,tsx,css}!", ...notTestSupport],
+      ignoreDependencies: ["@hpke/*", "@noble/*"],
     },
     "packages/viewer": {
       includeEntryExports: true,

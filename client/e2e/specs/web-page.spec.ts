@@ -194,7 +194,7 @@ test("file arrows line up with the question bar and a lone question leaves room 
   expect.soft(Math.min(arrow.width, arrow.height)).toBeGreaterThanOrEqual(44);
   const row = page.locator(".cz-ask .cz-attach-row");
   await row.waitFor();
-  expect.soft(await page.getByText("Queue for later. Skip tells the agent.").count()).toBe(0);
+  expect.soft(await page.getByText("Add to queue saves your answer to send later. Skip tells the agent you won't answer.").count()).toBe(0);
   const heading = page.frameLocator(".cz-page iframe").getByRole("heading", { name: "Our plan" });
   await expect.soft(heading).toBeInViewport({ ratio: 1 });
 

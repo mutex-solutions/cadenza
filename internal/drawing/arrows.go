@@ -3,18 +3,16 @@ package drawing
 import (
 	"encoding/json"
 	"math"
-
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 const arrowGap = 6.
 
 func connect(e object, ids map[string]object) error {
+	if err := arrowEnds(e, ids); err != nil {
+		return err
+	}
 	from, to := str(e["from"]), str(e["to"])
 	a, b := ids[from], ids[to]
-	if from == "" || to == "" || a == nil || b == nil {
-		return kernel.Invalid("an arrow needs two known shapes")
-	}
 	delete(e, "from")
 	delete(e, "to")
 	bind(a, e)

@@ -34,6 +34,14 @@ type BlobStore interface {
 	Delete(ctx context.Context, sha256 string) error
 }
 
+// LateDeleter is a BlobStore that may carry out a delete after it failed. The
+// deletes of any other are over when Delete returns.
+type LateDeleter interface {
+	// DeleteMayLand is how long after a delete failed with err it may still be
+	// carried out; nil stands for an unknown outcome.
+	DeleteMayLand(err error) time.Duration
+}
+
 // UncheckedStore is what a BlobStore whose VerifiesHash is false (S3 with
 // CADENZA_S3_CHECKSUM=none) also does, so the server checks uploads itself:
 // it reads each upload back once and keeps it only if its bytes have the

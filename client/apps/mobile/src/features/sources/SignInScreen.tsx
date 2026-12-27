@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOSTED_URL, capabilitiesOf, checkServerUrl, signInTitle, type DeviceSignIn } from "@cadenza/app-state";
-import { ApiError, createClient } from "@cadenza/app-transport";
+import { HOSTED_URL, capabilitiesOf, checkServerUrl, readVersion, signInTitle, type DeviceSignIn } from "@cadenza/app-state";
+import { ApiError, createClient, PlainError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { NO_ALSO, type Also } from "../../app/useAlso";
 import { errorText } from "../../context";
@@ -119,7 +119,7 @@ export function SignInScreen(props: {
       setFrom(origin);
       setStep("next");
     } catch (err) {
-      if (live(id)) setError(errorText(err));
+      if (live(id)) setError(errorText(err, "Couldn't reach this server. Check the address and try again."));
     } finally {
       if (live(id)) {
         working.current = false;
@@ -169,7 +169,7 @@ export function SignInScreen(props: {
         go("next", S.onboarding.passkeyToo);
         return;
       }
-      setError(errorText(err));
+      setError(errorText(err, "Couldn't sign in. Try again."));
     } finally {
       if (live(id)) {
         working.current = false;
@@ -302,7 +302,7 @@ export function SignInScreen(props: {
  */
 async function probe(url: string): Promise<Omit<Target, "warning">> {
   const client = createClient({ baseUrl: url, token: () => null });
-  const v = await client.call("version");
+  const v = await readVersion(client);
   const methods = await client.call("signin-methods").then(
     (m: unknown) => {
       const ok = typeof m === "object" && m !== null;
@@ -350,10 +350,10 @@ function hostOf(address: string): string {
 /** A server's owner password: the session token it returns. */
 async function passwordLogin(url: string, password: string): Promise<SourceToken> {
   const client = createClient({ baseUrl: url, token: () => null });
-  const v = await client.call("version");
-  if (v.setup_needed) throw new Error(`This server has no password yet. Open ${url} in a browser to set one, then sign in here.`);
+  const v = await readVersion(client);
+  if (v.setup_needed) throw new PlainError(`This server has no password yet. Open ${url} in a browser to set one, then sign in here.`);
   const out = await client.call("login", { body: { password, device_name: deviceName() } });
   if (out.second_factor) throw new PasskeyNeeded(S.onboarding.passkeyToo);
-  if (!out.token) throw new Error("The server didn't sign you in. Try again, or continue in the browser.");
+  if (!out.token) throw new PlainError("The server didn't sign you in. Try again, or continue in the browser.");
   return { kind: "password", token: out.token };
 }

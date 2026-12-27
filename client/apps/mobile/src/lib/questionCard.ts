@@ -18,6 +18,7 @@ import {
   questionWords,
   recommendedNote,
   shownIn,
+  titleAsks,
   waitingAnswer,
   withdrawnLine,
   wordsKey,
@@ -56,10 +57,14 @@ export interface CardContext {
   /** "3 of 16"; empty when it is the only one. */
   position: string;
   posts: PostView[];
+  /** The artifact's title right above, when this is the only question. */
+  title?: string;
   /** The server takes several answers at once, so questions can be skipped. */
   together: boolean;
   /** Answers can wait here: true too while the server can't be reached. */
   canQueue: boolean;
+  /** Say above the buttons what Add to queue and Skip do. */
+  explain?: boolean;
   busy: boolean;
   error?: string;
   /** Files attached to the answer still go up. */
@@ -135,6 +140,8 @@ function formOf(q: QuestionView, words: Words, c: CardContext): Partial<HostQues
       ...(c.attachTo ? { artifact: attachArtifactWords.action, full: keptArtifacts(words).length >= MAX_ARTIFACTS } : {}),
     },
     words: { text: [note || label, whyOf(words)].filter(Boolean).join("\n"), empty: !note, label },
+    // An artifact can't wait: then the line above says so instead.
+    ...(c.explain && c.together && c.canQueue && !keptArtifacts(words).length ? { hint: questionWords.queueHint } : {}),
     buttons: [
       ...(c.together ? [{ act: "skip" as const, label: questionWords.skip, off: c.busy || nobody }] : []),
       ...(c.canQueue ? [{ act: "queue" as const, label: questionWords.addToQueue, off: off || !!words.artifacts }] : []),
@@ -168,7 +175,7 @@ export function questionCard(a: Asked, read: (key: string) => Words, c: CardCont
     id: q.id,
     at: a.at ?? { attachment: 0 },
     head: [c.position, q.group, `${c.agent} asks`].filter(Boolean).join(" · "),
-    html: askedText(q),
+    html: a.state === "open" && titleAsks(q, c.title) ? "" : askedText(q),
     ...(q.proposal_html ? { proposal: q.proposal_html } : {}),
     open: a.state === "open",
     choices: [],

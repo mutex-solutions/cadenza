@@ -17,9 +17,11 @@ export const noteStatusWords = {
 export const noteWords = {
   everything: "Your agents can read notes while you write them.",
   makeOnlyYou: "Make new notes Only you",
-  startAs: "New notes start as",
-  followLevel: "Follow my access level",
+  newNotes: "New notes",
   onlyYou: "Only you",
+  seeTitle: TITLE_ONLY,
+  onlyYouHint: "Agents don't know a new note exists until you allow it.",
+  seeTitleHint: "At the access level Everything they can read it too.",
   useOld: "Use this text",
   discardOld: "Discard",
   show: "Show",

@@ -96,9 +96,11 @@ type DraftInput struct {
 	// a version after a pause, when asked, and before an agent reads it. A
 	// save without it makes the draft private again.
 	Live bool `json:"live,omitempty"`
-	// OnlyYou, on the first save of a new canvas: it starts hidden and for
-	// you only when it gets its first version.
-	OnlyYou bool `json:"only_you,omitempty"`
+	// OnlyYou, on the first save of a new canvas: true starts it hidden and for
+	// you only when it gets its first version, false lets it follow your access
+	// level. Without it, your synced setting for new notes decides, and a note
+	// is for you only unless you chose otherwise there.
+	OnlyYou *bool `json:"only_you,omitempty"`
 }
 
 // DraftOutput is the draft just saved.

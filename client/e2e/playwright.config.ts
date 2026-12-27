@@ -57,7 +57,15 @@ export default defineConfig({
             ],
             use: { ...devices["Desktop Safari"] },
           },
-          { name: "firefox", testMatch: "engines.spec.ts", use: { ...devices["Desktop Firefox"] } },
+          {
+            name: "firefox",
+            testMatch: "engines.spec.ts",
+            use: {
+              ...devices["Desktop Firefox"],
+              // A page may read the clipboard without Firefox's own Paste button: no test can press that one.
+              launchOptions: { firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true } },
+            },
+          },
         ]),
   ],
 });

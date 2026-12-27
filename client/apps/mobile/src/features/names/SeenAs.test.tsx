@@ -191,6 +191,22 @@ describe("SeenAs", () => {
     expect(s.send).toHaveBeenCalledWith(undefined);
   });
 
+  it("asks for a name when the one kept was made up, and sends nothing until there is one", async () => {
+    const s = await show({ people: () => ({ ...KEPT, suggested: "reader.8339", suggested_from: "nothing" }) });
+    expect((await screen.findByTestId("name-field")).props.value).toBe("");
+    expect(screen.getByText(/^Choose the @name people here see/)).toBeTruthy();
+    expect(screen.queryByText(/reader/)).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
+    await press("Send");
+    await says("not sent");
+    expect(screen.getByText("Choose your @name, then press again.")).toBeTruthy();
+    expect(s.send).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByTestId("name-field"), "mai");
+    await press("Send");
+    await says("sent");
+    expect(s.send).toHaveBeenCalledWith("mai");
+  });
+
   it("leaves other failures to the card", async () => {
     await show(
       { people: () => KEPT },

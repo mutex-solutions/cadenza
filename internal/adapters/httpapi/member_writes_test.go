@@ -266,3 +266,36 @@ func TestMemberAgentSeesNoProfileInSaveConflicts(t *testing.T) {
 		}
 	}
 }
+
+// Comments and saves are for other people's work. On its own artifact an agent
+// is told so and what to do instead; to another session it stays missing.
+func TestAgentWriteOnItsOwnArtifactSaysWhatToDo(t *testing.T) {
+	w := newTogether(t)
+	machine := w.machineOf(t, w.mai, "home")
+	mine, _ := w.Session(t, machine, "writer")
+	other, _ := w.Session(t, machine, "other")
+	var post spec.ShowOutput
+	w.mustCall(t, "POST", "/api/v1/posts", mine, spec.ShowInput{Title: "Mine", RetryID: "r1",
+		Attachments: []spec.Attachment{{Template: "note", Data: json.RawMessage(`{"body":"a"}`)}}}, &post)
+	const nobodys = "t_nobodyhasthis"
+	id := post.ThreadID
+	for path, in := range map[string]any{"/comments": map[string]string{"text": "hello"}, "/note": map[string]any{"base_version": 1, "body": "hello"}} {
+		refused := func(key, id string, want int) spec.ErrorBody {
+			t.Helper()
+			code, e := w.call(t, "POST", "/api/v1/shared-artifacts/"+id+path, key, in, nil)
+			if code != want {
+				t.Errorf("%s: %d %+v, want %d", path, code, e, want)
+			}
+			return e
+		}
+		w.mustCall(t, "POST", "/api/v1/access/level", w.maiToken, spec.AccessLevelInput{Level: 4}, nil)
+		e := refused(mine, id, http.StatusForbidden)
+		if !strings.Contains(e.Message, "is your own") || !strings.Contains(e.Fix, "`cadenza post --artifact "+id+"`") || !strings.Contains(e.Fix, "cadenza reply") {
+			t.Errorf("%s on its own: %+v", path, e)
+		}
+		got, want := refused(other, id, http.StatusNotFound), refused(other, nobodys, http.StatusNotFound)
+		if strings.ReplaceAll(got.Message, id, nobodys) != want.Message || got.Fix != want.Fix {
+			t.Errorf("%s: another session's says %+v, a missing one %+v", path, got, want)
+		}
+	}
+}

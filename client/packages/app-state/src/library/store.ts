@@ -1,5 +1,5 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import { askLibrary } from "./askLibrary.ts";
 import { BrowserRows, offlineCounts, type LibraryKeeper } from "./keptRows.ts";
 import { BOX_ROWS, boxKey } from "./boxKeys.ts";
@@ -73,7 +73,7 @@ function within<T>(ms: number, p: Promise<T>): Promise<T | undefined> {
 }
 
 function asApiError(e: unknown): ApiError {
-  return e instanceof ApiError ? e : new ApiError("network", e instanceof Error ? e.message : String(e), 0);
+  return e instanceof ApiError ? e : new ApiError("network", errorLine(e), 0);
 }
 
 /** Keep unchanged rows on refresh. Access and unread changes can leave updated_at untouched. */

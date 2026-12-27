@@ -3,19 +3,30 @@
  * On your own server (Local mode) Cadenza Hosted means publishing public links from it: Settings → Sharing connects the
  * two. Elsewhere it means reading your Hosted library here, which needs https.
  */
+import { PlainError } from "@cadenza/app-transport";
 import { HOSTED_LINK_HOST } from "@cadenza/app-state";
 import { Dialog, ErrorText, Icon } from "@cadenza/ui-web";
 import { useState } from "react";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { welcomePref } from "../../app/prefs.ts";
+import { useMachines } from "../../app/useMachines.ts";
 import { useSources } from "./useSources.ts";
 import "./registry.ts";
+
+const PAIR = {
+  first: "Install the CLI and run cadenza login on the computer where your agents work.",
+  // Whoever just installed a server sees this while the installer pairs the same computer.
+  home: "Is the installer in your terminal pairing this computer? Then choose Not now. On another computer, install the CLI and run cadenza login.",
+  another: "For agents on another computer.",
+};
 
 export default function WelcomeDialog() {
   const { sources } = useServices();
   const { hostedOff, homeMode } = useSources();
   const [error, setError] = useState("");
+  // The installer pairs its computer while this is open.
+  const paired = useMachines(true).length > 0;
   const close = () => welcomePref.set("done");
   const onHosted = location.hostname === HOSTED_LINK_HOST;
   const publish = homeMode === "local";
@@ -37,7 +48,11 @@ export default function WelcomeDialog() {
   };
   return (
     <Dialog title="Welcome to Cadenza" onClose={close}>
-      <p className="ob-pitch">Read what your agents make, and answer when they ask.</p>
+      {/* A screen reader hears the second line when it comes. */}
+      <div className="ob-pitch" role="status">
+        Read what your agents make, and answer when they ask.
+        {paired && <b>Your CLI is paired. Agents on that computer can use Cadenza now.</b>}
+      </div>
       <div className="bigopts">
         <button
           type="button"
@@ -51,8 +66,8 @@ export default function WelcomeDialog() {
             <Icon name="machine" size={19} />
           </span>
           <span className="tx">
-            <b>Pair a CLI</b>
-            <small>Install the CLI and run cadenza login on the computer where your agents work.</small>
+            <b>{paired ? "Pair another CLI" : "Pair a CLI"}</b>
+            <small>{paired ? PAIR.another : publish ? PAIR.home : PAIR.first}</small>
           </span>
           <Icon name="chev" size={16} />
         </button>
@@ -73,7 +88,7 @@ export default function WelcomeDialog() {
           </button>
         )}
       </div>
-      {error && <ErrorText error={new Error(error)} />}
+      {error && <ErrorText error={new PlainError(error)} />}
       <div className="ob-foot">
         <button
           type="button"
@@ -86,7 +101,7 @@ export default function WelcomeDialog() {
           Add another source
         </button>
         <button type="button" className="linkbtn" onClick={close}>
-          Not now
+          {paired ? "Done" : "Not now"}
         </button>
       </div>
     </Dialog>

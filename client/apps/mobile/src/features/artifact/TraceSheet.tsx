@@ -4,6 +4,7 @@ import { S } from "@cadenza/strings";
 import { traceDays, traceWords, wrapLine } from "@cadenza/app-state";
 import type { ArtifactSharing, PostView, Trace } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
+import { MONO } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
@@ -54,7 +55,7 @@ export function TraceSheet({ id, posts, onClose }: { id: string; posts: PostView
                     key={line.seq}
                     title={
                       <>
-                        <Text style={{ fontWeight: "700" }}>{who}</Text>
+                        <Text style={{ fontFamily: MONO, fontWeight: "700" }}>{who}</Text>
                         {of ? `, ${of},` : ""} {wrapLine(what)}
                       </>
                     }

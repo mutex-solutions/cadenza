@@ -84,7 +84,7 @@ describe("the library kept for a start without the server", () => {
     const lib = s.getState().libs[0];
     expect(lib?.items.map((i) => i.id)).toEqual(["a1"]);
     expect({ reachable: lib?.reachable, staleFor: lib?.staleFor }).toEqual({ reachable: false, staleFor: "3 h" });
-    expect(s.getState().error).toBe("Something went wrong");
+    expect(s.getState().error).toBe("Something went wrong.");
     expect(kept.saved.home?.at).toBe(NOW - 3 * 3600_000);
   });
 

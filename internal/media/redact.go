@@ -86,13 +86,22 @@ func ScanText(text string) []Finding {
 		}
 		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
 			s, e := m[2*r.group], m[2*r.group+1]
-			if s >= 0 && e > s {
+			if s >= 0 && e > s && !hiddenAt(text[s:]) {
 				found = append(found, Finding{Rule: r.name, Start: s, End: e})
 			}
 		}
 	}
 	return mergeFindings(found)
 }
+
+// hiddenAt says whether text starts with what redactSpans puts in place of a
+// secret, which itself looks like the password of "password=[redacted …]".
+// Only its exact words count: anything else may still be a secret.
+func hiddenAt(text string) bool {
+	return slices.ContainsFunc(secretRules, func(r secretRule) bool { return strings.HasPrefix(text, hidden(r.name)) })
+}
+
+func hidden(rule string) string { return "[redacted " + rule + "]" }
 
 // mergeFindings sorts found by position and merges overlapping spans.
 func mergeFindings(found []Finding) []Finding {
@@ -119,7 +128,7 @@ func redactSpans(text string, found []Finding) string {
 	last := 0
 	for _, f := range found {
 		b.WriteString(text[last:f.Start])
-		b.WriteString("[redacted " + f.Rule + "]")
+		b.WriteString(hidden(f.Rule))
 		last = f.End
 	}
 	b.WriteString(text[last:])

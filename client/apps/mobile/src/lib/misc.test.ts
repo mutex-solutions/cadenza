@@ -204,6 +204,16 @@ describe("navigation", () => {
       { settings: true, server: "relay-server-id" },
     ],
     [{ url: "/settings" }, { settings: true }],
+    [{ kind: "key", id: "kr_1", badge: "1" }, { key: "kr_1" }],
+    [
+      { kind: "key", id: "kr_1", server: "relay-server-id" },
+      { key: "kr_1", server: "relay-server-id" },
+    ],
+    // Whatever else it says, it never opens an artifact.
+    [{ kind: "key", id: "kr_1", url: "/a/t_1", thread_id: "t_1" }, { key: "kr_1" }],
+    [{ kind: "key", url: "/a/t_1" }, null],
+    [{ kind: "key", id: "kr_1", url: "/settings" }, { key: "kr_1" }],
+    [{ kind: "key", url: "/settings" }, null],
     [{ url: "/machines" }, null],
     [{ thread_id: "../x" }, null],
     [null, null],
@@ -236,6 +246,12 @@ describe("navigation", () => {
     const work = { id: "work", url: "https://work.example.com" };
     const never = () => new Promise<string | undefined>(() => undefined);
     const tap = { id: "t_1", server: "relay-work" };
+
+    it("never guesses a source for a key request", async () => {
+      const ids = { saved: async () => null, ask: async () => undefined };
+      expect.soft(await findNotificationSource([home, work], { key: "kr_1" }, ids)).toBeUndefined();
+      expect(await findNotificationSource([home], { key: "kr_1", server: "relay-work" }, ids)).toBeUndefined();
+    });
 
     it("uses the saved relay ids without asking any source", async () => {
       const ask = vi.fn(never);

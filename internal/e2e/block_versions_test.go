@@ -94,6 +94,25 @@ func TestTemplateKeepsTheBlockVersionItWasMadeWith(t *testing.T) {
 	}
 }
 
+func TestTemplateMadeWhileABlockWaitedKeepsTheOneInUse(t *testing.T) {
+	onEachDB(t, nil, func(t *testing.T, s *system) {
+		s.env["CLAUDE_CODE_SESSION_ID"] = "waiting-test"
+		s.mustCadenza("login", s.url)
+		s.addDefinition(dayCard)
+		s.addDefinition(strings.ReplaceAll(dayCard, "b>", "s>"))
+		s.addDefinition(dayReport)
+		s.api("POST", cardPath+"/use", spec.CatalogUseInput{Version: 2}, nil)
+		if v, o := s.cardVersion(obj{"day": "Tuesday"}); v != 1 {
+			t.Errorf("a page after choosing the version that waited: version %d %v", v, o)
+		}
+		var item spec.CatalogItem
+		s.api("GET", "/api/v1/catalog/template/day-report", nil, &item)
+		if len(item.Blocks) != 1 || item.Blocks[0].Version != 1 || item.Blocks[0].InUse != 2 || item.Entry.Source != "agent" {
+			t.Errorf("the template's page doesn't say so: %+v from %q", item.Blocks, item.Entry.Source)
+		}
+	})
+}
+
 func TestPageWithTheNewerBlockStaysEditable(t *testing.T) {
 	onEachDB(t, nil, func(t *testing.T, s *system) {
 		s.api("POST", "/api/v1/catalog", spec.CatalogPasteInput{Text: dayCard}, nil)

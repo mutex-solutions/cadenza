@@ -346,7 +346,7 @@ it.each([
     },
   );
   expect(await screen.findByText("8,000 of 10,000")).toBeTruthy();
-  expect(screen.getByText(/No limit/)).toBeTruthy();
+  expect(await screen.findByText(/No limit/)).toBeTruthy();
   expect(screen.getAllByRole("meter")).toHaveLength(1);
   expect(screen.getByText(/77 live connections/)).toBeTruthy();
   if (mode === "public") expect(await screen.findByText(/Share by email/)).toBeTruthy();

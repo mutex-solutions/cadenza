@@ -3,7 +3,6 @@ package safedial
 import (
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/netip"
 	"syscall"
@@ -50,7 +49,7 @@ func PublicAddr(ip netip.Addr) bool {
 
 // Options change what a client may reach.
 type Options struct {
-	// Timeout bounds one request; 0 means 30 seconds.
+	// Timeout bounds one request of Client; 0 means 30 seconds.
 	Timeout time.Duration
 	// AllowLoopback also accepts this computer's own addresses. Only for
 	// tests and trials with every server on one machine, never in production.
@@ -80,11 +79,10 @@ func Client(o Options) *http.Client {
 	if o.Timeout == 0 {
 		o.Timeout = 30 * time.Second
 	}
-	d := &net.Dialer{Timeout: 10 * time.Second, Control: control(o.AllowLoopback)}
 	return &http.Client{
 		Timeout: o.Timeout,
 		Transport: &http.Transport{
-			DialContext:         d.DialContext,
+			DialContext:         Dialer(Options{AllowLoopback: o.AllowLoopback}),
 			ForceAttemptHTTP2:   true,
 			TLSHandshakeTimeout: 10 * time.Second,
 			MaxIdleConns:        20,

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -234,7 +235,7 @@ func (a *App) showData(ctx context.Context, c *client, f *flags) (string, []stri
 		}
 	}
 	if err != nil {
-		return "", nil, nil, def, err
+		return "", nil, nil, def, mcptools.TemplateRefusal(err, c.filled)
 	}
 	return name, localPaths(res), raw, def, nil
 }
@@ -287,6 +288,7 @@ func (c *client) definition(ctx context.Context, name string) (template.Definiti
 	if err := c.call(ctx, "template", map[string]string{"name": name}, nil, nil, &info); err != nil {
 		return template.Definition{}, err
 	}
+	c.filled = info
 	if info.Kind == "block" {
 		b, err := template.StoredBlock(name, info.Definition)
 		if err != nil {
@@ -315,11 +317,18 @@ func (c *client) definition(ctx context.Context, name string) (template.Definiti
 
 // readData reads --data: inline JSON, @file, or - for stdin.
 func (a *App) readData(v string) (json.RawMessage, error) {
+	if v == "" {
+		return nil, kernel.Invalid("--template needs --data").WithFix(`pass --data '{"slot": …}' or --data @file.json; see cadenza templates <name>`)
+	}
+	return a.readJSON("--data", v, "check quotes and commas; pass a file with --data @file.json")
+}
+
+// readJSON reads the JSON of flag: inline, @file, or - for stdin. fix is for
+// text that is not JSON.
+func (a *App) readJSON(flag, v, fix string) (json.RawMessage, error) {
 	var b []byte
 	var err error
 	switch {
-	case v == "":
-		return nil, kernel.Invalid("--template needs --data").WithFix(`pass --data '{"slot": …}' or --data @file.json; see cadenza templates <name>`)
 	case v == "-":
 		b, err = io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
 	case strings.HasPrefix(v, "@"):
@@ -328,13 +337,13 @@ func (a *App) readData(v string) (json.RawMessage, error) {
 		b = []byte(v)
 	}
 	if err != nil {
-		return nil, kernel.Invalid("reading --data: %v", err)
+		return nil, kernel.Invalid("reading %s: %v", flag, err).WithFix("check the path after %s @", flag)
 	}
-	if b, err = utf8JSON("--data", b); err != nil {
+	if b, err = utf8JSON(flag, b); err != nil {
 		return nil, err
 	}
 	if !json.Valid(b) {
-		return nil, kernel.Invalid("--data is not valid JSON").WithFix("check quotes and commas; pass a file with --data @file.json")
+		return nil, kernel.Invalid("%s is not valid JSON", flag).WithFix("%s", fix)
 	}
 	return json.RawMessage(b), nil
 }

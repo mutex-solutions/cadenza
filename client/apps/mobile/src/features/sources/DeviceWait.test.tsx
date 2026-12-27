@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { DeviceSignIn } from "@cadenza/app-state";
 import { fakeClient } from "../../test/source";
@@ -121,7 +122,7 @@ describe("DeviceWait", () => {
     });
     const onApproved = jest
       .fn(async (_s: DeviceSignIn) => undefined)
-      .mockRejectedValueOnce(new Error("Couldn't save the sign-in on this phone"));
+      .mockRejectedValueOnce(new PlainError("Couldn't save the sign-in on this phone"));
     await render(<DeviceWait url="http://cz.local" name="Pixel" onApproved={onApproved} onCancel={() => undefined} />);
     expect(await screen.findByText("Couldn't save the sign-in on this phone.")).toBeTruthy();
     expect(screen.queryByText("Waiting for approval…")).toBeNull();

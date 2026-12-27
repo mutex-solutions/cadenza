@@ -47,14 +47,18 @@ module.exports = {
           "^packages/[^/]+/src/index\\.ts$",
           "^packages/ui-web/src/ui\\.css$",
           "^packages/app-transport/src/api\\.gen\\.ts$",
+          "^packages/app-transport/src/api\\.keys\\.gen\\.ts$",
           "^packages/app-transport/src/test/fakes\\.ts$",
           "^packages/tokens/src/look\\.ts$",
           "^packages/tokens/src/color\\.ts$",
           "^packages/strings/src/screens/noteEditor\\.ts$",
+          "^packages/strings/src/screens/agentKeys\\.ts$",
           "^packages/app-state/src/web\\.ts$",
           "^packages/app-state/src/sharing/mentionPattern\\.ts$",
           "^packages/app-state/src/library/drawingNotice\\.ts$",
+          "^packages/app-state/src/keys/(calls|card|receipt|switch)\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
+          "^packages/key-card/src/test/(stories|trusting)\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
           "^packages/app-state/src/test/noteServer\\.ts$",
           "^packages/app-state/src/test/nameServer\\.ts$",
@@ -113,6 +117,35 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/note-editor/" },
       to: { path: "^packages/", pathNot: "^packages/(note-editor|tokens|strings)/" },
+    },
+    {
+      name: "key-card-imports-package",
+      comment: "@cadenza/key-card builds on @cadenza/app-transport only.",
+      severity: "error",
+      from: { path: "^packages/key-card/" },
+      to: { path: "^packages/", pathNot: "^packages/(key-card|app-transport)/" },
+    },
+    {
+      name: "keys-only-from-their-screens",
+      comment:
+        "Keys for agents are switched off: their packages and words load only with the screens in features/keys, which features/keys/switch.ts loads. Nothing else may bring them into an app's first load.",
+      severity: "error",
+      from: {
+        path: "^(apps|packages)/",
+        pathNot:
+          "^(apps/[^/]+/src/features/keys/|packages/key-card/|packages/app-state/src/keys/(calls|card|receipt)\\.|packages/strings/src/screens/agentKeys\\.)",
+      },
+      to: {
+        path: "^packages/(key-card/|strings/src/screens/agentKeys\\.ts$|app-state/src/keys/(calls|card|receipt)\\.ts$|app-transport/src/api\\.keys\\.gen\\.ts$)",
+      },
+    },
+    {
+      name: "key-test-tools-only-in-tests",
+      comment:
+        "The stand-ins under key-card/src/test check no signature and seal nothing, and an app's own under src/test may unlock without asking. No app may reach them.",
+      severity: "error",
+      from: { path: "^(apps|packages)/", pathNot: "(\\.(test|fake)\\.tsx?$|/test/)" },
+      to: { path: "^(packages/key-card|apps/[^/]+)/src/test/" },
     },
     {
       name: "service-imports-workspace",

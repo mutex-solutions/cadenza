@@ -92,7 +92,8 @@ it("sends nothing, and says why, while the name can't be read", async () => {
     "GET /api/v1/people": () => ({ status: 500, body: { error: { kind: "internal", message: "the server is in trouble" } } }),
   });
   press();
-  expect((await screen.findByRole("list", { name: "People added" })).textContent).toMatch(/the server is in trouble/i);
+  const list = await screen.findByRole("list", { name: "People added" });
+  await waitFor(() => expect(list.textContent).toMatch(/the server is in trouble/i));
   expect(bodies()).toEqual([]);
 });
 
@@ -269,4 +270,23 @@ it("holds Allow back again when the line says that your live name is another one
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("asks for a name when the one kept was made up, and sends nothing until there is one", async () => {
+  const { press, bodies, done } = send({
+    "GET /api/v1/people": () => ({ body: own({ email: "", suggested: "reader.8339", suggested_from: "nothing" }) }),
+  });
+  const field = (await screen.findByLabelText("They will see you as")) as HTMLInputElement;
+  expect(field.value).toBe("");
+  // Whoever types a person's address goes on typing there.
+  expect(document.activeElement).not.toBe(field);
+  expect(screen.getByText(/^Choose the @name people here see/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("reader.8339");
+  press();
+  expect(await screen.findByText("Choose your @name, then press again.")).toBeTruthy();
+  expect(bodies()).toEqual([]);
+  fireEvent.change(field, { target: { value: "mai" } });
+  press();
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(bodies()).toEqual([{ to: "@thu.le", as: "mai" }]);
 });

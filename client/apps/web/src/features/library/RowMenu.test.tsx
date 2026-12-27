@@ -50,6 +50,24 @@ describe("a row's menu", () => {
     expect(location.pathname + location.search).toBe("/a/c_1?do=leave");
   });
 
+  it("shows a person beside Only you and another sign once agents are allowed", async () => {
+    const { services } = makeServices({});
+    const drawn: string[] = [];
+    for (const access of [
+      { mode: "only_you", grants: 0, title_only: false },
+      { mode: "only_you", grants: 0, title_only: true },
+      { mode: "all", grants: 0 },
+    ]) {
+      const view = renderWith(<RowMenu item={{ ...item("owner"), kind: "canvas", canvas_version: 1, access } as LibraryItem} />, services);
+      fireEvent.click(screen.getByRole("button"));
+      const line = await screen.findByRole("menuitem", { name: /Agent access|Who can|Which agents/ });
+      drawn.push(line.querySelector("svg")!.innerHTML);
+      view.unmount();
+    }
+    expect(drawn[1]).toBe(drawn[2]);
+    expect(drawn[0]).not.toBe(drawn[1]);
+  });
+
   it("gives each action a sign of its own", async () => {
     const { services } = makeServices({ "GET /api/v1/version": () => ({ body: { features: ["remove-received"] } }) });
     for (const [author, last] of [

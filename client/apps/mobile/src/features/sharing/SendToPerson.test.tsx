@@ -3,7 +3,7 @@ import { useState } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ShareSource } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { SendsLeft, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { colorsFor } from "../../lib/palette";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
@@ -42,7 +42,7 @@ function setup(hosts: ShareHost[], copies: SentCopy[] = [], fail = false, here: 
     people: () => ({ handle: "" }),
     "share-host-handle": () => ({ server: "cz.work.test" }),
     "copy-send": (o) => {
-      if (fail && (o as { body: { to: string } }).body.to !== "@mai") throw new Error("No one with that handle");
+      if (fail && (o as { body: { to: string } }).body.to !== "@mai") throw new PlainError("No one with that handle");
       return {};
     },
   });

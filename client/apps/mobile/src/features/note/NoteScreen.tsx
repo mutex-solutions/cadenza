@@ -27,6 +27,7 @@ import { LocalVersionsSheet, MoveNoteSheet, NoteMenuSheet } from "./NoteSheets";
 import { NoteStrips } from "./NoteStrips";
 import { NoteToolbar } from "./NoteToolbar";
 import { NoteWho } from "./NoteWho";
+import { NoteLeaving } from "./NoteLeaving";
 import { NoteProblem } from "./NoteProblem";
 import { MentionCard } from "../sharing/MentionCard";
 import { MentionQuestions } from "../sharing/MentionQuestions";
@@ -65,7 +66,11 @@ function useEverythingNotice(place: NotePlace | undefined): [boolean, () => void
     if (!place || seen !== false) return undefined;
     let live = true;
     void place.client.call("access").then(
-      (a) => live && setEverything(a.level >= 4),
+      // A new note that is Only you is read by nobody.
+      async (a) => {
+        const open = a.level >= 4 && (await notePrefs.start()) === "level";
+        if (live) setEverything(open);
+      },
       () => undefined,
     );
     return () => {
@@ -164,6 +169,15 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
 
   const back = () => nav({ type: "pop" });
 
+  /** Access belongs to an artifact, and a new note is one from its first version on. */
+  async function openFirstAccess() {
+    const session = n.session.current;
+    await session?.keepNow();
+    if (!session || n.session.current !== session) return;
+    if (session.state.artifactId) setSheet("access");
+    else toast(isBlank(session.state.text) ? "Write something first, then choose who can read it." : "Not saved yet. Try again.");
+  }
+
   async function move(sourceId: string, onlyYou: boolean) {
     const key = n.key.current;
     const session = n.session.current;
@@ -242,6 +256,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             place={place}
             artifactId={state?.artifactId}
             onOpen={() => setSheet("access")}
+            onFirst={() => void openFirstAccess()}
           />
         </View>
       )}
@@ -273,6 +288,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         />
       ) : null}
       <NoteProblem state={state} problem={problem} discard={() => setSheet("delete")} save={() => n.session.current?.saveRefused()} />
+      <NoteLeaving session={n.session} local={n.local} />
       <MentionQuestions compact mentions={mentions} />
       {mentions.person ? <MentionCard key={mentions.person.person?.id} mentions={mentions} /> : null}
       {n.opening !== undefined ? (

@@ -3,6 +3,7 @@
  * A server only ever holds a sealed handle, and a push carries no text unless the owner turned private titles off,
  * so the app shows a fixed sentence for its kind.
  */
+import { PlainError } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
 
 export type PhoneOS = "android" | "ios";
@@ -52,7 +53,7 @@ export function titleCarriers(cfg: PushConfig | null | undefined): string {
 /** The relay's answer to the handle request, checked; what the app registers with the server as the "relay" token. */
 export function relayDeviceToken(answer: unknown): { handle: string } {
   const handle = (answer as { handle?: unknown } | null)?.handle;
-  if (typeof handle !== "string" || !handle) throw new Error("Couldn't turn on notifications for this phone. Try again later.");
+  if (typeof handle !== "string" || !handle) throw new PlainError("Couldn't turn on notifications for this phone. Try again later.");
   return { handle };
 }
 
@@ -78,7 +79,9 @@ export function relayNotification(data: unknown): { title: string; body: string;
   const d = (data ?? {}) as { kind?: unknown; id?: unknown; badge?: unknown; title?: unknown; body?: unknown };
   const kind = typeof d.kind === "string" ? d.kind : "";
   const id = typeof d.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.id) ? d.id : "";
-  const url = kind === "device" ? "/settings" : kind === "shared" && !sharedOriginal(id) ? "/shared" : id ? `/a/${id}` : "/";
+  // A request for a key is no artifact, whatever its id looks like.
+  const url =
+    kind === "key" ? "/" : kind === "device" ? "/settings" : kind === "shared" && !sharedOriginal(id) ? "/shared" : id ? `/a/${id}` : "/";
   // FCM data values are strings, APNs sends a number.
   const count = typeof d.badge === "string" && /^\d+$/.test(d.badge) ? Number(d.badge) : d.badge;
   const badge = typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;

@@ -26,7 +26,7 @@ const (
 	picturesTime = 10 * time.Second
 )
 
-const picturesHelp = " Includes up to four pictures; other files by link or path."
+const picturesHelp = " Up to four pictures; other files by link or path."
 
 // Ready is called with what a tool is about to return, before its answers are
 // marked as picked up: making their pictures takes time, and an agent that

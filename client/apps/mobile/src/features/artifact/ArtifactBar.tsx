@@ -12,6 +12,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { Sheet } from "../../ui/Sheet";
+import { signOf } from "../../ui/signOf";
 import { SheetItem } from "../../ui/SheetItem";
 import { MONO, useTheme } from "../../theme";
 import { AccessSheet } from "./AccessSheet";
@@ -144,7 +145,12 @@ export function ArtifactBar(props: {
             ) : (
               <SheetItem icon="share" label="Share" testID="menu-share" onPress={run(openShare)} />
             )}
-            <SheetItem icon="lock" label={S.menu.whoCanRead} hint={props.agentAccess} onPress={run(() => t && setAccess(t.id))} />
+            <SheetItem
+              icon={signOf(props.agentAccess)}
+              label={S.menu.whoCanRead}
+              hint={props.agentAccess}
+              onPress={run(() => t && setAccess(t.id))}
+            />
             {props.canTrace ? <SheetItem icon="clock" label={S.artifact.trace} onPress={run(() => setTrace(true))} /> : null}
             {t ? <StarItem id={t.id} onPick={() => setMenu(false)} /> : null}
             <SheetItem

@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { EMPTY_FILTER } from "@cadenza/app-state";
@@ -157,7 +158,7 @@ describe("ArtifactBar", () => {
   });
   it("Star says so when the server refuses", async () => {
     const s = setup(aView());
-    jest.mocked(s.shell.sources.library.star).mockResolvedValueOnce({ failed: new Error("Broken") });
+    jest.mocked(s.shell.sources.library.star).mockResolvedValueOnce({ failed: new PlainError("Broken") });
     await renderInApp(s.ui, s);
     await openMenu();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Star, Keep it at the top" }));
@@ -194,7 +195,7 @@ describe("ArtifactBar", () => {
   });
   it("shows a failed status change", async () => {
     const s = setup(aView());
-    s.client.call.mockRejectedValueOnce(new Error("Offline"));
+    s.client.call.mockRejectedValueOnce(new PlainError("Offline"));
     await renderInApp(s.ui, s);
     await openMenu();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Archive" }));
@@ -239,7 +240,7 @@ describe("ArtifactBar", () => {
     const s = setup(aView({ thread: aThread({ kind: "upload" }) }));
     await renderInApp(s.ui, s);
     await openMenu();
-    s.client.call.mockRejectedValueOnce(new Error("Offline"));
+    s.client.call.mockRejectedValueOnce(new PlainError("Offline"));
     await fireEvent.press(screen.getByTestId("menu-unpublish"));
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Offline."));
     expect(s.props.onChanged).toHaveBeenCalledTimes(1);

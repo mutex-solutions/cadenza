@@ -84,7 +84,7 @@ export class Sources {
 
   /** Everything else about the other servers. Only for files that import registry.ts, which then is there. */
   get full(): SourceRegistry {
-    if (!this.real) throw new Error("Import sources/registry.ts where Sources.full is used.");
+    if (!this.real) throw new Error("import sources/registry.ts where Sources.full is used");
     return this.real;
   }
 

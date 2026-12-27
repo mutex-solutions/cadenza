@@ -51,6 +51,8 @@ export interface HostQuestion {
   /** What happened to it, e.g. "Waiting to be sent". */
   state?: string;
   error?: string;
+  /** What the buttons below do, for someone who hasn't used them. */
+  hint?: string;
   buttons: { act: QuestionAct; label: string; main?: boolean; off?: boolean }[];
 }
 
@@ -169,6 +171,7 @@ export const QUESTIONS_SCRIPT = `
       s.setAttribute("role", "status");
       card.appendChild(s);
     }
+    if (q.hint) card.appendChild(el("p", "cz-q-note", q.hint));
     if (q.buttons.length) {
       var row = el("div", "cz-q-row");
       q.buttons.forEach(function (x) {

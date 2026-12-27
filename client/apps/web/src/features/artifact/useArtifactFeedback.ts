@@ -1,4 +1,5 @@
 // Keep page focus and refresh the same data after retry, save or undo.
+import { errorLine } from "@cadenza/app-transport";
 import { useCallback, useEffect, useMemo, type RefObject } from "react";
 import { useServices } from "../../app/services.tsx";
 import type { Notify } from "./notify.ts";
@@ -45,7 +46,7 @@ export function useArtifactFeedback({ heading, column, loaded, failed, refresh, 
         heading.current?.focus({ preventScroll: true });
         heading.current?.scrollIntoView({ block: "center" });
       }
-      void undo().then(changed, (e: unknown) => show(e instanceof Error ? e.message : String(e)));
+      void undo().then(changed, (e: unknown) => show(errorLine(e)));
     };
     return {
       changed,

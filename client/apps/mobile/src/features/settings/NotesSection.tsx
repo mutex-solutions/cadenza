@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { noteWords } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { notePrefs, useNoteFlag } from "../../native/notePrefs";
 import { CellGroup } from "../../ui/CellGroup";
@@ -6,7 +7,7 @@ import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { SheetItem } from "../../ui/SheetItem";
 
-/** Settings → Notes: who a new note starts for, and whether new notes stay on this phone. */
+/** Settings → Notes: whether agents see a new note, and whether new notes stay on this phone. */
 export function NotesSection() {
   const { settingsSync } = useShell();
   const [start, setStart] = useState<"level" | "owner">();
@@ -26,16 +27,24 @@ export function NotesSection() {
   return (
     <>
       <SectionLabel>Notes</SectionLabel>
-      <Note>New notes start as</Note>
+      <Note>{noteWords.newNotes}</Note>
       <CellGroup>
         <SheetItem
           kind="radio"
-          label="Follow my access level"
+          label={noteWords.onlyYou}
+          hint={noteWords.onlyYouHint}
+          checked={start === "owner"}
+          onPress={() => choose("owner")}
+          testID="notes-start-owner"
+        />
+        <SheetItem
+          kind="radio"
+          label={noteWords.seeTitle}
+          hint={noteWords.seeTitleHint}
           checked={start === "level"}
           onPress={() => choose("level")}
           testID="notes-start-level"
         />
-        <SheetItem kind="radio" label="Only you" checked={start === "owner"} onPress={() => choose("owner")} testID="notes-start-owner" />
       </CellGroup>
       <CellGroup>
         <SheetItem
@@ -47,7 +56,7 @@ export function NotesSection() {
           testID="notes-on-phone"
         />
       </CellGroup>
-      <Note>With Settings sync on, “New notes start as” applies on your other devices too. The switch above is for this phone only.</Note>
+      <Note>With Settings sync on, “New notes” applies on your other devices too. The switch above is for this phone only.</Note>
     </>
   );
 }

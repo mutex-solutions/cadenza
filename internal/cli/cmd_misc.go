@@ -296,7 +296,7 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 	if err := c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: b}, &out); err != nil {
 		return err
 	}
-	return a.print(out)
+	return a.print(mcptools.TemplateAnswer(out))
 }
 
 func cmdVersion(_ context.Context, a *App, args []string) error {
@@ -356,6 +356,9 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 		}
 	} else {
 		err = a.checkPaired(ctx, cfg.Server, mk)
+		if sess.ID != "" {
+			out["usage_note"] = "usage shows here after this session's first post"
+		}
 	}
 	if err != nil {
 		return err

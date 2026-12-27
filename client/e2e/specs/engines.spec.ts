@@ -44,7 +44,7 @@ emptyTest.describe("without the service worker, whose requests a test can't hold
 
 emptyTest("the first key in a new drawing picks its tool", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
   await page.getByRole("button", { name: "Add a note or files" }).first().click();
   await page.getByRole("menuitem", { name: "New drawing" }).click();
   await page.locator(".draw-board canvas.interactive").waitFor();

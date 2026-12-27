@@ -24,7 +24,7 @@ export function SendProblem({ questions: { bar, sending, held } }: { questions: 
           {line}
         </p>
       )}
-      <ErrorText error={!offline && (why ? { message: why } : sending.error)} />
+      <ErrorText error={!offline && (why || sending.error)} />
     </>
   );
 }

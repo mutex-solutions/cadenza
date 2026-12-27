@@ -37,6 +37,11 @@ export function memDeviceIds(initial: string | null = null): DeviceRegistrations
     clear: jest.fn(async () => {
       saved = null;
     }),
+    forget: jest.fn(async () => {
+      saved = null;
+    }),
+    wanted: async () => false,
+    queue: {},
     current: () => saved?.deviceId ?? null,
   };
 }
@@ -93,6 +98,10 @@ export function shellOf(
     getDevice: jest.fn(async (_id: string) => null),
     setDevice: jest.fn(async () => undefined),
     clearDevice: jest.fn(async () => undefined),
+    forgetDevice: jest.fn(async () => undefined),
+    wantsDevice: jest.fn(async () => false),
+    signInOf: () => 0,
+    notifyKept: jest.fn(async (_id: string) => ({ record: null, answer: null })),
   };
   const shell = {
     sources,

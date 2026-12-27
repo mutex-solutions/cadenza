@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
 import { anAccessRequest, fakeShell, renderInApp } from "../../test/artifact";
 import { shellOf } from "../../test/shellSources";
@@ -58,7 +58,7 @@ describe("the notice after the update", () => {
   });
 
   it("stays when OK didn't reach the server", async () => {
-    const { client } = fakeClient(newer({ "agent-publishing-seen": new Error("Offline") }));
+    const { client } = fakeClient(newer({ "agent-publishing-seen": new PlainError("Offline") }));
     await notices(client);
     await fireEvent.press(await screen.findByTestId("agent-publish-ok"));
     expect(await screen.findByText(/Offline/)).toBeTruthy();

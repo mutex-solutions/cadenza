@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { addSource } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import type { SecureStoreLike } from "./session";
-import { createSourceStore } from "./sourceStore";
+import { createSourceStore, devicesOf } from "./sourceStore";
 import {
   STORE_KEYS,
   staysHere,
@@ -65,6 +65,15 @@ describe("source store", () => {
     expect(saved.sources).toHaveLength(2);
   });
 
+  it("has one queue for each source's push registration, whoever asks for it", async () => {
+    const store = createSourceStore(memStore());
+    const home = devicesOf(store, "home");
+    await home.set({ deviceId: "d1" });
+    expect(await devicesOf(store, "home").get()).toEqual({ deviceId: "d1" });
+    expect(devicesOf(store, "home").queue).toBe(home.queue);
+    expect(devicesOf(store, "work").queue).not.toBe(home.queue);
+  });
+
   it("keeps a push registration's route, relay server and expiry, and reads older id-only records", async () => {
     const mem = memStore();
     const store = createSourceStore(mem);
@@ -75,6 +84,7 @@ describe("source store", () => {
       relayServer: "s".repeat(43),
       registeredAt: 1000,
       expiresAt: 2000,
+      keys: true,
     });
     expect(await store.getDevice(source)).toEqual({
       deviceId: "d1",
@@ -82,6 +92,7 @@ describe("source store", () => {
       relayServer: "s".repeat(43),
       registeredAt: 1000,
       expiresAt: 2000,
+      keys: true,
     });
     mem.data.set(`cadenza.device.${source}`, "old-device");
     expect(await store.getDevice(source)).toEqual({ deviceId: "old-device" });
@@ -256,6 +267,36 @@ it("gives each person's sign-in an id of its own, which one that only ran out ke
   expect(ids.every(Boolean)).toBe(true);
   expect(ids[1]).toBe(ids[0]);
   expect(new Set(ids).size).toBe(3);
+});
+
+describe("notifications of a source whose sign-in ended", () => {
+  const signedOutWith = async (who: string, ended: boolean) => {
+    const mem = memStore();
+    const store = createSourceStore(mem);
+    await store.signedInAs("a", who, false);
+    await store.setDevice("a", { deviceId: "d1", route: "relay" });
+    await store.signOut("a", ended);
+    return { store, mem };
+  };
+
+  it.each([true, false])("are wanted again by the same person (ended by the server: %s)", async (ended) => {
+    const { store } = await signedOutWith("ana", ended);
+    expect(await store.getDevice("a")).toBeNull();
+    await store.signOut("a"); // once more, as after a sign-out nobody noticed
+    await store.signedInAs("a", "ana", true);
+    expect(await store.wantsDevice("a")).toBe(true);
+    await store.setDevice("a", { deviceId: "d2" });
+    expect(await store.wantsDevice("a")).toBe(false);
+  });
+
+  it("are not wanted by somebody else, nor where they were off", async () => {
+    const { store } = await signedOutWith("ana", true);
+    await store.signedInAs("a", "ben", true);
+    expect(await store.wantsDevice("a")).toBe(false);
+    await store.signOut("a");
+    await store.signedInAs("a", "ben", true);
+    expect(await store.wantsDevice("a")).toBe(false);
+  });
 });
 
 it("writes no token of an earlier sign-in after the next one's", async () => {

@@ -1947,14 +1947,15 @@ func (q *Queries) Undelivered(ctx context.Context, arg UndeliveredParams) ([]Rep
 }
 
 const updateQuestion = `-- name: UpdateQuestion :execrows
-UPDATE questions SET status = ?1, replaced_by = ?2, closed_at = ?3
-WHERE owner_id = ?4 AND id = ?5
+UPDATE questions SET status = ?1, replaced_by = ?2, closed_at = ?3, waiting = ?4
+WHERE owner_id = ?5 AND id = ?6
 `
 
 type UpdateQuestionParams struct {
 	Status     string
 	ReplacedBy string
 	ClosedAt   sql.NullInt64
+	Waiting    bool
 	OwnerID    string
 	ID         string
 }
@@ -1964,6 +1965,7 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 		arg.Status,
 		arg.ReplacedBy,
 		arg.ClosedAt,
+		arg.Waiting,
 		arg.OwnerID,
 		arg.ID,
 	)

@@ -23,7 +23,11 @@ it("delivers device changes without refreshing the phone library", async () => {
 async function poll(kind: string) {
   const source = { id: "home.example", name: "Home", url: "https://home.example", addedAt: 0 };
   const tokens = { [source.id]: { kind: "password", token: "home-token" } };
-  const store = { load: async () => ({ sources: [source], tokens }), getDevice: async () => null } as unknown as SourceStore;
+  const store = {
+    load: async () => ({ sources: [source], tokens }),
+    getDevice: async () => null,
+    signInOf: () => 0,
+  } as unknown as SourceStore;
   const disk = fakeDisk({ "sync_v1.json": JSON.stringify({ v: 1, cursor: 1, inbox: [], threads: {}, order: [] }) });
   const diskOf = () => disk;
   const events = Array.from({ length: 100 }, (_, i) => ({ seq: i + 2, kind, thread: kind === "post.added" ? "t" : undefined, at: i * 10 }));

@@ -1,42 +1,72 @@
-// The button beside a drawing inside a note's text, and the mark of what is not saved yet.
+// The button beside a drawing inside a note's text, and what says that a change of it waits on this device.
+import { errorLine } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { ContextType } from "react";
+import type { Services } from "../../../app/services.tsx";
 import { words } from "../../../app/unsentStore.ts";
-import { HOME, onUnsaved } from "../../../app/unsentWords.ts";
+import { HOME } from "../../../app/unsentWords.ts";
 import type { DrawingActions } from "./actions.ts";
+import { onKeptDrawings } from "./keptInNote.ts";
 import type { Start } from "./session.ts";
+import type { Draft } from "./unsavedDrawings.ts";
 
-/** Puts both after the picture; returns what stops the mark from following this browser's copy. */
+/** Puts both after the picture; returns what stops them from following this browser's copy. */
 export function inlineEdit(
   img: HTMLImageElement,
   file: FileRef,
   actions: NonNullable<ContextType<typeof DrawingActions>>,
   resolve: Start["resolve"],
-  server = HOME,
+  app: Services,
 ): () => void {
-  const edit = document.createElement("button");
-  edit.type = "button";
-  edit.className = "cz-btn draw-inline";
-  edit.textContent = S.drawing.edit;
+  const start: Start = {
+    title: actions.title,
+    id: actions.id,
+    version: actions.version,
+    file,
+    inline: file.name,
+    resolve,
+    fresh: actions.fresh(file.name),
+  };
+  const button = (label: string, className = "cz-btn") => {
+    const made = document.createElement("button");
+    made.type = "button";
+    made.className = className;
+    made.textContent = label;
+    return made;
+  };
+  const edit = button(S.drawing.edit, "cz-btn draw-inline");
   edit.setAttribute("aria-label", `${S.drawing.edit}: ${img.alt || file.name}`);
-  edit.onclick = () =>
-    actions.open({
-      title: actions.title,
-      id: actions.id,
-      version: actions.version,
-      file,
-      inline: file.name,
-      resolve,
-      fresh: actions.fresh(file.name),
-    });
+  edit.onclick = () => actions.open(start);
+  // Spans, for the picture stands in a paragraph.
+  const waits = document.createElement("span");
+  waits.className = "draw-inline draw-waits";
   const mark = document.createElement("span");
-  mark.className = "draw-inline draw-unsaved";
-  mark.textContent = S.drawing.dirty;
+  mark.className = "draw-unsaved";
+  const put = button(S.drawing.putIn);
+  const problem = document.createElement("span");
+  problem.setAttribute("role", "alert");
   const show = () => {
-    mark.hidden = words.read(server, "drawing", `${actions.id}/${file.name}`) === null;
+    const kept = words.read(app.source?.id ?? HOME, "drawing", `${actions.id}/${file.name}`);
+    waits.hidden = kept === null;
+    if (kept === null) problem.textContent = "";
+    mark.textContent = kept && (JSON.parse(kept) as Draft).waits ? S.drawing.waitsInNote : S.drawing.dirty;
+  };
+  put.onclick = async () => {
+    put.disabled = true;
+    problem.textContent = "";
+    try {
+      const { putKept } = await import("./putKept.ts");
+      await putKept(app, start);
+      edit.focus();
+    } catch (e) {
+      problem.textContent = errorLine(e, S.drawing.lost);
+    } finally {
+      put.disabled = false;
+    }
   };
   show();
-  img.after(edit, mark);
-  return onUnsaved(show);
+  waits.append(mark, put, problem);
+  img.after(edit, waits);
+  return onKeptDrawings(show);
 }

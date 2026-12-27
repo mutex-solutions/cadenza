@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import {
@@ -10,6 +10,7 @@ import {
   getDevicePushTokenAsync,
   getExpoPushTokenAsync,
   getLastNotificationResponse,
+  getNotificationChannelAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
@@ -18,8 +19,10 @@ import {
   setNotificationHandler,
 } from "expo-notifications";
 import { relayNotification, type PhoneOS } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
+import { NotAllowed } from "../lib/notifyAsk";
 import {
+  canSendToPhone,
   disablePushRegistration,
   enablePushNotifications,
   ensurePushRegistration,
@@ -30,6 +33,7 @@ import {
 import type { PushRoute } from "../lib/push";
 import { S } from "@cadenza/strings";
 import { DEV_APP } from "./devApp";
+import { PHONE_SYSTEM } from "./phoneSystem";
 
 setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
@@ -47,14 +51,40 @@ function nativeDeviceName(): string {
   return Device.modelName ?? (OS === "ios" ? "iPhone" : "Android phone");
 }
 
+/** The one Android channel: people can turn it off or make it silent, and no app can undo that. */
+const CHANNEL = "default";
+
+/** What the phone's own settings do to notifications that arrive: hold them all back, or show them without a sound. */
+export interface SystemLimit {
+  blocked: boolean;
+  why: string;
+}
+
+const BLOCKED: SystemLimit = { blocked: true, why: `${S.notifications.blocked(PHONE_SYSTEM)}. ${S.notifications.allowThere}` };
+
+/**
+ * What the phone's own settings do to notifications, or null when they arrive and ring. The one place that knows whether
+ * they are blocked, by the app's permission or by Android's channel. Never asks the person.
+ */
+export async function systemLimit(): Promise<SystemLimit | null> {
+  if (!(await hasPermission())) return BLOCKED;
+  const channel = Platform.OS === "android" ? await getNotificationChannelAsync(CHANNEL) : null;
+  if (channel?.importance === AndroidImportance.NONE) return BLOCKED;
+  const silent = channel?.importance === AndroidImportance.MIN || channel?.importance === AndroidImportance.LOW;
+  return silent ? { blocked: false, why: S.notifications.phoneSilences } : null;
+}
+
 async function askPermission(): Promise<void> {
   if (OS === "android") {
-    await setNotificationChannelAsync("default", { name: "Cadenza", importance: AndroidImportance.HIGH });
+    await setNotificationChannelAsync(CHANNEL, { name: "Cadenza", importance: AndroidImportance.HIGH });
   }
-  let perm = await getPermissionsAsync();
-  if (!perm.granted) perm = await requestPermissionsAsync();
-  if (!perm.granted) throw new Error(`Notifications are off for Cadenza. Turn them on in ${OS === "ios" ? "iOS" : "Android"} settings.`);
+  if (!(await hasPermission())) await requestPermissionsAsync();
+  const limit = await systemLimit();
+  if (limit?.blocked) throw new NotAllowed(limit.why);
 }
+
+/** Opens the app's page in the phone's own settings. */
+export const openPhoneSettings = (): Promise<void> => Linking.openSettings();
 
 async function hasPermission(): Promise<boolean> {
   return (await getPermissionsAsync()).granted;
@@ -82,7 +112,7 @@ function deps(client: Client, devices: DeviceRegistrations): PushRegistrationDep
 
 /** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
 export async function enableNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
-  if (DEV_APP) throw new Error(S.notifications.devApp);
+  if (DEV_APP) throw new PlainError(S.notifications.devApp);
   await enablePushNotifications(deps(client, devices));
 }
 
@@ -92,7 +122,13 @@ export function pushProblem(client: Client): Promise<string | null> {
   return phonePushProblem({ client, os: OS, hasExpoProject: projectId() !== "", fetch: (input, init) => globalThis.fetch(input, init) });
 }
 
-/** Renews this source's saved registration without prompting when its relay handle is due or the server lost it. */
+/** Whether this phone could get notifications from this source; also false when the source can't be asked now. */
+export function canNotify(client: Client): Promise<boolean> {
+  if (DEV_APP) return Promise.resolve(false);
+  return canSendToPhone({ client, os: OS, hasExpoProject: projectId() !== "" });
+}
+
+/** Keeps this source's registration good without prompting (ensurePushRegistration). */
 export async function ensureNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
   await ensurePushRegistration(deps(client, devices));
 }
@@ -100,12 +136,12 @@ export async function ensureNotifications(client: Client, devices: DeviceRegistr
 /**
  * Shows a relay push that arrived as data only (foreground fallback): what
  * the relay would show, the owner's own title with private titles off, else
- * fixed wording for its kind, and the badge count.
+ * fixed wording for its kind, and the badge count. A request for a key says nothing here: no source has confirmed it.
  */
 export function onRelayPush(): () => void {
   const sub = addNotificationReceivedListener((n) => {
     const data = n.request.content.data;
-    if (n.request.content.title || !data || typeof data.kind !== "string") return;
+    if (n.request.content.title || !data || typeof data.kind !== "string" || data.kind === "key") return;
     const shown = relayNotification(data);
     void scheduleNotificationAsync({
       content: { title: shown.title, body: shown.body, data: { ...data, url: shown.url } },

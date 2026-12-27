@@ -12,7 +12,7 @@ import {
   type LibraryFilter,
   type Source,
 } from "@cadenza/app-state";
-import { createClient, deviceChange } from "@cadenza/app-transport";
+import { createClient, deviceChange, PlainError } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import { unreached } from "../lib/owedSignOuts";
@@ -92,7 +92,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
       // By id: the hosted service is the same source on its web and API hosts.
       const existing = find(sourceId(url));
       const added = existing ? { ok: true as const, source: existing } : addSource(listNow.current, url, Date.now());
-      if (!added.ok) throw new Error(added.error);
+      if (!added.ok) throw new PlainError(added.error);
       const { source } = added;
       arriving.add(source.id);
       try {

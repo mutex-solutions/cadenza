@@ -92,8 +92,18 @@ const ReasonWriting = "writing"
 const ReasonOwnerOnly = "owner_only"
 
 // ReasonNeedsUpdate means the app is too old to show whose
-// words an artifact holds.
+// words an artifact holds. It is also a conflict because a message about a key
+// is of a later version than the server reads: there the server is the old one.
 const ReasonNeedsUpdate = "needs_update"
+
+// Reasons about letting an agent's program use a key.
+const (
+	ReasonNotPaired    = "not_paired"    // no helper on this computer that the owner allowed
+	ReasonPaired       = "paired"        // the computer has another helper already
+	ReasonBlocked      = "blocked"       // the owner blocked requests from this computer
+	ReasonBadSignature = "bad_signature" // not signed by the helper it names
+	ReasonClosed       = "closed"        // the request is over
+)
 
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.

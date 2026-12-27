@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -83,9 +84,43 @@ type DrawInput struct {
 	Remove      []string
 }
 
-// Draw checks the grant before opening the scene and again with the artifact
-// locked when posting. File storage and shape edits run outside the lock.
+// retryID names the change, so that the same one on the same version is known
+// when the agent sends it again.
+func (in DrawInput) retryID(id string) (string, error) {
+	b, err := json.Marshal(struct {
+		Artifact string           `json:"artifact"`
+		Base     int              `json:"base"`
+		Add      []map[string]any `json:"add,omitempty"`
+		Set      []map[string]any `json:"set,omitempty"`
+		Remove   []string         `json:"remove,omitempty"`
+	}{id, in.BaseVersion, in.Add, in.Set, in.Remove})
+	if err != nil {
+		return "", kernel.Invalid("check add, set and remove")
+	}
+	return fmt.Sprintf("draw-%x", sha256.Sum256(b)), nil
+}
+
+// Draw saves the changed drawing as the next version. The same change on the
+// same version returns the version it made, as repeating a post does: an
+// agent whose answer was lost sends it again.
 func (s *Service) Draw(ctx context.Context, a Actor, id string, in DrawInput) (NoteSaved, error) {
+	retry, err := in.retryID(id)
+	if err != nil {
+		return NoteSaved{}, err
+	}
+	out, err := s.draw(ctx, a, id, retry, in)
+	if kernel.Is(err, kernel.KindConflict) {
+		// A change that was saved is stale when it comes again.
+		if prev, gerr := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, retry); gerr == nil {
+			return NoteSaved{ArtifactID: prev.ThreadID, PostID: prev.ID, Version: prev.Seq}, nil
+		}
+	}
+	return out, err
+}
+
+// draw checks the grant before opening the scene and again with the artifact
+// locked when posting. File storage and shape edits run outside the lock.
+func (s *Service) draw(ctx context.Context, a Actor, id, retry string, in DrawInput) (NoteSaved, error) {
 	var out NoteSaved
 	prev, title, err := s.editableDrawing(ctx, a, id, in)
 	if err != nil {
@@ -127,7 +162,6 @@ func (s *Service) Draw(ctx context.Context, a Actor, id string, in DrawInput) (N
 		f.Drawing = &media.DrawingPictures{Inside: inside, Shapes: scene.Count()}
 	}
 	refs := withPreviews([]media.FileRef{f})
-	retry := kernel.NewID("draw")
 	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, SessionID: a.SessionID, ByAgent: a.Agent, ByMachine: a.MachineName, RetryID: retry, BaseSeq: in.BaseVersion, Title: title, Summary: scene.Words(), Files: hashes(refs), Attachments: []Attachment{{File: &f}}, CreatedAt: s.clock.Now()}
 	err = s.files.WriteGenerated(ctx, a.Owner, f, b, func(record files.RecordFiles) error {
 		return s.checked(ctx, a, id, func(g *gate) error {
@@ -136,8 +170,8 @@ func (s *Service) Draw(ctx context.Context, a Actor, id string, in DrawInput) (N
 				if err != nil {
 					return err
 				}
-				if to.t.Version() != in.BaseVersion {
-					return drawingStale(id)
+				if v := to.t.Version(); v != in.BaseVersion {
+					return drawnOver(id, in.BaseVersion, v)
 				}
 				if err = record(ctx, r); err != nil {
 					return err
@@ -149,6 +183,13 @@ func (s *Service) Draw(ctx context.Context, a Actor, id string, in DrawInput) (N
 		})
 	})
 	return out, err
+}
+
+// drawnOver refuses a change of version base of a drawing that is at latest.
+func drawnOver(id string, base, latest int) error {
+	return kernel.Conflict("the drawing is at version %d, not %d, so nothing was saved", latest, base).
+		WithReason(kernel.ReasonStale).WithArtifact(id).
+		WithFix("run `cadenza open %s` to see its shapes now, then draw on version %d", id, latest)
 }
 
 func (s *Service) editableDrawing(ctx context.Context, a Actor, id string, in DrawInput) (*Post, string, error) {
@@ -165,8 +206,8 @@ func (s *Service) editableDrawing(ctx context.Context, a Actor, id string, in Dr
 			if to.t.Kind != librarydomain.KindDrawing {
 				return kernel.NotFound("drawing not found")
 			}
-			if to.t.Version() != in.BaseVersion {
-				return drawingStale(id)
+			if v := to.t.Version(); v != in.BaseVersion {
+				return drawnOver(id, in.BaseVersion, v)
 			}
 			title = to.t.Title
 			prev, err = latestPost(ctx, r, to.t)

@@ -283,8 +283,10 @@ After the Release workflow succeeds for a version tag of the newest line, `.gith
 the signed iOS release IPA and uploads it to TestFlight for internal testers; a candidate goes there as its release's
 version (see
 [docs/maintainers/ios-testflight-setup.md](docs/maintainers/ios-testflight-setup.md)). It also runs by hand from Actions for builds that
-are not tied to a release; a rejected tag triggers neither. The unsigned iOS simulator
-app builds nightly and before a release (`.github/workflows/macos.yml`).
+are not tied to a release; a rejected tag triggers neither. Nightly and before a release
+(`.github/workflows/macos.yml`) the app is built for the iOS simulator and used there: it starts, signs in with a password, and
+opens a question and a note. A crash or an error the app logs fails the run; its pictures and logs are kept for five days as
+`ios-simulator`. Push, sharing into the app, Universal Links and updates over the air are tested only on a real iPhone.
 
 A build run by hand takes its version from `expo.version` in `client/apps/mobile/app.json`, which on `main` is the
 next minor: TestFlight hides a build whose version is below one testers already have.
@@ -361,8 +363,8 @@ When a later release with this native side is out by then, send that one instead
 3. The release v0.3.8 is published, and its Android build passed the size check, which also fails when the build forgot
    `--init-script ../metro/function-names.gradle`.
 4. The test builds of v0.3.8 work on a real iPhone and a real Android phone: sign in, read an artifact, answer a question, attach a file,
-   write a canvas, search.
-5. One iPhone and one Android phone are ready with the app of **v0.3.7**, signed in, with a canvas on them. **Settings → About** says
+   write a note, search.
+5. One iPhone and one Android phone are ready with the app of **v0.3.7**, signed in, with a note on them. **Settings → About** says
    `0.3.7`. A test build of v0.3.8 can't show whether the update works: it has the new code already.
 6. The update service has nothing for this runtime yet. Both platforms answer `204`:
 
@@ -387,7 +389,7 @@ gh workflow run ota.yml --ref main -f ref=v0.3.8 -f platform=ios -f message="v0.
    back to it.
 2. The command above answers `200` for that platform.
 3. On the phone with v0.3.7: open the app and leave it open for a minute, close it fully, open it again. **Settings → About** says
-   `0.3.8, on 0.3.7 (…)`. You are still signed in, the canvas is there, and the list of step 4 works.
+   `0.3.8, on 0.3.7 (…)`. You are still signed in, the note is there, and the list of step 4 works.
 4. A phone with an older app, if you have one, stays as it is.
 5. Look at the reports of crashes in App Store Connect and the Play Console that day and the next.
 

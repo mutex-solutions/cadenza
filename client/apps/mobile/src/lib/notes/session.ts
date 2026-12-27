@@ -4,10 +4,11 @@
 // typed while a request is on its way is on the phone all the same.
 import { MEMBER_SAVE_AFTER_MS, retryDelay, showAhead, type DraftText, type NoteEditorText, type NoteSaved } from "@cadenza/app-state";
 import { keepVersion } from "./localVersions";
+import { fileFrom } from "./noteFile";
 import { sameFiles, sameNote, sameWords } from "./sameNote";
 import type { NoteLink, SessionDeps, SessionState } from "./sessionState";
-import type { Claim, NoteRecord } from "./store";
-import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SHOW_AGAIN_MS } from "./timing";
+import type { Claim } from "./store";
+import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SAFE_WAIT_MS, SHOW_AGAIN_MS } from "./timing";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
 
@@ -39,6 +40,8 @@ export class NoteSession {
   /** Tries again by itself while the source is away: a short gap may be over before anything else notices it. */
   private again: unknown;
   private tries = 0;
+  /** The phone refused the file: what is on the screen is only there. */
+  private unwritten = false;
 
   constructor(private readonly d: SessionDeps) {
     this.claim = d.store.claim(d.key);
@@ -213,6 +216,12 @@ export class NoteSession {
     this.later(() => this.keepOnSource());
   }
 
+  /** The text is kept as a version now, and this resolves once the source answered or could not be asked. */
+  async keepNow(): Promise<void> {
+    await this.flush().catch(() => undefined);
+    if (!this.local) await this.request(() => this.keepOnSource()).catch(() => undefined);
+  }
+
   /**
    * The person leaves the note. Resolves once the text is on the phone; sending goes on after that. Rejects when the
    * file could not be written: the text is then only in the editor.
@@ -225,6 +234,26 @@ export class NoteSession {
     this.reached();
     if (this.local) await this.keepLocal();
     else this.later(() => this.keepOnSource());
+  }
+
+  /**
+   * Before the person leaves: nothing when everything typed is on the phone, else whether it is safe there or on the
+   * source, once that is known. A phone or a source that doesn't answer is not waited for.
+   */
+  safe(): Promise<boolean> | undefined {
+    if (this.closed || (this.pause === undefined && this.filing === undefined && !this.unwritten)) return undefined;
+    const kept = this.flush().then(
+      () => true,
+      // It is on its way to the source all the same.
+      () => this.request(() => Promise.resolve()).then(() => !this.local && !this.dirty),
+    );
+    return new Promise((done) => {
+      const late = this.d.setTimer(() => done(false), SAFE_WAIT_MS);
+      void kept.then((safe) => {
+        this.d.clearTimer(late);
+        done(safe);
+      });
+    });
   }
 
   /** The note's file went elsewhere (it was moved): nothing more is written here, also not on leaving. */
@@ -315,40 +344,20 @@ export class NoteSession {
     try {
       held = await this.d.store.write(this.claim, (kept) => {
         text = this.state.text;
-        return this.fileFrom(kept, text);
+        return fileFrom(kept, text, this.d, { unsent: this.dirty, closed: this.state.closed });
       });
     } catch (e) {
+      this.unwritten = true;
       this.set({ status: "failed", error: this.d.errorText(e) });
       throw e;
     }
+    this.unwritten = false;
     if (!held) return this.set({ status: "failed", error: CLOSED });
     this.hasFile = true;
     const waits = !!this.d.link?.owner && this.pause !== undefined;
     // Lines of somebody else that came in tell of themselves as typing does, and the source has them.
     const rests = waits && !this.dirty ? "saved" : "onPhone";
     if (this.local || waits) this.set({ status: sameNote(this.state.text, text) ? rests : "saving", error: undefined });
-  }
-
-  /** The file for `text`: what is kept, when that says the same. */
-  private fileFrom(kept: NoteRecord | undefined, text: DraftText): NoteRecord {
-    const link = this.d.link;
-    const unsent = this.dirty;
-    const { closed } = this.state;
-    const state = link?.snapshot(unsent ? text : undefined);
-    const sameText = !!kept && sameNote(kept.text, text);
-    const sameState = () =>
-      kept?.unsent === unsent &&
-      kept.closed === closed &&
-      kept.artifactId === link?.artifactId &&
-      JSON.stringify(kept.state) === JSON.stringify(state);
-    if (kept && sameText && (!link || sameState())) return kept;
-    return {
-      ...kept,
-      key: this.d.key,
-      text,
-      updatedAt: sameText ? kept.updatedAt : this.d.now(),
-      ...(link && { unsent, state, closed, artifactId: link.artifactId, draftId: state?.draftId }),
-    };
   }
 
   private send(): Promise<void> {

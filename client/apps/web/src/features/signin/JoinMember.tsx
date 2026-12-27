@@ -1,5 +1,6 @@
 /** Opening the page never takes a place. Confirm the new account first. */
 import { useCallback, useEffect, useState } from "react";
+import { readVersion } from "@cadenza/app-state";
 import type { Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
@@ -17,7 +18,7 @@ export function JoinMember({ token, onDone }: { token: string; onDone: () => voi
   const human = useHumanCheck("invite");
   const load = useCallback(() => {
     setError(null);
-    void client.call("version").then(setVersion, setError);
+    void readVersion(client).then(setVersion, setError);
   }, [client]);
   useEffect(load, [load]);
   const terms = version?.legal?.terms_version;

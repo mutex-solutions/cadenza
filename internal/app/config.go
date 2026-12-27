@@ -33,6 +33,7 @@ const DefaultAndroidAppURL = "https://github.com/mutex-solutions/cadenza/release
 type Config struct {
 	secretKey []byte
 	autoKey   string
+	keyPlace  string // where the key comes from: its file in full, or CADENZA_SECRET_KEY
 	traces    traceConfig
 	Addr      string // listen address, e.g. ":24411"; empty until ResolveListen when CADENZA_ADDR is unset
 	autoAddr  bool   // CADENZA_ADDR unset: the port comes from the data folder
@@ -105,6 +106,9 @@ type Config struct {
 	// TrustedProxies are the reverse proxies in front of the server
 	// (CADENZA_TRUSTED_PROXIES): only their X-Forwarded-For is believed.
 	TrustedProxies []netip.Prefix
+
+	// AgentKeys lets agents' programs use a key a person sends (keys.go).
+	AgentKeys bool
 
 	MetricsToken string // turns on /metrics, for scrapers that send it as a Bearer token
 	LogFormat    string // "text" (default) or "json"
@@ -203,6 +207,9 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return c, err
 	}
 	if err := c.resolveMode(); err != nil {
+		return c, err
+	}
+	if c.AgentKeys, err = agentKeys(get(agentKeysVar), c.PublicURL); err != nil {
 		return c, err
 	}
 	if err := c.loadHomePassword(getenv("CADENZA_HOME_PASSWORD")); err != nil {

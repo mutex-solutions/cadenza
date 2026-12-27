@@ -9,6 +9,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./agentKeys": "./src/screens/agentKeys.ts",
     "./noteEditor": "./src/screens/noteEditor.ts"
   },
   "scripts": {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -237,6 +238,13 @@ func load(ctx context.Context, conn *pgx.Conn, in RestoreInput) error {
 	}
 	if err := resetIdentities(ctx, tx, in.Tables); err != nil {
 		return err
+	}
+	// With the rows, so that no request for a key is ever open in a restored
+	// database. A backup from before that table has none.
+	if slices.Contains(in.Tables, "key_requests") {
+		if _, err := tx.Exec(ctx, statement("CloseOpenKeyRequests"), sqlstore.KeyRequestsRestored, time.Now().UnixMilli()); err != nil {
+			return fmt.Errorf("close the open requests for a key: %w", err)
+		}
 	}
 	if _, err := tx.Exec(ctx, sqlstore.ForgetUpdateSchedule); err != nil {
 		return fmt.Errorf("restart the update check's schedule: %w", err)

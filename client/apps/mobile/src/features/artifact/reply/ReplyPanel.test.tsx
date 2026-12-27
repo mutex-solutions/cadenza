@@ -5,7 +5,7 @@ import { AccessibilityInfo, Pressable, ScrollView } from "react-native";
 import { Text } from "../../../ui/Text";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { writersOf } from "@cadenza/app-state";
-import { uploadFiles } from "@cadenza/app-transport";
+import { uploadFiles, PlainError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { pickToAttach } from "../../../native/photos";
 import { aQuestion, aReply, aView, fakeClient, renderInApp } from "../../../test/artifact";
@@ -225,7 +225,7 @@ describe("ReplyPanel", () => {
     const s = setup(aView());
     let lost = true;
     s.client.call.mockImplementation(async (name: string) => {
-      if (name === "add-reply" && lost) throw new Error("offline");
+      if (name === "add-reply" && lost) throw new PlainError("offline");
       return {} as never;
     });
     await renderInApp(s.ui, s);
@@ -248,7 +248,7 @@ describe("ReplyPanel", () => {
     upload.mockImplementation(async () => [{ sha256: "s", size: 3, type: "image/webp", name: "p.webp" }]);
     const s = setup(aView());
     s.client.call.mockImplementation(async (name: string) => {
-      if (name === "add-reply") throw new Error("offline");
+      if (name === "add-reply") throw new PlainError("offline");
       return {} as never;
     });
     let arrive: (v: ThreadView) => void = () => undefined;
@@ -295,7 +295,7 @@ describe("ReplyPanel", () => {
       await renderInApp(<Live />, s);
       return bodies;
     }
-    const offline = () => Promise.reject(new Error("offline"));
+    const offline = () => Promise.reject(new PlainError("offline"));
     const write = (text: string) => fireEvent.changeText(screen.getByLabelText("Your note"), text);
     const written = () => screen.getByLabelText("Your note").props.value as string;
     const there = (text: string, send_id?: string) =>
@@ -308,7 +308,7 @@ describe("ReplyPanel", () => {
       expect(await screen.findByText("Offline.")).toBeTruthy();
       await write("Second");
       pick.mockResolvedValue([photoFile()]);
-      upload.mockRejectedValue(new Error("upload failed"));
+      upload.mockRejectedValue(new PlainError("upload failed"));
       await attach();
       await fireEvent.press(btn("Send note"));
       expect(await screen.findByText("Upload failed.")).toBeTruthy();
@@ -388,7 +388,7 @@ describe("ReplyPanel", () => {
     });
   });
   it("shows why a photo couldn't be taken", async () => {
-    pick.mockRejectedValue(new Error("Camera access is off"));
+    pick.mockRejectedValue(new PlainError("Camera access is off"));
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await attach("Take a photo or video");
@@ -445,7 +445,7 @@ describe("ReplyPanel", () => {
   });
   it("shows a failed send", async () => {
     const s = setup(aView());
-    s.client.call.mockRejectedValueOnce(new Error("Offline"));
+    s.client.call.mockRejectedValueOnce(new PlainError("Offline"));
     await renderInApp(s.ui, s);
     await fireEvent.changeText(screen.getByLabelText("Your note"), "Hi");
     await fireEvent.press(btn("Send note"));

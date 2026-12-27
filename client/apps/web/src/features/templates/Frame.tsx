@@ -1,4 +1,5 @@
 // A custom block's sample in a closed frame: nothing its author wrote runs, opens anything or loads anything.
+import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef } from "react";
 import { keepsPaper } from "@cadenza/app-state";
 import { useLook } from "../../theme/look.ts";
@@ -54,7 +55,7 @@ export function Frame({ html, title }: { html: string; title: string }) {
           staticBlocks: true,
           blockHeight: HIGHEST,
           inlineHtml: { sample: html },
-          resolveFile: () => Promise.reject(new Error("A sample has no files.")),
+          resolveFile: () => Promise.reject(new PlainError("A sample has no files.")),
           openLink: () => undefined,
         });
         stop = () => viewer.destroy();

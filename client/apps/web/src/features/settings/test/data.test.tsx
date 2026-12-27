@@ -13,7 +13,7 @@ describe("Settings → Data", () => {
     const data = await screen.findByRole("radiogroup", { name: "Keep archived artifacts" });
     const forever = within(data).getByRole("radio", { name: "Forever" });
     await screen.findByText(/deleted for good after 7 days/);
-    expect(forever.getAttribute("aria-checked")).toBe("true");
+    await waitFor(() => expect(forever.getAttribute("aria-checked")).toBe("true"));
     fireEvent.click(within(data).getByRole("radio", { name: "30 days" }));
     expect(await screen.findByText("Archived artifacts are deleted after 30 days")).toBeTruthy();
     expect(within(data).getByRole("radio", { name: "30 days" }).getAttribute("aria-checked")).toBe("true");

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
 import { shellOf } from "../../test/shellSources";
@@ -34,7 +35,7 @@ describe("DataSection", () => {
   });
 
   it("restores the previous selection when saving fails", async () => {
-    const call = await show("member", new Error("retention not saved"));
+    const call = await show("member", new PlainError("retention not saved"));
     await fireEvent.press(screen.getByRole("tab", { name: "Forever" }));
     expect(call).toHaveBeenCalledWith("retention-set", { body: { archived_days: 0 } });
     expect(await screen.findByText("Retention not saved.")).toBeTruthy();
@@ -57,7 +58,7 @@ describe("DataSection", () => {
   });
 
   it("turns the switch back when saving fails", async () => {
-    await show("member", new Error("not saved"), { agents_archive_others: false });
+    await show("member", new PlainError("not saved"), { agents_archive_others: false });
     await fireEvent.press(screen.getByRole("switch"));
     expect(await screen.findByText("Not saved.")).toBeTruthy();
     expect(screen.getByRole("switch")).not.toBeChecked();

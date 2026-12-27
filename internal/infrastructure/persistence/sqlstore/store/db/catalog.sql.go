@@ -271,8 +271,30 @@ func (q *Queries) RememberBlockSelection(ctx context.Context, arg RememberBlockS
 	return err
 }
 
+const setTemplateBlocks = `-- name: SetTemplateBlocks :exec
+UPDATE templates SET blocks = ?1
+WHERE owner_id = ?2 AND name = ?3 AND version = ?4
+`
+
+type SetTemplateBlocksParams struct {
+	Blocks  string
+	OwnerID string
+	Name    string
+	Version int64
+}
+
+func (q *Queries) SetTemplateBlocks(ctx context.Context, arg SetTemplateBlocksParams) error {
+	_, err := q.db.ExecContext(ctx, setTemplateBlocks,
+		arg.Blocks,
+		arg.OwnerID,
+		arg.Name,
+		arg.Version,
+	)
+	return err
+}
+
 const templateVersions = `-- name: TemplateVersions :many
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = ?1 AND name = ?2 ORDER BY version DESC
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = ?1 AND name = ?2 ORDER BY version DESC
 `
 
 type TemplateVersionsParams struct {
@@ -296,7 +318,47 @@ func (q *Queries) TemplateVersions(ctx context.Context, arg TemplateVersionsPara
 			&i.Source,
 			&i.Definition,
 			&i.CreatedAt,
+			&i.Blocks,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const templatesWithoutBlock = `-- name: TemplatesWithoutBlock :many
+SELECT name, version FROM templates
+WHERE owner_id = ?1 AND definition LIKE ?2 AND blocks NOT LIKE ?3 ORDER BY name, version
+`
+
+type TemplatesWithoutBlockParams struct {
+	OwnerID string
+	Uses    string
+	Says    string
+}
+
+type TemplatesWithoutBlockRow struct {
+	Name    string
+	Version int64
+}
+
+func (q *Queries) TemplatesWithoutBlock(ctx context.Context, arg TemplatesWithoutBlockParams) ([]TemplatesWithoutBlockRow, error) {
+	rows, err := q.db.QueryContext(ctx, templatesWithoutBlock, arg.OwnerID, arg.Uses, arg.Says)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TemplatesWithoutBlockRow{}
+	for rows.Next() {
+		var i TemplatesWithoutBlockRow
+		if err := rows.Scan(&i.Name, &i.Version); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
