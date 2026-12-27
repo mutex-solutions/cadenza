@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 
@@ -24,8 +25,6 @@ import (
 const (
 	minReaders = 4
 	maxReaders = 16
-	// idleReaders stay open between bursts.
-	idleReaders = 2
 	// busyTimeoutMs bounds how long a statement waits for a lock held by
 	// another process (this one never contends with itself).
 	busyTimeoutMs = 5000
@@ -157,7 +156,9 @@ func openPools(ctx context.Context, path string, wrap sqlstore.DriverWrapper, lo
 	if err != nil {
 		return nil, errors.Join(err, w.Close())
 	}
-	r.SetMaxIdleConns(idleReaders)
+	// Keep readers through a burst so later pages need not reopen the
+	// file and map it again. Release them after the burst.
+	r.SetConnMaxIdleTime(5 * time.Second)
 	// Upkeep, not anybody's query: the checkpointer is left out of what a
 	// wrapped driver counts (queries per action, the slow-query log).
 	c, err := openPool(path, nil, 1, roleCheckpointer)
@@ -220,6 +221,12 @@ func dsnFor(path string, r role) string {
 		pragmas.Set("_txlock", "immediate")
 	case roleReader:
 		pragmas.Add("_pragma", "query_only(1)")
+		// Read file pages directly instead of taking SQLite's shared page
+		// mutex on each visit. Each reader maps the same first 256 MiB;
+		// leave small address spaces alone.
+		if strconv.IntSize == 64 {
+			pragmas.Add("_pragma", "mmap_size("+strconv.Itoa(256<<20)+")")
+		}
 	}
 	if r == roleWriter || r == roleCheckpointer {
 		pragmas.Add("_pragma", "journal_size_limit("+strconv.Itoa(walSizeLimit)+")")

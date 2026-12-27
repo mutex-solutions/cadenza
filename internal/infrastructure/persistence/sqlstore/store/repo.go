@@ -46,6 +46,7 @@ type Store struct {
 	dialect sqlstore.Dialect
 	fill    *sqlstore.SearchFill
 	shared  atomic.Pointer[sharedPage]
+	copies  copyReads
 }
 
 // New is the store on pools, which it closes.
