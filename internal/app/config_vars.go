@@ -71,7 +71,7 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_SECRET_KEY_FILE", Mode: InAnyMode, Group: GroupStorage,
 		About: "Read the wrapping key from this file instead of `CADENZA_SECRET_KEY`."},
 	{Name: "CADENZA_AUTO_SECRET_KEY", Mode: InAnyMode, Group: GroupStorage,
-		About: "With `1`, create and use `secret.key` in the data folder unless a key is supplied. Creates it only when the SQLite database is in that folder too; with Postgres, supply a key. Docker and new installations with `install-server.sh` set this."},
+		About: "With `1`, create and use `secret.key` in the data folder unless a key is supplied. Creates it only together with a new SQLite database in that folder; an existing server and one with Postgres need a key from you. Docker and new installations with `install-server.sh` set this."},
 	{Name: "CADENZA_DATABASE", Shown: "`sqlite:$CADENZA_DATA_DIR/cadenza.db`", Mode: InAnyMode, Group: GroupStorage,
 		About: "`sqlite:<path>`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server. " +
 			"Cadenza adds TCP keepalives (`tcp_keepalives_idle=30`, `tcp_keepalives_interval=10`, `tcp_keepalives_count=6`, " +
