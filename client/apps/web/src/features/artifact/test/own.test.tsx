@@ -91,7 +91,7 @@ describe("your own artifacts", () => {
     const { f } = openArtifact(ownView("canvas", { unpublished: true }), {
       "POST /api/v1/artifacts/t1/publish": () => ({ body: { pages_off: 1 } }),
     });
-    expect(await screen.findByText(/^Unpublished\. Agents can't read it\./)).toBeTruthy();
+    expect(await screen.findByText(/^Hidden from agents\. Check public pages/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publish again" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
     expect(await screen.findByText(/public page is still off: turn it on under Share → Publish/)).toBeTruthy();
