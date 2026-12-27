@@ -1,5 +1,5 @@
 // A fresh page, never a copy of sample data. Only the latest input may replace its preview.
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import type { CatalogItem, PagePreview } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
@@ -15,8 +15,9 @@ import { HOME } from "../../app/unsentWords.ts";
 import { keptForm, type Kept } from "./keptForm.ts";
 import { Preview } from "./Preview.tsx";
 const words = S.templates;
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 export default function PageForm({ kind, name }: { kind: string; name: string }) {
-  const { client, source } = useServices();
+  const { client, source, toaster } = useServices();
   const [kept] = useState(() => keptForm(source?.id ?? HOME, `page/${kind}/${name}`));
   const [before, start] = useState<Kept>();
   const [item, setItem] = useState<CatalogItem>();
@@ -65,9 +66,14 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       live = false;
     };
   }, [client, kind, name, tries, kept]);
+  const [form, untouched] = useMemo(() => {
+    // Words kept by an earlier version of the app have no id yet.
+    const retry = before && values === before.values && title === (before.title ?? "") ? before.retry : undefined;
+    return [{ values, title, retry: retry ?? newId() }, !!retry];
+  }, [values, title, before]);
   useEffect(() => {
-    if (item && !(values === before?.values && title === (before.title ?? ""))) kept.keep({ values, title });
-  }, [item, kept, values, title, before]);
+    if (item && !untouched) kept.keep(form);
+  }, [item, kept, form, untouched]);
   const ownTitle = fields.some((f) => f.name === "title" && ["text", "long"].includes(f.type));
   const heading = (ownTitle ? String(values.title ?? "") : title).trim();
   const typed =
@@ -112,24 +118,23 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       clearTimeout(timer);
     };
   }, [client, name, drawn, values, draws]);
-  const body = useMemo(
-    () => ({
-      template: name,
-      data,
-      title: heading,
-      retry_id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""),
-    }),
-    [name, data, heading],
-  );
   const ready = !!heading && data !== undefined && !pending && !saving;
+  const onScreen = useRef(false);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => void (onScreen.current = false);
+  }, []);
   async function create() {
     if (!ready) return;
     save(true);
     fail("");
     try {
-      const result = await client.call("page-new", { body });
+      const result = await client.call("page-new", { body: { template: name, data, title: heading, retry_id: form.retry } });
       kept.clear();
-      navigate(artifactPath(result.artifact_id));
+      const open = () => navigate(artifactPath(result.artifact_id));
+      // Whoever went on to something else in the meantime stays there.
+      if (onScreen.current) open();
+      else toaster.news(words.saved(heading), open);
     } catch (e) {
       fail(errorLine(e));
       save(false);

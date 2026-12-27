@@ -526,6 +526,29 @@ describe("New from a template", () => {
     expect(call).toHaveBeenCalledWith("page-new", { body: expect.objectContaining({ data: { week: "Friday" } }) });
     expect(unsent.all(HOME.id)).toEqual([]);
   });
+  it("asks for the same page again after a lost answer, until the words change", async () => {
+    const { call } = await add(["templates"], [entry]);
+    const answer = call.getMockImplementation()!;
+    call.mockImplementation((name, ...rest) =>
+      name === "page-new" ? Promise.reject(new Error("The answer was lost.")) : answer(name, ...rest),
+    );
+    const ids = () =>
+      call.mock.calls.flatMap(([name, input]) => (name === "page-new" ? [(input as { body: { retry_id: string } }).body.retry_id] : []));
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Weekly"));
+    await fireEvent.changeText(screen.getByLabelText("Week"), "Friday");
+    await fireEvent.changeText(screen.getByLabelText("Title"), "My week");
+    await fireEvent.press(screen.getByText("Create"));
+    await screen.findByText("The answer was lost.");
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    await fireEvent.press(screen.getByText("Weekly"));
+    await fireEvent.press(screen.getByText("Create"));
+    expect(ids()).toHaveLength(2);
+    expect(ids()[1]).toBe(ids()[0]);
+    await fireEvent.changeText(screen.getByLabelText("Week"), "Monday");
+    await fireEvent.press(screen.getByText("Create"));
+    expect(new Set(ids()).size).toBe(2);
+  });
   it("takes a table typed or pasted as cells", async () => {
     const item = { ...entry, kind: "template", name: "sums" };
     const { call } = await add(["templates"], [item], { slots: [{ name: "results", label: "Results", block: "table", required: true }] });
