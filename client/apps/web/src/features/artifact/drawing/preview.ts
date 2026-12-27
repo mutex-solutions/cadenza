@@ -2,10 +2,14 @@
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { Services } from "../../../app/services.tsx";
 import { loadDrawing } from "./loadDrawing.ts";
-import { readScene, type Resolve } from "./scene.ts";
+import { S } from "@cadenza/strings";
+import { DrawingError, readScene, type Resolve } from "./scene.ts";
 export async function preview(app: Services, file: FileRef, resolve: Resolve, dark: boolean, keep?: { id: string; version: number }) {
   const scene = await readScene(file, resolve);
-  const image = await (await loadDrawing()).pictures(scene);
+  const { pictures } = await loadDrawing();
+  const image = await pictures(scene).catch(() => {
+    throw new DrawingError(S.drawing.damaged);
+  });
   if (keep)
     void image
       .upload(app.upload)

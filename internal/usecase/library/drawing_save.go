@@ -230,8 +230,10 @@ func pictureVersion(ctx context.Context, r Repo, x Reach, seq int) (*Post, media
 }
 
 // A note may include a self-contained scene. It cannot grant access to
-// files named inside the scene.
-func (s *Service) checkNoteDrawings(ctx context.Context, refs []media.FileRef) error {
+// files named inside the scene. A drawing the note had before (not in added)
+// may be from a server that took shapes the editor can't open: it must not
+// stop the words from being saved.
+func (s *Service) checkNoteDrawings(ctx context.Context, refs, added []media.FileRef) error {
 	seen := map[string]bool{}
 	for _, f := range refs {
 		if !sceneFile(f) || seen[f.SHA256] {
@@ -242,7 +244,16 @@ func (s *Service) checkNoteDrawings(ctx context.Context, refs []media.FileRef) e
 		if err != nil {
 			return err
 		}
-		if err = drawing.Check(b, nil); err != nil {
+		scene, err := drawing.Read(b)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(added, func(a media.FileRef) bool { return a.SHA256 == f.SHA256 }) {
+			if err = scene.CheckShapes(); err != nil {
+				return err
+			}
+		}
+		if err = scene.CheckPictures(nil); err != nil {
 			return err
 		}
 	}
@@ -250,8 +261,11 @@ func (s *Service) checkNoteDrawings(ctx context.Context, refs []media.FileRef) e
 }
 
 func (in DrawingInput) checkViews() error {
-	if len(in.Box) != 4 || in.Box[2] <= 0 || in.Box[3] <= 0 || len(in.Inside) > drawing.MaxImages {
-		return kernel.Invalid("check the drawing size and pictures")
+	if len(in.Inside) > drawing.MaxImages {
+		return drawing.TooManyPictures(len(in.Inside))
+	}
+	if len(in.Box) != 4 || in.Box[2] <= 0 || in.Box[3] <= 0 {
+		return kernel.Invalid("check the drawing size")
 	}
 	if in.PNG.Type != media.TypePNG && in.PNG.Type != media.TypeWebP || max(in.PNG.Width, in.PNG.Height) > media.MaxImageSide {
 		return kernel.Invalid("use a PNG or WebP up to 2560 pixels")

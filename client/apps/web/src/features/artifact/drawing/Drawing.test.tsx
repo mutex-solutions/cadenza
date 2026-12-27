@@ -380,6 +380,16 @@ it("keeps an agent's pictures when edit rights arrive after the post", async () 
   await screen.findByRole("button", { name: "Edit" });
   await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/drawing/pictures")).toHaveLength(1));
 });
+it("says a drawing is damaged, not that the file store is away", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  const view = ownView("upload", { kind: "drawing" });
+  view.posts[0]!.attachments = [{ index: 0, file: { ...file, drawing: { shapes: 1 } } }];
+  const engine = await loadDrawing();
+  vi.mocked(loadDrawing).mockResolvedValueOnce({ ...engine, pictures: () => Promise.reject(new TypeError("no length")) });
+  openArtifact(view);
+  await screen.findByText("This drawing can't be shown. Its file is damaged.");
+  expect(screen.queryByText(/file store/)).toBeNull();
+});
 vi.mock("@excalidraw/mermaid-to-excalidraw", () => ({
   parseMermaidToExcalidraw: async (source: string) => ({ elements: [{ type: source.startsWith("sequence") ? "rectangle" : "image" }] }),
 }));

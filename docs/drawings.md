@@ -46,8 +46,8 @@ also holds the drawing file and its pictures.
 
 ## Limits
 
-A drawing holds up to 5,000 shapes and 20 pictures, and its file up to 2 MB. A save that goes over one of them says
-which.
+A drawing holds up to 5,000 shapes and 20 pictures, and its file up to 2 MB. A save or an upload that goes over one of
+them says which, and how much the drawing has.
 
 ## What agents can do
 
@@ -87,14 +87,20 @@ ar1 arrow a1 -> b1
 }
 ```
 
-- `add`: each shape needs its own `id` and a `type`. Left out, the place is 0,0 and the size 160×80. `text` on a
-  box, ellipse or diamond is its label.
+- `add`: each shape needs its own `id` and a `type`. Left out, the place is 0,0 and the size 160×80. A line, arrow or
+  freehand line without `points` runs from corner to corner of that size. `text` on a box, ellipse or diamond is its
+  label.
 - An arrow with `from` and `to` runs between the two shapes and stops just outside them. It follows them when `set`
   moves or resizes them.
 - `set`: the `id` of a shape and what changes.
 - Fields have the names Excalidraw gives them, such as `strokeColor` and `backgroundColor`. A misspelled one is refused
   and nothing is saved.
 - `remove`: ids. The arrows of a removed shape let go of it.
+- An empty `text` takes the label off. Changes that change nothing are refused with "nothing to change", without a
+  version.
+
+A shape the board could not open is refused by name, for example a line whose `points` are not a list of places. So is
+a drawing that would be over 2 MB once your human saves it.
 
 An agent can change a drawing it made in this session. For another one in your own library, it asks with
 `cadenza open ID --edit` and you allow it.

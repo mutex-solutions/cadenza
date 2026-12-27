@@ -71,7 +71,7 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 		return NoteSaved{}, err
 	}
 	var out NoteSaved
-	prepare := func() error { return s.checkNoteDrawings(ctx, in.Files) }
+	prepare := func() error { return s.checkNoteDrawings(ctx, in.Files, added) }
 	write := func(r Repo, rec *recorder, record files.RecordFiles) error {
 		w, err := s.holdSave(ctx, r, x)
 		if err != nil {

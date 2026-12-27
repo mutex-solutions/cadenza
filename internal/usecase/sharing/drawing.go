@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/drawing"
@@ -98,7 +99,39 @@ func (s *Service) confirmCopy(ctx context.Context, owner kernel.OwnerID, c CopyC
 	if err := s.d.Files.Confirm(ctx, owner, copyFiles(c)); err != nil {
 		return err
 	}
+	if err := s.checkUnopened(ctx, owner, c, scenes); err != nil {
+		return err
+	}
 	return s.readDrawings(ctx, owner, scenes, vectors)
+}
+
+// checkUnopened checks the shapes of a drawing an agent made and nobody has
+// opened yet. It comes without pictures, so nothing else about it is known.
+func (s *Service) checkUnopened(ctx context.Context, owner kernel.OwnerID, c CopyContent, known map[string][]string) error {
+	if c.Kind != librarydomain.KindDrawing {
+		return nil
+	}
+	for _, a := range c.Post.Attachments {
+		f := a.File
+		if f == nil || f.Type != media.TypeOctetStream || !strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw") {
+			continue
+		}
+		if _, ok := known[f.SHA256]; ok {
+			continue
+		}
+		b, err := s.d.Files.Read(ctx, owner, f.SHA256, drawing.MaxScene)
+		if err != nil {
+			return err
+		}
+		scene, err := drawing.Read(b)
+		if err != nil {
+			return err
+		}
+		if err = scene.CheckShapes(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) readDrawings(ctx context.Context, owner kernel.OwnerID, scenes map[string][]string, vectors map[string]bool) error {
@@ -131,7 +164,7 @@ func checkDrawingPictures(d *media.DrawingPictures, pictures map[string]bool) ([
 		return nil, kernel.Invalid("check the drawing size and shape count")
 	}
 	if len(d.Inside) > drawing.MaxImages {
-		return nil, kernel.Invalid("too many drawing pictures")
+		return nil, drawing.TooManyPictures(len(d.Inside))
 	}
 	var inside []string
 	for _, im := range d.Inside {

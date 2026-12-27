@@ -29,6 +29,9 @@ func (s *Service) agentScene(ctx context.Context, p *Post) error {
 	if err = scene.Check(nil); err != nil {
 		return err
 	}
+	if err = scene.CheckSavable(len(b)); err != nil {
+		return err
+	}
 	p.Summary, p.SummaryHTML = scene.Words(), ""
 	return nil
 }
@@ -114,6 +117,9 @@ func (s *Service) Draw(ctx context.Context, a Actor, id string, in DrawInput) (N
 		}
 	}
 	if err = scene.Check(hashesIn); err != nil {
+		return out, err
+	}
+	if err = scene.CheckSavable(len(b)); err != nil {
 		return out, err
 	}
 	f.SHA256, f.Size, f.Drawing = fmt.Sprintf("%x", sha256.Sum256(b)), int64(len(b)), nil

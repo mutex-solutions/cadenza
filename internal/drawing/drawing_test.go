@@ -11,7 +11,7 @@ const scene = `{"type":"excalidraw","elements":[{"id":"t","type":"text","text":"
 func TestCheck(t *testing.T) {
 	h := strings.Repeat("a", 64)
 	file := `{"type":"excalidraw","elements":[{"type":"image","fileId":"p"}],"files":{"p":{"dataURL":"file:` + h + `"}}}`
-	for _, good := range []string{scene, file, `{"type":"excalidraw","elements":[{"type":"text","link":"mailto:a@b.com"},{"type":"ellipse","link":"https://example.org"},{"type":"line","link":"http://example.org"}]}`} {
+	for _, good := range []string{scene, file, `{"type":"excalidraw","elements":[{"type":"text","link":"mailto:a@b.com"},{"type":"ellipse","link":"https://example.org"},{"type":"line","link":"http://example.org","points":[[0,0],[9,9]]}]}`} {
 		if err := Check([]byte(good), []string{h}); err != nil {
 			t.Fatal(err)
 		}

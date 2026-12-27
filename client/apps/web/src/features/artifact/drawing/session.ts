@@ -11,8 +11,9 @@ import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
 import { keepPage } from "../../../app/staleChunks.ts";
 import { device, type Draft, type Sent } from "./unsavedDrawings.ts";
-import { portable, readScene, storeScene, unsaveable, type Scene, type Resolve } from "./scene.ts";
+import { readScene, sceneFile, storeScene, unsaveable, type Scene, type Resolve } from "./scene.ts";
 import { loadDrawing } from "./loadDrawing.ts";
+import { mend } from "./shapes.ts";
 
 export interface Start {
   id?: string;
@@ -86,7 +87,9 @@ export class Session {
   async open() {
     const kept = this.store.read();
     if (kept) {
-      this.draft = kept;
+      const mended = (scene: Scene): Scene => ({ ...scene, elements: mend(scene.elements) });
+      const { sent } = kept;
+      this.draft = { ...kept, scene: mended(kept.scene), sent: sent && { ...sent, scene: sent.scene && mended(sent.scene) } };
       this.resume = this.dirty = true;
       return;
     }
@@ -160,8 +163,10 @@ export class Session {
   }
   private async saveDrawing(d: Sent, sending: () => void) {
     const { client, upload } = this.app;
+    // The scene first: over a limit, nothing is drawn or sent for nothing.
+    const scene = await storeScene(d.scene, upload);
     const image = await (await loadDrawing()).pictures(d.scene);
-    const data = { ...(await image.upload(upload)), ...(await storeScene(d.scene, upload)) };
+    const data = { ...scene, ...(await image.upload(upload)) };
     if (!this.store.current() || this.lost || this.blocked) throw Error(S.drawing.lost);
     sending();
     const out = d.id
@@ -198,7 +203,7 @@ export class Session {
     };
     try {
       if (this.start.insert) {
-        const source = new File([portable({ ...d.scene, files: {} })], "drawing.excalidraw");
+        const source = sceneFile({ ...d.scene, files: {} });
         await this.start.insert(source);
         this.dirty = false;
         this.store.clear();

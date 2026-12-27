@@ -38,6 +38,7 @@ export const drawing = {
   retry: "Try again",
   leaves: "It leaves Cadenza and opens in a new tab.",
   failed: "Couldn't open this drawing.",
+  damaged: "This drawing can't be shown. Its file is damaged.",
   full: "Couldn't keep your changes on this device.",
   share: "Share",
 };

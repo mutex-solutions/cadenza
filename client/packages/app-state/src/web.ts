@@ -38,4 +38,4 @@ export {
 export type { AdminSection, AdminUser } from "./accounts/admin.ts";
 export { updateCheckFixed, updateCheckHint, updateCheckNews, updateCheckStaleIn, updateCheckText } from "./accounts/updateCheck.ts";
 export { appRequest } from "./signin/appRequest.ts";
-export { drawingConflict, drawingTime, embeddedPage, unsaveableShape } from "./artifact/drawingWords.ts";
+export { drawingConflict, drawingLimit, drawingTime, embeddedPage, unsaveableShape } from "./artifact/drawingWords.ts";

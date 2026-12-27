@@ -34,6 +34,17 @@ func drawingCLI(t *testing.T, s *system) {
 	if len(list(page, "items")) != 1 {
 		t.Fatal("drawing words not searchable")
 	}
+	for changes, want := range map[string]string{
+		`{}`: "nothing to change", `{"set":[{"id":"r1","text":"Tamarind"}]}`: "nothing to change",
+		`{"add":[{"id":"l1","type":"line","points":[[0]]}]}`: "(line)",
+	} {
+		s.file("edit.json", []byte(changes))
+		before := len(s.stderr.String())
+		out, code := s.cadenza("draw", id, "2", "edit.json")
+		if out += s.stderr.String()[before:]; code == 0 || !strings.Contains(out, want) || s.versions(id) != 2 {
+			t.Errorf("draw %s: exit %d, %d versions, %.250s", changes, code, s.versions(id), out)
+		}
+	}
 	s.file("flow.excalidraw", []byte(`{"type":"excalidraw","elements":[{"id":"n","type":"text","text":"whole file"}]}`))
 	s.mustCadenza("post", "flow.excalidraw", "--title", "Flow", "--artifact", id)
 	if s.versions(id) != 3 {

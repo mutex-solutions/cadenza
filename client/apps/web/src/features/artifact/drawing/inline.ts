@@ -5,7 +5,7 @@ import type { Services } from "../../../app/services.tsx";
 import type { Sent } from "./unsavedDrawings.ts";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { drawingPicture } from "@cadenza/app-state";
-import { data, portable, readScene, type Resolve, type Scene } from "./scene.ts";
+import { data, DrawingError, readScene, sceneFile, type Resolve, type Scene } from "./scene.ts";
 
 // A source supplied without its companion picture still opens in the writing page.
 export async function renderInline(file: FileRef, resolve: Resolve) {
@@ -31,11 +31,12 @@ async function storePreview(scene: Scene, file: FileRef, upload: Services["uploa
 
 export async function importInline(source: File, upload: Services["upload"]) {
   if (source.size > 2 * 1024 * 1024) throw Error("Choose a drawing up to 2 MB.");
-  const scene = await readScene(source, async () => "").catch(() => {
-    throw Error(S.drawing.failed);
+  const scene = await readScene(source, async () => "").catch((e: unknown) => {
+    throw e instanceof DrawingError ? e : Error(S.drawing.failed);
   });
   if (Object.keys(scene.files).length) throw Error(S.drawing.inlinePhoto);
-  const file = await storeSource(scene, source, upload);
+  // Not the file itself: a shape the board can't read is repaired in the scene only.
+  const file = await storeSource(scene, sceneFile(scene, source.name), upload);
   return { file, preview: await storePreview(scene, file, upload) };
 }
 
@@ -47,8 +48,7 @@ export async function saveInline({ client, upload }: Services, d: Sent, name: st
   const index = note.files.findIndex((f) => f.name === name);
   const old = note.files[index];
   if (!old) throw Error("This note no longer has the drawing.");
-  const source = new File([portable({ ...d.scene, files: {} })], name);
-  const file = await storeSource(d.scene, source, upload);
+  const file = await storeSource(d.scene, sceneFile({ ...d.scene, files: {} }, name), upload);
   // An earlier save arrived, and only its answer didn't.
   if (file.sha256 === old.sha256) return { artifact_id: d.id, version: note.version };
   const preview = await storePreview(d.scene, file, upload);
