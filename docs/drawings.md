@@ -24,7 +24,7 @@ All of this is on the web.
 ## In a note
 
 Attach an `.excalidraw` file to a note and place it like a picture. Readers see the picture, also on the phone and
-on a public page. On the web, **Edit** on the picture opens the board, and **Done** saves the note as a new version.
+on a public page. On the web, **Edit drawing** under the picture opens the board, and **Done** saves the note as a new version.
 A drawing in a note can't hold pictures: make a separate drawing for those.
 
 ## Two people
