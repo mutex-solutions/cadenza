@@ -3,7 +3,9 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
-## v0.3.11
+## v0.3.12
+
+There is no v0.3.11: its tag was set before the phone app had the new version number, and nothing was published from it.
 
 ### What you notice
 
@@ -56,7 +58,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **Limits.** `CADENZA_FAIR_USE=off` takes away the limits on invitations, copies, repeat sends, and comments and versions by invited people. Use it only on a trusted internal server. Sign-in, codes, passwords and links stay protected. Admin → Server says whether the limits are on.
 - **The password at home.** `CADENZA_HOME_PASSWORD=on` or `off` overrides the switch in Settings. Turn it on only where the internet can't reach the server, not through a tunnel or proxy either. Without HTTPS other people on the network could read the password.
 - **Tracing.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` to send OpenTelemetry traces to your own collector. It is off by default and sends no request data, SQL text or user ids. `/metrics` also counts database statements per route, time waiting to write, streams and waiting agents.
-- After a restore, `cadenza-server open-links` can also keep signed-out devices signed out and removed computers removed. Use v0.3.11 for `save`, `check` and `close`.
+- After a restore, `cadenza-server open-links` can also keep signed-out devices signed out and removed computers removed. Use v0.3.12 for `save`, `check` and `close`.
 - After a restart the server sends notifications that still waited and are no more than an hour old. Shutdown waits for open requests and share emails.
 - In Local mode, asking for the server's version no longer scans the network each time. After a change of network, the addresses for pairing can take five seconds to follow.
 - Fewer database calls when the app opens, a note is read, people and links are listed, and an agent opens an artifact or asks. On Postgres more connections are reused, and uploads go on while another account imports its library.

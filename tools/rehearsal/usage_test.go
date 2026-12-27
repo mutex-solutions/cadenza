@@ -25,7 +25,7 @@ func TestUpgradeCountsOnlyNewDraftsOfThatAccount(t *testing.T) {
 		if _, open := d.sort(from("v0.3.10", b.upgradeAnswers())); len(open) != tc.want {
 			t.Errorf("%s: %d problems, want %d", tc.path, len(open), tc.want)
 		}
-		if _, open := d.sort(from("v0.3.11", b.upgradeAnswers())); len(open) != 1 {
+		if _, open := d.sort(from("v0.3.12", b.upgradeAnswers())); len(open) != 1 {
 			t.Errorf("%s: allowed a second change", tc.path)
 		}
 	}
@@ -38,7 +38,7 @@ func TestFirstNotificationPositionIsTheLastOldEvent(t *testing.T) {
 		if got := explain(from("v0.3.9", b.upgradeRows()), d); (got != "") != (value == "9") {
 			t.Errorf("cursor %s: explanation %q", value, got)
 		}
-		if explain(from("v0.3.11", b.upgradeRows()), d) != "" {
+		if explain(from("v0.3.12", b.upgradeRows()), d) != "" {
 			t.Error("allowed another first start")
 		}
 	}
