@@ -73,7 +73,7 @@ it("draws a chart from cells", async () => {
   const { f } = newPage("block", "chart", {});
   await screen.findByLabelText("Column 1", {}, { timeout: 3000 });
   type("Title needed", "Sales");
-  paste("Column 1", "Month\tSales\nMay\tmany\nJune\t1,200");
+  paste("Column 1", "Month\tSales\nMay\tmany\nJune\t1,200.5");
   expect(screen.getByText("“many” in Sales is not a number.")).toBeTruthy();
   type("Row 1, Sales", "900");
   fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "line" } });
@@ -85,7 +85,7 @@ it("draws a chart from cells", async () => {
         data: {
           values: [
             { label: "May", value: 900 },
-            { label: "June", value: 1200 },
+            { label: "June", value: 1200.5 },
           ],
         },
         encoding: { x: { title: "Month" }, y: { title: "Sales" } },

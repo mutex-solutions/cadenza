@@ -51,11 +51,16 @@ export function trimmed({ grid }: Cells): Cell[][] {
 }
 export const noCells = (cells: Cells): boolean => !trimmed(cells).length;
 
-/** A cell of a chart as a number: "1,200" is one, an empty cell is none (null), and words are NaN. */
+/** Thousands in one country and a fraction in the next: "1.200" and "1,200". */
+const TWO_WAYS = /^[-+]?[1-9]\d{0,2}[.,]\d{3}$/;
+
+/** A cell of a chart as a number: "1,200.5" is one, an empty cell is none (null), and words are NaN, like what can be read two ways. */
 export function amount(c: Cell | undefined): number | null {
+  if (typeof c === "number") return c;
   const text = cellText(c).trim();
   if (!text) return null;
-  return Number(/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) ? text.replaceAll(",", "") : text);
+  if (TWO_WAYS.test(text)) return NaN;
+  return Number(/^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(text) ? text.replaceAll(",", "") : text);
 }
 
 /** The first column that holds something and has no name, or -1. A chart's first column needs none. */

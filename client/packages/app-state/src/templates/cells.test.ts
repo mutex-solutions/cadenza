@@ -72,6 +72,24 @@ it("says what is wrong with cells", () => {
   ).toBe("“1.200,5” in Sales is not a number.");
   expect(cellsProblem({ mark: "bar", grid: [["Month"], ["May"]] })).toMatch(/numbers in the next ones/);
 });
+it("asks when a chart's number can be read two ways", () => {
+  const chart = (value: string | number) => ({
+    mark: "bar",
+    grid: [
+      ["", "Sales"],
+      ["May", value],
+    ],
+  });
+  for (const unclear of ["1.200", "1,200", " 950.000", "-12.345", "0,125"])
+    expect(cellsProblem(chart(unclear))).toBe(`“${unclear}” in Sales is not a number.`);
+  const drawn = (value: string | number) => {
+    expect(cellsProblem(chart(value))).toBeUndefined();
+    return (cellsData(chart(value)) as { data: { values: { value: number }[] } }).data.values[0]?.value;
+  };
+  expect(["1200", "1.2", "0.125", "1234.567", "1,200.5", "1,200,000"].map(drawn)).toEqual([1200, 1.2, 0.125, 1234.567, 1200.5, 1200000]);
+  // A number that is on a page already is no typed text.
+  expect(drawn(1.234)).toBe(1.234);
+});
 it("opens a chart made of cells again, and leaves an agent's own as it is", () => {
   const one = {
     mark: "line",

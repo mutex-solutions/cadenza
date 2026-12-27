@@ -21,6 +21,7 @@ export const templates = {
   newVersion: "Saves a new version under your name.",
   insert: "Insert block",
   saveVersion: "Save version",
+  saved: (title: string) => `Saved “${title}”`,
   otherTemplate:
     "The newer version is made from another template, so this part has no place in it. Copy your words, then use that version.",
   addRow: "+ Add row",
