@@ -1,7 +1,22 @@
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
-import * as Notifications from "expo-notifications";
+import {
+  AndroidImportance,
+  type NotificationResponse,
+  addNotificationReceivedListener,
+  addNotificationResponseReceivedListener,
+  clearLastNotificationResponse,
+  getDevicePushTokenAsync,
+  getExpoPushTokenAsync,
+  getLastNotificationResponse,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  scheduleNotificationAsync,
+  setBadgeCountAsync,
+  setNotificationChannelAsync,
+  setNotificationHandler,
+} from "expo-notifications";
 import { relayNotification, type PhoneOS } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import {
@@ -16,7 +31,7 @@ import type { PushRoute } from "../lib/push";
 import { S } from "@cadenza/strings";
 import { DEV_APP } from "./devApp";
 
-Notifications.setNotificationHandler({
+setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
@@ -34,20 +49,20 @@ function nativeDeviceName(): string {
 
 async function askPermission(): Promise<void> {
   if (OS === "android") {
-    await Notifications.setNotificationChannelAsync("default", { name: "Cadenza", importance: Notifications.AndroidImportance.HIGH });
+    await setNotificationChannelAsync("default", { name: "Cadenza", importance: AndroidImportance.HIGH });
   }
-  let perm = await Notifications.getPermissionsAsync();
-  if (!perm.granted) perm = await Notifications.requestPermissionsAsync();
+  let perm = await getPermissionsAsync();
+  if (!perm.granted) perm = await requestPermissionsAsync();
   if (!perm.granted) throw new Error(`Notifications are off for Cadenza. Turn them on in ${OS === "ios" ? "iOS" : "Android"} settings.`);
 }
 
 async function hasPermission(): Promise<boolean> {
-  return (await Notifications.getPermissionsAsync()).granted;
+  return (await getPermissionsAsync()).granted;
 }
 
 async function nativeToken(route: PushRoute): Promise<string> {
-  if (route === "expo") return (await Notifications.getExpoPushTokenAsync({ projectId: projectId() })).data;
-  return String((await Notifications.getDevicePushTokenAsync()).data);
+  if (route === "expo") return (await getExpoPushTokenAsync({ projectId: projectId() })).data;
+  return String((await getDevicePushTokenAsync()).data);
 }
 
 function deps(client: Client, devices: DeviceRegistrations): PushRegistrationDeps {
@@ -88,15 +103,15 @@ export async function ensureNotifications(client: Client, devices: DeviceRegistr
  * fixed wording for its kind, and the badge count.
  */
 export function onRelayPush(): () => void {
-  const sub = Notifications.addNotificationReceivedListener((n) => {
+  const sub = addNotificationReceivedListener((n) => {
     const data = n.request.content.data;
     if (n.request.content.title || !data || typeof data.kind !== "string") return;
     const shown = relayNotification(data);
-    void Notifications.scheduleNotificationAsync({
+    void scheduleNotificationAsync({
       content: { title: shown.title, body: shown.body, data: { ...data, url: shown.url } },
       trigger: null,
     });
-    if (shown.badge !== null) void Notifications.setBadgeCountAsync(shown.badge);
+    if (shown.badge !== null) void setBadgeCountAsync(shown.badge);
   });
   return () => sub.remove();
 }
@@ -114,17 +129,17 @@ let handled: { id: string; at: number } | undefined;
 
 /** Calls onData when the owner taps a notification, including the one that opened the app. Notifications only open things. */
 export function onNotificationTap(onData: (data: unknown) => void): () => void {
-  const handle = (r: Notifications.NotificationResponse) => {
+  const handle = (r: NotificationResponse) => {
     // Expo keeps the last response until it is cleared, and would give it again to the next subscriber.
-    Notifications.clearLastNotificationResponse();
+    clearLastNotificationResponse();
     const id = r.notification.request.identifier;
     const at = Date.now();
     if (id && id === handled?.id && at - handled.at < SAME_TAP_MS) return;
     handled = { id, at };
     onData(r.notification.request.content.data);
   };
-  const last = Notifications.getLastNotificationResponse();
+  const last = getLastNotificationResponse();
   if (last) handle(last);
-  const sub = Notifications.addNotificationResponseReceivedListener(handle);
+  const sub = addNotificationResponseReceivedListener(handle);
   return () => sub.remove();
 }

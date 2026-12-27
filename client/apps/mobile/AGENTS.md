@@ -39,6 +39,9 @@ signing are in `README.md`.
   with a package the page doesn't name.
 - `metro/directImports.js`: points imports of `@cadenza/app-state` at the files that hold the names while the app is
   built. Source files keep importing from the package.
+- `metro/fixedExports.js`: Expo drops unused exports in releases, then writes plain values where a getter isn't needed.
+  Never turn off live bindings globally: Expo's File, Directory and Paths import each other. Check Android and iOS
+  exports after upgrading Expo, as its tree shaking and the two serializer steps are experimental.
 - `metro/functionNames.js`: functions keep no names in the app's code, so nothing may read a function's or a class's
   `name`. `metro/function-names.gradle` tells Gradle the same: pass it to every release build with
   `--init-script`. It stays out of `plugins/`, so the native project is the same and updates over the air still fit.
