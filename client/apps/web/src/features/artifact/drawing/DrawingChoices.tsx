@@ -25,7 +25,7 @@ export function DrawingChoices({ session: s, owner, discard }: { session: Sessio
               </time>
             )}
           </span>
-          <button className="cz-btn primary" onClick={() => void s.save()}>
+          <button className="cz-btn primary" onClick={() => void s.save(true)}>
             {text.saveThem}
           </button>
           <button className="cz-btn" onClick={discard}>
@@ -41,7 +41,7 @@ export function DrawingChoices({ session: s, owner, discard }: { session: Sessio
             onClick={() => {
               s.draft = { ...d, version: c.version, retry: editorId() };
               s.conflict = undefined;
-              void s.save();
+              void s.save(true);
             }}
           >
             {text.keep} {c.version + 1}
